@@ -1,6 +1,5 @@
 package net.grug.minecraft.forge125.client;
 
-import net.grug.minecraft.core.GrugCore;
 import net.grug.minecraft.core.GrugRunWindow;
 import net.grug.minecraft.forge125.GrugTextFieldAccess;
 import net.grug.minecraft.grug.GrugListMath;
@@ -424,10 +423,9 @@ public final class GrugOwnedScreenHost extends GuiScreen {
         }
         if (key == Keyboard.KEY_ESCAPE) {
             // Escape is the game's close of the whole screen stack wherever the keyboard focus
-            // is, so the mod sees it through screen_key first and the stack ends after the export
-            // returns. A screen_closed that opens a screen again keeps that screen.
-            GrugOverlayHost.pressScreenKey(this, character, key, ctrl, shift, repeat);
-            GrugOwnedScreens.closeAll(GrugCore.getAdapter());
+            // is, so core asks the open screen's screen_key first and ends the stack after the
+            // export returns. A screen_closed that opens a screen again keeps that screen.
+            GrugOverlayHost.escapeScreenKey(character, ctrl, shift, repeat);
             return true;
         }
         GrugOverlayHost.pressScreenKey(this, character, key, ctrl, shift, repeat);

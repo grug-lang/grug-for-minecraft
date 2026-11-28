@@ -1,6 +1,7 @@
 package net.grug.minecraft.stationapi.client;
 
 import net.fabricmc.loader.api.FabricLoader;
+import net.grug.minecraft.core.GrugCore;
 import net.grug.minecraft.core.GrugRunWindow;
 import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugGenerated;
@@ -432,6 +433,20 @@ public final class GrugOverlayHost {
             return true;
         }
         return false;
+    }
+
+    /**
+     * Delivers one Escape to the open screen: core asks its {@code screen_key} and then ends the
+     * whole stack, so the screen that heard the press is the model's own top and not whatever
+     * screen this host held when the press was queued. The typed character and the modifiers are
+     * this event's, taken from the test press while a test drives one.
+     */
+    static boolean escapeOwnedScreen(char character) {
+        int typed = GrugOverlay.characterCode(character);
+        boolean ctrl = isControlDown();
+        boolean shift = isShiftDown();
+        boolean chord = typed > 0 ? GrugOverlay.characterEventIsChord(ctrl, isAltDown()) : ctrl;
+        return GrugOwnedScreens.escape(typed, chord, shift, isRepeat(), GrugCore.getAdapter());
     }
 
     /**
