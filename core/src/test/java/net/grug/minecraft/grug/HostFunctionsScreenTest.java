@@ -86,6 +86,18 @@ class HostFunctionsScreenTest {
         public boolean callNoArgs(long entityHandle, long exportFnId) {
             return true;
         }
+
+        @Override
+        public boolean callKey(
+                long entityHandle,
+                long exportFnId,
+                double key,
+                double character,
+                boolean ctrl,
+                boolean shift,
+                boolean repeat) {
+            return false;
+        }
     }
 
     private Object savedAdapter;

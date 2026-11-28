@@ -353,16 +353,17 @@ public final class GrugOwnedScreenHost extends Screen {
             heldKey = keyCode;
             boolean ctrl = (modifiers & GrugOverlayHost.controlModifier()) != 0;
             boolean shift = (modifiers & GrugOverlayHost.shiftModifier()) != 0;
+            if (key == GrugOverlay.KEY_ESCAPE) {
+                // Escape is the game's close of the whole stack, so core asks the open screen's
+                // screen_key and then ends every screen, asking screen_closed once on the screen
+                // that received the press. Reading the screen in core, not this host, matters when
+                // the press was queued for a screen the mod has already closed.
+                GrugOwnedScreens.escape(0.0, ctrl, shift, repeat, GrugCore.getAdapter());
+                return true;
+            }
             boolean taken = GrugOwnedScreens.keyScreen(screen, key, 0.0, ctrl, shift, repeat);
             if (taken) {
                 GrugOverlay.noteTestPressTaken();
-            }
-            if (key == GrugOverlay.KEY_ESCAPE) {
-                // The mod saw Escape first; now the whole stack ends through core, so
-                // screen_closed runs once on the top screen. A screen_closed that opens a screen
-                // again keeps that screen.
-                GrugOwnedScreens.closeAll(GrugCore.getAdapter());
-                return true;
             }
             if (taken) return true;
         }

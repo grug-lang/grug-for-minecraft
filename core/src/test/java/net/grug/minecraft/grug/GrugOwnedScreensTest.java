@@ -49,6 +49,8 @@ class GrugOwnedScreensTest {
         Runnable onClosed;
         Runnable onWidgetChanged;
         Runnable onListRow;
+        Runnable onKey;
+        boolean keyTaken;
 
         @Override
         public boolean callContext(
@@ -74,6 +76,20 @@ class GrugOwnedScreensTest {
             asked.add(new Asked(entityHandle, exportFnId, null, 0));
             if (onClosed != null) onClosed.run();
             return true;
+        }
+
+        @Override
+        public boolean callKey(
+                long entityHandle,
+                long exportFnId,
+                double key,
+                double character,
+                boolean ctrl,
+                boolean shift,
+                boolean repeat) {
+            asked.add(new Asked(entityHandle, exportFnId, null, 0));
+            if (onKey != null) onKey.run();
+            return keyTaken;
         }
 
         /** The last call to {@code exportFnId}, or null when it was never asked. */
@@ -186,7 +202,9 @@ class GrugOwnedScreensTest {
                     @Override
                     public long exportFnId(String entityType, String fnName) {
                         if (missing.contains(fnName)) return Grug.INVALID_GRUG_EXPORT_FN_ID;
-                        return next++;
+                        // Each script numbers its exports apart, so a test that asks whether one
+                        // script's export ran can tell it from another script's.
+                        return handle * 100 + next++;
                     }
                 };
         GrugOverlayScripts.Script script =
@@ -294,7 +312,9 @@ class GrugOwnedScreensTest {
     @Test
     void openingAnotherScreenReplacesTheOpenOneWithoutAskingItClosed() {
         GrugOwnedScreen first = openScreen();
+        recorder.onInit = () -> declareButton(first, "button");
         init(first, 320, 240);
+        assertNotNull(first.widget("button"), "the test declared a widget to be dropped");
         GrugOwnedScreen second = createScreen();
         assertNull(GrugOwnedScreens.open(loader.adapter(), second));
 
@@ -349,6 +369,21 @@ class GrugOwnedScreensTest {
         assertSame(below, loader.shown.get(loader.shown.size() - 1));
         assertEquals(0, recorder.count(script.screenClosedFnId), "a close swaps screens silently");
         assertTrue(loader.hidden.isEmpty(), "nothing was hidden: the screen below took its place");
+    }
+
+    @Test
+    void restoringTheScreenBelowForgetsTheRemovedScreensRowDefect() {
+        openScreen();
+        GrugOwnedScreen above = createScreen();
+        assertNull(GrugOwnedScreens.openOver(loader.adapter(), above));
+        new GrugListRowResponse(0, null).report("the screen above broke a row rule");
+        assertEquals("the screen above broke a row rule", GrugListRowResponse.lastDefect());
+
+        assertNull(GrugOwnedScreens.close(loader.adapter(), above));
+
+        // A defect belongs to the open time whose frame asked the row, so the screen that comes
+        // back starts clean and can report one of its own instead (#1760's review).
+        assertEquals("", GrugListRowResponse.lastDefect());
     }
 
     @Test
@@ -418,7 +453,7 @@ class GrugOwnedScreensTest {
         assertNull(GrugOwnedScreens.openOver(loader.adapter(), middle));
         assertNull(GrugOwnedScreens.openOver(loader.adapter(), top));
 
-        GrugOwnedScreens.closeAll(loader.adapter());
+        assertFalse(GrugOwnedScreens.escape(0.0, false, false, false, loader.adapter()));
 
         assertFalse(top.open());
         assertFalse(middle.open());
@@ -426,23 +461,110 @@ class GrugOwnedScreensTest {
         assertNull(GrugOwnedScreens.openScreen());
         assertEquals(1, recorder.count(script.screenClosedFnId));
         assertSame(top, loader.hidden.get(0), "the top screen's host is the one taken away");
+        Asked key = recorder.last(script.screenKeyFnId);
+        assertNotNull(key, "the screen that is open hears screen_key before the stack ends");
+        assertEquals(55, key.entityHandle);
+    }
+
+    @Test
+    void escapeAsksTheScreensOwnScriptAndClosesItWhateverAScriptBelowDoes() {
+        GrugOwnedScreen bottom = openScreen();
+        GrugOverlayScripts.Script other = newScript(90);
+        GrugOwnedScreens.beginScriptCreation(other);
+        GrugOwnedScreen top = GrugOwnedScreens.newScreen(loader.adapter()).screen;
+        GrugOwnedScreens.endScriptCreation();
+        assertNull(GrugOwnedScreens.openOver(loader.adapter(), top));
+
+        GrugOwnedScreens.escape(0.0, false, false, false, loader.adapter());
+
+        assertNotNull(recorder.last(other.screenKeyFnId), "the open screen's own script hears it");
+        assertNull(recorder.last(script.screenKeyFnId), "the covered screen hears no press");
+        assertEquals(1, recorder.count(other.screenClosedFnId));
+        assertEquals(
+                0, recorder.count(script.screenClosedFnId), "the covered script hears nothing");
+        assertSame(top, loader.hidden.get(0));
+    }
+
+    @Test
+    void aPressTheScreenTookIsReportedWhileTheStackStillEnds() {
+        GrugOwnedScreen screen = openScreen();
+        recorder.keyTaken = true;
+        GrugOverlay.beginTestPress();
+
+        assertTrue(GrugOwnedScreens.escape(0.0, false, false, false, loader.adapter()));
+
+        assertTrue(GrugOverlay.testPressTaken(), "the test harness sees the export took Escape");
+        assertFalse(screen.open());
+        assertNull(GrugOwnedScreens.openScreen());
+    }
+
+    @Test
+    void anEscapeQueuedForAClosedScreenReachesTheRestoredScreensKey() {
+        GrugOwnedScreen bottom = openScreen();
+        GrugOverlayScripts.Script other = newScript(90);
+        GrugOwnedScreens.beginScriptCreation(other);
+        GrugOwnedScreen top = GrugOwnedScreens.newScreen(loader.adapter()).screen;
+        GrugOwnedScreens.endScriptCreation();
+        assertNull(GrugOwnedScreens.openOver(loader.adapter(), top));
+        assertNull(GrugOwnedScreens.close(loader.adapter(), top));
+        assertSame(bottom, GrugOwnedScreens.openScreen());
+        recorder.asked.clear();
+
+        // The press was queued for the child's host, which the mod has already closed. The model
+        // asks the screen that is open now, so the restored parent hears the press and its close.
+        GrugOwnedScreens.escape(0.0, false, false, false, loader.adapter());
+
+        Asked key = recorder.last(script.screenKeyFnId);
+        assertNotNull(key, "the restored parent's screen_key is the one asked");
+        assertEquals(55, key.entityHandle);
+        assertEquals(1, recorder.count(script.screenClosedFnId));
+        assertEquals(0, recorder.count(other.screenClosedFnId), "the closed child hears nothing");
+        assertNull(GrugOwnedScreens.openScreen());
+    }
+
+    @Test
+    void aScreensKeyThatClosesItStillLeavesTheStackEndedOnTheScreenThatHeardThePress() {
+        GrugOwnedScreen bottom = openScreen();
+        GrugOverlayScripts.Script other = newScript(90);
+        GrugOwnedScreens.beginScriptCreation(other);
+        GrugOwnedScreen top = GrugOwnedScreens.newScreen(loader.adapter()).screen;
+        GrugOwnedScreens.endScriptCreation();
+        assertNull(GrugOwnedScreens.openOver(loader.adapter(), top));
+        recorder.onKey =
+                () -> {
+                    recorder.onKey = null;
+                    GrugOwnedScreens.close(loader.adapter(), top);
+                };
+
+        GrugOwnedScreens.escape(0.0, false, false, false, loader.adapter());
+
+        // The child closed itself, so the parent came back and the stack end then dropped it. The
+        // child heard the press, so it is the one screen_closed runs on.
+        assertFalse(top.open());
+        assertFalse(bottom.open());
+        assertNull(GrugOwnedScreens.openScreen());
+        assertEquals(1, recorder.count(other.screenClosedFnId));
+        assertEquals(0, recorder.count(script.screenClosedFnId));
+        assertSame(bottom, loader.hidden.get(loader.hidden.size() - 1));
     }
 
     @Test
     void escapeOnAnEmptyStackAsksNothing() {
-        GrugOwnedScreens.closeAll(loader.adapter());
+        assertFalse(GrugOwnedScreens.escape(0.0, false, false, false, loader.adapter()));
+        assertEquals(0, recorder.count(script.screenKeyFnId));
         assertEquals(0, recorder.count(script.screenClosedFnId));
         assertTrue(loader.hidden.isEmpty());
-        GrugOwnedScreens.closeAll(null);
+        assertFalse(GrugOwnedScreens.escape(0.0, false, false, false, null));
     }
 
     @Test
     void escapeOnALoaderWithoutModOwnedScreensDoesNothing() {
         GrugOwnedScreen screen = openScreen();
         loader.supported = false;
-        GrugOwnedScreens.closeAll(loader.adapter());
+        assertFalse(GrugOwnedScreens.escape(0.0, false, false, false, loader.adapter()));
         assertTrue(screen.open());
         assertSame(screen, GrugOwnedScreens.openScreen());
+        assertEquals(0, recorder.count(script.screenKeyFnId));
         assertEquals(0, recorder.count(script.screenClosedFnId));
     }
 
@@ -454,7 +576,7 @@ class GrugOwnedScreensTest {
                     recorder.onClosed = null;
                     GrugOwnedScreens.open(loader.adapter(), screen);
                 };
-        GrugOwnedScreens.closeAll(loader.adapter());
+        GrugOwnedScreens.escape(0.0, false, false, false, loader.adapter());
 
         // Escape asked the screen closed, which opened it again. Hiding the host afterwards would
         // take away a screen that is up and the mod still owns.
@@ -562,6 +684,41 @@ class GrugOwnedScreensTest {
     }
 
     @Test
+    void aClosedHandlerCannotOpenAScreenWhileTheWorldGoesAway() {
+        GrugOwnedScreen screen = openScreen();
+        GrugOwnedScreen replacement = createScreen();
+        String[] opened = {null};
+        String[] openedOver = {null};
+        recorder.onClosed =
+                () -> {
+                    recorder.onClosed = null;
+                    opened[0] = GrugOwnedScreens.open(loader.adapter(), replacement);
+                    openedOver[0] = GrugOwnedScreens.openOver(loader.adapter(), replacement);
+                };
+
+        GrugOwnedScreens.worldUnloaded();
+
+        // The world screen_closed runs over is going away, so a replacement screen would outlive
+        // it and the loader would be left showing a screen with no world under it.
+        assertNotNull(opened[0]);
+        assertTrue(opened[0].contains("being unloaded"));
+        assertNotNull(openedOver[0]);
+        assertTrue(openedOver[0].contains("being unloaded"));
+        assertFalse(screen.open());
+        assertFalse(replacement.open());
+        assertNull(GrugOwnedScreens.openScreen());
+        assertEquals(1, recorder.count(script.screenClosedFnId));
+    }
+
+    @Test
+    void aScreenCanBeOpenedOnceTheWorldsUnloadIsOver() {
+        GrugOwnedScreen screen = openScreen();
+        GrugOwnedScreens.worldUnloaded();
+        assertNull(GrugOwnedScreens.open(loader.adapter(), screen));
+        assertTrue(screen.open());
+    }
+
+    @Test
     void droppingAScriptDropsItsScreensAndClosesTheOpenOne() {
         GrugOwnedScreen open = openScreen();
         GrugOwnedScreen other = createScreen();
@@ -615,6 +772,7 @@ class GrugOwnedScreensTest {
         assertTrue(bottom.open());
         assertSame(bottom, GrugOwnedScreens.openScreen());
         assertEquals(1, recorder.count(script.screenClosedFnId));
+        assertEquals(55, recorder.last(script.screenClosedFnId).entityHandle);
         assertSame(bottom, loader.shown.get(loader.shown.size() - 1));
     }
 

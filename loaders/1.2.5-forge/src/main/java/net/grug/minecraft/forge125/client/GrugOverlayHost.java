@@ -1,5 +1,6 @@
 package net.grug.minecraft.forge125.client;
 
+import net.grug.minecraft.core.GrugCore;
 import net.grug.minecraft.core.GrugRunWindow;
 import net.grug.minecraft.forge125.GrugGuiAccess;
 import net.grug.minecraft.grug.Grug;
@@ -621,6 +622,18 @@ public final class GrugOverlayHost {
             return true;
         }
         return false;
+    }
+
+    /**
+     * Delivers one Escape to the open screen: core asks its {@code screen_key} and then ends the
+     * whole stack, so no host's copy of the screen decides which script hears the close. The typed
+     * character is decoded from this version's numbering the way a real press is, and the flags are
+     * the event's own so a held modifier still reaches the export.
+     */
+    static boolean escapeScreenKey(char character, boolean ctrl, boolean shift, boolean repeat) {
+        int typed = GrugOverlay.characterCode(character);
+        boolean chord = typed > 0 ? GrugOverlay.characterEventIsChord(ctrl, isAltDown()) : ctrl;
+        return GrugOwnedScreens.escape(typed, chord, shift, repeat, GrugCore.getAdapter());
     }
 
     /**

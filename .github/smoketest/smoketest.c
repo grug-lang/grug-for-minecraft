@@ -5011,20 +5011,21 @@ static void end_open_time(struct owned_screen* s) {
     call_screen_export(s, screen_closed_fn, NULL, 0);
 }
 // The game's own close of the whole stack (Escape, the game removing the screen, the world going
-// away): every screen is ended and dropped, and screen_closed runs once on the screen that was on
-// top. A screen_closed that opens a screen again keeps that screen.
-static void end_stack(void) {
-    struct owned_screen* top = open_owned_screen;
-    if (!top) return;
+// away): every screen that is in the stack now is ended and dropped, and screen_closed runs once
+// on the screen that received the press. That screen may already have been closed by its own
+// screen_key, in which case the screen it restored is dropped too and still hears nothing.
+static void end_stack_for(struct owned_screen* recipient) {
+    if (!recipient) return;
     for (size_t i = nscreen_stack; i > 0; i--) {
         struct owned_screen* s = screen_stack[i - 1];
         s->open = false;
-        if (s != top) drop_widgets(s);
+        drop_widgets(s);
     }
     nscreen_stack = 0;
     open_owned_screen = NULL;
-    end_open_time(top);
+    end_open_time(recipient);
 }
+static void end_stack(void) { end_stack_for(open_owned_screen); }
 static void mod_screen_close_open(void) { end_stack(); }
 static void screen_stack_push(struct owned_screen* s) {
     if (nscreen_stack == capscreen_stack) {
@@ -5121,6 +5122,7 @@ static union grug_value Screen_open_over(ARGS) {
     screen_gui = 0;
     screen_be = 0;
     carried_has = false;
+    if (open_owned_screen) open_owned_screen->open = false;
     note_screen_opened();
     last_row_error[0] = 0;
     screen_stack_push(s);
@@ -5145,6 +5147,9 @@ static union grug_value Screen_close(ARGS) {
         return none();
     }
     open_owned_screen = screen_stack[nscreen_stack - 1];
+    // The screen below comes back as a new open time, as the Java model's showTop counts it: its
+    // fresh host records the generation, so the removal of the host the game replaced is stale.
+    if (!open_owned_screen->open) open_owned_screen->generation += 1;
     open_owned_screen->open = true;
     note_screen_opened();
     run_screen_init(open_owned_screen);
@@ -5640,14 +5645,13 @@ static bool mod_screen_key(double key, double character, bool ctrl, bool shift, 
         union grug_value arg = id(c);
         call_screen_export(s, screen_key_fn, &arg, 1);
     }
-    // The mod saw Escape first, and then the whole stack ends through the host, so screen_closed runs
-    // once on the top screen whatever the export answered. A text field with focus would take the
-    // key instead; focus belongs to the game's field and is not modelled.
-    if (key == 256 && open_owned_screen) {
-        mod_screen_close_open();
-        return true;
-    }
-    return overlay_pass_taken;
+    // Escape is the game's close of the whole stack: the screen that heard the export is the one
+    // screen_closed runs on, whichever screen that export left open, so the answer is the export's
+    // own take and never the close. A text field with focus would take the key instead; focus
+    // belongs to the game's field and is not modelled.
+    bool taken = overlay_pass_taken;
+    if (key == 256) end_stack_for(s);
+    return taken;
 }
 static bool mod_screen_scroll(double x, double y, double delta) {
     struct owned_screen* s = open_owned_screen;

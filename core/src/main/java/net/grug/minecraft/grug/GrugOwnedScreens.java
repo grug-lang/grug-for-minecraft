@@ -29,6 +29,15 @@ public final class GrugOwnedScreens {
         boolean callWithId(long entityHandle, long exportFnId, long argumentId);
 
         boolean callNoArgs(long entityHandle, long exportFnId);
+
+        boolean callKey(
+                long entityHandle,
+                long exportFnId,
+                double key,
+                double character,
+                boolean ctrl,
+                boolean shift,
+                boolean repeat);
     }
 
     /** The live grug state, which is how a real game calls a screen's exports. */
@@ -61,6 +70,19 @@ public final class GrugOwnedScreens {
                             () -> answered[0] = Grug.callExportFn(entityHandle, exportFnId));
                     return answered[0];
                 }
+
+                @Override
+                public boolean callKey(
+                        long entityHandle,
+                        long exportFnId,
+                        double key,
+                        double character,
+                        boolean ctrl,
+                        boolean shift,
+                        boolean repeat) {
+                    return GrugOverlay.key(
+                            entityHandle, exportFnId, key, character, ctrl, shift, repeat);
+                }
             };
 
     /**
@@ -84,6 +106,13 @@ public final class GrugOwnedScreens {
 
     /** The top of {@link #stack}, which is the screen that is open, or null when none is. */
     private static volatile GrugOwnedScreen openScreen = null;
+
+    /**
+     * Whether the world's unload is asking {@code screen_closed}, during which a mod cannot open a
+     * screen: the world it would draw over is going away, and the model would otherwise report a
+     * screen as open that outlives the world it was drawn over.
+     */
+    private static boolean unloadingWorld = false;
 
     /** The {@code screen_init} call that is running, or null outside one. */
     private static volatile GrugScreenInitContext initContext = null;
@@ -240,6 +269,10 @@ public final class GrugOwnedScreens {
         if (adapter == null || !adapter.ownedScreensSupported()) {
             return "Screen.open: This loader has no mod-owned screens, so a mod cannot open one.";
         }
+        if (unloadingWorld) {
+            return "Screen.open: The world is being unloaded, so a screen cannot be opened; a"
+                    + " screen_closed cannot keep a screen up over a world that is going away.";
+        }
         if (adapter.clientLevel() == null) {
             return "Screen.open: Opening a screen while no world is loaded is an err, because a"
                     + " mod screen is drawn over the world and there is nothing to draw it over.";
@@ -267,6 +300,11 @@ public final class GrugOwnedScreens {
         if (adapter == null || !adapter.ownedScreensSupported()) {
             return "Screen.open_over: This loader has no mod-owned screens, so a mod cannot open"
                     + " one.";
+        }
+        if (unloadingWorld) {
+            return "Screen.open_over: The world is being unloaded, so a screen cannot be opened"
+                    + " over one; a screen_closed cannot keep a screen up over a world that is"
+                    + " going away.";
         }
         if (adapter.clientLevel() == null) {
             return "Screen.open_over: Opening a screen while no world is loaded is an err, because"
@@ -307,23 +345,53 @@ public final class GrugOwnedScreens {
     }
 
     /**
-     * The game's own close of the whole stack, asked by a loader when Escape is pressed. The
-     * reference's Escape reaches {@code onScreenClosed} once, on the screen that was on top, and
-     * this is that moment; a {@code screen_closed} that opens a screen again keeps that screen.
+     * The game's own close of the whole stack, asked by a loader when Escape is pressed. The screen
+     * that is open now hears {@code screen_key} first, then the whole stack ends and the screen
+     * that received the press hears {@code screen_closed} once, whichever screen the export left
+     * open or closed. A {@code screen_closed} that opens a screen again keeps that screen.
+     *
+     * <p>The recipient is captured before the export runs and the screen that is shown is captured
+     * after it, because a {@code screen_key} that calls {@code close()} restores the screen below
+     * and one that calls {@code open()} shows a new host. An export that changes the stack leaves
+     * that screen showing, so its host is the one taken away when nothing is left.
+     *
+     * @param character the API's character code for the press, which Escape does not type
+     * @return whether the screen's {@code screen_key} took the press
      */
-    public static void closeAll(ModLoaderAdapter adapter) {
-        if (adapter == null || !adapter.ownedScreensSupported()) return;
+    public static boolean escape(
+            double character,
+            boolean ctrl,
+            boolean shift,
+            boolean repeat,
+            ModLoaderAdapter adapter) {
+        if (adapter == null || !adapter.ownedScreensSupported()) return false;
+        boolean[] taken = {false};
         GrugEntities.runLocked(
                 () -> {
-                    GrugOwnedScreen top = openScreen;
-                    if (top == null) return;
-                    endStack();
-                    // A screen_closed that opened or closed a screen already changed what the
-                    // loader shows, so only an empty stack needs the old host taken away.
-                    if (openScreen == null) {
-                        adapter.hideOwnedScreen(top);
+                    GrugOwnedScreen recipient = openScreen;
+                    if (recipient == null) return;
+                    GrugOverlayScripts.Script script = recipient.script();
+                    taken[0] =
+                            calls.callKey(
+                                    script.entityHandle,
+                                    script.screenKeyFnId,
+                                    GrugOverlay.KEY_ESCAPE,
+                                    character,
+                                    ctrl,
+                                    shift,
+                                    repeat);
+                    if (taken[0]) {
+                        GrugOverlay.noteTestPressTaken();
+                    }
+                    GrugOwnedScreen shown = openScreen;
+                    endStack(recipient);
+                    // A screen_closed that opened a screen already showed its own host, so only
+                    // an empty stack needs the screen it replaced taken away.
+                    if (openScreen == null && shown != null) {
+                        adapter.hideOwnedScreen(shown);
                     }
                 });
+        return taken[0];
     }
 
     /**
@@ -333,7 +401,16 @@ public final class GrugOwnedScreens {
      * checked that a screen is open.
      */
     private static void endStack() {
-        GrugOwnedScreen top = openScreen;
+        endStack(openScreen);
+    }
+
+    /**
+     * Ends every screen in the stack and asks {@code screen_closed} once on {@code recipient},
+     * which Escape captured before its export ran and which may no longer be in the stack. A screen
+     * the export opened is ended without hearing a close, as a screen that is covered and then
+     * replaced does.
+     */
+    private static void endStack(GrugOwnedScreen recipient) {
         for (int index = stack.size() - 1; index >= 0; index--) {
             GrugOwnedScreen screen = stack.get(index);
             screen.setOpen(false);
@@ -341,7 +418,7 @@ public final class GrugOwnedScreens {
         }
         stack.clear();
         openScreen = null;
-        askClosed(top.script());
+        askClosed(recipient.script());
     }
 
     /**
@@ -374,6 +451,9 @@ public final class GrugOwnedScreens {
      */
     private static void showTop(ModLoaderAdapter adapter, GrugOwnedScreen screen) {
         screen.setOpen(true);
+        // A row defect belongs to the open time whose frame asked the row, so the screen that is
+        // restored starts clean, as the screen opened over another did when it opened.
+        GrugListRowResponse.clearLastDefect();
         adapter.showOwnedScreen(screen);
     }
 
@@ -465,8 +545,14 @@ public final class GrugOwnedScreens {
                     // The world going away asks screen_closed even though the reference cannot
                     // reach a screen that outlives its world: the port needs the mod to reset the
                     // tab it thinks is open, and a save is not observable here because a mod saves
-                    // only when Escape set its flag.
-                    endStack();
+                    // only when Escape set its flag. A screen_closed that opens a replacement
+                    // screen is refused while the world it would draw over is going away.
+                    unloadingWorld = true;
+                    try {
+                        endStack();
+                    } finally {
+                        unloadingWorld = false;
+                    }
                 });
     }
 

@@ -298,23 +298,34 @@ export tick(ctx: TestTickContext) {
 
     if step == 19 {
         # Choosing a row closed the dropdown's child screen in the same tick, so the Shape tab is
-        # back and its own V is at (145, 70) again.
+        # back. The Radius row's "+" at (370, 90), 20 by 20, is a parent-only widget: the child is
+        # its chrome plus a list 160 wide at x 5, so a press at (380, 100) reaches nothing while
+        # the child is open. Stepping the radius here is what proves the row click restored the
+        # parent, and the close below reads the stepped value back from the saved state.
         ctx.assert(ctx.screen_open(), "A row should close the list and leave its parent screen open.")
         if not ctx.overlay_drawn() {
             ctx.not_done()
             return
         }
-        # The row just clicked is the list's selected row now, and a click on the row that is
-        # already selected is still a click the mod hears: the reference's row callback runs on
-        # every click, so it closes the dropdown again and leaves the shape it picked. The child
-        # screen is opened again first, because only the top screen takes the click.
-        ctx.click_screen(155, 80, 0)
+        ctx.click_screen(380, 100, 0)
         step = 20
         ctx.not_done()
         return
     }
 
     if step == 20 {
+        # The row just clicked is the list's selected row now, and a click on the row that is
+        # already selected is still a click the mod hears: the reference's row callback runs on
+        # every click, so it closes the dropdown again and leaves the shape it picked. The child
+        # screen is opened again first, because only the top screen takes the click. Its own V is
+        # back at (145, 70).
+        ctx.click_screen(155, 80, 0)
+        step = 21
+        ctx.not_done()
+        return
+    }
+
+    if step == 21 {
         if not ctx.overlay_drawn() {
             waited = waited + 1
             ctx.assert(waited < 200, "The Shape tab's dropdown should draw for the second row click.")
@@ -325,12 +336,12 @@ export tick(ctx: TestTickContext) {
         # Row 1, Circle, at the list's (5, 90) and 20-pixel rows, which is the row the click in
         # step 18 selected.
         ctx.click_screen(85, 120, 0)
-        step = 21
+        step = 22
         ctx.not_done()
         return
     }
 
-    if step == 21 {
+    if step == 22 {
         # The second click on the selected row closed the child again, so the Shape tab, not some
         # hidden list, is the screen that is open.
         ctx.assert(ctx.screen_open(), "Clicking the selected row should close the list and leave the screen open.")
@@ -340,12 +351,12 @@ export tick(ctx: TestTickContext) {
         }
         # The Shape tab's V is back at (145, 70), so one click opens the child again for its own X.
         ctx.click_screen(155, 80, 0)
-        step = 22
+        step = 23
         ctx.not_done()
         return
     }
 
-    if step == 22 {
+    if step == 23 {
         if not ctx.overlay_drawn() {
             waited = waited + 1
             ctx.assert(waited < 200, "The Shape tab's dropdown should draw for its own X.")
@@ -356,12 +367,12 @@ export tick(ctx: TestTickContext) {
         # The child's own X shares the V's rectangle at (145, 70), 20 by 20, and closes only the
         # child, so the Shape tab, not some hidden list, is the screen that is open.
         ctx.click_screen(155, 80, 0)
-        step = 23
+        step = 24
         ctx.not_done()
         return
     }
 
-    if step == 23 {
+    if step == 24 {
         if not ctx.overlay_drawn() {
             waited = waited + 1
             ctx.assert(waited < 200, "The Shape tab should draw after the dropdown's own X.")
@@ -370,16 +381,26 @@ export tick(ctx: TestTickContext) {
         }
         waited = 0
         ctx.assert(ctx.screen_open(), "The dropdown's own X should leave the Shape tab open.")
-        # Escape is the screen's own close, and the host asks screen_key for it even while a field
-        # has the focus, so one press reaches the mod's close and it saves. The close lands on the
-        # next tick, like the first one in this test, so the wait is its own step.
-        ctx.press_screen_key(256, false, false, true)
-        step = 24
+        # The same parent-only press as after the row click: the radius steps again, so the value
+        # the close saves distinguishes the shape tab this X restored from a child that never
+        # closed (whose click would reach nothing) or the radius the earlier check left.
+        ctx.click_screen(380, 100, 0)
+        step = 25
         ctx.not_done()
         return
     }
 
-    if step == 24 {
+    if step == 25 {
+        # Escape is the screen's own close, and the host asks screen_key for it even while a field
+        # has the focus, so one press reaches the mod's close and it saves. The close lands on the
+        # next tick, like the first one in this test, so the wait is its own step.
+        ctx.press_screen_key(256, false, false, true)
+        step = 26
+        ctx.not_done()
+        return
+    }
+
+    if step == 26 {
         if ctx.screen_open() {
             waited = waited + 1
             ctx.assert(waited < 200, "Escape should close the Shape screen after the dropdown's own X.")
@@ -387,18 +408,21 @@ export tick(ctx: TestTickContext) {
             return
         }
         state: string = _saved_state(ctx)
-        ctx.assert(_index_field(state) == 1, "The selected row and the dropdown's own X should keep the current set's shape, and its closed child should let the parent's Add run.")
-        ctx.assert(_shape_values(state, "ShapeCircle") == "X,3.0,1,false", "Add should append the set at the shape the list left selected.")
+        ctx.assert(_index_field(state) == 1, "The selected row and the dropdown's own X should keep the current set's shape.")
+        # Circle starts at radius 3.0, and the two parent-only presses above step it to 4.0 and
+        # then 5.0, so the saved value proves each close restored the Shape tab rather than
+        # leaving the child over it.
+        ctx.assert(_shape_values(state, "ShapeCircle") == "X,5.0,1,false", "Each parent-only press should reach the Shape tab the row click and the X restored.")
         if was_persistent {
             return
         }
-        step = 25
+        step = 27
         ctx.press_world_key(66, false)
         ctx.not_done()
         return
     }
 
-    if step == 25 {
+    if step == 27 {
         # The run found persistence off, so the Configuration tab's box is ticked back off.
         if not ctx.screen_open() {
             waited = waited + 1
@@ -417,12 +441,12 @@ export tick(ctx: TestTickContext) {
             tab_x = width - 10
         }
         ctx.click_screen(tab_x, 40, 0)
-        step = 26
+        step = 28
         ctx.not_done()
         return
     }
 
-    if step == 26 {
+    if step == 28 {
         if not ctx.overlay_drawn() {
             waited = waited + 1
             ctx.assert(waited < 200, "The Configuration tab should draw for the restore.")
@@ -431,23 +455,23 @@ export tick(ctx: TestTickContext) {
         }
         waited = 0
         ctx.click_screen(262, 168, 0)
-        step = 27
+        step = 29
         ctx.not_done()
         return
     }
 
-    if step == 27 {
+    if step == 29 {
         files: File = File.open(r"files")
         config: Option[string] = files.read_text("config/buildguide.cfg")
         ctx.assert(config.has(), "Unticking persistence should leave the config file readable.")
         ctx.assert(String.index_of(config.unwrap(), "persistenceEnabled = false") >= 0, "Unticking persistence should put the run's value back.")
         ctx.press_screen_key(256, false, false, true)
-        step = 28
+        step = 30
         ctx.not_done()
         return
     }
 
-    if step == 28 {
+    if step == 30 {
         if ctx.screen_open() {
             waited = waited + 1
             ctx.assert(waited < 200, "Escape should close the Configuration screen.")
