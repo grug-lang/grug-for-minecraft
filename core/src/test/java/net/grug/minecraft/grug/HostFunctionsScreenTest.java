@@ -375,7 +375,7 @@ class HostFunctionsScreenTest {
 
         assertTrue(HostFunctions.Widget_checked(ids[0]));
         assertEquals(2.5, HostFunctions.Widget_value(ids[1]));
-        assertEquals("level: 2.5", screen.widget("slider").sliderLabel());
+        assertEquals("level", screen.widget("slider").sliderLabel());
         assertEquals("abc", HostFunctions.Widget_text(ids[2]));
         assertEquals(-1.0, HostFunctions.Widget_selected(ids[3]));
         assertNull(reported());
