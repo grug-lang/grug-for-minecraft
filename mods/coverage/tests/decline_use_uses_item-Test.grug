@@ -1,63 +1,100 @@
 # Covers the whole of a right-click on a block: the block's use export runs first, and when it
-# declines the click is the held item's, whose own use must then run. The item is a snowball, whose
-# use throws it and whose useOn does nothing, so a click that stops at the block leaves it in the
-# hand while a click the block declines takes it (#1919).
-# The handling fixture is clicked first, which has to keep the snowball, and the declining one
-# after it, which has to take it. A client that fell through to the item without asking the block,
-# or an answer that always declined, would throw the snowball on the first click, and the check
-# after that click is what catches it.
+# declines the click is the held item's, whose own use must then run too. The item is a water
+# bucket, whose use pours its water into the block the player looks at, so a click that stops at
+# the block keeps the bucket full while a click the block declines pours it out (#1919). The water
+# is read from the world the game simulates, not from the hand: an item's use does not consume it
+# for a creative player, which is what this run is, so the hand alone cannot tell the two clicks
+# apart.
+# A stone is placed at eye level two blocks in front of the player, which is where the bucket's
+# own ray goes: the runner levels every test's view, so the bucket pours into the block between the
+# stone and the player. The position comes from the origin rather than from the room's shell, so
+# the test does not depend on how wide the room is.
+# The handling fixture is clicked first, which has to keep the water in the bucket, and the
+# declining one after it, which has to pour it out. A client that fell through to the item without
+# asking the block, or an answer that always declined, would pour on the first click, and the check
+# after that click is what catches it. Both fixtures and the stone are placed before the first
+# click, and that click waits for the client's copy of them: the block half of the click is the
+# client's own answer, so a client that had not received the handling block yet would answer for
+# air and pour the water.
 # Only 1.20.6 is asserted: its client answers the block's click itself as a prediction before it
-# sends the click, and that answer is what used to skip the held item's use. The older loaders
-# reach a block click through their own generations' paths, which this test does not pin.
+# sends the click, and that answer is what used to skip the held item's use. The older loaders reach
+# a block click through their own generations' paths, which this test does not pin, and a dedicated
+# server has no client prediction to get wrong.
 step: number = 0
 clicked_tick: number = 0
+water_x: number = 0
+water_y: number = 0
+water_z: number = 0
 
 export tick(ctx: TestTickContext) {
-    if me.loader_name() != "1.20.6-forge" {
+    if me.loader_name() != "1.20.6-forge" or me.on_dedicated_server() {
         return
     }
 
     level: Level = ctx.get_client_level()
     origin: Vec3 = ctx.get_origin()
-    x: number = origin.x()
-    y: number = origin.y()
-    z: number = origin.z()
 
     if step == 0 {
-        level.place_block(x, y, z, "grug:coverage_use_saves")
-        level.place_block(x + 2, y, z, "grug:coverage_decline_use")
-        player: Player = ctx.get_player()
-        ctx.set_held_item(player, item(resource_location("minecraft:snowball")))
-        ctx.use_block(level, x, y, z)
-        clicked_tick = ctx.current_tick()
+        # The eye is the origin without its lift, and the stone stands in the eye's own block row
+        # so the ray meets it whatever height the player's feet are at.
+        eye_x: number = Math.floor(origin.x())
+        eye_y: number = Math.floor(origin.y() - 3)
+        eye_z: number = Math.floor(origin.z())
+        water_x = eye_x
+        water_y = eye_y
+        water_z = eye_z + 1
+        # Above the eye, as the other coverage fixtures stand, so neither click meets the stone.
+        level.place_block(origin.x(), origin.y(), origin.z(), "grug:coverage_use")
+        level.place_block(origin.x() + 2, origin.y(), origin.z(), "grug:coverage_decline_use")
+        level.place_block(eye_x, eye_y, eye_z + 2, "minecraft:stone")
+        ctx.set_held_item(ctx.get_player(), item(resource_location("minecraft:water_bucket")))
         step = 1
         ctx.not_done()
         return
     }
 
     if step == 1 {
-        # A click the block handled changes nothing, so there is no effect to wait for. A few
-        # ticks are waited for any use packet a wrong answer sent anyway to reach the server and
-        # land in its copy of the hand, which is the copy get_held_count reads.
-        if ctx.current_tick() < clicked_tick + 20 {
+        # The click's block half is the client's prediction, so the click waits until the client's
+        # copy holds the placed blocks rather than trusting the frames that have passed (#804).
+        if not ctx.world_settled() {
             ctx.not_done()
             return
         }
-        ctx.assert(ctx.get_held_count(ctx.get_player()) == 1, "A click the block handled should keep the held snowball.")
-        ctx.use_block(level, x + 2, y, z)
+        ctx.use_block(level, origin.x(), origin.y(), origin.z())
         clicked_tick = ctx.current_tick()
         step = 2
         ctx.not_done()
         return
     }
 
-    # The item's own use takes the snowball, so the wait is for the hand rather than a number of
-    # ticks; the budget only ends a hand that never changes, with the assertion naming what is
-    # missing. A few ticks are waited too, so the count also has to stay 0 rather than come back
-    # from a prediction the server did not share.
-    if ctx.current_tick() < clicked_tick + 10 {
+    if step == 2 {
+        # A click the block handled changes nothing, so there is no effect to wait for. A few ticks
+        # are waited for any use packet a wrong answer sent anyway to reach the server and land in
+        # the world this test reads.
+        if ctx.current_tick() < clicked_tick + 20 {
+            ctx.not_done()
+            return
+        }
+        ctx.assert(not _is_water(level, water_x, water_y, water_z), "A click the block handled should keep the water in the held bucket.")
+        ctx.use_block(level, origin.x() + 2, origin.y(), origin.z())
+        clicked_tick = ctx.current_tick()
+        step = 3
         ctx.not_done()
         return
     }
-    ctx.assert(ctx.get_held_count(ctx.get_player()) == 0, "A click the block declined should throw the held snowball.")
+
+    # The item's own use pours the bucket out, so the wait is for the water rather than a number of
+    # ticks; the budget only ends a pour that never arrives, with the assertion naming what is
+    # missing.
+    if _is_water(level, water_x, water_y, water_z) {
+        return
+    }
+    if ctx.current_tick() > clicked_tick + 60 {
+        ctx.assert(false, "A click the block declined should pour the held bucket out.")
+    }
+    ctx.not_done()
+}
+
+local _is_water(level: Level, x: number, y: number, z: number) bool {
+    return level.get_block(x, y, z) == "minecraft:water"
 }
