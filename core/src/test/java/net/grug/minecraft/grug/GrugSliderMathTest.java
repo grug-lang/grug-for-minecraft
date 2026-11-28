@@ -70,16 +70,6 @@ class GrugSliderMathTest {
     }
 
     @Test
-    void theLabelRoundsTheValueToTenthsAsJavaPrintsIt() {
-        assertEquals("level: 3.5", GrugSliderMath.label("level", 3.5));
-        assertEquals("level: 3.5", GrugSliderMath.label("level", 3.54));
-        assertEquals("level: 3.6", GrugSliderMath.label("level", 3.55));
-        assertEquals("level: 0.0", GrugSliderMath.label("level", -0.04));
-        assertEquals("speed: 1.0", GrugSliderMath.label("speed", 1.0));
-        assertEquals(": 0.0", GrugSliderMath.label("", 0.0));
-    }
-
-    @Test
     void aRoundTripThroughTheFractionKeepsTheValue() {
         double[] values = {-5.5, -1.0, 0.0, 0.25, 3.5, 9.75, 10.0, 12.0};
         for (double value : values) {

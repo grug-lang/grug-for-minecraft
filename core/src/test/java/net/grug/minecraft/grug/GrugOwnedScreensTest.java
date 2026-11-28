@@ -569,7 +569,7 @@ class GrugOwnedScreensTest {
                             screen.declareSlider("slider", "level", 0, 10, 3.5, 1, 2, 100, 20)
                                     .widget;
                     assertEquals(3.5, slider.value());
-                    assertEquals("level: 3.5", slider.sliderLabel());
+                    assertEquals("level", slider.sliderLabel());
 
                     GrugWidget field = screen.declareTextField("field", "abc", 1, 2, 30, 12).widget;
                     assertEquals("abc", field.text());
@@ -687,6 +687,31 @@ class GrugOwnedScreensTest {
         assertEquals(1, recorder.count(script.screenWidgetChangedFnId));
         GrugOwnedScreens.sliderMoved(screen, slider[0], 0.5);
         assertEquals(1, recorder.count(script.screenWidgetChangedFnId));
+    }
+
+    @Test
+    void aSlidersMessageIsItsTextUnchangedSoTheModFormatsTheValue() {
+        GrugOwnedScreen screen = openScreen();
+        GrugWidget[] sliders = new GrugWidget[2];
+        recorder.onInit =
+                () -> {
+                    sliders[0] =
+                            screen.declareSlider("colour_r", "R: 1.0", 0, 1, 1.0, 0, 0, 100, 20)
+                                    .widget;
+                    sliders[1] =
+                            screen.declareSlider("level", "Level", 0, 10, 0, 0, 0, 100, 20).widget;
+                };
+        init(screen, 320, 240);
+
+        assertEquals("R: 1.0", sliders[0].sliderLabel());
+        assertEquals("Level", sliders[1].sliderLabel());
+
+        GrugOwnedScreens.sliderMoved(screen, sliders[0], 0.25);
+        assertEquals(0.25, sliders[0].value());
+        assertEquals("R: 1.0", sliders[0].sliderLabel());
+        GrugOwnedScreens.sliderMoved(screen, sliders[1], 1.0);
+        assertEquals(10.0, sliders[1].value());
+        assertEquals("Level", sliders[1].sliderLabel());
     }
 
     @Test

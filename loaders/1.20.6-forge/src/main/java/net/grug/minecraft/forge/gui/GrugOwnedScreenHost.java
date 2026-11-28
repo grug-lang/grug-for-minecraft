@@ -447,7 +447,7 @@ public final class GrugOwnedScreenHost extends Screen {
 
         @Override
         protected void updateMessage() {
-            // The reference's label is the text and the value to tenths, which core formats.
+            // The message is the widget's text unchanged, which the mod formats the value into.
             String label = widget.sliderLabel();
             if (!getMessage().getString().equals(label)) {
                 setMessage(Component.literal(label));

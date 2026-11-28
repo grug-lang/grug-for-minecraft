@@ -172,9 +172,12 @@ public final class GrugWidget {
         return within;
     }
 
-    /** The message a slider draws: its text and its value rounded to tenths. */
+    /**
+     * The message a slider draws, which is the widget's text unchanged: a mod that shows the value
+     * formats it into that text itself, so the message holds the number once rather than twice.
+     */
     public String sliderLabel() {
-        return GrugSliderMath.label(text, value);
+        return text;
     }
 
     /** The fraction of the slider's track the handle is drawn at. The value is already in range. */

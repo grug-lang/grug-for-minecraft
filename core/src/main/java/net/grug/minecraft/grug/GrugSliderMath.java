@@ -1,15 +1,16 @@
 package net.grug.minecraft.grug;
 
 /**
- * The pure arithmetic of a slider: where the handle sits on its track for a value, which value a
- * track fraction names, and the message drawn across the track.
+ * The pure arithmetic of a slider: where the handle sits on its track for a value, and which value
+ * a track fraction names.
  *
  * <p>The reference's slider is the rule: the handle sits at {@code (value - min) / (max - min)},
- * the value is {@code min + fraction * (max - min)}, and the message is the widget's text followed
- * by the value rounded to tenths, {@code Math.round(10.0 * value) / 10.0}. A value outside the
- * range is clamped into it, because the reference is a vanilla slider, whose {@code setValue}
- * clamps, and this API's value is the value the handle is drawn at. The drawing clamp is then only
- * a guard against a range that is not usable, which {@link #rangeProblem} refuses anyway.
+ * and the value is {@code min + fraction * (max - min)}. The message is the widget's text drawn
+ * unchanged, so a mod that shows the value formats it into that text itself, as the reference's own
+ * screens do. A value outside the range is clamped into it, because the reference is a vanilla
+ * slider, whose {@code setValue} clamps, and this API's value is the value the handle is drawn at.
+ * The drawing clamp is then only a guard against a range that is not usable, which {@link
+ * #rangeProblem} refuses anyway.
  */
 public final class GrugSliderMath {
 
@@ -64,10 +65,5 @@ public final class GrugSliderMath {
     public static double drawnFraction(double fraction) {
         if (!(fraction > 0.0)) return 0.0;
         return Math.min(fraction, 1.0);
-    }
-
-    /** The message drawn across a slider's track: its text and the value rounded to tenths. */
-    public static String label(String text, double value) {
-        return text + ": " + Double.toString(Math.round(10.0 * value) / 10.0);
     }
 }
