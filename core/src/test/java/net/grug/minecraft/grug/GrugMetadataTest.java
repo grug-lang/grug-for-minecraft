@@ -410,6 +410,87 @@ class GrugMetadataTest {
     }
 
     @Test
+    void aQualifiedOldLabelMigratesOnceTheOtherModIsRemoved() throws Exception {
+        File beta = mods.resolve("beta").toFile();
+        assertTrue(beta.mkdirs());
+        Files.write(
+                new File(beta, "about.json").toPath(),
+                "{\"keys\": [{\"id\": \"toggle\", \"name\": \"Toggle\", \"default_key\": \"K\"}]}"
+                        .getBytes(StandardCharsets.UTF_8));
+        installAdapter(mods.toFile());
+
+        java.util.List<GrugMetadata.DeclaredKey> declared = GrugMetadata.declaredKeys();
+        assertEquals(
+                "Toggle",
+                declared.get(0).label(),
+                "The other mod is gone, so beta's label is the plain name again.");
+        String saved = "music:1.0\nkey_Toggle (beta.toggle):31\nkey_Sprint:32\n";
+        String migrated = GrugMetadata.migrateSavedKeys(saved, declared);
+        assertEquals(
+                "music:1.0\n"
+                        + "key_Toggle (beta.toggle):31\n"
+                        + "key_Sprint:32\n"
+                        + "key_key.grug.beta.toggle:31\n",
+                migrated,
+                "The qualified label beta was saved under while the other mod was installed is the "
+                        + "binding's own, so its rebind is appended under the stable name.");
+        assertEquals(
+                migrated,
+                GrugMetadata.migrateSavedKeys(migrated, declared),
+                "A second start finds the stable line and writes the same text.");
+    }
+
+    @Test
+    void aQualifiedNameThatAnotherCurrentLabelOwnsStaysWithThatBinding() throws Exception {
+        File beta = mods.resolve("beta").toFile();
+        File gamma = mods.resolve("gamma").toFile();
+        assertTrue(beta.mkdirs());
+        assertTrue(gamma.mkdirs());
+        Files.write(
+                new File(beta, "about.json").toPath(),
+                "{\"keys\": [{\"id\": \"toggle\", \"name\": \"Toggle\", \"default_key\": \"K\"}]}"
+                        .getBytes(StandardCharsets.UTF_8));
+        Files.write(
+                new File(gamma, "about.json").toPath(),
+                ("{\"keys\": [{\"id\": \"other\", \"name\": \"Toggle (beta.toggle)\","
+                                + " \"default_key\": \"L\"}]}")
+                        .getBytes(StandardCharsets.UTF_8));
+        installAdapter(mods.toFile());
+
+        java.util.List<GrugMetadata.DeclaredKey> declared = GrugMetadata.declaredKeys();
+        assertEquals("Toggle", declared.get(0).label());
+        assertEquals(
+                "Toggle (beta.toggle)",
+                declared.get(1).label(),
+                "gamma's own name is the text beta's historical label was qualified with.");
+        String saved = "key_Toggle (beta.toggle):31\n";
+        assertEquals(
+                "key_Toggle (beta.toggle):31\nkey_key.grug.gamma.other:31\n",
+                GrugMetadata.migrateSavedKeys(saved, declared),
+                "The line is gamma's own old label, so beta's historical qualified name must not "
+                        + "take it; only gamma's stable line is appended.");
+    }
+
+    @Test
+    void aQualifiedLabelNamingAnotherBindingIsLeftAlone() throws Exception {
+        File beta = mods.resolve("beta").toFile();
+        assertTrue(beta.mkdirs());
+        Files.write(
+                new File(beta, "about.json").toPath(),
+                "{\"keys\": [{\"id\": \"toggle\", \"name\": \"Toggle\", \"default_key\": \"K\"}]}"
+                        .getBytes(StandardCharsets.UTF_8));
+        installAdapter(mods.toFile());
+
+        java.util.List<GrugMetadata.DeclaredKey> declared = GrugMetadata.declaredKeys();
+        String saved = "key_Toggle (alpha.toggle):31\nkey_Toggle (beta.other):32\n";
+        assertEquals(
+                saved,
+                GrugMetadata.migrateSavedKeys(saved, declared),
+                "The suffix has to name this binding, so a line under another mod's id, or under "
+                        + "another id of this mod, is not this binding's to migrate.");
+    }
+
+    @Test
     void anOptionsFileWithBytesThePlatformCharsetCannotDecodeKeepsThem() throws Exception {
         File mod = mods.resolve("only").toFile();
         assertTrue(mod.mkdirs());
