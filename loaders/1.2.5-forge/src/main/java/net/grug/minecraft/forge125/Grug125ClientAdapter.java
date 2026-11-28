@@ -701,7 +701,10 @@ public class Grug125ClientAdapter extends Grug125Adapter {
         // and this does not call it, so the file and the option the player sees are untouched.
         minecraft.gameSettings.guiScale = scale;
         GuiScreen screen = minecraft.currentScreen;
-        if (screen == null) return;
+        // The runner's own empty screen stands in for no screen at all (see GrugEmptyScreen), and
+        // this is the same comparison every other screen call in this class makes. A scale set in
+        // the world alone only moves the window and the HUD, as on every other loader.
+        if (!GrugTestScreens.isOpen(screen, GrugEmptyScreen.class)) return;
         // Minecraft.resize lays the open screen out again after the window changes; this is the
         // same two calls, with the new scale in the resolution they are computed from.
         ScaledResolution scaled =
