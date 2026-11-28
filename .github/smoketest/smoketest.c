@@ -669,7 +669,7 @@ static union grug_value Level_place_block(ARGS) {
     return none();
 }
 REGISTER("Level", "place_block", Level_place_block);
-// explode (explode-Test, quarry_resistance-Test, explosion_resistance-Test, expect_explode_*-Test):
+// explode (explode-Test, quarry_resistance-Test, set_explosion_resistance-Test, expect_explode_*-Test):
 // the argument checks are the host's, and the blast itself is the game's. Each of the game's boundary
 // rays carries power * (0.7 + random * 0.6), loses 0.225 for every 0.3 it travels and
 // (resistance + 0.3) * 0.3 in a block, so a block is broken when what is left at its first sample is
@@ -1945,10 +1945,10 @@ static void clear_bes(void) {
     nbes = 0;
 }
 
-// Per-block registry: Block.init runs once per test on first placement, with set_block_entity,
-// set_inventory_size, set_shape and set_drops_nothing the only BlockInitContext entries the toy
-// world records. Any other setter a block calls leaves the test STUBBED, since nothing here reads
-// what it set.
+// Per-block registry: Block.init runs once per test on first placement, with set_hardness,
+// set_explosion_resistance, set_block_entity, set_inventory_size, set_shape and set_drops_nothing the
+// BlockInitContext entries the toy world records. Any other setter a block calls leaves the test
+// STUBBED, since nothing here reads what it set.
 struct blockdef { const char* name; long be_file; long slots; bool shape; bool drops_nothing; double resistance; };
 static struct blockdef* blockdefs;
 static size_t nblockdefs;
@@ -1988,11 +1988,11 @@ static union grug_value BIC_set_inventory_size(ARGS) {
     return none();
 }
 REGISTER("BlockInitContext", "set_inventory_size", BIC_set_inventory_size);
-// set_hardness (quarry_resistance-Test, explosion_resistance-Test): the strength, which every version
+// set_hardness (quarry_resistance-Test, set_explosion_resistance-Test): the strength, which every version
 // makes the blast resistance of a block that declares none, so the blast model below reads it.
 static union grug_value BIC_set_hardness(ARGS) { UNUSED; cur_binit.hardness = a[1]._number; return none(); }
 REGISTER("BlockInitContext", "set_hardness", BIC_set_hardness);
-// set_explosion_resistance (quarry_resistance-Test, explosion_resistance-Test): the number the game's
+// set_explosion_resistance (quarry_resistance-Test, set_explosion_resistance-Test): the number the game's
 // getExplosionResistance reports, which the blast model below reads. A block that never calls this
 // keeps the resistance its hardness gives it, as the loaders set it.
 static union grug_value BIC_set_explosion_resistance(ARGS) {
@@ -2055,8 +2055,8 @@ static long resolve_block(const char* name) {
         blockdefs[idx].slots = slots;
         blockdefs[idx].shape = shape;
         blockdefs[idx].drops_nothing = drops_nothing;
-        // Every version's setStrength makes the blast resistance at least the hardness, so a block
-        // that never declared one reports its hardness; the loaders then apply the declaration.
+        // Every version's hardness setter makes the blast resistance at least the hardness, so a
+        // block that never declared one reports its hardness; the loaders then apply the declaration.
         blockdefs[idx].resistance = has_resistance ? resistance : hardness;
         resolved_slots = slots;
         grug_deinit_entity(g_state, ent);
@@ -2066,10 +2066,10 @@ static long resolve_block(const char* name) {
 }
 
 // The resistance the explosion model reads: what a placed block's init declared, else its hardness,
-// which every version's setStrength makes the resistance of a block that declares none. -1 answers a
-// block the host has no number for, which a test that explodes one meets by name rather than by a
-// guess. The two vanilla blocks are the ones a committed test explodes; each reports the strength it
-// was given, both versions' setStrength making that the resistance.
+// which every version's hardness setter makes the resistance of a block that declares none. -1 answers
+// a block the host has no number for, which a test that explodes one meets by name rather than by a
+// guess. The two vanilla blocks are the ones a committed test explodes, and each was given only its
+// hardness, which every version makes its resistance.
 static const struct { const char* name; double resistance; } vanilla_resistance[] = {
     {"minecraft:bookshelf", 1.5},
     {"minecraft:glass", 0.3},
