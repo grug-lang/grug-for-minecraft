@@ -26,6 +26,7 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.HashMap;
@@ -6070,6 +6071,12 @@ public class HostFunctions {
     static final String DEFAULT_LANGUAGE = "en_us";
 
     /**
+     * Where a mod's language files live, relative to its own directory: the path the game's
+     * resource side reads, so a screen's text and the game's own text for a key come from one file.
+     */
+    static final String LANGUAGE_DIRECTORY = "assets/grug/lang";
+
+    /**
      * One mod's language texts for one language, with en_us beside them so a key the selected
      * language lacks falls back to it. Read once per mod, language and version of the files,
      * because a screen asks for its labels on every frame and a file read and parse per label would
@@ -6106,10 +6113,10 @@ public class HostFunctions {
      * and reports on every call, and a later fix of the file is then seen without a restart.
      *
      * <p>An entry is not stale either, because it remembers the version of the files it came from
-     * and a call whose files have changed reads them again: a player who edits a language file, or
-     * copies one into the mod's writable directory, sees the new text on the next call. Keeping the
-     * version in the entry rather than in the key means an edit replaces the entry instead of
-     * leaving the old one beside it.
+     * and a call whose files have changed reads them again: a player who edits a language file sees
+     * the new text on the next call. Keeping the version in the entry rather than in the key means
+     * an edit replaces the entry instead of leaving the old one beside it. The files are the mod's
+     * shipped asset files, which no writable copy overrides.
      */
     private static final Map<String, Translations> translations = new HashMap<>();
 
@@ -6119,7 +6126,8 @@ public class HostFunctions {
      *
      * <p>The mod is the one whose overlay, screen or test script is running: the key names no
      * resource literal, so there is nothing else for the host to read it from. A call made outside
-     * such a script is refused, because no mod's files can be named then.
+     * such a script is refused, because no mod's language file can be named then. Only that mod's
+     * own file is read, so another mod's key answers the key itself.
      */
     public static String String_translate(String key) {
         return translate("String.translate", key, null);
@@ -6161,45 +6169,95 @@ public class HostFunctions {
         return text.substring(0, at) + value + text.substring(at + 2);
     }
 
-    /** The language tables of {@code mod}, reading them the first time this language is asked. */
+    /**
+     * The language tables of {@code mod}, reading them the first time this language is asked.
+     *
+     * <p>Both files follow one contract: a file this host cannot read, whether because its path is
+     * refused, it is not a regular file, its bytes are not UTF-8 or its JSON does not parse,
+     * contributes no texts, is reported on every call, and the other file still answers. Nothing is
+     * kept for a pair of which either file cannot be read, so a fix is seen without a restart.
+     */
     private static Translations translationsFor(String method, String mod) {
         String language = GrugCore.getAdapter().languageCode();
         if (language == null || language.isEmpty()) {
             language = DEFAULT_LANGUAGE;
         }
         language = language.toLowerCase(Locale.ROOT);
-        boolean fallback = !language.equals(DEFAULT_LANGUAGE);
-        String cacheKey = mod + "\n" + language;
-        String stamp;
-        try {
-            stamp =
-                    langFileStamp(mod, language)
-                            + "\n"
-                            + (fallback ? langFileStamp(mod, DEFAULT_LANGUAGE) : "-");
-        } catch (IllegalArgumentException | IOException e) {
-            // The read below reports the same reason, on this call and on every later one because
-            // the pair is not cached.
-            Grug.hostFunctionErrorHappened(Grug.statePtr, method + ": " + e.getMessage());
+        String problem = languageCodeProblem(language);
+        if (problem != null) {
+            // The code names no file this host will build, so it is refused rather than read and
+            // the pair is not cached, exactly as a file that cannot be read is.
+            Grug.hostFunctionErrorHappened(Grug.statePtr, method + ": " + problem);
             return new Translations("", null, null);
         }
-        synchronized (translations) {
-            Translations cached = translations.get(cacheKey);
-            if (cached != null && cached.stamp.equals(stamp)) {
-                return cached;
+        boolean fallback = !language.equals(DEFAULT_LANGUAGE);
+        String cacheKey = mod + "\n" + language;
+        // A null stamp means the cache cannot tell this file's changes, so the cache is skipped and
+        // the read below reports why, once per call.
+        String stamp = langFileStamp(mod, language);
+        if (stamp != null && fallback) {
+            String fallbackStamp = langFileStamp(mod, DEFAULT_LANGUAGE);
+            stamp = fallbackStamp == null ? null : stamp + "\n" + fallbackStamp;
+        }
+        if (stamp != null) {
+            synchronized (translations) {
+                Translations cached = translations.get(cacheKey);
+                if (cached != null && cached.stamp.equals(stamp)) {
+                    return cached;
+                }
             }
         }
         LangFile selected = readLangFile(method, mod, language);
         LangFile fallbackFile = fallback ? readLangFile(method, mod, DEFAULT_LANGUAGE) : selected;
-        Translations made = new Translations(stamp, selected.texts, fallbackFile.texts);
-        // A file that could not be read reports its reason on every call, which matches the read it
-        // stands in for; only a clean pair is kept, so fixing the file is seen without a restart.
-        if (selected.broken || fallbackFile.broken) {
+        Translations made =
+                new Translations(stamp == null ? "" : stamp, selected.texts, fallbackFile.texts);
+        if (stamp == null || selected.broken || fallbackFile.broken) {
             return made;
         }
         synchronized (translations) {
             translations.put(cacheKey, made);
         }
         return made;
+    }
+
+    /**
+     * Why {@code language} is not a code this host will build a language file name from, or null
+     * when it is one. Only lowercase letters, digits and underscore are accepted, so a code that
+     * holds a path separator, a dot, a backslash or an absolute path is refused rather than read,
+     * the way {@code File.open} refuses a path outside the mod's own directory, and so is a name
+     * Windows keeps for a device, through the same check {@link GrugModData} makes.
+     */
+    static String languageCodeProblem(String language) {
+        for (int i = 0; i < language.length(); i++) {
+            char c = language.charAt(i);
+            if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_')) {
+                return "the loader's language code \""
+                        + language
+                        + "\" is not a file name: it may hold only lowercase letters, digits and"
+                        + " underscore, so it names no language file.";
+            }
+        }
+        if (GrugModData.isReserved(language)) {
+            return "the loader's language code \""
+                    + language
+                    + "\" is a device name Windows keeps for itself, so it names no language"
+                    + " file.";
+        }
+        return null;
+    }
+
+    /**
+     * The file a mod's language texts for {@code language} are read from, proven to stay inside the
+     * mod's own directory: {@link GrugModData#resolve} walks every component below the mods
+     * directory and refuses a symbolic link or junction at any of them, the same walk {@code
+     * File.open} makes, so a link cannot point the read at another mod's file or outside the tree.
+     */
+    private static Path langFile(String mod, String language) throws IOException {
+        File modsDir = GrugCore.getAdapter().getGrugModsDirectory();
+        Path anchor = modsDir.toPath();
+        Path root = anchor.toAbsolutePath().normalize().resolve(mod);
+        return GrugModData.resolve(
+                anchor, root, LANGUAGE_DIRECTORY + "/" + language + ".json", false);
     }
 
     /**
@@ -6210,28 +6268,29 @@ public class HostFunctions {
      * at all. The size is in the stamp beside the time because it is the one change a timestamp of
      * coarse granularity can miss, as on a filesystem that writes whole seconds.
      *
-     * @throws IllegalArgumentException when the path names a directory or leaves the mod's
-     *     directory
-     * @throws IOException when an existing component cannot be read
+     * <p>Null means the cache cannot tell this file's changes, because its path is refused or it
+     * cannot be statted or is not a regular file: the caller then reads it, so the reason is
+     * reported once, and keeps nothing in the cache.
      */
-    private static String langFileStamp(String mod, String language) throws IOException {
-        String path = "lang/" + language + ".json";
-        Path file =
-                GrugModData.resolveRead(
-                        GrugCore.getAdapter().getGrugModsDirectory(),
-                        GrugCore.getAdapter().getGameDirectory(),
-                        mod,
-                        path);
-        if (file == null) {
+    private static String langFileStamp(String mod, String language) {
+        try {
+            Path file = langFile(mod, language);
+            BasicFileAttributes attributes =
+                    Files.readAttributes(
+                            file, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+            if (!attributes.isRegularFile()) {
+                return null;
+            }
+            return file
+                    + " "
+                    + attributes.size()
+                    + " "
+                    + attributes.lastModifiedTime().to(TimeUnit.NANOSECONDS);
+        } catch (NoSuchFileException e) {
             return "absent";
+        } catch (IllegalArgumentException | IOException e) {
+            return null;
         }
-        BasicFileAttributes attributes =
-                Files.readAttributes(file, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
-        return file
-                + " "
-                + attributes.size()
-                + " "
-                + attributes.lastModifiedTime().to(TimeUnit.NANOSECONDS);
     }
 
     /** One language file's texts: an absent file is empty, and an unreadable one is marked. */
@@ -6249,21 +6308,27 @@ public class HostFunctions {
 
     /** The texts of one of a mod's language files, or an empty one when it is absent. */
     private static LangFile readLangFile(String method, String mod, String language) {
-        String path = "lang/" + language + ".json";
+        String path = LANGUAGE_DIRECTORY + "/" + language + ".json";
         String text;
         try {
-            text =
-                    GrugModData.read(
-                            GrugCore.getAdapter().getGrugModsDirectory(),
-                            GrugCore.getAdapter().getGameDirectory(),
-                            mod,
-                            path);
+            Path file = langFile(mod, language);
+            // The stamp the caller compared was read a moment before this, so this stat is made
+            // again here rather than assumed to still hold.
+            BasicFileAttributes attributes =
+                    Files.readAttributes(
+                            file, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+            if (!attributes.isRegularFile()) {
+                throw new IllegalArgumentException(
+                        "The path \"" + path + "\" names a directory, not a file.");
+            }
+            // The same strict UTF-8 read File.read_text makes, so bytes that are not UTF-8 are
+            // reported rather than replaced with a substitute character.
+            text = GrugModData.text(file, path);
+        } catch (NoSuchFileException e) {
+            return LangFile.MISSING;
         } catch (IllegalArgumentException | IOException e) {
             Grug.hostFunctionErrorHappened(Grug.statePtr, method + ": " + e.getMessage());
             return new LangFile(null, true);
-        }
-        if (text == null) {
-            return LangFile.MISSING;
         }
         try {
             JsonElement parsed = JsonParser.parseString(text);

@@ -1,5 +1,9 @@
 {
     "block.grug.coverage_block": "Coverage Block",
     "block.grug.coverage_fixture": "Coverage Fixture",
-    "item.grug.coverage_item": "Coverage Item"
+    "item.grug.coverage_item": "Coverage Item",
+    "translate.known": "A known text",
+    "translate.delta": "Delta %s",
+    "translate.twice": "%s then %s",
+    "translate.plain": "No placeholder"
 }
