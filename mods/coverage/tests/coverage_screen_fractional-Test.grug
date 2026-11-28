@@ -67,10 +67,12 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
-        # The field is at (10.25, 100.25), so the frame drew it from pixel (10, 100). A press on
-        # that pixel is the first the frame drew, which the raw bounds rejected on the loaders this
-        # test is for.
-        ctx.click_screen(10, 100, 0)
+        # The field is at (10.25, 100.25), so the frame drew it from pixel (10, 100) and a press on
+        # its top row is one the raw bounds rejected on the loaders this test is for. The right end
+        # of that row puts the caret after the field's "text" on every loader, because the field
+        # measures the distance to the click and the text is shorter, so the character below lands
+        # at the end without a caret key.
+        ctx.click_screen(160, 100, 0)
         step = 2
         ctx.not_done()
         return
@@ -90,12 +92,12 @@ export tick(ctx: TestTickContext) {
         # The click focused the field, so this character lands in its text rather than in
         # screen_key.
         ctx.press_screen_key(66, false, false, true)
-        step = 3
+        step = 5
         ctx.not_done()
         return
     }
 
-    if step == 3 {
+    if step == 5 {
         files: File = File.open(r"files")
         text: Option[string] = files.read_text("screen_typing/edit.txt")
         ctx.assert(text.has(), "The first pixel the frame drew should focus the field, so the typed B lands in its text.")
