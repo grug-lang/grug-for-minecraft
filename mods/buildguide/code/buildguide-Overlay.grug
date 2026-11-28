@@ -643,12 +643,13 @@ local _emit_shape(ctx: OverlayWorldContext, id: number, v: string, ox: number, o
 # The step bound only keeps a frame from running away; it cannot cut a converging solve, since no
 # first solve comes within thousands of it.
 # The second solve has no throw and no finite check in the reference. A parameter that is not a
-# number casts the row bound to 0, so every cell test is false and it draws only the origin cube. An
-# infinite parameter, or one whose cosh has overflowed, casts that bound to Integer.MIN_VALUE, so
-# its row loop runs about two billion times, which no frame can afford, and this port stalls there. A
-# solve that does not end also wedges the pool thread, which is the stall here. The cell loops keep
-# the reference's own bounds (0 to d, and h to the height) rather than a cube cap of this port's
-# own. about.json records the arms that differ from the reference.
+# number makes its base not a number, so the row bound casts to 0 and every cell test is false,
+# drawing only the origin cube. An infinite base, from an infinite parameter or a cosh that has
+# overflowed, casts that bound to Integer.MIN_VALUE, so its row loop runs about two billion times,
+# which no frame can afford, and this port stalls there. A solve that does not end also wedges the
+# pool thread, which is the stall here. The cell loops keep the reference's own bounds (0 to d, and
+# h to the height) rather than a cube cap of this port's own. about.json records the arms that
+# differ from the reference.
 
 local _emit_catenary(ctx: OverlayWorldContext, v: string, ox: number, oy: number, oz: number, size: number, colour: Color) {
     dx: number = _value_int(v, 0)
@@ -705,23 +706,22 @@ local _emit_catenary(ctx: OverlayWorldContext, v: string, ox: number, oy: number
             chi = a * Math.cosh(rl / a) + dy - a * Math.cosh((rl + dr) / a)
             steps = steps + 1
         }
-        # A solve that did not converge: a parameter that is not a number casts the reference's row
-        # bound to 0, so its rows test false and it draws only the origin cube, as here. An infinite
-        # parameter, or a finite one whose cosh has overflowed, casts that bound to
+        # A solve that did not converge: a parameter that is not a number makes the base not a
+        # number, so the reference's row bound casts to 0 and it draws only the origin cube, as
+        # here. A base that is a number is positive, and an infinite one casts that bound to
         # Integer.MIN_VALUE, whose row loop runs about two billion times, which stalls here, as a
         # step that kept going does.
+        base: number = a * Math.cosh(rl / a)
         if not (Math.abs(chi) <= 0.001) {
-            if rl != rl {
-                return
+            if base > 0 {
+                shape_blocked = true
             }
-            shape_blocked = true
             return
         }
         d: number = _trunc(Math.max(Math.abs(dx), Math.abs(dz)))
         unit_x: number = dx / d
         unit_z: number = dz / d
         fac: number = Math.sqrt(unit_x * unit_x + unit_z * unit_z)
-        base: number = a * Math.cosh(rl / a)
         if not _finite(base) {
             return
         }
