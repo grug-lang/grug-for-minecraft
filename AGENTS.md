@@ -112,15 +112,16 @@ revision goes to `main`. The measurement follows the evidence rules like any oth
   It opens the pull request in the same sitting and checks that its body opens with `Closes #<n>`
   (a draft if unfinished; the workflows trigger only on `pull_request`, so a branch without one is
   never verified), watches CI and fixes it until it is green. It reports in at most about 15 lines
-  (pull request link, head SHA, CI result, measurements, surprises) and never merges. A report ends
-  the subagent's turn, and the orchestrator resumes it with a follow-up, so a status request asks
-  for the report and stops; asking for a report and to carry on in the same message starves the
-  report, because the child never goes idle. A report and
+  (pull request link, head SHA, CI result, measurements, surprises, and every dispatch the branch
+  spent with its run id and verdict) and never merges. The same dispatch list goes in the pull
+  request body, because nothing else records it and the daily meta pass has otherwise to rebuild a
+  day's dispatches from run logs. A report ends the subagent's turn, and the orchestrator resumes it
+  with a follow-up, so a status request asks for the report and stops; asking for a report and to
+  carry on in the same message starves the report, because the child never goes idle. A report and
   the pull request body name only a run that finished on the head they describe; a run still in
-  flight is named as in flight. It never
-  closes, reopens or marks an issue not planned either: whether a task is finished or should be
-  closed is the orchestrator's decision, and a subagent that finds no saving reports the numbers
-  and its recommendation.
+  flight is named as in flight. It never closes, reopens or marks an issue not planned either:
+  whether a task is finished or should be closed is the orchestrator's decision, and a subagent
+  that finds no saving reports the numbers and its recommendation.
 - **Merging.** The orchestrator merges by rebase (`gh pr merge <n> --rebase`) once it has read the
   diff against the issue and judged that the change is unlikely to break `main` or lower coverage.
   Read the issue, the pull request description and the whole diff, ask what the change exists for
@@ -279,10 +280,15 @@ CI. Light jobs stay local: Gradle builds,
   missed release, not a routine Sunday.
 - Build's concurrency cancels an older run of the same ref, except on `main`. To run several
   variants at once, push the same commit to throwaway branches and dispatch each; delete them when
-  done. An experiment that changes only `.github/scripts/` keeps the caches warm. Editing
-  `.github/actions/setup-loader-build/action.yml`, a loader's `gradle.properties` or a build file
-  misses the exact cache keys; editing `build.yml` does not. The Gradle dependencies fall back to
-  the loader's previous entry (`restore-keys`), but the Minecraft toolchain has no fallback, so a
+  done. A dispatch waits for that ref's run to finish: check `gh run list --branch <ref> --limit 1
+  --json status` and dispatch nothing while it is queued or in progress, because the concurrency
+  cancels one of the two and neither produces a verdict. On 2026-11-28 six of ten dispatches were
+  cancelled, 1,060.6 of 1,503.9 dispatch minutes, and five dispatches of one branch spent 689.5
+  between them for nothing. An experiment that changes only `.github/scripts/` keeps the caches
+  warm. Editing `.github/actions/setup-loader-build/action.yml`, a loader's `gradle.properties` or
+  a build file misses the exact cache keys; editing `build.yml` does not. The Gradle dependencies
+  fall back to the loader's previous entry (`restore-keys`), but the Minecraft toolchain has no
+  fallback, so a
   miss there fetches it again, about 60 s on `1.20.6-forge`. The plan allows 20 concurrent jobs,
   shared by all runs: an agent waits for the queue before a proof, a measurement or a release it
   chooses to dispatch, while the four-hourly check above dispatches when due and lets its jobs
