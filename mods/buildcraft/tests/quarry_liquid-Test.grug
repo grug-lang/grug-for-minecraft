@@ -1,9 +1,21 @@
 # Covers the quarry's liquid rule (#1626): TileQuarry.doWork's builder treats water as soft
 # (API.softBlock) and lava as a block it may not break (API.unbreakableBlock), whichever way the
 # liquid flows. Level.get_block has no canonical name for a flowing liquid on the versions before
-# 1.20.6 (it answers minecraft:unknown there), so the quarry asks Level.get_liquid instead, and this
-# test fills the box with the liquids place_block puts down: still water on 1.20.6 and flowing water
-# on the four older loaders, which is the case that used to be cleared.
+# 1.20.6 (it answers that loader's own spelling, or minecraft:unknown), so the quarry asks
+# Level.get_liquid instead.
+# place_block puts down the still liquid on every loader, and the four older loaders turn a still
+# liquid into the flowing one when a neighbour of it changes. 1.2.5-forge and b1.7.3-stationapi
+# notify on their own place_block, and both Ornithe loaders write quietly, so the test notifies each
+# liquid itself below and every one of the four legs runs the flowing case that used to be cleared
+# and framed over: without the two-argument _is_soft and _is_unbreakable the water is named by no
+# canonical name and the lava is framed over.
+# 1.20.6 keeps one liquid block per liquid, whatever way it flows, so its water and lava stay the
+# blocks it placed and there is no flowing block id to reach. Its own case is a waterlogged block
+# instead (#1943): seagrass holds water as its fluid state although it is not a liquid block, so the
+# quarry has to clear it. It places seagrass in the box on that loader only, and the clear adds one
+# step there. Kinds of waterlogged block the test does not reach, because place_block places a
+# block's default state and those default states are not waterlogged: a waterlogged stair, slab or
+# fence. They fail the same way, since get_liquid reads the block and not its fluid state.
 # The quarry faces south (metadata 3), so its box is the 11 by 5 by 11 area that starts 5 blocks to
 # its west and 11 to its north, from its own height up. The world's clock is set by hand so every tick
 # of the quarry is a work step: the work needs 25 energy and 20 ticks of the world's clock since the
@@ -32,15 +44,34 @@ export tick(ctx: TestTickContext) {
     quarry: BlockEntity = placed.unwrap()
     quarry.set_saved_number("meta", 3)
 
-    # An interior cell of water and of lava, a frame cell of each, and a stone block to clear.
+    # An interior cell of water and of lava, a frame cell of each, a stone block to clear, and on
+    # 1.20.6 a seagrass that holds water without being a liquid.
     level.place_block(box_x + 2, y, box_z + 2, "minecraft:water")
     level.place_block(box_x + 3, y, box_z + 3, "minecraft:lava")
     level.place_block(box_x, y + 2, box_z, "minecraft:water")
     level.place_block(box_x + 10, y + 2, box_z + 10, "minecraft:lava")
     level.place_block(box_x + 5, y, box_z + 6, "minecraft:stone")
 
+    # The step the seagrass clear adds on 1.20.6, where the block exists.
+    expected_steps: number = 92
+    if me.loader_name() == "1.20.6-forge" {
+        # Seagrass holds water in its fluid state without being a liquid block, so it is the block
+        # #1943's first fix is about. It needs no water under it to be placed, and its own canSurvive
+        # answers true, so it stays in the air until the quarry clears it.
+        level.place_block(box_x + 7, y, box_z + 4, "minecraft:seagrass")
+        expected_steps = 93
+    }
+
+    # A neighbour change is what turns a still liquid block into the flowing one on the four older
+    # loaders, and the cell above each liquid is notified for it. 1.20.6 has one liquid block per
+    # liquid, so this changes nothing there and the water and lava stay the blocks placed above.
+    ctx.notify_neighbors(level, box_x + 2, y + 1, box_z + 2)
+    ctx.notify_neighbors(level, box_x + 3, y + 1, box_z + 3)
+    ctx.notify_neighbors(level, box_x, y + 3, box_z)
+    ctx.notify_neighbors(level, box_x + 10, y + 3, box_z + 10)
+
     # The host names the liquid itself, so the water and the lava are read as such even where
-    # get_block answers minecraft:unknown for the flowing block.
+    # get_block answers no canonical name for the flowing block.
     inner_water: Option[string] = level.get_liquid(box_x + 2, y, box_z + 2)
     ctx.assert(inner_water.has(), "The water placed in the box should be a liquid.")
     ctx.assert(inner_water.unwrap() == "minecraft:water", "Water should be named minecraft:water.")
@@ -49,13 +80,28 @@ export tick(ctx: TestTickContext) {
     ctx.assert(inner_lava.unwrap() == "minecraft:lava", "Lava should be named minecraft:lava.")
     ctx.assert(not level.get_liquid(box_x + 5, y, box_z + 6).has(), "Stone is not a liquid.")
 
+    # What the four older loaders hold now is the flowing block, which get_block cannot name: the
+    # assertion is what makes the flowing case this test proves visible, so a loader that stops
+    # converting a notified liquid fails here instead of quietly testing the still case. 1.20.6
+    # keeps the one block it placed.
+    if me.loader_name() != "1.20.6-forge" {
+        ctx.assert(level.get_block(box_x + 2, y, box_z + 2) != "minecraft:water", "The water in the box should be the flowing block.")
+        ctx.assert(level.get_block(box_x + 3, y, box_z + 3) != "minecraft:lava", "The lava in the box should be the flowing block.")
+    } else {
+        ctx.assert(level.get_block(box_x + 2, y, box_z + 2) == "minecraft:water", "1.20.6 should keep the water as its one water block.")
+        ctx.assert(level.get_block(box_x + 3, y, box_z + 3) == "minecraft:lava", "1.20.6 should keep the lava as its one lava block.")
+        # The waterlogged block holds water and is not a liquid, so get_liquid answers none for it.
+        ctx.assert(not level.get_liquid(box_x + 7, y, box_z + 4).has(), "Seagrass is not a liquid.")
+    }
+
     quarry.receive_energy(7000)
     original_time: number = level.get_time()
     time: number = 100000
     level.set_time(time)
 
     # Steps until the far top corner, the last cell of the frame, is a frame. The frame has 92 cells,
-    # one of them lava that keeps its space, so 91 frames, plus the stone clear: 92 steps.
+    # one of them lava that keeps its space, so 91 frames, plus the stone clear: 92 steps, and one
+    # more on 1.20.6 for the seagrass.
     step: number = 0
     while step < 200 and level.get_block(box_x + 10, y + 4, box_z + 10) != "grug:frame" {
         time = time + 20
@@ -64,7 +110,8 @@ export tick(ctx: TestTickContext) {
         step = step + 1
     }
     ctx.assert(level.get_block(box_x + 10, y + 4, box_z + 10) == "grug:frame", "The quarry should finish its frame.")
-    ctx.assert(step == 92, String.concat("The frame and the one clear should take 92 steps, not ", String.from_number(step)))
+    step_message: string = String.concat("The frame and its clears should not take ", String.from_number(step))
+    ctx.assert(step == expected_steps, step_message)
 
     # The liquids are where they were: neither was cleared, so something is still liquid there.
     ctx.assert(level.get_liquid(box_x + 2, y, box_z + 2).has(), "The quarry should leave the water in the box alone.")
@@ -75,6 +122,9 @@ export tick(ctx: TestTickContext) {
     ctx.assert(level.get_block(box_x, y + 2, box_z) == "grug:frame", "A frame should go over the water on a frame cell.")
     ctx.assert(level.get_block(box_x + 10, y + 2, box_z + 10) != "grug:frame", "A frame cell with lava on it should get no frame.")
     ctx.assert(level.get_block(box_x + 5, y, box_z + 6) == "minecraft:air", "The stone block in the box should be cleared.")
+    if me.loader_name() == "1.20.6-forge" {
+        ctx.assert(level.get_block(box_x + 7, y, box_z + 4) == "minecraft:air", "The quarry should clear the seagrass, which is waterlogged but not a liquid.")
+    }
     ctx.assert(level.get_block(box_x + 10, y + 4, box_z + 10) == "grug:frame", "The last cell of the frame should be a frame.")
 
     # The clock goes back where it was, so a later test's sky and light are not this test's.

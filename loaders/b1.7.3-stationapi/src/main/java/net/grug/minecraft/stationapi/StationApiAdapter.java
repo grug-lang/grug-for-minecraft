@@ -1415,8 +1415,20 @@ public class StationApiAdapter implements ModLoaderAdapter {
         // This version's still and flowing liquid blocks share their material, so the material is
         // what names the liquid and the block id cannot tell a flowing water from a still one
         // without naming an id (#1626).
-        Material material =
-                world.getMaterial((int) Math.floor(x), (int) Math.floor(y), (int) Math.floor(z));
+        //
+        // The material comes from the table entry, not from World.getMaterial, which dereferences
+        // the entry with no null check. A world whose mod set dropped a block gives an id with no
+        // entry, and the quarry now asks for a liquid in every cell of its box, so the game would
+        // throw out of the host call instead of answering that the cell holds no liquid (#1943).
+        int posX = (int) Math.floor(x);
+        int posY = (int) Math.floor(y);
+        int posZ = (int) Math.floor(z);
+        int id = world.getBlockId(posX, posY, posZ);
+        Block block = (id > 0 && id < Block.BLOCKS.length) ? Block.BLOCKS[id] : null;
+        if (block == null) {
+            return null;
+        }
+        Material material = block.material;
         if (material == Material.WATER) {
             return "minecraft:water";
         }
