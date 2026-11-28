@@ -131,6 +131,7 @@ public class Grug125ClientAdapter extends Grug125Adapter {
      * Adds the line to the chat the client's HUD draws, or to the log alone when a CI run must not
      * draw it.
      */
+    @GrugGenerated("a CI run logs the line instead of drawing it, so no CI run reaches the HUD arm")
     @Override
     public void chatSend(String text) {
         // A CI run is not watched, and the chat HUD is drawn into every capture whose crop reaches
