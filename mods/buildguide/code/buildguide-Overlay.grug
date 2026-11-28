@@ -320,6 +320,11 @@ export render_world(ctx: OverlayWorldContext) {
         files: File = File.open(r"files")
         _ensure_config(files)
         _ensure_state(files, level, name, dimension, key, x, y, z)
+        # A pass queued at the end of the previous world's last frame belongs to that world's
+        # state, not to this one: the state loaded here has to draw its own generating frame
+        # first, so the flag starts clear and this frame's end sets it again for whatever the new
+        # state still waits on.
+        generation_waiting = false
     }
     _apply_pending(x, y, z)
     # The generation pass that follows the previous frame's draw, and since this client draws the
@@ -628,17 +633,21 @@ local _emit_shape(ctx: OverlayWorldContext, id: number, v: string, ox: number, o
 # where the step recomputes a chi of NaN so the loop ends and the Double.isFinite check then throws
 # the reference's error arm; or the step changes nothing because the derivative overflowed, where
 # the reference repeats that step forever, which wedges its pool thread for good and freezes the
-# client with asyncEnabled false. The first two are told apart here after the loop: a non-finite
-# parameter is the red row and the empty buffer, and a finite parameter that did not converge is the
-# stall, which shows the spinner, the white row and no cells where the reference never returns from
-# it. The port draws the origin cube for a stalled shape, where the reference draws nothing, because
-# its buffer holds the origin cube and its draw skips an unready shape; about.json records that.
+# client with asyncEnabled false. The arms are told apart here after the loop: a non-finite
+# parameter is the red row and the empty buffer, a finite parameter whose chi is a number that did
+# not converge is the stall, which shows the spinner, the white row and no cells where the
+# reference never returns from it, and a finite parameter whose chi is NaN never entered the
+# reference's loop at all, so this port goes on to the second solve as the reference does. The port
+# draws the origin cube for a stalled shape, where the reference draws nothing, because its buffer
+# holds the origin cube and its draw skips an unready shape; about.json records that.
 # The step bound only keeps a frame from running away; it cannot cut a converging solve, since no
 # first solve comes within thousands of it.
-# The second solve has no throw and no finite check in the reference. A non-finite rl or base makes
-# every cell test false, or leaves the row loop with no cells, so the reference draws only the
-# origin cube; a solve that does not end wedges the pool thread, which is the stall here. The cell
-# loops keep the reference's own bounds (0 to d, and h to the height) rather than a cube cap of this
+# The second solve has no throw and no finite check in the reference. A non-finite rl (a NaN
+# residual) makes every cell test false, so the reference draws only the origin cube. A finite rl
+# whose cosh has overflowed makes its h cast -Infinity, which Java narrows to Integer.MIN_VALUE, so
+# its row loop runs about two billion times, which no frame can afford, and this port stalls there.
+# A solve that does not end also wedges the pool thread, which is the stall here. The cell loops
+# keep the reference's own bounds (0 to d, and h to the height) rather than a cube cap of this
 # port's own. about.json records the arms that differ from the reference.
 
 local _emit_catenary(ctx: OverlayWorldContext, v: string, ox: number, oy: number, oz: number, size: number, colour: Color) {
@@ -670,12 +679,18 @@ local _emit_catenary(ctx: OverlayWorldContext, v: string, ox: number, oy: number
             if not _finite(a) {
                 # The reference throws: a red row and an empty buffer, with no cells and no cube.
                 shape_failed = true
-            } else {
+                return
+            }
+            if _finite(chi) {
                 # The reference's step repeats forever, so this is its never-returning arm: the
                 # shape stays generating, and the draw shows the stalled set's origin cube.
                 shape_blocked = true
+                return
             }
-            return
+            # A chi that is not a number with a finite parameter is the loop the reference never
+            # enters, because its own comparison is false for NaN: its first loop leaves the
+            # parameter at 1 and it goes on to the second solve below, which either ends in the
+            # reference's empty draw or in its never-returning arm.
         }
         rl: number = 0
         chi = a * Math.cosh(rl / a) + dy - a * Math.cosh((rl + dr) / a)
@@ -1499,9 +1514,10 @@ local _emit_pyramid(ctx: OverlayWorldContext, v: string, ox: number, oy: number,
         h_start = Math.floor(height + 1)
     }
     absolute_height: number = Math.abs(height)
-    # The widest row is the base, at radius plus one before the corner round-off, so it bounds every
-    # row's square and therefore the whole walk.
-    bound_r: number = _trunc(Math.ceil((radius + 1 + offset) / Math.cos(Math.pi() / sides)))
+    # The widest row is the base at h 0, whose r is radius, so each row walks a square of at most
+    # ceil((radius + offset) / cos(pi / sides)) each way. Bounding that square bounds every row,
+    # including a negative height whose rows run up to the same base.
+    bound_r: number = _trunc(Math.ceil((radius + offset) / Math.cos(Math.pi() / sides)))
     if not _box_fits(h_end - h_start, 2 * bound_r + 1, 2 * bound_r + 1) {
         return
     }
@@ -4346,14 +4362,19 @@ local _set_gen_pending(set: string, id: number) bool {
 }
 
 # ShapeSet.updateAllShapes, which every setter of the set's colours and cube sizes ends in: every
-# shape the set holds is walked again, because each buffer carries those values. A shape the set
-# holds is one it has a shape entry for, whether or not the entry was generated since the load, so
-# the record is written for each of them and the generation pass walks them all.
+# shape the set holds is walked again, because each buffer carries those values and each walk
+# clears the shape's error before it starts. A shape the set holds is one it has a shape entry for,
+# whether or not the entry was generated since the load, so the record is written for each of them
+# and the generation pass walks them all.
 
 local _set_invalidate_all(set: string) string {
     id: number = 0
     while id < _shape_count() {
-        if String.length(_set_shape_values(set, id)) > 0 {
+        values: string = _set_shape_values(set, id)
+        if String.length(values) > 0 {
+            # Shape.update clears the shape's error before it walks it again, so an edit after a
+            # failed generation restarts it instead of leaving the red entry the failed pass wrote.
+            set = _set_put_shape(set, id, values, false)
             set = _set_gen_put(set, id, "g", _set_gen_since(set, id), 0)
         }
         id = id + 1
@@ -6135,12 +6156,13 @@ local _shape_choose(id: number) {
         values: string = _set_shape_values(set, id)
         record: string = _set_field_value(set, _set_gen_key(id))
         current: number = _set_int(set, "index", 0)
-        # A class the set already holds keeps its values and its buffer, and the reference's
-        # setShape does not update it; the first use of a class starts a shape that has to be
-        # generated, as ShapeSet.getShape's own update does.
+        # A class the set already holds keeps its values, its buffer and its error state, and the
+        # reference's setShape does not update it; the first use of a class starts a shape that has
+        # to be generated, as ShapeSet.getShape's own update does.
         if String.length(values) == 0 {
             values = _shape_defaults(id)
             set = _set_gen_put(set, id, "g", 0, 0)
+            set = _set_put_shape(set, id, values, false)
         } else if String.length(record) == 0 and id != current {
             # A load restored this class and nothing has walked it since: restorePersistence makes a
             # shape with no buffer, ShapeSet.setIndex changes only the index, and the load's
@@ -6149,7 +6171,6 @@ local _shape_choose(id: number) {
             # cube included, until a colour or cube-size change restarts every shape the set holds.
             set = _set_gen_put(set, id, "u", 0, 0)
         }
-        set = _set_put_shape(set, id, values, false)
         set = _set_with_field(set, "index", String.from_number(id))
         state = _state_with_set(state, _state_index(), set)
     }
