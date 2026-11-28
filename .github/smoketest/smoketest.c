@@ -153,6 +153,10 @@ enum kind {
     K_LIST_ROW_RESPONSE,
     K_RANDOM,
 };
+// What a Screenshot's capture recorded, as GrugScreenshot holds it: the rectangle it read and a
+// token of the drawn state the frame had. Capturing replaces the entity in the game, so the fields
+// are replaced here rather than kept on the builder.
+struct shot { bool captured; int left, top, right, bottom; double tolerance; uint64_t content; };
 struct obj {
     enum kind kind;
     double x, y, z;
@@ -162,6 +166,7 @@ struct obj {
     const char* str;
     void* priv;  // the state behind a screen, a widget, a context or a row response
     uint64_t seed;  // a Random's 48-bit state, as java.util.Random keeps it
+    struct shot shot;
 };
 static struct obj* objs;
 static size_t nobjs, capobjs;
@@ -4239,22 +4244,144 @@ static union grug_value TTC_set_box_radius(ARGS) {
     return none();
 }
 REGISTER("TestTickContext", "set_box_radius", TTC_set_box_radius);
-// Screenshots are tokens equal to themselves (#1548): nothing is drawn, so a capture is always the
-// same as the reference and a test that mixes world changes with a screenshot goes on. The one
-// comparison that cannot hold is differs_from, which fails unless asked for no difference.
-static union grug_value TTC_screenshot(ARGS) { UNUSED; stubbed = true; return id(new_obj(K_SHOT)); }
+// Screenshots (#1548, #1586). This host paints nothing, so a capture holds the rectangle it was
+// asked for and a token of the drawn state the frame had: the screen that is up, whether the test
+// mod's world overlay drew, and where the player stands. Two captures of one state are 0% changed
+// and a state that differs is 100%. A placed block is not in the token, because no world is drawn
+// here, so the rendering tests that need a real frame still fail rather than passing on a change
+// nothing drew.
+#define SHOT_FRAME_W 1280
+#define SHOT_FRAME_H 720
+static uint64_t shot_mix(uint64_t h, uint64_t v) { h ^= v; return h * 1099511628211ULL; }
+static uint64_t shot_mix_double(uint64_t h, double d) { uint64_t bits; memcpy(&bits, &d, sizeof bits); return shot_mix(h, bits); }
+// The drawn state a capture reads: which screen is up, whether the test mod's world overlay drew
+// the last frame, and where the player stands, which is everything a world frame of this host can
+// tell apart.
+static uint64_t shot_content(void) {
+    uint64_t h = 1469598103934665603ULL;
+    h = shot_mix(h, screen_is_open ? 1u : 0u);
+    h = shot_mix(h, mod_screen_open() ? 1u : 0u);
+    h = shot_mix(h, world_overlay_drawn_flag ? 1u : 0u);
+    h = shot_mix_double(h, player_x);
+    h = shot_mix_double(h, player_y);
+    h = shot_mix_double(h, player_z);
+    return h;
+}
+// GrugScreenshots.rectangleProblem: the frame's coordinate range first, in x1, y1, x2, y2 order,
+// then the rectangle the truncated values leave, with the host's wording. The truncation is the
+// Java cast, which is why a far edge of 590.5 compares as 590.
+static const char* shot_coordinate_problem(const char* name, double value, int limit, char* out, size_t cap) {
+    if (!(value < 0 || value > limit)) return NULL;
+    snprintf(out, cap, "%s is %d, which is outside the %dx%d frame (0 to %d)", name, java_int(value), SHOT_FRAME_W, SHOT_FRAME_H, limit);
+    return out;
+}
+static const char* shot_rectangle_problem(double x1, double y1, double x2, double y2, char* out, size_t cap) {
+    static const char* const names[4] = {"x1", "y1", "x2", "y2"};
+    const double values[4] = {x1, y1, x2, y2};
+    const int limits[4] = {SHOT_FRAME_W, SHOT_FRAME_H, SHOT_FRAME_W, SHOT_FRAME_H};
+    for (int i = 0; i < 4; i++)
+        if (shot_coordinate_problem(names[i], values[i], limits[i], out, cap)) return out;
+    int left = java_int(x1), top = java_int(y1), right = java_int(x2), bottom = java_int(y2);
+    if (right > left && bottom > top) return NULL;
+    snprintf(out, cap, "the rectangle is empty, since (%d,%d) is not below and right of (%d,%d)", right, bottom, left, top);
+    return out;
+}
+// Why two captures cannot be compared, or NULL when they can: both have to have been captured, and
+// then GrugScreenshots.changedPercent refuses two rectangles of different sizes.
+static const char* shot_comparison_problem(const struct obj* one, const struct obj* other, char* out, size_t cap) {
+    if (!one->shot.captured || !other->shot.captured) return "both screenshots have to be captured first, with Screenshot.capture, before they can be compared.";
+    int one_w = one->shot.right - one->shot.left, one_h = one->shot.bottom - one->shot.top;
+    int other_w = other->shot.right - other->shot.left, other_h = other->shot.bottom - other->shot.top;
+    if (one_w == other_w && one_h == other_h) return NULL;
+    snprintf(out, cap, "the two captures are %dx%d and %dx%d, so they are not two views of the same rectangle", one_w, one_h, other_w, other_h);
+    return out;
+}
+// How much of a frame changed, as GrugScreenshots.changedPercent answers it over pixels: 0 when the
+// two captures recorded the same drawn state and 100 when they recorded different ones. A host that
+// paints nothing cannot tell a repaint from a new scene, so every recorded difference is the whole
+// frame.
+static double shot_changed_share(const struct obj* one, const struct obj* other) {
+    return one->shot.content == other->shot.content ? 0.0 : 100.0;
+}
+static union grug_value TTC_screenshot(ARGS) { UNUSED; return id(new_obj(K_SHOT)); }
 REGISTER("TestTickContext", "screenshot", TTC_screenshot);
-static union grug_value Shot_self(ARGS) { UNUSED; stubbed = true; return a[0]; }
-REGISTER("Screenshot", "capture", Shot_self);
-REGISTER("Screenshot", "tolerance", Shot_self);
-static union grug_value Shot_equals(ARGS) { UNUSED; stubbed = true; return none(); }
+// A capture reads the recorded drawn state rather than a frame the game painted, so it always
+// answers, and the rectangle is the only thing that can go wrong with it.
+static union grug_value Shot_capture(ARGS) {
+    UNUSED;
+    struct obj* s = get_obj(a[0]._id, K_SHOT);
+    char bad[512];
+    if (shot_rectangle_problem(a[1]._number, a[2]._number, a[3]._number, a[4]._number, bad, sizeof bad)) return fail("Screenshot.capture: %s", bad);
+    s->shot.captured = true;
+    s->shot.left = java_int(a[1]._number);
+    s->shot.top = java_int(a[2]._number);
+    s->shot.right = java_int(a[3]._number);
+    s->shot.bottom = java_int(a[4]._number);
+    s->shot.content = shot_content();
+    // A screen is the game's own drawing, which this host models nothing of, so a capture of one is
+    // a frame it cannot vouch for (overlay_tooltip skips its look here for the same reason).
+    if (screen_is_open || mod_screen_open()) stubbed = true;
+    return a[0];
+}
+REGISTER("Screenshot", "capture", Shot_capture);
+// Only a whole percentage from 0 to 100 means anything. No committed test's mod is an exact port,
+// so the refusal GrugTestState.checkTolerance makes for one has no caller here. GrugScreenshot is
+// immutable and the host stores a fresh one under the same id, so a tolerance set after a capture
+// forgets the capture. The tolerance itself is kept because it is part of the payload even though
+// the comparison that would read it is a stub.
+static union grug_value Shot_tolerance(ARGS) {
+    UNUSED;
+    struct obj* s = get_obj(a[0]._id, K_SHOT);
+    double percent = a[1]._number;
+    if (percent < 0 || percent > 100 || percent != floor(percent)) {
+        char text[40];
+        double_text(percent, text, sizeof text);
+        return fail("Screenshot.tolerance: percent must be a whole number between 0 and 100, but got %s.", text);
+    }
+    s->shot.tolerance = percent;
+    s->shot.captured = false;
+    s->shot.content = 0;
+    return a[0];
+}
+REGISTER("Screenshot", "tolerance", Shot_tolerance);
+// A reference comparison needs the reference image and a painted frame, and this host has neither,
+// so only the rectangle is checked and the comparison itself is a stub.
+static union grug_value Shot_equals(ARGS) {
+    UNUSED;
+    char bad[512];
+    if (shot_rectangle_problem(a[2]._number, a[3]._number, a[4]._number, a[5]._number, bad, sizeof bad)) return fail("Screenshot.equals: %s", bad);
+    stubbed = true;
+    return none();
+}
 REGISTER("Screenshot", "equals", Shot_equals);
-static union grug_value Shot_change_from(ARGS) { UNUSED; stubbed = true; return num(0); }
+static union grug_value Shot_change_from(ARGS) {
+    UNUSED;
+    struct obj* s = get_obj(a[0]._id, K_SHOT);
+    struct obj* o = get_obj(a[1]._id, K_SHOT);
+    char bad[256];
+    const char* problem = shot_comparison_problem(s, o, bad, sizeof bad);
+    if (problem) return fail("Screenshot.change_from: %s", problem);
+    // The share is the recorded drawn states', not pixels this host never read.
+    stubbed = true;
+    return num(shot_changed_share(s, o));
+}
 REGISTER("Screenshot", "change_from", Shot_change_from);
 static union grug_value Shot_differs_from(ARGS) {
     UNUSED;
+    double percent = a[2]._number;
+    if (percent < 0 || percent > 100 || percent != floor(percent)) {
+        char text[40];
+        double_text(percent, text, sizeof text);
+        return fail("Screenshot.differs_from: percent must be a whole number between 0 and 100, but got %s.", text);
+    }
+    struct obj* s = get_obj(a[0]._id, K_SHOT);
+    struct obj* o = get_obj(a[1]._id, K_SHOT);
+    char bad[256];
+    const char* problem = shot_comparison_problem(s, o, bad, sizeof bad);
+    if (problem) return fail("Screenshot.differs_from: %s", problem);
+    double changed = shot_changed_share(s, o);
+    if (changed < percent) return fail("Screenshot.differs_from: the frame still shows what it showed before, since only %.1f%% of its pixels changed and at least %d%% was asked for.", changed, (int)percent);
     stubbed = true;
-    if (a[2]._number > 0) return fail("Screenshot.differs_from: the smoketest draws nothing, so two captures never differ");
     return none();
 }
 REGISTER("Screenshot", "differs_from", Shot_differs_from);
