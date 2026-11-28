@@ -420,19 +420,39 @@ public final class GrugMetadata {
      *
      * <p>An old label came from the mods installed when it was assigned, so a label that a newly
      * installed mod with an earlier load order has taken cannot be attributed to the mod that owned
-     * it: no file records that. A rebind saved by an older build is therefore converted on the
-     * first start that finds it, and from the first save under the stable name the assignment
-     * cannot move again.
+     * it: no file records that. A label that a second mod's binding made ambiguous was saved with
+     * the {@code " (<mod>.<id>)"} suffix instead ({@link DeclaredKey#label()}), and that line is
+     * the binding's own because the suffix names its mod and id, so it is a second old name: it
+     * migrates the rebind once the second mod is removed and the label is the plain name again,
+     * unless a label installed now already owns that text. A rebind saved by an older build is
+     * therefore converted on the first start that finds it, and from the first save under the
+     * stable name the assignment cannot move again.
      *
      * <p>A line this cannot parse is left as it is, and so is every line that is not a declared
      * binding's old name. The answer is the same text when nothing matched.
      */
     public static String migrateSavedKeys(String options, List<DeclaredKey> declared) {
+        Set<String> labels = new HashSet<>();
+        for (DeclaredKey declaredKey : declared) labels.add(declaredKey.label());
         Map<String, String> renamed = new HashMap<>();
         for (DeclaredKey declaredKey : declared) {
             String oldName = "key_" + declaredKey.label();
             String newName = "key_" + declaredKey.savedName();
             if (!oldName.equals(newName)) renamed.put(oldName, newName);
+            // A label that a second mod's binding made ambiguous carried the mod and id suffix,
+            // and that line stays in the file after the second mod is removed while this binding's
+            // label is the plain name again. The suffix identifies this binding, so the qualified
+            // text is its second old name, unless a label installed now already owns that text: a
+            // line under a current label is that binding's saved key, not this one's (#1918).
+            String qualified =
+                    declaredKey.key().name()
+                            + " ("
+                            + declaredKey.mod()
+                            + '.'
+                            + declaredKey.key().id()
+                            + ')';
+            if (qualified.equals(declaredKey.label()) || labels.contains(qualified)) continue;
+            renamed.put("key_" + qualified, newName);
         }
         if (renamed.isEmpty()) return options;
         String[] lines = options.split("\n", -1);
