@@ -65,11 +65,8 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 3 {
-        # Escape closes a screen that was armed with Z, so no later test inherits an open screen.
-        ctx.press_screen_key(90, false, false, true)
-        ctx.press_screen_key(256, false, false, true)
-        # The wait below starts at zero even though the label read reset it, so its bound counts
-        # only the close it is about.
+        # This test opened the screen, so it closes it, and no later test inherits an open one.
+        ctx.close_screen()
         waited = 0
         step = 4
         ctx.not_done()
