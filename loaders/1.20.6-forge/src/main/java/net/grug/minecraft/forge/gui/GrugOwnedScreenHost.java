@@ -17,6 +17,7 @@ import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Checkbox;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.narration.NarratedElementType;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.gui.screens.Screen;
@@ -89,6 +90,17 @@ public final class GrugOwnedScreenHost extends Screen {
     /** The key whose press is still held, so the next press of it is reported as a repeat. */
     private int heldKey = -1;
 
+    /**
+     * The field the player last had focused, with its text and caret at the moment the game cleared
+     * the focus, so a rebuild can put them back (#1914).
+     */
+    private GrugWidget rememberedFocus;
+
+    private boolean carryingFocus;
+    private String rememberedText = "";
+    private int rememberedCaret;
+    private int rememberedSelection;
+
     public GrugOwnedScreenHost(GrugOwnedScreen screen) {
         super(Component.literal("Grug screen"));
         this.screen = screen;
@@ -116,8 +128,9 @@ public final class GrugOwnedScreenHost extends Screen {
     @Override
     protected void init() {
         // A resize rebuilds the game's widgets from the model: core asks screen_init again first,
-        // so
-        // the widgets it declared this time are the ones mirrored.
+        // so the widgets it declared this time are the ones mirrored. The focused field's caret
+        // and selection are remembered by clearFocus and setInitialFocus, because the game drops
+        // the focus before this runs (#1914).
         clearWidgets();
         mirrors.clear();
         GrugOwnedScreens.initScreen(screen, width, height);
@@ -126,6 +139,84 @@ public final class GrugOwnedScreenHost extends Screen {
             mirrors.put(widget, mirror);
             addRenderableWidget(mirror);
         }
+    }
+
+    /** Rebuilds the widgets the way a resize does, so a test reaches a rebuild without one. */
+    public void rebuild() {
+        rebuildWidgets();
+    }
+
+    /**
+     * Remembers the field the player is typing into, so a rebuild can put the caret and selection
+     * back on it (#1914). A widget that is not a field takes the memory away, because the focus the
+     * game gave it is the player's current one.
+     */
+    @Override
+    public void setFocused(GuiEventListener focused) {
+        super.setFocused(focused);
+        if (!carryingFocus) rememberedFocus = null;
+        if (!(focused instanceof EditBox)) return;
+        for (Map.Entry<GrugWidget, AbstractWidget> entry : mirrors.entrySet()) {
+            if (entry.getValue() == focused) {
+                rememberedFocus = entry.getKey();
+                return;
+            }
+        }
+    }
+
+    /**
+     * Takes the focused field's caret and selection while the game still has them, because the game
+     * clears the focus before it rebuilds the widgets. A focus loss that is not a rebuild leaves
+     * the memory cleared, so a plain click takes the keyboard away for good.
+     */
+    @Override
+    public void clearFocus() {
+        if (getFocused() instanceof EditBox) {
+            for (Map.Entry<GrugWidget, AbstractWidget> entry : mirrors.entrySet()) {
+                if (entry.getValue() != getFocused()) continue;
+                EditBox field = (EditBox) entry.getValue();
+                rememberedFocus = entry.getKey();
+                rememberedText = field.getValue();
+                rememberedCaret = field.getCursorPosition();
+                rememberedSelection = highlightPosition(field, rememberedCaret);
+                break;
+            }
+        }
+        carryingFocus = true;
+        super.clearFocus();
+        carryingFocus = false;
+    }
+
+    /**
+     * Puts the caret, the selection and the focus back after a rebuild, which runs this once the
+     * new widgets exist. The state is applied only while the field the mod declared still holds the
+     * text it had, which is what {@code GrugWidget.setText} promises (#1914).
+     */
+    @Override
+    protected void setInitialFocus() {
+        super.setInitialFocus();
+        if (rememberedFocus == null) return;
+        AbstractWidget mirror = mirrors.get(rememberedFocus);
+        if (!(mirror instanceof EditBox)) return;
+        EditBox field = (EditBox) mirror;
+        if (!rememberedText.equals(field.getValue())) return;
+        field.setCursorPosition(rememberedCaret);
+        field.setHighlightPos(rememberedSelection);
+        setFocused(field);
+    }
+
+    /**
+     * The other end of a field's selection, which the game's field keeps private. It is the end the
+     * selected text reaches from the caret: the text before the caret is the selection when it
+     * matches, otherwise the selection follows the caret. Text that repeats makes both ends match,
+     * and either end selects the same range, so the caret stays the same either way (#1914).
+     */
+    private static int highlightPosition(EditBox field, int caret) {
+        String selected = field.getHighlighted();
+        if (selected.isEmpty()) return caret;
+        int before = caret - selected.length();
+        if (before >= 0 && field.getValue().startsWith(selected, before)) return before;
+        return caret + selected.length();
     }
 
     /** The game's own widget for one the mod declared, at the state the mod last set it to. */
@@ -159,6 +250,8 @@ public final class GrugOwnedScreenHost extends Screen {
         if (widget.kind() == GrugWidgetKind.TEXT_FIELD) {
             EditBox field =
                     new EditBox(this.font, x, y, widgetWidth, widgetHeight, Component.literal(""));
+            // The mod's text is the truth and core imposes no limit, so the game's own field takes
+            // the whole of it rather than cutting the model's text behind its back (#1915).
             field.setMaxLength(TEXT_FIELD_MAX_LENGTH);
             field.setValue(widget.text());
             field.setTextColor(widget.textColour());
@@ -469,6 +562,33 @@ public final class GrugOwnedScreenHost extends Screen {
             GrugOwnedScreens.sliderMoved(screen, widget, this.value);
             // The mod's export may have kept a different value, so the handle follows what it kept.
             this.value = widget.sliderFraction();
+        }
+
+        /**
+         * Moves the handle to the mouse along the same travel the handle is drawn on, which is the
+         * track less the 8-pixel handle. The game's own arithmetic divides by {@code width - 8}, so
+         * a track as wide as the handle would divide by zero and leave the value at NaN, where the
+         * slider never moves; the travel never falls below one pixel here (#1909).
+         */
+        private void moveHandleTo(double mouseX) {
+            double before = this.value;
+            double fraction = (mouseX - (getX() + 4)) / Math.max(1.0, getWidth() - 8);
+            if (fraction < 0.0) fraction = 0.0;
+            if (fraction > 1.0) fraction = 1.0;
+            this.value = fraction;
+            if (before != this.value) applyValue();
+            updateMessage();
+        }
+
+        @Override
+        public void onClick(double mouseX, double mouseY) {
+            moveHandleTo(mouseX);
+        }
+
+        @Override
+        protected void onDrag(double mouseX, double mouseY, double dragX, double dragY) {
+            // The parent's drag reads the same zero span this replaces, so it is not called.
+            moveHandleTo(mouseX);
         }
     }
 

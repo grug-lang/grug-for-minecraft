@@ -435,14 +435,15 @@ public final class GrugControlWire {
          * carries. The slot's name is the sound's because it held that first: {@link
          * #CALL_WORLD_SETTLED} puts its world revision in the volume slot, {@link
          * #CALL_PRESS_SCREEN_KEY} puts its key there, its control flag in the pitch slot, its
-         * release flag in the third and its shift flag in {@link #fourth} (an older client ignores
-         * that slot, so its presses read as unshifted), and {@link #CALL_SCROLL_SCREEN} puts its x,
-         * y and delta there in that order. {@link #CALL_BLOCK_SELECTION} puts the block's position
-         * there and the block-local point in {@link #fourth}, {@link #fifth} and {@link #sixth}. A
-         * {@link #CAPTURE_REQUEST} puts the eye it must be taken from there, x, y and z in that
-         * order (#1161). A {@link #DROP_INVENTORY_REQUEST} puts the block's position there, and a
-         * {@link #SET_ITEM_IN_SLOT_REQUEST} puts the position there too, its slot in {@link
-         * #fourth} and its count in {@link #fifth}. The name is in {@link #text}.
+         * release flag in the third, its shift flag in {@link #fourth} (an older client ignores
+         * that slot, so its presses read as unshifted) and its AltGr flag in {@link #fifth}, and
+         * {@link #CALL_SCROLL_SCREEN} puts its x, y and delta there in that order. {@link
+         * #CALL_BLOCK_SELECTION} puts the block's position there and the block-local point in
+         * {@link #fourth}, {@link #fifth} and {@link #sixth}. A {@link #CAPTURE_REQUEST} puts the
+         * eye it must be taken from there, x, y and z in that order (#1161). A {@link
+         * #DROP_INVENTORY_REQUEST} puts the block's position there, and a {@link
+         * #SET_ITEM_IN_SLOT_REQUEST} puts the position there too, its slot in {@link #fourth} and
+         * its count in {@link #fifth}. The name is in {@link #text}.
          */
         public final double volume;
 
@@ -453,7 +454,8 @@ public final class GrugControlWire {
 
         /**
          * The fourth, fifth and sixth number of a call request, which {@link #CALL_BLOCK_SELECTION}
-         * uses for the block-local point it asks about. Zero for every other call.
+         * uses for the block-local point it asks about, and {@link #CALL_PRESS_SCREEN_KEY} for its
+         * shift flag, its AltGr flag and a zero. Zero for every other call.
          */
         public final double fourth;
 

@@ -10,15 +10,15 @@
 # plumbing, so the test asks text_field_typing_supported and returns early where it is false. It also
 # returns early on a loader without a screen host and on the dedicated server, whose joined client
 # owns the screen.
-# Shift+Left selects the character before the caret on the loaders whose field reads the test's own
-# shift flag. The two Forge loaders' fields ask the physical keyboard instead, which a test press
-# cannot hold, so the selection step is skipped there and the field's plain caret movement is what
-# the step before it proves.
+# Shift+Left selects the character before the caret on the loaders whose field takes the shift flag
+# the press carries. The 1.20.6 Forge loader's field asks the physical keyboard instead, which a test
+# press cannot hold, so the selection step is skipped there and the field's plain caret movement is
+# what the step before it proves. The 1.2.5 field is driven with the press's own shift flag (#1911).
 started: bool = false
 step: number = 0
 waited: number = 0
 screen_waited: number = 0
-forge: bool = false
+physical_shift: bool = false
 
 export init(ctx: TestInitContext) {
     ctx.set_max_ticks(2000)
@@ -33,7 +33,7 @@ export tick(ctx: TestTickContext) {
         if not me.text_field_typing_supported() {
             return
         }
-        forge = String.index_of(me.loader_name(), "forge") >= 0
+        physical_shift = String.index_of(me.loader_name(), "1.20.6") >= 0
         files: File = File.open(r"files")
         # The writable directory outlives a run, so the marker starts empty and a later run of the
         # suite cannot read what this test wrote before.
@@ -183,7 +183,7 @@ export tick(ctx: TestTickContext) {
 
     if step == 13 {
         ctx.assert(_text(ctx) == "ext324", "Right should move the caret so a typed 4 lands after the 2.")
-        if forge {
+        if physical_shift {
             step = 16
             ctx.not_done()
             return
@@ -211,7 +211,7 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 16 {
-        if forge {
+        if physical_shift {
             ctx.assert(_text(ctx) == "ext324", "The caret keys should leave the text the field's plain keys wrote, with no shift selection on this loader.")
         }
         ctx.close_screen()

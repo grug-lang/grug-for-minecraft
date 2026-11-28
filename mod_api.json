@@ -1627,6 +1627,12 @@
 						"name": "bool"
 					}
 				},
+				"repeat_events_enabled": {
+					"description": "Test only: whether this client's keyboard repeat events are enabled now, which a held key needs to repeat and which a mod screen's own text field turns on while it is open (#1910). A test asks it while its own screen is open, so a host that reads the setting it gave the game can prove it enabled it. A loader whose keyboard always delivers repeats answers true. Test only.",
+					"return_type": {
+						"name": "bool"
+					}
+				},
 				"screenshots_supported": {
 					"description": "Test only: whether this host draws frames a test can capture and compare. Every loader does; the logic smoketest paints nothing, so all of its captures are blank and two of them never differ, and a test asks this before it asserts that a capture changed rather than failing for a host that draws nothing.",
 					"return_type": {
@@ -5764,6 +5770,20 @@
 						}
 					]
 				},
+				"press_screen_key_altgr": {
+					"description": "Presses one character with control and alt held together, as Windows reports an AltGr press, through the same path a real key press takes, and answers whether an overlay took it. False means no overlay took the press, even when the screen's own field typed the character. The key is a character code: the character it types is the one a press without shift types, and the press types it even though control is held, so a text field inserts it instead of the press reading as a control chord. That is how a German layout types an at sign, a bar or a brace and a French one a tilde (#1906). The key has to be a whole number from 0 up, and a number that types no character is a host function error. The modifiers are not the test's to choose: this call is always control and alt together. On a dedicated server the press is forwarded to the joined client (#1094), which presses the character on its own screen. Test only. Only legal on the context tick() was passed, while that call is running: a context saved for later is refused.",
+					"return_type": {
+						"name": "bool"
+					},
+					"parameters": [
+						{
+							"name": "key",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
 				"press_world_key": {
 					"description": "Presses a letter or digit key in the world, through the path a real press takes while no screen is open, so only the running test's mod is asked: its world_key export, and its own bindings whose declared default key is the same one. No other mod is asked, so a key another mod binds by default cannot change its state. The key is the number OverlayWorldKeyContext.key answers. It clears what world_overlay_drawn answers, so a test waits for a frame drawn after the press. The key has to be the upper case character code of a letter or a digit, or it is reported and not pressed. Test only. Only legal on the context tick() was passed, while that call is running: a context saved for later is refused.",
 					"parameters": [
@@ -5788,6 +5808,32 @@
 							"name": "id",
 							"type": {
 								"name": "string"
+							}
+						}
+					]
+				},
+				"rebuild_screen": {
+					"description": "Test only: rebuilds the open mod screen the way the game does when the window is resized, so the screen_init export is asked again and the game's own widget for every widget the mod declared is made again from the model. The focused text field keeps its caret and selection across the rebuild when its text did not change, which is what a player resizing the window sees (#1914). A test reaches a rebuild this way rather than by resizing the window. Only legal on the context tick() was passed, while that call is running: a context saved for later is refused."
+				},
+				"release_screen": {
+					"description": "Releases one mouse button at a screen position, through the same path a real release takes. It is the release half of click_screen, so a test can press with click_screen and then let go with another button, which is what a slider that has to follow the left button alone needs (#1909). The position and the button are the ones click_screen takes. The release needs a screen open on this process, so a test that uses it runs on the client that owns the screen and skips on a dedicated server, whose joined client owns it. Test only. Only legal on the context tick() was passed, while that call is running: a context saved for later is refused.",
+					"parameters": [
+						{
+							"name": "x",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "y",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "button",
+							"type": {
+								"name": "number"
 							}
 						}
 					]

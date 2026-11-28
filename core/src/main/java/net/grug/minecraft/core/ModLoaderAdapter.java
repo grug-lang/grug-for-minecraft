@@ -1456,6 +1456,55 @@ public interface ModLoaderAdapter {
     }
 
     /**
+     * Presses one character with control and alt held together, which is how Windows reports an
+     * AltGr press, through the open screen's own key path, and answers whether the screen took it
+     * (#1906). The key is the API's own character code, and the character it types is the layout's,
+     * so a field types it while a control chord is still left to the screen.
+     */
+    @GrugGenerated("default only: every current adapter drives a synthetic key press")
+    default boolean pressScreenKeyAltgr(int key) {
+        Grug.hostFunctionErrorHappened(
+                Grug.statePtr,
+                "TestTickContext.press_screen_key_altgr: This loader cannot press a key yet.");
+        return false;
+    }
+
+    /**
+     * Releases a mouse button at a screen position through the screen's own release path. It is the
+     * release half of {@link #clickScreen}, so a test presses with one button and lets go with
+     * another (#1909). A loader that cannot drive a release keeps the default, which reports the
+     * call rather than letting go as if no button had been held.
+     */
+    @GrugGenerated("default only: every current adapter drives a synthetic press")
+    default void releaseScreen(double x, double y, double button) {
+        Grug.hostFunctionErrorHappened(
+                Grug.statePtr,
+                "TestTickContext.release_screen: This loader cannot release on a screen yet.");
+    }
+
+    /**
+     * Rebuilds the open mod screen the way the game does when its window is resized, so the
+     * screen's own init runs again against the model (#1914). A loader that cannot rebuild keeps
+     * the default, which reports the call.
+     */
+    @GrugGenerated("default only: every current adapter rebuilds a screen")
+    default void rebuildScreen() {
+        Grug.hostFunctionErrorHappened(
+                Grug.statePtr,
+                "TestTickContext.rebuild_screen: This loader cannot rebuild a screen yet.");
+    }
+
+    /**
+     * Whether this client's keyboard repeat events are enabled now, which a mod screen's own text
+     * field turns on while it is open (#1910). A loader without a keyboard, or one whose screens do
+     * not enable repeats, answers false.
+     */
+    @GrugGenerated("default only: a loader without a keyboard has no repeats to report")
+    default boolean repeatEventsEnabled() {
+        return false;
+    }
+
+    /**
      * Turns the mouse wheel at a screen position through the screen's own wheel path, and answers
      * whether an overlay took it. The delta is in wheel notches, positive for up.
      */

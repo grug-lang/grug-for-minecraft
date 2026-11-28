@@ -108,6 +108,7 @@ export tick(ctx: TestTickContext)
 .owned_screens_supported() bool
 .placed_supported() bool
 .registers_mod_recipes() bool
+.repeat_events_enabled() bool
 .screenshots_supported() bool
 .text_field_typing_supported() bool
 .world_overlay_supported() bool
@@ -462,8 +463,11 @@ String.trim(text: string) string
 .particle_position(index: number) Vec3
 .press_game_key(key: number)
 .press_screen_key(key: number, ctrl: bool, shift: bool, release: bool) bool
+.press_screen_key_altgr(key: number) bool
 .press_world_key(key: number, ctrl: bool)
 .press_world_key_id(id: string)
+.rebuild_screen()
+.release_screen(x: number, y: number, button: number)
 .reload_count(relative_path: string) number
 .remove_entities(level: Level, kind: string)
 .round_trip_nbt(block_entity: BlockEntity)

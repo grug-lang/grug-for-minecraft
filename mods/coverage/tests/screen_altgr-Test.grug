@@ -1,0 +1,116 @@
+# An AltGr press in a mod screen's text field: Windows reports it as control and alt held together,
+# with a spurious left control beside the right alt, and the character it types belongs to the
+# keyboard layout. A field has to insert that character, not read the press as one of its control
+# chords, and a mod's screen_key has to be asked with the chord flag clear (#1906).
+# The character is 64, the at sign, which a German layout types with AltGr and a French one with
+# AltGr on the 0. The coverage screen's own screen_key takes none of the characters this test sends,
+# so a press no field has focused comes back false on every host, which is what the first step
+# proves before the field is clicked.
+# The game's own text field belongs to the loader and the logic smoketest has no field at all, so
+# the test asks text_field_typing_supported after that first press and returns early where it is
+# false. It also returns early on a loader without a screen host and on the dedicated server, whose
+# joined client owns the screen.
+started: bool = false
+step: number = 0
+waited: number = 0
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(2000)
+}
+
+export tick(ctx: TestTickContext) {
+    if not started {
+        started = true
+        if not me.owned_screens_supported() or not me.world_overlay_supported() or me.on_dedicated_server() {
+            return
+        }
+        files: File = File.open(r"files")
+        files.write_text("screen_typing/edit.txt", "")
+        ctx.not_done()
+        return
+    }
+
+    if step == 0 {
+        if not ctx.world_settled() {
+            waited = waited + 1
+            ctx.assert(waited < 1000, "The world should settle before the screen opens.")
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        if ctx.screen_open() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "No screen should be open before the test opens its own.")
+            ctx.not_done()
+            return
+        }
+        # H is the overlay's open key.
+        ctx.press_world_key(72, false)
+        step = 1
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    if step == 1 {
+        if not ctx.screen_open() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "H should open the coverage screen.")
+            ctx.not_done()
+            return
+        }
+        if not ctx.overlay_drawn() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The coverage screen should draw a frame before it is typed into.")
+            ctx.not_done()
+            return
+        }
+        # No field has the keyboard, so the character goes to screen_key, which takes none of it.
+        ctx.assert(not ctx.press_screen_key_altgr(64), "A character no field has focused should be left to the screen's screen_key, which does not take it.")
+        if not me.text_field_typing_supported() {
+            ctx.close_screen()
+            ctx.assert(not ctx.screen_open(), "The test's own close should leave no screen open.")
+            return
+        }
+        # The text field is the fourth widget, at (10, 100) and 160 wide by 20 high, so a click in
+        # it focuses it, and End puts the caret after the field's "text" whatever index the click
+        # landed on.
+        ctx.click_screen(20, 110, 0)
+        step = 2
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    if step == 2 {
+        ctx.press_screen_key(269, false, false, true)
+        step = 3
+        ctx.not_done()
+        return
+    }
+
+    if step == 3 {
+        # Control and alt are held, as an AltGr press reports them, and the at sign is still typed.
+        # The field types it, and the answer is only an overlay's, as press_screen_key's is.
+        ctx.press_screen_key_altgr(64)
+        step = 4
+        ctx.not_done()
+        return
+    }
+
+    if step == 4 {
+        ctx.assert(_text(ctx) == "text@", "An AltGr press should type its character into the focused field, not read as a control chord.")
+        ctx.close_screen()
+        ctx.assert(not ctx.screen_open(), "The test's own close should leave no screen open.")
+        return
+    }
+
+    ctx.not_done()
+}
+
+# The text the overlay last reported for its field. The file is written in the same tick as the key
+# that changed the text, because the field reports its edit from the game's own key handler.
+local _text(ctx: TestTickContext) string {
+    files: File = File.open(r"files")
+    return files.read_text("screen_typing/edit.txt").unwrap()
+}

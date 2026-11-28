@@ -823,7 +823,7 @@ public final class GrugOwnedScreens {
         for (int index = widgets.size() - 1; index >= 0; index--) {
             GrugWidget widget = widgets.get(index);
             if (!widget.is(GrugWidgetKind.LIST) || !widget.visible()) continue;
-            if (widget.contains(x, y)) return widget;
+            if (widget.drawnContains(x, y)) return widget;
         }
         return null;
     }

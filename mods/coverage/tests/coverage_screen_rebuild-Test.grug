@@ -1,0 +1,157 @@
+# A rebuild of a mod's screen keeps the focused field's caret and selection (#1914). The 1.20.6 and
+# 1.2.5 hosts build the game's own field again on every resize, and the new field used to put the
+# caret at the end of its text and drop the selection. The test focuses the field, moves the caret,
+# selects text, rebuilds the screen the way a resize does, and types a character: the character
+# replaces the selected text when both survived, and lands at the end of the field when neither did.
+# The 1.20.6 field asks the physical keyboard for shift, which a test press cannot hold, so its half
+# proves the caret alone by moving it one character; the other loaders select text and prove the
+# selection too. The Beta and Alpha hosts keep their field objects across an init, so their half is
+# the same selection and passes without a change.
+# The game's own text field belongs to the loader, and the logic smoketest has no field or focus, so
+# the test asks text_field_typing_supported and returns early where it is false. It also returns
+# early on a loader without a screen host and on the dedicated server, whose joined client owns the
+# screen.
+started: bool = false
+step: number = 0
+waited: number = 0
+physical_shift: bool = false
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(2000)
+}
+
+export tick(ctx: TestTickContext) {
+    if not started {
+        started = true
+        if not me.owned_screens_supported() or not me.world_overlay_supported() or me.on_dedicated_server() {
+            return
+        }
+        if not me.text_field_typing_supported() {
+            # The field never takes the keyboard in the logic smoketest, so the rebuild it can
+            # model is run without a caret to restore.
+            files: File = File.open(r"files")
+            files.write_text("screen_typing/edit.txt", "")
+            ctx.not_done()
+            return
+        }
+        physical_shift = String.index_of(me.loader_name(), "1.20.6") >= 0
+        files: File = File.open(r"files")
+        files.write_text("screen_typing/edit.txt", "")
+        ctx.not_done()
+        return
+    }
+
+    if step == 0 {
+        if not ctx.world_settled() {
+            waited = waited + 1
+            ctx.assert(waited < 1000, "The world should settle before the screen opens.")
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        if ctx.screen_open() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "No screen should be open before the test opens its own.")
+            ctx.not_done()
+            return
+        }
+        # H is the overlay's open key.
+        ctx.press_world_key(72, false)
+        step = 1
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    if step == 1 {
+        if not ctx.screen_open() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "H should open the coverage screen.")
+            ctx.not_done()
+            return
+        }
+        if not ctx.overlay_drawn() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The coverage screen should draw a frame before it is typed into.")
+            ctx.not_done()
+            return
+        }
+        if not me.text_field_typing_supported() {
+            ctx.rebuild_screen()
+            ctx.close_screen()
+            ctx.assert(not ctx.screen_open(), "The test's own close should leave no screen open.")
+            return
+        }
+        # The text field is at (10, 100), so a click in it focuses it.
+        ctx.click_screen(20, 110, 0)
+        step = 2
+        ctx.not_done()
+        return
+    }
+
+    if step == 2 {
+        # Home puts the caret before the field's "text".
+        ctx.press_screen_key(268, false, false, true)
+        step = 3
+        ctx.not_done()
+        return
+    }
+
+    if step == 3 {
+        if physical_shift {
+            # One character to the right, so the caret alone has a position to come back to.
+            ctx.press_screen_key(262, false, false, true)
+            step = 5
+            ctx.not_done()
+            return
+        }
+        # Shift+Right selects the character after the caret, and the next one extends it to "te".
+        ctx.press_screen_key(262, false, true, true)
+        step = 4
+        ctx.not_done()
+        return
+    }
+
+    if step == 4 {
+        ctx.press_screen_key(262, false, true, true)
+        step = 5
+        ctx.not_done()
+        return
+    }
+
+    if step == 5 {
+        # The rebuild the game runs on a resize: the screen's init runs again and the game's field
+        # is built again from the model.
+        ctx.rebuild_screen()
+        step = 6
+        ctx.not_done()
+        return
+    }
+
+    if step == 6 {
+        # A character typed after the rebuild lands where the caret was, and replaces the selection
+        # when the field kept it.
+        ctx.press_screen_key(88, false, false, true)
+        step = 7
+        ctx.not_done()
+        return
+    }
+
+    if step == 7 {
+        files: File = File.open(r"files")
+        text: Option[string] = files.read_text("screen_typing/edit.txt")
+        ctx.assert(text.has(), "The focused field should report the text the character typed after the rebuild left.")
+        if text.has() {
+            if physical_shift {
+                ctx.assert(text.unwrap() == "txext", "A rebuild should keep the caret one character in, so the typed x lands after the first t.")
+            } else {
+                ctx.assert(text.unwrap() == "xxt", "A rebuild should keep the caret and the selection on \"te\", so the typed x replaces it.")
+            }
+        }
+        ctx.close_screen()
+        ctx.assert(not ctx.screen_open(), "The test's own close should leave no screen open.")
+        return
+    }
+
+    ctx.not_done()
+}

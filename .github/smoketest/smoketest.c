@@ -237,6 +237,8 @@ static void clear_screens(void);
 static bool mod_screen_open(void);
 static double mod_screen_geometry(int which);
 static bool mod_screen_click(double x, double y, double button);
+static void mod_screen_release(double x, double y, double button);
+static void mod_screen_rebuild(void);
 static bool mod_screen_key(double key, double character, bool ctrl, bool shift, bool repeat);
 static bool mod_screen_scroll(double x, double y, double delta);
 static void mod_screen_render(void);
@@ -4626,6 +4628,10 @@ REGISTER("Test", "owned_screens_supported", Test_owned_screens_supported);
 // for a focus the smoketest does not model.
 static union grug_value Test_text_field_typing_supported(ARGS) { UNUSED; return boolean(false); }
 REGISTER("Test", "text_field_typing_supported", Test_text_field_typing_supported);
+// The smoketest's key path delivers every press it is given, a repeat included, so repeats are
+// always on here. A loader whose keyboard can turn them off answers its own setting (#1910).
+static union grug_value Test_repeat_events_enabled(ARGS) { UNUSED; return boolean(true); }
+REGISTER("Test", "repeat_events_enabled", Test_repeat_events_enabled);
 // The smoketest paints nothing, so every capture is blank and two captures never differ. A test
 // that would assert a rendering difference asks this and skips the assertion.
 static union grug_value Test_screenshots_supported(ARGS) { UNUSED; return boolean(false); }
@@ -5047,19 +5053,12 @@ static double typed_character(int key, bool shift) {
     return key;
 }
 
-static union grug_value TTC_press_screen_key(ARGS) {
-    UNUSED;
-    double k = a[1]._number;
-    // SMOKETEST_EXCL_START: no committed test presses a key that is not a whole number from 0 up
-    if (!isfinite(k) || k != floor(k) || k < 0) {
-        char t[400];
-        double_text(k, t, sizeof t);
-        return fail("TestTickContext.press_screen_key: The key has to be a whole number from 0 up, and was %s.", t);
-    }
-    // SMOKETEST_EXCL_STOP
-    if (!screen_is_open && !mod_screen_open()) return fail("TestTickContext.press_screen_key: There is no screen open to press.");  // SMOKETEST_EXCL: every committed press has a screen open
-    int key = (int)k;
-    bool ctrl = a[2]._bool, shift = a[3]._bool, release = a[4]._bool;
+// The shared body of press_screen_key and press_screen_key_altgr, which differ only in the
+// modifiers they hold: `call` names the entry an error is about, and `alt` is set only by the AltGr
+// one. A character is typed unless control is held without alt, which is a chord, and the character
+// an AltGr press types is the layout's own (#1906).
+static union grug_value press_screen_key_call(
+        const char *call, int key, bool ctrl, bool shift, bool alt, bool release) {
     // The keys a loader routes to an overlay are backspace, space, a digit, a letter and the keys
     // with no character of their own. Each range is one unsigned comparison, so every arm below is
     // a key a test can press. Any other printable number is no key, and a press of it types the
@@ -5068,9 +5067,10 @@ static union grug_value TTC_press_screen_key(ARGS) {
     bool letter = (unsigned) (key - 'A') <= 25;
     bool named = key == 256 || key == 257 || (key >= 260 && key <= 269);
     bool has_key = key == 8 || key == 32 || digit || letter || named;
-    bool types = !ctrl && key >= 32 && key <= 126;
+    bool chord = ctrl && !alt;
+    bool types = !chord && key >= 32 && key <= 126;
     if (!has_key && !types)
-        return fail("TestTickContext.press_screen_key: The game has no key for character code %d.", key);
+        return fail("%s: The game has no key for character code %d.", call, key);
     // A press of the key that is already down is the game's repeat of it, which every loader asks
     // again with repeat() true, and a press of another key is a new press even while one is held.
     bool repeat = overlay_key_held && overlay_key_held_code == key;
@@ -5079,7 +5079,7 @@ static union grug_value TTC_press_screen_key(ARGS) {
     overlay_key_code = has_key ? key : 0;
     // The character that number produces, with the shift the test asked for, as a real press types
     // it, and none for a chord or for a key with no character of its own.
-    overlay_key_character = ctrl ? 0 : typed_character(key, shift);
+    overlay_key_character = chord ? 0 : typed_character(key, shift);
     overlay_key_ctrl = ctrl;
     overlay_key_shift = shift;
     overlay_key_repeat = repeat;
@@ -5103,7 +5103,65 @@ static union grug_value TTC_press_screen_key(ARGS) {
     if (release) overlay_key_held = false;
     return boolean(taken);
 }
+
+static union grug_value TTC_press_screen_key(ARGS) {
+    UNUSED;
+    double k = a[1]._number;
+    // SMOKETEST_EXCL_START: no committed test presses a key that is not a whole number from 0 up
+    if (!isfinite(k) || k != floor(k) || k < 0) {
+        char t[400];
+        double_text(k, t, sizeof t);
+        return fail("TestTickContext.press_screen_key: The key has to be a whole number from 0 up, and was %s.", t);
+    }
+    // SMOKETEST_EXCL_STOP
+    if (!screen_is_open && !mod_screen_open()) return fail("TestTickContext.press_screen_key: There is no screen open to press.");  // SMOKETEST_EXCL: every committed press has a screen open
+    return press_screen_key_call(
+            "TestTickContext.press_screen_key", (int) k, a[2]._bool, a[3]._bool, false, a[4]._bool);
+}
 REGISTER("TestTickContext", "press_screen_key", TTC_press_screen_key);
+
+// TestTickContext.press_screen_key_altgr: one character with control and alt held, as Windows
+// reports an AltGr press. The character is typed even though control is held, which is the whole
+// difference from press_screen_key, so a field inserts it instead of the press reading as a chord
+// (#1906). No committed logic test presses one here: the test that types it returns early where
+// text_field_typing_supported is false, which is what the host answers because it models no field.
+static union grug_value TTC_press_screen_key_altgr(ARGS) {
+    UNUSED;
+    double k = a[1]._number;
+    // SMOKETEST_EXCL_START: no committed test presses a key that is not a whole number from 0 up
+    if (!isfinite(k) || k != floor(k) || k < 0) {
+        char t[400];
+        double_text(k, t, sizeof t);
+        return fail("TestTickContext.press_screen_key_altgr: The key has to be a whole number from 0 up, and was %s.", t);
+    }
+    // SMOKETEST_EXCL_STOP
+    if (!screen_is_open && !mod_screen_open()) return fail("TestTickContext.press_screen_key_altgr: There is no screen open to press.");  // SMOKETEST_EXCL: every committed press has a screen open
+    return press_screen_key_call("TestTickContext.press_screen_key_altgr", (int) k, true, false, true, false);  // SMOKETEST_EXCL: the AltGr test returns early where the host has no text field
+}
+REGISTER("TestTickContext", "press_screen_key_altgr", TTC_press_screen_key_altgr);
+
+// TestTickContext.release_screen: lets a mouse button go on the open screen. No drag is modelled
+// here, so a release changes nothing; a loader's own release path is what a test drives in the
+// game, and a press on a slider is STUBBED for the same reason.
+static union grug_value TTC_release_screen(ARGS) {
+    UNUSED;
+    char msg[600];
+    if (click_problem(a[1]._number, a[2]._number, a[3]._number, msg, sizeof msg)) return fail("TestTickContext.release_screen: %s", msg);  // SMOKETEST_EXCL: see click_problem
+    if (!screen_is_open && !mod_screen_open()) return fail("TestTickContext.release_screen: There is no screen open to release on.");  // SMOKETEST_EXCL: every committed release has a screen open
+    mod_screen_release(a[1]._number, a[2]._number, a[3]._number);
+    return none();
+}
+REGISTER("TestTickContext", "release_screen", TTC_release_screen);
+
+// TestTickContext.rebuild_screen: runs the open mod screen's init again, as a resize does. The
+// game's own screen has no model to rebuild, so a test asks this only for a mod's screen.
+static union grug_value TTC_rebuild_screen(ARGS) {
+    UNUSED;
+    if (!mod_screen_open()) return fail("TestTickContext.rebuild_screen: There is no mod screen open to rebuild.");  // SMOKETEST_EXCL: every committed rebuild has a mod screen open
+    mod_screen_rebuild();
+    return none();
+}
+REGISTER("TestTickContext", "rebuild_screen", TTC_rebuild_screen);
 
 // TestTickContext.scroll_screen: one wheel movement through the screen's own wheel path. The answer
 // is whether an overlay took it; the screen's own handling is never an overlay's take.
@@ -5414,6 +5472,11 @@ static bool screen_stack_has(struct owned_screen* s) {
     return false;
 }
 static bool mod_screen_open(void) { return open_owned_screen != NULL && open_owned_screen->open; }
+static void mod_screen_release(double x, double y, double button) { (void) x; (void) y; (void) button; }
+static void mod_screen_rebuild(void) {
+    if (!open_owned_screen) return;
+    run_screen_init(open_owned_screen);
+}
 static double mod_screen_geometry(int which) {  // 0 left, 1 top, 2 width, 3 height, 4 window width
     if (!mod_screen_open()) return 0;
     switch (which) {
@@ -5931,8 +5994,16 @@ REGISTER("OverlayRenderContext", "text_width", ORC_text_width);
 // rule. A checkbox is the one kind the API says keeps the game's size rather than the declared one
 // (the game's own checkbox class draws it), so a test clicks the box's top-left corner, which lies
 // inside the box on every loader.
+// The rectangle the frame draws for a widget: the declared one rounded to whole pixels with a side
+// of at least one, so a press on the first pixel a fractional declaration draws lands on the widget
+// (#1908). Every loader draws and hit-tests through this same rectangle.
 static bool widget_contains(const struct owned_widget* w, double x, double y) {
-    return x >= w->x && x < w->x + w->width && y >= w->y && y < w->y + w->height;
+    long left = (long) llround(w->x), top = (long) llround(w->y);
+    long side_w = (long) llround(w->width), side_h = (long) llround(w->height);
+    if (side_w < 1) side_w = 1;
+    if (side_h < 1) side_h = 1;
+    return x >= (double) left && x < (double) (left + side_w)
+            && y >= (double) top && y < (double) (top + side_h);
 }
 static bool mod_screen_click(double x, double y, double button) {
     struct owned_screen* s = open_owned_screen;
@@ -5968,7 +6039,12 @@ static bool mod_screen_click(double x, double y, double button) {
             ask_widget_changed(s, handle);
             return false;
         case WK_LIST: {
-            int row = list_row_at(y - w->y, w->height, w->scroll, w->rows, w->row_height);
+            // The rows are hit-tested against the rectangle the frame draws, whose top is the
+            // declared one rounded and whose height is at least a pixel (#1908).
+            long top = (long) llround(w->y);
+            long tall = (long) llround(w->height);
+            if (tall < 1) tall = 1;
+            int row = list_row_at(y - (double) top, (double) tall, w->scroll, w->rows, w->row_height);
             // A click on the row that is already selected is still a click the mod hears: the
             // reference's row callback runs on every click, so it can close a dropdown and re-apply
             // the row's value even when the selection did not move.
@@ -5984,7 +6060,10 @@ static bool mod_screen_click(double x, double y, double button) {
             // 1.20.6) and its drag cadence are the game's, not the host's, so a test that clicks a
             // slider is honest only as STUBBED.
             stubbed = true;
+            // The handle's travel is at least a pixel, as every host now computes it, so the
+            // eight pixel slider core accepts still moves (#1909).
             double span = w->width - 8.0;
+            if (span < 1.0) span = 1.0;
             double fraction = span > 0.0 ? (x - (w->x + 4.0)) / span : 0.0;
             if (!(fraction > 0.0)) fraction = 0.0;
             if (fraction > 1.0) fraction = 1.0;

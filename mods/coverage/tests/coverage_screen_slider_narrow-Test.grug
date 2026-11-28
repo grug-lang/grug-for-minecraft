@@ -1,0 +1,88 @@
+# An eight pixel wide slider still moves (#1909). The Beta, Alpha and 1.2.5 hosts computed the
+# handle's travel as width - 8 and returned when it was zero, so the narrowest slider core accepts
+# drew a handle that no click could move. The overlay's J key declares the slider eight pixels wide,
+# and a press on its last pixel has to take the handle to the far end, where the game's own slider
+# takes the fraction of the track the press landed on.
+# The press is the game's own slider behaviour, so a loader whose click screen delivers the release
+# too is fine: the value is set by the press. The logic smoketest models the slider's own span, so it
+# runs this test too. The test returns early on a loader without a screen host and on the dedicated
+# server, whose joined client owns the screen.
+started: bool = false
+step: number = 0
+waited: number = 0
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(2000)
+}
+
+export tick(ctx: TestTickContext) {
+    if not started {
+        started = true
+        if not me.owned_screens_supported() or not me.world_overlay_supported() or me.on_dedicated_server() {
+            return
+        }
+        files: File = File.open(r"files")
+        files.write_text("screen_slider/value.txt", "")
+        ctx.not_done()
+        return
+    }
+
+    if step == 0 {
+        if not ctx.world_settled() {
+            waited = waited + 1
+            ctx.assert(waited < 1000, "The world should settle before the screen opens.")
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        if ctx.screen_open() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "No screen should be open before the test opens its own.")
+            ctx.not_done()
+            return
+        }
+        # J makes the slider eight pixels wide, and H opens the screen.
+        ctx.press_world_key(74, false)
+        ctx.press_world_key(72, false)
+        step = 1
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    if step == 1 {
+        if not ctx.screen_open() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "H should open the coverage screen.")
+            ctx.not_done()
+            return
+        }
+        if not ctx.overlay_drawn() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The coverage screen should draw a frame before it is pressed.")
+            ctx.not_done()
+            return
+        }
+        # The slider is at (10, 70) and eight wide, so its last pixel is x = 17. The handle's travel
+        # has to be at least a pixel, so the press reaches the far end.
+        ctx.click_screen(17, 80, 0)
+        step = 2
+        ctx.not_done()
+        return
+    }
+
+    if step == 2 {
+        files: File = File.open(r"files")
+        value: Option[string] = files.read_text("screen_slider/value.txt")
+        ctx.assert(value.has(), "A press on an eight pixel slider should move its handle, so the slider reports a value.")
+        if value.has() {
+            ctx.assert(value.unwrap() == "10", "A press on the last pixel of an eight pixel slider should take the handle to the slider's maximum.")
+        }
+        ctx.press_world_key(74, false)
+        ctx.close_screen()
+        ctx.assert(not ctx.screen_open(), "The test's own close should leave no screen open.")
+        return
+    }
+
+    ctx.not_done()
+}

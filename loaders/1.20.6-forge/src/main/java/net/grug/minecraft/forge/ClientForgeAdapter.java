@@ -1070,6 +1070,57 @@ public class ClientForgeAdapter extends ForgeAdapter {
     }
 
     @Override
+    @GrugGenerated("the no-screen arm: a run releases while the screen it just opened is up")
+    public void releaseScreen(double x, double y, double button) {
+        if (refuseWithoutAClient("TestTickContext.release_screen")) return;
+        boolean[] noScreen = new boolean[1];
+        onClientThread(
+                () -> {
+                    Screen screen = Minecraft.getInstance().screen;
+                    if (screen == null) {
+                        noScreen[0] = true;
+                        return;
+                    }
+                    boolean[] released = new boolean[] {false};
+                    ForgeEventFactoryClient.onScreenMouseReleased(
+                            released, screen, x, y, (int) button);
+                });
+        if (noScreen[0]) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr,
+                    "TestTickContext.release_screen: There is no screen open to release on.");
+        }
+    }
+
+    @Override
+    @GrugGenerated("the no-screen arm: a run rebuilds while the screen it just opened is up")
+    public void rebuildScreen() {
+        if (refuseWithoutAClient("TestTickContext.rebuild_screen")) return;
+        boolean[] notOwned = new boolean[1];
+        onClientThread(
+                () -> {
+                    Screen screen = Minecraft.getInstance().screen;
+                    if (!(screen instanceof GrugOwnedScreenHost)) {
+                        notOwned[0] = true;
+                        return;
+                    }
+                    ((GrugOwnedScreenHost) screen).rebuild();
+                });
+        if (notOwned[0]) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr,
+                    "TestTickContext.rebuild_screen: There is no mod screen open to rebuild.");
+        }
+    }
+
+    @Override
+    public boolean repeatEventsEnabled() {
+        // This version's keyboard delivers a held key's repeats without a setting to turn them on,
+        // so every screen has them.
+        return true;
+    }
+
+    @Override
     @GrugGenerated("the refusal arm needs a dedicated server, whose coverage no CI run merges")
     public void pressWorldKey(int key, boolean ctrl) {
         if (refuseWithoutAClient("TestTickContext.press_world_key")) return;
@@ -1199,6 +1250,63 @@ public class ClientForgeAdapter extends ForgeAdapter {
         }
         outcome[1] = GrugOverlay.testPressTaken();
         if (release && glfwKey >= 0) {
+            ForgeEventFactoryClient.onScreenKeyReleasedPre(screen, glfwKey, 0, modifiers);
+        }
+    }
+
+    @Override
+    @GrugGenerated("the no-screen arm: a run presses while the screen it just opened is up")
+    public boolean pressScreenKeyAltgr(int key) {
+        if (refuseWithoutAClient("TestTickContext.press_screen_key_altgr")) return false;
+        if (GrugOverlayHost.glfwKey(key) < 0 && GrugOverlay.typedCharacterFor(key) == 0) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr,
+                    "TestTickContext.press_screen_key_altgr: The game has no key for character code"
+                            + " "
+                            + key
+                            + ".");
+            return false;
+        }
+        boolean[] outcome = new boolean[2];
+        onClientThread(() -> pressKeyAltgrOnClient(key, outcome));
+        if (outcome[0]) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr,
+                    "TestTickContext.press_screen_key_altgr: There is no screen open to press.");
+        }
+        return outcome[1];
+    }
+
+    /**
+     * Presses one character on the client thread with control and alt held, as Windows reports an
+     * AltGr press: the key event carries both modifier bits and the character event carries the
+     * layout's own character, so the field types it while a control chord is still left to the
+     * screen (#1906).
+     */
+    @GrugGenerated("the no-screen arm: a run presses while the screen it just opened is up")
+    private void pressKeyAltgrOnClient(int key, boolean[] outcome) {
+        Screen screen = Minecraft.getInstance().screen;
+        if (screen == null) {
+            outcome[0] = true;
+            return;
+        }
+        GrugOverlay.beginTestPress();
+        int modifiers = GrugOverlayHost.controlModifier() | GrugOverlayHost.altModifier();
+        int glfwKey = GrugOverlayHost.glfwKey(key);
+        if (glfwKey >= 0) {
+            if (!ForgeEventFactoryClient.onScreenKeyPressedPre(screen, glfwKey, 0, modifiers)) {
+                screen.keyPressed(glfwKey, 0, modifiers);
+            }
+        }
+        int character = GrugOverlay.typedCharacterFor(key);
+        if (character > 0) {
+            if (!ForgeEventFactoryClient.onScreenCharTypedPre(
+                    screen, (char) character, modifiers)) {
+                screen.charTyped((char) character, modifiers);
+            }
+        }
+        outcome[1] = GrugOverlay.testPressTaken();
+        if (glfwKey >= 0) {
             ForgeEventFactoryClient.onScreenKeyReleasedPre(screen, glfwKey, 0, modifiers);
         }
     }

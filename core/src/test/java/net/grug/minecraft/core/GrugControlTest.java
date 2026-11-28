@@ -180,6 +180,11 @@ class GrugControlTest {
                 }
 
                 @Override
+                public boolean pressScreenKeyAltgr(int key) {
+                    throw new AssertionError("no screen call was expected");
+                }
+
+                @Override
                 public boolean scrollScreen(double x, double y, double delta) {
                     throw new AssertionError("no screen call was expected");
                 }
@@ -398,6 +403,11 @@ class GrugControlTest {
         }
 
         @Override
+        public boolean pressScreenKeyAltgr(int key) {
+            throw new AssertionError("no screen call was expected");
+        }
+
+        @Override
         public boolean scrollScreen(double x, double y, double delta) {
             throw new AssertionError("no screen call was expected");
         }
@@ -534,6 +544,11 @@ class GrugControlTest {
 
         @Override
         public boolean pressScreenKey(int key, boolean ctrl, boolean shift, boolean release) {
+            throw new AssertionError("no screen call was expected");
+        }
+
+        @Override
+        public boolean pressScreenKeyAltgr(int key) {
             throw new AssertionError("no screen call was expected");
         }
 
@@ -709,6 +724,12 @@ class GrugControlTest {
         @Override
         public boolean pressScreenKey(int key, boolean ctrl, boolean shift, boolean release) {
             seen.add("key " + key + " " + ctrl + " " + shift + " " + release);
+            return keyTaken;
+        }
+
+        @Override
+        public boolean pressScreenKeyAltgr(int key) {
+            seen.add("altgr " + key);
             return keyTaken;
         }
 
@@ -2246,6 +2267,7 @@ class GrugControlTest {
         assertEquals(0L, caller.screenIdentity());
         assertEquals(0.0, caller.screenRead(GrugScreenCalls.GUI_LEFT));
         assertTrue(caller.pressScreenKey(1, true, false, false));
+        assertTrue(caller.pressScreenKeyAltgr(64));
         assertTrue(caller.scrollScreen(2, 3, -1));
         caller.closeScreen();
         assertTrue(caller.clickScreen(4, 5, 0));
@@ -2286,6 +2308,7 @@ class GrugControlTest {
                         "screenIdentityForTest",
                         "guiLeftForTest",
                         "pressScreenKey 1",
+                        "pressScreenKeyAltgr 64",
                         "scrollScreen 2.0",
                         "closeOpenScreenForTest",
                         "clickScreen 4.0",
@@ -4426,6 +4449,11 @@ class GrugControlTest {
                             @Override
                             public boolean pressScreenKey(
                                     int key, boolean ctrl, boolean shift, boolean release) {
+                                throw new AssertionError("no screen call was expected");
+                            }
+
+                            @Override
+                            public boolean pressScreenKeyAltgr(int key) {
                                 throw new AssertionError("no screen call was expected");
                             }
 

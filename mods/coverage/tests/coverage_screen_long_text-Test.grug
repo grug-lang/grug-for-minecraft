@@ -1,0 +1,115 @@
+# A text field keeps every character core accepts (#1915). Every loader's own field used to cap its
+# text at 1024 characters, and the first user edit reported the shortened value back through
+# textEdited, so a mod's longer text was silently truncated. The test writes a longer text, the
+# overlay's L key declares the field with it, and one typed character has to leave the model holding
+# the whole text plus that character.
+# The game's own text field belongs to the loader, and the logic smoketest has no field or focus, so
+# the test asks text_field_typing_supported and returns early where it is false. It also returns
+# early on a loader without a screen host and on the dedicated server, whose joined client owns the
+# screen.
+started: bool = false
+step: number = 0
+waited: number = 0
+long: string = ""
+expected: string = ""
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(2000)
+}
+
+export tick(ctx: TestTickContext) {
+    if not started {
+        started = true
+        if not me.owned_screens_supported() or not me.world_overlay_supported() or me.on_dedicated_server() {
+            return
+        }
+        if not me.text_field_typing_supported() {
+            return
+        }
+        files: File = File.open(r"files")
+        files.write_text("screen_typing/edit.txt", "")
+        index: number = 0
+        while index < 1100 {
+            long = String.concat(long, "a")
+            index = index + 1
+        }
+        ctx.assert(String.length(long) == 1100, "The test's own text should be the length it built.")
+        files.write_text("screen_long/text.txt", long)
+        ctx.not_done()
+        return
+    }
+
+    if step == 0 {
+        if not ctx.world_settled() {
+            waited = waited + 1
+            ctx.assert(waited < 1000, "The world should settle before the screen opens.")
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        if ctx.screen_open() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "No screen should be open before the test opens its own.")
+            ctx.not_done()
+            return
+        }
+        # L makes the next init declare the long text, and H opens the screen.
+        ctx.press_world_key(76, false)
+        ctx.press_world_key(72, false)
+        step = 1
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    if step == 1 {
+        if not ctx.screen_open() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "H should open the coverage screen.")
+            ctx.not_done()
+            return
+        }
+        if not ctx.overlay_drawn() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The coverage screen should draw a frame before it is typed into.")
+            ctx.not_done()
+            return
+        }
+        # The text field is at (10, 100), so a click in it focuses it.
+        ctx.click_screen(20, 110, 0)
+        step = 2
+        ctx.not_done()
+        return
+    }
+
+    if step == 2 {
+        ctx.press_screen_key(269, false, false, true)
+        step = 3
+        ctx.not_done()
+        return
+    }
+
+    if step == 3 {
+        # One character at the end of the long text: the edit reports the field's whole text back.
+        ctx.press_screen_key(66, false, false, true)
+        step = 4
+        ctx.not_done()
+        return
+    }
+
+    if step == 4 {
+        files: File = File.open(r"files")
+        text: Option[string] = files.read_text("screen_typing/edit.txt")
+        ctx.assert(text.has(), "The focused field should report the text the edit left.")
+        expected = String.concat(long, "b")
+        if text.has() {
+            ctx.assert(String.length(text.unwrap()) == 1101, "A field should keep the 1100 characters the mod declared plus the typed character, rather than the 1024 its own field used to.")
+            ctx.assert(text.unwrap() == expected, "The model should still hold the whole declared text with the typed character at the end.")
+        }
+        ctx.close_screen()
+        ctx.assert(not ctx.screen_open(), "The test's own close should leave no screen open.")
+        return
+    }
+
+    ctx.not_done()
+}

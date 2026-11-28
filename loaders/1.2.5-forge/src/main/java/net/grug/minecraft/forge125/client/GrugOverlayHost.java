@@ -508,7 +508,14 @@ public final class GrugOverlayHost {
                         || Keyboard.isKeyDown(Keyboard.KEY_RCONTROL);
         boolean shift =
                 Keyboard.isKeyDown(Keyboard.KEY_LSHIFT) || Keyboard.isKeyDown(Keyboard.KEY_RSHIFT);
-        return key((GuiScreen) screenObj, character, key, ctrl, shift, Keyboard.isRepeatEvent());
+        return key(
+                (GuiScreen) screenObj,
+                character,
+                key,
+                ctrl,
+                shift,
+                isAltDown(),
+                Keyboard.isRepeatEvent());
     }
 
     /**
@@ -533,6 +540,7 @@ public final class GrugOverlayHost {
             int key,
             boolean ctrl,
             boolean shift,
+            boolean alt,
             boolean repeat) {
         if (eligible(screen) == null) return false;
         int code = GrugOverlay.keyCodeForName(Keyboard.getKeyName(key));
@@ -540,7 +548,7 @@ public final class GrugOverlayHost {
         int typed = GrugOverlay.characterCode(character);
         if (code == 0 && typed == 0) return false;
 
-        boolean chord = typed > 0 ? GrugOverlay.characterEventIsChord(ctrl, isAltDown()) : ctrl;
+        boolean chord = typed > 0 ? GrugOverlay.characterEventIsChord(ctrl, alt) : ctrl;
         for (GrugOverlayScripts.Script overlay : overlays()) {
             if (GrugOverlay.key(
                     overlay.entityHandle, overlay.keyFnId, code, typed, chord, shift, repeat)) {
@@ -555,7 +563,7 @@ public final class GrugOverlayHost {
      * Whether alt is held, which with control on Windows is how an AltGr press is reported, as the
      * spurious left control it sends beside the right alt.
      */
-    private static boolean isAltDown() {
+    static boolean isAltDown() {
         return Keyboard.isKeyDown(Keyboard.KEY_LMENU) || Keyboard.isKeyDown(Keyboard.KEY_RMENU);
     }
 
@@ -575,9 +583,14 @@ public final class GrugOverlayHost {
      * directly, the same call the patched input loop makes.
      */
     public static boolean pressKey(
-            GuiScreen screen, int charCode, boolean ctrl, boolean shift, boolean release) {
+            GuiScreen screen,
+            int charCode,
+            boolean ctrl,
+            boolean shift,
+            boolean alt,
+            boolean release) {
         int key = keyIndex(charCode);
-        int typed = ctrl ? 0 : GrugOverlay.typedCharacterFor(charCode, shift);
+        int typed = ctrl && !alt ? 0 : GrugOverlay.typedCharacterFor(charCode, shift);
         if (key == Keyboard.KEY_NONE && typed == 0) {
             Grug.hostFunctionErrorHappened(
                     Grug.statePtr,
@@ -593,11 +606,21 @@ public final class GrugOverlayHost {
             // A mod screen's own key path: the focused field, then screen_key, then Escape. The
             // flags come from the test rather than from LWJGL's state, which a synthetic press
             // cannot write.
-            ((GrugOwnedScreenHost) screen).pressKey((char) typed, key, ctrl, shift, repeat);
+            ((GrugOwnedScreenHost) screen).pressKey((char) typed, key, ctrl, shift, alt, repeat);
         } else {
-            key(screen, (char) typed, key, ctrl, shift, repeat);
+            key(screen, (char) typed, key, ctrl, shift, alt, repeat);
         }
         return GrugOverlay.testPressTaken();
+    }
+
+    /**
+     * Test only: delivers one AltGr press of the character {@code charCode} types, with control and
+     * alt held as Windows reports them, and answers whether the screen took it. The character is
+     * the layout's own, so a field types it while a control chord is still left to the screen
+     * (#1906).
+     */
+    public static boolean pressKeyAltgr(GuiScreen screen, int charCode) {
+        return pressKey(screen, charCode, true, false, true, false);
     }
 
     /**
@@ -611,12 +634,13 @@ public final class GrugOverlayHost {
             int key,
             boolean ctrl,
             boolean shift,
+            boolean alt,
             boolean repeat) {
         int code = GrugOverlay.keyCodeForName(Keyboard.getKeyName(key));
         if (code < 0) code = 0;
         int typed = GrugOverlay.characterCode(character);
         if (code == 0 && typed == 0) return false;
-        boolean chord = typed > 0 ? GrugOverlay.characterEventIsChord(ctrl, isAltDown()) : ctrl;
+        boolean chord = typed > 0 ? GrugOverlay.characterEventIsChord(ctrl, alt) : ctrl;
         if (GrugOwnedScreens.keyScreen(host.model(), code, typed, chord, shift, repeat)) {
             GrugOverlay.noteTestPressTaken();
             return true;
@@ -663,6 +687,18 @@ public final class GrugOverlayHost {
         }
         screen.handleInput();
         return GrugOverlay.testPressTaken();
+    }
+
+    /**
+     * Test only: releases one mouse button on a mod's own screen through the screen's own release
+     * path, which is the method the game's input loop calls for a button it lets go of. The
+     * version's own loop only reaches it for the left button, which is why a right release never
+     * ends a drag here (#1909).
+     */
+    public static void releaseThroughScreen(GuiScreen screen, int x, int y, int button) {
+        if (screen instanceof GrugOwnedScreenHost) {
+            ((GrugOwnedScreenHost) screen).releaseMouse(x, y, button);
+        }
     }
 
     /**

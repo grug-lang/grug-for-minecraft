@@ -35,6 +35,11 @@ public final class GrugTextFieldAccess {
         setBoolean(lookup("isEnabled", "m"), field, enabled);
     }
 
+    /** Whether the field takes the keyboard and the mouse. */
+    public static boolean isEnabled(GuiTextField field) {
+        return getBoolean(lookup("isEnabled", "m"), field);
+    }
+
     /**
      * The field by its MCP name, or the one the pinned 1.2.5 snapshot reobfuscates it to. The
      * runtime jar is launched reobfuscated, so the MCP name is not there; a development run that
@@ -83,6 +88,15 @@ public final class GrugTextFieldAccess {
     private static void setBoolean(Field field, GuiTextField target, boolean value) {
         try {
             field.setBoolean(target, value);
+        } catch (IllegalAccessException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    @GrugGenerated("reflection: lookup makes every field accessible, so the catch cannot fire")
+    private static boolean getBoolean(Field field, GuiTextField target) {
+        try {
+            return field.getBoolean(target);
         } catch (IllegalAccessException e) {
             throw new IllegalStateException(e);
         }

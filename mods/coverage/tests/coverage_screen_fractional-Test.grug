@@ -1,0 +1,130 @@
+# A press is hit-tested against the rectangle a frame drew, not the raw doubles a mod declared
+# (#1908). The overlay's Y key declares the field and the list a quarter pixel past a whole one, so
+# the frame draws them from the whole pixel, and the test presses the first pixel the frame drew.
+# On the loaders that compared the raw doubles the press missed the field, so the field never took
+# the keyboard and the typed character never landed, and the list row the frame drew was not
+# selected either.
+# The game's own text field belongs to the loader, and the logic smoketest has no field or focus, so
+# the test asks text_field_typing_supported and returns early where it is false. It also returns
+# early on a loader without a screen host and on the dedicated server, whose joined client owns the
+# screen.
+started: bool = false
+step: number = 0
+waited: number = 0
+width: number = 0
+list_width: number = 0
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(2000)
+}
+
+export tick(ctx: TestTickContext) {
+    if not started {
+        started = true
+        if not me.owned_screens_supported() or not me.world_overlay_supported() or me.on_dedicated_server() {
+            return
+        }
+        files: File = File.open(r"files")
+        files.write_text("screen_typing/edit.txt", "")
+        files.write_text("screen_widget/list.txt", "")
+        ctx.not_done()
+        return
+    }
+
+    if step == 0 {
+        if not ctx.world_settled() {
+            waited = waited + 1
+            ctx.assert(waited < 1000, "The world should settle before the screen opens.")
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        if ctx.screen_open() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "No screen should be open before the test opens its own.")
+            ctx.not_done()
+            return
+        }
+        # Y puts the widgets a quarter pixel past a whole one, and H opens the screen.
+        ctx.press_world_key(89, false)
+        ctx.press_world_key(72, false)
+        step = 1
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    if step == 1 {
+        if not ctx.screen_open() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "H should open the coverage screen.")
+            ctx.not_done()
+            return
+        }
+        if not ctx.overlay_drawn() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The coverage screen should draw a frame before it is pressed.")
+            ctx.not_done()
+            return
+        }
+        # The field is at (10.25, 100.25), so the frame drew it from pixel (10, 100). A press on
+        # that pixel is the first the frame drew, which the raw bounds rejected on the loaders this
+        # test is for.
+        ctx.click_screen(10, 100, 0)
+        step = 2
+        ctx.not_done()
+        return
+    }
+
+    if step == 2 {
+        if not me.text_field_typing_supported() {
+            # The field never takes the keyboard in the logic smoketest, so only the list half of
+            # this test can run there.
+            width = ctx.screen_width()
+            list_width = width - 150
+            ctx.click_screen(list_width + 5, 130, 0)
+            step = 4
+            ctx.not_done()
+            return
+        }
+        # The click focused the field, so this character lands in its text rather than in
+        # screen_key.
+        ctx.press_screen_key(66, false, false, true)
+        step = 3
+        ctx.not_done()
+        return
+    }
+
+    if step == 3 {
+        files: File = File.open(r"files")
+        text: Option[string] = files.read_text("screen_typing/edit.txt")
+        ctx.assert(text.has(), "The first pixel the frame drew should focus the field, so the typed B lands in its text.")
+        if text.has() {
+            ctx.assert(text.unwrap() == "textb", "The field the press focused should hold the character the press after it typed.")
+        }
+        width = ctx.screen_width()
+        # The list was declared at y = 130.25, so the frame drew it from pixel 130. A press on that
+        # pixel is the first the frame drew.
+        list_width = width - 150
+        ctx.click_screen(list_width + 5, 130, 0)
+        step = 4
+        ctx.not_done()
+        return
+    }
+
+    if step == 4 {
+        files: File = File.open(r"files")
+        selected: Option[string] = files.read_text("screen_widget/list.txt")
+        ctx.assert(selected.has(), "The first pixel the frame drew should select the list's first row.")
+        if selected.has() {
+            ctx.assert(selected.unwrap() == "0", "The row the press landed on should be the first row the list drew.")
+        }
+        # Y flips the fractional positions back, so a later test declares whole ones again.
+        ctx.press_world_key(89, false)
+        ctx.close_screen()
+        ctx.assert(not ctx.screen_open(), "The test's own close should leave no screen open.")
+        return
+    }
+
+    ctx.not_done()
+}

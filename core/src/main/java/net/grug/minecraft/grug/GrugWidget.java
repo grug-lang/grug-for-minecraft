@@ -185,9 +185,19 @@ public final class GrugWidget {
         return GrugSliderMath.drawnFraction(GrugSliderMath.fraction(value, min, max));
     }
 
-    /** Whether the point is inside the widget's rectangle. */
-    public boolean contains(double mouseX, double mouseY) {
-        return mouseX >= x && mouseX < x + width && mouseY >= y && mouseY < y + height;
+    /**
+     * Whether the point is inside the rectangle the frame draws for the widget, which is the
+     * declared one rounded to whole pixels with a side of at least one: a press has to land on what
+     * the player sees, not on the unrounded declaration (#1908). Every loader draws through this
+     * same rectangle, so a widget at a fractional position takes the press on its first drawn
+     * pixel.
+     */
+    public boolean drawnContains(double mouseX, double mouseY) {
+        int left = (int) Math.round(x);
+        int top = (int) Math.round(y);
+        int right = left + Math.max(1, (int) Math.round(width));
+        int bottom = top + Math.max(1, (int) Math.round(height));
+        return mouseX >= left && mouseX < right && mouseY >= top && mouseY < bottom;
     }
 
     /**

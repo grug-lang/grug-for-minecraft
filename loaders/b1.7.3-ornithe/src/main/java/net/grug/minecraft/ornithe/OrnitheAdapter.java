@@ -79,6 +79,7 @@ import net.ornithemc.osl.core.api.util.NamespacedIdentifier;
 import net.ornithemc.osl.core.api.util.NamespacedIdentifiers;
 import net.ornithemc.osl.lifecycle.api.client.MinecraftInstance;
 
+import org.lwjgl.input.Keyboard;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL12;
 
@@ -2086,6 +2087,20 @@ public class OrnitheAdapter implements ModLoaderAdapter {
     }
 
     @Override
+    @GrugGenerated("the no-screen arm: a run presses while the screen it just opened is up")
+    public boolean pressScreenKeyAltgr(int key) {
+        if (refuseWithoutAClient("TestTickContext.press_screen_key_altgr")) return false;
+        Minecraft minecraft = MinecraftInstance.get();
+        if (minecraft.screen == null) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr,
+                    "TestTickContext.press_screen_key_altgr: There is no screen open to press.");
+            return false;
+        }
+        return GrugOverlayHost.pressKeyAltgr(minecraft.screen, key);
+    }
+
+    @Override
     @GrugGenerated("the refusal arm needs a dedicated server, whose coverage no CI run merges")
     public void pressWorldKey(int key, boolean ctrl) {
         if (refuseWithoutAClient("TestTickContext.press_world_key")) return;
@@ -2153,6 +2168,37 @@ public class OrnitheAdapter implements ModLoaderAdapter {
                     .grug$click((int) x, (int) y, (int) button);
         }
         return false;
+    }
+
+    @Override
+    @GrugGenerated("the no-screen arm: a run releases while the screen it just opened is up")
+    public void releaseScreen(double x, double y, double button) {
+        if (refuseWithoutAClient("TestTickContext.release_screen")) return;
+        Minecraft minecraft = MinecraftInstance.get();
+        if (minecraft.screen == null) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr,
+                    "TestTickContext.release_screen: There is no screen open to release on.");
+            return;
+        }
+        if (minecraft.screen instanceof GrugScreenGeometry) {
+            ((GrugScreenGeometry) minecraft.screen).grug$release((int) x, (int) y, (int) button);
+        }
+    }
+
+    @Override
+    public void rebuildScreen() {
+        if (refuseWithoutAClient("TestTickContext.rebuild_screen")) return;
+        Minecraft minecraft = MinecraftInstance.get();
+        if (minecraft.screen instanceof GrugScreenGeometry) {
+            ((GrugScreenGeometry) minecraft.screen).grug$rebuild();
+        }
+    }
+
+    @Override
+    public boolean repeatEventsEnabled() {
+        if (refuseWithoutAClient("Test.repeat_events_enabled")) return false;
+        return Keyboard.areRepeatEventsEnabled();
     }
 
     @Override

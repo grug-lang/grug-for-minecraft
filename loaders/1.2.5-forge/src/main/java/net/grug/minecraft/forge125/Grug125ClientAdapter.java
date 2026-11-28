@@ -46,6 +46,7 @@ import net.minecraft.src.Vec3D;
 import net.minecraft.src.World;
 import net.minecraft.src.WorldRenderer;
 
+import org.lwjgl.input.Keyboard;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL12;
 
@@ -762,7 +763,20 @@ public class Grug125ClientAdapter extends Grug125Adapter {
                     "TestTickContext.press_screen_key: There is no screen open to press.");
             return false;
         }
-        return GrugOverlayHost.pressKey(screen, key, ctrl, shift, release);
+        return GrugOverlayHost.pressKey(screen, key, ctrl, shift, false, release);
+    }
+
+    @Override
+    @GrugGenerated("the no-screen arm: a run presses while the screen it just opened is up")
+    public boolean pressScreenKeyAltgr(int key) {
+        GuiScreen screen = ModLoader.getMinecraftInstance().currentScreen;
+        if (screen == null) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr,
+                    "TestTickContext.press_screen_key_altgr: There is no screen open to press.");
+            return false;
+        }
+        return GrugOverlayHost.pressKeyAltgr(screen, key);
     }
 
     @Override
@@ -789,6 +803,36 @@ public class Grug125ClientAdapter extends Grug125Adapter {
             return false;
         }
         return GrugOverlayHost.clickThroughScreen(screen, (int) x, (int) y, (int) button);
+    }
+
+    @Override
+    @GrugGenerated("the no-screen arm: a run releases while the screen it just opened is up")
+    public void releaseScreen(double x, double y, double button) {
+        GuiScreen screen = ModLoader.getMinecraftInstance().currentScreen;
+        if (screen == null) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr,
+                    "TestTickContext.release_screen: There is no screen open to release on.");
+            return;
+        }
+        GrugOverlayHost.releaseThroughScreen(screen, (int) x, (int) y, (int) button);
+    }
+
+    @Override
+    public void rebuildScreen() {
+        GuiScreen screen = ModLoader.getMinecraftInstance().currentScreen;
+        if (!(screen instanceof GrugOwnedScreenHost)) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr,
+                    "TestTickContext.rebuild_screen: There is no mod screen open to rebuild.");
+            return;
+        }
+        ((GrugOwnedScreenHost) screen).rebuild();
+    }
+
+    @Override
+    public boolean repeatEventsEnabled() {
+        return Keyboard.areRepeatEventsEnabled();
     }
 
     @Override
