@@ -18,8 +18,9 @@
 # air and pour the water.
 # Only 1.20.6 is asserted: its client answers the block's click itself as a prediction before it
 # sends the click, and that answer is what used to skip the held item's use. The older loaders reach
-# a block click through their own generations' paths, which this test does not pin, and a dedicated
-# server has no client prediction to get wrong.
+# a block click through their own generations' paths, which this test does not pin. The dedicated
+# server runs it too: it has no prediction, but the same click must still fall through to the held
+# item after the block declines, which is the server half of that rule.
 step: number = 0
 clicked_tick: number = 0
 water_x: number = 0
@@ -27,7 +28,7 @@ water_y: number = 0
 water_z: number = 0
 
 export tick(ctx: TestTickContext) {
-    if me.loader_name() != "1.20.6-forge" or me.on_dedicated_server() {
+    if me.loader_name() != "1.20.6-forge" {
         return
     }
 
@@ -55,8 +56,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 1 {
         # The click's block half is the client's prediction, so the click waits until the client's
-        # copy holds the placed blocks rather than trusting the frames that have passed (#804).
-        if not ctx.world_settled() {
+        # copy holds the placed blocks rather than trusting the frames that have passed (#804). A
+        # dedicated server has no client copy: its click reads the world it just changed.
+        if not me.on_dedicated_server() and not ctx.world_settled() {
             ctx.not_done()
             return
         }
