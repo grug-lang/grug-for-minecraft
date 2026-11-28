@@ -5868,6 +5868,20 @@ public class HostFunctions {
                 requireBlockInitContext("BlockInitContext.set_explosion_resistance", contextId);
         if (block == null) return;
 
+        // A negative value cannot mean the same block on every loader: the four older loaders
+        // report it back as it was given, while 1.20.6's properties clamp it to 0, so the same
+        // declaration would be a different block there. NaN fails this comparison too, and a
+        // resistance that is not a number cannot be declared. A bounded defect: the block still
+        // loads with the resistance its hardness gives it, and the report names it.
+        if (!(value >= 0)) {
+            GrugModTreeDefect.report(
+                    block.id
+                            + ": set_explosion_resistance() has to be from 0 up, and the value was "
+                            + value
+                            + ".");
+            return;
+        }
+
         block.explosionResistance = (float) value;
     }
 

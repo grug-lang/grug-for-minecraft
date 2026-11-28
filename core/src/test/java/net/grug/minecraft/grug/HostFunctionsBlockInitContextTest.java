@@ -114,6 +114,23 @@ class HostFunctionsBlockInitContextTest {
     }
 
     @Test
+    void aNegativeExplosionResistanceIsReportedAndNotDeclared() {
+        GrugBlockData block = new GrugBlockData(BLOCK);
+
+        HostFunctions.BlockInitContext_set_explosion_resistance(contextId(block), -1.0);
+
+        assertEquals(
+                null,
+                block.explosionResistance,
+                "A negative resistance is not the same block on every loader, so it is not"
+                        + " declared.");
+        List<String> reports = drain();
+        assertEquals(1, reports.size(), "One report, for the author to fix.");
+        assertTrue(reports.get(0).contains(BLOCK), "It names the block: " + reports.get(0));
+        assertTrue(reports.get(0).contains("from 0 up"), "It names the rule: " + reports.get(0));
+    }
+
+    @Test
     void aBlockEntityScriptThatDoesNotExistIsReportedAndNotDeclared() {
         GrugBlockData block = new GrugBlockData(BLOCK);
 

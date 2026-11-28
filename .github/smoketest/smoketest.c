@@ -1994,11 +1994,21 @@ static union grug_value BIC_set_hardness(ARGS) { UNUSED; cur_binit.hardness = a[
 REGISTER("BlockInitContext", "set_hardness", BIC_set_hardness);
 // set_explosion_resistance (quarry_resistance-Test, set_explosion_resistance-Test): the number the game's
 // getExplosionResistance reports, which the blast model below reads. A block that never calls this
-// keeps the resistance its hardness gives it, as the loaders set it.
+// keeps the resistance its hardness gives it, as the loaders set it. A negative value is refused by
+// the host, because the four older loaders would report it back unchanged and 1.20.6's properties
+// clamp it to 0, so one declaration would be a different block there; such a call fails the run.
 static union grug_value BIC_set_explosion_resistance(ARGS) {
     UNUSED;
+    double value = a[1]._number;
+    // SMOKETEST_EXCL_START: no committed test declares a negative resistance, which fails its run
+    if (!(value >= 0)) {
+        char text[64];
+        double_text(value, text, sizeof text);
+        return fail("BlockInitContext.set_explosion_resistance: the value has to be from 0 up, and the value was %s", text);
+    }
+    // SMOKETEST_EXCL_STOP
     cur_binit.has_resistance = true;
-    cur_binit.resistance = a[1]._number;
+    cur_binit.resistance = value;
     return none();
 }
 REGISTER("BlockInitContext", "set_explosion_resistance", BIC_set_explosion_resistance);

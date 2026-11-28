@@ -105,8 +105,13 @@
 					"tracking_issue": 963
 				},
 				{
-					"what": "The quarry's explosion resistance is the default instead of 10, its light is not raised by 0.5 while a machine nearby is active, and its pipe connection is not modelled (the reference reports every side connected).",
-					"why": "There is no set_resistance host function, and the pipes' neighbour test does not know the quarry yet.",
+					"what": "The quarry's light is not raised by 0.5 while a machine in the 3 by 3 by 3 blocks around it is active.",
+					"why": "The reference's BlockMachineRoot.e adds 0.5 when a neighbour's tile entity is an active IMachine, and a grug block's light is a number its own init declares: no host function asks a neighbouring block entity whether its machine is active.",
+					"tracking_issue": 1543
+				},
+				{
+					"what": "The quarry's pipe connection is not modelled (the reference reports every side connected).",
+					"why": "The pipes' neighbour test does not know the quarry yet.",
 					"tracking_issue": 1543
 				},
 				{
