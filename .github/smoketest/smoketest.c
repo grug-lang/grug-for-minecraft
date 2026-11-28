@@ -669,10 +669,18 @@ static union grug_value Level_place_block(ARGS) {
     return none();
 }
 REGISTER("Level", "place_block", Level_place_block);
-// explode (explode-Test, expect_explode_*-Test): the argument checks are the host's, and the blast itself is the
-// game's, which is random. The smoketest destroys every block whose centre is within the power of the
-// blast centre, which is all explode-Test asserts (glass next to a power 3 blast goes, glass 12 away stays),
-// so a pass is STUBBED.
+// explode (explode-Test, quarry_resistance-Test, explosion_resistance-Test, expect_explode_*-Test):
+// the argument checks are the host's, and the blast itself is the game's. Each of the game's boundary
+// rays carries power * (0.7 + random * 0.6), loses 0.225 for every 0.3 it travels and
+// (resistance + 0.3) * 0.3 in a block, so a block is broken when what is left at its first sample is
+// above zero. The toy world has no chunks, so it takes the shortest ray to each block. A block even
+// the strongest ray (1.3 * power) cannot break survives, one even the weakest (0.7 * power) breaks is
+// destroyed, and one only the random draw decides marks the run STUBBED. The resistance and the
+// distance to the first sample are answered below, beside the block registry they read.
+static double explosion_resistance(const char* name);
+static long explosion_steps(double x, double y, double z, long bx, long by, long bz);
+static double explosion_remaining(double factor, double power, long steps, double resistance);
+
 static void double_text(double v, char* out, size_t cap);
 static void number_text(double v, char* out, size_t cap);
 static union grug_value Level_explode(ARGS) {
@@ -689,12 +697,27 @@ static union grug_value Level_explode(ARGS) {
         double_text(power, text, sizeof text);
         return fail("explode: power must be from 0 to 3.4028235E38, got %s", text);
     }
-    stubbed = true;
     struct { long x, y, z; }* hit = xmalloc((nworld + 1) * sizeof *hit);  // set_block below must not disturb the walk
     size_t n = 0;
     for (size_t i = 0; i < nworld; i++) {
-        double dx = (double)world[i].x + 0.5 - a[1]._number, dy = (double)world[i].y + 0.5 - a[2]._number, dz = (double)world[i].z + 0.5 - a[3]._number;
-        if (strcmp(world[i].name, "minecraft:air") && sqrt(dx * dx + dy * dy + dz * dz) <= power) { hit[n].x = world[i].x; hit[n].y = world[i].y; hit[n].z = world[i].z; n++; }
+        if (!strcmp(world[i].name, "minecraft:air")) continue;
+        double resistance = explosion_resistance(world[i].name);
+        // SMOKETEST_EXCL_START: no committed test explodes a block the table does not name
+        if (resistance < 0) {
+            free(hit);
+            return fail("Level.explode: the smoketest has no explosion resistance for %s", world[i].name);
+        }
+        // SMOKETEST_EXCL_STOP
+        long steps = explosion_steps(a[1]._number, a[2]._number, a[3]._number, world[i].x, world[i].y, world[i].z);
+        if (explosion_remaining(1.3, power, steps, resistance) <= 0.0) continue;  // survives every ray
+        if (explosion_remaining(0.7, power, steps, resistance) > 0.0) {
+            hit[n].x = world[i].x;
+            hit[n].y = world[i].y;
+            hit[n].z = world[i].z;
+            n++;
+        } else {
+            stubbed = true;  // SMOKETEST_EXCL: no committed test explodes a block only the random draw decides
+        }
     }
     for (size_t i = 0; i < n; i++) {
         set_block(hit[i].x, hit[i].y, hit[i].z, "minecraft:air");
@@ -1926,12 +1949,12 @@ static void clear_bes(void) {
 // set_inventory_size, set_shape and set_drops_nothing the only BlockInitContext entries the toy
 // world records. Any other setter a block calls leaves the test STUBBED, since nothing here reads
 // what it set.
-struct blockdef { const char* name; long be_file; long slots; bool shape; bool drops_nothing; };
+struct blockdef { const char* name; long be_file; long slots; bool shape; bool drops_nothing; double resistance; };
 static struct blockdef* blockdefs;
 static size_t nblockdefs;
 // Block.init's own results. Block.init can place another undefined block, whose init nests inside
 // this one, so find_blockdef saves and restores it and keeps no pointer into `blockdefs`.
-struct binit { long be_file; long slots; const char* mod; bool shape; bool drops_nothing; };
+struct binit { long be_file; long slots; const char* mod; bool shape; bool drops_nothing; double hardness; bool has_resistance; double resistance; };
 static struct binit cur_binit;
 
 // An entity string without a mod prefix names an entity of the mod the script is in (the grug
@@ -1965,7 +1988,20 @@ static union grug_value BIC_set_inventory_size(ARGS) {
     return none();
 }
 REGISTER("BlockInitContext", "set_inventory_size", BIC_set_inventory_size);
-REGISTER("BlockInitContext", "set_hardness", BIC_noop);
+// set_hardness (quarry_resistance-Test, explosion_resistance-Test): the strength, which every version
+// makes the blast resistance of a block that declares none, so the blast model below reads it.
+static union grug_value BIC_set_hardness(ARGS) { UNUSED; cur_binit.hardness = a[1]._number; return none(); }
+REGISTER("BlockInitContext", "set_hardness", BIC_set_hardness);
+// set_explosion_resistance (quarry_resistance-Test, explosion_resistance-Test): the number the game's
+// getExplosionResistance reports, which the blast model below reads. A block that never calls this
+// keeps the resistance its hardness gives it, as the loaders set it.
+static union grug_value BIC_set_explosion_resistance(ARGS) {
+    UNUSED;
+    cur_binit.has_resistance = true;
+    cur_binit.resistance = a[1]._number;
+    return none();
+}
+REGISTER("BlockInitContext", "set_explosion_resistance", BIC_set_explosion_resistance);
 REGISTER("BlockInitContext", "set_material", BIC_noop);
 // set_shape declares that the game asks the block's shape() export for its boxes (block_collision reads it).
 static union grug_value BIC_set_shape(ARGS) { UNUSED; cur_binit.shape = true; return none(); }
@@ -2002,22 +2038,62 @@ static long resolve_block(const char* name) {
         cur_binit.slots = 0;
         cur_binit.shape = false;
         cur_binit.drops_nothing = false;
+        cur_binit.hardness = 0.0;
+        cur_binit.has_resistance = false;
+        cur_binit.resistance = 0.0;
         cur_binit.mod = fi->mod_name;
         union grug_value arg = id(new_obj(K_CTX));
         call_contained(ent, G.block_init, &arg, 1);
         long result = cur_binit.be_file, slots = cur_binit.slots;
         bool shape = cur_binit.shape;
         bool drops_nothing = cur_binit.drops_nothing;
+        double hardness = cur_binit.hardness;
+        bool has_resistance = cur_binit.has_resistance;
+        double resistance = cur_binit.resistance;
         cur_binit = outer;
         blockdefs[idx].be_file = result;
         blockdefs[idx].slots = slots;
         blockdefs[idx].shape = shape;
         blockdefs[idx].drops_nothing = drops_nothing;
+        // Every version's setStrength makes the blast resistance at least the hardness, so a block
+        // that never declared one reports its hardness; the loaders then apply the declaration.
+        blockdefs[idx].resistance = has_resistance ? resistance : hardness;
         resolved_slots = slots;
         grug_deinit_entity(g_state, ent);
         return result;
     }
     return BLOCK_UNRESOLVED;
+}
+
+// The resistance the explosion model reads: what a placed block's init declared, else its hardness,
+// which every version's setStrength makes the resistance of a block that declares none. -1 answers a
+// block the host has no number for, which a test that explodes one meets by name rather than by a
+// guess. The two vanilla blocks are the ones a committed test explodes; each reports the strength it
+// was given, both versions' setStrength making that the resistance.
+static const struct { const char* name; double resistance; } vanilla_resistance[] = {
+    {"minecraft:bookshelf", 1.5},
+    {"minecraft:glass", 0.3},
+};
+static double explosion_resistance(const char* name) {
+    for (size_t i = 0; i < nblockdefs; i++) if (!strcmp(blockdefs[i].name, name)) return blockdefs[i].resistance;
+    for (size_t i = 0; i < sizeof vanilla_resistance / sizeof vanilla_resistance[0]; i++) if (!strcmp(vanilla_resistance[i].name, name)) return vanilla_resistance[i].resistance;
+    return -1.0;  // SMOKETEST_EXCL: no committed test explodes a block neither the tree nor the table names
+}
+
+// How many 0.3 samples a ray takes to reach the block. The game samples the blast position first and
+// then every 0.3 along the ray, and the shortest ray to a block aims at its nearest point, so the
+// first sample is the first 0.3 mark at or beyond that gap. A blast inside the block is its first.
+static long explosion_steps(double x, double y, double z, long bx, long by, long bz) {
+    double dx = x < (double)bx ? (double)bx - x : x > (double)bx + 1.0 ? x - ((double)bx + 1.0) : 0.0;
+    double dy = y < (double)by ? (double)by - y : y > (double)by + 1.0 ? y - ((double)by + 1.0) : 0.0;
+    double dz = z < (double)bz ? (double)bz - z : z > (double)bz + 1.0 ? z - ((double)bz + 1.0) : 0.0;
+    double gap = sqrt(dx * dx + dy * dy + dz * dz);
+    return gap <= 0.0 ? 0 : (long)ceil(gap / 0.3);
+}
+
+// The power a ray still carries when it first samples the block, before the block's own cost.
+static double explosion_remaining(double factor, double power, long steps, double resistance) {
+    return factor * power - 0.225 * (double)steps - (resistance + 0.3) * 0.3;
 }
 
 static struct be* be_at(long x, long y, long z) {
