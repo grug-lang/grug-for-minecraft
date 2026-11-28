@@ -547,6 +547,9 @@ local _draw_all(ctx: OverlayWorldContext) {
 # The reference's buffer holds the origin cube too, so a generating or errored set draws nothing at
 # all. A set whose box is too large ever to walk stays like that, and about.json records that, with
 # the origin cube drawn so the stalled set still marks its place and the frame still finishes.
+# A shape a load restored and never generated is the reference's ready=false shape with no buffer:
+# it draws nothing at all either, origin cube included, and nothing ever walks it unless a setter
+# restarts every shape.
 
 local _draw_set(ctx: OverlayWorldContext, set: string) {
     if _set_field_value(set, "visible") != "true" {
@@ -560,7 +563,7 @@ local _draw_set(ctx: OverlayWorldContext, set: string) {
         return
     }
     kind: string = _set_gen_kind(set, id)
-    if kind == "g" {
+    if kind == "g" or kind == "u" {
         return
     }
     values: string = _set_shape_values(set, id)
@@ -4178,8 +4181,9 @@ local _count_all(ctx: OverlayWorldContext) {
     }
 }
 
-# One set's cells as its own generation counted them: 0 unless it is ready, and 0 for a shape in the
-# catenary's error arm.
+# One set's cells as its own generation counted them: 0 unless it is ready, 0 for a shape in the
+# catenary's error arm, and 0 for a shape a load restored that was never generated, because the
+# reference's Shape.getNBlocks answers 0 while the shape is not ready.
 
 local _count_set(set: string) number {
     id: number = _set_int(set, "index", 0)
@@ -4277,14 +4281,17 @@ local _generate_shape(ctx: OverlayWorldContext, set: string, id: number) string 
 
 # A shape's transient generation state, which no file holds, one record per shape id the set holds:
 # `g` while the shape is generating (its cells dropped), `s` while its box is too large to walk in
-# one call and it stays generating with the indicator turning, and `r` once it is ready, with the
-# tick it completed on and the cell count it generated. The reference keeps one of these in each
-# Shape object as `ready`, `completedAt` and `nBlocks`, so switching shape keeps a non-current
-# shape's record and switching back does not start its generation again. An absent record is a
-# shape that was never generated: the reference's constructor and its restore create a shape
-# without updating it, and only the current shape is walked, so an absent record is generating for
-# the set's current shape and not yet walked for any other. The four fields never reach
-# toPersistence.
+# one call and it stays generating with the indicator turning, `u` for a shape a load restored that
+# nothing has generated yet, and `r` once it is ready, with the tick it completed on and the cell
+# count it generated. The reference keeps one of these in each Shape object as `ready`,
+# `completedAt` and `nBlocks`, so switching shape keeps a non-current shape's record and switching
+# back does not start its generation again. An absent record is a shape that was never generated:
+# the reference's constructor and its restore create a shape without updating it, and only the
+# current shape is walked, so an absent record is generating for the set's current shape and not yet
+# walked for any other. A restored shape that is not the current one is `u`: the reference's
+# restorePersistence makes a shape without a buffer or a completion, its draw skips it because it is
+# not ready, and nothing walks it until a setter restarts every shape the set holds. The four
+# fields never reach toPersistence.
 
 # The set with one shape's record replaced or appended. _set_with_field replaces a key it finds, so
 # a record that is not there yet is appended after the set's own fields. The record is read back
@@ -4306,8 +4313,9 @@ local _set_gen_key(id: number) string {
 }
 # A shape's record kind. An absent record is generating for the set's current shape, because the
 # reference's constructor and restore leave the shape unupdated until the load updates it; a
-# non-current absent record answers ready, since nothing draws or counts it and the record is
-# written when it is first walked.
+# non-current absent record answers ready until the player selects it, because nothing draws or
+# counts a shape that is not current, and _shape_choose writes the `u` record when a load restored
+# one the reference never generated.
 
 local _set_gen_kind(set: string, id: number) string {
     value: string = _set_field_value(set, _set_gen_key(id))
@@ -4318,7 +4326,7 @@ local _set_gen_kind(set: string, id: number) string {
         return "r"
     }
     kind: string = _piece(value, ",", 0)
-    if kind == "g" or kind == "s" {
+    if kind == "g" or kind == "s" or kind == "u" {
         return kind
     }
     return "r"
@@ -4846,7 +4854,7 @@ local _shape_row_text(set: string) string {
     name: string = _shape_name(id)
     indicator: string = ""
     kind: string = _set_gen_kind(set, id)
-    if kind == "g" or kind == "s" {
+    if kind == "g" or kind == "s" or kind == "u" {
         phase: number = Math.remainder(Math.floor(world_time / 2), 4)
         if phase < 0 {
             phase = phase + 4
@@ -6125,12 +6133,21 @@ local _shape_choose(id: number) {
     if _state_set_count() > 0 {
         set: string = _state_current_set()
         values: string = _set_shape_values(set, id)
+        record: string = _set_field_value(set, _set_gen_key(id))
+        current: number = _set_int(set, "index", 0)
         # A class the set already holds keeps its values and its buffer, and the reference's
         # setShape does not update it; the first use of a class starts a shape that has to be
         # generated, as ShapeSet.getShape's own update does.
         if String.length(values) == 0 {
             values = _shape_defaults(id)
             set = _set_gen_put(set, id, "g", 0, 0)
+        } else if String.length(record) == 0 and id != current {
+            # A load restored this class and nothing has walked it since: restorePersistence makes a
+            # shape with no buffer, ShapeSet.setIndex changes only the index, and the load's
+            # updateShape covers only the current shape, so the reference leaves this one not ready
+            # for good. The row keeps its indicator turning, counts 0 cells and draws nothing, origin
+            # cube included, until a colour or cube-size change restarts every shape the set holds.
+            set = _set_gen_put(set, id, "u", 0, 0)
         }
         set = _set_put_shape(set, id, values, false)
         set = _set_with_field(set, "index", String.from_number(id))
