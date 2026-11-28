@@ -12,7 +12,15 @@
 # error arm: the screen and the frame keep running, both the stalled and the errored set answer their
 # shape list row without breaking a row rule, and the value is saved. The 0 counts and the indicator
 # glyph while generating, the red error colour and the green to white fade are drawn pixels that no
-# test entry reads, so the capture suite is their only proof and this test claims none of them.
+# test entry reads, and nothing captures them, so this test claims none of them.
+# After the last save the overlay script is hot reloaded, which is the only way a test reaches a
+# load: the next world frame reads the saved state, so every shape the set holds is restored and
+# only the current one is generated, as the reference's restorePersistence followed by updateShape
+# leaves them. The set is left on its circle, whose infinite radius stalls and draws the origin cube,
+# and every earlier test's set is deleted first, because a world frame draws every set and another
+# one would mark the world for a reason this test does not own. The restored Ellipsoid selected from
+# the dropdown then draws nothing at all for forty ticks, origin cube included, because nothing ever
+# generated it; choosing it keeps its saved values and no transient record reaches the file.
 # Every proof is read back from the saved state, because the widgets and their positions are the
 # host's and no test entry reads their pixels; a click a hidden or missing widget ignored therefore
 # shows up as a value the state did not take.
@@ -27,11 +35,16 @@ was_persistent: bool = false
 start_origin_x: number = 0
 start_count: number = 0
 rows_before: number = 0
+deletes_left: number = 0
+draw_checks: number = 0
+reload_baseline: number = -1
+overlay_path: string = "buildguide/code/buildguide-Overlay.grug"
 
 export init(ctx: TestInitContext) {
-    # The tab switch and the four oversize shapes add enough one-click ticks that the default 200 is
-    # a tight bound on the game's slower legs; the waits themselves are condition-bounded.
-    ctx.set_max_ticks(400)
+    # The tab switch, the four oversize shapes, the deleted earlier sets and the two hot reloads add
+    # enough one-click ticks that the default 200 is a tight bound on the game's slower legs; the
+    # waits themselves are condition-bounded.
+    ctx.set_max_ticks(700)
 }
 
 export tick(ctx: TestTickContext) {
@@ -1193,7 +1206,7 @@ export tick(ctx: TestTickContext) {
         presses = 0
         state: string = _saved_state(ctx)
         ctx.assert(_reloaded_shape_values(_set_line(state, _current_index(state)), "brentmaas.buildguide.common.shape.ShapeCircle") == "X,Infinity,1,false", "An infinite Circle radius should be kept, and the set should still load with it.")
-        ctx.assert(String.index_of(state, "gen=") < 0, "A stalled set's generation state should never reach the saved file.")
+        ctx.assert(String.index_of(state, ";gen") < 0, "A stalled set's generation state should never reach the saved file.")
         step = 123
         ctx.press_world_key(72, false)
         ctx.not_done()
@@ -1282,7 +1295,7 @@ export tick(ctx: TestTickContext) {
         presses = 0
         state: string = _saved_state(ctx)
         ctx.assert(_reloaded_shape_values(_set_line(state, _current_index(state)), "brentmaas.buildguide.common.shape.ShapeEllipsoid") == "1.0E20,3.0,3.0,NO,false", "An Ellipsoid radius of 1e20 should be kept, and the set should still load with it.")
-        ctx.assert(String.index_of(state, "gen=") < 0, "A stalled set's generation state should never reach the saved file.")
+        ctx.assert(String.index_of(state, ";gen") < 0, "A stalled set's generation state should never reach the saved file.")
         step = 149
         ctx.press_world_key(72, false)
         ctx.not_done()
@@ -1303,11 +1316,12 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 125 {
-        # A live Catenary whose first solve leaves the finite range is the reference's error arm. The
-        # shape is ready with no cells and its row is red, and both are pixels no test entry reads, so
-        # the capture suite is their proof. This proves the frame and the screen keep running, that
-        # the row export of the stalled and then the errored set answers a frame without breaking its
-        # rules, that the value is saved, and that no transient generation state reaches the file.
+        # A live Catenary whose solve throws is the reference's error arm: dx 1420 with dy 0, dz 0
+        # and added length 1 makes the Newton step leave the finite range. The shape is ready with
+        # no cells and its row is red, and both are pixels no test entry reads, so this test claims
+        # neither. This proves the frame and the screen keep running, that the row export of the
+        # stalled and then the errored set answers a frame without breaking its rules, that the
+        # value is saved, and that no transient generation state reaches the file.
         ctx.press_world_key(66, false)
         step = 126
         ctx.not_done()
@@ -1386,9 +1400,9 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 129 {
-        # dx 1419 with the class's own dy 0, dz 0 and added length 1 makes the first solve's step
-        # leave the finite range, which throws in the reference and is the port's error arm.
-        _type_property(ctx, 0, "1419")
+        # dx 1420 is the smallest whole dx that throws: at 1419 the reference's solve neither
+        # converges nor throws in the steps this port allows, so it takes the stall arm instead.
+        _type_property(ctx, 0, "1420")
         step = 130
         ctx.not_done()
         return
@@ -1412,8 +1426,8 @@ export tick(ctx: TestTickContext) {
         presses = 0
         state: string = _saved_state(ctx)
         set: string = _set_line(state, _current_index(state))
-        ctx.assert(_reloaded_shape_values(set, "brentmaas.buildguide.common.shape.ShapeCatenary") == "1419,0,0,Runnable,1.0,false", "A Catenary dx of 1419 should be kept, and the set should still load with it.")
-        ctx.assert(String.index_of(state, "gen=") < 0, "An errored set's generation state should never reach the saved file.")
+        ctx.assert(_reloaded_shape_values(set, "brentmaas.buildguide.common.shape.ShapeCatenary") == "1420,0,0,Runnable,1.0,false", "A Catenary dx of 1420 should be kept, and the set should still load with it.")
+        ctx.assert(String.index_of(state, ";gen") < 0, "An errored set's generation state should never reach the saved file.")
         ctx.assert(String.index_of(set, "|") < 0, "The set should save without the port's shape separator.")
         step = 132
         ctx.press_world_key(66, false)
@@ -1443,9 +1457,9 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 133 {
-        # The errored set's row is the reference's red one, and the colour is a pixel the capture
-        # suite pins; what a test can read is that the export was asked its row and still answered
-        # within the rules.
+        # The errored set's row is the reference's red one, which is a drawn pixel no test entry
+        # reads and nothing captures; what a test can read is that the export was asked its row and
+        # still answered within the rules.
         if not ctx.overlay_drawn() or not (ctx.rows_asked() > rows_before) {
             waited = waited + 1
             ctx.assert(waited < 200, "The Shape list tab should ask the errored set's row and draw it.")
@@ -1507,6 +1521,239 @@ export tick(ctx: TestTickContext) {
             return
         }
         presses = 0
+        # The set's current shape is the circle at an infinite radius that the earlier steps left
+        # it on, and the reload below keeps it: that shape stalls and draws the origin cube, so the
+        # frame after the reload is what proves the reloaded module read the file.
+        step = 164
+        ctx.not_done()
+        return
+    }
+
+    if step == 164 {
+        if ctx.screen_open() {
+            presses = presses + 1
+            ctx.assert(presses < 8, "Escape should close the Shape screen before the reload.")
+            ctx.press_screen_key(256, false, false, true)
+            ctx.not_done()
+            return
+        }
+        presses = 0
+        # Every set the state holds draws, so an earlier test's set would mark the world for a reason
+        # this test does not own. Delete every set but the last, which is the one this test added,
+        # so the check after the reload can only see this set's shape.
+        deletes_left = _set_count(_saved_state(ctx)) - 1
+        ctx.assert(deletes_left >= 0, "The state should hold the set this test added.")
+        if deletes_left > 0 {
+            step = 165
+            ctx.press_world_key(66, false)
+            ctx.not_done()
+            return
+        }
+        step = 150
+        ctx.not_done()
+        return
+    }
+
+    if step == 165 {
+        if not ctx.screen_open() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The binding should reopen the screen to delete an earlier set.")
+            ctx.not_done()
+            return
+        }
+        if not ctx.overlay_drawn() {
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        ctx.click_screen(265, 40, 0)
+        step = 166
+        ctx.not_done()
+        return
+    }
+
+    if step == 166 {
+        if not ctx.overlay_drawn() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The Shape list tab should draw for the delete.")
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        # The list may keep the scroll that showed the current row; 8 puts it back at the top, so
+        # the next click is row 0 whatever the state holds.
+        ctx.scroll_screen(250, 100, 8)
+        step = 167
+        ctx.not_done()
+        return
+    }
+
+    if step == 167 {
+        # The list starts at (180, 70) and its first row is drawn from y 74, 20 pixels tall, so
+        # (250, 84) is inside row 0, which the click selects.
+        ctx.click_screen(250, 84, 0)
+        step = 168
+        ctx.not_done()
+        return
+    }
+
+    if step == 168 {
+        # Delete is at (5, 155), 160 wide and 20 high. It removes the set row 0 selected and selects
+        # the row that moves up, so the next press removes the next earlier set.
+        if deletes_left > 0 {
+            ctx.click_screen(85, 165, 0)
+            deletes_left = deletes_left - 1
+            ctx.not_done()
+            return
+        }
+        ctx.press_screen_key(256, false, false, true)
+        step = 169
+        ctx.not_done()
+        return
+    }
+
+    if step == 169 {
+        if ctx.screen_open() {
+            presses = presses + 1
+            ctx.assert(presses < 8, "Escape should close the Shape list screen after the delete.")
+            ctx.press_screen_key(256, false, false, true)
+            ctx.not_done()
+            return
+        }
+        presses = 0
+        state: string = _saved_state(ctx)
+        ctx.assert(_set_count(state) == 1, "Deleting every earlier set should leave the one this test added.")
+        # The state file holds one set now, its current shape the circle, beside the Ellipsoid of
+        # 1e20 and the Catenary. Editing the overlay script makes the watcher reload it, and the
+        # reloaded module reads the file at its first world frame, which is the load the reference
+        # performs when a world is entered.
+        reload_baseline = ctx.hot_reload_count(overlay_path)
+        ctx.set_mod_file_state(overlay_path, "no_trailing_newline")
+        step = 150
+        ctx.not_done()
+        return
+    }
+
+    if step == 150 {
+        if ctx.hot_reload_count(overlay_path) <= reload_baseline {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The overlay script should reload after its file changed.")
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        # H has no binding, and a world key press forgets the drawn mark, so the wait below reads a
+        # frame drawn after the reload rather than the frame before it.
+        ctx.press_world_key(72, false)
+        step = 151
+        ctx.not_done()
+        return
+    }
+
+    if step == 151 {
+        if not ctx.world_overlay_drawn() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The reloaded overlay should load the saved state and draw its set.")
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        step = 152
+        ctx.press_world_key(66, false)
+        ctx.not_done()
+        return
+    }
+
+    if step == 152 {
+        if not ctx.screen_open() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The binding should reopen the screen after the reload.")
+            ctx.not_done()
+            return
+        }
+        if not ctx.overlay_drawn() {
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        # The Shape tab's dropdown opens at its top, and row 5, Ellipsoid, is the class the file
+        # holds with a radius of 1e20, at y 190 to 210.
+        ctx.click_screen(155, 80, 0)
+        step = 153
+        ctx.not_done()
+        return
+    }
+
+    if step == 153 {
+        ctx.scroll_screen(85, 100, 8)
+        step = 154
+        ctx.not_done()
+        return
+    }
+
+    if step == 154 {
+        ctx.click_screen(85, 200, 0)
+        step = 155
+        ctx.not_done()
+        return
+    }
+
+    if step == 155 {
+        # The close saves the state, so the file proves the restored values were kept.
+        ctx.press_screen_key(256, false, false, true)
+        step = 156
+        ctx.not_done()
+        return
+    }
+
+    if step == 156 {
+        if ctx.screen_open() {
+            presses = presses + 1
+            ctx.assert(presses < 8, "Escape should close the Shape screen after the restored ellipsoid.")
+            ctx.press_screen_key(256, false, false, true)
+            ctx.not_done()
+            return
+        }
+        presses = 0
+        # H clears the drawn mark; the restored shape must never set it again.
+        ctx.press_world_key(72, false)
+        draw_checks = 0
+        step = 157
+        ctx.not_done()
+        return
+    }
+
+    if step == 157 {
+        # A shape restorePersistence made and no generation ever walked draws nothing at all, origin
+        # cube included. A record-less shape read as ready would have drawn the origin cube and, at
+        # 1e20, stalled the set, so any frame in these forty ticks would mark the pass.
+        ctx.assert(not ctx.world_overlay_drawn(), "A restored shape that nothing generated should draw nothing at all, not even its origin cube.")
+        draw_checks = draw_checks + 1
+        if draw_checks < 40 {
+            ctx.not_done()
+            return
+        }
+        state: string = _saved_state(ctx)
+        set: string = _set_line(state, _current_index(state))
+        ctx.assert(String.index_of(set, "index=5;") >= 0, "The close should save the restored ellipsoid as the set's shape.")
+        ctx.assert(_reloaded_shape_values(set, "brentmaas.buildguide.common.shape.ShapeEllipsoid") == "1.0E20,3.0,3.0,NO,false", "Choosing a restored class should keep its saved values.")
+        ctx.assert(String.index_of(state, ";gen") < 0, "A restored shape's generation state should never reach the saved file.")
+        reload_baseline = ctx.hot_reload_count(overlay_path)
+        ctx.set_mod_file_state(overlay_path, "normal")
+        step = 158
+        ctx.not_done()
+        return
+    }
+
+    if step == 158 {
+        # Put the file back before the rest of the test, so no later test reads the edited text.
+        if ctx.hot_reload_count(overlay_path) <= reload_baseline {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The overlay script should reload again after its file was put back.")
+            ctx.not_done()
+            return
+        }
+        waited = 0
         step = 124
         # toggle_enable is unbound, as the reference leaves it, so the toggle back off is a press
         # by the id its about.json names.
