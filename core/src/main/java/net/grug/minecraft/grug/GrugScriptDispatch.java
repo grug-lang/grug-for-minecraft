@@ -5,13 +5,14 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * The mod whose script a call into the VM is running, so an entry that has no mod-relative literal
- * of its own, such as {@code String.translate}, can reach the calling mod's files.
+ * of its own, such as {@code String.translate}, can reach the calling mod's language file.
  *
  * <p>Most host entries learn the mod from the resource literal the compiler rewrote, as {@code
  * File.open(r"files")} does. A translated key names no such literal, so the mod is the one whose
  * overlay, screen or test export the call is in. Every dispatch that carries a mod sets it here for
  * the duration of the call and restores what was there before in a {@code finally}, so a call made
- * outside any script dispatch finds none and is refused rather than reading another mod's files.
+ * outside any script dispatch finds none and is refused rather than reading another mod's language
+ * file.
  *
  * <p>The value is process-global rather than per thread because grug's calls are serialized by
  * {@link GrugStateLock}; a script call on the server thread and one on the render thread never run

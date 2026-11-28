@@ -247,8 +247,12 @@ public final class GrugModData {
         return false;
     }
 
-    /** Whether a segment is a device name Windows reserves, with or without an extension. */
-    private static boolean isReserved(String segment) {
+    /**
+     * Whether a segment is a device name Windows reserves, with or without an extension, which
+     * {@code String.translate}'s language code shares so one list serves every name this host
+     * builds.
+     */
+    static boolean isReserved(String segment) {
         int dot = segment.indexOf('.');
         String stem = dot < 0 ? segment : segment.substring(0, dot);
         stem = stem.toLowerCase(Locale.ROOT);
@@ -317,9 +321,7 @@ public final class GrugModData {
                     "The path "
                             + quote(path)
                             + " goes through a symbolic link or a junction, and either could"
-                            + " leave the mod's "
-                            + DIRECTORY
-                            + " directory.");
+                            + " leave the mod's own directory.");
         }
     }
 
@@ -369,7 +371,7 @@ public final class GrugModData {
         return null;
     }
 
-    private static String text(Path file, String path) throws IOException {
+    static String text(Path file, String path) throws IOException {
         byte[] bytes = Files.readAllBytes(file);
         try {
             return StandardCharsets.UTF_8

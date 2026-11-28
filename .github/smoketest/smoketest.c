@@ -6269,9 +6269,8 @@ static bool tree_path(const char* mod, bool shipped, const char* path, bool allo
 }
 
 enum { TREE_MISSING, TREE_FILE, TREE_NOT_FILE, TREE_FAILED };
-static int read_tree(const char* mod, bool shipped, const char* path, const char* who, const char** out) {
-    char full[4096];
-    if (!tree_path(mod, shipped, path, false, who, full, sizeof full)) return TREE_FAILED;
+// The bytes of a regular file, which read_tree and read_asset share: missing, not a file, or read.
+static int read_regular(const char* full, const char* who, const char** out) {
     struct stat st;
     if (stat(full, &st) != 0) return TREE_MISSING;
     if (!S_ISREG(st.st_mode)) return TREE_NOT_FILE;
@@ -6288,6 +6287,25 @@ static int read_tree(const char* mod, bool shipped, const char* path, const char
     text[n] = 0;
     *out = keep(text);
     return TREE_FILE;
+}
+static int read_tree(const char* mod, bool shipped, const char* path, const char* who, const char** out) {
+    char full[4096];
+    if (!tree_path(mod, shipped, path, false, who, full, sizeof full)) return TREE_FAILED;
+    return read_regular(full, who, out);
+}
+// A file in the mod's own asset tree, which is where the game's resource side reads it. The
+// smoketest builds this path itself, so unlike a File entry's path it is not a mod-written one and
+// needs no path_problem call.
+static int read_asset(const char* mod, const char* path, const char* who, const char** out) {
+    char full[4096];
+    int n = snprintf(full, sizeof full, "%s/%s/%s", g_mods_dir, mod, path);
+    // SMOKETEST_EXCL_START: a temp and repository path this long cannot be built in a test
+    if (n < 0 || (size_t)n >= sizeof full) {
+        fail("%s: the mod's directory path is too long", who);
+        return TREE_FAILED;
+    }
+    // SMOKETEST_EXCL_STOP
+    return read_regular(full, who, out);
 }
 static union grug_value some_text(const char* text) {
     uint64_t v = new_obj(K_OPTION);
@@ -6687,7 +6705,7 @@ static const char* skip_json_space(const char* p) {
 
 static const char* smoke_language_text(const char* mod, const char* key) {
     const char* text = NULL;
-    if (read_tree(mod, true, "lang/en_us.json", "String.translate", &text) != TREE_FILE) return NULL;  // SMOKETEST_EXCL_BRANCH: the only mod whose tests run here ships this file, so the missing-file arm a game run can take has no committed test; the Java unit test covers it there
+    if (read_asset(mod, "assets/grug/lang/en_us.json", "String.translate", &text) != TREE_FILE) return NULL;  // SMOKETEST_EXCL_BRANCH: the only mod whose tests run here ships this file, so the missing-file arm a game run can take has no committed test; the Java unit test covers it there
     size_t key_len = strlen(key);
     const char* p = text;
     while ((p = strchr(p, JSON_QUOTE)) != NULL) {
