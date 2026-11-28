@@ -1,7 +1,8 @@
 # Covers Chat.send, the way a mod tells the player something. The game's chat HUD cannot be read
 # back, so neither arm asserts the line: a client is checked by the call being answered without a
-# report, and a dedicated server by the report that says it has no client to show the line on. The
-# line a client draws sits at the bottom left, which no capture crops.
+# report, and a dedicated server by the report that says it has no client to show the line on. A CI
+# run logs a client's line instead of drawing it, because the HUD is drawn into the captures whose
+# crops reach down to it (#1944); a local game shows it at the bottom left.
 export tick(ctx: TestTickContext) {
     if me.on_dedicated_server() {
         ctx.expect_error("Chat.send: This needs a client, and grug is running on a dedicated server.")
