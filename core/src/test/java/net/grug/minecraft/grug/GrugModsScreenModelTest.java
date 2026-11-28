@@ -586,6 +586,40 @@ class GrugModsScreenModelTest {
         }
     }
 
+    @Test
+    void aPageListsFewerModsWhenTheShortageLinesTakeARow() throws IOException {
+        GrugIdShortage.clear();
+        try {
+            for (String name : new String[] {"a", "b", "c", "d", "e", "f"}) {
+                Files.createDirectories(game.resolve("grug_mods").resolve(name));
+            }
+            GrugModManager manager =
+                    new GrugModManager(
+                            game.toFile(),
+                            name -> new ByteArrayInputStream(new byte[0]),
+                            mod -> null);
+
+            GrugModsScreenModel roomy = new GrugModsScreenModel(manager, 5);
+            assertEquals(List.of("a: ON", "b: ON", "c: ON", "d: ON", "e: ON"), roomy.labels());
+            assertTrue(roomy.hasNext());
+
+            // Startup can record block ids, block sprites, item ids and item sprites.
+            for (String kind : new String[] {"block", "item", "block sprite", "item sprite"}) {
+                GrugIdShortage.record(kind, 2, 1, java.util.Collections.emptyMap());
+            }
+
+            GrugModsScreenModel shortOf = new GrugModsScreenModel(manager, 5);
+            assertEquals(4, GrugModsScreenLayout.rowsPerPage(shortOf.shortageLineCount()));
+            assertEquals(List.of("a: ON", "b: ON", "c: ON", "d: ON"), shortOf.labels());
+            assertTrue(shortOf.hasNext());
+            shortOf.next();
+            assertEquals(List.of("e: ON", "f: ON"), shortOf.labels());
+            assertFalse(shortOf.hasNext());
+        } finally {
+            GrugIdShortage.clear();
+        }
+    }
+
     /** The ids each of two mods needs, by the name of a block or item they ship. */
     private static java.util.Map<String, String> needs(
             String firstMod, int first, String secondMod, int second) {

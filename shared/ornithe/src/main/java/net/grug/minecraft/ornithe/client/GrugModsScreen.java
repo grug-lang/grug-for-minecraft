@@ -1,5 +1,6 @@
 package net.grug.minecraft.ornithe.client;
 
+import net.grug.minecraft.grug.GrugModsScreenLayout;
 import net.grug.minecraft.grug.GrugModsScreenModel;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.widget.ButtonWidget;
@@ -33,19 +34,22 @@ public class GrugModsScreen extends Screen {
         boolean blocked = model.popup() != null;
         List<String> labels = model.labels();
         List<Boolean> updates = model.updates();
+        int firstRow = GrugModsScreenLayout.firstRowY(model.shortageLineCount());
         for (int i = 0; i < labels.size(); i++) {
+            int rowY = firstRow + GrugModsScreenLayout.ROW_PITCH * i;
             int modWidth = updates.get(i) ? 150 : 200;
-            buttons.add(new Button(FIRST_MOD + i, x, 36 + 22 * i, modWidth, labels.get(i)));
+            buttons.add(new Button(FIRST_MOD + i, x, rowY, modWidth, labels.get(i)));
             if (updates.get(i)) {
-                buttons.add(new Button(FIRST_UPDATE + i, x + 154, 36 + 22 * i, 46, "Update"));
+                buttons.add(new Button(FIRST_UPDATE + i, x + 154, rowY, 46, "Update"));
             }
         }
         String updateAll = model.updateAllLabel();
         if (updateAll != null) {
-            buttons.add(new Button(UPDATE_ALL, x + 24, 148, 152, updateAll));
+            buttons.add(
+                    new Button(UPDATE_ALL, x + 24, GrugModsScreenLayout.PAGER_Y, 152, updateAll));
         }
-        buttons.add(new Button(PREVIOUS, x, 148, 20, "<"));
-        buttons.add(new Button(NEXT, x + 180, 148, 20, ">"));
+        buttons.add(new Button(PREVIOUS, x, GrugModsScreenLayout.PAGER_Y, 20, "<"));
+        buttons.add(new Button(NEXT, x + 180, GrugModsScreenLayout.PAGER_Y, 20, ">"));
         // A game short of a resource has no safe place to go but out: a world saved without them
         // that did not fit would lose them (#510).
         buttons.add(new Button(DONE, x, 186, 200, model.shortOfResources() ? "Quit game" : "Done"));
@@ -105,15 +109,17 @@ public class GrugModsScreen extends Screen {
             init();
         }
         renderBackground();
-        if (model.shortOfResources()) {
-            drawCenteredString(textRenderer, "Grug Mods", width / 2, 4, 0xFFFFFF);
-            int lineY = 15;
-            for (String line : model.kindLines()) {
-                drawCenteredString(textRenderer, line, width / 2, lineY, 0xFF5555);
-                lineY += 10;
-            }
-        } else {
-            drawCenteredString(textRenderer, "Grug Mods", width / 2, 16, 0xFFFFFF);
+        int shortageLines = model.shortageLineCount();
+        drawCenteredString(
+                textRenderer,
+                "Grug Mods",
+                width / 2,
+                GrugModsScreenLayout.titleY(shortageLines),
+                0xFFFFFF);
+        int lineY = GrugModsScreenLayout.FIRST_LINE_Y;
+        for (String line : model.kindLines()) {
+            drawCenteredString(textRenderer, line, width / 2, lineY, 0xFF5555);
+            lineY += GrugModsScreenLayout.LINE_PITCH;
         }
         if (model.restartNeeded()) {
             drawCenteredString(textRenderer, "Restart the game to apply", width / 2, 174, 0xFFFF55);

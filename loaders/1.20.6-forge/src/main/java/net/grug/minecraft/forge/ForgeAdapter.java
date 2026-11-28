@@ -23,6 +23,7 @@ import net.grug.minecraft.forge.mixin.LightEngineStorageAccessor;
 import net.grug.minecraft.grug.BlockPos;
 import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugBlockEntityNbt;
+import net.grug.minecraft.grug.GrugBlockUse;
 import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.grug.GrugLevelKey;
 import net.grug.minecraft.grug.GrugLiquids;
@@ -1291,9 +1292,16 @@ public abstract class ForgeAdapter implements ModLoaderAdapter {
      * The player a right-click is answered for. In single player the block's use runs on the
      * integrated server, which reads the server's copy of the player's hand, so a test that puts
      * something in the client player's hand has to put it in the server's copy to be seen.
+     *
+     * <p>A client's own prediction of a click is the exception: its export is handed the client's
+     * player and changes only that copy, which is what every other loader's prediction does.
+     * Mapping it onto the server's player made the prediction replace the server's hand before the
+     * server ran the same click (c13d382a6), so the prediction is answered with the player it was
+     * given (#1919).
      */
     @GrugGenerated("singleplayer versus a connected client: which hand the use reads is plumbing")
     static Player serverSideOf(Player player) {
+        if (GrugBlockUse.inClientPrediction()) return player;
         var server = ServerLifecycleHooks.getCurrentServer();
         if (server == null || !player.level().isClientSide) return player;
         ServerPlayer serverPlayer = server.getPlayerList().getPlayer(player.getUUID());

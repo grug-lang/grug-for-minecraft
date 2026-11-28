@@ -49,6 +49,7 @@ import net.minecraft.server.level.ThreadedLevelLightEngine;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
@@ -1227,7 +1228,16 @@ public class ClientForgeAdapter extends ForgeAdapter {
                         face,
                         pos,
                         false);
-        mc.gameMode.useItemOn(mc.player, InteractionHand.MAIN_HAND, hit);
+        ItemStack held = mc.player.getMainHandItem();
+        InteractionResult result = mc.gameMode.useItemOn(mc.player, InteractionHand.MAIN_HAND, hit);
+        // The game's right-click falls through to the held item's own use when the block leaves the
+        // click to it, which is how a declining block still lets a food be eaten or a pearl be
+        // thrown (#1919). A test's click is that same click, so it falls through too; without this
+        // the test would only ever exercise the block half of a right-click. The stack is the one
+        // the click started with, as in Minecraft.startUseItem.
+        if (!result.consumesAction() && result != InteractionResult.FAIL && !held.isEmpty()) {
+            mc.gameMode.useItem(mc.player, InteractionHand.MAIN_HAND);
+        }
     }
 
     @Override

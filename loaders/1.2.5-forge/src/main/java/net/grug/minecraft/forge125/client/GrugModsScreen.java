@@ -1,5 +1,6 @@
 package net.grug.minecraft.forge125.client;
 
+import net.grug.minecraft.grug.GrugModsScreenLayout;
 import net.grug.minecraft.grug.GrugModsScreenModel;
 import net.minecraft.src.GuiButton;
 import net.minecraft.src.GuiScreen;
@@ -32,21 +33,23 @@ public class GrugModsScreen extends GuiScreen {
         boolean blocked = model.popup() != null;
         List<String> labels = model.labels();
         List<Boolean> updates = model.updates();
+        int firstRow = GrugModsScreenLayout.firstRowY(model.shortageLineCount());
         for (int i = 0; i < labels.size(); i++) {
+            int rowY = firstRow + GrugModsScreenLayout.ROW_PITCH * i;
             int modWidth = updates.get(i) ? 150 : 200;
-            controlList.add(
-                    new GuiButton(FIRST_MOD + i, x, 36 + 22 * i, modWidth, 20, labels.get(i)));
+            controlList.add(new GuiButton(FIRST_MOD + i, x, rowY, modWidth, 20, labels.get(i)));
             if (updates.get(i)) {
-                controlList.add(
-                        new GuiButton(FIRST_UPDATE + i, x + 154, 36 + 22 * i, 46, 20, "Update"));
+                controlList.add(new GuiButton(FIRST_UPDATE + i, x + 154, rowY, 46, 20, "Update"));
             }
         }
         String updateAll = model.updateAllLabel();
         if (updateAll != null) {
-            controlList.add(new GuiButton(UPDATE_ALL, x + 24, 148, 152, 20, updateAll));
+            controlList.add(
+                    new GuiButton(
+                            UPDATE_ALL, x + 24, GrugModsScreenLayout.PAGER_Y, 152, 20, updateAll));
         }
-        controlList.add(new GuiButton(PREVIOUS, x, 148, 20, 20, "<"));
-        controlList.add(new GuiButton(NEXT, x + 180, 148, 20, 20, ">"));
+        controlList.add(new GuiButton(PREVIOUS, x, GrugModsScreenLayout.PAGER_Y, 20, 20, "<"));
+        controlList.add(new GuiButton(NEXT, x + 180, GrugModsScreenLayout.PAGER_Y, 20, 20, ">"));
         // A game short of a resource has no safe place to go but out: a world saved without them
         // that did not fit would lose them (#510).
         controlList.add(
@@ -101,15 +104,17 @@ public class GrugModsScreen extends GuiScreen {
             initGui();
         }
         drawDefaultBackground();
-        if (model.shortOfResources()) {
-            drawCenteredString(fontRenderer, "Grug Mods", width / 2, 4, 0xFFFFFF);
-            int lineY = 15;
-            for (String line : model.kindLines()) {
-                drawCenteredString(fontRenderer, line, width / 2, lineY, 0xFF5555);
-                lineY += 10;
-            }
-        } else {
-            drawCenteredString(fontRenderer, "Grug Mods", width / 2, 16, 0xFFFFFF);
+        int shortageLines = model.shortageLineCount();
+        drawCenteredString(
+                fontRenderer,
+                "Grug Mods",
+                width / 2,
+                GrugModsScreenLayout.titleY(shortageLines),
+                0xFFFFFF);
+        int lineY = GrugModsScreenLayout.FIRST_LINE_Y;
+        for (String line : model.kindLines()) {
+            drawCenteredString(fontRenderer, line, width / 2, lineY, 0xFF5555);
+            lineY += GrugModsScreenLayout.LINE_PITCH;
         }
         if (model.restartNeeded()) {
             drawCenteredString(fontRenderer, "Restart the game to apply", width / 2, 174, 0xFFFF55);
