@@ -15,6 +15,7 @@ import net.grug.minecraft.core.GrugTestOrigin;
 import net.grug.minecraft.core.GrugTestPlayerMove;
 import net.grug.minecraft.core.GrugUseBlockFace;
 import net.grug.minecraft.grug.Grug;
+import net.grug.minecraft.grug.GrugBlockUse;
 import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.grug.GrugScreenshots;
 import net.grug.minecraft.grug.GrugTestState;
@@ -371,17 +372,14 @@ public class ServerForgeAdapter extends ForgeAdapter {
                         face,
                         pos,
                         false);
+        ItemStack held = player.getMainHandItem();
         InteractionResult result =
-                player.gameMode.useItemOn(
-                        player, level, player.getMainHandItem(), InteractionHand.MAIN_HAND, hit);
-        // A client whose block click does not consume the interaction then sends the held item's
-        // own use, which is how a declining block still lets a food be eaten or a pearl be thrown
-        // (#1919). The test's click stands in for that client, so it sends the same second half.
-        if (!result.consumesAction()
-                && result != InteractionResult.FAIL
-                && !player.getMainHandItem().isEmpty()) {
-            player.gameMode.useItem(
-                    player, level, player.getMainHandItem(), InteractionHand.MAIN_HAND);
+                player.gameMode.useItemOn(player, level, held, InteractionHand.MAIN_HAND, hit);
+        // The game hands the click to the held item when the block passed it on, which is how a
+        // declining block still lets a food be eaten or a pearl be thrown (#1919). The test's click
+        // stands in for that client, so it sends the same second half.
+        if (GrugBlockUse.heldItemUseFollows(result == InteractionResult.PASS, !held.isEmpty())) {
+            player.gameMode.useItem(player, level, held, InteractionHand.MAIN_HAND);
         }
     }
 

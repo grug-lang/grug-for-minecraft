@@ -1,7 +1,8 @@
 package net.grug.minecraft.grug;
 
 /**
- * Runs a block's {@code use} export for a loader and says whether the block consumed the click.
+ * Runs a block's {@code use} export for a loader and says whether the block consumed the click, and
+ * decides whether the held item's own use follows a click the block passed on.
  *
  * <p>A {@code use} export returns nothing, so a block that has the export has handled the click
  * unless it calls {@code ctx.decline_use()}, which leaves the click to the game as if the block had
@@ -62,6 +63,19 @@ public final class GrugBlockUse {
      */
     public static boolean inClientPrediction() {
         return clientPrediction;
+    }
+
+    /**
+     * Whether the held item's own use follows a right-click on a block, which is the second half of
+     * the game's click: the item is used only when the block passed the click on, and only when the
+     * hand still holds something (#1919).
+     *
+     * <p>The two facts are passed in rather than combined by the loader, so the rule is unit-tested
+     * across every combination and no loader carries a branch that only a click with an empty hand
+     * meets.
+     */
+    public static boolean heldItemUseFollows(boolean blockPassed, boolean holdingItem) {
+        return blockPassed && holdingItem;
     }
 
     /** Whether the block consumed the click: it has a {@code use} export and did not decline. */
