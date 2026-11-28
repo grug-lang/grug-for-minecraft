@@ -340,15 +340,16 @@ class GrugHostFunctionExceptionTest {
                                 (proxy, method, args) -> {
                                     if (method.getName().equals("listedItemCount")) {
                                         marked.add(GrugBlockUse.inClientPrediction());
+                                        return 0;
                                     }
                                     return null;
                                 }));
         try {
-            assertFalse(GrugBlockUse.use(block, 0, 0, 0, 0, 0), "the plain use carried on");
+            assertTrue(GrugBlockUse.use(block, 0, 0, 0, 0, 0), "the plain use did not answer");
             assertFalse(GrugBlockUse.inClientPrediction(), "a plain use is not a prediction.");
-            assertFalse(
+            assertTrue(
                     GrugBlockUse.useAsClientPrediction(block, 0, 0, 0, 0, 0),
-                    "the predicted use carried on");
+                    "the predicted use did not answer");
             assertFalse(
                     GrugBlockUse.inClientPrediction(),
                     "the mark has to be cleared when the export ends.");
