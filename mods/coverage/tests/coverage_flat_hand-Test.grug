@@ -11,11 +11,13 @@
 # holds the item, but it rises after the item is put in it. ctx.world_settled() waits for the
 # hand to be at rest, so the capture does not depend on how many ticks of the rise the run's frames
 # land on; see #961.
-# A chat line is sent immediately before the capture, because a CI run must not draw one: the 320
-# pixel background of the newest line reaches into this crop at the GUI scale a1 runs at, and the line
-# fades over 200 ticks, so a line a test sent earlier darkened this capture at whatever age it had when
-# the frame ran (#1944). The golden is what proves the line is not drawn. A dedicated server has no
-# chat and reports the call.
+# A chat line is sent as the test starts, because a CI run must not draw one: the 320 pixel background
+# of the newest line reaches into this crop at the GUI scale a1 runs at, and the line fades over 200
+# ticks, so a line a test sent earlier darkened this capture at whatever age it had when the frame ran
+# (#1944). The golden is what proves the line is not drawn. The send happens here and not beside the
+# capture because a capture reads the frame drawn before the tick it runs in, so a line sent in that
+# tick is not on screen yet: the waits below are what give the HUD the frames that would draw it. A
+# dedicated server has no chat and reports the call.
 settled_ticks: number = 0
 
 export tick(ctx: TestTickContext) {
@@ -36,14 +38,14 @@ export tick(ctx: TestTickContext) {
         return
     }
 
-    if not me.on_dedicated_server() {
-        Chat.send("coverage: a chat line no capture may show")
-    }
     ctx.screenshot().equals(r"screenshots/coverage_flat_hand", 940, 550, 1140, 720)
     ctx.clear_held_item(ctx.get_player())
 }
 
 local _setup(ctx: TestTickContext) {
+    if not me.on_dedicated_server() {
+        Chat.send("coverage: a chat line no capture may show")
+    }
     level: Level = ctx.get_client_level()
     origin: Vec3 = ctx.get_origin()
 
