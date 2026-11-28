@@ -204,6 +204,7 @@ File.open(root: resource) File
 .get_block_entity(x: number, y: number, z: number) Option[BlockEntity]
 .get_block_light(x: number, y: number, z: number) number
 .get_hostile_block_light_limit() number
+.get_liquid(x: number, y: number, z: number) Option[string]
 .get_mob_cap(category: string) number
 .get_sky_light(x: number, y: number, z: number) number
 .get_time() number

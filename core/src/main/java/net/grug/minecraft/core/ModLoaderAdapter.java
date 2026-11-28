@@ -458,6 +458,14 @@ public interface ModLoaderAdapter {
 
     String getBlock(Object levelObj, double x, double y, double z);
 
+    /**
+     * The still liquid's canonical name for what fills the space at the position, either {@code
+     * minecraft:water} or {@code minecraft:lava}, or null when the space holds no liquid. This
+     * version's still and flowing liquids answer alike, because a flowing liquid is the same liquid
+     * and the versions before 1.20.6 have no canonical block name for the flowing one (#1626).
+     */
+    String getLiquid(Object levelObj, double x, double y, double z);
+
     boolean isAir(Object levelObj, double x, double y, double z);
 
     /**

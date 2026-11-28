@@ -608,6 +608,24 @@ static union grug_value Level_get_block(ARGS) {
     return str(b ? b->name : "minecraft:air");
 }
 REGISTER("Level", "get_block", Level_get_block);
+// The liquid that fills the space, as the still liquid's canonical name, or none. The toy world
+// stores a liquid under its canonical name, which is what the contract Level.get_liquid promises
+// (#1626).
+static union grug_value Level_get_liquid(ARGS) {
+    UNUSED;
+    long p[3];
+    pos_arg(a, p);
+    struct block* b = find_block(p[0], p[1], p[2]);
+    const char* name = NULL;
+    if (b && toy_liquid(b->name)) name = b->name;
+    uint64_t o = new_obj(K_OPTION);
+    if (name) {
+        objs[o - 1].has = true;
+        objs[o - 1].val = str(keep(xstrdup(name)));
+    }
+    return id(o);
+}
+REGISTER("Level", "get_liquid", Level_get_liquid);
 // The three light reads a scan's rule needs (#1255), from the toy model, and whether the game's
 // spawner accepts a space: the block below is solid, and the space and the one above are not.
 static union grug_value Level_get_block_light(ARGS) {

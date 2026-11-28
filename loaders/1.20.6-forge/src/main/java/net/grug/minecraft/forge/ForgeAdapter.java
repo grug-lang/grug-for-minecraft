@@ -25,6 +25,7 @@ import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugBlockEntityNbt;
 import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.grug.GrugLevelKey;
+import net.grug.minecraft.grug.GrugLiquids;
 import net.grug.minecraft.grug.GrugMobCap;
 import net.grug.minecraft.grug.GrugSlotAccess;
 import net.grug.minecraft.grug.Vec3;
@@ -69,6 +70,7 @@ import net.minecraft.world.level.chunk.DataLayer;
 import net.minecraft.world.level.lighting.LayerLightEventListener;
 import net.minecraft.world.level.lighting.LayerLightSectionStorage;
 import net.minecraft.world.level.lighting.LightEngine;
+import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.storage.ServerLevelData;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
@@ -1369,6 +1371,20 @@ public abstract class ForgeAdapter implements ModLoaderAdapter {
                 new net.minecraft.core.BlockPos(
                         (int) Math.floor(x), (int) Math.floor(y), (int) Math.floor(z));
         return blockNameAt(world, pos);
+    }
+
+    @Override
+    public String getLiquid(Object levelObj, double x, double y, double z) {
+        Level world = (Level) levelObj;
+        FluidState fluid = world.getFluidState(blockPosOf(x, y, z));
+        if (fluid.isEmpty()) {
+            return null;
+        }
+        // The registry holds a still and a flowing entry for each of the two fluids, so the key is
+        // normalised to the still liquid's canonical name, the answer Level.get_liquid promises
+        // (#1626).
+        String name = BuiltInRegistries.FLUID.getKey(fluid.getType()).toString();
+        return GrugLiquids.canonical(name);
     }
 
     /** The name the client or the server holds at a position, as both spell it in a registry. */

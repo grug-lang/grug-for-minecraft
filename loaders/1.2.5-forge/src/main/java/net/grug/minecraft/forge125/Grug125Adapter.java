@@ -1450,6 +1450,24 @@ public abstract class Grug125Adapter implements ModLoaderAdapter {
                 world.getBlockId((int) Math.floor(x), (int) Math.floor(y), (int) Math.floor(z)));
     }
 
+    @Override
+    public String getLiquid(Object levelObj, double x, double y, double z) {
+        World world = (World) levelObj;
+        // This version's still and flowing liquid blocks share their material, so the material is
+        // what names the liquid and the block id cannot tell a flowing water from a still one
+        // without naming an id (#1626).
+        Material material =
+                world.getBlockMaterial(
+                        (int) Math.floor(x), (int) Math.floor(y), (int) Math.floor(z));
+        if (material == Material.water) {
+            return "minecraft:water";
+        }
+        if (material == Material.lava) {
+            return "minecraft:lava";
+        }
+        return null;
+    }
+
     /**
      * The name a block id is answered with: air, a grug block's declared name, or the name table's
      * spelling mapped to the canonical one.

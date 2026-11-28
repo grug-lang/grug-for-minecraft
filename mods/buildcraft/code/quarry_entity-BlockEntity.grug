@@ -149,7 +149,9 @@ local _do_work() {
     # least 25 gives 25. The quarry's min activation is the same 25, so this always succeeds here.
     if me.get_energy_stored() >= 25 {
         me.extract_energy(25)
-        if not _is_soft(level.get_block(found_x, found_y, found_z)) {
+        block: string = level.get_block(found_x, found_y, found_z)
+        liquid: Option[string] = level.get_liquid(found_x, found_y, found_z)
+        if not _is_soft(block, liquid) {
             level.place_block(found_x, found_y, found_z, "minecraft:air")
         } else if found_frame {
             level.place_block(found_x, found_y, found_z, "grug:frame")
@@ -181,16 +183,17 @@ local _find_next_block() bool {
                     world_x: number = box_x + i
                     world_z: number = box_z + k
                     block: string = level.get_block(world_x, world_y, world_z)
+                    liquid: Option[string] = level.get_liquid(world_x, world_y, world_z)
                     frame: bool = _is_frame_cell(i, j, k, size_x, size_y, size_z)
                     if frame {
-                        if block != "grug:frame" and not _is_unbreakable(block) {
+                        if block != "grug:frame" and not _is_unbreakable(block, liquid) {
                             found_x = world_x
                             found_y = world_y
                             found_z = world_z
                             found_frame = true
                             return true
                         }
-                    } else if not _is_soft(block) and not _is_unbreakable(block) {
+                    } else if not _is_soft(block, liquid) and not _is_unbreakable(block, liquid) {
                         found_x = world_x
                         found_y = world_y
                         found_z = world_z
@@ -218,15 +221,26 @@ local _is_frame_cell(i: number, j: number, k: number, size_x: number, size_y: nu
     return (on_x or on_z) and (j == 0 or j == size_y - 1)
 }
 
-# API.softBlock: air and water (and oil, which this mod does not have). A flowing liquid has no
-# canonical name, and get_block answers minecraft:unknown for it on 1.2.5, so a flowing water is not
-# told from a flowing lava or from any other block without a name, and none of them is soft here (a
-# recorded deviation).
-local _is_soft(block: string) bool {
-    return block == "minecraft:air" or block == "minecraft:water"
+# API.softBlock: air and water (and oil, which this mod does not have), flowing or still. The liquid
+# is what tells a flowing liquid from any other block get_block cannot name, so it is read as well as
+# the block (#1626).
+local _is_soft(block: string, liquid: Option[string]) bool {
+    if block == "minecraft:air" {
+        return true
+    }
+    if not liquid.has() {
+        return false
+    }
+    return liquid.unwrap() == "minecraft:water"
 }
 
-# API.unbreakableBlock: bedrock and the two lavas, of which only the still one has a name.
-local _is_unbreakable(block: string) bool {
-    return block == "minecraft:bedrock" or block == "minecraft:lava"
+# API.unbreakableBlock: bedrock and the two lavas, flowing or still. See _is_soft for the liquid.
+local _is_unbreakable(block: string, liquid: Option[string]) bool {
+    if block == "minecraft:bedrock" {
+        return true
+    }
+    if not liquid.has() {
+        return false
+    }
+    return liquid.unwrap() == "minecraft:lava"
 }

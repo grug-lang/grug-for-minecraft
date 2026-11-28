@@ -105,19 +105,9 @@
 					"tracking_issue": 963
 				},
 				{
-					"what": "The redstone engine's particles are verified by count and position against 2.2.14's BlockEngine, which the test reads from what the display tick spawned, but no capture compares the drawn particles with the reference's.",
-					"why": "The screenshot runs drop particles (minimal setting, or the spawn skipped under GRUG_CI on Alpha and Beta), a particle's constructor draws random numbers a test cannot seed, and the reference run cannot record its spawns.",
-					"tracking_issue": 1006
-				},
-				{
 					"what": "The quarry's explosion resistance is the default instead of 10, its light is not raised by 0.5 while a machine nearby is active, and its pipe connection is not modelled (the reference reports every side connected).",
 					"why": "There is no set_resistance host function, and the pipes' neighbour test does not know the quarry yet.",
 					"tracking_issue": 1543
-				},
-				{
-					"what": "The quarry clears a flowing liquid inside its box, and puts a frame over flowing lava, where 2.2.14's builder leaves flowing lava alone and does not clear flowing water.",
-					"why": "Level.get_block names a flowing liquid minecraft:unknown on 1.2.5, so flowing water, flowing lava and every other unnamed block are the same to the builder.",
-					"tracking_issue": 1626
 				},
 				{
 					"what": "A negative amount offered to or taken from a tank moves no liquid in the port, where 2.2.14's TileTank.actualFill lowers stored by a negative quantity and actualEmtpy raises it by a negative maximum, so the reference moves liquid opposite to the sign.",
