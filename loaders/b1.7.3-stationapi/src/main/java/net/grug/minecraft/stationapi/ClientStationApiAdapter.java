@@ -2,7 +2,9 @@ package net.grug.minecraft.stationapi;
 
 import net.fabricmc.loader.api.FabricLoader;
 import net.grug.minecraft.grug.GrugOwnedScreen;
+import net.grug.minecraft.grug.GrugReference;
 import net.grug.minecraft.stationapi.client.GrugOwnedScreenHost;
+import net.grug.minecraft.stationapi.events.init.InitListener;
 import net.minecraft.client.Minecraft;
 
 /**
@@ -31,11 +33,20 @@ public class ClientStationApiAdapter extends StationApiAdapter {
     }
 
     /**
-     * Adds the line to the chat the client's HUD draws. No refusal arm is needed here: this class
-     * is loaded only in a client process, where the chat HUD always exists.
+     * Adds the line to the chat the client's HUD draws, or to the log alone when a CI run must not
+     * draw it. No refusal arm is needed here: this class is loaded only in a client process, where
+     * the chat HUD always exists.
      */
     @Override
     public void chatSend(String text) {
+        // A CI run is not watched, and the chat HUD is drawn into every capture whose crop reaches
+        // down to it, so the log is all the line gets there, as it is for grug's own readout
+        // (#412). A line a test sent darkened the corner of a much later capture, at a strength set
+        // by how old it was. See #1944.
+        if (GrugReference.isCiChatSilenced()) {
+            InitListener.LOGGER.info(text);
+            return;
+        }
         game().inGameHud.addChatMessage(text);
     }
 
