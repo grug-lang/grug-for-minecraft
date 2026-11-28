@@ -329,6 +329,21 @@ class GrugOwnedScreensTest {
     }
 
     @Test
+    void theOldestDroppedWidgetIsForgottenOnceTheMapHoldsItsLimit() {
+        // A saved handle reports that its screen ended through this map, and the map keeps only the
+        // most recent drops. Drops elsewhere in the suite happen to fill it, so this covers the
+        // oldest entry going when the limit is passed rather than leaving it to how many tests
+        // shared the JVM.
+        GrugOwnedScreens.resetForTest();
+        for (long id = 0; id <= 256; id++) {
+            GrugOwnedScreens.widgetDropped(id, "widget" + id);
+        }
+        assertNull(GrugOwnedScreens.droppedWidgetName(0), "the 257th drop forgets the first");
+        assertEquals("widget1", GrugOwnedScreens.droppedWidgetName(1));
+        assertEquals("widget256", GrugOwnedScreens.droppedWidgetName(256));
+    }
+
+    @Test
     void openingTheOpenScreenAgainStartsANewOpenTimeWithoutAClose() {
         GrugOwnedScreen screen = openScreen();
         assertNull(GrugOwnedScreens.open(loader.adapter(), screen));
