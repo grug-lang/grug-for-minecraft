@@ -343,6 +343,7 @@ public class ClientForgeAdapter extends ForgeAdapter {
      * draw it. No refusal arm is needed here: this class is loaded only in a client process, where
      * the chat HUD always exists.
      */
+    @GrugGenerated("a CI run logs the line instead of drawing it, so no CI run reaches the HUD arm")
     @Override
     public void chatSend(String text) {
         // A CI run is not watched, and the chat HUD is drawn into every capture whose crop reaches
