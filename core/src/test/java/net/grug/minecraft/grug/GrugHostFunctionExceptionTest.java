@@ -27,6 +27,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
@@ -319,6 +320,42 @@ class GrugHostFunctionExceptionTest {
                 GrugBlockUse.use(block, 0, 0, 0, 0, 0),
                 "the script carried on after the throw in its use export");
         assertTrue(runtimeErrors().contains("item_count"), runtimeErrors());
+    }
+
+    @Test
+    void aClientPredictionIsMarkedOnlyWhileItsExportRuns() throws Exception {
+        // The mark is what ForgeAdapter.serverSideOf reads to keep a client's prediction off the
+        // integrated server's hand (#1919). The export asks the adapter for the item list, which is
+        // where the mark is read back here.
+        long block = Grug.createEntity(compile("u-Block.grug"));
+        assertNotEquals(0, block, "the block entity was not created");
+        List<Boolean> marked = new ArrayList<>();
+        Object plain = adapterField().get(null);
+        adapterField()
+                .set(
+                        null,
+                        Proxy.newProxyInstance(
+                                GrugHostFunctionExceptionTest.class.getClassLoader(),
+                                new Class<?>[] {ModLoaderAdapter.class},
+                                (proxy, method, args) -> {
+                                    if (method.getName().equals("listedItemCount")) {
+                                        marked.add(GrugBlockUse.inClientPrediction());
+                                    }
+                                    return null;
+                                }));
+        try {
+            assertFalse(GrugBlockUse.use(block, 0, 0, 0, 0, 0), "the plain use carried on");
+            assertFalse(GrugBlockUse.inClientPrediction(), "a plain use is not a prediction.");
+            assertFalse(
+                    GrugBlockUse.useAsClientPrediction(block, 0, 0, 0, 0, 0),
+                    "the predicted use carried on");
+            assertFalse(
+                    GrugBlockUse.inClientPrediction(),
+                    "the mark has to be cleared when the export ends.");
+        } finally {
+            adapterField().set(null, plain);
+        }
+        assertEquals(List.of(false, true), marked, "what the export saw while it ran");
     }
 
     @Test

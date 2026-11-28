@@ -31,7 +31,8 @@ public final class GrugModsScreenModel {
     private boolean catalogueWasLoading;
 
     /**
-     * @param pageSize how many mods one page lists, which the loader's screen has room for
+     * @param pageSize how many mods one page lists when the screen has no shortage lines above it,
+     *     which the loader's screen has room for
      */
     public GrugModsScreenModel(GrugModManager manager, int pageSize) {
         this.manager = manager;
@@ -171,6 +172,20 @@ public final class GrugModsScreenModel {
         return !GrugIdShortage.all().isEmpty();
     }
 
+    /** How many shortage lines the screen draws, one for each kind of resource that is short. */
+    public int shortageLineCount() {
+        return GrugIdShortage.all().size();
+    }
+
+    /**
+     * How many mods this page lists: the room the loader reported, cut to the room the shortage
+     * lines leave above the pager (#1923). The rows start one line pitch below the last shortage
+     * line, so four lines cost a page one row.
+     */
+    private int effectivePageSize() {
+        return Math.min(pageSize, GrugModsScreenLayout.rowsPerPage(shortageLineCount()));
+    }
+
     /**
      * What the screen says about the kinds that are short, a line for each: how far short it is, or
      * that turning off what the player has will be enough once the game restarts.
@@ -221,8 +236,9 @@ public final class GrugModsScreenModel {
     }
 
     private List<GrugModManager.Entry> pageEntries() {
-        int from = page * pageSize;
-        return entries.subList(from, Math.min(entries.size(), from + pageSize));
+        int from = page * effectivePageSize();
+        int to = Math.min(entries.size(), from + effectivePageSize());
+        return entries.subList(from, to);
     }
 
     public boolean hasPrevious() {
@@ -230,7 +246,7 @@ public final class GrugModsScreenModel {
     }
 
     public boolean hasNext() {
-        return (page + 1) * pageSize < entries.size();
+        return (page + 1) * effectivePageSize() < entries.size();
     }
 
     public void previous() {

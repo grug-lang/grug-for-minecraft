@@ -1,0 +1,63 @@
+# Covers the whole of a right-click on a block: the block's use export runs first, and when it
+# declines the click is the held item's, whose own use must then run. The item is a snowball, whose
+# use throws it and whose useOn does nothing, so a click that stops at the block leaves it in the
+# hand while a click the block declines takes it (#1919).
+# The handling fixture is clicked first, which has to keep the snowball, and the declining one
+# after it, which has to take it. A client that fell through to the item without asking the block,
+# or an answer that always declined, would throw the snowball on the first click, and the check
+# after that click is what catches it.
+# Only 1.20.6 is asserted: its client answers the block's click itself as a prediction before it
+# sends the click, and that answer is what used to skip the held item's use. The older loaders
+# reach a block click through their own generations' paths, which this test does not pin.
+step: number = 0
+clicked_tick: number = 0
+
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "1.20.6-forge" {
+        return
+    }
+
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y()
+    z: number = origin.z()
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:coverage_use_saves")
+        level.place_block(x + 2, y, z, "grug:coverage_decline_use")
+        player: Player = ctx.get_player()
+        ctx.set_held_item(player, item(resource_location("minecraft:snowball")))
+        ctx.use_block(level, x, y, z)
+        clicked_tick = ctx.current_tick()
+        step = 1
+        ctx.not_done()
+        return
+    }
+
+    if step == 1 {
+        # A click the block handled changes nothing, so there is no effect to wait for. A few
+        # ticks are waited for any use packet a wrong answer sent anyway to reach the server and
+        # land in its copy of the hand, which is the copy get_held_count reads.
+        if ctx.current_tick() < clicked_tick + 20 {
+            ctx.not_done()
+            return
+        }
+        ctx.assert(ctx.get_held_count(ctx.get_player()) == 1, "A click the block handled should keep the held snowball.")
+        ctx.use_block(level, x + 2, y, z)
+        clicked_tick = ctx.current_tick()
+        step = 2
+        ctx.not_done()
+        return
+    }
+
+    # The item's own use takes the snowball, so the wait is for the hand rather than a number of
+    # ticks; the budget only ends a hand that never changes, with the assertion naming what is
+    # missing. A few ticks are waited too, so the count also has to stay 0 rather than come back
+    # from a prediction the server did not share.
+    if ctx.current_tick() < clicked_tick + 10 {
+        ctx.not_done()
+        return
+    }
+    ctx.assert(ctx.get_held_count(ctx.get_player()) == 0, "A click the block declined should throw the held snowball.")
+}

@@ -197,27 +197,42 @@ public class GrugBlock extends Block implements EntityBlock {
     @Override
     protected InteractionResult useWithoutItem(
             BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
-        // Only the server's level counts, because the client calls this too as a prediction of the
-        // click it is about to send, and a script's hand change reaches the server's player through
-        // setHeldItem, which maps to the server's copy: the prediction would replace the server's
-        // hand before the server ran the same click, so the server would see the bucket after the
-        // swap instead of before it. SUCCESS on the client keeps the client from using the held
-        // item too; the server still runs the item's use when the block declines, and a placement
-        // it makes reaches the client from the server. The same rule as placed above.
-        if (level.isClientSide()) {
-            return InteractionResult.SUCCESS;
-        }
+        // The game asks this on both sides: on the server as the authoritative click, and on the
+        // client as a prediction of the click it is about to send. Both must run the export,
+        // because the client's answer is what decides whether the click stops here or falls
+        // through to the held item's own use: a client that answered without asking skipped a
+        // held food's, pearl's or snowball's use (#1919). The prediction's hand change therefore
+        // has to stay on the client's own copy, which ForgeAdapter.serverSideOf honours while
+        // GrugBlockUse.inClientPrediction() is true; mapping it onto the integrated server's player
+        // made the prediction replace the server's hand before the server ran the same click
+        // (c13d382a6). Unlike placed, this export is not server logic.
+        boolean client = level.isClientSide();
         long blockHandle = Grug.createEntity(this.blockFileId);
         if (blockHandle != 0) {
             long worldId = GrugEntities.addEntity(GrugEntityType.Level, level);
             long playerId = GrugEntities.addEntity(GrugEntityType.Player, player);
             boolean handled =
-                    GrugBlockUse.use(
-                            blockHandle, worldId, pos.getX(), pos.getY(), pos.getZ(), playerId);
+                    client
+                            ? GrugBlockUse.useAsClientPrediction(
+                                    blockHandle,
+                                    worldId,
+                                    pos.getX(),
+                                    pos.getY(),
+                                    pos.getZ(),
+                                    playerId)
+                            : GrugBlockUse.use(
+                                    blockHandle,
+                                    worldId,
+                                    pos.getX(),
+                                    pos.getY(),
+                                    pos.getZ(),
+                                    playerId);
             Grug.destroyEntity(blockHandle);
 
             if (handled) {
-                return InteractionResult.sidedSuccess(level.isClientSide);
+                // The client's answer consumes the click so the game does not also use the held
+                // item, and the server's answer is what its own click had to give.
+                return InteractionResult.sidedSuccess(client);
             }
         }
         return super.useWithoutItem(state, level, pos, player, hit);

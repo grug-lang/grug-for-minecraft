@@ -156,7 +156,7 @@
 				},
 				{
 					"name": "use",
-					"description": "Called on the server when a player right-clicks the block. The client's prediction of the click does not call it, so one click runs the export once and a hand changed through `replace_held_item` is the server's. When the export declines, the server still runs the held item's own use, and a block that use places reaches the client from the server.",
+					"description": "Called when a player right-clicks the block. It runs on the server, and on a version whose client predicts a click it runs there too as that prediction. A hand changed through `replace_held_item` changes the copy of the hand on the side that ran the export. When the export declines, the game runs the held item's own use against the block.",
 					"parameters": [
 						{
 							"name": "ctx",

@@ -24,6 +24,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.Item;
@@ -370,8 +371,18 @@ public class ServerForgeAdapter extends ForgeAdapter {
                         face,
                         pos,
                         false);
-        player.gameMode.useItemOn(
-                player, level, player.getMainHandItem(), InteractionHand.MAIN_HAND, hit);
+        InteractionResult result =
+                player.gameMode.useItemOn(
+                        player, level, player.getMainHandItem(), InteractionHand.MAIN_HAND, hit);
+        // A client whose block click does not consume the interaction then sends the held item's
+        // own use, which is how a declining block still lets a food be eaten or a pearl be thrown
+        // (#1919). The test's click stands in for that client, so it sends the same second half.
+        if (!result.consumesAction()
+                && result != InteractionResult.FAIL
+                && !player.getMainHandItem().isEmpty()) {
+            player.gameMode.useItem(
+                    player, level, player.getMainHandItem(), InteractionHand.MAIN_HAND);
+        }
     }
 
     /**

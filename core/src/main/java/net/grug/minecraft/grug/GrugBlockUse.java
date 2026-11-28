@@ -29,6 +29,7 @@ public final class GrugBlockUse {
 
     private static boolean declined = false;
     private static Context context = null;
+    private static boolean clientPrediction = false;
 
     private GrugBlockUse() {}
 
@@ -53,10 +54,41 @@ public final class GrugBlockUse {
         declined = true;
     }
 
+    /**
+     * Whether the open {@code use()} call is the client's prediction of a click it is about to
+     * send, rather than the server's own run of that click. A loader that answers a test's hand
+     * read from its integrated server's copy must not do so here: the prediction changes only the
+     * client's own copy, exactly as the loaders that never mapped it did (#1919).
+     */
+    public static boolean inClientPrediction() {
+        return clientPrediction;
+    }
+
     /** Whether the block consumed the click: it has a {@code use} export and did not decline. */
     public static boolean use(
             long blockHandle, long worldId, double x, double y, double z, long playerId) {
+        return run(blockHandle, worldId, x, y, z, playerId, false);
+    }
+
+    /**
+     * Runs one {@code use()} export as the client's prediction of the click it is about to send,
+     * which is what the client calls before it hands the click to the game.
+     */
+    public static boolean useAsClientPrediction(
+            long blockHandle, long worldId, double x, double y, double z, long playerId) {
+        return run(blockHandle, worldId, x, y, z, playerId, true);
+    }
+
+    private static boolean run(
+            long blockHandle,
+            long worldId,
+            double x,
+            double y,
+            double z,
+            long playerId,
+            boolean prediction) {
         declined = false;
+        clientPrediction = prediction;
         // The loaders add the player the click was made by just before the call, so the id roots
         // the object the context answers a held-item change with.
         GrugObject playerObject = GrugEntities.entityData.get(playerId);
@@ -70,6 +102,7 @@ public final class GrugBlockUse {
         } finally {
             GrugEntities.removeEntity(contextHandle);
             closeContext();
+            clientPrediction = false;
         }
     }
 }
