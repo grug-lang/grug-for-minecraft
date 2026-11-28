@@ -751,6 +751,23 @@ public class GrugClientHooks implements ITickHandler {
     }
 
     /**
+     * Adds a mod's chat line to the client's HUD, or to the log alone in a CI run.
+     *
+     * <p>A CI run is not watched, and the chat HUD is drawn into every capture whose crop reaches
+     * down to it, so the log is all the line gets there, as it is for this run's own readout
+     * (#412). A line a test sent therefore cannot darken a later capture at whatever age it had on
+     * the frame (#1944). The branch lives here, with the loader's other client wiring, because the
+     * adapter is a measured class and no CI run reaches the arm that draws the line.
+     */
+    public static void sendChatLine(String text) {
+        if (GrugReference.isCiChatSilenced()) {
+            mod_Grug.LOGGER.info(text);
+            return;
+        }
+        ModLoader.getMinecraftInstance().ingameGUI.addChatMessage(text);
+    }
+
+    /**
      * Mirrors a grug message into the in-game chat, in the pieces {@link GrugChat#wrap} cuts. The
      * wrapping is shared rather than repeated here because this game's chat throws on a piece that
      * ends in a space, and the shared helper is where that is ruled out (#1215).

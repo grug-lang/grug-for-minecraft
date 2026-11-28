@@ -628,6 +628,23 @@ public class GrugClientHooks {
         sendMessage("Cursor: " + screenX + ", " + screenY, "");
     }
 
+    /**
+     * Adds a mod's chat line to the client's HUD, or to the log alone in a CI run.
+     *
+     * <p>A CI run is not watched, and the chat HUD is drawn into every capture whose crop reaches
+     * down to it, so the log is all the line gets there, as it is for this run's own readout
+     * (#412). A line a test sent therefore cannot darken a later capture at whatever age it had on
+     * the frame (#1944). The branch lives here, with the loader's other client wiring, because the
+     * adapter is a measured class and no CI run reaches the arm that draws the line.
+     */
+    public static void sendChatLine(String text) {
+        if (GrugReference.isCiChatSilenced()) {
+            InitListener.LOGGER.info(text);
+            return;
+        }
+        instance.minecraft.inGameHud.addChatMessage(text);
+    }
+
     private void sendRedMessage(String text) {
         sendMessage(text, "\u00A7c");
     }
