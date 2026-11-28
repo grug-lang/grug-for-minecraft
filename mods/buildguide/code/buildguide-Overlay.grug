@@ -642,13 +642,13 @@ local _emit_shape(ctx: OverlayWorldContext, id: number, v: string, ox: number, o
 # holds the origin cube and its draw skips an unready shape; about.json records that.
 # The step bound only keeps a frame from running away; it cannot cut a converging solve, since no
 # first solve comes within thousands of it.
-# The second solve has no throw and no finite check in the reference. A non-finite rl (a NaN
-# residual) makes every cell test false, so the reference draws only the origin cube. A finite rl
-# whose cosh has overflowed makes its h cast -Infinity, which Java narrows to Integer.MIN_VALUE, so
-# its row loop runs about two billion times, which no frame can afford, and this port stalls there.
-# A solve that does not end also wedges the pool thread, which is the stall here. The cell loops
-# keep the reference's own bounds (0 to d, and h to the height) rather than a cube cap of this
-# port's own. about.json records the arms that differ from the reference.
+# The second solve has no throw and no finite check in the reference. A parameter that is not a
+# number casts the row bound to 0, so every cell test is false and it draws only the origin cube. An
+# infinite parameter, or one whose cosh has overflowed, casts that bound to Integer.MIN_VALUE, so
+# its row loop runs about two billion times, which no frame can afford, and this port stalls there. A
+# solve that does not end also wedges the pool thread, which is the stall here. The cell loops keep
+# the reference's own bounds (0 to d, and h to the height) rather than a cube cap of this port's
+# own. about.json records the arms that differ from the reference.
 
 local _emit_catenary(ctx: OverlayWorldContext, v: string, ox: number, oy: number, oz: number, size: number, colour: Color) {
     dx: number = _value_int(v, 0)
@@ -705,11 +705,13 @@ local _emit_catenary(ctx: OverlayWorldContext, v: string, ox: number, oy: number
             chi = a * Math.cosh(rl / a) + dy - a * Math.cosh((rl + dr) / a)
             steps = steps + 1
         }
-        # A solve that did not converge and left the finite range draws the origin cube and no
-        # cell, as the reference's own NaN comparisons do. A finite solve that did not converge is
-        # the reference's never-returning arm, which stalls here.
+        # A solve that did not converge: a parameter that is not a number casts the reference's row
+        # bound to 0, so its rows test false and it draws only the origin cube, as here. An infinite
+        # parameter, or a finite one whose cosh has overflowed, casts that bound to
+        # Integer.MIN_VALUE, whose row loop runs about two billion times, which stalls here, as a
+        # step that kept going does.
         if not (Math.abs(chi) <= 0.001) {
-            if not _finite(rl) {
+            if rl != rl {
                 return
             }
             shape_blocked = true
