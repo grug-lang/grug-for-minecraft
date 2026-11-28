@@ -1544,14 +1544,9 @@ export tick(ctx: TestTickContext) {
         # this test does not own. Delete every set but the last, which is the one this test added,
         # so the check after the reload can only see this set's shape.
         deletes_left = _set_count(_saved_state(ctx)) - 1
-        ctx.assert(deletes_left >= 0, "The state should hold the set this test added.")
-        if deletes_left > 0 {
-            step = 165
-            ctx.press_world_key(66, false)
-            ctx.not_done()
-            return
-        }
-        step = 150
+        ctx.assert(deletes_left >= 1, "The state should hold the set this test added.")
+        step = 165
+        ctx.press_world_key(66, false)
         ctx.not_done()
         return
     }
