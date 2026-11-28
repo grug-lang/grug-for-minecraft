@@ -1809,6 +1809,21 @@ class GrugOwnedScreensTest {
     }
 
     @Test
+    void theOldestDroppedWidgetNamesAreForgottenOnceTooManyAreRemembered() {
+        // The map remembers the last 256 dropped widgets, which is more handles than a script
+        // keeps, so a handle saved for longer than that is reported as collected rather than as a
+        // widget of a screen that closed.
+        for (int i = 0; i < 257; i++) {
+            GrugOwnedScreens.widgetDropped(9_000L + i, "widget-" + i);
+        }
+        assertNull(
+                GrugOwnedScreens.droppedWidgetName(9_000L),
+                "the oldest name is the one the limit forgets");
+        assertEquals("widget-1", GrugOwnedScreens.droppedWidgetName(9_001L));
+        assertEquals("widget-256", GrugOwnedScreens.droppedWidgetName(9_256L));
+    }
+
+    @Test
     void droppingAScriptLeavesTheScreensOfAnotherScript() {
         GrugOwnedScreen mine = openScreen();
         GrugOverlayScripts.Script other = newScript(88);
