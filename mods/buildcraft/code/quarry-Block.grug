@@ -5,6 +5,10 @@
 # the block non-opaque in the port, which the reference's cube is not (#1568).
 export init(ctx: BlockInitContext) {
     ctx.set_hardness(1.5)
+    # BlockQuarry calls setResistance(10) after the hardness, which is blockResistance 30 and
+    # reports 6 from getExplosionResistance (Block.java stores three times the argument and reports
+    # a fifth of the store). This number is that reported value, which is the same on every loader.
+    ctx.set_explosion_resistance(6.0)
     ctx.set_material("metal")
     ctx.set_block_entity(e"quarry_entity")
     ctx.set_custom_render()

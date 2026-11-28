@@ -5,6 +5,14 @@ public class GrugBlockData {
     public String blockEntityString;
 
     public float hardness = 0.0f;
+
+    /**
+     * The explosion resistance as the game reports it, declared by set_explosion_resistance, or
+     * null when the block never declared one: such a block keeps the resistance its hardness
+     * implies, which is what set_hardness alone gives it on every loader.
+     */
+    public Float explosionResistance = null;
+
     public String material = "stone";
     public int inventorySize = 0;
 

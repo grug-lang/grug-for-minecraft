@@ -1742,6 +1742,17 @@
 				"set_drops_nothing": {
 					"description": "Declares that breaking this block leaves nothing in the world: neither the block's own item nor any other drop. That is how a block that exists only as part of a structure behaves, such as a frame a machine builds, whose reference drops nothing. Only legal on the context init() was passed, while that call is running: a context saved for later is refused."
 				},
+				"set_explosion_resistance": {
+					"description": "Sets the block's explosion resistance in the unit the game's getExplosionResistance reports it: the power a blast spends as it passes through the block, so one number means the same explosion on every loader even though the versions store the resistance in different units. A block that never calls this keeps the resistance its hardness implies. Only legal on the context init() was passed, while that call is running: a context saved for later is refused.",
+					"parameters": [
+						{
+							"name": "value",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
 				"set_flat_lighting": {
 					"description": "Declares that this block's own geometry is drawn flat: every face gets the same brightness, the light at the block's own position, instead of the light of the block each face looks towards scaled by a shade per side. That is how a machine that draws like an entity looks, such as an engine whose faces are all one brightness whichever way they point, and it is what its item form is drawn with too. The light at the block's own position is real light because a block that draws its own geometry is not opaque, which set_custom_render and set_frame_render declare. Only legal on the context init() was passed, while that call is running: a context saved for later is refused. It is also only legal after one of those two calls: a block that draws a model is lit the way every other block is, so asking it to be flat is reported as a defect in the block."
 				},

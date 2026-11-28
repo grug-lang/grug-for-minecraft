@@ -5858,6 +5858,19 @@ public class HostFunctions {
         block.hardness = (float) value;
     }
 
+    /**
+     * Sets the block's explosion resistance, in the unit the game's {@code getExplosionResistance}
+     * reports it, so one declared number explodes the same on every loader even though a loader
+     * stores it differently.
+     */
+    public static void BlockInitContext_set_explosion_resistance(long contextId, double value) {
+        GrugBlockData block =
+                requireBlockInitContext("BlockInitContext.set_explosion_resistance", contextId);
+        if (block == null) return;
+
+        block.explosionResistance = (float) value;
+    }
+
     public static void BlockInitContext_set_inventory_size(long contextId, double size) {
         GrugBlockData block =
                 requireBlockInitContext("BlockInitContext.set_inventory_size", contextId);

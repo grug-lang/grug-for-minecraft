@@ -26,6 +26,7 @@ import net.minecraft.world.level.block.EntityBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityTicker;
 import net.minecraft.world.level.block.entity.BlockEntityType;
+import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.loot.LootParams;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
@@ -45,6 +46,21 @@ public class GrugBlock extends Block implements EntityBlock {
     public GrugBlock(Properties properties, long blockFileId) {
         super(properties);
         this.blockFileId = blockFileId;
+    }
+
+    /**
+     * The properties of a block that declared set_explosion_resistance.
+     *
+     * <p>This version keeps the resistance in the unit the game reports it, which is the number the
+     * script wrote, where the older loaders store three times the argument to setResistance. A
+     * block that declared none keeps the resistance strength() gave it, which is its hardness, as
+     * every loader does for a block that only declares set_hardness.
+     */
+    public static BlockBehaviour.Properties explosionResistanceProperties(
+            BlockBehaviour.Properties properties, GrugBlockData blockData) {
+        return blockData.explosionResistance != null
+                ? properties.explosionResistance(blockData.explosionResistance)
+                : properties;
     }
 
     public long getEntityFileId() {

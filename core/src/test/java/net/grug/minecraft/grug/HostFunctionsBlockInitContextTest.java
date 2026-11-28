@@ -49,6 +49,7 @@ class HostFunctionsBlockInitContextTest {
         GrugEntities.entityFileIdsByName.put("declared_entity", 1L);
 
         HostFunctions.BlockInitContext_set_hardness(context, 2.5);
+        HostFunctions.BlockInitContext_set_explosion_resistance(context, 6.0);
         HostFunctions.BlockInitContext_set_material(context, "stone");
         HostFunctions.BlockInitContext_set_inventory_size(context, 9);
         HostFunctions.BlockInitContext_set_block_entity(context, "grug:declared_entity");
@@ -62,6 +63,7 @@ class HostFunctionsBlockInitContextTest {
         assertTrue(block.hasDisplayTick);
         assertTrue(block.dropsNothing);
         assertEquals(2.5f, block.hardness);
+        assertEquals(6.0f, block.explosionResistance.floatValue());
         assertEquals("stone", block.material);
         assertEquals(9, block.inventorySize);
         assertEquals("grug:declared_entity", block.blockEntityString);
@@ -132,6 +134,7 @@ class HostFunctionsBlockInitContextTest {
         GrugDeclarations.closeInitContext();
 
         HostFunctions.BlockInitContext_set_hardness(context, 2.5);
+        HostFunctions.BlockInitContext_set_explosion_resistance(context, 6.0);
         HostFunctions.BlockInitContext_set_material(context, "wood");
         HostFunctions.BlockInitContext_set_inventory_size(context, 9);
         HostFunctions.BlockInitContext_set_block_entity(context, "grug:declared_entity");
@@ -142,8 +145,9 @@ class HostFunctionsBlockInitContextTest {
         HostFunctions.BlockInitContext_set_display_tick(context);
         HostFunctions.BlockInitContext_set_drops_nothing(context);
 
-        assertEquals(10, drain().size(), "Each refused call is reported.");
+        assertEquals(11, drain().size(), "Each refused call is reported.");
         assertEquals(new GrugBlockData(BLOCK).hardness, block.hardness);
+        assertEquals(null, block.explosionResistance);
         assertEquals(new GrugBlockData(BLOCK).material, block.material);
         assertFalse(block.customRender);
         assertFalse(block.hasShape);

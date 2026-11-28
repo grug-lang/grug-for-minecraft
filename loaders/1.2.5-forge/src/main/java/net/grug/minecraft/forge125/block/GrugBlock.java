@@ -51,6 +51,13 @@ public class GrugBlock extends BlockContainer {
         this.blockFileId = blockFileId;
         this.sprite = this.blockIndexInTexture;
         this.setHardness(strength);
+        // setResistance stores three times its argument and getExplosionResistance reports a fifth
+        // of that store, so the declared resistance, which is the value the game reports, is stored
+        // as value * 5 / 3: 6.0 here reports 6.0, as it does on every loader.
+        Float resistance = blockData().explosionResistance;
+        if (resistance != null) {
+            this.setResistance(resistance * 5.0F / 3.0F);
+        }
         // The game reads a block's opacity once, in the Block constructor, when the block's grug
         // data is not reachable yet. A block that draws its own geometry is not a full cube.
         if (drawsCustomGeometry()) {

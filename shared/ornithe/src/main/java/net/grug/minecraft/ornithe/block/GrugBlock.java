@@ -39,6 +39,13 @@ public class GrugBlock extends BlockWithBlockEntity {
         super(id, material);
         this.blockFileId = blockFileId;
         this.setStrength(strength);
+        // setBlastResistance stores three times its argument and getBlastResistance reports a
+        // fifth of that store, so the declared resistance, which is the value the game reports, is
+        // stored as value * 5 / 3: 6.0 here reports 6.0, as it does on every loader.
+        Float resistance = blockData().explosionResistance;
+        if (resistance != null) {
+            this.setBlastResistance(resistance * 5.0F / 3.0F);
+        }
     }
 
     public long getEntityFileId() {

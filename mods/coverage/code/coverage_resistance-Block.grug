@@ -1,0 +1,7 @@
+# A block that declares only its strength and its explosion resistance, so the blast model's reads
+# are the whole of its init: coverage_block also declares a material and an inventory, which the host
+# records and no logic test reads, and a test that places it is STUBBED.
+export init(ctx: BlockInitContext) {
+    ctx.set_hardness(1)
+    ctx.set_explosion_resistance(6)
+}
