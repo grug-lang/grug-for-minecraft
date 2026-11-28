@@ -10,6 +10,15 @@
 # spills upward, and empty starts at the top tank and draws downward. offer_liquid and take_liquid
 # are the ways into the column and walk it; offer_liquid_here and take_liquid_here are one tank's
 # share of that walk, which is TileTank.actualFill and actualEmtpy.
+# Both walks step only onto a block that is a tank and still has its block entity, which is the
+# reference's `instanceof TileTank`: a tank block whose block entity is missing is where a walk ends,
+# and the fill or drain lands on the last real tank. TileTank.fill's loop also stops above the
+# world's second row (`j > 1`), so a column standing on y=1 fills everything above that and leaves
+# the tank at y=1 alone, however much is offered; fill started at y=1 itself never walks down.
+# actualFill writes the liquid name before it looks at the room, so an accepted offer names the
+# liquid even when nothing is stored or `fill` is false, and actualEmtpy never clears it, so a tank
+# that held a liquid still names it at 0 mB. TileTank.getLiquidId reads that name alone, which is
+# what an empty bucket in TankBucketHandler checks before it drains a column.
 level: Level = me.level()
 pos: BlockPos = me.block_pos()
 center: Vec3 = pos.center()
@@ -20,14 +29,14 @@ z: number = center.z()
 # TileTank.capacity.
 capacity: number = 16000
 
-# TileTank.fill: a column of tanks is one store, so the offer enters at the bottom tank, which is
-# where fill's loop stops, and actualFill there takes what it can and passes the rest up.
+# TileTank.fill: a column of tanks is one store, so the offer enters at the bottom tank above y=1,
+# which is where fill's loop stops, and actualFill there takes what it can and passes the rest up.
 export offer_liquid(liquid: string, amount: number, from_side: number, fill: bool, response: LiquidResponse) {
-    bottom_y: number = y
-    below: string = level.get_block(x, bottom_y - 1, z)
-    while below == "grug:tank" {
+    # TileTank.fill walks in whole block coordinates from the tank's own k, so the walk starts there.
+    block_y: number = Math.floor(y)
+    bottom_y: number = block_y
+    while bottom_y - 1 > 1 and _is_tank_at(bottom_y - 1) {
         bottom_y = bottom_y - 1
-        below = level.get_block(x, bottom_y - 1, z)
     }
     bottom_opt: Option[BlockEntity] = level.get_block_entity(x, bottom_y, z)
     if not bottom_opt.has() {
@@ -40,19 +49,25 @@ export offer_liquid(liquid: string, amount: number, from_side: number, fill: boo
 }
 
 # TileTank.actualFill: one tank's share of a column's fill. A different liquid than the one it holds
-# is refused and goes no further, it takes the room left, and what is still offered goes to the tank
-# above, which is actualFill's recursion. The answer is the share the whole column took.
+# is refused and goes no further, it names the liquid it is offered, takes the room left, and what is
+# still offered goes to the tank above, which is actualFill's recursion. The answer is the share the
+# whole column took.
 export offer_liquid_here(liquid: string, amount: number, from_side: number, fill: bool, response: LiquidResponse) {
     stored: number = me.get_saved_number("amount")
-    if stored > 0 {
+    if stored != 0 {
         held: Option[string] = me.get_saved_string("liquid")
-        if held.has() {
-            if held.unwrap() != liquid {
-                response.answer_amount(0)
-                return
-            }
+        if not held.has() {
+            response.answer_amount(0)
+            return
+        }
+        if held.unwrap() != liquid {
+            response.answer_amount(0)
+            return
         }
     }
+    # actualFill writes liquidId here, before it looks at the room and whatever `doFill` is, so a dry
+    # offer still names its liquid, and a fill of a tank that turns out to have no room still does.
+    me.set_saved_string("liquid", liquid)
     if amount <= 0 {
         response.answer_amount(0)
         return
@@ -67,14 +82,12 @@ export offer_liquid_here(liquid: string, amount: number, from_side: number, fill
         taken = 0
     }
     if fill and taken > 0 {
-        me.set_saved_string("liquid", liquid)
         me.set_saved_number("amount", stored + taken)
     }
 
     left: number = amount - taken
     if left > 0 {
-        above_block: string = level.get_block(x, y + 1, z)
-        if above_block == "grug:tank" {
+        if _is_tank_at(y + 1) {
             above_opt: Option[BlockEntity] = level.get_block_entity(x, y + 1, z)
             if above_opt.has() {
                 above: BlockEntity = above_opt.unwrap()
@@ -88,11 +101,11 @@ export offer_liquid_here(liquid: string, amount: number, from_side: number, fill
 # TileTank.empty: the draw enters at the top tank, which is where empty's loop stops, and
 # actualEmtpy there gives what it has and draws the rest from below.
 export take_liquid(amount: number, take: bool, response: LiquidResponse) {
-    top_y: number = y
-    above: string = level.get_block(x, top_y + 1, z)
-    while above == "grug:tank" {
+    # TileTank.empty walks in whole block coordinates from the tank's own k, so the walk starts there.
+    block_y: number = Math.floor(y)
+    top_y: number = block_y
+    while _is_tank_at(top_y + 1) {
         top_y = top_y + 1
-        above = level.get_block(x, top_y + 1, z)
     }
     top_opt: Option[BlockEntity] = level.get_block_entity(x, top_y, z)
     if not top_opt.has() {
@@ -107,7 +120,8 @@ export take_liquid(amount: number, take: bool, response: LiquidResponse) {
 # TileTank.actualEmtpy: one tank's share of a column's draw. It gives what it holds at most, and what
 # is still wanted is drawn from the tank below, which is actualEmtpy's recursion. The reference does
 # not look at the liquid here, so a column holding two liquids answers with their sum; the port keeps
-# that. The answer is the share the whole column gave.
+# that. It never clears the liquid name either, so an emptied tank still names what it held, and the
+# answer is the share the whole column gave.
 export take_liquid_here(amount: number, take: bool, response: LiquidResponse) {
     if amount <= 0 {
         response.answer_amount(0)
@@ -121,15 +135,11 @@ export take_liquid_here(amount: number, take: bool, response: LiquidResponse) {
     }
     if take {
         me.set_saved_number("amount", stored - given)
-        if stored - given <= 0 {
-            me.set_saved_string("liquid", "")
-        }
     }
 
     left: number = amount - given
     if left > 0 {
-        below_block: string = level.get_block(x, y - 1, z)
-        if below_block == "grug:tank" {
+        if _is_tank_at(y - 1) {
             below_opt: Option[BlockEntity] = level.get_block_entity(x, y - 1, z)
             if below_opt.has() {
                 below: BlockEntity = below_opt.unwrap()
@@ -140,15 +150,16 @@ export take_liquid_here(amount: number, take: bool, response: LiquidResponse) {
     response.answer_amount(given)
 }
 
-# TileTank.getLiquidId: the liquid it holds, or none when it holds nothing. An amount of 0 is no
-# liquid whatever the saved name says, which is how the reference's liquidId 0 reads.
+# TileTank.getLiquidId: the liquid it holds, or none when it holds nothing. The name stays after a
+# drain because actualEmtpy never clears liquidId, and the reference's id 0, which is no liquid, is
+# the saved name of nothing at all: a name that is missing or empty.
 export get_liquid(response: LiquidResponse) {
-    if me.get_saved_number("amount") <= 0 {
+    held: Option[string] = me.get_saved_string("liquid")
+    if not held.has() {
         response.answer_none()
         return
     }
-    held: Option[string] = me.get_saved_string("liquid")
-    if not held.has() {
+    if held.unwrap() == "" {
         response.answer_none()
         return
     }
@@ -193,4 +204,15 @@ export render_frame(ctx: RenderFrameContext) {
         return
     }
     ctx.draw_liquid(held.unwrap(), 0.135, 0.0, 0.135, 0.865, height, 0.865)
+}
+
+# Whether the block at (x, ty, z) is a tank of the column, which is TileTank's `instanceof TileTank`
+# on the block entity there: the block is a tank and its block entity exists. A tank block whose
+# block entity is missing is not a tank to either walk, so it stops the walk and the fill or drain
+# lands on the last real tank.
+local _is_tank_at(ty: number) bool {
+    if level.get_block(x, ty, z) != "grug:tank" {
+        return false
+    }
+    return level.get_block_entity(x, ty, z).has()
 }

@@ -34,8 +34,9 @@ export tick(ctx: TestTickContext) {
     ctx.assert(tank.get_liquid_amount() == 16000, "The tank should be full.")
     ctx.assert(tank.offer_liquid("minecraft:water", 1, 0, true) == 0, "A full tank should take nothing.")
 
-    # fill false only asks: it answers what it would take and changes nothing.
+    # fill false only asks for the room, and actualFill has already named the liquid by then, so the
+    # tank names what it was offered even though it stores nothing.
     ctx.assert(dry.offer_liquid("minecraft:water", 500, 0, false) == 500, "A dry offer should say what it would take.")
     ctx.assert(dry.get_liquid_amount() == 0, "A dry offer should have changed nothing.")
-    ctx.assert(not dry.get_liquid().has(), "A dry offer should not give the tank a liquid.")
+    ctx.assert(dry.get_liquid().unwrap() == "minecraft:water", "A dry offer should name the liquid it offered.")
 }

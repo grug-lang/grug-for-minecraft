@@ -38,7 +38,7 @@ export tick(ctx: TestTickContext) {
     ctx.assert(top.take_liquid(20000, true) == 16000, "The column should give the 16000 it still holds.")
     ctx.assert(middle.get_liquid_amount() == 0, "The middle tank should be empty.")
     ctx.assert(bottom.get_liquid_amount() == 0, "The bottom tank should be empty.")
-    ctx.assert(not bottom.get_liquid().has(), "An emptied column should hold no liquid.")
+    ctx.assert(bottom.get_liquid().unwrap() == "minecraft:water", "An emptied column should still name the liquid it held.")
     ctx.assert(top.take_liquid(1, true) == 0, "An empty column should give nothing.")
 
     # actualEmtpy never looks at the liquid, so a column holding two answers with their sum. That is a

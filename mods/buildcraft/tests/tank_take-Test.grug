@@ -1,6 +1,6 @@
 # Covers the tank's empty, as TileTank.empty does in BuildCraft 2.2.14: what it gives is cut to what
-# it holds, take false only asks, and an emptied tank holds no liquid, so a different one is taken
-# afterwards.
+# it holds, take false only asks, and an emptied tank still names the liquid it held, because
+# actualEmtpy never clears liquidId, while a different one is taken afterwards.
 export tick(ctx: TestTickContext) {
     level: Level = ctx.get_client_level()
     origin: Vec3 = ctx.get_origin()
@@ -25,7 +25,7 @@ export tick(ctx: TestTickContext) {
     # More than it holds gives what it holds and empties it.
     ctx.assert(tank.take_liquid(100000, true) == 7000, "The take should be cut to what the tank holds.")
     ctx.assert(tank.get_liquid_amount() == 0, "The tank should be empty.")
-    ctx.assert(not tank.get_liquid().has(), "An empty tank should hold no liquid.")
+    ctx.assert(tank.get_liquid().unwrap() == "minecraft:water", "An emptied tank should still name the liquid it held.")
     ctx.assert(tank.take_liquid(1, true) == 0, "An empty tank should give nothing.")
 
     # An emptied tank takes a different liquid: the reference's actualEmtpy leaves liquidId set, and
