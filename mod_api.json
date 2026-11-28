@@ -1743,7 +1743,7 @@
 					"description": "Declares that breaking this block leaves nothing in the world: neither the block's own item nor any other drop. That is how a block that exists only as part of a structure behaves, such as a frame a machine builds, whose reference drops nothing. Only legal on the context init() was passed, while that call is running: a context saved for later is refused."
 				},
 				"set_explosion_resistance": {
-					"description": "Sets the block's explosion resistance in the unit the game's getExplosionResistance reports it: the power a blast spends as it passes through the block, so one number means the same explosion on every loader even though the versions store the resistance in different units. A block that never calls this keeps the resistance its hardness implies. Only legal on the context init() was passed, while that call is running: a context saved for later is refused.",
+					"description": "Sets the block's explosion resistance in the unit the game's getExplosionResistance reports it: the power a blast spends as it passes through the block, so one number means the same explosion on every loader even though the versions store the resistance in different units. A block that never calls this keeps the resistance its hardness implies. The value is from 0 up: the four older loaders report it back as it was declared while 1.20.6 clamps a negative one to 0, so a negative value is reported as a defect in the block and only the resistance its hardness implies is kept. Only legal on the context init() was passed, while that call is running: a context saved for later is refused.",
 					"parameters": [
 						{
 							"name": "value",
