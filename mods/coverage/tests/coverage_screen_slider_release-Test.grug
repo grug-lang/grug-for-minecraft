@@ -1,0 +1,114 @@
+# Releasing another button must not end a slider drag (#1909). The Beta and Alpha hosts called
+# stopDrag on every button, so a right release while the left button was still held stopped the
+# handle following, and the next tick saw the left button down with no drag. The test presses the
+# slider's left end, lets the right button go, and then lets the left button go at the far right:
+# a drag that survived the right release reports that far right position, and one the release
+# stopped keeps the position of the press.
+# A press on a slider is the game's own widget behaviour, which the logic smoketest models only
+# roughly and answers its own loader name, so it runs only on the three hosts that deliver a press
+# without its release. The 1.2.5 and 1.20.6 click screens deliver both halves, so a press while the
+# left button is held cannot be made there, and their own slider release paths already ignore a
+# right button (checked in code, named in the pull request). The test also returns early on a
+# loader without a screen host and on the dedicated server, whose joined client owns the screen.
+started: bool = false
+step: number = 0
+waited: number = 0
+press_only: bool = false
+asserts: bool = false
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(2000)
+}
+
+export tick(ctx: TestTickContext) {
+    if not started {
+        started = true
+        if not me.owned_screens_supported() or not me.world_overlay_supported() or me.on_dedicated_server() {
+            return
+        }
+        press_only = String.index_of(me.loader_name(), "b1.7.3") >= 0 or String.index_of(me.loader_name(), "a1.1.2") >= 0
+        # Only the loaders whose press leaves the button held can show a drag surviving a release.
+        # The others deliver a press and its release together, so the same calls are made to keep
+        # the game's release path exercised but nothing is asserted about the drag.
+        asserts = press_only
+        files: File = File.open(r"files")
+        files.write_text("screen_slider/value.txt", "")
+        ctx.not_done()
+        return
+    }
+
+    if step == 0 {
+        if not ctx.world_settled() {
+            waited = waited + 1
+            ctx.assert(waited < 1000, "The world should settle before the screen opens.")
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        if ctx.screen_open() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "No screen should be open before the test opens its own.")
+            ctx.not_done()
+            return
+        }
+        # H is the overlay's open key.
+        ctx.press_world_key(72, false)
+        step = 1
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    if step == 1 {
+        if not ctx.screen_open() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "H should open the coverage screen.")
+            ctx.not_done()
+            return
+        }
+        if not ctx.overlay_drawn() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The coverage screen should draw a frame before it is pressed.")
+            ctx.not_done()
+            return
+        }
+        # The slider is at (10, 70) and 100 wide, so the left end is a press with the left button
+        # still held afterwards.
+        ctx.click_screen(14, 80, 0)
+        step = 2
+        ctx.not_done()
+        return
+    }
+
+    if step == 2 {
+        # A right release must leave the drag running, so the next left release still reports.
+        ctx.release_screen(60, 80, 2)
+        step = 3
+        ctx.not_done()
+        return
+    }
+
+    if step == 3 {
+        # The far right end of the track: a drag that survived reports the slider's maximum.
+        ctx.release_screen(106, 80, 0)
+        step = 4
+        ctx.not_done()
+        return
+    }
+
+    if step == 4 {
+        files: File = File.open(r"files")
+        value: Option[string] = files.read_text("screen_slider/value.txt")
+        if asserts {
+            ctx.assert(value.has(), "The left release should end the drag at the position the mouse was let go at, so the slider reports a value.")
+        }
+        if asserts and value.has() {
+            ctx.assert(value.unwrap() == "10", "A right release must not end the drag, so the left release at the far right should move the slider to its maximum.")
+        }
+        ctx.close_screen()
+        ctx.assert(not ctx.screen_open(), "The test's own close should leave no screen open.")
+        return
+    }
+
+    ctx.not_done()
+}

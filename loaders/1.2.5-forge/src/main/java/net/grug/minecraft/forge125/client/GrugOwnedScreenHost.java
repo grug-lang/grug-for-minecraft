@@ -10,6 +10,7 @@ import net.grug.minecraft.grug.GrugOwnedScreens;
 import net.grug.minecraft.grug.GrugWidget;
 import net.grug.minecraft.grug.GrugWidgetKind;
 import net.minecraft.client.Minecraft;
+import net.minecraft.src.ChatAllowedCharacters;
 import net.minecraft.src.Gui;
 import net.minecraft.src.GuiButton;
 import net.minecraft.src.GuiScreen;
@@ -118,6 +119,13 @@ public final class GrugOwnedScreenHost extends GuiScreen {
     private int nextButtonId = 0;
 
     /**
+     * The repeat setting the game had before this host enabled its own, or null while this host has
+     * not enabled it. A resize runs {@link #initGui()} again, so the setting is saved once and
+     * restored on the close (#1910).
+     */
+    private Boolean repeatBefore = null;
+
+    /**
      * The screen's open time when this host was made. The game removes a host it replaces, which
      * happens when the mod's own `screen_closed` reopened the screen, and that removal must not end
      * the open time that came after it (#1871's review).
@@ -158,8 +166,32 @@ public final class GrugOwnedScreenHost extends GuiScreen {
 
     @Override
     public void initGui() {
+        // A mod's field is typed into like the game's own chat field, so a held backspace deletes
+        // until it is let go rather than once. This version filters a held key's repeat events in
+        // LWJGL until they are enabled, the setting its chat screen turns on while it is open, and
+        // a resize runs this method again, so the setting it replaces is saved only once (#1910).
+        if (repeatBefore == null) {
+            repeatBefore = Keyboard.areRepeatEventsEnabled();
+            Keyboard.enableRepeatEvents(true);
+        }
         // A resize rebuilds the game's widgets from the model: core asks screen_init again first,
         // so the widgets it declared this time are the ones mirrored.
+        // The field's caret and selection are the game's, not the model's, so a rebuild carries
+        // them to the new field when its text did not change, which is what a player resizing the
+        // window expects (#1914).
+        GrugWidget focusedWidget = null;
+        String focusedText = null;
+        int focusedCaret = 0;
+        int focusedSelection = 0;
+        for (Map.Entry<GrugWidget, GuiTextField> entry : fields.entrySet()) {
+            GuiTextField field = entry.getValue();
+            if (!field.getIsFocused()) continue;
+            focusedWidget = entry.getKey();
+            focusedText = field.getText();
+            focusedCaret = field.func_50035_h();
+            focusedSelection = field.func_50036_k();
+            break;
+        }
         controlList.clear();
         buttons.clear();
         buttonWidgets.clear();
@@ -185,10 +217,28 @@ public final class GrugOwnedScreenHost extends GuiScreen {
                 buttons.put(widget, slider);
                 buttonWidgets.put(slider, widget);
             } else if (widget.kind() == GrugWidgetKind.TEXT_FIELD) {
-                fields.put(widget, newField(widget));
+                GuiTextField field = newField(widget);
+                fields.put(widget, field);
                 fieldBounds.put(widget, bounds(widget));
+                if (widget == focusedWidget && widget.text().equals(focusedText)) {
+                    // The cursor is set first, because the game's own setter for it collapses the
+                    // selection onto the caret.
+                    field.func_50030_e(focusedCaret);
+                    field.func_50032_g(focusedSelection);
+                    field.setFocused(true);
+                }
             }
         }
+    }
+
+    /** Rebuilds the widgets the way a resize does, so a test reaches a rebuild without one. */
+    public void rebuild() {
+        initGui();
+    }
+
+    /** Releases one mouse button the way the game's own input loop does when it reaches one. */
+    public void releaseMouse(int x, int y, int button) {
+        mouseMovedOrUp(x, y, button);
     }
 
     /** The game's field for one the mod declared, at the state the mod last set it to. */
@@ -239,9 +289,16 @@ public final class GrugOwnedScreenHost extends GuiScreen {
         if (field == null || !sameBounds(fieldBounds.get(widget), bounds)) {
             // The game's field keeps its position and size final, so a mod that moved or resized it
             // after it was declared gets a field made at the new geometry, keeping its text and,
-            // where the old one had it, the focus.
+            // where the old one had it, the focus and the caret and selection (#1914).
             boolean wasFocused = field != null && field.getIsFocused();
+            int caret = field == null ? 0 : field.func_50035_h();
+            int selection = field == null ? 0 : field.func_50036_k();
+            String previousText = field == null ? null : field.getText();
             field = newField(widget);
+            if (wasFocused && widget.text().equals(previousText)) {
+                field.func_50030_e(caret);
+                field.func_50032_g(selection);
+            }
             field.setFocused(wasFocused);
             fields.put(widget, field);
             fieldBounds.put(widget, bounds);
@@ -361,8 +418,8 @@ public final class GrugOwnedScreenHost extends GuiScreen {
                 if (button == 0) {
                     int index =
                             GrugListMath.rowAt(
-                                    y - widget.y(),
-                                    widget.height(),
+                                    y - round(widget.y()),
+                                    Math.max(1, round(widget.height())),
                                     widget.scroll(),
                                     widget.rows(),
                                     widget.rowHeight());
@@ -395,6 +452,7 @@ public final class GrugOwnedScreenHost extends GuiScreen {
                 key,
                 GuiScreen.isCtrlKeyDown(),
                 GuiScreen.isShiftKeyDown(),
+                GrugOverlayHost.isAltDown(),
                 Keyboard.isRepeatEvent());
     }
 
@@ -404,7 +462,8 @@ public final class GrugOwnedScreenHost extends GuiScreen {
      * synthetic one both land here, so the two see the same order. Answers whether the press was
      * used up, which is always true because Escape is the screen's own close.
      */
-    boolean pressKey(char character, int key, boolean ctrl, boolean shift, boolean repeat) {
+    boolean pressKey(
+            char character, int key, boolean ctrl, boolean shift, boolean alt, boolean repeat) {
         // The mod may have rewritten the focused field's text or deactivated it in answer to an
         // earlier event, and the game's field is a frame behind: the key is applied to the model's
         // text, and a field the mod deactivated gives the keyboard up before the next frame copies
@@ -413,12 +472,16 @@ public final class GrugOwnedScreenHost extends GuiScreen {
         syncWidgets();
         GuiTextField focused = focusedField();
         if (focused != null && key != Keyboard.KEY_ESCAPE) {
+            // LWJGL hands the game no repeat of a held key while its repeat events are off, and the
+            // game's field never sees one then. A test's synthetic press is not filtered by LWJGL,
+            // so it drops the same repeats here, which is what this host turning the setting on
+            // toggles (#1910).
+            if (repeat && !Keyboard.areRepeatEventsEnabled()) return true;
             // The API says screen_key is not asked while a field has the keyboard, so typing
             // cannot be taken from the field by the mod. Escape is the exception: the game closes
             // the screen with it, so asking screen_key first lets a mod whose close saves state
             // hear of the close instead of losing what it would have written.
-            focused.textboxKeyTyped(character, key);
-            reportFieldText(focused);
+            if (editField(focused, character, key, ctrl, shift)) reportFieldText(focused);
             return true;
         }
         if (key == Keyboard.KEY_ESCAPE) {
@@ -428,8 +491,125 @@ public final class GrugOwnedScreenHost extends GuiScreen {
             GrugOverlayHost.escapeScreenKey(character, ctrl, shift, repeat);
             return true;
         }
-        GrugOverlayHost.pressScreenKey(this, character, key, ctrl, shift, repeat);
+        GrugOverlayHost.pressScreenKey(this, character, key, ctrl, shift, alt, repeat);
         return true;
+    }
+
+    /**
+     * Applies one press to the focused field with the modifiers that came with it, which is the
+     * edit {@code GuiTextField.textboxKeyTyped} makes with the ones the physical keyboard reports.
+     * A test's synthetic press carries its own modifiers, so the field's own method, which reads
+     * {@code GuiScreen.isShiftKeyDown()}, would move the caret without selecting on a synthetic
+     * Shift+Left (#1911). The field's public helpers are the same ones its own method calls, and
+     * the branches below are that method's branches with the flags it was handed.
+     *
+     * <p>A real press that types a printable character carries the character itself, so an AltGr
+     * character reaches the insert branch and is typed while control is held, as the field's own
+     * method types it (#1906). Only a test's synthetic control press carries no character, and it
+     * presses one of the chords by its key instead.
+     *
+     * <p>Answers whether the text changed, so only an edit is reported to the mod.
+     */
+    private boolean editField(
+            GuiTextField field, char character, int key, boolean ctrl, boolean shift) {
+        if (!field.getIsFocused() || !GrugTextFieldAccess.isEnabled(field)) return false;
+        String before = field.getText();
+        // The field's own handler switches the four clipboard chords on the character the press
+        // carries: a real control press arrives with 1, 3, 22 or 24 whatever the layout's letter
+        // key is, and a test's synthetic press carries 0 and the letter's key instead.
+        int command = character;
+        if (command == 0) {
+            if (key == Keyboard.KEY_A) {
+                command = 1;
+            } else if (key == Keyboard.KEY_C) {
+                command = 3;
+            } else if (key == Keyboard.KEY_V) {
+                command = 22;
+            } else if (key == Keyboard.KEY_X) {
+                command = 24;
+            }
+        }
+        if (command == 1) {
+            field.func_50038_e();
+            field.func_50032_g(0);
+            return !field.getText().equals(before);
+        }
+        if (command == 3) {
+            GuiScreen.setClipboardString(field.func_50039_c());
+            return false;
+        }
+        if (command == 22) {
+            field.func_50031_b(GuiScreen.getClipboardString());
+            return !field.getText().equals(before);
+        }
+        if (command == 24) {
+            GuiScreen.setClipboardString(field.func_50039_c());
+            field.func_50031_b("");
+            return !field.getText().equals(before);
+        }
+        if (key == Keyboard.KEY_BACK) {
+            if (ctrl) {
+                field.func_50021_a(-1);
+            } else {
+                field.func_50020_b(-1);
+            }
+            return !field.getText().equals(before);
+        }
+        if (key == Keyboard.KEY_HOME) {
+            if (shift) {
+                field.func_50032_g(0);
+            } else {
+                field.func_50034_d();
+            }
+            return false;
+        }
+        if (key == Keyboard.KEY_LEFT) {
+            if (shift) {
+                if (ctrl) {
+                    field.func_50032_g(field.func_50024_a(-1, field.func_50036_k()));
+                } else {
+                    field.func_50032_g(field.func_50036_k() - 1);
+                }
+            } else if (ctrl) {
+                field.func_50030_e(field.func_50028_c(-1));
+            } else {
+                field.func_50023_d(-1);
+            }
+            return false;
+        }
+        if (key == Keyboard.KEY_RIGHT) {
+            if (shift) {
+                if (ctrl) {
+                    field.func_50032_g(field.func_50024_a(1, field.func_50036_k()));
+                } else {
+                    field.func_50032_g(field.func_50036_k() + 1);
+                }
+            } else if (ctrl) {
+                field.func_50030_e(field.func_50028_c(1));
+            } else {
+                field.func_50023_d(1);
+            }
+            return false;
+        }
+        if (key == Keyboard.KEY_END) {
+            if (shift) {
+                field.func_50032_g(field.getText().length());
+            } else {
+                field.func_50038_e();
+            }
+            return false;
+        }
+        if (key == Keyboard.KEY_DELETE) {
+            if (ctrl) {
+                field.func_50021_a(1);
+            } else {
+                field.func_50020_b(1);
+            }
+            return !field.getText().equals(before);
+        }
+        if (character == 0 || !ChatAllowedCharacters.isAllowedCharacter(character)) return false;
+        field.func_50031_b(Character.toString(character));
+        return !field.getText().equals(before);
     }
 
     /**
@@ -479,6 +659,12 @@ public final class GrugOwnedScreenHost extends GuiScreen {
     @Override
     public void onGuiClosed() {
         super.onGuiClosed();
+        // The setting this host turned on is the game's, not its own: the screen it hands the
+        // keyboard back to gets what it had before, as the game's own chat screen does (#1910).
+        if (repeatBefore != null) {
+            Keyboard.enableRepeatEvents(repeatBefore);
+            repeatBefore = null;
+        }
         // The game takes the screen away for Escape, for a screen it put in its place, and for the
         // world being left, and each of those is the same end for the mod. A screen the mod closed
         // itself is already ended, so only one that is still open is noted, and the end waits for
@@ -513,7 +699,7 @@ public final class GrugOwnedScreenHost extends GuiScreen {
      * Every other widget draws the rectangle it was given.
      */
     private boolean pressReaches(GrugWidget widget, int x, int y) {
-        if (widget.kind() != GrugWidgetKind.CHECKBOX) return widget.contains(x, y);
+        if (widget.kind() != GrugWidgetKind.CHECKBOX) return widget.drawnContains(x, y);
         String label = widget.text();
         int width = CHECKBOX_BOX + 4;
         if (label != null && !label.isEmpty()) {
@@ -721,8 +907,9 @@ public final class GrugOwnedScreenHost extends GuiScreen {
 
         /** The fraction the handle was left at, which core turns into the mod's value. */
         private void report(int x) {
-            double span = this.width - 8;
-            if (span <= 0.0) return;
+            // The handle is 8 pixels wide, so its travel is the track minus that; a track no wider
+            // than the handle still has to move, so the span never falls to zero (#1909).
+            double span = Math.max(1.0, this.width - 8);
             double fraction = (x - (this.xPosition + 4)) / span;
             if (fraction < 0.0) fraction = 0.0;
             if (fraction > 1.0) fraction = 1.0;

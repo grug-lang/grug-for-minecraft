@@ -1763,18 +1763,30 @@ class GrugOwnedScreensTest {
     }
 
     @Test
-    void aPointIsInsideOnlyAHalfOpenRectangle() {
+    void aPointIsInsideOnlyAHalfOpenDrawnRectangle() {
         GrugOwnedScreen screen = openScreen();
-        GrugWidget[] button = new GrugWidget[1];
-        recorder.onInit = () -> button[0] = declareButton(screen, "button");
+        GrugWidget[] button = new GrugWidget[2];
+        recorder.onInit =
+                () -> {
+                    button[0] = declareButton(screen, "button");
+                    GrugOwnedScreen.Declared fractional =
+                            screen.declareButton("fractional", "label", 1.25, 2.25, 30, 10);
+                    assertNull(fractional.problem);
+                    button[1] = fractional.widget;
+                };
         init(screen, 320, 240);
 
-        assertTrue(button[0].contains(1.0, 2.0), "the top left corner is inside");
-        assertTrue(button[0].contains(30.9, 11.9));
-        assertFalse(button[0].contains(31.0, 2.0), "the right edge is outside");
-        assertFalse(button[0].contains(1.0, 12.0), "the bottom edge is outside");
-        assertFalse(button[0].contains(0.9, 2.0));
-        assertFalse(button[0].contains(1.0, 1.9));
+        assertTrue(button[0].drawnContains(1.0, 2.0), "the top left corner is inside");
+        assertTrue(button[0].drawnContains(30.9, 11.9));
+        assertFalse(button[0].drawnContains(31.0, 2.0), "the right edge is outside");
+        assertFalse(button[0].drawnContains(1.0, 12.0), "the bottom edge is outside");
+        assertFalse(button[0].drawnContains(0.9, 2.0));
+        assertFalse(button[0].drawnContains(1.0, 1.9));
+        // The frame draws a fractional position from the whole pixel it rounds to, so the press
+        // has to land on that pixel rather than on the raw declaration (#1908).
+        assertTrue(button[1].drawnContains(1.0, 2.0), "the first pixel the frame draws is inside");
+        assertFalse(button[1].drawnContains(0.9, 2.0), "the pixel before the drawn one is outside");
+        assertFalse(button[1].drawnContains(1.0, 1.9));
     }
 
     @Test

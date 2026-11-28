@@ -1111,6 +1111,17 @@ public final class GrugControlServer {
     }
 
     /**
+     * Asks the starter's client to press one character with control and alt held, as Windows
+     * reports an AltGr press, and answers whether the screen took it (#1906).
+     */
+    public boolean pressScreenKeyAltgr(int key) throws ControlException {
+        forgetGeometry();
+        // The AltGr flag rides in the fifth number, which an older client ignores.
+        byte result = call(GrugControlWire.CALL_PRESS_SCREEN_KEY, "", key, 1, 0, 0, 1, 0);
+        return yesOrNo(result, "press_screen_key_altgr");
+    }
+
+    /**
      * Asks the starter's client to turn its mouse wheel on its open screen, and answers whether an
      * overlay took the movement (#1094).
      */
@@ -1424,7 +1435,7 @@ public final class GrugControlServer {
             case GrugControlWire.CALL_PRESS_SCREEN_KEY:
                 String key = screenKeyProblem(volume);
                 if (key != null) return key;
-                return flagProblem(pitch, third, fourth);
+                return flagProblem(pitch, third, fourth, fifth);
             case GrugControlWire.CALL_SCROLL_SCREEN:
                 return scrollProblem(volume, pitch, third);
             case GrugControlWire.CALL_CLICK_SCREEN:

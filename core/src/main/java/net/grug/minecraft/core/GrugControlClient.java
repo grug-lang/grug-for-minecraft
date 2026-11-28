@@ -106,6 +106,12 @@ public final class GrugControlClient {
         /** Presses a key on the screen that is open, and answers whether an overlay took it. */
         boolean pressScreenKey(int key, boolean ctrl, boolean shift, boolean release);
 
+        /**
+         * Presses one character with control and alt held, as an AltGr press reports them, and
+         * answers whether the screen took it (#1906).
+         */
+        boolean pressScreenKeyAltgr(int key);
+
         /** Turns the wheel at a screen position, and answers whether an overlay took it. */
         boolean scrollScreen(double x, double y, double delta);
 
@@ -268,6 +274,11 @@ public final class GrugControlClient {
             @Override
             public boolean pressScreenKey(int key, boolean ctrl, boolean shift, boolean release) {
                 return adapter.get().pressScreenKey(key, ctrl, shift, release);
+            }
+
+            @Override
+            public boolean pressScreenKeyAltgr(int key) {
+                return adapter.get().pressScreenKeyAltgr(key);
             }
 
             @Override
@@ -694,11 +705,13 @@ public final class GrugControlClient {
                 link.send(GrugControlWire.answerNumber(message.id, caller.screenIdentity()));
             } else if (message.call == GrugControlWire.CALL_PRESS_SCREEN_KEY) {
                 boolean taken =
-                        caller.pressScreenKey(
-                                (int) message.volume,
-                                message.pitch != 0,
-                                message.fourth != 0,
-                                message.third != 0);
+                        message.fifth != 0
+                                ? caller.pressScreenKeyAltgr((int) message.volume)
+                                : caller.pressScreenKey(
+                                        (int) message.volume,
+                                        message.pitch != 0,
+                                        message.fourth != 0,
+                                        message.third != 0);
                 link.send(GrugControlWire.answerValue(message.id, (byte) (taken ? 1 : 0)));
             } else if (message.call == GrugControlWire.CALL_SCROLL_SCREEN) {
                 boolean taken = caller.scrollScreen(message.volume, message.pitch, message.third);

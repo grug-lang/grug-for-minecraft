@@ -224,6 +224,19 @@ public final class GrugScreenCalls {
         }
 
         /**
+         * Whether the client's screen took an AltGr press of the character, false when the client
+         * could not be asked.
+         */
+        public boolean pressScreenKeyAltgr(int key) {
+            try {
+                return server.get().pressScreenKeyAltgr(key);
+            } catch (GrugControlServer.ControlException e) {
+                failed.accept("TestTickContext.press_screen_key_altgr: " + e.getMessage());
+                return false;
+            }
+        }
+
+        /**
          * Whether the client's overlay took the wheel, false when the client could not be asked.
          */
         public boolean scrollScreen(double x, double y, double delta) {

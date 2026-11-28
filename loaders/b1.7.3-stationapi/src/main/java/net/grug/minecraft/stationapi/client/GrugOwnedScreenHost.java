@@ -7,6 +7,7 @@ import net.grug.minecraft.grug.GrugOverlay;
 import net.grug.minecraft.grug.GrugOverlayGeometry;
 import net.grug.minecraft.grug.GrugOwnedScreen;
 import net.grug.minecraft.grug.GrugOwnedScreens;
+import net.grug.minecraft.grug.GrugTextLayout;
 import net.grug.minecraft.grug.GrugWidget;
 import net.grug.minecraft.grug.GrugWidgetKind;
 import net.minecraft.client.Minecraft;
@@ -124,6 +125,12 @@ public final class GrugOwnedScreenHost extends Screen implements GrugScreenGeome
     private int nextButtonId = 0;
 
     /**
+     * The repeat setting the game had before this host enabled its own, or null while this host has
+     * not enabled one (#1910).
+     */
+    private Boolean repeatBefore = null;
+
+    /**
      * The screen's open time when this host was made. The game removes a host it replaces, which
      * happens when the mod's own `screen_closed` reopened the screen, and that removal must not end
      * the open time that came after it (#1871's review).
@@ -154,6 +161,13 @@ public final class GrugOwnedScreenHost extends Screen implements GrugScreenGeome
 
     @Override
     public void init() {
+        // The game's own chat screen enables held-key repeats while it is open and turns them off
+        // again when it closes, and this version's keyboard drops a held key's repeats until that
+        // happens, so a mod's field does the same (#1910).
+        if (repeatBefore == null) {
+            repeatBefore = Keyboard.areRepeatEventsEnabled();
+            Keyboard.enableRepeatEvents(true);
+        }
         // This loader's screen-open hook is on its container screen, which a mod-owned screen is
         // not, so the drawn mark is cleared here. A test that opens a screen then waits for this
         // screen's own frame rather than reading the mark an earlier screen left behind.
@@ -341,8 +355,8 @@ public final class GrugOwnedScreenHost extends Screen implements GrugScreenGeome
                 if (button == 0) {
                     int index =
                             GrugListMath.rowAt(
-                                    y - widget.y(),
-                                    widget.height(),
+                                    y - round(widget.y()),
+                                    Math.max(1, round(widget.height())),
                                     widget.scroll(),
                                     widget.rows(),
                                     widget.rowHeight());
@@ -364,6 +378,9 @@ public final class GrugOwnedScreenHost extends Screen implements GrugScreenGeome
     @Override
     protected void mouseReleased(int x, int y, int button) {
         super.mouseReleased(x, y, button);
+        // Only the left button's release ends a drag: the handle follows the left button, and a
+        // right or middle release while it is still held must not stop it following (#1909).
+        if (button != 0) return;
         for (GrugSliderButton slider : sliders) {
             slider.stopDrag();
         }
@@ -481,35 +498,33 @@ public final class GrugOwnedScreenHost extends Screen implements GrugScreenGeome
 
     /**
      * The index a press at {@code mouseX} lands the caret before, counted from the text the frame
-     * draws: the last character whose middle is left of the point.
+     * draws: the last character whose middle is left of the point. The field measures its
+     * characters once for the press, as it does for a frame, rather than measuring a substring per
+     * character (#1907).
      */
     private int caretIndexAt(GrugWidget widget, Field field, int mouseX) {
         int textX = round(widget.x()) + 4;
         int innerWidth = Math.max(0, round(widget.width()) - 8);
-        int first = firstShown(field, innerWidth);
-        int offset = mouseX - textX;
-        int width = 0;
-        for (int index = first; index < field.text.length(); index++) {
-            int characterWidth = textRenderer.getWidth(field.text.substring(index, index + 1));
-            if (offset < width + characterWidth / 2) return index;
-            width += characterWidth;
-        }
-        return field.text.length();
+        return textLayout(field, innerWidth).caretIndexAt(mouseX - textX);
     }
 
-    /** The first character the frame draws, so the caret stays inside the field's width. */
-    private int firstShown(Field field, int innerWidth) {
-        int first = 0;
-        while (first < field.caret
-                && textRenderer.getWidth(field.text.substring(first, field.caret)) > innerWidth) {
-            first++;
-        }
-        return first;
+    /** The measured layout of a field's text in the width it draws, in one pass (#1907). */
+    private GrugTextLayout textLayout(Field field, int innerWidth) {
+        return GrugTextLayout.of(field.text, field.caret, innerWidth, this::characterWidth);
+    }
+
+    /** The width one character takes in the font this screen draws with. */
+    private int characterWidth(char character) {
+        return textRenderer.getWidth(String.valueOf(character));
     }
 
     @Override
     public void removed() {
         super.removed();
+        if (repeatBefore != null) {
+            Keyboard.enableRepeatEvents(repeatBefore);
+            repeatBefore = null;
+        }
         // The game takes the screen away for Escape, for a screen it put in its place, and for the
         // world being left, and each of those is the same end for the mod. A screen the mod closed
         // itself is already ended, so only one that is still open is noted, and the end waits for
@@ -595,6 +610,17 @@ public final class GrugOwnedScreenHost extends Screen implements GrugScreenGeome
         return GrugOverlay.testPressTaken();
     }
 
+    @Override
+    public void grug$release(int mouseX, int mouseY, int button) {
+        mouseReleased(mouseX, mouseY, button);
+    }
+
+    @Override
+    public void grug$rebuild() {
+        // A resize runs this same init again, with the width and height already settled.
+        init(minecraft, width, height);
+    }
+
     // --- Drawing the widgets this version has none of -------------------------------------------
 
     /**
@@ -604,7 +630,7 @@ public final class GrugOwnedScreenHost extends Screen implements GrugScreenGeome
      * Every other widget draws the rectangle it was given.
      */
     private boolean pressReaches(GrugWidget widget, int x, int y) {
-        if (widget.kind() != GrugWidgetKind.CHECKBOX) return widget.contains(x, y);
+        if (widget.kind() != GrugWidgetKind.CHECKBOX) return widget.drawnContains(x, y);
         String label = widget.text();
         int width = CHECKBOX_BOX + 4;
         if (label != null && !label.isEmpty()) {
@@ -731,25 +757,21 @@ public final class GrugOwnedScreenHost extends Screen implements GrugScreenGeome
         int textX = left + 4;
         int textY = top + (bottom - top - 8) / 2;
         int innerWidth = Math.max(0, right - textX - 4);
-        int first = firstShown(field, innerWidth);
+        GrugTextLayout layout = textLayout(field, innerWidth);
+        int first = layout.first();
         String shown = field.text.substring(first);
         enableClip(left, top, right, bottom);
         try {
             if (field.focused && field.hasSelection()) {
                 int low = Math.max(first, field.selectionLow());
                 int high = Math.max(low, field.selectionHigh());
-                int x1 = textX + textRenderer.getWidth(field.text.substring(first, low));
-                int x2 = textX + textRenderer.getWidth(field.text.substring(first, high));
+                int x1 = textX + layout.widthBefore(low);
+                int x2 = textX + layout.widthBefore(high);
                 fill(x1, top + 2, Math.min(x2, right), bottom - 2, FIELD_SELECTION);
             }
             textRenderer.drawWithShadow(shown, textX, textY, colour);
             if (field.focused && field.blink / 6 % 2 == 0) {
-                int caretX =
-                        Math.min(
-                                textX
-                                        + textRenderer.getWidth(
-                                                field.text.substring(first, field.caret)),
-                                right - 1);
+                int caretX = Math.min(textX + layout.widthBefore(field.caret), right - 1);
                 fill(caretX, top + 2, caretX + 1, bottom - 2, FIELD_CARET);
             }
         } finally {
@@ -873,8 +895,9 @@ public final class GrugOwnedScreenHost extends Screen implements GrugScreenGeome
 
         /** The fraction the handle was left at, which core turns into the mod's value. */
         private void report(double mouseX) {
-            double span = this.width - 8;
-            if (span <= 0.0) return;
+            // The handle is 8 pixels wide, so its travel is the track minus that; a track no wider
+            // than the handle still has to move, so the span never falls to zero (#1909).
+            double span = Math.max(1.0, this.width - 8);
             double fraction = (mouseX - (this.x + 4)) / span;
             if (fraction < 0.0) fraction = 0.0;
             if (fraction > 1.0) fraction = 1.0;
@@ -961,6 +984,9 @@ public final class GrugOwnedScreenHost extends Screen implements GrugScreenGeome
             if (!editable) return false;
             boolean shift = GrugOverlayHost.shiftHeld();
             boolean ctrl = GrugOverlayHost.controlHeld();
+            // An AltGr press carries control and alt together and its character is the layout's
+            // own, so it types instead of reading as one of the field's control chords (#1906).
+            boolean chord = GrugOverlay.characterEventIsChord(ctrl, GrugOverlayHost.altHeld());
             blink = 0;
             if (key == Keyboard.KEY_LEFT) {
                 moveTo(caret - 1, shift);
@@ -980,7 +1006,7 @@ public final class GrugOwnedScreenHost extends Screen implements GrugScreenGeome
             }
             if (key == Keyboard.KEY_BACK) return deleteRange(caret - 1, caret);
             if (key == Keyboard.KEY_DELETE) return deleteRange(caret, caret + 1);
-            if (ctrl) {
+            if (chord) {
                 if (key == Keyboard.KEY_A) {
                     anchor = 0;
                     caret = text.length();

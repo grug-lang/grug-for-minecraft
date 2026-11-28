@@ -80,6 +80,7 @@ import net.modificationstation.stationapi.api.registry.ItemRegistry;
 import net.modificationstation.stationapi.api.util.Identifier;
 import net.modificationstation.stationapi.api.world.HeightLimitView;
 
+import org.lwjgl.input.Keyboard;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL12;
 
@@ -2050,6 +2051,22 @@ public class StationApiAdapter implements ModLoaderAdapter {
     }
 
     @Override
+    @GrugGenerated("the no-screen arm: a run presses while the screen it just opened is up")
+    public boolean pressScreenKeyAltgr(int key) {
+        if (refuseWithoutAClient("TestTickContext.press_screen_key_altgr")) return false;
+        @SuppressWarnings("deprecation")
+        net.minecraft.client.Minecraft mc =
+                (net.minecraft.client.Minecraft) FabricLoader.getInstance().getGameInstance();
+        if (mc.currentScreen == null) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr,
+                    "TestTickContext.press_screen_key_altgr: There is no screen open to press.");
+            return false;
+        }
+        return GrugOverlayHost.pressKeyAltgr(mc.currentScreen, key);
+    }
+
+    @Override
     @GrugGenerated("the refusal arm needs a dedicated server, whose coverage no CI run merges")
     public void pressWorldKey(int key, boolean ctrl) {
         if (refuseWithoutAClient("TestTickContext.press_world_key")) return;
@@ -2120,6 +2137,42 @@ public class StationApiAdapter implements ModLoaderAdapter {
             return geometry.grug$click((int) x, (int) y, (int) button);
         }
         return false;
+    }
+
+    @Override
+    @GrugGenerated("the no-screen arm: a run releases while the screen it just opened is up")
+    public void releaseScreen(double x, double y, double button) {
+        if (refuseWithoutAClient("TestTickContext.release_screen")) return;
+        @SuppressWarnings("deprecation")
+        net.minecraft.client.Minecraft mc =
+                (net.minecraft.client.Minecraft) FabricLoader.getInstance().getGameInstance();
+        if (mc.currentScreen == null) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr,
+                    "TestTickContext.release_screen: There is no screen open to release on.");
+            return;
+        }
+        if (mc.currentScreen instanceof GrugScreenGeometry geometry) {
+            geometry.grug$release((int) x, (int) y, (int) button);
+        }
+    }
+
+    @Override
+    @GrugGenerated("the no-screen arm: a run rebuilds while the screen it just opened is up")
+    public void rebuildScreen() {
+        if (refuseWithoutAClient("TestTickContext.rebuild_screen")) return;
+        @SuppressWarnings("deprecation")
+        net.minecraft.client.Minecraft mc =
+                (net.minecraft.client.Minecraft) FabricLoader.getInstance().getGameInstance();
+        if (mc.currentScreen instanceof GrugScreenGeometry geometry) {
+            geometry.grug$rebuild();
+        }
+    }
+
+    @Override
+    public boolean repeatEventsEnabled() {
+        if (refuseWithoutAClient("Test.repeat_events_enabled")) return false;
+        return Keyboard.areRepeatEventsEnabled();
     }
 
     @Override

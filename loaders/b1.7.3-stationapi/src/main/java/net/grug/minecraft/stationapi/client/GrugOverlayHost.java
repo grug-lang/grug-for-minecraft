@@ -347,8 +347,13 @@ public final class GrugOverlayHost {
      * spurious left control it sends beside the right alt.
      */
     private static boolean isAltDown() {
-        if (testPress) return false;
+        if (testPress) return testAlt;
         return Keyboard.isKeyDown(Keyboard.KEY_LMENU) || Keyboard.isKeyDown(Keyboard.KEY_RMENU);
+    }
+
+    /** Whether alt is held, or whether the test press being delivered says it is. */
+    static boolean altHeld() {
+        return isAltDown();
     }
 
     /** Whether the key event is the game repeating a held key, or the test press says it is. */
@@ -358,6 +363,7 @@ public final class GrugOverlayHost {
     }
 
     private static boolean testPress = false;
+    private static boolean testAlt = false;
     private static boolean testCtrl = false;
     private static boolean testRepeat = false;
     private static boolean testShift = false;
@@ -376,9 +382,29 @@ public final class GrugOverlayHost {
      */
     public static boolean pressKey(
             Object screen, int charCode, boolean ctrl, boolean shift, boolean release) {
+        return pressKey(screen, charCode, ctrl, shift, false, release);
+    }
+
+    /**
+     * Test only: delivers one AltGr press of the character {@code charCode} types through the
+     * screen's own key path, with control and alt held as Windows reports them, and answers whether
+     * the screen took it. The character is the layout's own, so a field types it while a control
+     * chord is still left to the screen (#1906).
+     */
+    public static boolean pressKeyAltgr(Object screen, int charCode) {
+        return pressKey(screen, charCode, true, false, true, false);
+    }
+
+    private static boolean pressKey(
+            Object screen,
+            int charCode,
+            boolean ctrl,
+            boolean shift,
+            boolean alt,
+            boolean release) {
         if (!(screen instanceof GrugScreenGeometry)) return false;
         int key = keyIndex(charCode);
-        int typed = ctrl ? 0 : GrugOverlay.typedCharacterFor(charCode, shift);
+        int typed = ctrl && !alt ? 0 : GrugOverlay.typedCharacterFor(charCode, shift);
         if (key == Keyboard.KEY_NONE && typed == 0) {
             Grug.hostFunctionErrorHappened(
                     Grug.statePtr,
@@ -388,6 +414,7 @@ public final class GrugOverlayHost {
             return false;
         }
         testPress = true;
+        testAlt = alt;
         testCtrl = ctrl;
         testShift = shift;
         testRepeat = charCode == testHeld;

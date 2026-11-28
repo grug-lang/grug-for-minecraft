@@ -1027,6 +1027,15 @@ public class HostFunctions {
     }
 
     /**
+     * Test only: whether this client's keyboard repeat events are enabled now, which a held key
+     * needs to repeat and which a mod screen's own text field turns on while it is open (#1910). A
+     * host that reads back the setting it gave the game proves it enabled it.
+     */
+    public static boolean Test_repeat_events_enabled(long testId) {
+        return GrugCore.getAdapter().repeatEventsEnabled();
+    }
+
+    /**
      * Test only: whether a key a test presses types its character into the field of a mod-owned
      * screen that has focus. Every loader's screen host does. The logic smoketest runs a mod
      * screen's exports without the game's own focus and key plumbing, so no field there ever takes
@@ -1106,13 +1115,32 @@ public class HostFunctions {
 
     /** Why TestTickContext.press_screen_key refuses this key, or null when it can drive it. */
     static String screenKeyProblem(double key) {
+        return screenKeyProblem("TestTickContext.press_screen_key", key);
+    }
+
+    /** Why the named screen call refuses this key, or null when it can drive it. */
+    static String screenKeyProblem(String call, double key) {
         if (!Double.isFinite(key) || key != Math.floor(key) || key < 0) {
-            return "TestTickContext.press_screen_key: The key has to be a whole number from 0 up,"
-                    + " and was "
-                    + key
-                    + ".";
+            return call + ": The key has to be a whole number from 0 up, and was " + key + ".";
         }
         return null;
+    }
+
+    /**
+     * Test only: presses one character with control and alt held together, which is how Windows
+     * reports an AltGr press, through the same path a real press takes, and answers whether an
+     * overlay took it (#1906).
+     */
+    @GrugGenerated(
+            "asks the adapter to press a key on the game's own screen: a unit test has no game")
+    public static boolean TestTickContext_press_screen_key_altgr(long contextId, double key) {
+        if (!requireTickContext("TestTickContext.press_screen_key_altgr", contextId)) return false;
+        String problem = screenKeyProblem("TestTickContext.press_screen_key_altgr", key);
+        if (problem != null) {
+            Grug.hostFunctionErrorHappened(Grug.statePtr, problem);
+            return false;
+        }
+        return GrugCore.getAdapter().pressScreenKeyAltgr((int) key);
     }
 
     /**
@@ -1155,14 +1183,51 @@ public class HostFunctions {
 
     /** Why TestTickContext.click_screen refuses this press, or null when it can drive it. */
     static String screenClickProblem(double x, double y, double button) {
+        return screenClickProblem("TestTickContext.click_screen", x, y, button);
+    }
+
+    /** Why a press or release the call names refuses this point and button, or null when it can. */
+    static String screenClickProblem(String call, double x, double y, double button) {
         if (!Double.isFinite(x) || !Double.isFinite(y)) {
-            return "TestTickContext.click_screen: The position has to be finite.";
+            return call + ": The position has to be finite.";
         }
         String problem = GrugScreenCalls.buttonProblem(button);
         if (problem != null) {
-            return "TestTickContext.click_screen: " + problem;
+            return call + ": " + problem;
         }
         return null;
+    }
+
+    /**
+     * Test only: releases a mouse button at a screen position, through the same path a real release
+     * takes.
+     *
+     * <p>It is the release half of {@code click_screen}, so a test presses with one button and lets
+     * go with another, which is what a slider that has to follow the left button alone needs
+     * (#1909). The argument checks are the press's own, and live in {@link #screenClickProblem}.
+     */
+    @GrugGenerated("asks the adapter to release on the game's own screen: a unit test has no game")
+    public static void TestTickContext_release_screen(
+            long contextId, double x, double y, double button) {
+        if (!requireTickContext("TestTickContext.release_screen", contextId)) return;
+        String problem = screenClickProblem("TestTickContext.release_screen", x, y, button);
+        if (problem != null) {
+            Grug.hostFunctionErrorHappened(Grug.statePtr, problem);
+            return;
+        }
+        GrugCore.getAdapter().releaseScreen(x, y, (int) button);
+    }
+
+    /**
+     * Test only: rebuilds the open mod screen the way the game does when the window is resized, so
+     * the screen's own init runs again against the model (#1914). The focused text field keeps its
+     * caret and selection across the rebuild when its text did not change.
+     */
+    @GrugGenerated("asks the adapter to rebuild the game's own screen: a unit test has no game")
+    public static void TestTickContext_rebuild_screen(long contextId) {
+        if (!requireTickContext("TestTickContext.rebuild_screen", contextId)) return;
+        if (GrugCore.getAdapter().refuseWithoutAClient("TestTickContext.rebuild_screen")) return;
+        GrugCore.getAdapter().rebuildScreen();
     }
 
     /**

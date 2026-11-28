@@ -1,0 +1,115 @@
+# A mod screen's text field has the game's own keyboard repeat while it is open (#1910). The 1.2.5
+# host never enabled repeat events, and LWJGL filters a held key's repeats until it does, so holding
+# Backspace in a mod's field deleted one character. The Beta and Alpha hosts share the mechanism:
+# their own chat screen enables repeats while it is open and the host did not, so a held Backspace
+# was filtered there too. The test asks the open screen's loader and reads back two deletes, and
+# every client loader answers true: 1.20.6's keyboard delivers repeats without a setting.
+# The logic smoketest answers true because it delivers every press it is given, but it models no
+# field, so the typing half returns early where text_field_typing_supported is false. The test also
+# returns early on a loader without a screen host and on the dedicated server, whose joined client
+# owns the screen.
+started: bool = false
+step: number = 0
+waited: number = 0
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(2000)
+}
+
+export tick(ctx: TestTickContext) {
+    if not started {
+        started = true
+        if not me.owned_screens_supported() or not me.world_overlay_supported() or me.on_dedicated_server() {
+            return
+        }
+        files: File = File.open(r"files")
+        files.write_text("screen_typing/edit.txt", "")
+        ctx.not_done()
+        return
+    }
+
+    if step == 0 {
+        if not ctx.world_settled() {
+            waited = waited + 1
+            ctx.assert(waited < 1000, "The world should settle before the screen opens.")
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        if ctx.screen_open() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "No screen should be open before the test opens its own.")
+            ctx.not_done()
+            return
+        }
+        # H is the overlay's open key.
+        ctx.press_world_key(72, false)
+        step = 1
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    if step == 1 {
+        if not ctx.screen_open() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "H should open the coverage screen.")
+            ctx.not_done()
+            return
+        }
+        if not ctx.overlay_drawn() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The coverage screen should draw a frame before it is typed into.")
+            ctx.not_done()
+            return
+        }
+        # The screen host turns repeats on as it opens and restores what it found as it closes.
+        ctx.assert(me.repeat_events_enabled(), "A mod screen's own text field should have the game's keyboard repeat enabled while it is open.")
+        if not me.text_field_typing_supported() {
+            ctx.close_screen()
+            ctx.assert(not ctx.screen_open(), "The test's own close should leave no screen open.")
+            return
+        }
+        # The text field is at (10, 100), so a click in it focuses it, and End puts the caret after
+        # the field's "text" whatever index the click landed on.
+        ctx.click_screen(20, 110, 0)
+        step = 2
+        ctx.not_done()
+        return
+    }
+
+    if step == 2 {
+        ctx.press_screen_key(269, false, false, true)
+        step = 3
+        ctx.not_done()
+        return
+    }
+
+    if step == 3 {
+        ctx.press_screen_key(8, false, false, true)
+        step = 4
+        ctx.not_done()
+        return
+    }
+
+    if step == 4 {
+        ctx.press_screen_key(8, false, false, true)
+        step = 5
+        ctx.not_done()
+        return
+    }
+
+    if step == 5 {
+        files: File = File.open(r"files")
+        text: Option[string] = files.read_text("screen_typing/edit.txt")
+        ctx.assert(text.has(), "The focused field should report the text the two Backspaces left.")
+        if text.has() {
+            ctx.assert(text.unwrap() == "te", "Two Backspace presses should delete two characters, as a held key repeats into the field.")
+        }
+        ctx.close_screen()
+        ctx.assert(not ctx.screen_open(), "The test's own close should leave no screen open.")
+        return
+    }
+
+    ctx.not_done()
+}

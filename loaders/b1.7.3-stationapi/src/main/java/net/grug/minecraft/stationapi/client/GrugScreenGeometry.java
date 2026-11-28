@@ -47,4 +47,17 @@ public interface GrugScreenGeometry {
      * hook that cancels the movement instead of calling the host directly.
      */
     boolean grug$scroll();
+
+    /**
+     * Releases one mouse button through the screen's own release path, so a test can end a drag it
+     * started with a press (#1909). A screen with no release of its own keeps the default, which
+     * does nothing.
+     */
+    default void grug$release(int mouseX, int mouseY, int button) {}
+
+    /**
+     * Rebuilds the screen's widgets the way a resize does, so a test reaches a rebuild without one
+     * (#1914). A screen that is not a mod's own has nothing to rebuild and keeps the default.
+     */
+    default void grug$rebuild() {}
 }

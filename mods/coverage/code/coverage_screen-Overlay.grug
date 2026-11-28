@@ -32,10 +32,11 @@
 # `screen_stack/widget.txt` the button a press reached.
 # The observations the screen tests read are written to this mod's own files, because a test
 # cannot ask a screen export for its state directly. `screen_widget_changed` writes the text
-# field's own text to `screen_typing/edit.txt` and the button's to `screen_reopen/click.txt`, the
-# field chain writes what the field still holds to `screen_typing/left.txt`, a reopen writes
-# "reopened" to `screen_reopen/state.txt`, and a frame writes the first row the list drew to
-# `screen_reopen/rows.txt`.
+# field's own text to `screen_typing/edit.txt`, the button's to `screen_reopen/click.txt`, the
+# slider's value to `screen_slider/value.txt` and the list's selection to
+# `screen_widget/list.txt`; the field chain writes what the field still holds to
+# `screen_typing/left.txt`, a reopen writes "reopened" to `screen_reopen/state.txt`, and a frame
+# writes the first row the list drew to `screen_reopen/rows.txt`.
 screen: Screen = Screen.new()
 
 # The second screen the stack tests show over the first, and the handles of the two widgets it
@@ -91,6 +92,19 @@ scroll_reopen_once: bool = false
 # How many rows the list has. P sets ten, which is more than its viewport shows, so a wheel over it
 # moves the first row a test reads. Every other test leaves the default, which fits the viewport.
 list_rows: number = 3
+
+# Whether the field and the list are declared at fractional positions, which draws them one pixel
+# before the rectangle their raw bounds name. Y flips it, and the hit-test test presses the first
+# pixel the frame drew (#1908). A test flips it back before it ends.
+fractional: bool = false
+
+# Whether the slider is eight pixels wide, the narrowest core accepts. J flips it, and a click at
+# the last pixel has to move the handle to the far end (#1909). A test flips it back before it ends.
+narrow_slider: bool = false
+
+# Whether the field starts with the long text a test wrote to `screen_long/text.txt`, which is
+# longer than the 1024 characters every loader's own field used to keep (#1915). L sets it.
+long_text: bool = false
 
 # The smallest row index `screen_list_row` was asked for since the last frame, and the value last
 # written to `screen_reopen/rows.txt`. A wheel over the list starts it one row further down, and a
@@ -205,6 +219,18 @@ export world_key(ctx: OverlayWorldKeyContext) {
         } else {
             list_rows = 3
         }
+    } else if key == 89 {
+        # Y flips the fractional positions, so the hit-test test presses the pixel the frame drew
+        # rather than the rectangle the raw bounds name (#1908).
+        fractional = not fractional
+    } else if key == 74 {
+        # J flips the slider between its normal width and the eight pixels core accepts, where a
+        # click at the last pixel still has to move the handle (#1909).
+        narrow_slider = not narrow_slider
+    } else if key == 76 {
+        # L makes the next open declare the field with the long text a test wrote, so the model and
+        # the loader's own field can be compared past the old 1024 character cap (#1915).
+        long_text = true
     }
 }
 
@@ -231,14 +257,32 @@ export screen_init(ctx: ScreenInitContext) {
     # while another screen covers it: the host asks for the widgets again and the mod declares the
     # value it kept.
     checkbox.set(screen.add_checkbox("tick", "Tick", tick_checked, 10, 40, 70, 20))
-    slider.set(screen.add_slider("slide", String.translate_with("translate.delta", "X"), 0, 10, 5, 10, 70, 100, 20))
-    field.set(screen.add_text_field("type", "text", 10, 100, 160, 20))
-    # The list sits a fixed height down the screen, because the widget hit tests the game does are
-    # in GUI-scaled pixels and the rows have to be inside the smallest window a run uses.
-    list.set(screen.add_list("rows", width - 150, 130, 140, 80, 10))
+    if narrow_slider {
+        slider.set(screen.add_slider("slide", String.translate_with("translate.delta", "X"), 0, 10, 5, 10, 70, 8, 20))
+    } else {
+        slider.set(screen.add_slider("slide", String.translate_with("translate.delta", "X"), 0, 10, 5, 10, 70, 100, 20))
+    }
+    # A quarter pixel past a whole one draws from that whole pixel, which is what the hit-test test
+    # presses (#1908). The list keeps its fixed height down the screen, because the widget hit tests
+    # the game does are in GUI-scaled pixels and the rows have to be inside the smallest window a
+    # run uses.
+    if fractional {
+        field.set(screen.add_text_field("type", "text", 10.25, 100.25, 160, 20))
+        list.set(screen.add_list("rows", width - 150, 130.25, 140, 80, 10))
+    } else {
+        field.set(screen.add_text_field("type", "text", 10, 100, 160, 20))
+        list.set(screen.add_list("rows", width - 150, 130, 140, 80, 10))
+    }
     list.unwrap().set_rows(list_rows)
-    _stack_write("screen_stack/init.txt", String.concat(String.from_number(init_count), ":screen"))
-    _stack_write("screen_stack/tick.txt", _bool_text(tick_checked))
+    if long_text {
+        # The test wrote the text it expects the model to keep, so the count is the test's own and
+        # this export only declares it (#1915).
+        files: File = File.open(r"files")
+        written: Option[string] = files.read_text("screen_long/text.txt")
+        if written.has() {
+            field.unwrap().set_text(written.unwrap())
+        }
+    }
 }
 
 # Draws a title and, in stale mode, uses the row response the same frame's `screen_list_row` kept.
@@ -450,6 +494,18 @@ export screen_widget_changed(ctx: ScreenWidgetContext) {
         files: File = File.open(r"files")
         files.write_text("screen_reopen/click.txt", widget.text())
         _stack_write("screen_stack/widget.txt", "screen")
+    }
+    # The slider's value, so the slider tests can tell a click, a release and a drag apart (#1909).
+    if slider.has() and equals(widget, slider.unwrap()) {
+        files: File = File.open(r"files")
+        files.write_text("screen_slider/value.txt", String.from_number(widget.value()))
+        return
+    }
+    # The list's selection, so the hit-test test can tell a row its drawn rectangle selected from
+    # one the raw bounds rejected (#1908).
+    if list.has() and equals(widget, list.unwrap()) {
+        files: File = File.open(r"files")
+        files.write_text("screen_widget/list.txt", String.from_number(widget.selected()))
     }
 }
 
