@@ -65,6 +65,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.DataLayer;
@@ -1384,7 +1385,14 @@ public abstract class ForgeAdapter implements ModLoaderAdapter {
     @Override
     public String getLiquid(Object levelObj, double x, double y, double z) {
         Level world = (Level) levelObj;
-        FluidState fluid = world.getFluidState(blockPosOf(x, y, z));
+        net.minecraft.core.BlockPos pos = blockPosOf(x, y, z);
+        // A waterlogged block, kelp, seagrass and a bubble column all have a non-empty water fluid
+        // state, but 2.2.14's API.softBlock tests the block's material, so a liquid is a liquid
+        // block here too: still or flowing water, and either lava (#1943).
+        if (!(world.getBlockState(pos).getBlock() instanceof LiquidBlock)) {
+            return null;
+        }
+        FluidState fluid = world.getFluidState(pos);
         if (fluid.isEmpty()) {
             return null;
         }

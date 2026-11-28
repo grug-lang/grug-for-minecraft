@@ -2626,7 +2626,7 @@
 					}
 				},
 				"get_liquid": {
-					"description": "The liquid that fills the space at the specified coordinates, as the still liquid's canonical name: minecraft:water for water, flowing or still, and minecraft:lava for lava, flowing or still, or none when the space holds no liquid. Every version this runs on has exactly these two liquids, and a flowing liquid is named by what it is rather than by the block id it is stored as, so a mod that compares the answer to a literal gets the same string on every loader. Level.get_block has no canonical name for a flowing liquid on the versions before 1.20.6 (#1626).",
+					"description": "The liquid that fills the space at the specified coordinates, as the still liquid's canonical name: minecraft:water for water, flowing or still, and minecraft:lava for lava, flowing or still. The answer is one of those two or none, and it is none when the space holds no liquid. The four older versions read the liquid from the block's material, so another mod's block that shares water's or lava's material answers as that liquid there, and another mod's fluid answers none on 1.20.6, whose names cover only water and lava. On 1.20.6 only a liquid block answers: kelp, seagrass, a bubble column and a waterlogged block hold water without being a liquid block, and they answer none. A flowing liquid is named by what it is rather than by the block id it is stored as, so a mod that compares the answer to a literal gets the same string on every loader. Level.get_block has no canonical name for a flowing liquid on the versions before 1.20.6 (#1626).",
 					"return_type": {
 						"name": "Option",
 						"generics": [

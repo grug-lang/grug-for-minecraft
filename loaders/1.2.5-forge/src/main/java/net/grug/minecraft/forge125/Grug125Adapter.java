@@ -1453,12 +1453,24 @@ public abstract class Grug125Adapter implements ModLoaderAdapter {
     @Override
     public String getLiquid(Object levelObj, double x, double y, double z) {
         World world = (World) levelObj;
+        int posX = (int) Math.floor(x);
+        int posY = (int) Math.floor(y);
+        int posZ = (int) Math.floor(z);
         // This version's still and flowing liquid blocks share their material, so the material is
         // what names the liquid and the block id cannot tell a flowing water from a still one
         // without naming an id (#1626).
-        Material material =
-                world.getBlockMaterial(
-                        (int) Math.floor(x), (int) Math.floor(y), (int) Math.floor(z));
+        //
+        // The material comes from the table entry, not from World.getBlockMaterial, which
+        // dereferences the entry with no null check. A world whose mod set dropped a block gives an
+        // id with no entry, and the quarry now asks for a liquid in every cell of its box, so the
+        // game would throw out of the host call instead of answering that the cell holds no liquid
+        // (#1943).
+        int id = world.getBlockId(posX, posY, posZ);
+        Block block = (id > 0 && id < Block.blocksList.length) ? Block.blocksList[id] : null;
+        if (block == null) {
+            return null;
+        }
+        Material material = block.blockMaterial;
         if (material == Material.water) {
             return "minecraft:water";
         }
