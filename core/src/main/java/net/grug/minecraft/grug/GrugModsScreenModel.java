@@ -236,9 +236,12 @@ public final class GrugModsScreenModel {
     }
 
     private List<GrugModManager.Entry> pageEntries() {
-        int from = page * effectivePageSize();
-        int to = Math.min(entries.size(), from + effectivePageSize());
-        return entries.subList(from, to);
+        // Read once per page: the shortage lines are recorded before the screen opens, but a page
+        // size that changed between the two reads would cut the rows at a row boundary the pager
+        // does not show.
+        int size = effectivePageSize();
+        int from = page * size;
+        return entries.subList(from, Math.min(entries.size(), from + size));
     }
 
     public boolean hasPrevious() {
