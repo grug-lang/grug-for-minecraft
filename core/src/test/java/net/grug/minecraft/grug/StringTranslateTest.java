@@ -27,8 +27,9 @@ import java.util.List;
  * en_us, a key in neither, the two refusal and failure paths a game run cannot reach, and the
  * per-dispatch running mod those entries read.
  *
- * <p>Every test uses its own mod name, because the parsed files are cached by mod and language for
- * the life of the process, the way a screen reads them on every frame.
+ * <p>Every test uses its own mod name, so a file one test writes can never be the file another test
+ * reads, whatever the cache holds. The parsed tables are kept per mod, language and version of the
+ * files, which is what the two tests that rewrite a file in place pin.
  */
 class StringTranslateTest {
 
@@ -128,6 +129,34 @@ class StringTranslateTest {
         assertEquals("甲", translate("known", "a"), "The selected language's text should answer.");
         // The second call reads the cached tables, which is the path a screen's every frame takes.
         assertEquals("甲", translate("known", "a"), "The cached text should answer the same.");
+    }
+
+    @Test
+    void aRewrittenLanguageFileAnswersItsNewText() throws Exception {
+        shipped("rewritten", "lang/en_us.json", "{\"a\": \"Before\"}");
+        assertEquals("Before", translate("rewritten", "a"), "The first call reads the file.");
+        assertEquals(
+                "Before",
+                translate("rewritten", "a"),
+                "The second call is the one served from the parsed tables.");
+
+        // The file changes under the same name and with a different length, which is the change a
+        // cache keyed by name alone could not see: a player who edits a language file, or copies
+        // one into the mod's writable directory, reads the new text on the next call.
+        shipped("rewritten", "lang/en_us.json", "{\"a\": \"After the rewrite\"}");
+        assertEquals("After the rewrite", translate("rewritten", "a"));
+    }
+
+    @Test
+    void aWritableCopyWrittenAfterTheTablesWereReadWinsOnTheNextCall() throws Exception {
+        shipped("latercopy", "lang/en_us.json", "{\"a\": \"shipped\"}");
+        assertEquals("shipped", translate("latercopy", "a"));
+
+        writable("latercopy", "lang/en_us.json", "{\"a\": \"written later\"}");
+        assertEquals(
+                "written later",
+                translate("latercopy", "a"),
+                "The writable copy wins, and the cached shipped text is not served for it.");
     }
 
     @Test

@@ -329,6 +329,23 @@ public final class GrugModData {
      * directory, which wins over a shipped file of that name.
      */
     static String read(File modsDir, File gameDir, String modName, String path) throws IOException {
+        Path file = resolveRead(modsDir, gameDir, modName, path);
+        return file == null ? null : text(file, path);
+    }
+
+    /**
+     * The file a {@link #read} of {@code path} would take, or null when neither copy exists.
+     *
+     * <p>It is what a caller that caches a parsed file needs: the size and modification time of
+     * this file say whether the cached texts are still the file's own, which a cache by name cannot
+     * know. The writable copy wins over the shipped one, as it does for the read itself.
+     *
+     * @throws IllegalArgumentException when the path names a directory or leaves the mod's
+     *     directory
+     * @throws IOException when an existing component cannot be read
+     */
+    static Path resolveRead(File modsDir, File gameDir, String modName, String path)
+            throws IOException {
         requireMod(modName);
         Path writableRoot = writableRoot(gameDir, modName);
         Path shippedRoot = shippedRoot(modsDir, modName);
@@ -336,14 +353,14 @@ public final class GrugModData {
         Path shipped = resolve(modsDir.toPath(), shippedRoot, path, false);
         requirePortableCase(writableRoot, shippedRoot, file, path);
         if (Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
-            return text(file, path);
+            return file;
         }
         if (Files.exists(file, LinkOption.NOFOLLOW_LINKS)) {
             throw new IllegalArgumentException(
                     "The path " + quote(path) + " names a directory, not a file.");
         }
         if (Files.isRegularFile(shipped, LinkOption.NOFOLLOW_LINKS)) {
-            return text(shipped, path);
+            return shipped;
         }
         if (Files.exists(shipped, LinkOption.NOFOLLOW_LINKS)) {
             throw new IllegalArgumentException(

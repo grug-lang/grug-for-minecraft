@@ -51,6 +51,9 @@ public final class Grug {
             try {
                 if (statePtr == 0) throw new IllegalStateException("grug_state is not initialized");
                 files = GrugNative.nativeCompileAllFiles(statePtr);
+                // Every later call into one of these files, and every entity made from one, answers
+                // for the file's mod, so a host entry such as String.translate can reach it.
+                GrugScriptDispatch.registerFiles(files);
             } finally {
                 GrugStateLock.unlock();
             }
@@ -65,13 +68,24 @@ public final class Grug {
     /**
      * Creates an entity from a compiled file, which runs the file's member scope in an initializer
      * on grug's call stack, so a host function error in it has that call to fail (#1134).
+     *
+     * <p>The initializer is the file's own script, so the file's mod is the running dispatch for as
+     * long as it runs: a member initializer may call a host entry such as {@code String.translate},
+     * which needs the mod to know whose language file to read.
      */
     public static long createEntity(long fileId) {
         int outerDepth = beginGrugCall();
         try {
             GrugStateLock.lock();
             try {
-                return GrugNative.nativeCreateEntity(statePtr, fileId);
+                String previousMod = GrugScriptDispatch.beginForFile(fileId);
+                try {
+                    long entityHandle = GrugNative.nativeCreateEntity(statePtr, fileId);
+                    GrugScriptDispatch.registerEntity(entityHandle, fileId);
+                    return entityHandle;
+                } finally {
+                    GrugScriptDispatch.end(previousMod);
+                }
             } finally {
                 GrugStateLock.unlock();
             }
@@ -140,13 +154,26 @@ public final class Grug {
         grugCallDepth.set(outerDepth);
     }
 
+    /**
+     * Calls one of an entity's exports and answers whether the entity has it.
+     *
+     * <p>The bracket {@link GrugScriptDispatch#beginForEntity} opens is inside the state lock and
+     * covers only the native call: the marker is process-global, so setting it before the lock
+     * would let another thread's dispatch overwrite it while this one waits, and clearing it after
+     * the unlock would do the same to a dispatch that has already started.
+     */
     public static boolean callExportFn(long entityHandle, long exportFnId) {
         boolean result;
         int outerDepth = beginGrugCall();
         try {
             GrugStateLock.lock();
             try {
-                result = GrugNative.nativeCallExportFn(statePtr, entityHandle, exportFnId);
+                String previousMod = GrugScriptDispatch.beginForEntity(entityHandle);
+                try {
+                    result = GrugNative.nativeCallExportFn(statePtr, entityHandle, exportFnId);
+                } finally {
+                    GrugScriptDispatch.end(previousMod);
+                }
             } finally {
                 GrugStateLock.unlock();
             }
@@ -171,9 +198,14 @@ public final class Grug {
         try {
             GrugStateLock.lock();
             try {
-                result =
-                        GrugNative.nativeCallExportFnWithId(
-                                statePtr, entityHandle, exportFnId, firstArgId);
+                String previousMod = GrugScriptDispatch.beginForEntity(entityHandle);
+                try {
+                    result =
+                            GrugNative.nativeCallExportFnWithId(
+                                    statePtr, entityHandle, exportFnId, firstArgId);
+                } finally {
+                    GrugScriptDispatch.end(previousMod);
+                }
             } finally {
                 GrugStateLock.unlock();
             }
@@ -200,6 +232,7 @@ public final class Grug {
         GrugStateLock.lock();
         try {
             GrugNative.nativeDestroyEntity(statePtr, entityHandle);
+            GrugScriptDispatch.forgetEntity(entityHandle);
         } finally {
             GrugStateLock.unlock();
         }

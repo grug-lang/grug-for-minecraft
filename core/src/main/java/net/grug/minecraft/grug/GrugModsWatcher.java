@@ -71,6 +71,9 @@ public final class GrugModsWatcher {
         // compiled count twice per reported change and a file that failed once.
         for (FileInfo file : validHotReloads(updatedFiles, onError)) {
             fileIds.put(file.path(), file.fileId());
+            // A reloaded file keeps answering for its own mod, so a host entry such as
+            // String.translate still reaches it after the reload.
+            GrugScriptDispatch.registerFile(file.fileId(), file.modName());
 
             // Maintain the dynamic entity linking map
             if ("BlockEntity".equals(file.entityType())) {

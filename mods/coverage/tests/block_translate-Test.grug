@@ -1,0 +1,96 @@
+# Covers String.translate from a block's own exports, not from a test: a block entity's tick(), a
+# block entity's render() and a block's shape() all ask for the same key and none of them can reach
+# the mod's language file through a resource literal of its own, so each is who the dispatch says is
+# running. The test reads each answer off the game rather than off the script: the tick and render
+# probes save a number on the client's own copy of the block entity, and the shape probe chooses its
+# collision box from the text, which the test asks the game about with block_collision.
+
+# Every one of those three calls used to run with no mod marked at all, so translate refused and
+# answered the key. A refusal is reported through the VM, which fails the run, so a regression here
+# reads as a failed test rather than as a quietly untranslated label. A dedicated server runs no
+# render, so it waits for the tick and shape probes only; the client legs are what prove the render.
+translate_block: Option[BlockEntity] = Option.new()
+placed: bool = false
+phase: number = 0
+wanted: number = 0
+poll_tick: number = 0
+misses: number = 0
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(600)
+}
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y() + 20
+    z: number = origin.z()
+
+    if not placed {
+        level.place_block(x, y, z, "grug:coverage_translate")
+        translate_block.set(level.get_block_entity(x, y, z).unwrap())
+        placed = true
+        ctx.not_done()
+        return
+    }
+    if not ctx.world_settled() {
+        # The placement is queued until the test's tick ends, which this ask flushes, so the client
+        # holds and meshes the block only once it has drawn a frame from it.
+        ctx.not_done()
+        return
+    }
+
+    # The block entity's own tick(), on whichever side the copy asked holds the answer.
+    if phase == 0 {
+        if not _reached(ctx, "tick_translated", 1) {
+            ctx.not_done()
+            return
+        }
+        phase = 1
+        ctx.not_done()
+        return
+    }
+
+    # The block entity's own render(), which only a client runs, read off the client's copy.
+    if phase == 1 {
+        if not me.on_dedicated_server() {
+            if not _reached(ctx, "render_translated", 1) {
+                ctx.not_done()
+                return
+            }
+        }
+        phase = 2
+        ctx.not_done()
+        return
+    }
+
+    # The block's own shape(): a translated text puts a collision box inside the block, and a key
+    # that came back leaves the full cube, so the corner tells the two apart.
+    if phase == 2 {
+        ctx.assert(ctx.block_collision(level, x, y, z, 0.3, 0.3, 0.3, 0.5, 0.5, 0.5), "The block's shape should have translated mid-call and declared its inner box.")
+        ctx.assert(not ctx.block_collision(level, x, y, z, 0.0, 0.0, 0.0, 0.1, 0.1, 0.1), "The block's shape should not have fallen back to the full cube, which is what a refused translate would have chosen.")
+        phase = 3
+    }
+}
+
+# Whether the client's copy of the block entity holds the marker the export saved, which is the one
+# read that says that export ran with its mod marked: a render is client only, and a tick's saved
+# number reaches the client only through the copy the client ticks itself.
+local _reached(ctx: TestTickContext, name: string, wanted_marker: number) bool {
+    if wanted != wanted_marker {
+        wanted = wanted_marker
+        misses = 0
+        poll_tick = ctx.current_tick() + 5
+    }
+    if ctx.current_tick() < poll_tick {
+        return false
+    }
+    if ctx.client_saved_number(translate_block.unwrap(), name) == wanted_marker {
+        return true
+    }
+    misses = misses + 1
+    ctx.assert(misses < 60, "The export's own translate should have reached the client's copy before it is asked.")
+    poll_tick = ctx.current_tick() + 5
+    return false
+}

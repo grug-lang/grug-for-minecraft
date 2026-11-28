@@ -136,6 +136,20 @@ public final class GrugMetadata {
         }
 
         /**
+         * The Controls-screen category this binding belongs under, named after the declaring mod
+         * the way the reference names its own: {@code key.category.<mod>.<mod>}, which the mod's
+         * language file may translate. The loaders whose game has no categories ignore it.
+         *
+         * <p>The name is derived rather than declared because a mod's language file and the game's
+         * Controls screen have to agree on it, and every mod would otherwise repeat the same string
+         * in its metadata and its lang file. Build Guide's own file carries exactly this key,
+         * {@code key.category.buildguide.buildguide}, as the reference does.
+         */
+        public String category() {
+            return "key.category." + mod + "." + mod;
+        }
+
+        /**
          * Mod name first, then the mod's own declaration order, so a load registers the same way.
          */
         @Override
