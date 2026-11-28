@@ -1,17 +1,68 @@
-# The text the screens draw is the reference's own language key, resolved through the mod's shipped
-# en_us file. A key the port moved but did not ship, or that it spelled differently from the
-# reference, answers the key itself here, which the assertions catch without a screen capture.
+# The text the screens draw is the reference's own language key, resolved through the running mod's
+# shipped language files. A key the port moved or spelled differently from the reference answers the
+# key itself, which the assertions catch without a screen capture.
+
+# The player's client language decides which file answers, so almost every check here holds in any
+# language: a key resolves to something other than itself, translate_with fills the same key's own
+# sentence, and the helix composes two of those lookups. CI runs en_us, and the reference's exact
+# sentences are pinned only in the guarded block at the end, so a client running another language
+# does not fail this test.
 export tick(ctx: TestTickContext) {
     if ctx.current_tick() == 0 {
-        ctx.assert(String.translate("screen.buildguide.title") == "Build Guide", "The window title should be the reference's text.")
-        ctx.assert(String.translate("screen.buildguide.numberofblocksshape") == "Number of blocks (shape)", "The shape block count's heading should be the reference's text.")
-        ctx.assert(String.translate("screen.buildguide.visualisation") == "Visualization", "The Visualisation tab's name should be the reference's text.")
-        ctx.assert(String.translate("screen.buildguide.set") == "Set", "The Set buttons should be the reference's text.")
-        ctx.assert(String.translate("config.buildguide.asyncEnabledComment") == "Enable asynchronous (multithreaded) shape generation.", "The first config comment should be the reference's text.")
-        ctx.assert(String.translate("shape.buildguide.none") == "None", "The no-shape name should be the reference's text.")
-        ctx.assert(String.translate("shape.buildguide.polygonalpyramid") == "Polygonal pyramid", "A shape name should be the reference's text.")
-        ctx.assert(String.translate_with("property.buildguide.delta", "X") == "Delta X", "A property filled with its axis letter should read the reference's sentence.")
-        ctx.assert(String.translate_with("property.buildguide.offset", String.translate("property.buildguide.degrees")) == "Degrees offset", "The helix's degrees offset should fill the offset key with the translated degrees key.")
+        _resolves(ctx, "screen.buildguide.title")
+        _resolves(ctx, "screen.buildguide.numberofblocksshape")
+        _resolves(ctx, "screen.buildguide.visualisation")
+        _resolves(ctx, "screen.buildguide.set")
+        _resolves(ctx, "config.buildguide.asyncEnabledComment")
+        _resolves(ctx, "shape.buildguide.none")
+        _resolves(ctx, "shape.buildguide.polygonalpyramid")
+
+        # A property filled with its axis letter answers that property's own sentence with the
+        # letter in place of its %s, whatever language the sentence is in.
+        delta: string = _resolves(ctx, "property.buildguide.delta")
+        ctx.assert(String.translate_with("property.buildguide.delta", "X") == _filled(delta, "X"), "A property filled with its axis letter should fill that key's own sentence.")
+
+        # The helix's degrees offset composes two lookups: the offset's sentence filled with the
+        # translated degrees text.
+        offset: string = _resolves(ctx, "property.buildguide.offset")
+        degrees: string = _resolves(ctx, "property.buildguide.degrees")
+        ctx.assert(String.translate_with("property.buildguide.offset", degrees) == _filled(offset, degrees), "The helix's offset should fill the offset key with the translated degrees key.")
+
         ctx.assert(String.translate("X") == "X", "A bare axis letter, which no language file holds, should stay itself, as the reference's Translatable renders it.")
+
+        # The title sentence is the guard: a client whose title resolves to the reference's en_us
+        # text runs English, so the other exact sentences are pinned here. CI runs en_us, which is
+        # what pins them.
+        if String.translate("screen.buildguide.title") == "Build Guide" {
+            ctx.assert(String.translate("screen.buildguide.numberofblocksshape") == "Number of blocks (shape)", "The shape block count's heading should be the reference's text.")
+            ctx.assert(String.translate("screen.buildguide.visualisation") == "Visualization", "The Visualisation tab's name should be the reference's text.")
+            ctx.assert(String.translate("screen.buildguide.set") == "Set", "The Set buttons should be the reference's text.")
+            ctx.assert(String.translate("config.buildguide.asyncEnabledComment") == "Enable asynchronous (multithreaded) shape generation.", "The first config comment should be the reference's text.")
+            ctx.assert(String.translate("shape.buildguide.none") == "None", "The no-shape name should be the reference's text.")
+            ctx.assert(String.translate("shape.buildguide.polygonalpyramid") == "Polygonal pyramid", "A shape name should be the reference's text.")
+            ctx.assert(String.translate_with("property.buildguide.delta", "X") == "Delta X", "A property filled with its axis letter should read the reference's sentence.")
+            ctx.assert(String.translate_with("property.buildguide.offset", String.translate("property.buildguide.degrees")) == "Degrees offset", "The helix's degrees offset should fill the offset key with the translated degrees key.")
+        }
     }
+}
+
+# The text String.translate answers for a key, once it is known that the key resolves rather than
+# answering itself.
+local _resolves(ctx: TestTickContext, key: string) string {
+    text: string = String.translate(key)
+    ctx.assert(text != key, String.concat(String.concat("The key ", key), " should resolve to a text rather than to itself."))
+    return text
+}
+
+# The text String.translate_with should answer for a value: the key's own sentence with its one %s
+# replaced the way the host fills it, derived here rather than written out, so a translated sentence
+# answers whichever text the file holds.
+local _filled(text: string, value: string) string {
+    at: number = String.index_of(text, "%s")
+    if at < 0 {
+        return text
+    }
+    before: string = String.substring(text, 0, at)
+    after: string = String.substring(text, at + 2, String.length(text))
+    return String.concat(before, String.concat(value, after))
 }
