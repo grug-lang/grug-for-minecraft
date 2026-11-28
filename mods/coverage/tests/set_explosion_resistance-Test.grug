@@ -2,8 +2,8 @@
 # power a block spends as a ray crosses it, so the number means the same on every loader even though
 # they store it differently. coverage_resistance declares 6 on a hardness of 1, and coverage_drops
 # declares no resistance, so it reports its hardness, 0. A power 1.35 blast at the same distance
-# carries 0.7 to 1.3 times 1.35, more than the declared block spends and less than the undeclared
-# one needs to be broken by every ray, so each outcome is the same however the game's random ray
+# carries 0.7 to 1.3 times 1.35, less than the declared block spends and more than the undeclared
+# one needs to be broken by any ray, so each outcome is the same however the game's random ray
 # falls. Each blast is 0.2 outside its block's west face, one 0.3 sample from the block.
 export tick(ctx: TestTickContext) {
     level: Level = ctx.get_client_level()
