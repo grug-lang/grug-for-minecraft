@@ -1,0 +1,117 @@
+# A text field's text comes from the mod, and core puts no limit on it, so a screen_init may declare
+# a text longer than any the loader's own field held. Every loader used to cut the field's text at
+# 1024 characters, so the first edit reported the shortened text back through screen_widget_changed
+# and the mod's text was silently truncated (#1915). The long field overlay's field starts at 1030
+# characters, and this test reads that text back from the mod, types one character and asserts the
+# field still holds the declared text plus that character.
+# The game's own text field belongs to the loader, and the logic smoketest has no focus and no key
+# plumbing, so the test asks text_field_typing_supported and returns early where it is false. It also
+# returns early on a loader without a screen host and on the dedicated server, whose joined client
+# owns the screen.
+started: bool = false
+step: number = 0
+waited: number = 0
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(2000)
+}
+
+export tick(ctx: TestTickContext) {
+    if not started {
+        started = true
+        if not me.owned_screens_supported() or not me.world_overlay_supported() or me.on_dedicated_server() {
+            return
+        }
+        if not me.text_field_typing_supported() {
+            return
+        }
+        files: File = File.open(r"files")
+        # The writable directory outlives a run, so both markers start empty and a later run of the
+        # suite cannot read what this test wrote before.
+        files.write_text("screen_long_field/declared.txt", "")
+        files.write_text("screen_long_field/edited.txt", "")
+        ctx.not_done()
+        return
+    }
+
+    if step == 0 {
+        if not ctx.world_settled() {
+            waited = waited + 1
+            ctx.assert(waited < 1000, "The world should settle before the screen opens.")
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        if ctx.screen_open() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "No screen should be open before the test opens its own.")
+            ctx.not_done()
+            return
+        }
+        # L is the long field overlay's open key.
+        ctx.press_world_key(76, false)
+        step = 1
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    if step == 1 {
+        if not ctx.screen_open() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "L should open the long field screen.")
+            ctx.not_done()
+            return
+        }
+        if not ctx.overlay_drawn() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The long field screen should draw a frame before it is typed into.")
+            ctx.not_done()
+            return
+        }
+        declared: string = _declared()
+        ctx.assert(String.length(declared) == 1030, String.concat("The model should hold the whole 1030 character text the screen_init declared, not ", String.from_number(String.length(declared))))
+        # The field is at (10, 100) and 160 wide by 20 high, so a click in it focuses it. End then
+        # puts the caret after the declared text whatever index the click landed on, so the 1 key
+        # appends on every loader.
+        ctx.click_screen(20, 110, 0)
+        step = 2
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    if step == 2 {
+        ctx.press_screen_key(269, false, false, true)
+        step = 3
+        ctx.not_done()
+        return
+    }
+
+    if step == 3 {
+        ctx.press_screen_key(49, false, false, true)
+        step = 4
+        ctx.not_done()
+        return
+    }
+
+    if step == 4 {
+        declared: string = _declared()
+        files: File = File.open(r"files")
+        edited: Option[string] = files.read_text("screen_long_field/edited.txt")
+        ctx.assert(edited.has(), "The typed 1 should report the field's text through screen_widget_changed.")
+        ctx.assert(edited.unwrap() == String.concat(declared, "1"), String.concat("The model should still hold the declared text plus the typed 1, and it holds ", edited.unwrap()))
+        ctx.close_screen()
+        ctx.assert(not ctx.screen_open(), "The test's own close should leave no screen open.")
+        return
+    }
+
+    ctx.not_done()
+}
+
+# The text the long field overlay wrote from its own screen_init, which is the model's text read
+# back through the widget it declared.
+local _declared() string {
+    files: File = File.open(r"files")
+    return files.read_text("screen_long_field/declared.txt").unwrap()
+}

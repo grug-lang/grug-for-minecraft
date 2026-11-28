@@ -102,13 +102,6 @@ public final class GrugOwnedScreenHost extends Screen implements GrugScreenGeome
     /** The label colour of a control that is not active. */
     private static final int LABEL_DISABLED = -6250336;
 
-    /**
-     * The longest text a field takes from the player. The mod's text is the truth and a value it
-     * set is never truncated behind its back, so the limit is far above what a field holds in
-     * practice; it only keeps a paste of unbounded length from making every later frame slow.
-     */
-    private static final int TEXT_FIELD_MAX_LENGTH = 1024;
-
     private final GrugOwnedScreen screen;
 
     /** The vanilla button for each button or slider widget, in declaration order. */
@@ -1021,14 +1014,15 @@ public final class GrugOwnedScreenHost extends Screen implements GrugScreenGeome
             return true;
         }
 
-        /** Writes {@code value} over the selection, or at the caret, up to the field's limit. */
+        /**
+         * Writes {@code value} over the selection, or at the caret. The mod's text is the truth and
+         * core puts no limit on it, so the field takes every character rather than cutting what the
+         * mod declared or set (#1915).
+         */
         private boolean insert(String value) {
             if (value.isEmpty()) return false;
             int low = hasSelection() ? selectionLow() : caret;
             int high = hasSelection() ? selectionHigh() : caret;
-            int room = TEXT_FIELD_MAX_LENGTH - (text.length() - (high - low));
-            if (room <= 0) return false;
-            if (value.length() > room) value = value.substring(0, room);
             text = text.substring(0, low) + value + text.substring(high);
             caret = low + value.length();
             anchor = caret;

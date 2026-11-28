@@ -92,10 +92,10 @@ public final class GrugOwnedScreenHost extends GuiScreen {
 
     /**
      * The longest text a field mirror takes from the mod. The game's own field cuts text at a limit
-     * of its own, and the mod's text is the truth, so the limit is far above what a field holds in
-     * practice and a value the mod set is never truncated behind its back.
+     * of its own, and the mod's text is the truth, so the limit is the largest one that field takes
+     * and a value the mod declared or set is never truncated behind its back (#1915).
      */
-    private static final int TEXT_FIELD_MAX_LENGTH = 1024;
+    private static final int TEXT_FIELD_MAX_LENGTH = Integer.MAX_VALUE;
 
     private final GrugOwnedScreen screen;
 
