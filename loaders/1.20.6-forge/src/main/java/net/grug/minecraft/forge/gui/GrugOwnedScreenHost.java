@@ -67,11 +67,11 @@ public final class GrugOwnedScreenHost extends Screen {
     private static final int ROW_TEXT = 0xFFFFFF;
 
     /**
-     * The longest text a field mirror takes from the mod. The game's own field cuts text at a limit
-     * of its own, and the mod's text is the truth, so the limit is far above what a field holds in
-     * practice and a value the mod set is never truncated behind its back.
+     * The most text the game's own field takes. The mod's text is the truth and core puts no limit
+     * on it, so the field is given the largest length its own int takes and a value the mod
+     * declared or set is never truncated behind its back (#1915).
      */
-    private static final int TEXT_FIELD_MAX_LENGTH = 1024;
+    private static final int TEXT_FIELD_MAX_LENGTH = Integer.MAX_VALUE;
 
     private final GrugOwnedScreen screen;
     private final Map<GrugWidget, AbstractWidget> mirrors = new LinkedHashMap<>();

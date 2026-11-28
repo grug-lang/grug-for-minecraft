@@ -1,0 +1,47 @@
+# A screen of the coverage mod's own with one text field, which its test opens with L to prove that a
+# text a screen_init declares is held whole however long it is (#1915). The field starts with more
+# than the 1024 characters every loader used to cut it at, so the first edit reported the shortened
+# text back through screen_widget_changed and the mod's text was silently truncated. A test cannot
+# ask a screen export for its state directly, so screen_init writes the text it declared to
+# screen_long_field/declared.txt and every edit writes what the field holds to
+# screen_long_field/edited.txt.
+screen: Screen = Screen.new()
+field: Option[Widget] = Option.new()
+
+export world_key(ctx: OverlayWorldKeyContext) {
+    # L is this overlay's open key and no other coverage overlay reads it.
+    if ctx.key() == 76 {
+        screen.open()
+    }
+}
+
+export screen_init(ctx: ScreenInitContext) {
+    declared: Widget = screen.add_text_field("long", _long_text(), 10, 100, 160, 20)
+    field.set(declared)
+    files: File = File.open(r"files")
+    files.write_text("screen_long_field/declared.txt", declared.text())
+}
+
+export screen_render(ctx: OverlayRenderContext) {
+    ctx.draw_text("long field", 10, 10, Color.rgb(255, 255, 255))
+}
+
+export screen_widget_changed(ctx: ScreenWidgetContext) {
+    widget: Widget = ctx.widget()
+    if field.has() and equals(widget, field.unwrap()) {
+        files: File = File.open(r"files")
+        files.write_text("screen_long_field/edited.txt", widget.text())
+    }
+}
+
+# 1030 characters, six more than the 1024 the loaders used to cut a field at: ten characters 103
+# times.
+local _long_text() string {
+    text: string = ""
+    i: number = 0
+    while i < 103 {
+        text = String.concat(text, "abcdefghij")
+        i = i + 1
+    }
+    return text
+}
