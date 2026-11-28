@@ -59,4 +59,26 @@ export tick(ctx: TestTickContext) {
     ctx.assert(empty_top.offer_liquid("minecraft:water", 20000, 0, true) == 20000, "The column should take the water it has room for.")
     ctx.assert(water_bottom.get_liquid_amount() == 16000, "The bottom tank should be full.")
     ctx.assert(empty_top.get_liquid_amount() == 5000, "The rest should spill into the top tank.")
+
+    # TileTank.fill's walk stops above y=1 (`j > 1`), so a column standing on the world's second row
+    # fills from y=2 up and leaves the tank at y=1 empty, however much the top tank is offered. The
+    # amounts are zeroed first, so a repeated suite starts the column empty.
+    level.place_block(x, 1, z, "grug:tank")
+    level.place_block(x, 2, z, "grug:tank")
+    level.place_block(x, 3, z, "grug:tank")
+    lowest: BlockEntity = level.get_block_entity(x, 1, z).unwrap()
+    second: BlockEntity = level.get_block_entity(x, 2, z).unwrap()
+    third: BlockEntity = level.get_block_entity(x, 3, z).unwrap()
+    lowest.set_saved_number("amount", 0)
+    second.set_saved_number("amount", 0)
+    third.set_saved_number("amount", 0)
+
+    ctx.assert(third.offer_liquid("minecraft:water", 17000, 0, true) == 17000, "The column should take the 17000 it has room for.")
+    ctx.assert(lowest.get_liquid_amount() == 0, "The tank at y=1 should stay empty: fill's walk stops above it.")
+    ctx.assert(second.get_liquid_amount() == 16000, "The tank at y=2 should fill first.")
+    ctx.assert(third.get_liquid_amount() == 1000, "The rest should spill into the tank at y=3.")
+
+    # The tank at y=1 still fills when it is the one asked, because fill never walks down from it.
+    ctx.assert(lowest.offer_liquid("minecraft:water", 500, 0, true) == 500, "The tank at y=1 should take an offer made to it.")
+    ctx.assert(lowest.get_liquid_amount() == 500, "The tank at y=1 should hold the offer made to it.")
 }

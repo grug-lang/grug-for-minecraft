@@ -22,11 +22,11 @@ step: number = 0
 waited: number = 0
 
 export init(ctx: TestInitContext) {
-    # The default 200 ticks is one budget for the whole test, and this test's ten waits each have
-    # their own 200 poll limit (_wait), so a step that never sees its click would otherwise be cut
-    # off by the shared budget before its own limit names it. The ten bounds add up to 2000, plus
-    # the ticks that only place a block or switch step, so the budget is 2400.
-    ctx.set_max_ticks(2400)
+    # The default 200 ticks is one budget for the whole test, and this test's thirteen waits each
+    # have their own 200 poll limit (_wait), so a step that never sees its click would otherwise be
+    # cut off by the shared budget before its own limit names it. The thirteen bounds add up to 2600,
+    # plus the ticks that only place a block or switch step, so the budget is 3000.
+    ctx.set_max_ticks(3000)
 }
 
 export tick(ctx: TestTickContext) {
@@ -105,7 +105,7 @@ export tick(ctx: TestTickContext) {
             return
         }
         waited = 0
-        ctx.assert(not tank.get_liquid().has(), "An emptied tank should hold no liquid.")
+        ctx.assert(tank.get_liquid().unwrap() == "minecraft:lava", "An emptied tank should still name the liquid it held.")
         ctx.assert(_held(player, _lava_bucket()), "An empty bucket on the whole 1000 mB of lava should become a lava bucket.")
         # The same the other way for water, on A, which the first water bucket filled.
         ctx.set_held_item(player, _bucket())
@@ -122,7 +122,7 @@ export tick(ctx: TestTickContext) {
             return
         }
         waited = 0
-        ctx.assert(not tank.get_liquid().has(), "An emptied water tank should hold no liquid.")
+        ctx.assert(tank.get_liquid().unwrap() == "minecraft:water", "An emptied water tank should still name the water it held.")
         ctx.assert(_held(player, _water_bucket()), "An empty bucket on the whole 1000 mB of water should become a water bucket.")
         # A is filled again, so it can lose one mB and then refuse an empty bucket.
         ctx.set_held_item(player, _water_bucket())
@@ -158,7 +158,8 @@ export tick(ctx: TestTickContext) {
             return
         }
         waited = 0
-        ctx.assert(not far.get_liquid().has(), "The empty bucket should take C's whole 1000 mB.")
+        ctx.assert(far.get_liquid_amount() == 0, "The empty bucket should take C's whole 1000 mB.")
+        ctx.assert(far.get_liquid().unwrap() == "minecraft:water", "The drained tank should still name the water it held.")
         ctx.assert(_held(player, _water_bucket()), "The refused empty bucket on A's 999 mB should stay in the hand and take C's whole 1000 mB.")
         near: BlockEntity = _tank(level, x, y, z)
         ctx.assert(near.get_liquid_amount() == 999, "An empty bucket on a tank holding under 1000 mB should leave it alone.")
@@ -212,13 +213,60 @@ export tick(ctx: TestTickContext) {
         return
     }
 
-    if level.get_block(x, y - 1, z) != "minecraft:cobblestone" {
-        _wait(ctx, "the cobblestone click on A")
+    if step == 10 {
+        if level.get_block(x, y - 1, z) != "minecraft:cobblestone" {
+            _wait(ctx, "the cobblestone click on A")
+            return
+        }
+        ctx.assert(_tank(level, x, y, z).get_liquid_amount() == 1999, "A declined click should not change A's liquid.")
+        ctx.assert(_tank(level, x + 2, y, z).get_liquid_amount() == 1000, "A declined click should not change B's liquid.")
+        ctx.assert(_tank(level, x + 4, y, z).get_liquid_amount() == 0, "A declined click should not change C's liquid.")
+
+        # A column is one store, and TileTank.getLiquidId keeps naming the liquid after the top tank
+        # is drained, so an empty bucket fills from the same column twice: the first click takes the
+        # top tank's 1000 mB, and the second finds the name still there and takes the tank below's
+        # 1000. A port that cleared the name at 0 mB left the second bucket empty.
+        level.place_block(x - 2, y - 1, z, "grug:tank")
+        level.place_block(x - 2, y, z, "grug:tank")
+        column_top: BlockEntity = _tank(level, x - 2, y, z)
+        # The pair is zeroed by hand, so a repeated suite starts the column empty whatever the clear
+        # area did to a tank that stood below the eye's own block.
+        column_top.set_saved_number("amount", 0)
+        _tank(level, x - 2, y - 1, z).set_saved_number("amount", 0)
+        ctx.assert(column_top.offer_liquid("minecraft:water", 17000, 0, true) == 17000, "The column should take the 17000 it has room for.")
+        ctx.assert(_tank(level, x - 2, y - 1, z).get_liquid_amount() == 16000, "The bottom tank of the column should be full.")
+        ctx.assert(column_top.get_liquid_amount() == 1000, "The top tank of the column should hold the rest.")
+        ctx.set_held_item(player, _bucket())
+        ctx.use_block(level, x - 2, y, z)
+        step = 11
+        ctx.not_done()
         return
     }
-    ctx.assert(_tank(level, x, y, z).get_liquid_amount() == 1999, "A declined click should not change A's liquid.")
-    ctx.assert(_tank(level, x + 2, y, z).get_liquid_amount() == 1000, "A declined click should not change B's liquid.")
-    ctx.assert(_tank(level, x + 4, y, z).get_liquid_amount() == 0, "A declined click should not change C's liquid.")
+
+    if step == 11 {
+        if not _held(player, _water_bucket()) {
+            _wait(ctx, "the first empty bucket on the tank column")
+            return
+        }
+        waited = 0
+        ctx.assert(_tank(level, x - 2, y, z).get_liquid_amount() == 0, "The first bucket should take the top tank's 1000 mB.")
+        ctx.assert(_tank(level, x - 2, y - 1, z).get_liquid_amount() == 16000, "The first bucket should not reach the tank below.")
+        # The top tank is empty but still names its liquid, which is what lets the second bucket take
+        # the 1000 mB below it.
+        ctx.set_held_item(player, _bucket())
+        ctx.use_block(level, x - 2, y, z)
+        step = 12
+        ctx.not_done()
+        return
+    }
+
+    if step == 12 and not _held(player, _water_bucket()) {
+        _wait(ctx, "the second empty bucket on the tank column")
+        return
+    }
+    ctx.assert(_tank(level, x - 2, y, z).get_liquid_amount() == 0, "The second bucket should leave the top tank empty.")
+    ctx.assert(_tank(level, x - 2, y - 1, z).get_liquid_amount() == 15000, "The second bucket should take the tank below's 1000 mB.")
+    ctx.assert(_tank(level, x - 2, y, z).get_liquid().unwrap() == "minecraft:water", "The drained top tank should still name its water.")
     ctx.clear_held_item(player)
 }
 
