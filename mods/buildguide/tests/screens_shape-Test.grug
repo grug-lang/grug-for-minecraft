@@ -1348,6 +1348,11 @@ export tick(ctx: TestTickContext) {
         # no answer was wrong.
         rows_before = ctx.rows_asked()
         ctx.click_screen(265, 40, 0)
+        # The set this test added is the list's last row, and earlier tests' sets come before it.
+        # A scroll past the end shows the last rows, so the row this check is about is inside the
+        # viewport the next frame asks; without it the appended row can sit below the visible rows
+        # and the check below would pass on an earlier set's row alone.
+        ctx.scroll_screen(250, 100, -10000)
         step = 137
         ctx.not_done()
         return
@@ -1453,6 +1458,10 @@ export tick(ctx: TestTickContext) {
         # Shape list tab's rows, as in the stalled set's step above.
         rows_before = ctx.rows_asked()
         ctx.click_screen(265, 40, 0)
+        # The errored set is this test's appended one, so it is the list's last row: a scroll past
+        # the end shows it, and only then does the next frame's row request cover the row this
+        # check is about rather than earlier sets' rows that happen to fill the viewport.
+        ctx.scroll_screen(250, 100, -10000)
         step = 133
         ctx.not_done()
         return
