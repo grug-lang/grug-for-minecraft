@@ -549,6 +549,26 @@ class GrugOwnedScreensTest {
     }
 
     @Test
+    void aKeyThatClosesTheLastScreenHidesItsHostOnceAndStillAsksItsClose() {
+        GrugOwnedScreen screen = openScreen();
+        recorder.onKey =
+                () -> {
+                    recorder.onKey = null;
+                    GrugOwnedScreens.close(loader.adapter(), screen);
+                };
+
+        GrugOwnedScreens.escape(0.0, false, false, false, loader.adapter());
+
+        // The export closed the only screen, so that close hid the host and the stack end has
+        // nothing left to hide; the screen still hears its close exactly once.
+        assertFalse(screen.open());
+        assertNull(GrugOwnedScreens.openScreen());
+        assertEquals(
+                1, loader.hidden.size(), "the host is hidden once, by the close that ended it");
+        assertEquals(1, recorder.count(script.screenClosedFnId));
+    }
+
+    @Test
     void escapeOnAnEmptyStackAsksNothing() {
         assertFalse(GrugOwnedScreens.escape(0.0, false, false, false, loader.adapter()));
         assertEquals(0, recorder.count(script.screenKeyFnId));
