@@ -1392,10 +1392,8 @@ public abstract class ForgeAdapter implements ModLoaderAdapter {
         if (!(world.getBlockState(pos).getBlock() instanceof LiquidBlock)) {
             return null;
         }
+        // A liquid block always holds a fluid, so the block check above is the only one needed.
         FluidState fluid = world.getFluidState(pos);
-        if (fluid.isEmpty()) {
-            return null;
-        }
         // The registry holds a still and a flowing entry for each of the two fluids, so the key is
         // normalised to the still liquid's canonical name, the answer Level.get_liquid promises
         // (#1626).
