@@ -23,6 +23,7 @@ import net.grug.minecraft.forge.gui.GrugOwnedScreenHost;
 import net.grug.minecraft.forge.mixin.GuiSavingIndicatorAccessor;
 import net.grug.minecraft.forge.mixin.ItemInHandRendererAccessor;
 import net.grug.minecraft.grug.Grug;
+import net.grug.minecraft.grug.GrugBlockUse;
 import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.grug.GrugLevelKey;
 import net.grug.minecraft.grug.GrugOverlay;
@@ -1225,7 +1226,7 @@ public class ClientForgeAdapter extends ForgeAdapter {
         // thrown (#1919). A test's click is that same click, so it falls through too; without this
         // the test would only ever exercise the block half of a right-click. The stack is the one
         // the click started with, as in Minecraft.startUseItem.
-        if (!result.consumesAction() && result != InteractionResult.FAIL && !held.isEmpty()) {
+        if (GrugBlockUse.heldItemUseFollows(result == InteractionResult.PASS, !held.isEmpty())) {
             mc.gameMode.useItem(mc.player, InteractionHand.MAIN_HAND);
         }
     }
