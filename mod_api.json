@@ -2614,6 +2614,37 @@
 						"name": "number"
 					}
 				},
+				"get_liquid": {
+					"description": "The liquid that fills the space at the specified coordinates, as the still liquid's canonical name: minecraft:water for water, flowing or still, and minecraft:lava for lava, flowing or still, or none when the space holds no liquid. Every version this runs on has exactly these two liquids, and a flowing liquid is named by what it is rather than by the block id it is stored as, so a mod that compares the answer to a literal gets the same string on every loader. Level.get_block has no canonical name for a flowing liquid on the versions before 1.20.6 (#1626).",
+					"return_type": {
+						"name": "Option",
+						"generics": [
+							{
+								"name": "string"
+							}
+						]
+					},
+					"parameters": [
+						{
+							"name": "x",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "y",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "z",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
 				"get_mob_cap": {
 					"description": "The cap of the category as the game's own spawner works it out right now, which is the number it compares Level.count_mobs with before it lets the category spawn. It is the version's own rule: on Alpha a flat 200 for \"hostile\" and 15 for \"passive\", whatever the players, and the world may spawn more of the category only while the count is below it; on Beta 1.7.3 and Release 1.2.5 the category's base cap (70 for \"hostile\", 15 for \"passive\", 5 for \"water\") times the number of chunks within 8 chunks of any player, divided by 256, rounded down, so one player alone gives 79, 16 and 5, and the world may spawn more only while the count is at most it; on 1.20.6 the base caps 70, 10 and 5 times the chunks, divided by 289, and the count has to be below it. The category is one of \"hostile\", \"passive\" or \"water\". Reports an error and answers 0 for any other name, and for \"water\" on Alpha, which has no water mobs (Level.has_mob_category tells beforehand).",
 					"return_type": {

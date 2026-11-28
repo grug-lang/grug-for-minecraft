@@ -2578,6 +2578,15 @@ public class HostFunctions {
                 "");
     }
 
+    public static long Level_get_liquid(long levelId, double x, double y, double z) {
+        return withEntity(
+                "Level.get_liquid",
+                "level",
+                levelId,
+                level -> stringOption(GrugCore.getAdapter().getLiquid(level, x, y, z)),
+                0L);
+    }
+
     public static boolean Level_is_air(long levelId, double x, double y, double z) {
         return withEntity(
                 "Level.is_air",

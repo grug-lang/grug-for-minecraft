@@ -1,0 +1,38 @@
+# Covers Level.get_liquid, the liquid read the quarry makes to tell a flowing liquid from a block
+# get_block has no canonical name for (#1626). The answer is the still liquid's canonical name,
+# whether this loader's block is still or flowing, and none for a space that is not a liquid.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y() + 20
+    z: number = origin.z()
+
+    # Terrain can reach 20 blocks above the origin, so climb until the spot is air instead of
+    # trusting the offset, as block_query-Test does.
+    steps: number = 0
+    while not level.is_air(x, y, z) and steps < 64 {
+        y = y + 1
+        steps = steps + 1
+    }
+    ctx.assert(level.is_air(x, y, z), "The test spot should start as air.")
+
+    empty: Option[string] = level.get_liquid(x, y, z)
+    ctx.assert(not empty.has(), "Air should hold no liquid.")
+
+    level.place_block(x, y, z, "minecraft:stone")
+    stone: Option[string] = level.get_liquid(x, y, z)
+    ctx.assert(not stone.has(), "A stone block should hold no liquid.")
+
+    level.place_block(x, y, z, "minecraft:water")
+    water: Option[string] = level.get_liquid(x, y, z)
+    ctx.assert(water.has(), "A water block should hold a liquid.")
+    ctx.assert(water.unwrap() == "minecraft:water", "Water should be named minecraft:water.")
+
+    level.place_block(x, y, z, "minecraft:lava")
+    lava: Option[string] = level.get_liquid(x, y, z)
+    ctx.assert(lava.has(), "A lava block should hold a liquid.")
+    ctx.assert(lava.unwrap() == "minecraft:lava", "Lava should be named minecraft:lava.")
+
+    level.place_block(x, y, z, "minecraft:air")
+}

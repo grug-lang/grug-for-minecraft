@@ -49,6 +49,7 @@ import net.minecraft.achievement.Achievement;
 import net.minecraft.achievement.Achievements;
 import net.minecraft.block.Block;
 import net.minecraft.block.entity.BlockEntity;
+import net.minecraft.block.material.Material;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.hud.toast.AchievementToast;
 import net.minecraft.client.render.WorldRenderer;
@@ -1404,6 +1405,23 @@ public class StationApiAdapter implements ModLoaderAdapter {
         }
 
         return blockName(id);
+    }
+
+    @Override
+    public String getLiquid(Object levelObj, double x, double y, double z) {
+        World world = (World) levelObj;
+        // This version's still and flowing liquid blocks share their material, so the material is
+        // what names the liquid and the block id cannot tell a flowing water from a still one
+        // without naming an id (#1626).
+        Material material =
+                world.getMaterial((int) Math.floor(x), (int) Math.floor(y), (int) Math.floor(z));
+        if (material == Material.WATER) {
+            return "minecraft:water";
+        }
+        if (material == Material.LAVA) {
+            return "minecraft:lava";
+        }
+        return null;
     }
 
     @GrugGenerated("block names: an out-of-range id and an unregistered block cannot be forced")
