@@ -13,15 +13,16 @@
 # shape list row without breaking a row rule, and the value is saved. The 0 counts and the indicator
 # glyph while generating, the red error colour and the green to white fade are drawn pixels that no
 # test entry reads, and nothing captures them, so this test claims none of them.
-# After the last save the overlay script is swapped for a stub and then put back, which is the only
-# way a test reaches a load: each edit compiles, and the second one makes the module again, so the
-# next world frame reads the saved state, every shape the set holds is restored and only the current
-# one is generated, as the reference's restorePersistence followed by updateShape leaves them. The
-# set is left on its circle, whose infinite radius stalls and draws the origin cube, and every
-# earlier test's set is deleted first, because a world frame draws every set and another one would
-# mark the world for a reason this test does not own. The restored Ellipsoid selected from the
-# dropdown then draws nothing at all for forty ticks, origin cube included, because nothing ever
-# generated it; choosing it keeps its saved values and no transient record reaches the file.
+# After the last save the overlay script is broken and then put back, which is the only way a test
+# reaches a load: the broken edit is reported without making a module, and putting the text back is
+# the edit that compiles into a new one, whose first world frame reads the saved state, so every
+# shape the set holds is restored and only the current one is generated, as the reference's
+# restorePersistence followed by updateShape leaves them. The set is left on its circle, whose
+# infinite radius stalls and draws the origin cube, and every earlier test's set is deleted first,
+# because a world frame draws every set and another one would mark the world for a reason this test
+# does not own. The restored Ellipsoid selected from the dropdown then draws nothing at all for
+# forty ticks, origin cube included, because nothing ever generated it; choosing it keeps its saved
+# values and no transient record reaches the file.
 # Every proof is read back from the saved state, because the widgets and their positions are the
 # host's and no test entry reads their pixels; a click a hidden or missing widget ignored therefore
 # shows up as a value the state did not take.
