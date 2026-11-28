@@ -28,7 +28,6 @@ import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.grug.GrugLevelKey;
 import net.grug.minecraft.grug.GrugOverlay;
 import net.grug.minecraft.grug.GrugOwnedScreen;
-import net.grug.minecraft.grug.GrugReference;
 import net.grug.minecraft.grug.GrugScreenshots;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
@@ -42,7 +41,6 @@ import net.minecraft.client.renderer.block.model.BakedQuad;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -343,20 +341,11 @@ public class ClientForgeAdapter extends ForgeAdapter {
      * draw it. No refusal arm is needed here: this class is loaded only in a client process, where
      * the chat HUD always exists.
      */
-    @GrugGenerated("a CI run logs the line instead of drawing it, so no CI run reaches the HUD arm")
     @Override
     public void chatSend(String text) {
-        // A CI run is not watched, and the chat HUD is drawn into every capture whose crop reaches
-        // down to it, so the log is all the line gets there, as it is for grug's own readout
-        // (#412). A line a test sent darkened the corner of a much later capture, at a strength set
-        // by how old it was. See #1944.
-        if (GrugReference.isCiChatSilenced()) {
-            GrugModLoader.LOGGER.info(text);
-            return;
-        }
-        // The chat HUD belongs to the client thread, and a test calls this from the server's.
-        onClientThread(
-                () -> Minecraft.getInstance().gui.getChat().addMessage(Component.literal(text)));
+        // A CI run logs the line instead of drawing it, so no capture can contain one at any age
+        // (#1944). GrugModLoader holds that branch, with the loader's other client wiring.
+        GrugModLoader.sendChatLine(text);
     }
 
     @Override
@@ -1621,7 +1610,7 @@ public class ClientForgeAdapter extends ForgeAdapter {
      * nothing, and draws once the call has its lock back.
      */
     @GrugGenerated("client-thread marshalling: the same-thread path cannot occur in a CI run")
-    private static void onClientThread(Runnable task) {
+    static void onClientThread(Runnable task) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.isSameThread()) {
             task.run();

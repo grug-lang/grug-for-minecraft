@@ -1,8 +1,6 @@
 package net.grug.minecraft.ornithe;
 
-import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.grug.GrugOwnedScreen;
-import net.grug.minecraft.grug.GrugReference;
 import net.grug.minecraft.ornithe.client.GrugOwnedScreenHost;
 import net.ornithemc.osl.lifecycle.api.client.MinecraftInstance;
 
@@ -34,18 +32,11 @@ public class ClientOrnitheAdapter extends OrnitheAdapter {
      * draw it. No refusal arm is needed here: this class is loaded only in a client process, where
      * the chat HUD always exists.
      */
-    @GrugGenerated("a CI run logs the line instead of drawing it, so no CI run reaches the HUD arm")
     @Override
     public void chatSend(String text) {
-        // A CI run is not watched, and the chat HUD is drawn into every capture whose crop reaches
-        // down to it, so the log is all the line gets there, as it is for grug's own readout
-        // (#412). A line a test sent darkened the corner of a much later capture, at a strength set
-        // by how old it was. See #1944.
-        if (GrugReference.isCiChatSilenced()) {
-            GrugModLoader.LOGGER.info(text);
-            return;
-        }
-        MinecraftInstance.get().gui.addChatMessage(text);
+        // A CI run logs the line instead of drawing it, so no capture can contain one at any age
+        // (#1944). GrugClientHooks holds that branch, with the loader's other client wiring.
+        GrugClientHooks.sendChatLine(text);
     }
 
     /**

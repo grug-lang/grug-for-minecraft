@@ -485,6 +485,25 @@ public class GrugModLoader {
         }
     }
 
+    /**
+     * Adds a mod's chat line to the client's HUD, or to the log alone in a CI run.
+     *
+     * <p>A CI run is not watched, and the chat HUD is drawn into every capture whose crop reaches
+     * down to it, so the log is all the line gets there, as it is for this run's own readout
+     * (#412). A line a test sent therefore cannot darken a later capture at whatever age it had on
+     * the frame (#1944). The branch lives here, with the loader's other client wiring, because the
+     * adapter is a measured class and no CI run reaches the arm that draws the line.
+     */
+    public static void sendChatLine(String text) {
+        if (GrugReference.isCiChatSilenced()) {
+            LOGGER.info(text);
+            return;
+        }
+        // The chat HUD belongs to the client thread, and a test calls this from the server's.
+        ClientForgeAdapter.onClientThread(
+                () -> Minecraft.getInstance().gui.getChat().addMessage(Component.literal(text)));
+    }
+
     /** Mod bus events of the client, registered by the constructor. */
     public static class ClientModEvents {
         @SubscribeEvent
