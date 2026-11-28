@@ -1,0 +1,16 @@
+# The text coverage_screen_hot_reload-Test.grug swaps in for the screen overlay (#1752). It keeps
+# screen_closed and nothing else: the engine re-initializes an edited file's entity before the host
+# drops the old script, so the close the dropped script hears runs this file's export with this
+# file's own member state. A file that exported nothing would leave the ask with nothing to call,
+# and the count this export writes to `screen_stack/closed.txt` is how the test sees the call once.
+# Which screen was on top is gone with the old member scope, so that is the other tests' and
+# GrugOwnedScreensTest's to prove. Kept after the .grug extension so the game does not compile it as
+# a script of its own.
+stack_top: string = "screen"
+close_count: number = 0
+
+export screen_closed() {
+    close_count = close_count + 1
+    files: File = File.open(r"files")
+    files.write_text("screen_stack/closed.txt", String.concat(String.from_number(close_count), String.concat(":", stack_top)))
+}

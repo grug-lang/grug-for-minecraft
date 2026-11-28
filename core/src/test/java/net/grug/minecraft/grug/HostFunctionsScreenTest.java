@@ -335,6 +335,21 @@ class HostFunctionsScreenTest {
     }
 
     @Test
+    void openingOverAScreenWhoseEntityIsGoneIsAnErr() {
+        long id = screen.entityId();
+        GrugOwnedScreens.scriptDropped(script);
+        HostFunctions.Screen_open_over(id);
+        assertTrue(reported().contains("no longer resolves"));
+    }
+
+    @Test
+    void openingOverAScreenWhileNoWorldIsLoadedIsAnErr() {
+        loader.level = null;
+        HostFunctions.Screen_open_over(screen.entityId());
+        assertTrue(reported().contains("no world is loaded"));
+    }
+
+    @Test
     void closingAScreenThatIsNotOpenIsAnErr() {
         long second;
         GrugOwnedScreens.beginScriptCreation(script);
