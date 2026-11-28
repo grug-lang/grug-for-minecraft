@@ -13,13 +13,14 @@
 # shape list row without breaking a row rule, and the value is saved. The 0 counts and the indicator
 # glyph while generating, the red error colour and the green to white fade are drawn pixels that no
 # test entry reads, and nothing captures them, so this test claims none of them.
-# After the last save the overlay script is hot reloaded, which is the only way a test reaches a
-# load: the next world frame reads the saved state, so every shape the set holds is restored and
-# only the current one is generated, as the reference's restorePersistence followed by updateShape
-# leaves them. The set is left on its circle, whose infinite radius stalls and draws the origin cube,
-# and every earlier test's set is deleted first, because a world frame draws every set and another
-# one would mark the world for a reason this test does not own. The restored Ellipsoid selected from
-# the dropdown then draws nothing at all for forty ticks, origin cube included, because nothing ever
+# After the last save the overlay script is swapped for a stub and then put back, which is the only
+# way a test reaches a load: each edit compiles, and the second one makes the module again, so the
+# next world frame reads the saved state, every shape the set holds is restored and only the current
+# one is generated, as the reference's restorePersistence followed by updateShape leaves them. The
+# set is left on its circle, whose infinite radius stalls and draws the origin cube, and every
+# earlier test's set is deleted first, because a world frame draws every set and another one would
+# mark the world for a reason this test does not own. The restored Ellipsoid selected from the
+# dropdown then draws nothing at all for forty ticks, origin cube included, because nothing ever
 # generated it; choosing it keeps its saved values and no transient record reaches the file.
 # Every proof is read back from the saved state, because the widgets and their positions are the
 # host's and no test entry reads their pixels; a click a hidden or missing widget ignored therefore
@@ -1624,20 +1625,37 @@ export tick(ctx: TestTickContext) {
         state: string = _saved_state(ctx)
         ctx.assert(_set_count(state) == 1, "Deleting every earlier set should leave the one this test added.")
         # The state file holds one set now, its current shape the circle, beside the Ellipsoid of
-        # 1e20 and the Catenary. Editing the overlay script makes the watcher reload it, and the
-        # reloaded module reads the file at its first world frame, which is the load the reference
-        # performs when a world is entered.
+        # 1e20 and the Catenary. A grug file cannot lose its trailing newline and still compile, so
+        # the edit that is reported first is the broken one the other code-file tests use, and
+        # putting the text back is the edit that compiles into a new module. Two writes, two
+        # reports: the module that comes back carries no state, so its first world frame reads the
+        # file, which is the load the reference performs when a world is entered.
         reload_baseline = ctx.hot_reload_count(overlay_path)
-        ctx.set_mod_file_state(overlay_path, "no_trailing_newline")
-        step = 150
+        ctx.set_mod_file_state(overlay_path, "invalid")
+        step = 200
         ctx.not_done()
         return
     }
 
-    if step == 150 {
+    if step == 200 {
         if ctx.hot_reload_count(overlay_path) <= reload_baseline {
             waited = waited + 1
-            ctx.assert(waited < 200, "The overlay script should reload after its file changed.")
+            ctx.assert(waited < 200, "The broken edit should be reported before the script is put back.")
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        reload_baseline = ctx.hot_reload_count(overlay_path)
+        ctx.set_mod_file_state(overlay_path, "normal")
+        step = 201
+        ctx.not_done()
+        return
+    }
+
+    if step == 201 {
+        if ctx.hot_reload_count(overlay_path) <= reload_baseline {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The overlay script should reload after its text was put back.")
             ctx.not_done()
             return
         }
@@ -1738,22 +1756,8 @@ export tick(ctx: TestTickContext) {
         ctx.assert(String.index_of(set, "index=5;") >= 0, "The close should save the restored ellipsoid as the set's shape.")
         ctx.assert(_reloaded_shape_values(set, "brentmaas.buildguide.common.shape.ShapeEllipsoid") == "1.0E20,3.0,3.0,NO,false", "Choosing a restored class should keep its saved values.")
         ctx.assert(String.index_of(state, ";gen") < 0, "A restored shape's generation state should never reach the saved file.")
-        reload_baseline = ctx.hot_reload_count(overlay_path)
-        ctx.set_mod_file_state(overlay_path, "normal")
-        step = 158
-        ctx.not_done()
-        return
-    }
-
-    if step == 158 {
-        # Put the file back before the rest of the test, so no later test reads the edited text.
-        if ctx.hot_reload_count(overlay_path) <= reload_baseline {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The overlay script should reload again after its file was put back.")
-            ctx.not_done()
-            return
-        }
-        waited = 0
+        # The text was put back at step 200, before the load this group reads, so no later test
+        # reads an edited script.
         step = 124
         # toggle_enable is unbound, as the reference leaves it, so the toggle back off is a press
         # by the id its about.json names.
