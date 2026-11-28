@@ -1,0 +1,21 @@
+# Fixture block for the translate calls a block's own exports make: its shape() reads the translated
+# text and chooses its collision box from it, so the test can tell a refused call from a translated
+# one through the game's own collision query rather than through the script. The tick and render
+# probes live in coverage_translate_entity.
+export init(ctx: BlockInitContext) {
+    ctx.set_hardness(1)
+    ctx.set_material("stone")
+    ctx.set_block_entity(e"coverage_translate_entity")
+    ctx.set_shape()
+    ctx.set_custom_render()
+}
+
+export shape(ctx: ShapeContext, world: Level, x: number, y: number, z: number) {
+    # A shape call has no channel to the test but the boxes it declares, so the translated text
+    # decides the box: the inner box answers a translation, the full cube a key that came back.
+    if String.translate("translate.known") == "A known text" {
+        ctx.add_collision_box(0.25, 0.25, 0.25, 0.75, 0.75, 0.75)
+    } else {
+        ctx.add_collision_box(0.0, 0.0, 0.0, 1.0, 1.0, 1.0)
+    }
+}

@@ -1,0 +1,36 @@
+# Fixture block entity for the translate calls a block entity's own exports make: its tick() and
+# render() each ask for the same text and record on their own copy of this block entity whether the
+# translation came back or the key did.
+
+# The render hook runs only on the client and the test can read only the client's copy of a saved
+# number, so a number is what both probes save: 1 for the translated text and 2 for the key. The tick
+# runs on both sides, and the client's own tick is the copy the test reads. Each probe saves only a
+# changed answer, because a render runs every frame and a save on each would rebuild the chunk on
+# each.
+tick_translated: number = 0
+render_translated: number = 0
+
+export render(ctx: RenderContext) {
+    render_translated = _probe("translate.known")
+    if render_translated != me.get_saved_number("render_translated") {
+        me.set_saved_number("render_translated", render_translated)
+    }
+
+    # A small box, so the chunk this test places is meshed and drawn like any other.
+    ctx.draw_box(0.4, 0.4, 0.4, 0.6, 0.6, 0.6)
+}
+
+export tick() {
+    tick_translated = _probe("translate.known")
+    if tick_translated != me.get_saved_number("tick_translated") {
+        me.set_saved_number("tick_translated", tick_translated)
+    }
+}
+
+# 1 when the key translated and 2 when the answer was the key itself.
+local _probe(key: string) number {
+    if String.translate(key) == "A known text" {
+        return 1
+    }
+    return 2
+}

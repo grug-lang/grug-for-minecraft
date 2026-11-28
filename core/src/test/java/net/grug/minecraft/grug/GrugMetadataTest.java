@@ -264,6 +264,12 @@ class GrugMetadataTest {
                 declared.get(0).savedName(),
                 "The saved name names the declaring mod and key, not the deduplicated label.");
         assertEquals("key.grug.beta.toggle", declared.get(1).savedName());
+        assertEquals(
+                "key.category.alpha.alpha",
+                declared.get(0).category(),
+                "The Controls category names the declaring mod, so its lang file can translate"
+                        + " it.");
+        assertEquals("key.category.beta.beta", declared.get(1).category());
     }
 
     @Test

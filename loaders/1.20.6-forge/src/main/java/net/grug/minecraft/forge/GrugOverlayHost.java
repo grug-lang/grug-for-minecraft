@@ -499,8 +499,8 @@ public final class GrugOverlayHost {
         private final String label;
         private final String nameKey;
 
-        DeclaredKeyMapping(String name, String label, String nameKey, int code) {
-            super(name, code, "key.categories.grug");
+        DeclaredKeyMapping(String name, String label, String nameKey, String category, int code) {
+            super(name, code, category);
             this.label = label;
             this.nameKey = nameKey;
         }
@@ -529,6 +529,7 @@ public final class GrugOverlayHost {
                             declared.savedName(),
                             declared.label(),
                             declared.key().nameKey(),
+                            declared.category(),
                             declared.key().code());
             event.register(mapping);
             declaredBindings.add(new DeclaredBinding(declared.mod(), declared.key().id(), mapping));

@@ -356,7 +356,17 @@ def generate_java_exports(exports: List[Dict[str, Any]]) -> str:
         lines.append("        try {")
         lines.append("            GrugStateLock.lock();")
         lines.append("            try {")
-        lines.append(f"                result = {native_name}({call_str});")
+        # The marker is process-global, so it is set and cleared inside the state lock: before the
+        # lock another thread's dispatch could overwrite it while this one waits, and after it the
+        # same overwrite would hit a dispatch that has already started.
+        lines.append(
+            "                String previousMod = GrugScriptDispatch.beginForEntity(entityHandle);"
+        )
+        lines.append("                try {")
+        lines.append(f"                    result = {native_name}({call_str});")
+        lines.append("                } finally {")
+        lines.append("                    GrugScriptDispatch.end(previousMod);")
+        lines.append("                }")
         lines.append("            } finally {")
         lines.append("                GrugStateLock.unlock();")
         lines.append("            }")

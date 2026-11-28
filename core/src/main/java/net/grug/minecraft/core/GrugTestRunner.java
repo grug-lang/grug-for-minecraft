@@ -1308,20 +1308,23 @@ public class GrugTestRunner {
             GrugTestState.testRuntimeErrors.clear();
         }
 
-        boolean completed;
-        // The test's own script is the mod whose files a host entry such as String.translate may
-        // read, for the whole dispatch and not only inside it.
-        String previousMod = GrugScriptDispatch.begin(owningMod(path));
+        boolean[] completedBox = new boolean[1];
+        boolean[] skipped = new boolean[1];
         try {
-            if (currentTickFnId == Grug.INVALID_GRUG_EXPORT_FN_ID) {
-                completed = callFirstTick(path);
-                if (skippedThisTick) {
-                    skippedThisTick = false;
-                    return;
-                }
-            } else {
-                completed = ops.callExportFn(currentEntityHandle, currentTickFnId);
-            }
+            callOwned(
+                    path,
+                    () -> {
+                        if (currentTickFnId == Grug.INVALID_GRUG_EXPORT_FN_ID) {
+                            completedBox[0] = callFirstTick(path);
+                            if (skippedThisTick) {
+                                skippedThisTick = false;
+                                skipped[0] = true;
+                            }
+                        } else {
+                            completedBox[0] =
+                                    ops.callExportFn(currentEntityHandle, currentTickFnId);
+                        }
+                    });
         } catch (Exception e) {
             // Same fail-fast behavior as before: the first failing test aborts the whole run.
             String msg = e.getMessage();
@@ -1332,9 +1335,14 @@ public class GrugTestRunner {
             }
             fail(path, msg);
             return;
-        } finally {
-            GrugScriptDispatch.end(previousMod);
         }
+
+        // A forwarded test skipped on its first tick: the skip has already ended this test, so the
+        // rest of the tick belongs to the test after it.
+        if (skipped[0]) {
+            return;
+        }
+        boolean completed = completedBox[0];
 
         if (!completed) {
             if (GrugTestState.testExpectedError != null) {
@@ -1758,14 +1766,8 @@ public class GrugTestRunner {
 
         try {
             // The test entity's member scope is the mod's own script, so a host entry that needs
-            // the
-            // running mod, such as String.translate, reads the test's mod there too.
-            String previousMod = GrugScriptDispatch.begin(owningMod(path));
-            try {
-                currentEntityHandle = ops.createEntity(entry.getValue());
-            } finally {
-                GrugScriptDispatch.end(previousMod);
-            }
+            // the running mod, such as String.translate, reads the test's mod there too.
+            callOwned(path, () -> currentEntityHandle = ops.createEntity(entry.getValue()));
             if (currentEntityHandle == 0) {
                 throw new RuntimeException("Failed to create an entity for the test.");
             }
@@ -1816,12 +1818,7 @@ public class GrugTestRunner {
         long initFnId = ops.getExportFnId("Test", "init");
         if (initFnId != Grug.INVALID_GRUG_EXPORT_FN_ID) {
             int errorsBefore = GrugTestState.runtimeErrorCount;
-            String previousMod = GrugScriptDispatch.begin(owningMod(path));
-            try {
-                ops.callInitFn(currentEntityHandle, initFnId);
-            } finally {
-                GrugScriptDispatch.end(previousMod);
-            }
+            callOwned(path, () -> ops.callInitFn(currentEntityHandle, initFnId));
             if (GrugTestState.runtimeErrorCount != errorsBefore) {
                 fail(
                         path,
@@ -1870,6 +1867,29 @@ public class GrugTestRunner {
 
     /** Set by {@link #callFirstTick} when it skipped the test, so tick() returns. */
     private boolean skippedThisTick = false;
+
+    /**
+     * Runs one call into {@code path}'s test script with that script's mod marked as running, all
+     * inside the state lock.
+     *
+     * <p>{@link GrugScriptDispatch} is process-global, so the mark and the call have to be in the
+     * same locked section: a render thread entering the state between a mark set before the lock
+     * and the call itself would run with this test's mod, and this test's next call could then
+     * start after that thread cleared it again. The lock is reentrant, so the native entry the call
+     * makes nests inside this one, and {@link GrugEntities#runLocked} is the same helper a loader
+     * uses for the same order.
+     */
+    private void callOwned(String path, Runnable call) {
+        GrugEntities.runLocked(
+                () -> {
+                    String previousMod = GrugScriptDispatch.begin(owningMod(path));
+                    try {
+                        call.run();
+                    } finally {
+                        GrugScriptDispatch.end(previousMod);
+                    }
+                });
+    }
 
     /**
      * Makes a test's first tick call. A {@code forwarded_} test is skipped unless this run is a

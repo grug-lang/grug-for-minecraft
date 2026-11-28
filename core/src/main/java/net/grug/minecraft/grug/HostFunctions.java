@@ -24,12 +24,17 @@ import net.grug.minecraft.gui.GrugGuiLayoutCodec;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.OptionalInt;
 import java.util.Random;
+import java.util.concurrent.TimeUnit;
 import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
@@ -6039,15 +6044,21 @@ public class HostFunctions {
 
     /**
      * One mod's language texts for one language, with en_us beside them so a key the selected
-     * language lacks falls back to it. Read once per mod and language, because a screen asks for
-     * its labels on every frame and a file read and parse per label would show up in the frame
-     * time.
+     * language lacks falls back to it. Read once per mod, language and version of the files,
+     * because a screen asks for its labels on every frame and a file read and parse per label would
+     * show up in the frame time.
+     *
+     * <p>The version is what {@link #langFileStamp} reads from the files this pair came from, so a
+     * rewritten file answers its new text on the next call without a restart, and a pair that has
+     * not changed is kept.
      */
     private static final class Translations {
+        private final String stamp;
         private final Map<String, String> selected;
         private final Map<String, String> fallback;
 
-        Translations(Map<String, String> selected, Map<String, String> fallback) {
+        Translations(String stamp, Map<String, String> selected, Map<String, String> fallback) {
+            this.stamp = stamp;
             this.selected = selected;
             this.fallback = fallback;
         }
@@ -6066,6 +6077,12 @@ public class HostFunctions {
      * The parsed language files, by mod and language. Only a complete read is kept: a file that
      * does not parse is reported on every call that needs it, the way {@code File.read_text} reads
      * and reports on every call, and a later fix of the file is then seen without a restart.
+     *
+     * <p>An entry is not stale either, because it remembers the version of the files it came from
+     * and a call whose files have changed reads them again: a player who edits a language file, or
+     * copies one into the mod's writable directory, sees the new text on the next call. Keeping the
+     * version in the entry rather than in the key means an edit replaces the entry instead of
+     * leaving the old one beside it.
      */
     private static final Map<String, Translations> translations = new HashMap<>();
 
@@ -6124,28 +6141,70 @@ public class HostFunctions {
             language = DEFAULT_LANGUAGE;
         }
         language = language.toLowerCase(Locale.ROOT);
+        boolean fallback = !language.equals(DEFAULT_LANGUAGE);
         String cacheKey = mod + "\n" + language;
+        String stamp;
+        try {
+            stamp =
+                    langFileStamp(mod, language)
+                            + "\n"
+                            + (fallback ? langFileStamp(mod, DEFAULT_LANGUAGE) : "-");
+        } catch (IllegalArgumentException | IOException e) {
+            // The read below reports the same reason, on this call and on every later one because
+            // the pair is not cached.
+            Grug.hostFunctionErrorHappened(Grug.statePtr, method + ": " + e.getMessage());
+            return new Translations("", null, null);
+        }
         synchronized (translations) {
             Translations cached = translations.get(cacheKey);
-            if (cached != null) {
+            if (cached != null && cached.stamp.equals(stamp)) {
                 return cached;
             }
         }
         LangFile selected = readLangFile(method, mod, language);
-        LangFile fallback =
-                language.equals(DEFAULT_LANGUAGE)
-                        ? selected
-                        : readLangFile(method, mod, DEFAULT_LANGUAGE);
-        Translations made = new Translations(selected.texts, fallback.texts);
+        LangFile fallbackFile = fallback ? readLangFile(method, mod, DEFAULT_LANGUAGE) : selected;
+        Translations made = new Translations(stamp, selected.texts, fallbackFile.texts);
         // A file that could not be read reports its reason on every call, which matches the read it
         // stands in for; only a clean pair is kept, so fixing the file is seen without a restart.
-        if (selected.broken || fallback.broken) {
+        if (selected.broken || fallbackFile.broken) {
             return made;
         }
         synchronized (translations) {
             translations.put(cacheKey, made);
         }
         return made;
+    }
+
+    /**
+     * The version of one of a mod's language files, as the cache above compares it: the path a read
+     * would take and its size and modification time, or a fixed marker when no file is there.
+     *
+     * <p>A stat is what a screen pays per label instead of a read, which is why the read is cached
+     * at all. The size is in the stamp beside the time because it is the one change a timestamp of
+     * coarse granularity can miss, as on a filesystem that writes whole seconds.
+     *
+     * @throws IllegalArgumentException when the path names a directory or leaves the mod's
+     *     directory
+     * @throws IOException when an existing component cannot be read
+     */
+    private static String langFileStamp(String mod, String language) throws IOException {
+        String path = "lang/" + language + ".json";
+        Path file =
+                GrugModData.resolveRead(
+                        GrugCore.getAdapter().getGrugModsDirectory(),
+                        GrugCore.getAdapter().getGameDirectory(),
+                        mod,
+                        path);
+        if (file == null) {
+            return "absent";
+        }
+        BasicFileAttributes attributes =
+                Files.readAttributes(file, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+        return file
+                + " "
+                + attributes.size()
+                + " "
+                + attributes.lastModifiedTime().to(TimeUnit.NANOSECONDS);
     }
 
     /** One language file's texts: an absent file is empty, and an unreadable one is marked. */
