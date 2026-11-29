@@ -124,9 +124,73 @@ export tick(ctx: TestTickContext) {
         state: string = _saved_state(ctx)
         start_count = _set_count(state)
         ctx.assert(start_count > 0, "A first screen open creates the state's first set.")
-        # Add takes the new set's origin from the player, so a player two blocks along X makes the two
-        # sets start at distinct origins: typing the int maximum on the lower one then asks the higher
-        # one for a coordinate past the range.
+        # The refusal below needs two sets at known, different origins. Setting the first row's set to
+        # the player's own feet gives that row a known origin whatever the state held before, and the
+        # Add after the player moves two blocks along X then puts the new set exactly two higher.
+        step = 67
+        ctx.press_world_key(66, false)
+        ctx.not_done()
+        return
+    }
+
+    if step == 67 {
+        if not ctx.screen_open() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The binding should reopen the screen for the origin setup.")
+            ctx.not_done()
+            return
+        }
+        if not ctx.overlay_drawn() {
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        # The Shape list tab is the third chrome button, at x 255 to 375 and y 30 to 50.
+        ctx.click_screen(265, 40, 0)
+        step = 68
+        ctx.not_done()
+        return
+    }
+
+    if step == 68 {
+        if not ctx.overlay_drawn() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The Shape list tab should draw for the origin setup.")
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        # The list's first row is drawn from (180, 74), 20 pixels tall, so (250, 84) selects set 0.
+        ctx.click_screen(250, 84, 0)
+        step = 69
+        ctx.not_done()
+        return
+    }
+
+    if step == 69 {
+        # Set global origin is at (5, 200), 160 wide and 20 high: set 0 moves to the player's floor.
+        ctx.click_screen(85, 210, 0)
+        step = 70
+        ctx.not_done()
+        return
+    }
+
+    if step == 70 {
+        ctx.press_screen_key(256, false, false, true)
+        step = 71
+        ctx.not_done()
+        return
+    }
+
+    if step == 71 {
+        if ctx.screen_open() {
+            presses = presses + 1
+            ctx.assert(presses < 8, "Escape should close the screen after the origin setup.")
+            ctx.press_screen_key(256, false, false, true)
+            ctx.not_done()
+            return
+        }
+        presses = 0
         player: Player = ctx.get_player()
         feet: Vec3 = player.position()
         ctx.set_player_position(feet.x() + 2, feet.y(), feet.z())
@@ -313,7 +377,7 @@ export tick(ctx: TestTickContext) {
         state: string = _saved_state(ctx)
         ctx.assert(_origin_x(state) == _origin_x(before_shift) + 1, "The X row's + should move the current set one block along X.")
         ctx.assert(_every_origin_shifted(state, before_shift, 1), String.concat("The shift should move every set by the same block, not only the current one. Before: ", String.concat(_origins_text(before_shift), String.concat(" after: ", _origins_text(state)))))
-        # The two sets are one block apart, so typing the int maximum on the current one asks the
+        # The two sets are two blocks apart, so typing the int maximum on the current one asks the
         # other for one past it: the whole shift must be refused, leaving every origin and the saved
         # line as they were, because the coordinate it would write is one the next load stops on.
         before_refusal = state
