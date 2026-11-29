@@ -6,6 +6,9 @@
   "mixins": [
     "PacketRegisterMixin"
   ],
+  "client": [
+    "SelectedSlotReportMixin"
+  ],
   "injectors": {
     "defaultRequire": 1
   }

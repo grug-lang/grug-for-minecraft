@@ -1,0 +1,57 @@
+# The hand a test sets is the hand the test reads afterwards (#1981).
+# Alpha 1.1.2_01's client reports the item it holds to the server whenever the item in its own copy
+# of the selected slot changes, and the server writes the reported item into the player's hand. The
+# harness pushes its own inventory to the joined client after every set, so the client's copy
+# changes because of a set the server already made, and the client's next tick reports the item of
+# the set before it: an echo, not a player's own choice.
+# A round trip to the client is what puts that echo behind a later set. The server thread is frozen
+# inside the call, the client ticks while it waits and sends the echo then, and the echo is only
+# read after the tick that made the later set, so it replaces that hand with the older item. Without
+# the round trip the echo is read between ticks, before the later set, and nothing is lost, which is
+# why the same set and read passes in the other tests of every port.
+# The echo is Alpha's alone: the other loaders' clients report a change of the selected slot and
+# not of the item in it, and the server's push changes the client's copy without moving its slot.
+# The reads are bounded rather than timed: one round trip has at most one report in flight, so the
+# forty reads below are more than a run has ever needed.
+set_hand: bool = false
+reads: number = 0
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(200)
+}
+
+export tick(ctx: TestTickContext) {
+    player: Player = ctx.get_player()
+
+    if not set_hand {
+        ctx.set_held_item(player, _bucket())
+        # The round trip: on a dedicated server this is answered by the joined client, which ticks
+        # and reports the bucket it sees before it answers.
+        camera: Vec3 = ctx.camera()
+        ctx.set_held_item(player, _water_bucket())
+        set_hand = true
+        ctx.not_done()
+        return
+    }
+
+    if reads < 40 {
+        reads = reads + 1
+        held: Option[Item] = player.get_held_item()
+        ctx.assert(held.has(), "The hand the test set should still hold an item.")
+        if held.has() {
+            ctx.assert(equals(held.unwrap(), _water_bucket()), "The hand should still hold the water bucket the test set, not the bucket the client reported before it.")
+        }
+        ctx.not_done()
+        return
+    }
+
+    ctx.clear_held_item(player)
+}
+
+local _water_bucket() Item {
+    return item(resource_location("minecraft:water_bucket"))
+}
+
+local _bucket() Item {
+    return item(resource_location("minecraft:bucket"))
+}
