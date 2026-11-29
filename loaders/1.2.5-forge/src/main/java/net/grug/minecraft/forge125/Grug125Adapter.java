@@ -2,6 +2,7 @@ package net.grug.minecraft.forge125;
 
 import cpw.mods.fml.common.FMLCommonHandler;
 
+import net.grug.minecraft.core.GrugBlockIdCache;
 import net.grug.minecraft.core.GrugBlockSync;
 import net.grug.minecraft.core.GrugItemStacks;
 import net.grug.minecraft.core.GrugLightBatch;
@@ -1572,12 +1573,18 @@ public abstract class Grug125Adapter implements ModLoaderAdapter {
         return name == null ? "minecraft:unknown" : canonicalName(name);
     }
 
+    /**
+     * The ids the room check resolved, so the two names a room is built from are resolved once for
+     * the whole room rather than once per cell. The check runs on every tick of a test that waits
+     * for the room it built to settle, so a per-cell resolution was seconds per tick (#1956).
+     */
+    private final GrugBlockIdCache roomBlockIds = new GrugBlockIdCache();
+
     @Override
     public boolean isBlock(Object levelObj, double x, double y, double z, String blockName) {
-        String path = localPath(blockName);
         World world = (World) levelObj;
         return world.getBlockId((int) Math.floor(x), (int) Math.floor(y), (int) Math.floor(z))
-                == blockIdOf(path);
+                == roomBlockIds.idOf(blockName, this::blockIdOf);
     }
 
     /**
@@ -1587,8 +1594,8 @@ public abstract class Grug125Adapter implements ModLoaderAdapter {
      * resolve, so the -1 arm has no test that can reach it.
      */
     @GrugGenerated("an unknown name: the room check only asks with stone and torch, which resolve")
-    private int blockIdOf(String path) {
-        Block block = resolveBlock(path);
+    private int blockIdOf(String blockName) {
+        Block block = resolveBlock(localPath(blockName));
         return block == null ? -1 : block.blockID;
     }
 

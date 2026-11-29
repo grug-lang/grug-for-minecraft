@@ -53,8 +53,8 @@ class GrugTestBoxTest {
 
     /**
      * A world of named blocks that counts what the room build does to it. {@code canTell} is
-     * whether the loader answers {@link ModLoaderAdapter#isBlock}, as 1.2.5 does and the others do
-     * not.
+     * whether the loader answers {@link ModLoaderAdapter#isBlock}, as every loader that can read a
+     * block does.
      */
     private static final class FakeWorld {
         final Map<String, String> blocks = new HashMap<>();

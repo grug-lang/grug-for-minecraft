@@ -2,6 +2,7 @@ package net.grug.minecraft.ornithe;
 
 import net.fabricmc.api.EnvType;
 import net.fabricmc.loader.api.FabricLoader;
+import net.grug.minecraft.core.GrugBlockIdCache;
 import net.grug.minecraft.core.GrugBlockSync;
 import net.grug.minecraft.core.GrugForcedNormalization;
 import net.grug.minecraft.core.GrugGameKeyQueue;
@@ -991,6 +992,39 @@ public class OrnitheAdapter implements ModLoaderAdapter {
                 && !world.isSolidBlock(bx, by, bz)
                 && !world.getMaterial(bx, by, bz).isLiquid()
                 && !world.isSolidBlock(bx, by + 1, bz);
+    }
+
+    /**
+     * The ids the room check resolved, so the two names a room is built from are resolved once for
+     * the whole room rather than once per cell. The check runs on every tick of a test that waits
+     * for the room it built to settle, and resolving a name here scans the mod's declarations and
+     * then the game's block fields, which is seconds per tick per cell (#1956).
+     */
+    private final GrugBlockIdCache roomBlockIds = new GrugBlockIdCache();
+
+    /**
+     * Whether the cell holds the block {@link #placeBlock} would put there for the name. The room
+     * is left in place when every cell answers true, so the clear writes nothing and the batch has
+     * no cell to settle.
+     */
+    @Override
+    public boolean isBlock(Object levelObj, double x, double y, double z, String blockName) {
+        World world = (World) levelObj;
+        return GrugWorldAccess.blockId(
+                        world, (int) Math.floor(x), (int) Math.floor(y), (int) Math.floor(z))
+                == roomBlockIds.idOf(blockName, this::blockIdOf);
+    }
+
+    /**
+     * The id {@link #placeBlock} would put down for the name. The room check this answers only asks
+     * with the names it builds the room from, which always resolve, so the -1 arm has no test that
+     * can reach it.
+     */
+    @GrugGenerated("an unknown name: the room check only asks with stone and torch, which resolve")
+    private int blockIdOf(String blockName) {
+        String path = blockName.contains(":") ? blockName.split(":", 2)[1] : blockName;
+        Block block = resolveBlock(path);
+        return block == null ? -1 : block.id;
     }
 
     @Override
