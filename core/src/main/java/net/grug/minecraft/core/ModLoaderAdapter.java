@@ -1250,6 +1250,19 @@ public interface ModLoaderAdapter {
     default void forgetQueuedGameKeysForTest() {}
 
     /**
+     * Test only: clears the lines the client's chat HUD still draws, when the runner resets the
+     * state a test starts from (#1940).
+     *
+     * <p>A chat line's background fades over 200 ticks, and its alpha on the capture's frame is
+     * what decides those pixels. A line an earlier test printed, or an error it raised, is still
+     * drawn while it fades, at whatever alpha the run's frame rate gave it, so two runs that
+     * capture on opposite sides of a fade differ by the line's rectangle. Cleared here, no capture
+     * holds another test's line. The log keeps every line; only the list the HUD draws goes away. A
+     * dedicated server has no chat HUD, so every server side keeps this no-op.
+     */
+    default void clearChatForTest() {}
+
+    /**
      * Puts the player back where {@link #snapPlayerForTest} found them, and puts their view back to
      * the yaw and pitch it had, so a test's change to the player or the camera does not outlive it.
      * A client restores its own local player; a dedicated server restores its copy of the joined

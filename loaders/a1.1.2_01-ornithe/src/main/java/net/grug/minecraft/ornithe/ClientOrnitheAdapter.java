@@ -2,6 +2,7 @@ package net.grug.minecraft.ornithe;
 
 import net.grug.minecraft.grug.GrugOwnedScreen;
 import net.grug.minecraft.ornithe.client.GrugOwnedScreenHost;
+import net.grug.minecraft.ornithe.mixin.GameGuiAccess;
 import net.ornithemc.osl.lifecycle.api.client.MinecraftInstance;
 
 /**
@@ -37,6 +38,16 @@ public class ClientOrnitheAdapter extends OrnitheAdapter {
         // A CI run logs the line instead of drawing it, so no capture can contain one at any age
         // (#1944). GrugClientHooks holds that branch, with the loader's other client wiring.
         GrugClientHooks.sendChatLine(text);
+    }
+
+    /**
+     * Clears the lines the chat HUD still draws, so a line an earlier test printed cannot be
+     * captured while its background fades (#1940). The log keeps every line. This version has no
+     * method that clears them, so the list the HUD draws is emptied through {@link GameGuiAccess}.
+     */
+    @Override
+    public void clearChatForTest() {
+        ((GameGuiAccess) (Object) MinecraftInstance.get().gui).grug$chatMessages().clear();
     }
 
     /**

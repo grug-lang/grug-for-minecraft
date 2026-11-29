@@ -657,6 +657,13 @@ public class Grug125ClientAdapter extends Grug125Adapter {
     }
 
     @Override
+    public void clearChatForTest() {
+        // clearChatMessages is the game's own "clear all chat messages", which drops only the list
+        // the HUD draws. See #1940.
+        ModLoader.getMinecraftInstance().ingameGUI.clearChatMessages();
+    }
+
+    @Override
     public void closeOpenScreenForTest() {
         // A joined client's controller leaves the open container in place when a screen closes
         // (PlayerControllerMP.func_20086_a is empty), so the player's craftingInventory would keep
