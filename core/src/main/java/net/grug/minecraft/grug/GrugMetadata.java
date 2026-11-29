@@ -566,7 +566,8 @@ public final class GrugMetadata {
 
     /** {@link #writeAtomically(Path, byte[])}, with the move the test can make fail. */
     static void writeAtomically(Path target, byte[] bytes, Mover mover) throws IOException {
-        Path directory = target.toAbsolutePath().getParent();
+        Path file = writtenFile(target);
+        Path directory = file.toAbsolutePath().getParent();
         Path temporary = Files.createTempFile(directory, TEMPORARY_PREFIX, TEMPORARY_SUFFIX);
         boolean moved = false;
         try {
@@ -579,20 +580,42 @@ public final class GrugMetadata {
             try {
                 mover.move(
                         temporary,
-                        target,
+                        file,
                         StandardCopyOption.REPLACE_EXISTING,
                         StandardCopyOption.ATOMIC_MOVE);
             } catch (AtomicMoveNotSupportedException e) {
                 // The platform cannot replace the target in one step, so the file is replaced the
                 // way it can: a plain replace of the temporary over it. The temporary file is
                 // complete by now, so the old file is only ever replaced by the whole new one.
-                mover.move(temporary, target, StandardCopyOption.REPLACE_EXISTING);
+                mover.move(temporary, file, StandardCopyOption.REPLACE_EXISTING);
             }
             moved = true;
         } finally {
             if (!moved) {
                 Files.deleteIfExists(temporary);
             }
+        }
+    }
+
+    /**
+     * The file a write to {@code target} must replace.
+     *
+     * <p>A symbolic link is written through, as {@link Files#write} did: the move replaces the link
+     * itself with a regular file and leaves the file the link names untouched, so an options file
+     * shared between two instances or kept by a sync tool would silently stop being updated. The
+     * real file is what the temporary file is written beside and moved over, so the link survives
+     * and names the same file.
+     *
+     * <p>A link that does not resolve names no file to write, and a write through it would have to
+     * guess a directory and a name. The whole new file replaces the link instead, which is the one
+     * thing that leaves a readable options file where the game looks for it.
+     */
+    private static Path writtenFile(Path target) {
+        if (!Files.isSymbolicLink(target)) return target;
+        try {
+            return target.toRealPath();
+        } catch (IOException e) {
+            return target;
         }
     }
 

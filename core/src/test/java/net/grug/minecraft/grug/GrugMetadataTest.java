@@ -702,6 +702,61 @@ class GrugMetadataTest {
     }
 
     @Test
+    void aSymbolicLinkToTheOptionsFileIsMigratedThroughItAndStaysALink() throws Exception {
+        Path declaredMod = mods.resolve("only");
+        Files.createDirectories(declaredMod);
+        Files.write(
+                new File(declaredMod.toFile(), "about.json").toPath(),
+                "{\"keys\": [{\"id\": \"toggle\", \"name\": \"Toggle\", \"default_key\": \"K\"}]}"
+                        .getBytes(StandardCharsets.UTF_8));
+        installAdapter(mods.toFile());
+
+        Path real = mods.resolve("real-options.txt");
+        Files.write(real, "music:1.0\nkey_Toggle:30\n".getBytes(StandardCharsets.ISO_8859_1));
+        Path link = mods.resolve("options.txt");
+        Files.createSymbolicLink(link, real.getFileName());
+
+        GrugMetadata.migrateSavedKeys(link.toFile(), GrugMetadata.declaredKeys());
+
+        byte[] expected =
+                "music:1.0\nkey_Toggle:30\nkey_key.grug.only.toggle:30\n"
+                        .getBytes(StandardCharsets.ISO_8859_1);
+        assertTrue(
+                Files.isSymbolicLink(link),
+                "A link shared between two instances or kept by a sync tool stays a link.");
+        assertEquals(
+                real.getFileName(),
+                Files.readSymbolicLink(link),
+                "The link still names the file it named before the migration.");
+        assertArrayEquals(
+                expected,
+                Files.readAllBytes(real),
+                "The file behind the link holds the migrated bytes, not a copy the link no longer "
+                        + "names.");
+        assertArrayEquals(
+                expected,
+                Files.readAllBytes(link),
+                "Reading the options file through the link sees the migration.");
+        assertNoTemporaryLeft(mods);
+    }
+
+    @Test
+    void aSymbolicLinkThatDoesNotResolveIsReplacedByTheWholeFile() throws Exception {
+        Path link = mods.resolve("options.txt");
+        Files.createSymbolicLink(link, mods.resolve("missing.txt").getFileName());
+        byte[] migrated = "music:1.0\nkey_Toggle:30\n".getBytes(StandardCharsets.ISO_8859_1);
+
+        GrugMetadata.writeAtomically(link, migrated);
+
+        assertFalse(
+                Files.isSymbolicLink(link),
+                "A link that names no file cannot be written through, so the whole file takes its "
+                        + "place.");
+        assertArrayEquals(migrated, Files.readAllBytes(link));
+        assertNoTemporaryLeft(mods);
+    }
+
+    @Test
     void aCompletedWriteReplacesTheOptionsFileAndLeavesNoTemporary() throws Exception {
         Path options = mods.resolve("options.txt");
         Files.write(options, "music:1.0\n".getBytes(StandardCharsets.ISO_8859_1));
