@@ -4,7 +4,7 @@ package net.grug.minecraft.core;
  * When a joined client sweeps its own copy of the test room's light, and over which box (#1213).
  *
  * <p>1.2.5 sends no light packets: the server relights the room by sweeping its copy ({@link
- * GrugRelight}), while the joined client keeps the light its incremental engine reached from the
+ * GrugLightSweep}), while the joined client keeps the light its incremental engine reached from the
  * block changes it saw, in the order it saw them. A test that leaves a torch lit and a room rebuilt
  * around it can leave the client's copy brighter at one side than the field the blocks define, and
  * a capture then differs from its golden over a smooth gradient. The comparison of #1240 cannot

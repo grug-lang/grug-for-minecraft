@@ -6,10 +6,10 @@ import net.grug.minecraft.core.GrugBlockSync;
 import net.grug.minecraft.core.GrugForcedNormalization;
 import net.grug.minecraft.core.GrugGameKeyQueue;
 import net.grug.minecraft.core.GrugLightBatch;
+import net.grug.minecraft.core.GrugLightSweep;
 import net.grug.minecraft.core.GrugLightSync;
 import net.grug.minecraft.core.GrugLinkArms;
 import net.grug.minecraft.core.GrugOperatorStatus;
-import net.grug.minecraft.core.GrugRelight;
 import net.grug.minecraft.core.GrugRenderSettle;
 import net.grug.minecraft.core.GrugSavedDataSync;
 import net.grug.minecraft.core.GrugSide;
@@ -1008,9 +1008,6 @@ public class StationApiAdapter implements ModLoaderAdapter {
         blockSync.owe(posX, posY, posZ, getBlock(world, posX, posY, posZ));
     }
 
-    /** Sweeps of the room's cells the light may take before it is called not settling. */
-    private static final int RELIGHT_SWEEP_LIMIT = 16;
-
     /**
      * Brings the room's sky and block light to the one field its blocks define, whatever rooms were
      * built before it.
@@ -1019,21 +1016,19 @@ public class StationApiAdapter implements ModLoaderAdapter {
      * with depends on the changes that came before it, as 1.2.5's does (#961). A dedicated server
      * runs only the tests that reach it, in another order from a client-only run, so its room was
      * built over other remains and a wall's bottom rows held a darker field than the golden's
-     * (#1092). Queueing a recompute of the whole box and draining the queue until nothing moves
-     * ends at the exact field. See {@link GrugRelight}.
+     * (#1092). Recomputing the box's cells from its blocks and its neighbours ends at the exact
+     * field. See {@link GrugLightSweep}.
      *
-     * <p>The sky field is swept with the block one because an update recomputes only the field it
-     * was queued for: {@code LightUpdate.updateLight} reads the update's own light type, so a block
-     * update never touches the sky. The room's whole box therefore has to be queued for the sky
-     * too, or the air inside a room put up where the sky was open keeps the sky's 15 after its
-     * walls and ceiling are in place, and the renderer, which bakes the larger of the two, draws
-     * every face of the room at full brightness (#1368).
+     * <p>The sky field is swept as well as the block one because the renderer bakes the larger of
+     * the two: the air inside a room put up where the sky was open would keep the sky's 15 after
+     * its walls and ceiling are in place, and every face of the room would draw at full brightness
+     * (#1368).
      *
      * <p>The build places its blocks with {@code World.setBlock}, which leaves the light alone, so
-     * this settle is the only thing that lights the room, and a box larger than the 32768 cells one
-     * update may cover has to be queued in pieces: {@link GrugRelight} cuts it, because this
-     * engine's {@code LightUpdate} prints {@code Light too large, skipping!} and recomputes nothing
-     * for the whole box.
+     * this settle is the only thing that lights the room. The sweep writes the field through this
+     * version's own light storage and queues nothing, so a box larger than the 32768 cells one
+     * update may cover is no problem, and a room built over untouched terrain no longer leaves the
+     * engine flooding its neighbourhood cell by cell (#1956).
      */
     @Override
     public void relightRoom(
@@ -1079,50 +1074,48 @@ public class StationApiAdapter implements ModLoaderAdapter {
     }
 
     /**
-     * Recomputes both light fields of the box until a whole sweep changes neither, which is all a
+     * Recomputes both light fields of the box from the blocks that define them, which is all a
      * dedicated server owes: its joined client marks the light its packets carry. Shared with
      * {@link ServerStationApiAdapter}, whose {@code relightRoom} overrides the one above so that a
      * server never reaches {@link StationApiRoomRemeshClient}.
      */
     static void settleRoom(
             Object levelObj, int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
-        GrugRelight.settle(
-                new QueuedLight((World) levelObj),
-                minX,
-                minY,
-                minZ,
-                maxX,
-                maxY,
-                maxZ,
-                RELIGHT_SWEEP_LIMIT);
+        GrugLightSweep.sweep(new WorldLight((World) levelObj), minX, minY, minZ, maxX, maxY, maxZ);
     }
 
     /**
-     * This version's queued light engine, as {@link GrugRelight.Room} drives it. The drain runs in
-     * full, as the settle's own does, so a sweep's hash describes a field with no update left
-     * queued. The box each call is given is one {@link GrugRelight} cut to the size this engine
-     * accepts, and the type is what decides which of the two fields the update recomputes.
+     * This version's blocks and light storage, as {@link GrugLightSweep} reads and writes them.
+     *
+     * <p>Both fields are this version's own: the sky starts at 15 where the column is open to it, a
+     * block emits what its luminance table says, and a cell takes one level from its neighbours for
+     * every level of its opacity (at least one). The engine applies the same rule to a cell, so the
+     * field the sweep ends at is the one the engine converges to, only without its queue.
+     *
+     * <p>A cell outside the world has no blocks, and this version's reads answer for it: the sky is
+     * 15 above the top and 0 below it, and the block field is 0. The sweep never writes outside the
+     * box it is given, which is inside the world.
      */
-    private static final class QueuedLight implements GrugRelight.Room {
+    private static final class WorldLight implements GrugLightSweep.Field {
         private final World world;
 
-        QueuedLight(World world) {
+        WorldLight(World world) {
             this.world = world;
         }
 
         @Override
-        public void queueSky(int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
-            this.world.queueLightUpdate(LightType.SKY, minX, minY, minZ, maxX, maxY, maxZ);
+        public int opacity(int x, int y, int z) {
+            return Block.BLOCKS_LIGHT_OPACITY[this.world.getBlockId(x, y, z)];
         }
 
         @Override
-        public void queueBlock(int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
-            this.world.queueLightUpdate(LightType.BLOCK, minX, minY, minZ, maxX, maxY, maxZ);
+        public int emission(int x, int y, int z) {
+            return Block.BLOCKS_LIGHT_LUMINANCE[this.world.getBlockId(x, y, z)];
         }
 
         @Override
-        public void drain() {
-            while (this.world.doLightingUpdates()) {}
+        public boolean seesSky(int x, int y, int z) {
+            return this.world.isTopY(x, y, z);
         }
 
         @Override
@@ -1133,6 +1126,21 @@ public class StationApiAdapter implements ModLoaderAdapter {
         @Override
         public int block(int x, int y, int z) {
             return this.world.getBrightness(LightType.BLOCK, x, y, z);
+        }
+
+        @Override
+        public void setSky(int x, int y, int z, int value) {
+            this.world.setLight(LightType.SKY, x, y, z, value);
+        }
+
+        @Override
+        public void setBlock(int x, int y, int z, int value) {
+            this.world.setLight(LightType.BLOCK, x, y, z, value);
+        }
+
+        @Override
+        public int topY() {
+            return 127;
         }
     }
 

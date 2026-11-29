@@ -5,11 +5,11 @@ import cpw.mods.fml.common.FMLCommonHandler;
 import net.grug.minecraft.core.GrugBlockSync;
 import net.grug.minecraft.core.GrugItemStacks;
 import net.grug.minecraft.core.GrugLightBatch;
+import net.grug.minecraft.core.GrugLightSweep;
 import net.grug.minecraft.core.GrugLightSync;
 import net.grug.minecraft.core.GrugLinkArms;
 import net.grug.minecraft.core.GrugOperatorStatus;
 import net.grug.minecraft.core.GrugRegistryNames;
-import net.grug.minecraft.core.GrugRelight;
 import net.grug.minecraft.core.GrugRelitSections;
 import net.grug.minecraft.core.GrugRenderSettle;
 import net.grug.minecraft.core.GrugSavedDataSync;
@@ -1024,16 +1024,12 @@ public abstract class Grug125Adapter implements ModLoaderAdapter {
                 GrugLightBatch.maxZ());
     }
 
-    /** Sweeps of the room's cells the light may take before it is called not settling. */
-    private static final int RELIGHT_SWEEP_LIMIT = 16;
-
     @Override
     public void relightRoom(
             Object levelObj, int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
         World world = (World) levelObj;
         relitSections.record(minX, minY, minZ, maxX, maxY, maxZ);
-        GrugRelight.sweepUntilStable(
-                () -> relightSweep(world, minX, minY, minZ, maxX, maxY, maxZ), RELIGHT_SWEEP_LIMIT);
+        relightSweep(world, minX, minY, minZ, maxX, maxY, maxZ);
         markSweptSections(world, minX, minY, minZ, maxX, maxY, maxZ);
     }
 
@@ -1055,35 +1051,81 @@ public abstract class Grug125Adapter implements ModLoaderAdapter {
     }
 
     /**
-     * Recomputes the light of every cell of the box once, in a fixed order, and hashes both fields
-     * the renderer bakes a face's brightness from. The engine's incremental updates leave a field
-     * that depends on the changes that came before; a cell recomputed from its neighbours is exact,
-     * so sweeping until nothing moves ends at the one field the blocks define. See {@link
-     * GrugRelight}.
+     * Recomputes both light fields of the box from the blocks that define them, which a second call
+     * on the settled box changes in no cell.
      *
-     * <p>The sky field is hashed with the block field because the renderer takes the larger of the
-     * two: a sweep that is still changing only the sky would otherwise look settled, and the
-     * capture would bake a room lit at the open sky's level (#1368).
+     * <p>The cell is recomputed from the blocks and the light its neighbours hold, rather than
+     * through {@code World.updateAllLightTypes}: that call is this version's incremental engine,
+     * and it floods the neighbourhood of the cell it is given one level at a time, so sweeping a
+     * room built over untouched terrain through it recomputed the whole room over and over, which
+     * is the minutes #1956 measured. See {@link GrugLightSweep}.
      */
-    static long relightSweep(
+    static void relightSweep(
             World world, int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
-        for (int y = minY; y <= maxY; y++) {
-            for (int z = minZ; z <= maxZ; z++) {
-                for (int x = minX; x <= maxX; x++) {
-                    world.updateAllLightTypes(x, y, z);
-                }
-            }
+        GrugLightSweep.sweep(new WorldLight(world), minX, minY, minZ, maxX, maxY, maxZ);
+    }
+
+    /**
+     * This version's blocks and light storage, as {@link GrugLightSweep} reads and writes them.
+     *
+     * <p>Both fields are this version's own: the sky starts at 15 where the column is open to it, a
+     * block emits what its light table says, and a cell takes one level from its neighbours for
+     * every level of its opacity (at least one, and above the highest level it blocks the light
+     * whole). The engine applies the same rule to a cell, so the field the sweep ends at is the one
+     * the engine converges to, only without its queue.
+     *
+     * <p>A cell outside the world has no blocks, and this version's reads answer for it: the sky is
+     * 15 above the top and 0 below it, and the block field is 0. The sweep never writes outside the
+     * box it is given, which is inside the world.
+     */
+    static final class WorldLight implements GrugLightSweep.Field {
+        private final World world;
+
+        WorldLight(World world) {
+            this.world = world;
         }
-        long hash = 0;
-        for (int y = minY; y <= maxY; y++) {
-            for (int z = minZ; z <= maxZ; z++) {
-                for (int x = minX; x <= maxX; x++) {
-                    hash = hash * 31 + world.getSavedLightValue(EnumSkyBlock.Sky, x, y, z);
-                    hash = hash * 31 + world.getSavedLightValue(EnumSkyBlock.Block, x, y, z);
-                }
-            }
+
+        @Override
+        public int opacity(int x, int y, int z) {
+            return this.world.func_48462_d(x, y, z);
         }
-        return hash;
+
+        @Override
+        public int emission(int x, int y, int z) {
+            int blockId = this.world.getBlockId(x, y, z);
+            Block block = blockId == 0 ? null : Block.blocksList[blockId];
+            return block == null ? 0 : block.getLightValue(this.world, x, y, z);
+        }
+
+        @Override
+        public boolean seesSky(int x, int y, int z) {
+            return this.world.canBlockSeeTheSky(x, y, z);
+        }
+
+        @Override
+        public int sky(int x, int y, int z) {
+            return this.world.getSavedLightValue(EnumSkyBlock.Sky, x, y, z);
+        }
+
+        @Override
+        public int block(int x, int y, int z) {
+            return this.world.getSavedLightValue(EnumSkyBlock.Block, x, y, z);
+        }
+
+        @Override
+        public void setSky(int x, int y, int z, int value) {
+            this.world.setLightValue(EnumSkyBlock.Sky, x, y, z, value);
+        }
+
+        @Override
+        public void setBlock(int x, int y, int z, int value) {
+            this.world.setLightValue(EnumSkyBlock.Block, x, y, z, value);
+        }
+
+        @Override
+        public int topY() {
+            return 255;
+        }
     }
 
     /**
