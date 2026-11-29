@@ -3539,7 +3539,10 @@ local _state_shift_origins(text: string, dx: number, dy: number, dz: number) str
     return out
 }
 
-# Whether every origin a shift of every set would write is one the load parses.
+# Whether every origin a shift of every set writes from, and the coordinate it would write, are ones
+# the load parses. A set whose saved origin is not three whole numbers refuses the shift instead of
+# starting from the 0 _origin_piece answers for text it cannot read, because that 0 is not a
+# coordinate the set ever had (#1917).
 
 local _shift_fits(text: string, dx: number, dy: number, dz: number) bool {
     lines: number = _split_count(text, _newline())
@@ -3548,19 +3551,36 @@ local _shift_fits(text: string, dx: number, dy: number, dz: number) bool {
         line: string = _line_at(text, i)
         if _has_prefix(line, "shapeSet=") {
             set: string = String.substring(line, 9, String.length(line))
-            if not _int_fits(_origin_piece(set, 0) + dx) {
+            x: Option[number] = _origin_axis(set, 0)
+            y: Option[number] = _origin_axis(set, 1)
+            z: Option[number] = _origin_axis(set, 2)
+            if not x.has() or not y.has() or not z.has() {
                 return false
             }
-            if not _int_fits(_origin_piece(set, 1) + dy) {
+            if not _int_fits(x.unwrap() + dx) {
                 return false
             }
-            if not _int_fits(_origin_piece(set, 2) + dz) {
+            if not _int_fits(y.unwrap() + dy) {
+                return false
+            }
+            if not _int_fits(z.unwrap() + dz) {
                 return false
             }
         }
         i = i + 1
     }
     return true
+}
+
+# One axis of a set's saved origin as the load parses it, or an empty Option for text the load
+# refuses. _origin_piece answers 0 for such text, which is right for display and wrong for a shift.
+
+local _origin_axis(set: string, index: number) Option[number] {
+    origin: string = _set_field_value(set, "origin")
+    if _split_count(origin, ",") != 3 {
+        return Option.new()
+    }
+    return String.to_integer(_piece(origin, ",", index))
 }
 
 # Whether a whole number is one the state load parses, which is Integer.parseInt's range. The
@@ -4773,7 +4793,14 @@ local _shapelist_set_axis(axis: number, field: Widget) {
         return
     }
     current: string = _state_current_set()
-    delta: number = parsed.unwrap() - _origin_piece(current, axis)
+    # The delta is taken from the set's saved axis, and a saved axis that is not a whole number the
+    # load accepts refuses the Set rather than starting from the 0 _origin_piece answers for it.
+    saved: Option[number] = _origin_axis(current, axis)
+    if not saved.has() {
+        field.set_text_colour(Color.rgb(255, 0, 0))
+        return
+    }
+    delta: number = parsed.unwrap() - saved.unwrap()
     shifted: string = ""
     if axis == 0 {
         shifted = _state_shift_origins(state, delta, 0, 0)
@@ -5467,16 +5494,29 @@ local _shape_set_origin() {
 }
 
 # ShapeScreen.shiftOrigin: State.shiftOrigin moves the current set only, and each moved axis's field
-# is rewritten from the new origin.
+# is rewritten from the new origin. The reference wraps an overlong int, and this port refuses the
+# whole shift instead: an origin outside the range the load parses stops the next load, so neither
+# the set nor a field changes when the value it would write is not one the load accepts (#1978). A
+# saved origin that is not three whole numbers refuses it too, rather than rewriting an axis the set
+# never had from the 0 _origin_piece answers for it.
 
 local _shape_shift(dx: number, dy: number, dz: number) {
     if not _shape_available() {
         return
     }
     set: string = _state_current_set()
-    x: number = _origin_piece(set, 0) + dx
-    y: number = _origin_piece(set, 1) + dy
-    z: number = _origin_piece(set, 2) + dz
+    x_axis: Option[number] = _origin_axis(set, 0)
+    y_axis: Option[number] = _origin_axis(set, 1)
+    z_axis: Option[number] = _origin_axis(set, 2)
+    if not x_axis.has() or not y_axis.has() or not z_axis.has() {
+        return
+    }
+    x: number = x_axis.unwrap() + dx
+    y: number = y_axis.unwrap() + dy
+    z: number = z_axis.unwrap() + dz
+    if not _int_fits(x) or not _int_fits(y) or not _int_fits(z) {
+        return
+    }
     state = _state_with_set(state, _state_index(), _set_with_field(set, "origin", _origin_text(x, y, z)))
     if dx != 0 {
         _shape_put(o_x_field.unwrap(), String.from_number(x))
@@ -5491,7 +5531,9 @@ local _shape_shift(dx: number, dy: number, dz: number) {
 
 # A Set button beside an origin field: Integer.parseInt on the field, then State.setOriginX/Y/Z,
 # which writes the current set's own axis. A field that does not parse turns red and the origin
-# stays, which is the reference's catch; the field keeps the text the player typed.
+# stays, which is the reference's catch; the field keeps the text the player typed. The two axes the
+# Set does not name come from the set's own saved origin, so a set whose origin is not three whole
+# numbers turns the field red rather than writing the 0 an unreadable axis reads as.
 
 local _shape_set_axis(axis: number, field: Widget) {
     if not _shape_available() {
@@ -5503,9 +5545,16 @@ local _shape_set_axis(axis: number, field: Widget) {
         return
     }
     set: string = _state_current_set()
-    x: number = _origin_piece(set, 0)
-    y: number = _origin_piece(set, 1)
-    z: number = _origin_piece(set, 2)
+    x_axis: Option[number] = _origin_axis(set, 0)
+    y_axis: Option[number] = _origin_axis(set, 1)
+    z_axis: Option[number] = _origin_axis(set, 2)
+    if not x_axis.has() or not y_axis.has() or not z_axis.has() {
+        field.set_text_colour(Color.rgb(255, 0, 0))
+        return
+    }
+    x: number = x_axis.unwrap()
+    y: number = y_axis.unwrap()
+    z: number = z_axis.unwrap()
     if axis == 0 {
         x = parsed.unwrap()
     } else if axis == 1 {
