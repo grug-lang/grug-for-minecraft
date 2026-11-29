@@ -41,8 +41,8 @@ public class ClientOrnitheAdapter extends OrnitheAdapter {
 
     /**
      * Clears the lines the chat HUD still draws, so a line an earlier test printed cannot be
-     * captured while its background fades (#1940). The log keeps every line; {@code clearChat}
-     * drops only the list the HUD draws.
+     * captured while its background fades (#1940). {@code clearChat} drops that drawn list, which
+     * this version keeps nothing beside; the run's log keeps every line.
      */
     @Override
     public void clearChatForTest() {

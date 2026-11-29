@@ -481,102 +481,7 @@ public class GrugTestRunner {
                         GrugCore.getAdapter().getGrugModsDirectory()),
                 NATIVE_OPS,
                 System::nanoTime,
-                new TestBoxBuilder() {
-                    @Override
-                    public void snapPlayer() {
-                        GrugCore.getAdapter().snapPlayerForTest();
-                    }
-
-                    @Override
-                    public void resetPlayerInventory() {
-                        GrugCore.getAdapter().resetPlayerInventoryForTest();
-                    }
-
-                    @Override
-                    public void resetPlayerHealth() {
-                        GrugCore.getAdapter().resetPlayerHealthForTest();
-                    }
-
-                    @Override
-                    public void markAchievementsEarned() {
-                        GrugCore.getAdapter().markAchievementsEarnedForTest();
-                    }
-
-                    @Override
-                    public void forgetQueuedGivesForTest() {
-                        GrugCore.getAdapter().forgetQueuedGivesForTest();
-                    }
-
-                    @Override
-                    public void forgetQueuedGameKeysForTest() {
-                        GrugCore.getAdapter().forgetQueuedGameKeysForTest();
-                    }
-
-                    @Override
-                    public void clearChatForTest() {
-                        GrugCore.getAdapter().clearChatForTest();
-                    }
-
-                    @Override
-                    public void build(int radius) {
-                        GrugCore.getAdapter().buildTestBox(radius);
-                    }
-
-                    @Override
-                    public void sweepItems() {
-                        GrugCore.getAdapter().sweepTestItems();
-                    }
-
-                    @Override
-                    public boolean loaderReloading() {
-                        return GrugCore.getAdapter().isLoaderReloading();
-                    }
-
-                    @Override
-                    public boolean staleBlockEntitiesRemain() {
-                        return GrugCore.getAdapter().hasStaleTestBlockEntities();
-                    }
-
-                    @Override
-                    public void closeScreenBeforeFirstTest() {
-                        GrugCore.getAdapter().closeOpenScreenForTest();
-                    }
-
-                    @Override
-                    public double maxGameSpeed() {
-                        return GrugCore.getAdapter().maxGameSpeed();
-                    }
-
-                    @Override
-                    public boolean setGameSpeed(double speed) {
-                        return GrugCore.getAdapter().setGameSpeed(speed);
-                    }
-
-                    @Override
-                    public void requestAutosaveForTest() {
-                        GrugCore.getAdapter().requestAutosaveForTest();
-                    }
-
-                    @Override
-                    public boolean canForceNormalizationForTest() {
-                        return GrugForcedNormalization.canForce(GrugCore.getAdapter());
-                    }
-
-                    @Override
-                    public boolean forceNormalizationForTest() {
-                        return GrugForcedNormalization.force(GrugCore.getAdapter());
-                    }
-
-                    @Override
-                    public boolean restoreNormalizationAfterTest() {
-                        return GrugForcedNormalization.restore(GrugCore.getAdapter());
-                    }
-
-                    @Override
-                    public boolean normalizationEnabledForTest() {
-                        return GrugForcedNormalization.enabled(GrugCore.getAdapter());
-                    }
-                },
+                adapterBoxBuilder(GrugCore.getAdapter()),
                 repeatsFromEnv(),
                 GrugCoverage.fromEnvironment(),
                 modsFromEnv(),
@@ -589,6 +494,111 @@ public class GrugTestRunner {
         // report is recorded for the runner instead of only reported. A run refused before it
         // started has nothing to own. See GrugTestState.testRunActive.
         GrugTestState.runStarting(finished);
+    }
+
+    /**
+     * The box builder the game's runner uses, with every call handed to the loader adapter it was
+     * built with. A method rather than a class written inline in the constructor, so a test can
+     * bind it to a fake adapter and watch a call arrive: a Java test cannot run the game's start,
+     * which is what sets the adapter GrugCore hands out (#1940).
+     */
+    static TestBoxBuilder adapterBoxBuilder(ModLoaderAdapter adapter) {
+        return new TestBoxBuilder() {
+            @Override
+            public void snapPlayer() {
+                adapter.snapPlayerForTest();
+            }
+
+            @Override
+            public void resetPlayerInventory() {
+                adapter.resetPlayerInventoryForTest();
+            }
+
+            @Override
+            public void resetPlayerHealth() {
+                adapter.resetPlayerHealthForTest();
+            }
+
+            @Override
+            public void markAchievementsEarned() {
+                adapter.markAchievementsEarnedForTest();
+            }
+
+            @Override
+            public void forgetQueuedGivesForTest() {
+                adapter.forgetQueuedGivesForTest();
+            }
+
+            @Override
+            public void forgetQueuedGameKeysForTest() {
+                adapter.forgetQueuedGameKeysForTest();
+            }
+
+            @Override
+            public void clearChatForTest() {
+                adapter.clearChatForTest();
+            }
+
+            @Override
+            public void build(int radius) {
+                adapter.buildTestBox(radius);
+            }
+
+            @Override
+            public void sweepItems() {
+                adapter.sweepTestItems();
+            }
+
+            @Override
+            public boolean loaderReloading() {
+                return adapter.isLoaderReloading();
+            }
+
+            @Override
+            public boolean staleBlockEntitiesRemain() {
+                return adapter.hasStaleTestBlockEntities();
+            }
+
+            @Override
+            public void closeScreenBeforeFirstTest() {
+                adapter.closeOpenScreenForTest();
+            }
+
+            @Override
+            public double maxGameSpeed() {
+                return adapter.maxGameSpeed();
+            }
+
+            @Override
+            public boolean setGameSpeed(double speed) {
+                return adapter.setGameSpeed(speed);
+            }
+
+            @Override
+            public void requestAutosaveForTest() {
+                adapter.requestAutosaveForTest();
+            }
+
+            @Override
+            public boolean canForceNormalizationForTest() {
+                return GrugForcedNormalization.canForce(adapter);
+            }
+
+            @Override
+            public boolean forceNormalizationForTest() {
+                return GrugForcedNormalization.force(adapter);
+            }
+
+            @Override
+            public boolean restoreNormalizationAfterTest() {
+                return GrugForcedNormalization.restore(adapter);
+            }
+
+            @Override
+            public boolean normalizationEnabledForTest() {
+                return GrugForcedNormalization.enabled(adapter);
+            }
+        };
     }
 
     /** Visible for tests: builds a runner over the given files without touching GrugCore. */

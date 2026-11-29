@@ -429,6 +429,34 @@ class GrugTestRunnerTest {
     }
 
     @Test
+    void theGamesBoxBuilderHandsTheChatClearToTheAdapter() {
+        // The reset test above supplies its own builder, so it stays green if the builder the game
+        // uses stops handing the chat clear on, and a game run cannot catch that either: a CI run
+        // logs grug's own lines instead of drawing them (#1944). The adapter is faked because a
+        // Java test cannot run the game's start, which is what sets the one GrugCore hands out
+        // (#1940). Deleting the builder's override leaves this test the only caller, so it fails.
+        List<String> calls = new ArrayList<>();
+        ModLoaderAdapter adapter =
+                (ModLoaderAdapter)
+                        Proxy.newProxyInstance(
+                                ModLoaderAdapter.class.getClassLoader(),
+                                new Class<?>[] {ModLoaderAdapter.class},
+                                (proxy, method, args) -> {
+                                    if (method.getName().equals("clearChatForTest")) {
+                                        calls.add("chat");
+                                    }
+                                    return null;
+                                });
+
+        GrugTestRunner.adapterBoxBuilder(adapter).clearChatForTest();
+
+        assertEquals(
+                List.of("chat"),
+                calls,
+                "the game's builder has to hand the reset's chat clear to the loader adapter");
+    }
+
+    @Test
     void aQueuedTickIsStaleOnlyOnceALaterTestHasStarted() {
         // The loader reads the count when it queues the task and asks this when the task runs, so a
         // count that did not move is the same test and the tick belongs to it (#717).

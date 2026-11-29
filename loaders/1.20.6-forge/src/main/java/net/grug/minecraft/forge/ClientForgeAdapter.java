@@ -955,8 +955,10 @@ public class ClientForgeAdapter extends ForgeAdapter {
     @Override
     public void clearChatForTest() {
         // The chat list belongs to the client, and the runner advances on the server thread, so
-        // the clear is handed over and done by the time this returns. Only the lines the HUD draws
-        // go: clearMessages(false) keeps the history of lines this client sent. See #1940.
+        // the clear is handed over and done by the time this returns. clearMessages(false) drops
+        // the drawn lines, the trimmed and complete histories the chat screen scrolls through, the
+        // deletion queue and the chat listener's queue, so the in-game chat screen starts empty
+        // too. The run's log keeps every line. See #1940.
         onClientThread(() -> Minecraft.getInstance().gui.getChat().clearMessages(false));
     }
 

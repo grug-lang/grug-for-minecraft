@@ -658,8 +658,9 @@ public class Grug125ClientAdapter extends Grug125Adapter {
 
     @Override
     public void clearChatForTest() {
-        // clearChatMessages is the game's own "clear all chat messages", which drops only the list
-        // the HUD draws. See #1940.
+        // clearChatMessages is the game's own "clear all chat messages": it empties the list the
+        // HUD draws and sentMessageList beside it, so the in-game chat screen loses its history
+        // here too. The run's log keeps every line. See #1940.
         ModLoader.getMinecraftInstance().ingameGUI.clearChatMessages();
     }
 
