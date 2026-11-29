@@ -178,7 +178,7 @@ public final class GrugOwnedScreenHost extends Screen {
                 rememberedFocus = entry.getKey();
                 rememberedText = field.getValue();
                 rememberedCaret = field.getCursorPosition();
-                rememberedSelection = highlightPosition(field, rememberedCaret);
+                rememberedSelection = GrugTextFieldAccess.highlightPosition(field);
                 break;
             }
         }
@@ -203,20 +203,6 @@ public final class GrugOwnedScreenHost extends Screen {
         field.setCursorPosition(rememberedCaret);
         field.setHighlightPos(rememberedSelection);
         setFocused(field);
-    }
-
-    /**
-     * The other end of a field's selection, which the game's field keeps private. It is the end the
-     * selected text reaches from the caret: the text before the caret is the selection when it
-     * matches, otherwise the selection follows the caret. Text that repeats makes both ends match,
-     * and either end selects the same range, so the caret stays the same either way (#1914).
-     */
-    private static int highlightPosition(EditBox field, int caret) {
-        String selected = field.getHighlighted();
-        if (selected.isEmpty()) return caret;
-        int before = caret - selected.length();
-        if (before >= 0 && field.getValue().startsWith(selected, before)) return before;
-        return caret + selected.length();
     }
 
     /** The game's own widget for one the mod declared, at the state the mod last set it to. */
@@ -433,9 +419,13 @@ public final class GrugOwnedScreenHost extends Screen {
         // keyboard focus is, so the mod sees it first through screen_key and the stack ends after
         // the export returns.
         if (this.getFocused() instanceof EditBox && keyCode != GrugOverlay.KEY_ESCAPE) {
+            EditBox field = (EditBox) this.getFocused();
             // The game's own field refuses a key only while its active flag is still the frame's
             // copy, so the model's own answer decides here (#1884).
-            if (((EditBox) this.getFocused()).active) {
+            if (field.active) {
+                // The field asks the physical keyboard for shift, so a test press could not select
+                // with it; the shift the press itself carried moves the caret here instead.
+                if (moveCaretWithShift(field, keyCode, modifiers)) return true;
                 return super.keyPressed(keyCode, scanCode, modifiers);
             }
             setFocused(null);
@@ -461,6 +451,43 @@ public final class GrugOwnedScreenHost extends Screen {
             if (taken) return true;
         }
         return super.keyPressed(keyCode, scanCode, modifiers);
+    }
+
+    /**
+     * Moves the focused field's caret with the shift the press carried, and answers whether the
+     * press was one of the four caret keys. The game's own field moves its caret only after asking
+     * the physical keyboard for shift, so a test press selected nothing on this loader and the
+     * rebuild test could not make the backward selection the restore reads (#1911, #1914). The
+     * field's own move methods take the flag, which is the state a real shift press leaves, so a
+     * real press moves the same way here as through the game. A control chord is the game's,
+     * because a word move asks the field for a word position, and every other key is the field's
+     * own.
+     */
+    private static boolean moveCaretWithShift(EditBox field, int keyCode, int modifiers) {
+        // A press that carries shift and no chord flag: a control word move or an AltGr character
+        // stays with the game's own handler, and a lock bit beside shift changes nothing.
+        if ((modifiers & GrugOverlayHost.shiftModifier()) == 0) return false;
+        if ((modifiers & (GrugOverlayHost.controlModifier() | GrugOverlayHost.altModifier()))
+                != 0) {
+            return false;
+        }
+        if (keyCode == GrugOverlay.KEY_LEFT) {
+            field.moveCursor(-1, true);
+            return true;
+        }
+        if (keyCode == GrugOverlay.KEY_RIGHT) {
+            field.moveCursor(1, true);
+            return true;
+        }
+        if (keyCode == GrugOverlay.KEY_HOME) {
+            field.moveCursorToStart(true);
+            return true;
+        }
+        if (keyCode == GrugOverlay.KEY_END) {
+            field.moveCursorToEnd(true);
+            return true;
+        }
+        return false;
     }
 
     @Override
