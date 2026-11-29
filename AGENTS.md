@@ -284,8 +284,11 @@ CI. Light jobs stay local: Gradle builds,
   --json status` and dispatch nothing while it is queued or in progress, because the concurrency
   cancels one of the two and neither produces a verdict. On 2026-11-28 six of ten dispatches were
   cancelled, 1,060.6 of 1,503.9 dispatch minutes, and five dispatches of one branch spent 689.5
-  between them for nothing. An experiment that changes only `.github/scripts/` keeps the caches
-  warm. Editing `.github/actions/setup-loader-build/action.yml`, a loader's `gradle.properties` or
+  between them for nothing. A push cancels the same way: three push supersessions on 2026-11-29
+  spent 219.7 job minutes, 7.2 % of that window, so a subagent batches a fix into its next push
+  instead of pushing while its own run is in flight and unread. An experiment that changes only
+  `.github/scripts/` keeps the caches warm. Editing
+  `.github/actions/setup-loader-build/action.yml`, a loader's `gradle.properties` or
   a build file misses the exact cache keys; editing `build.yml` does not. The Gradle dependencies
   fall back to the loader's previous entry (`restore-keys`), but the Minecraft toolchain has no
   fallback, so a miss there fetches it again, about 60 s on `1.20.6-forge`. The plan allows 20
@@ -381,6 +384,9 @@ with `NoClassDefFoundError` (#1246).
 - `GRUG_CI_MODS=a,b` (the `mods` input of `gh workflow run build.yml`) loads every mod but runs only
   the tests of those mods, in the usual path order; an unknown name fails before the game starts. A
   selection without `coverage` leaves the coverage gate short, so use it to try a mod, not to merge.
+  A diagnostic dispatch whose branch cannot satisfy the gate sets that job to `if: false` on its
+  throwaway branch, because `cancel red` otherwise kills the legs the dispatch exists to measure:
+  three such dispatches on 2026-11-29 spent 553.6 job minutes, 18.2 % of that window.
   A pull request's selection is chosen by `.github/scripts/affected-mods.py` from its diff (its CI log
   says why): a change confined to some mods' `grug` namespace runs those mods, the mods that name
   their files, and `coverage`; anything else, or a doubt, runs every mod. A dispatch (`mods` empty)
