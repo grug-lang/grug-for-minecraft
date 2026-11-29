@@ -1,0 +1,84 @@
+# Covers PipeLogicIron.blockActivated, which turns the pipe to the next side that can receive when a
+# player right-clicks it with the wrench. The side is the reference's metadata, which the port saves
+# under "side" as the metadata plus one, so 0 reads as never saved. A fresh pipe runs onBlockPlaced
+# once: it writes metadata 1 and searches from the side after it, so with a block of stone north
+# (side 2), which is no candidate, and chests west and east (sides 4 and 5) it picks west, saved as
+# 5. A click with the wrench searches again from there and picks east, saved as 6, and the next
+# click wraps round to west. A click without the wrench changes nothing, and a pipe with nothing to
+# point at keeps the metadata 1 it was placed with. The block entity's tick is run by hand after each
+# click, because the wrench only sets the request and the tick acts on it. On 1.20.6 the click
+# reaches the block by a packet, so each wait is for the side to change, run until it does. That a
+# click without the wrench changes nothing has no condition to wait for, so it waits a fixed 20
+# ticks.
+# The fixture sits at the player's feet, as wooden_pipe_wrench's does, so the wrench click reaches it.
+step: number = 0
+waited: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y()
+    z: number = origin.z()
+    player: Player = ctx.get_player()
+    wrench: Item = item(resource_location("grug:wrench"))
+
+    if step == 0 {
+        level.place_block(x, y, z - 1, "minecraft:stone")
+        level.place_block(x - 1, y, z, "minecraft:chest")
+        level.place_block(x + 1, y, z, "minecraft:chest")
+        level.place_block(x, y, z, "grug:iron_pipe")
+        ctx.tick_block_entity(_pipe(ctx, level, x, y, z), 1)
+        ctx.assert(_side(ctx, level, x, y, z) == 5, "A fresh pipe should point at side 4, saved as 5, and skip the stone at side 2.")
+
+        # A chunk reload makes the block entity read what it saved, which round_trip_nbt does
+        # without one.
+        ctx.round_trip_nbt(_pipe(ctx, level, x, y, z))
+        ctx.tick_block_entity(_pipe(ctx, level, x, y, z), 1)
+        ctx.assert(_side(ctx, level, x, y, z) == 5, "The side should survive a reload.")
+
+        # A pipe with no neighbour to point at keeps the metadata 1 that onBlockPlaced writes.
+        level.place_block(x + 4, y, z, "grug:iron_pipe")
+        ctx.tick_block_entity(_pipe(ctx, level, x + 4, y, z), 1)
+        ctx.assert(_side(ctx, level, x + 4, y, z) == 2, "A pipe with nothing to point at should keep metadata 1, saved as 2.")
+
+        ctx.set_held_item(player, wrench)
+        ctx.use_block(level, x, y, z)
+        step = 1
+        ctx.not_done()
+    } else if step == 1 {
+        ctx.tick_block_entity(_pipe(ctx, level, x, y, z), 1)
+        if _side(ctx, level, x, y, z) == 6 {
+            ctx.use_block(level, x, y, z)
+            step = 2
+        }
+        ctx.not_done()
+    } else if step == 2 {
+        ctx.tick_block_entity(_pipe(ctx, level, x, y, z), 1)
+        if _side(ctx, level, x, y, z) == 5 {
+            ctx.clear_held_item(player)
+            ctx.use_block(level, x, y, z)
+            step = 3
+            waited = 0
+        }
+        ctx.not_done()
+    } else if step == 3 {
+        ctx.tick_block_entity(_pipe(ctx, level, x, y, z), 1)
+        waited = waited + 1
+        if waited < 20 {
+            ctx.not_done()
+            return
+        }
+        ctx.assert(_side(ctx, level, x, y, z) == 5, "A click without the wrench should leave the side at 4.")
+    }
+}
+
+local _pipe(ctx: TestTickContext, level: Level, x: number, y: number, z: number) BlockEntity {
+    pipe_opt: Option[BlockEntity] = level.get_block_entity(x, y, z)
+    ctx.assert(pipe_opt.has(), "The iron pipe should have a block entity.")
+    return pipe_opt.unwrap()
+}
+
+local _side(ctx: TestTickContext, level: Level, x: number, y: number, z: number) number {
+    return _pipe(ctx, level, x, y, z).get_saved_number("side")
+}

@@ -1,0 +1,56 @@
+# Covers which neighbours the iron pipe grows an arm toward and lets items through. PipeLogicIron
+# overrides neither PipeLogic.isPipeConnected nor PipeTransportItems.isPipeConnected, so with
+# pipes.alwaysConnect at its default false the iron pipe refuses no pipe at all: every pipe this mod
+# has connects, another iron pipe included, and an inventory connects as PipeTransportItems accepts
+# one. A liquid container is not an inventory, so a tank gets no arm even though switchPosition will
+# turn the pipe toward it, because PipeLogicIron.switchPosition accepts an ILiquidContainer where
+# PipeTransportItems.isPipeConnected does not. The fixture asks the rule through the pipe's collision
+# box, as wooden_pipe_connections does.
+phase: number = 0
+
+export tick(ctx: TestTickContext) {
+    if phase == 0 {
+        phase = 1
+        level: Level = ctx.get_client_level()
+        origin: Vec3 = ctx.get_origin()
+        x: number = origin.x()
+        # Band 36, clear of the bands the other pipe tests use.
+        y: number = origin.y() + 36
+        z: number = origin.z()
+        level.place_block(x, y, z, "grug:iron_pipe")
+        # One pipe of every other kind around it, each of which accepts an iron pipe in return: a
+        # wooden pipe refuses only another wooden pipe, a cobblestone pipe only a stone pipe, a stone
+        # pipe only a cobblestone pipe and a golden pipe only another golden pipe.
+        level.place_block(x - 1, y, z, "grug:wooden_pipe")
+        level.place_block(x, y, z - 1, "grug:cobblestone_pipe")
+        level.place_block(x + 1, y, z, "grug:stone_pipe")
+        level.place_block(x, y, z + 1, "grug:golden_pipe")
+        level.place_block(x, y + 1, z, "minecraft:chest")
+
+        # A second iron pipe with a tank to its west, which is the neighbour that is a liquid
+        # container and not an inventory.
+        level.place_block(x + 4, y, z, "grug:iron_pipe")
+        level.place_block(x + 3, y, z, "grug:tank")
+        ctx.not_done()
+    } else if not ctx.world_settled() {
+        ctx.not_done()
+    } else {
+        _check(ctx)
+    }
+}
+
+local _check(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y() + 36
+    z: number = origin.z()
+
+    ctx.assert(ctx.block_collision(level, x, y, z, 0.35, 0.35, 0.35, 0.65, 0.65, 0.65), "The pipe's centre should collide.")
+    ctx.assert(ctx.block_collision(level, x, y, z, 0.02, 0.35, 0.35, 0.2, 0.65, 0.65), "An iron pipe should have an arm toward a wooden pipe.")
+    ctx.assert(ctx.block_collision(level, x, y, z, 0.35, 0.35, 0.02, 0.65, 0.65, 0.2), "An iron pipe should have an arm toward a cobblestone pipe.")
+    ctx.assert(ctx.block_collision(level, x, y, z, 0.8, 0.35, 0.35, 0.98, 0.65, 0.65), "An iron pipe should have an arm toward a stone pipe.")
+    ctx.assert(ctx.block_collision(level, x, y, z, 0.35, 0.35, 0.8, 0.65, 0.65, 0.98), "An iron pipe should have an arm toward a golden pipe.")
+    ctx.assert(ctx.block_collision(level, x, y, z, 0.35, 0.8, 0.35, 0.65, 0.98, 0.65), "An iron pipe should have an arm toward a chest.")
+    ctx.assert(not ctx.block_collision(level, x + 4, y, z, 0.02, 0.35, 0.35, 0.2, 0.65, 0.65), "An iron pipe should have no arm toward a tank, which is not an item inventory.")
+}

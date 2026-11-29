@@ -1,0 +1,82 @@
+# Covers PipeLogicIron.switchPower, which turns the pipe to the next side that can receive whenever
+# the pipe's redstone signal changes, and only then. With chests west and east, the fresh pipe points
+# west; a torch under it then turns it east, taking the torch away turns it west again, and ticking
+# it with the signal unchanged leaves it where it is. The block entity reads the signal every tick,
+# which comes to the same thing as the reference's neighbour change, and its first read is the
+# reference's initialize, which records the signal the pipe starts with. The side is saved under
+# "side" as the metadata plus one, so west (4) is 5 and east (5) is 6.
+# Band 39, clear of the bands the other tests' fixtures use.
+step: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y() + 39
+    z: number = origin.z()
+
+    if step == 0 {
+        level.place_block(x - 1, y, z, "minecraft:chest")
+        level.place_block(x + 1, y, z, "minecraft:chest")
+        level.place_block(x, y, z, "grug:iron_pipe")
+        # The reference's initialize records the signal the pipe starts with, so the first tick reads
+        # it before anything changes it, and records the pipe pointing west.
+        ctx.tick_block_entity(_pipe(ctx, level, x, y, z), 1)
+        ctx.assert(_side(ctx, level, x, y, z) == 5, "A fresh unpowered pipe should point at side 4, saved as 5.")
+
+        # A redstone torch under the pipe powers it through isBlockIndirectlyGettingPowered, as it
+        # powers the golden pipe. It stands on a block of its own so the game does not pop it off.
+        level.place_block(x, y - 2, z, "minecraft:stone")
+        level.place_block(x, y - 1, z, "minecraft:redstone_torch")
+        step = 1
+        ctx.not_done()
+    } else if step == 1 {
+        if level.has_neighbor_signal(x, y, z) {
+            ctx.tick_block_entity(_pipe(ctx, level, x, y, z), 1)
+            if _side(ctx, level, x, y, z) == 6 {
+                # The next tick with the signal unchanged must leave the side where it is.
+                step = 2
+            }
+        }
+        ctx.not_done()
+    } else if step == 2 {
+        ctx.tick_block_entity(_pipe(ctx, level, x, y, z), 10)
+        ctx.assert(_side(ctx, level, x, y, z) == 6, "Ticks with the signal unchanged should not turn the pipe again.")
+        ctx.assert(level.has_neighbor_signal(x, y, z), "The torch should still power the pipe.")
+
+        level.place_block(x, y - 1, z, "minecraft:air")
+        step = 3
+        ctx.not_done()
+    } else if step == 3 {
+        if not level.has_neighbor_signal(x, y, z) {
+            ctx.tick_block_entity(_pipe(ctx, level, x, y, z), 1)
+            if _side(ctx, level, x, y, z) == 5 {
+                # Removing the torch changed the signal, which turns the pipe back; putting it back
+                # turns it east once more.
+                level.place_block(x, y - 1, z, "minecraft:redstone_torch")
+                step = 4
+            }
+        }
+        ctx.not_done()
+    } else {
+        if level.has_neighbor_signal(x, y, z) {
+            ctx.tick_block_entity(_pipe(ctx, level, x, y, z), 1)
+            if _side(ctx, level, x, y, z) == 6 {
+                ctx.tick_block_entity(_pipe(ctx, level, x, y, z), 10)
+                ctx.assert(_side(ctx, level, x, y, z) == 6, "Ticks with the signal unchanged should not turn the pipe again.")
+                return
+            }
+        }
+        ctx.not_done()
+    }
+}
+
+local _pipe(ctx: TestTickContext, level: Level, x: number, y: number, z: number) BlockEntity {
+    pipe_opt: Option[BlockEntity] = level.get_block_entity(x, y, z)
+    ctx.assert(pipe_opt.has(), "The iron pipe should have a block entity.")
+    return pipe_opt.unwrap()
+}
+
+local _side(ctx: TestTickContext, level: Level, x: number, y: number, z: number) number {
+    return _pipe(ctx, level, x, y, z).get_saved_number("side")
+}

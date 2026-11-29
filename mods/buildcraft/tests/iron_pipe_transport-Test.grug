@@ -1,0 +1,84 @@
+# Covers PipeLogicIron.outputOpen, which opens only the side the pipe's metadata names, and
+# PipeTransportItems.allowBouncing, which PipeItemsIron sets. A record at the centre travelling east
+# with the metadata naming north turns north, into the chest there, even though the chest east could
+# have taken it; a record travelling east whose metadata names east, with nothing east, bounces back
+# the way it came and lands in the chest west; and a pipe with nothing to receive anywhere drops the
+# item at its centre. The port saves a pipe's side as "side", the reference's metadata plus one, so
+# north (2) is 3 and east (5) is 6.
+# Band 37, clear of the bands the other tests' fixtures use.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y() + 37
+    z: number = origin.z()
+
+    # The metadata side is the only exit, so the item turns north although east would take it.
+    level.place_block(x, y, z, "grug:iron_pipe")
+    level.place_block(x + 1, y, z, "minecraft:chest")
+    level.place_block(x, y, z - 1, "minecraft:chest")
+    north_pipe: BlockEntity = _entity(ctx, level, x, y, z)
+    north_pipe.set_saved_number("side", 3)
+    _record_at_centre(north_pipe, 5)
+    ctx.tick_block_entity(north_pipe, 60)
+    ctx.assert(_count(ctx, level, x, y, z - 1) == 1, "An iron pipe should hand the item to the chest on its metadata side.")
+    ctx.assert(_count(ctx, level, x + 1, y, z) == 0, "An iron pipe should not hand the item to the side it is not pointing at.")
+    ctx.assert(north_pipe.get_saved_list_size("traveling") == 0, "The item should have left the pipe.")
+
+    # Nothing can receive east, so allowBouncing sends the item back into the chest it came from.
+    level.place_block(x + 4, y, z, "grug:iron_pipe")
+    level.place_block(x + 3, y, z, "minecraft:chest")
+    bounce_pipe: BlockEntity = _entity(ctx, level, x + 4, y, z)
+    bounce_pipe.set_saved_number("side", 6)
+    _record_at_centre(bounce_pipe, 5)
+    ctx.tick_block_entity(bounce_pipe, 60)
+    ctx.assert(_count(ctx, level, x + 3, y, z) == 1, "An iron pipe with no open exit should bounce the item back into the chest it came from.")
+    ctx.assert(bounce_pipe.get_saved_list_size("traveling") == 0, "The bounced item should have left the pipe.")
+
+    # With nothing to receive and nothing to bounce into, the item is dropped at the pipe's centre.
+    level.place_block(x + 8, y, z, "grug:iron_pipe")
+    lone_pipe: BlockEntity = _entity(ctx, level, x + 8, y, z)
+    lone_pipe.set_saved_number("side", 6)
+    _record_at_centre(lone_pipe, 5)
+    ctx.tick_block_entity(lone_pipe, 60)
+    ctx.assert(lone_pipe.get_saved_list_size("traveling") == 0, "A pipe that can hand the item nowhere should drop it.")
+    # The origin is the player's eye, so its coordinates are not whole blocks: the drop is measured
+    # from the pipe's own block, as cobblestone_pipe_drop_face measures its drop at the face.
+    center: Vec3 = lone_pipe.block_pos().center()
+    ctx.assert(level.count_item_entities(center.x(), center.y() - 0.25, center.z(), 0.3) == 1, "The pipe should drop the item at its centre.")
+}
+
+# A record at the pipe's floor at its centre, already heading for its own centre, so the first tick's
+# move reaches the centre and runs the pipe's own pick of an exit.
+local _record_at_centre(pipe: BlockEntity, direction: number) {
+    center: Vec3 = pipe.block_pos().center()
+    index: number = pipe.append_saved_list_record("traveling")
+    pipe.set_saved_list_number("traveling", index, "x", center.x())
+    pipe.set_saved_list_number("traveling", index, "y", center.y() - 0.25)
+    pipe.set_saved_list_number("traveling", index, "z", center.z())
+    pipe.set_saved_list_number("traveling", index, "speed", 0.01)
+    pipe.set_saved_list_number("traveling", index, "direction", direction)
+    pipe.set_saved_list_number("traveling", index, "to_center", 1)
+    pipe.set_saved_list_number("traveling", index, "count", 1)
+    pipe.set_saved_list_number("traveling", index, "damage", 0)
+    pipe.set_saved_list_item("traveling", index, item(resource_location("minecraft:diamond")))
+}
+
+local _entity(ctx: TestTickContext, level: Level, x: number, y: number, z: number) BlockEntity {
+    block_entity: Option[BlockEntity] = level.get_block_entity(x, y, z)
+    ctx.assert(block_entity.has(), "The fixture should have a block entity.")
+    return block_entity.unwrap()
+}
+
+# How many of the chest's slots hold anything, which is one for the diamond each case hands over.
+local _count(ctx: TestTickContext, level: Level, x: number, y: number, z: number) number {
+    chest: BlockEntity = _entity(ctx, level, x, y, z)
+    total: number = 0
+    slot: number = 0
+    size: number = chest.get_inventory_size()
+    while slot < size {
+        total = total + chest.get_item_count_in_slot(slot)
+        slot = slot + 1
+    }
+    return total
+}
