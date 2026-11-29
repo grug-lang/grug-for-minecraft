@@ -1,0 +1,28 @@
+# Covers the ends of TileTank's signed arithmetic in BuildCraft 2.2.14. A negative fill lowers stored
+# by the whole quantity even when the tank holds less, so a tank holding 1000 offered -5000 ends at
+# -4000, where the reference's int is not clamped at zero. A negative empty has no capacity check at
+# all, so a tank holding 1000 taken -20000 ends at 21000, and a later negative fill of 1000 on that
+# tank answers 0: `stored + quantity <= capacity` and `stored <= capacity` are then both false, which
+# is the only case where actualFill refuses an amount and stores nothing.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y() + 20
+    z: number = origin.z()
+
+    level.place_block(x, y, z, "grug:tank")
+    tank: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    tank.set_saved_string("liquid", "minecraft:water")
+    tank.set_saved_number("amount", 1000)
+
+    ctx.assert(tank.offer_liquid("minecraft:water", -5000, 0, true) == -5000, "A negative offer larger than the tank should be answered whole.")
+    ctx.assert(tank.get_liquid_amount() == -4000, "The tank should hold -4000, as the reference's int does.")
+
+    tank.set_saved_number("amount", 1000)
+    ctx.assert(tank.take_liquid(-20000, true) == -20000, "A negative take should be answered whole.")
+    ctx.assert(tank.get_liquid_amount() == 21000, "The tank should gain 20000 from 1000, above its capacity.")
+
+    ctx.assert(tank.offer_liquid("minecraft:water", -1000, 0, true) == 0, "A tank above its capacity should refuse a negative offer.")
+    ctx.assert(tank.get_liquid_amount() == 21000, "The refused offer should have changed nothing.")
+}

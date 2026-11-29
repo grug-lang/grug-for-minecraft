@@ -1,0 +1,38 @@
+# Covers a column of tanks with a negative amount, as TileTank.fill and TileTank.empty walk it in
+# BuildCraft 2.2.14: the entry point still finds the column's end first, and the negative arm belongs
+# to actualFill and actualEmtpy there. Because `used` equals the quantity and `quantityMax - result`
+# is zero, the signed arm neither recurses nor disturbs the other tanks: a negative offer lowers only
+# the bottom tank and a negative take raises only the top one.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y() + 22
+    z: number = origin.z()
+
+    level.place_block(x, y, z, "grug:tank")
+    level.place_block(x, y + 1, z, "grug:tank")
+    bottom: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    top: BlockEntity = level.get_block_entity(x, y + 1, z).unwrap()
+    bottom.set_saved_string("liquid", "minecraft:water")
+    bottom.set_saved_number("amount", 1000)
+    top.set_saved_string("liquid", "minecraft:water")
+    top.set_saved_number("amount", 2000)
+
+    # The offer enters at the bottom tank, which takes the negative amount; the tank above is untouched.
+    ctx.assert(top.offer_liquid("minecraft:water", -500, 0, true) == -500, "A negative offer should answer the negative amount.")
+    ctx.assert(bottom.get_liquid_amount() == 500, "The bottom tank should be lowered by the offer.")
+    ctx.assert(top.get_liquid_amount() == 2000, "The signed arm should not reach the tank above.")
+
+    # The draw enters at the top tank, which takes the negative maximum; the tank below is untouched.
+    ctx.assert(bottom.take_liquid(-700, true) == -700, "A negative take should answer the negative amount.")
+    ctx.assert(top.get_liquid_amount() == 2700, "The top tank should be raised by the take.")
+    ctx.assert(bottom.get_liquid_amount() == 500, "The signed arm should not reach the tank below.")
+
+    # actualFill refuses another liquid before any arithmetic, so a negative offer never reaches the
+    # tank above a bottom tank that holds water.
+    ctx.assert(top.offer_liquid("minecraft:lava", -500, 0, true) == 0, "A column holding water should refuse a negative lava offer.")
+    ctx.assert(bottom.get_liquid_amount() == 500, "The refused offer should have changed nothing.")
+    ctx.assert(top.get_liquid_amount() == 2700, "The refused offer should not have reached the top tank.")
+    ctx.assert(top.get_liquid().unwrap() == "minecraft:water", "The refused offer should not have named its liquid.")
+}

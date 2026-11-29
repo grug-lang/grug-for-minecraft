@@ -11,10 +11,10 @@ export tick(ctx: TestTickContext) {
     be: BlockEntity = level.get_block_entity(x, y, z).unwrap()
 
     be.set_saved_number("take_mode", 4)
-    ctx.expect_error("a finite amount of 0 or more")
+    ctx.expect_error("a finite amount of at most 1000")
     given: number = be.take_liquid_here(1000, true)
 
     be.set_saved_number("take_mode", 5)
-    ctx.expect_error("a finite amount of 0 or more")
+    ctx.expect_error("a finite amount of at most 1000")
     given_again: number = be.take_liquid_here(1000, true)
 }

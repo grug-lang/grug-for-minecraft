@@ -1,0 +1,29 @@
+# Covers TileTank.actualEmtpy with a negative maximum, which BuildCraft 2.2.14 treats as a signed
+# number: `stored >= quantityMax` holds whatever the tank holds, so it raises stored by the maximum
+# and answers the negative maximum itself. `quantityMax - result` is then zero, so nothing recurses.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y() + 20
+    z: number = origin.z()
+
+    level.place_block(x, y, z, "grug:tank")
+    tank: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    tank.set_saved_string("liquid", "minecraft:water")
+    tank.set_saved_number("amount", 1000)
+
+    # A dry negative take only asks: actualEmtpy answers the maximum without storing it.
+    ctx.assert(tank.take_liquid(-500, false) == -500, "A dry negative take should answer the negative amount.")
+    ctx.assert(tank.get_liquid_amount() == 1000, "A dry negative take should have changed nothing.")
+
+    ctx.assert(tank.take_liquid(-500, true) == -500, "A negative take should raise the tank by it.")
+    ctx.assert(tank.get_liquid_amount() == 1500, "The tank should hold 1500 after a negative take of 500.")
+    ctx.assert(tank.get_liquid().unwrap() == "minecraft:water", "The tank should still hold water.")
+
+    # actualEmtpy never looks at the liquid, so a dry tank takes a negative maximum too.
+    level.place_block(x + 2, y, z, "grug:tank")
+    dry: BlockEntity = level.get_block_entity(x + 2, y, z).unwrap()
+    ctx.assert(dry.take_liquid(-1000, true) == -1000, "A dry tank should give a negative take.")
+    ctx.assert(dry.get_liquid_amount() == 1000, "A negative take should raise a dry tank above zero.")
+}

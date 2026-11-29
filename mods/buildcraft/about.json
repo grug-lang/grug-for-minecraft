@@ -113,11 +113,6 @@
 					"what": "The quarry's pipe connection is not modelled (the reference reports every side connected).",
 					"why": "The pipes' neighbour test does not know the quarry yet.",
 					"tracking_issue": 1543
-				},
-				{
-					"what": "A negative amount offered to or taken from a tank moves no liquid in the port, where 2.2.14's TileTank.actualFill lowers stored by a negative quantity and actualEmtpy raises it by a negative maximum, so the reference moves liquid opposite to the sign.",
-					"why": "GrugLiquids.takenAmount refuses a negative answer from offer_liquid, take_liquid, offer_liquid_here and take_liquid_here, and grug has no way to answer the reference's signed amount, so the port answers 0 and changes nothing.",
-					"tracking_issue": 1934
 				}
 			]
 		}
