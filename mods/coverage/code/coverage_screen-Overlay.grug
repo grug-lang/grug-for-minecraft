@@ -126,6 +126,12 @@ widths_written: string = ""
 # screen keeps its values across an `open_over` and the close that brings it back.
 tick_checked: bool = false
 
+# The field's text, kept the same way, so a rebuild declares the text the player left rather than the
+# text this screen opened with: the host restores a focused field's caret and selection only while
+# the text the mod declares did not change, so a rebuild that reset the text would prove nothing
+# about the caret (#1914). The open key puts it back to the text every other screen test expects.
+field_text: string = "text"
+
 # How many times `screen_init` and `screen_closed` have run, and the screen the mod laid out or
 # believed was on top. A stack test reads them from `screen_stack/init.txt` and
 # `screen_stack/closed.txt`: an init the host asked again after a close, and a screen_closed the
@@ -176,6 +182,9 @@ export world_key(ctx: OverlayWorldKeyContext) {
         if ctx.ctrl() {
             row_close_once = true
         }
+        # Every open starts on the text the field was declared with, so a test that typed into an
+        # earlier open of this screen does not start on what it left.
+        field_text = "text"
         screen.open()
     } else if key == 90 {
         # Z resets what the stack tests read, because this mod's own entity outlives a test: the
@@ -187,6 +196,7 @@ export world_key(ctx: OverlayWorldKeyContext) {
         close_count = 0
         frame_written = ""
         tick_checked = false
+        field_text = "text"
         screen_renders = 0
         stack_op = 0
         # The widths the last frame wrote are a cache, not a value the test reads: without this a
@@ -269,10 +279,10 @@ export screen_init(ctx: ScreenInitContext) {
     # the game does are in GUI-scaled pixels and the rows have to be inside the smallest window a
     # run uses.
     if fractional {
-        field.set(screen.add_text_field("type", "text", 10.25, 100.25, 160, 20))
+        field.set(screen.add_text_field("type", field_text, 10.25, 100.25, 160, 20))
         list.set(screen.add_list("rows", width - 150, 130.25, 140, 80, 10))
     } else {
-        field.set(screen.add_text_field("type", "text", 10, 100, 160, 20))
+        field.set(screen.add_text_field("type", field_text, 10, 100, 160, 20))
         list.set(screen.add_list("rows", width - 150, 130, 140, 80, 10))
     }
     list.unwrap().set_rows(list_rows)
@@ -472,10 +482,10 @@ export screen_scroll(ctx: OverlayScrollContext) {
 
 # Writes the text field's own text whenever the player changes it, so the field test can tell a
 # character that landed on the text the mod rewrote from one the game applied to its stale copy.
-# The checkbox's tick is kept here, so the next `screen_init` declares it again: that is how a
-# screen keeps a value the player left while another screen covers it. A press on either screen's
-# button writes which screen's button it was, so the stack tests can tell the top screen took it.
-# No other widget is observed here (#1884).
+# The checkbox's tick and the field's text are kept here, so the next `screen_init` declares them
+# again: that is how a screen keeps a value the player left while another screen covers it. A press
+# on either screen's button writes which screen's button it was, so the stack tests can tell the top
+# screen took it. No other widget is observed here (#1884).
 export screen_widget_changed(ctx: ScreenWidgetContext) {
     widget: Widget = ctx.widget()
     if stack_top == "other" {
@@ -485,6 +495,7 @@ export screen_widget_changed(ctx: ScreenWidgetContext) {
         return
     }
     if field.has() and equals(widget, field.unwrap()) {
+        field_text = widget.text()
         _stack_write("screen_typing/edit.txt", widget.text())
         return
     }

@@ -7,7 +7,8 @@
 # caret with the shift the press itself carried; the test's backward selection is what proves the
 # restore reads the real end of the selection and not the text on either side of the caret, because
 # a field holding "aa" with the caret between the two letters selects the same character whichever
-# end is taken.
+# end is taken. The coverage mod keeps its field's text, so the rebuild declares the text the test
+# left and the caret and selection restore is what the character after it proves.
 # The Beta and Alpha hosts keep their field objects across an init, so their half is the same
 # selection and passes without a change.
 # The game's own text field belongs to the loader, and the logic smoketest has no field or focus, so
