@@ -842,9 +842,11 @@ public class ServerStationApiAdapter extends StationApiAdapter {
      *
      * <p>A region packet still owed to the joined client is not settled, and neither is the poll
      * that only arms its send: the region is what marks the client's sections dirty, so a capture
-     * taken before it reads a mesh baked from the light before it. {@link GrugLightResend#due}
-     * sends nothing for the first poll after a change, which used to fall through to the client's
-     * answer and let the capture go (#1392).
+     * taken before it reads a mesh baked from the light before it. While one is owed the poll asks
+     * the client, because its answer is what says the client has drained the light of the block
+     * changes it was sent, and only then is the region cut and sent. The poll that sends or arms it
+     * answers false, and the next one asks the client again at the revision the send made (#1392,
+     * #1956).
      */
     @Override
     public boolean isWorldSettled() {
@@ -853,13 +855,23 @@ public class ServerStationApiAdapter extends StationApiAdapter {
     }
 
     private boolean settledForStarter() {
-        if (lightResend.pending()) {
-            resendLight();
+        boolean owed = lightResend.pending();
+        boolean clientSettled =
+                GrugArms.tryAsk(
+                        () -> GrugControlStation.server().worldSettled(),
+                        ServerStationApiAdapter::worldSettledFailed);
+        if (owed) {
+            // The joined client's own settle drains the light of the changes it was sent. A region
+            // sent before that drain is lit away by it, leaving the client with the field the drain
+            // computed rather than the swept one, which the two never agree on (#1956). So the
+            // region goes out only once the client answers settled, and the poll that arms or
+            // sends it answers false.
+            if (clientSettled) {
+                resendLight();
+            }
             return false;
         }
-        return GrugArms.tryAsk(
-                () -> GrugControlStation.server().worldSettled(),
-                ServerStationApiAdapter::worldSettledFailed);
+        return clientSettled;
     }
 
     @GrugGenerated("a forwarded settled check fails only when the joined client cannot answer it")

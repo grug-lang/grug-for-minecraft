@@ -627,9 +627,11 @@ public class Grug125ServerAdapter extends Grug125Adapter {
      *
      * <p>A region packet still owed to the joined client is not settled, and neither is the poll
      * that only arms its send: the region is what marks the client's sections dirty, so a capture
-     * taken before it reads a mesh baked from the light before it. Such a poll therefore answers
-     * before it asks the client, and the send bumps the world revision, so the answer the resend
-     * invalidates is one taken before it and the poll after it is a fresh ask (#1161).
+     * taken before it reads a mesh baked from the light before it. While one is owed the poll asks
+     * the client, because its answer is what says the client has drained the light of the block
+     * changes it was sent, and only then is the region cut and sent. The send bumps the world
+     * revision, so the answer the resend invalidates is one taken before it and the next poll is a
+     * fresh ask (#1161, #1956).
      */
     @Override
     public boolean isWorldSettled() {
@@ -639,14 +641,9 @@ public class Grug125ServerAdapter extends Grug125Adapter {
 
     private boolean settledForStarter() {
         boolean owed = lightResend.pending();
-        if (owed) {
-            resendLight();
-        }
-        // A poll that owed the region asked no client, so nothing is settled for this poll.
         World level = (World) getLevel();
         Boolean asked =
-                GrugForge125Arms.forwardedUnless(
-                        owed,
+                GrugForge125Arms.forwarded(
                         () ->
                                 GrugControlServer125.server()
                                         .worldSettled(
@@ -655,9 +652,22 @@ public class Grug125ServerAdapter extends Grug125Adapter {
                                                         (cx, cz) ->
                                                                 clientHasOrWillGet(level, cx, cz))),
                         "TestTickContext.world_settled",
-                        Grug125ServerAdapter::forwardFailed);
+                        Grug125ServerAdapter::forwardFailed,
+                        null);
         GrugForge125Arms.heldIfSettled(asked, placedRegion);
-        return GrugForge125Arms.settled(owed, asked);
+        if (owed) {
+            // The joined client's own settle drains the light of the changes it was sent. A region
+            // sent before that drain is lit away by it, leaving the client with the field the drain
+            // computed rather than the swept one, which the two never agree on (#1956). So the
+            // region goes out only once the client answers settled, and the poll that arms or
+            // sends it answers false. A client that could not answer already failed the test, and
+            // the region still goes out so the run is not held to its deadline for it.
+            if (asked == null || asked) {
+                resendLight();
+            }
+            return false;
+        }
+        return GrugForge125Arms.settled(false, asked);
     }
 
     /**

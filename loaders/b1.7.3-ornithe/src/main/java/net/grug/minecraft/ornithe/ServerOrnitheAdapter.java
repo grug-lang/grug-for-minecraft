@@ -736,10 +736,16 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
      *
      * <p>A region packet still owed to the joined client is not settled, and neither is the poll
      * that only arms its send: the region is what marks the client's sections dirty, so a capture
-     * taken before it reads a mesh baked from the light before it. Such a poll therefore answers
-     * before it asks the client, as 1.2.5-forge's does, and the poll after the send asks it fresh:
-     * {@link GrugLightResend#due} sends nothing for the first poll after a change, which used to
-     * fall through to the client's answer and let the capture go (#1392, #1161).
+     * taken before it reads a mesh baked from the light before it. While one is owed the poll asks
+     * the client, because its answer is what says the client has drained the light of the block
+     * changes it was sent, and only then is the region cut and sent. The poll that sends or arms it
+     * answers false, and the next one asks the client again at the revision the send made (#1392,
+     * #1161, #1956).
+     *
+     * <p>A poll is one question, not a guarantee: the client lights a block change from that change
+     * alone as it arrives, and a region sent before that relight drains is replaced by the field
+     * the drain computed. A test that needs the client to have a change therefore asks until it
+     * answers true (#1502).
      */
     @Override
     public boolean isWorldSettled() {
@@ -749,20 +755,23 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
 
     private boolean pollClientSettled() {
         boolean owed = lightResend.pending();
-        GrugLinkArms.runIf(owed, this::resendLight);
-        // A poll that owed the region asked no client, so nothing is settled for this poll. A
-        // client that refuses the question fails the test and settles the poll.
+        // A client that refuses the question fails the test and settles the poll.
         boolean clientSettled =
-                GrugLinkArms.ifHereElse(
-                        !owed,
-                        false,
-                        () ->
-                                GrugLinkArms.callOrReport(
-                                        () -> GrugControlBeta.server().worldSettled(),
-                                        "TestTickContext.world_settled: ",
-                                        true,
-                                        ServerOrnitheAdapter::reportFailure));
-        return GrugRenderSettle.serverSettled(clientSettled, owed);
+                GrugLinkArms.callOrReport(
+                        () -> GrugControlBeta.server().worldSettled(),
+                        "TestTickContext.world_settled: ",
+                        true,
+                        ServerOrnitheAdapter::reportFailure);
+        if (owed) {
+            // The joined client's own settle drains the light of the changes it was sent. A region
+            // sent before that drain is lit away by it, leaving the client with the field the drain
+            // computed rather than the swept one, which the two never agree on (#1956). So the
+            // region goes out only once the client answers settled, and the poll that arms or
+            // sends it answers false.
+            GrugLinkArms.runIf(clientSettled, this::resendLight);
+            return GrugRenderSettle.serverSettled(clientSettled, true);
+        }
+        return GrugRenderSettle.serverSettled(clientSettled, false);
     }
 
     /**
