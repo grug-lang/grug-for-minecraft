@@ -1,0 +1,10 @@
+# The coverage mod's second overlay file that exports world_binding, which the host must never ask
+# while an earlier overlay of the same mod answers the same press (#1900). A binding press asks the
+# mod's overlay files in clean-name order and ends at the first answer, so coverage_overlay handles
+# every one of the mod's bindings and this handler runs only if the host asks every file instead.
+# It records a receipt in a file, because a test cannot ask an overlay export for its state
+# directly.
+export world_binding(ctx: OverlayWorldBindingContext) {
+    files: File = File.open(r"files")
+    files.write_text("binding_second/pressed.txt", ctx.id())
+}

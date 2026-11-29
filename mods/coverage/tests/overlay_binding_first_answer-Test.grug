@@ -1,0 +1,75 @@
+# Covers the binding pass stopping at its first answer (#1900): a binding press asks the mod's
+# overlay files in clean-name order, and the first file that exports world_binding handles it, so
+# coverage_overlay answers and the later coverage_overlay_second, which exports it too, is never
+# asked. That second handler records a receipt in a file, which a test can read, and this test
+# presses coverage_toggle's declared default key B and reads that receipt after the first overlay's
+# mark proves the press arrived, so a host that pressed nothing cannot pass by leaving it empty. A
+# second press turns the mark off, so the overlay is left as the test found it.
+# On a dedicated leg the overlay is the joined client's, so a receipt it wrote lands in that client's
+# files directory and the empty file this test reads is its own: the mark still proves the press
+# reached the mod, and the client leg is where the emptiness of the receipt is the proof.
+started: bool = false
+pressed: bool = false
+turned_off: bool = false
+waited: number = 0
+cleared_at: number = 0
+
+export tick(ctx: TestTickContext) {
+    if not started {
+        if not me.world_overlay_supported() {
+            # A process without the world overlay hooks draws no mark this test could read, and a
+            # dedicated server's own overlay scripts never see a test press.
+            started = true
+            return
+        }
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        started = true
+        files: File = File.open(r"files")
+        files.write_text("binding_second/pressed.txt", "")
+        ctx.not_done()
+        return
+    }
+
+    if not pressed {
+        pressed = true
+        # B is coverage_toggle's declared default key, so this is the press a player's B makes.
+        ctx.press_world_key(66, false)
+        ctx.not_done()
+        return
+    }
+
+    if not turned_off {
+        # The first overlay's mark proves the press reached the mod, and the handler that drew it
+        # is the only one the press may have run.
+        if not ctx.world_overlay_drawn() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The first overlay should answer the binding press and draw its mark.")
+            ctx.not_done()
+            return
+        }
+        files: File = File.open(r"files")
+        ctx.assert(files.read_text("binding_second/pressed.txt").unwrap() == "", "The second overlay must not receive a binding press the first one answers.")
+        turned_off = true
+        waited = 0
+        # The second press turns the mark off. The press clears the mark, so the absence is read
+        # after a frame's worth of ticks rather than on the next tick, at the game's maximum speed.
+        ctx.press_world_key(66, false)
+        cleared_at = ctx.current_tick()
+        ctx.not_done()
+        return
+    }
+
+    if ctx.current_tick() - cleared_at < 12 {
+        # Asking also asks the client for a frame, which a test that never captures does not get
+        # otherwise.
+        ctx.world_overlay_drawn()
+        ctx.not_done()
+        return
+    }
+    ctx.assert(not ctx.world_overlay_drawn(), "The second binding press turns the first overlay's mark off.")
+    files: File = File.open(r"files")
+    ctx.assert(files.read_text("binding_second/pressed.txt").unwrap() == "", "The second overlay must not receive the second binding press either.")
+}
