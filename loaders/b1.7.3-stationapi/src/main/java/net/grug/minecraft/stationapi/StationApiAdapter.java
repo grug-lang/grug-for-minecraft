@@ -541,10 +541,6 @@ public class StationApiAdapter implements ModLoaderAdapter {
     @Override
     @GrugGenerated("no player: the run has no tests to build a room for until someone has joined")
     public void buildTestBox(int radius) {
-        // The room build is the first thing the runner does for a test, and it dirties the
-        // renderer, so any settle answer from before it describes frames this test must not
-        // capture. See GrugRenderSettle.reset.
-        renderSettle.reset();
         // Beta lights what it draws with the sky light less the darkness the world's clock gives,
         // so a capture taken at night is a different frame from the golden's. A test that starts at
         // night has the clock moved on to the next noon, the way the a1 server's room build does.

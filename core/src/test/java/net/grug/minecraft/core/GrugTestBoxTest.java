@@ -63,6 +63,7 @@ class GrugTestBoxTest {
         int batchEnds = 0;
         final List<String> relights = new ArrayList<>();
         int placementsOutsideBatch = 0;
+        int forgottenFrames = 0;
         boolean batchOpen = false;
         final boolean canTell;
         final boolean separatesLight;
@@ -99,6 +100,9 @@ class GrugTestBoxTest {
                                                 return null;
                                             case "relightRoom":
                                                 relights.add(java.util.Arrays.toString(args));
+                                                return null;
+                                            case "forgetSettledFrames":
+                                                forgottenFrames++;
                                                 return null;
                                             case "placeBlock":
                                                 if (!batchOpen) {
@@ -271,6 +275,37 @@ class GrugTestBoxTest {
         assertEquals(begins + 1, world.batchBegins);
         assertEquals(world.batchBegins, world.batchEnds);
         assertEquals(0, world.placementsOutsideBatch);
+    }
+
+    @Test
+    void aBuildThatWritesNothingDoesNotForgetTheSettleFrames() {
+        FakeWorld world = new FakeWorld(true);
+
+        world.build(3);
+        // The room built from nothing is work for the renderer, so the answer may only count frames
+        // drawn after it.
+        assertEquals(1, world.forgottenFrames);
+
+        // The same whole room again writes nothing, which is what a test that calls set_box_radius
+        // on every tick of a settle wait asks for (#1956).
+        world.build(3);
+        assertEquals(1, world.forgottenFrames);
+
+        // A stray block outside the room is still cleared, so that build is work.
+        world.put(20, 70, -21, "minecraft:dirt");
+        world.build(3);
+        assertEquals(2, world.forgottenFrames);
+    }
+
+    @Test
+    void aLoaderThatCannotTellForgetsTheSettleFramesOnEveryBuild() {
+        FakeWorld world = new FakeWorld(false);
+
+        world.build(3);
+        world.build(3);
+
+        // Every build clears and places the room again, so every one is work for the renderer.
+        assertEquals(2, world.forgottenFrames);
     }
 
     @Test

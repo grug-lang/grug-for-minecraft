@@ -1415,10 +1415,6 @@ public class OrnitheAdapter implements ModLoaderAdapter {
     @Override
     @GrugGenerated("no player: the run has no tests to build a room for until someone has joined")
     public void buildTestBox(int radius) {
-        // The room build is the first thing the runner does for a test, and it dirties the
-        // renderer, so any settle answer from before it describes frames this test must not
-        // capture. See GrugRenderSettle.reset.
-        renderSettle.reset();
         PlayerEntity player = (PlayerEntity) testPlayer();
         if (player == null) return;
         // Beta lights what it draws with the sky light less the darkness the world's clock gives,
