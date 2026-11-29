@@ -1088,7 +1088,11 @@ public abstract class Grug125Adapter implements ModLoaderAdapter {
 
         @Override
         public int opacity(int x, int y, int z) {
-            return this.world.func_48462_d(x, y, z);
+            // The chunk answers with this table and nothing else, and the server jar has no
+            // {@code World.getBlockLightOpacity} to ask: that method is the client's alone, so a
+            // dedicated server threw NoSuchMethodError the first time a room's light was swept
+            // there (#1956). The table is the same one both jars' light engines read.
+            return Block.lightOpacity[this.world.getBlockId(x, y, z)];
         }
 
         @Override
