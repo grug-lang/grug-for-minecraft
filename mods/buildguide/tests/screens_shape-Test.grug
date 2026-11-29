@@ -1127,6 +1127,10 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 116 {
+        # The setter wrote a `g` record for every shape the set holds, and a set whose current shape
+        # is `g` draws nothing at all, origin cube included, so this mark can only come from
+        # _any_generating answering the record pending for the pass that follows to turn the Torus
+        # into its stalled `s`.
         if not ctx.world_overlay_drawn() {
             waited = waited + 1
             ctx.assert(waited < 200, "A frame with a Torus radius of 10000 should still draw.")
@@ -1674,6 +1678,9 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 151 {
+        # The load writes no generation record, and a record-less shape that is not current reads as
+        # ready (`r`), so the only frame that can mark the world here is the current, record-less
+        # Circle: _any_generating answers it pending and the pass that follows stalls it to `s`.
         if not ctx.world_overlay_drawn() {
             waited = waited + 1
             ctx.assert(waited < 200, "The reloaded overlay should load the saved state and draw its set.")
@@ -1750,6 +1757,10 @@ export tick(ctx: TestTickContext) {
         # A shape restorePersistence made and no generation ever walked draws nothing at all, origin
         # cube included. A record-less shape read as ready would have drawn the origin cube and, at
         # 1e20, stalled the set, so any frame in these forty ticks would mark the pass.
+        # This reads the other half of the pending rule: the Ellipsoid was record-less and not
+        # current after the load, `r` and so not pending, and choosing it wrote `u`, which is not
+        # pending either. Either one treated as pending would have walked it into `s` by now, and a
+        # stalled set draws its origin cube.
         ctx.assert(not ctx.world_overlay_drawn(), "A restored shape that nothing generated should draw nothing at all, not even its origin cube.")
         draw_checks = draw_checks + 1
         if draw_checks < 40 {

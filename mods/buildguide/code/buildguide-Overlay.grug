@@ -4246,20 +4246,33 @@ local _generate_all(ctx: OverlayWorldContext) {
 
 # Whether any set still waits on a shape's generation pass, which a stalled or completed shape is not.
 # The current shape of a set the file created still waits, since a record is written only by a pass.
+# One pass over the state text answers it for every set: asking _state_set_at for each set and
+# _set_gen_pending for each of the fifteen ids split and walked the state and the set's field list
+# thousands of times on every world frame, which is what tripped the 100 ms grug call limit on a
+# runner that had fallen behind (#1954). Nothing is cached across frames, so a change is seen on the
+# next one.
 
 local _any_generating() bool {
-    count: number = _state_set_count()
-    i: number = 0
-    while i < count {
-        set: string = _state_set_at(state, i)
-        id: number = 0
-        while id < _shape_count() {
-            if _set_gen_pending(set, id) {
-                return true
-            }
-            id = id + 1
+    length: number = String.length(state)
+    newline: string = _newline()
+    carriage: string = String.from_character(13)
+    start: number = 0
+    while start < length {
+        end: number = _index_from(state, newline, start)
+        if end < 0 {
+            end = length
         }
-        i = i + 1
+        line: string = String.substring(state, start, end)
+        width: number = String.length(line)
+        # A CRLF file reads as the same lines Scanner.nextLine gives, as _line_at does.
+        if width > 0 and String.substring(line, width - 1, width) == carriage {
+            line = String.substring(line, 0, width - 1)
+            width = width - 1
+        }
+        if _has_prefix(line, "shapeSet=") and _set_any_gen_pending(String.substring(line, 9, width)) {
+            return true
+        }
+        start = end + 1
     }
     return false
 }
@@ -4361,6 +4374,29 @@ local _set_gen_pending(set: string, id: number) bool {
         return id == _set_int(set, "index", 0)
     }
     return _set_gen_kind(set, id) == "g"
+}
+
+# Whether any shape this set holds still waits on a generation pass, which _set_gen_pending answers
+# for one id: a record whose kind is `g`, or the set's current shape, whose record nothing has
+# written yet. A stalled (`s`), loaded-not-walked (`u`) or completed (`r`) record is not pending, and
+# neither is a record-less shape that is not current. One scan of the set's own fields answers it,
+# where asking that per id split and walked the field list fifteen times on every world frame.
+# Every record is written as `gen<id>=<kind>,<since>,<cells>` (see _set_gen_put), so the text holds
+# `=g,` exactly when a record is generating: the set's own fields are numbers, booleans and colours,
+# and a saved shape entry is a class name with numbers, so no other field can hold it. The current
+# shape's key search carries the `=`, because `gen1=` is not inside `gen10=`. An integer a stopped
+# load left outside the registry names no shape, so no record of it is the pending one.
+
+local _set_any_gen_pending(set: string) bool {
+    fields: string = _set_fields(set)
+    if String.index_of(fields, "=g,") >= 0 {
+        return true
+    }
+    index: number = _set_int(set, "index", 0)
+    if index < 0 or index >= _shape_count() {
+        return false
+    }
+    return String.index_of(fields, String.concat(_set_gen_key(index), "=")) < 0
 }
 
 # ShapeSet.updateAllShapes, which every setter of the set's colours and cube sizes ends in: every
