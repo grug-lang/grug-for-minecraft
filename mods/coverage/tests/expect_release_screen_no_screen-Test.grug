@@ -1,0 +1,22 @@
+# A release of a mouse button with no screen open is a host error (#1909). The 1.20.6 host builds
+# its release on the client thread and reports the no-screen arm from there, and Alpha, Beta and
+# Beta's StationAPI report it in their own adapter; the test closes the screen and asks for the
+# release, so the arm a run never reached is the one that answers. The 1.2.5 host shows its empty
+# screen when a test closes, so its release still finds a screen and this test leaves that loader
+# alone. A dedicated server forwards a release to the joined client, whose error cannot reach the
+# server's test, so the dedicated leg is left alone too.
+started: bool = false
+
+export tick(ctx: TestTickContext) {
+    if not started {
+        started = true
+        if me.on_dedicated_server() or me.loader_name() == "1.2.5-forge" {
+            return
+        }
+        ctx.close_screen()
+        ctx.assert(not ctx.screen_open(), "The test's own close should leave no screen open.")
+        ctx.expect_error("TestTickContext.release_screen: There is no screen open to release on.")
+        ctx.release_screen(60, 80, 0)
+        return
+    }
+}

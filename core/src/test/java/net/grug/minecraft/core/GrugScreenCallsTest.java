@@ -228,20 +228,24 @@ class GrugScreenCallsTest {
         assertFalse(forwarded.screenOpen());
         assertEquals(0.0, forwarded.read(GrugScreenCalls.SCREEN_WIDTH));
         assertFalse(forwarded.pressScreenKey(1, false, false, true));
+        assertFalse(forwarded.pressScreenKeyAltgr(64));
         assertFalse(forwarded.scrollScreen(0, 0, 1));
         forwarded.closeScreen();
         assertFalse(forwarded.clickScreen(12, 34, 0));
         forwarded.openInventory();
 
-        assertEquals(7, failures.size(), failures.toString());
+        assertEquals(8, failures.size(), failures.toString());
         assertTrue(failures.get(0).startsWith("TestTickContext.screen_open: "), failures.get(0));
         assertTrue(failures.get(1).startsWith("TestTickContext.screen_width: "), failures.get(1));
         assertTrue(
                 failures.get(2).startsWith("TestTickContext.press_screen_key: "), failures.get(2));
-        assertTrue(failures.get(3).startsWith("TestTickContext.scroll_screen: "), failures.get(3));
-        assertTrue(failures.get(4).startsWith("TestTickContext.close_screen: "), failures.get(4));
-        assertTrue(failures.get(5).startsWith("TestTickContext.click_screen: "), failures.get(5));
-        assertTrue(failures.get(6).startsWith("TestTickContext.open_inventory: "), failures.get(6));
+        assertTrue(
+                failures.get(3).startsWith("TestTickContext.press_screen_key_altgr: "),
+                failures.get(3));
+        assertTrue(failures.get(4).startsWith("TestTickContext.scroll_screen: "), failures.get(4));
+        assertTrue(failures.get(5).startsWith("TestTickContext.close_screen: "), failures.get(5));
+        assertTrue(failures.get(6).startsWith("TestTickContext.click_screen: "), failures.get(6));
+        assertTrue(failures.get(7).startsWith("TestTickContext.open_inventory: "), failures.get(7));
         for (String failure : failures) {
             assertTrue(failure.contains("No client has started a run"), failure);
         }
