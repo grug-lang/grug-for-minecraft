@@ -1257,8 +1257,10 @@ public interface ModLoaderAdapter {
      * what decides those pixels. A line an earlier test printed, or an error it raised, is still
      * drawn while it fades, at whatever alpha the run's frame rate gave it, so two runs that
      * capture on opposite sides of a fade differ by the line's rectangle. Cleared here, no capture
-     * holds another test's line. The log keeps every line; only the list the HUD draws goes away. A
-     * dedicated server has no chat HUD, so every server side keeps this no-op.
+     * holds another test's line. The run's log keeps every line, but the in-game chat screen does
+     * not: on most loaders the game's own clear also drops the history that screen scrolls through,
+     * because the version has one list for both. A dedicated server has no chat HUD, so every
+     * server side keeps this no-op.
      */
     default void clearChatForTest() {}
 
