@@ -2,11 +2,14 @@
 # 1.2.5 hosts build the game's own field again on every resize, and the new field used to put the
 # caret at the end of its text and drop the selection. The test focuses the field, moves the caret,
 # selects text, rebuilds the screen the way a resize does, and types a character: the character
-# replaces the selected text when both survived, and lands at the end of the field when neither did.
-# The 1.20.6 field asks the physical keyboard for shift, which a test press cannot hold, so its half
-# proves the caret alone by moving it one character; the other loaders select text and prove the
-# selection too. The Beta and Alpha hosts keep their field objects across an init, so their half is
-# the same selection and passes without a change.
+# replaces the selected text when both survived, and lands where the caret was when only that did.
+# The 1.20.6 field asks the physical keyboard for shift, so the 1.20.6 host moves a shift press's
+# caret with the shift the press itself carried; the test's backward selection is what proves the
+# restore reads the real end of the selection and not the text on either side of the caret, because
+# a field holding "aa" with the caret between the two letters selects the same character whichever
+# end is taken.
+# The Beta and Alpha hosts keep their field objects across an init, so their half is the same
+# selection and passes without a change.
 # The game's own text field belongs to the loader, and the logic smoketest has no field or focus, so
 # the test asks text_field_typing_supported and returns early where it is false. It also returns
 # early on a loader without a screen host and on the dedicated server, whose joined client owns the
@@ -14,7 +17,6 @@
 started: bool = false
 step: number = 0
 waited: number = 0
-physical_shift: bool = false
 
 export init(ctx: TestInitContext) {
     ctx.set_max_ticks(2000)
@@ -34,7 +36,6 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
-        physical_shift = String.index_of(me.loader_name(), "1.20.6") >= 0
         files: File = File.open(r"files")
         files.write_text("screen_typing/edit.txt", "")
         ctx.not_done()
@@ -98,13 +99,6 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 3 {
-        if physical_shift {
-            # One character to the right, so the caret alone has a position to come back to.
-            ctx.press_screen_key(262, false, false, true)
-            step = 5
-            ctx.not_done()
-            return
-        }
         # Shift+Right selects the character after the caret, and the next one extends it to "te".
         ctx.press_screen_key(262, false, true, true)
         step = 4
@@ -129,8 +123,7 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 6 {
-        # A character typed after the rebuild lands where the caret was, and replaces the selection
-        # when the field kept it.
+        # A character typed after the rebuild replaces the selection when the field kept it.
         ctx.press_screen_key(88, false, false, true)
         step = 7
         ctx.not_done()
@@ -138,22 +131,142 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 7 {
-        files: File = File.open(r"files")
-        text: Option[string] = files.read_text("screen_typing/edit.txt")
-        ctx.assert(text.has(), "The focused field should report the text the character typed after the rebuild left.")
-        if text.has() {
-            # The message names the text the field holds, because a field that started on another
-            # test's text or lost what the rebuild carried fails here with a value the line shows.
-            if physical_shift {
-                ctx.assert(text.unwrap() == "txext", String.concat("A rebuild should keep the caret one character in, so the typed x lands after the first t and the field holds ", text.unwrap()))
-            } else {
-                ctx.assert(text.unwrap() == "xxt", String.concat("A rebuild should keep the caret and the selection on \"te\", so the typed x replaces it and the field holds ", text.unwrap()))
-            }
-        }
+        # The message names the text the field holds, because a field that started on another
+        # test's text or lost what the rebuild carried fails here with a value the line shows.
+        ctx.assert(_text(ctx) == "xxt", String.concat("A rebuild should keep the caret and the selection on \"te\", so the typed x replaces it and the field holds ", _text(ctx)))
+        # The field is emptied and typed into again, so the next selection starts from a text the
+        # test wrote itself.
+        ctx.press_screen_key(269, false, false, true)
+        step = 8
+        ctx.not_done()
+        return
+    }
+
+    if step == 8 {
+        ctx.press_screen_key(8, false, false, true)
+        step = 9
+        ctx.not_done()
+        return
+    }
+
+    if step == 9 {
+        ctx.press_screen_key(8, false, false, true)
+        step = 10
+        ctx.not_done()
+        return
+    }
+
+    if step == 10 {
+        ctx.press_screen_key(8, false, false, true)
+        step = 11
+        ctx.not_done()
+        return
+    }
+
+    if step == 11 {
+        ctx.assert(_text(ctx) == "", String.concat("Three Backspaces after End should empty the field, and it holds ", _text(ctx)))
+        ctx.press_screen_key(65, false, false, true)
+        step = 12
+        ctx.not_done()
+        return
+    }
+
+    if step == 12 {
+        ctx.press_screen_key(65, false, false, true)
+        step = 13
+        ctx.not_done()
+        return
+    }
+
+    if step == 13 {
+        ctx.assert(_text(ctx) == "aa", String.concat("Two typed a's should give the field \"aa\", and it holds ", _text(ctx)))
+        # Shift+Left moves the caret before the second a, so the selection reaches forward from the
+        # caret: the field holds "aa" and either end of that selection selects the same character,
+        # which is what a restore that guesses the end from the text gets wrong.
+        ctx.press_screen_key(263, false, true, true)
+        step = 14
+        ctx.not_done()
+        return
+    }
+
+    if step == 14 {
+        ctx.rebuild_screen()
+        step = 15
+        ctx.not_done()
+        return
+    }
+
+    if step == 15 {
+        # The typed b replaces the selected second a, so the field reads "ab"; a restore that took
+        # the other end of the selection replaces the first a and leaves "ba".
+        ctx.press_screen_key(66, false, false, true)
+        step = 16
+        ctx.not_done()
+        return
+    }
+
+    if step == 16 {
+        ctx.assert(_text(ctx) == "ab", String.concat("A rebuild should keep the backward selection on the second a, so the typed b replaces it and the field holds ", _text(ctx)))
+        # Shift+Home extends the selection back to the start of the field, which the typed c
+        # replaces whole.
+        ctx.press_screen_key(268, false, true, true)
+        step = 17
+        ctx.not_done()
+        return
+    }
+
+    if step == 17 {
+        ctx.press_screen_key(67, false, false, true)
+        step = 18
+        ctx.not_done()
+        return
+    }
+
+    if step == 18 {
+        ctx.assert(_text(ctx) == "c", String.concat("Shift+Home should select the whole field, so the typed c replaces it and the field holds ", _text(ctx)))
+        # Home drops the selection, and Shift+End extends a new one to the end instead.
+        ctx.press_screen_key(268, false, false, true)
+        step = 19
+        ctx.not_done()
+        return
+    }
+
+    if step == 19 {
+        ctx.press_screen_key(269, false, true, true)
+        step = 20
+        ctx.not_done()
+        return
+    }
+
+    if step == 20 {
+        ctx.press_screen_key(68, false, false, true)
+        step = 21
+        ctx.not_done()
+        return
+    }
+
+    if step == 21 {
+        ctx.assert(_text(ctx) == "d", String.concat("Shift+End should select the whole field, so the typed d replaces it and the field holds ", _text(ctx)))
+        # A shifted digit is a shifted character and not a caret move, so the field types it.
+        ctx.press_screen_key(49, false, true, true)
+        step = 22
+        ctx.not_done()
+        return
+    }
+
+    if step == 22 {
+        ctx.assert(_text(ctx) == "d!", String.concat("Shift+1 should type ! after the field's d, and the field holds ", _text(ctx)))
         ctx.close_screen()
         ctx.assert(not ctx.screen_open(), "The test's own close should leave no screen open.")
         return
     }
 
     ctx.not_done()
+}
+
+# The text the overlay last reported for its field. The file is written in the same tick as the key
+# that changed the text, because the field reports its edit from the game's own key handler.
+local _text(ctx: TestTickContext) string {
+    files: File = File.open(r"files")
+    return files.read_text("screen_typing/edit.txt").unwrap()
 }
