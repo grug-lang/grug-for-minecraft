@@ -896,8 +896,9 @@ public final class GrugOwnedScreens {
     }
 
     private static void askRow(GrugOwnedScreen screen, GrugWidget widget, int index) {
+        // prepareFrame asks only when canAsk holds, and nothing in the loop can change the
+        // screen's script, so the row export is askable here (#1912).
         GrugOverlayScripts.Script script = screen.script();
-        if (!canAsk(script, script.screenListRowFnId)) return;
         GrugListRowResponse.rowAsked();
         GrugListRowResponse response = new GrugListRowResponse(index, widget);
         long responseId =
