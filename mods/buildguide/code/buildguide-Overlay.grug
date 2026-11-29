@@ -3390,7 +3390,10 @@ local _apply_pending(x: number, y: number, z: number) {
             dx: number = Math.floor(x) - _origin_piece(set, 0)
             dy: number = Math.floor(y) - _origin_piece(set, 1)
             dz: number = Math.floor(z) - _origin_piece(set, 2)
-            state = _state_shift_origins(state, dx, dy, dz)
+            shifted: string = _state_shift_origins(state, dx, dy, dz)
+            if String.length(shifted) > 0 {
+                state = shifted
+            }
         }
     }
 }
@@ -3509,7 +3512,16 @@ local _state_with_set(text: string, wanted: number, set: string) string {
     return out
 }
 
+# Every set's origin shifted by the same delta, or "" when the whole shift is refused because one
+# origin it would write is outside the range the load parses. The reference's int arithmetic wraps
+# there, but an origin is text this port saves, and a wrapped coordinate is not the one the player
+# asked for while an out-of-range one stops the next load (#1917). All translated coordinates are
+# checked before any line is rewritten, so a refused shift leaves every origin as it was.
+
 local _state_shift_origins(text: string, dx: number, dy: number, dz: number) string {
+    if not _shift_fits(text, dx, dy, dz) {
+        return ""
+    }
     out: string = ""
     lines: number = _split_count(text, _newline())
     i: number = 0
@@ -3525,6 +3537,38 @@ local _state_shift_origins(text: string, dx: number, dy: number, dz: number) str
         i = i + 1
     }
     return out
+}
+
+# Whether every origin a shift of every set would write is one the load parses.
+
+local _shift_fits(text: string, dx: number, dy: number, dz: number) bool {
+    lines: number = _split_count(text, _newline())
+    i: number = 0
+    while i < lines {
+        line: string = _line_at(text, i)
+        if _has_prefix(line, "shapeSet=") {
+            set: string = String.substring(line, 9, String.length(line))
+            if not _int_fits(_origin_piece(set, 0) + dx) {
+                return false
+            }
+            if not _int_fits(_origin_piece(set, 1) + dy) {
+                return false
+            }
+            if not _int_fits(_origin_piece(set, 2) + dz) {
+                return false
+            }
+        }
+        i = i + 1
+    }
+    return true
+}
+
+# Whether a whole number is one the state load parses, which is Integer.parseInt's range. The
+# reference stores coordinates and integer properties in a Java int, so a value outside this range is
+# one it never writes; this port writes the text the next load reads, which refuses such a value.
+
+local _int_fits(value: number) bool {
+    return value >= -2147483648 and value <= 2147483647
 }
 
 # ---------------------------------------------------------------- the screen helpers
@@ -4696,7 +4740,11 @@ local _shapelist_shift(dx: number, dy: number, dz: number) {
     if _state_set_count() == 0 {
         return
     }
-    state = _state_shift_origins(state, dx, dy, dz)
+    shifted: string = _state_shift_origins(state, dx, dy, dz)
+    if String.length(shifted) == 0 {
+        return
+    }
+    state = shifted
     set: string = _state_current_set()
     if dx != 0 {
         _shapelist_put(s_x_field.unwrap(), String.from_number(_origin_piece(set, 0)))
@@ -4711,7 +4759,9 @@ local _shapelist_shift(dx: number, dy: number, dz: number) {
 
 # A Set button: Integer.parseInt on its field, then the difference to the current set's origin shifted
 # across every set. A field that does not parse turns red and the origins stay, which is the
-# reference's catch.
+# reference's catch. A shift whose own translated coordinate another set cannot hold is refused the
+# same way, because the origin it would write is one the next load stops on (#1917); the field keeps
+# its text and its colour either way, so the refusal is the red the unparseable field gets.
 
 local _shapelist_set_axis(axis: number, field: Widget) {
     if _state_set_count() == 0 {
@@ -4724,18 +4774,25 @@ local _shapelist_set_axis(axis: number, field: Widget) {
     }
     current: string = _state_current_set()
     delta: number = parsed.unwrap() - _origin_piece(current, axis)
+    shifted: string = ""
     if axis == 0 {
-        state = _state_shift_origins(state, delta, 0, 0)
+        shifted = _state_shift_origins(state, delta, 0, 0)
     } else if axis == 1 {
-        state = _state_shift_origins(state, 0, delta, 0)
+        shifted = _state_shift_origins(state, 0, delta, 0)
     } else {
-        state = _state_shift_origins(state, 0, 0, delta)
+        shifted = _state_shift_origins(state, 0, 0, delta)
     }
+    if String.length(shifted) == 0 {
+        field.set_text_colour(Color.rgb(255, 0, 0))
+        return
+    }
+    state = shifted
     field.set_text_colour(Color.rgb(255, 255, 255))
 }
 
 # Set global origin: move every set by the distance from the current set's origin to the player's
-# feet. The reference asks only while a set exists, which is also when the button is active.
+# feet. The reference asks only while a set exists, which is also when the button is active. A shift
+# one set cannot hold is refused whole, so every origin and every field stay as they were.
 
 local _shapelist_global() {
     if _state_set_count() == 0 {
@@ -4744,7 +4801,11 @@ local _shapelist_global() {
     set: string = _state_current_set()
     # The feet are fractional, and the origin is whole blocks the load parses with Integer.parseInt,
     # so the distance is taken from the floor, as _apply_pending's global origin and _origin_text do.
-    state = _state_shift_origins(state, Math.floor(world_x) - _origin_piece(set, 0), Math.floor(world_y) - _origin_piece(set, 1), Math.floor(world_z) - _origin_piece(set, 2))
+    shifted: string = _state_shift_origins(state, Math.floor(world_x) - _origin_piece(set, 0), Math.floor(world_y) - _origin_piece(set, 1), Math.floor(world_z) - _origin_piece(set, 2))
+    if String.length(shifted) == 0 {
+        return
+    }
+    state = shifted
     _shapelist_fields()
 }
 

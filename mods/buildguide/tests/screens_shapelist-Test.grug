@@ -4,19 +4,29 @@
 # building the list selects the current row and runs the reference's update closure, so one click
 # makes it visible again. Set global origin is pressed from a position the player was moved to with a
 # fraction in it, and every set's saved origin is read back as the whole blocks the next load parses.
-# Every proof is read back from the saved state, because the list, the fields and the checkbox are the
-# host's widgets and no test entry reads their pixels. A typed origin field cannot be driven headlessly
-# either, so this test proves the shift buttons, which write the same origins the Set buttons write.
+# Typing the int maximum into the X field asks the other set for one past it, and the whole shift is
+# refused: every origin and the saved line keep the last accepted values, because a coordinate the
+# load cannot parse would stop it (#1917). Every proof is read back from the saved state, because the
+# list, the fields and the checkbox are the host's widgets and no test entry reads their pixels.
 # Persistence is turned on for the saves and put back as the run found it, so a later test sees the
 # config it would have seen.
 step: number = 0
 waited: number = 0
+presses: number = 0
 was_persistent: bool = false
 start_count: number = 0
 before_shift: string = ""
+before_refusal: string = ""
+deletes_left: number = 0
 moved_x: number = 0
 moved_y: number = 0
 moved_z: number = 0
+
+export init(ctx: TestInitContext) {
+    # Typing the int maximum into the X field is twelve Deletes and ten key presses, on top of the
+    # screen opens and their waits, which the default 200 ticks cannot hold.
+    ctx.set_max_ticks(500)
+}
 
 export tick(ctx: TestTickContext) {
     if step == 0 {
@@ -114,13 +124,29 @@ export tick(ctx: TestTickContext) {
         state: string = _saved_state(ctx)
         start_count = _set_count(state)
         ctx.assert(start_count > 0, "A first screen open creates the state's first set.")
+        # Add takes the new set's origin from the player, so a player two blocks along X makes the two
+        # sets start at distinct origins: typing the int maximum on the lower one then asks the higher
+        # one for a coordinate past the range.
+        player: Player = ctx.get_player()
+        feet: Vec3 = player.position()
+        ctx.set_player_position(feet.x() + 2, feet.y(), feet.z())
         step = 6
-        ctx.press_world_key(66, false)
         ctx.not_done()
         return
     }
 
     if step == 6 {
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        ctx.press_world_key(66, false)
+        step = 66
+        ctx.not_done()
+        return
+    }
+
+    if step == 66 {
         if not ctx.screen_open() {
             waited = waited + 1
             ctx.assert(waited < 200, "The binding should reopen the screen.")
@@ -287,6 +313,162 @@ export tick(ctx: TestTickContext) {
         state: string = _saved_state(ctx)
         ctx.assert(_origin_x(state) == _origin_x(before_shift) + 1, "The X row's + should move the current set one block along X.")
         ctx.assert(_every_origin_shifted(state, before_shift, 1), String.concat("The shift should move every set by the same block, not only the current one. Before: ", String.concat(_origins_text(before_shift), String.concat(" after: ", _origins_text(state)))))
+        # The two sets are one block apart, so typing the int maximum on the current one asks the
+        # other for one past it: the whole shift must be refused, leaving every origin and the saved
+        # line as they were, because the coordinate it would write is one the next load stops on.
+        before_refusal = state
+        step = 50
+        ctx.press_world_key(66, false)
+        ctx.not_done()
+        return
+    }
+
+    if step == 50 {
+        if not ctx.screen_open() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The binding should reopen the screen for the refused origin.")
+            ctx.not_done()
+            return
+        }
+        if not ctx.overlay_drawn() {
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        ctx.click_screen(265, 40, 0)
+        step = 51
+        ctx.not_done()
+        return
+    }
+
+    if step == 51 {
+        if not ctx.overlay_drawn() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The Shape list tab should draw for the refused origin.")
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        # The X field is at (45, 220), 70 wide: a click near its right edge puts the caret after the
+        # origin the shift wrote.
+        ctx.click_screen(110, 230, 0)
+        step = 52
+        ctx.not_done()
+        return
+    }
+
+    if step == 52 {
+        # Home and twelve Deletes clear an origin, which is at most a sign and ten digits, so the
+        # typed maximum is the whole text.
+        ctx.press_screen_key(268, false, false, true)
+        deletes_left = 12
+        step = 53
+        ctx.not_done()
+        return
+    }
+
+    if step == 53 {
+        if deletes_left > 0 {
+            deletes_left = deletes_left - 1
+            ctx.press_screen_key(261, false, false, true)
+            ctx.not_done()
+            return
+        }
+        step = 54
+        ctx.press_screen_key(50, false, false, true)
+        ctx.not_done()
+        return
+    }
+
+    if step == 54 {
+        ctx.press_screen_key(49, false, false, true)
+        step = 55
+        ctx.not_done()
+        return
+    }
+
+    if step == 55 {
+        ctx.press_screen_key(52, false, false, true)
+        step = 56
+        ctx.not_done()
+        return
+    }
+
+    if step == 56 {
+        ctx.press_screen_key(55, false, false, true)
+        step = 57
+        ctx.not_done()
+        return
+    }
+
+    if step == 57 {
+        ctx.press_screen_key(52, false, false, true)
+        step = 58
+        ctx.not_done()
+        return
+    }
+
+    if step == 58 {
+        ctx.press_screen_key(56, false, false, true)
+        step = 59
+        ctx.not_done()
+        return
+    }
+
+    if step == 59 {
+        ctx.press_screen_key(51, false, false, true)
+        step = 60
+        ctx.not_done()
+        return
+    }
+
+    if step == 60 {
+        ctx.press_screen_key(54, false, false, true)
+        step = 61
+        ctx.not_done()
+        return
+    }
+
+    if step == 61 {
+        ctx.press_screen_key(52, false, false, true)
+        step = 62
+        ctx.not_done()
+        return
+    }
+
+    if step == 62 {
+        ctx.press_screen_key(55, false, false, true)
+        step = 63
+        ctx.not_done()
+        return
+    }
+
+    if step == 63 {
+        # The X row's Set button is at (115, 220), 30 wide.
+        ctx.click_screen(130, 230, 0)
+        step = 64
+        ctx.not_done()
+        return
+    }
+
+    if step == 64 {
+        ctx.press_screen_key(256, false, false, true)
+        step = 65
+        ctx.not_done()
+        return
+    }
+
+    if step == 65 {
+        if ctx.screen_open() {
+            presses = presses + 1
+            ctx.assert(presses < 5, "Escape should close the screen after the refused origin.")
+            ctx.press_screen_key(256, false, false, true)
+            ctx.not_done()
+            return
+        }
+        presses = 0
+        state: string = _saved_state(ctx)
+        ctx.assert(_origins_text(state) == _origins_text(before_refusal), String.concat("A shift that would put a set's origin past the int range should be refused whole, leaving every origin as it was. Before: ", String.concat(_origins_text(before_refusal), String.concat(" after: ", _origins_text(state)))))
         step = 18
         ctx.press_world_key(66, false)
         ctx.not_done()
