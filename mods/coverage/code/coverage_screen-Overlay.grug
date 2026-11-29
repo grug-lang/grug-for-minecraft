@@ -276,7 +276,9 @@ export screen_init(ctx: ScreenInitContext) {
     list.unwrap().set_rows(list_rows)
     if long_text {
         # The test wrote the text it expects the model to keep, so the count is the test's own and
-        # this export only declares it (#1915).
+        # this export only declares it (#1915). L arms the next open alone, because every later
+        # open, and every rebuild of this one, declares the field the test that opened it expects.
+        long_text = false
         files: File = File.open(r"files")
         written: Option[string] = files.read_text("screen_long/text.txt")
         if written.has() {

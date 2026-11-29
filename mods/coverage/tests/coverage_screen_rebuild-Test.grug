@@ -142,10 +142,12 @@ export tick(ctx: TestTickContext) {
         text: Option[string] = files.read_text("screen_typing/edit.txt")
         ctx.assert(text.has(), "The focused field should report the text the character typed after the rebuild left.")
         if text.has() {
+            # The message names the text the field holds, because a field that started on another
+            # test's text or lost what the rebuild carried fails here with a value the line shows.
             if physical_shift {
-                ctx.assert(text.unwrap() == "txext", "A rebuild should keep the caret one character in, so the typed x lands after the first t.")
+                ctx.assert(text.unwrap() == "txext", String.concat("A rebuild should keep the caret one character in, so the typed x lands after the first t and the field holds ", text.unwrap()))
             } else {
-                ctx.assert(text.unwrap() == "xxt", "A rebuild should keep the caret and the selection on \"te\", so the typed x replaces it.")
+                ctx.assert(text.unwrap() == "xxt", String.concat("A rebuild should keep the caret and the selection on \"te\", so the typed x replaces it and the field holds ", text.unwrap()))
             }
         }
         ctx.close_screen()
