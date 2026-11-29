@@ -39,49 +39,64 @@ public final class GrugLiquids {
     /**
      * Offers liquid to a block entity through its {@code offer_liquid} export.
      *
-     * @return how much of {@code amount} it took, 0 on a refusal, or {@link #NO_EXPORT}
+     * @return how much of {@code amount} it took, in the sign of the request, 0 on a refusal, or
+     *     {@link #NO_EXPORT}
      */
     static double offer(
             Object blockEntity, String liquid, double amount, double fromSide, boolean fill) {
         LiquidResponse response = callOffer(blockEntity, liquid, amount, fromSide, fill);
-        return takenAmount(response, "offer_liquid");
+        return answeredAmount(response, "offer_liquid", amount, true);
     }
 
     /**
      * Asks a block entity for liquid through its {@code take_liquid} export.
      *
-     * @return how much it gave or would give, 0 on a refusal, or {@link #NO_EXPORT}
+     * @return how much it gave or would give, in the sign of the request, 0 on a refusal, or {@link
+     *     #NO_EXPORT}
      */
     static double take(Object blockEntity, double amount, boolean take) {
         LiquidResponse response = callTake(blockEntity, amount, take);
-        return takenAmount(response, "take_liquid");
+        return answeredAmount(response, "take_liquid", amount, false);
     }
 
     /**
      * Offers liquid to one block of a store through its {@code offer_liquid_here} export, the
      * walk's continuation rather than its start.
      *
-     * @return how much of {@code amount} it took, 0 on a refusal, or {@link #NO_EXPORT}
+     * @return how much of {@code amount} it took, in the sign of the request, 0 on a refusal, or
+     *     {@link #NO_EXPORT}
      */
     static double offerHere(
             Object blockEntity, String liquid, double amount, double fromSide, boolean fill) {
         LiquidResponse response = callOfferHere(blockEntity, liquid, amount, fromSide, fill);
-        return takenAmount(response, "offer_liquid_here");
+        return answeredAmount(response, "offer_liquid_here", amount, true);
     }
 
     /**
      * Asks one block of a store for liquid through its {@code take_liquid_here} export, the walk's
      * continuation rather than its start.
      *
-     * @return how much it gave or would give, 0 on a refusal, or {@link #NO_EXPORT}
+     * @return how much it gave or would give, in the sign of the request, 0 on a refusal, or {@link
+     *     #NO_EXPORT}
      */
     static double takeHere(Object blockEntity, double amount, boolean take) {
         LiquidResponse response = callTakeHere(blockEntity, amount, take);
-        return takenAmount(response, "take_liquid_here");
+        return answeredAmount(response, "take_liquid_here", amount, false);
     }
 
-    /** What an offer or a take of {@code exportName} answers, checked as the host can use it. */
-    private static double takenAmount(LiquidResponse response, String exportName) {
+    /**
+     * What an offer or a take of {@code exportName} answers, checked as the host can use it. A
+     * fill's amount is signed like the request: BuildCraft's tank moves liquid the other way for a
+     * negative amount and answers the negative it moved, so a request of -500 may be answered from
+     * -500 to 0 and one of 500 from 0 to 500. A take's answer must be finite and at most the
+     * request when it is positive and 0 when it is negative, with no lower bound, because
+     * BuildCraft's {@code TileTank.actualEmtpy} returns what the tank holds and a negative fill can
+     * leave that below zero: a take of 1000 from a tank holding -4000 answers -4000, and a take of
+     * -500 may be answered -500 or anything above it up to 0. Anything outside its range, and any
+     * amount that is not finite, is reported as a wrong answer.
+     */
+    private static double answeredAmount(
+            LiquidResponse response, String exportName, double requested, boolean fills) {
         if (response == null) {
             return NO_EXPORT;
         }
@@ -90,8 +105,17 @@ public final class GrugLiquids {
             return 0;
         }
         double given = response.amount();
-        if (!Double.isFinite(given) || given < 0) {
-            reportWrongAnswer(exportName, "a finite amount of 0 or more");
+        double lowest = Math.min(requested, 0);
+        double highest = Math.max(requested, 0);
+        if (!Double.isFinite(given) || given > highest || (fills && given < lowest)) {
+            reportWrongAnswer(
+                    exportName,
+                    fills
+                            ? "a finite amount from "
+                                    + HostFunctions.numberText(lowest)
+                                    + " to "
+                                    + HostFunctions.numberText(highest)
+                            : "a finite amount of at most " + HostFunctions.numberText(highest));
             return 0;
         }
         return given;

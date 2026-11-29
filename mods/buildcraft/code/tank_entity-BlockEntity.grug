@@ -68,21 +68,25 @@ export offer_liquid_here(liquid: string, amount: number, from_side: number, fill
     # actualFill writes liquidId here, before it looks at the room and whatever `doFill` is, so a dry
     # offer still names its liquid, and a fill of a tank that turns out to have no room still does.
     me.set_saved_string("liquid", liquid)
-    if amount <= 0 {
-        response.answer_amount(0)
-        return
-    }
 
-    room: number = capacity - stored
-    taken: number = amount
-    if taken > room {
-        taken = room
-    }
-    if taken < 0 {
-        taken = 0
-    }
-    if fill and taken > 0 {
-        me.set_saved_number("amount", stored + taken)
+    # actualFill's arithmetic as TileTank writes it, which is signed. `stored + quantity <= capacity`
+    # is the tank taking the whole amount, and the second branch takes only the room left; a negative
+    # quantity passes the first one whatever the tank holds, so it lowers stored by it and is answered
+    # negative. Stored can end below zero, as the reference's int does. `used` is then the quantity
+    # itself, so `used < quantity` is false and the walk goes no further.
+    taken: number = 0
+    if stored + amount <= capacity {
+        if fill {
+            me.set_saved_number("amount", stored + amount)
+        }
+        taken = amount
+    } else {
+        if stored <= capacity {
+            taken = capacity - stored
+            if fill {
+                me.set_saved_number("amount", capacity)
+            }
+        }
     }
 
     left: number = amount - taken
@@ -123,28 +127,32 @@ export take_liquid(amount: number, take: bool, response: LiquidResponse) {
 # that. It never clears the liquid name either, so an emptied tank still names what it held, and the
 # answer is the share the whole column gave.
 export take_liquid_here(amount: number, take: bool, response: LiquidResponse) {
-    if amount <= 0 {
-        response.answer_amount(0)
+    stored: number = me.get_saved_number("amount")
+
+    # actualEmtpy's arithmetic as TileTank writes it, which is signed. `stored >= quantityMax` gives
+    # the whole ask out of this tank, and the second branch gives what it has and draws the rest from
+    # below; a negative maximum passes the first one whatever the tank holds, so it raises stored by
+    # it, is answered negative, and returns before any recursion. Stored can end above the capacity,
+    # as the reference's int does.
+    if stored >= amount {
+        if take {
+            me.set_saved_number("amount", stored - amount)
+        }
+        response.answer_amount(amount)
         return
     }
 
-    stored: number = me.get_saved_number("amount")
-    given: number = amount
-    if given > stored {
-        given = stored
-    }
+    given: number = stored
     if take {
-        me.set_saved_number("amount", stored - given)
+        me.set_saved_number("amount", 0)
     }
 
     left: number = amount - given
-    if left > 0 {
-        if _is_tank_at(y - 1) {
-            below_opt: Option[BlockEntity] = level.get_block_entity(x, y - 1, z)
-            if below_opt.has() {
-                below: BlockEntity = below_opt.unwrap()
-                given = given + below.take_liquid_here(left, take)
-            }
+    if _is_tank_at(y - 1) {
+        below_opt: Option[BlockEntity] = level.get_block_entity(x, y - 1, z)
+        if below_opt.has() {
+            below: BlockEntity = below_opt.unwrap()
+            given = given + below.take_liquid_here(left, take)
         }
     }
     response.answer_amount(given)

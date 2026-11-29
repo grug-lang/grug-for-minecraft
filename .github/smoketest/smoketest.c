@@ -2805,6 +2805,31 @@ static const char* canonical_liquid(const char* name) {
     if (!strcmp(name, "minecraft:lava") || !strcmp(name, "minecraft:flowing_lava")) return "minecraft:lava";
     return NULL;
 }
+// One answer's check. A fill's amount is signed like the request, so a request of -500 may be
+// answered from -500 to 0 and one of 500 from 0 to 500. A take's answer has no lower bound, because
+// BuildCraft's actualEmtpy returns what the tank holds and a negative fill can leave that below
+// zero: a take of 1000 from a tank holding -4000 answers -4000, and only an answer above the ask,
+// which is 0 for a negative ask, is wrong. Anything else is the wrong-answer report, and the caller
+// answers 0, as the host does. `wanted` receives the range text for that report.
+static bool liquid_amount_ok(struct obj* r, double requested, bool fills, char* wanted, size_t cap) {
+    double lowest = requested < 0 ? requested : 0;
+    double highest = requested < 0 ? 0 : requested;
+    if (r->z == LIQ_AMOUNT && isfinite(r->x) && r->x <= highest && (!fills || r->x >= lowest))
+        return true;
+    if (r->z != LIQ_AMOUNT) {
+        snprintf(wanted, cap, "an amount");
+        return false;
+    }
+    char lowest_text[40], highest_text[40];
+    number_text(highest, highest_text, sizeof highest_text);
+    if (!fills) {
+        snprintf(wanted, cap, "a finite amount of at most %s", highest_text);
+        return false;
+    }
+    number_text(lowest, lowest_text, sizeof lowest_text);
+    snprintf(wanted, cap, "a finite amount from %s to %s", lowest_text, highest_text);
+    return false;
+}
 static union grug_value BE_offer_liquid(ARGS) {
     UNUSED;
     struct be* b = be_of(a[0]._id);
@@ -2820,7 +2845,8 @@ static union grug_value BE_offer_liquid(ARGS) {
     struct obj r; bool errored;
     if (!ask_response(b, G.be_offer_liquid, K_LIQUID_RESPONSE, args, 4, &r, &errored, "offer_liquid")) return num(-1);
     if (errored) return none();
-    if (r.z != LIQ_AMOUNT || !isfinite(r.x) || r.x < 0) return fail("offer_liquid: The export answered with the wrong kind of answer, and this question wants a finite amount of 0 or more.");
+    char wanted[160];
+    if (!liquid_amount_ok(&r, a[2]._number, true, wanted, sizeof wanted)) return fail("offer_liquid: The export answered with the wrong kind of answer, and this question wants %s.", wanted);
     return num(r.x);
 }
 REGISTER("BlockEntity", "offer_liquid", BE_offer_liquid);
@@ -2841,7 +2867,8 @@ static union grug_value offer_here(ARGS, uint64_t fn) {
     struct obj r; bool errored;
     if (!ask_response(b, fn, K_LIQUID_RESPONSE, args, 4, &r, &errored, "offer_liquid_here")) return num(-1);
     if (errored) return none();
-    if (r.z != LIQ_AMOUNT || !isfinite(r.x) || r.x < 0) return fail("offer_liquid_here: The export answered with the wrong kind of answer, and this question wants a finite amount of 0 or more.");
+    char wanted[160];
+    if (!liquid_amount_ok(&r, a[2]._number, true, wanted, sizeof wanted)) return fail("offer_liquid_here: The export answered with the wrong kind of answer, and this question wants %s.", wanted);
     return num(r.x);
 }
 static union grug_value BE_offer_liquid_here(ARGS) {
@@ -2862,7 +2889,8 @@ static union grug_value BE_take_liquid(ARGS) {
     struct obj r; bool errored;
     if (!ask_response(b, G.be_take_liquid, K_LIQUID_RESPONSE, args, 2, &r, &errored, "take_liquid")) return num(-1);
     if (errored) return none();
-    if (r.z != LIQ_AMOUNT || !isfinite(r.x) || r.x < 0) return fail("take_liquid: The export answered with the wrong kind of answer, and this question wants a finite amount of 0 or more.");
+    char wanted[160];
+    if (!liquid_amount_ok(&r, a[1]._number, false, wanted, sizeof wanted)) return fail("take_liquid: The export answered with the wrong kind of answer, and this question wants %s.", wanted);
     return num(r.x);
 }
 REGISTER("BlockEntity", "take_liquid", BE_take_liquid);
@@ -2880,7 +2908,8 @@ static union grug_value take_here(ARGS, uint64_t fn) {
     struct obj r; bool errored;
     if (!ask_response(b, fn, K_LIQUID_RESPONSE, args, 2, &r, &errored, "take_liquid_here")) return num(-1);
     if (errored) return none();
-    if (r.z != LIQ_AMOUNT || !isfinite(r.x) || r.x < 0) return fail("take_liquid_here: The export answered with the wrong kind of answer, and this question wants a finite amount of 0 or more.");
+    char wanted[160];
+    if (!liquid_amount_ok(&r, a[1]._number, false, wanted, sizeof wanted)) return fail("take_liquid_here: The export answered with the wrong kind of answer, and this question wants %s.", wanted);
     return num(r.x);
 }
 static union grug_value BE_take_liquid_here(ARGS) {

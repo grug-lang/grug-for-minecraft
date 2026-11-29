@@ -1,0 +1,43 @@
+# Covers a take from a tank whose stored amount has gone below zero, which the reference makes
+# reachable with a negative fill. BuildCraft 2.2.14's actualEmtpy answers such a tank with its stored
+# amount, the else arm's `int result = this.stored`, whatever maximum was asked for, so a positive
+# take of 1000 from a tank holding -4000 answers -4000 and is no refusal. A dry take changes nothing,
+# and a wet one stores 0, as actualEmtpy does when it gives what it holds.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y() + 24
+    z: number = origin.z()
+
+    level.place_block(x, y, z, "grug:tank")
+    tank: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    tank.set_saved_string("liquid", "minecraft:water")
+    tank.set_saved_number("amount", 1000)
+    ctx.assert(tank.offer_liquid("minecraft:water", -5000, 0, true) == -5000, "A negative offer should take a tank below zero.")
+    ctx.assert(tank.get_liquid_amount() == -4000, "The tank should hold -4000.")
+
+    # actualEmtpy's else arm meets no maximum with a negative stored amount, so the dry take is
+    # answered with that amount and changes nothing.
+    ctx.assert(tank.take_liquid(1000, false) == -4000, "A dry take of a tank below zero should answer its negative amount.")
+    ctx.assert(tank.get_liquid_amount() == -4000, "A dry take should have changed nothing.")
+
+    # The wet take gives what it holds and stores 0, the else arm's own `this.stored = 0`.
+    ctx.assert(tank.take_liquid(1000, true) == -4000, "A wet take of a tank below zero should answer its negative amount.")
+    ctx.assert(tank.get_liquid_amount() == 0, "The wet take should have stored 0, as actualEmtpy does.")
+
+    # The same through a column: the top tank gives its 0 and the bottom tank at -4000 answers the
+    # rest, so the walk adds the negative amount the host has to accept.
+    level.place_block(x + 2, y, z, "grug:tank")
+    level.place_block(x + 2, y + 1, z, "grug:tank")
+    bottom: BlockEntity = level.get_block_entity(x + 2, y, z).unwrap()
+    top: BlockEntity = level.get_block_entity(x + 2, y + 1, z).unwrap()
+    bottom.set_saved_string("liquid", "minecraft:water")
+    bottom.set_saved_number("amount", -4000)
+
+    ctx.assert(top.take_liquid(1000, false) == -4000, "A dry column take should answer the bottom tank's negative amount.")
+    ctx.assert(bottom.get_liquid_amount() == -4000, "A dry column take should have changed nothing.")
+    ctx.assert(top.take_liquid(1000, true) == -4000, "A wet column take should answer the bottom tank's negative amount.")
+    ctx.assert(bottom.get_liquid_amount() == 0, "The wet column take should have stored 0 in the bottom tank.")
+    ctx.assert(top.get_liquid_amount() == 0, "The wet column take should have left the top tank at 0.")
+}

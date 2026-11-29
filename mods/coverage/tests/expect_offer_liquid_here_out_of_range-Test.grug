@@ -1,0 +1,18 @@
+# An offer_liquid_here export that answers outside the range the offer allows is an err, as
+# offer_liquid's is: a negative offer of -1000 may be answered from -1000 to 0, so an answer of 1000
+# is the wrong sign and a wrong answer. The call still answers 0.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y() + 20
+    z: number = origin.z()
+
+    level.place_block(x, y, z, "grug:coverage_response_block")
+    be: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    be.set_saved_number("liquid_mode", 19)
+
+    ctx.expect_error("a finite amount from -1000 to 0")
+    taken: number = be.offer_liquid_here("minecraft:water", -1000, 0, true)
+    ctx.assert(taken == 0, "A wrong answer should leave the host with 0.")
+}
