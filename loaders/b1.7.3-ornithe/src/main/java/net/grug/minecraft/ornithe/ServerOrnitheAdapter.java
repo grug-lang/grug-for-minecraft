@@ -17,6 +17,7 @@ import net.grug.minecraft.core.GrugTestCamera;
 import net.grug.minecraft.core.GrugTestOrigin;
 import net.grug.minecraft.core.GrugTestPlayerMove;
 import net.grug.minecraft.core.GrugUseBlockFace;
+import net.grug.minecraft.core.GrugWorldRevision;
 import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.grug.GrugScreenshots;
@@ -795,8 +796,9 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
      * region packet carries the server's own light, so a room that touches a chunk with few blocks
      * left that chunk's light a level off the server's, which the client-only run's golden does not
      * show. The region packet is the one carrier of light this version has, so the settle wait
-     * sends it: the answer is false for the poll that sent it, so the next one asks a client that
-     * has the light. See {@link GrugLightResend} and #1092.
+     * sends it once the client has drained the light of those changes: the poll that sends it
+     * answers false, and the send moves the world revision, so the next poll asks a client that has
+     * the region. See {@link GrugLightResend} and #1092, #1956.
      */
     private boolean resendLight() {
         List<int[]> regions = lightResend.due();
@@ -825,6 +827,10 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
                     region,
                     present -> sendRegion(starter, world, present));
         }
+        // The region changed the copy of the world the client shows, so the revision a settle
+        // answer belongs to moves with it: an answer the client gave before the send is not
+        // reused for the world after it (#1161).
+        GrugWorldRevision.bump();
         return true;
     }
 
