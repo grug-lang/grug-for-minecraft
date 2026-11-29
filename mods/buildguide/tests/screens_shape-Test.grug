@@ -872,6 +872,67 @@ export tick(ctx: TestTickContext) {
         presses = 0
         state: string = _saved_state(ctx)
         ctx.assert(_reloaded_shape_values(_set_line(state, _current_index(state)), "brentmaas.buildguide.common.shape.ShapeGrid") == "2,2,3,3,3,3", "The second I - and the typed 1 should both be refused, leaving the 2 the first - stepped to.")
+        # The oversize group starts each case from a set the typed cases above did not touch: the
+        # Circle the typed values left at Y and 1e20 is in the current set, while the group's first
+        # case expects the class's own defaults. Add appends the new-shape dropdown's Circle at
+        # those defaults and selects it, which is the set every case below drives.
+        step = 91
+        ctx.press_world_key(66, false)
+        ctx.not_done()
+        return
+    }
+
+    if step == 91 {
+        if not ctx.screen_open() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The binding should reopen the screen for the oversize group's set.")
+            ctx.not_done()
+            return
+        }
+        if not ctx.overlay_drawn() {
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        ctx.click_screen(265, 40, 0)
+        step = 92
+        ctx.not_done()
+        return
+    }
+
+    if step == 92 {
+        if not ctx.overlay_drawn() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The Shape list tab should draw for the oversize group's set.")
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        # Add is at (5, 90), 160 wide and 20 high.
+        ctx.click_screen(85, 100, 0)
+        step = 93
+        ctx.not_done()
+        return
+    }
+
+    if step == 93 {
+        ctx.press_screen_key(256, false, false, true)
+        step = 94
+        ctx.not_done()
+        return
+    }
+
+    if step == 94 {
+        if ctx.screen_open() {
+            presses = presses + 1
+            ctx.assert(presses < 8, "Escape should close the Shape list screen after the oversize group's set.")
+            ctx.press_screen_key(256, false, false, true)
+            ctx.not_done()
+            return
+        }
+        presses = 0
+        state: string = _saved_state(ctx)
+        ctx.assert(_set_count(state) == start_count + 2, "Add should append the set the oversize group drives.")
         # A shape whose cell box cannot be walked in one call fails its own frame before anything
         # is drawn, so it must draw no cells rather than stall; a non-finite bound must emit no cell
         # at all where the old ring test let one through. Each case puts one such value on the set
