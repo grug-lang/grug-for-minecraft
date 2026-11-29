@@ -1,7 +1,7 @@
 # A text field keeps every character core accepts (#1915). Every loader's own field used to cap its
 # text at 1024 characters, and the first user edit reported the shortened value back through
 # textEdited, so a mod's longer text was silently truncated. The test writes a longer text, the
-# overlay's L key declares the field with it, and one typed character has to leave the model holding
+# overlay's Ctrl+L declares the field with it, and one typed character has to leave the model holding
 # the whole text plus that character.
 # The game's own text field belongs to the loader, and the logic smoketest has no field or focus, so
 # the test asks text_field_typing_supported and returns early where it is false. It also returns
@@ -53,8 +53,9 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
-        # L makes the next init declare the long text, and H opens the screen.
-        ctx.press_world_key(76, false)
+        # Ctrl+L makes the next init declare the long text, and H opens the screen. Plain L is the
+        # long field overlay's own open key, which the coverage screen ignores.
+        ctx.press_world_key(76, true)
         ctx.press_world_key(72, false)
         step = 1
         waited = 0

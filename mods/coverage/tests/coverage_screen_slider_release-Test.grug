@@ -1,19 +1,22 @@
-# Releasing another button must not end a slider drag (#1909). The Beta and Alpha hosts called
-# stopDrag on every button, so a right release while the left button was still held stopped the
-# handle following, and the next tick saw the left button down with no drag. The test presses the
-# slider's left end, lets the right button go, and then lets the left button go at the far right:
-# a drag that survived the right release reports that far right position, and one the release
-# stopped keeps the position of the press.
+# Releasing another button must not end a slider drag (#1909). The Beta and Alpha hosts handed
+# every released button to the game's own release handler, which hands it to the widget the left
+# press selected, and the slider takes a release as the end of its drag: a right release during a
+# left-button drag ended it at the right release's position, so the left release no longer moved
+# the handle. The test presses the slider's left end, lets the right button go, and then lets the
+# left button go at the far right, where a drag that survived reports the maximum.
 # A press on a slider is the game's own widget behaviour, which the logic smoketest models only
-# roughly and answers its own loader name, so it runs only on the three hosts that deliver a press
-# without its release. The 1.2.5 and 1.20.6 click screens deliver both halves, so a press while the
-# left button is held cannot be made there, and their own slider release paths already ignore a
-# right button (checked in code, named in the pull request). The test also returns early on a
-# loader without a screen host and on the dedicated server, whose joined client owns the screen.
+# roughly, so the drag is asserted on the three hosts whose press leaves the left button held. The
+# 1.2.5 and 1.20.6 click screens deliver both halves of a click, so a held drag cannot be made
+# there; their own release paths already ignore a right button (1.2.5's mouseMovedOrUp checks for
+# the left button, 1.20.6's isValidClickButton admits only button 0). Those two still make the
+# calls below so the game's release path runs. The test also returns early on a loader without a
+# screen host and on the dedicated server, whose joined client owns the screen.
+# The press and both releases arrive in one tick, as a player's events do between two frames:
+# those hosts end a drag whose left button is up at the next tick, because a test's press cannot
+# hold the real button down, and the right release this test is about has to arrive before that.
 started: bool = false
 step: number = 0
 waited: number = 0
-press_only: bool = false
 asserts: bool = false
 
 export init(ctx: TestInitContext) {
@@ -26,11 +29,10 @@ export tick(ctx: TestTickContext) {
         if not me.owned_screens_supported() or not me.world_overlay_supported() or me.on_dedicated_server() {
             return
         }
-        press_only = String.index_of(me.loader_name(), "b1.7.3") >= 0 or String.index_of(me.loader_name(), "a1.1.2") >= 0
         # Only the loaders whose press leaves the button held can show a drag surviving a release.
         # The others deliver a press and its release together, so the same calls are made to keep
         # the game's release path exercised but nothing is asserted about the drag.
-        asserts = press_only
+        asserts = String.index_of(me.loader_name(), "b1.7.3") >= 0 or String.index_of(me.loader_name(), "a1.1.2") >= 0
         files: File = File.open(r"files")
         files.write_text("screen_slider/value.txt", "")
         ctx.not_done()
@@ -73,30 +75,17 @@ export tick(ctx: TestTickContext) {
             return
         }
         # The slider is at (10, 70) and 100 wide, so the left end is a press with the left button
-        # still held afterwards.
+        # still held afterwards. The right release must leave the drag running, so the left release
+        # at the far right end of the track still reports the slider's maximum.
         ctx.click_screen(14, 80, 0)
+        ctx.release_screen(60, 80, 2)
+        ctx.release_screen(106, 80, 0)
         step = 2
         ctx.not_done()
         return
     }
 
     if step == 2 {
-        # A right release must leave the drag running, so the next left release still reports.
-        ctx.release_screen(60, 80, 2)
-        step = 3
-        ctx.not_done()
-        return
-    }
-
-    if step == 3 {
-        # The far right end of the track: a drag that survived reports the slider's maximum.
-        ctx.release_screen(106, 80, 0)
-        step = 4
-        ctx.not_done()
-        return
-    }
-
-    if step == 4 {
         files: File = File.open(r"files")
         value: Option[string] = files.read_text("screen_slider/value.txt")
         if asserts {

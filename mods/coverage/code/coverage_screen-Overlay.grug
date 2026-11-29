@@ -227,9 +227,11 @@ export world_key(ctx: OverlayWorldKeyContext) {
         # J flips the slider between its normal width and the eight pixels core accepts, where a
         # click at the last pixel still has to move the handle (#1909).
         narrow_slider = not narrow_slider
-    } else if key == 76 {
-        # L makes the next open declare the field with the long text a test wrote, so the model and
-        # the loader's own field can be compared past the old 1024 character cap (#1915).
+    } else if key == 76 and ctx.ctrl() {
+        # Ctrl+L makes the next open declare the field with the long text a test wrote, so the
+        # model and the loader's own field can be compared past the old 1024 character cap
+        # (#1915). Ctrl is what tells it from the long field overlay's plain L, which opens that
+        # overlay's screen and must not leave this screen's field on that text afterwards.
         long_text = true
     }
 }

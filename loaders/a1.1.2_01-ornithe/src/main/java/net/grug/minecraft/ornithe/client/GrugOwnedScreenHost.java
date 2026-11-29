@@ -375,10 +375,13 @@ public final class GrugOwnedScreenHost extends Screen implements GrugScreenGeome
 
     @Override
     protected void mouseReleased(int x, int y, int button) {
-        super.mouseReleased(x, y, button);
         // Only the left button's release ends a drag: the handle follows the left button, and a
-        // right or middle release while it is still held must not stop it following (#1909).
+        // right or middle release while it is still held must not stop it following (#1909). The
+        // game's own handler below hands every button's release to the widget without being told
+        // which one it is, and the slider's handler takes it as the end of a drag, so it runs for
+        // the left button alone.
         if (button != 0) return;
+        super.mouseReleased(x, y, button);
         for (GrugSliderButton slider : sliders) {
             slider.stopDrag();
         }
