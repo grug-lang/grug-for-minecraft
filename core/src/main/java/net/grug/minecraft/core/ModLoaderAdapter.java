@@ -585,8 +585,10 @@ public interface ModLoaderAdapter {
      * Whether the block at the position is the one {@link #placeBlock} would put there for {@code
      * blockName}, ignoring its state. The room build leaves a room that is already whole in place
      * when every one of its blocks answers true, and rebuilds it otherwise, so a loader whose block
-     * placement is expensive (1.2.5 relights the world for each one) answers it and the others keep
-     * the default, which makes every test's room be built from scratch as it always was.
+     * placement is expensive (1.2.5 relights the world for each one) answers it, and so does a
+     * loader whose room rebuild marks chunks for a frame to draw again, because a test that waits
+     * for the world to settle would never see it settle. A loader that cannot read a block keeps
+     * the default, which denies every cell and makes every test's room be built from scratch.
      */
     default boolean isBlock(Object levelObj, double x, double y, double z, String blockName) {
         return false;

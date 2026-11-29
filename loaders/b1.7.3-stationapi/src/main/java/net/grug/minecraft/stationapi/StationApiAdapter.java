@@ -2,6 +2,7 @@ package net.grug.minecraft.stationapi;
 
 import net.fabricmc.api.EnvType;
 import net.fabricmc.loader.api.FabricLoader;
+import net.grug.minecraft.core.GrugBlockIdCache;
 import net.grug.minecraft.core.GrugBlockSync;
 import net.grug.minecraft.core.GrugForcedNormalization;
 import net.grug.minecraft.core.GrugGameKeyQueue;
@@ -943,38 +944,15 @@ public class StationApiAdapter implements ModLoaderAdapter {
      * asked for a block that is not there afterwards. See #151.
      */
     private void placeBlockIn(World world, double x, double y, double z, String blockName) {
-        Identifier id =
-                Identifier.of(blockName.contains(":") ? blockName : "minecraft:" + blockName);
-
-        // air is the one name the registry cannot answer for the same reason the others cannot:
-        // there is no air block in this version, air is block id 0. Placing it is how a test
-        // removes a block, so it skips the lookup and is placed like any other block.
-        int blockId = 0;
-        if (!id.getPath().equals("air")) {
-            // StationAPI registers a name for some vanilla blocks that means a different block than
-            // it does elsewhere (its redstone_torch is the unlit torch, while the other four
-            // loaders call the lit one that), so the table is consulted before the registry rather
-            // than after it: the name a script wrote often does resolve here, just to the wrong
-            // block. A grug block keeps its own namespace, so it never goes through the table.
-            Block targetBlock =
-                    isVanilla(blockName)
-                            ? BlockRegistry.INSTANCE.get(
-                                    Identifier.of("minecraft:" + localName(id.getPath())))
-                            : null;
-            if (targetBlock == null) {
-                targetBlock = BlockRegistry.INSTANCE.get(id);
-            }
-
-            if (targetBlock == null) {
-                // A name that resolves nowhere is a defect in the mod, not a block to skip: it
-                // would leave the mod building against a block it never got, which is the cross
-                // loader mismatch the canonical name table exists to remove. The host function
-                // error is the report, so there is no second log line.
-                Grug.hostFunctionErrorHappened(
-                        Grug.statePtr, "place_block: Could not resolve block " + blockName);
-                return;
-            }
-            blockId = targetBlock.id;
+        int blockId = blockIdFor(blockName);
+        if (blockId < 0) {
+            // A name that resolves nowhere is a defect in the mod, not a block to skip: it would
+            // leave the mod building against a block it never got, which is the cross loader
+            // mismatch the canonical name table exists to remove. The host function error is the
+            // report, so there is no second log line.
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr, "place_block: Could not resolve block " + blockName);
+            return;
         }
 
         int posX = (int) Math.floor(x);
@@ -1006,6 +984,35 @@ public class StationApiAdapter implements ModLoaderAdapter {
         // The client and the server share this loader's world, so the block is there, but the
         // settle wait still has to be told that a frame has to see it. See #804.
         blockSync.owe(posX, posY, posZ, getBlock(world, posX, posY, posZ));
+    }
+
+    /**
+     * The id {@link #placeBlock} would put down for the name, or -1 for one that resolves nowhere.
+     *
+     * <p>StationAPI registers a name for some vanilla blocks that means a different block than it
+     * does elsewhere (its redstone_torch is the unlit torch, while the other four loaders call the
+     * lit one that), so the table is consulted before the registry rather than after it: the name a
+     * script wrote often does resolve here, just to the wrong block. A grug block keeps its own
+     * namespace, so it never goes through the table.
+     *
+     * <p>Air is id 0 because this version has no air block in the registry, as {@link #placeBlock}
+     * has it.
+     */
+    private static int blockIdFor(String blockName) {
+        Identifier id =
+                Identifier.of(blockName.contains(":") ? blockName : "minecraft:" + blockName);
+        if (id.getPath().equals("air")) {
+            return 0;
+        }
+        Block targetBlock =
+                isVanilla(blockName)
+                        ? BlockRegistry.INSTANCE.get(
+                                Identifier.of("minecraft:" + localName(id.getPath())))
+                        : null;
+        if (targetBlock == null) {
+            targetBlock = BlockRegistry.INSTANCE.get(id);
+        }
+        return targetBlock == null ? -1 : targetBlock.id;
     }
 
     /**
@@ -1507,6 +1514,25 @@ public class StationApiAdapter implements ModLoaderAdapter {
         // its
         // own namespace, which the table knows nothing about.
         return isVanilla(key.toString()) ? canonicalName(key.getPath()) : key.toString();
+    }
+
+    /**
+     * The ids the room check resolved, so the two names a room is built from are resolved once for
+     * the whole room rather than once per cell. The check runs on every tick of a test that waits
+     * for the room it built to settle, and a per-cell lookup is a registry query per cell (#1956).
+     */
+    private final GrugBlockIdCache roomBlockIds = new GrugBlockIdCache();
+
+    /**
+     * Whether the cell holds the block {@link #placeBlock} would put there for the name. The room
+     * is left in place when every cell answers true, so the clear writes nothing and the batch has
+     * no cell to settle.
+     */
+    @Override
+    public boolean isBlock(Object levelObj, double x, double y, double z, String blockName) {
+        World world = (World) levelObj;
+        return world.getBlockId((int) Math.floor(x), (int) Math.floor(y), (int) Math.floor(z))
+                == roomBlockIds.idOf(blockName, StationApiAdapter::blockIdFor);
     }
 
     @Override
