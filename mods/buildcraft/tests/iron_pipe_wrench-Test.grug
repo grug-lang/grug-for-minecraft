@@ -7,9 +7,11 @@
 # click wraps round to west. A click without the wrench changes nothing, and a pipe with nothing to
 # point at keeps the metadata 1 it was placed with. The block entity's tick is run by hand after each
 # click, because the wrench only sets the request and the tick acts on it. On 1.20.6 the click
-# reaches the block by a packet, so each wait is for the side to change, run until it does. That a
-# click without the wrench changes nothing has no condition to wait for, so it waits a fixed 20
-# ticks.
+# reaches the block by a packet, so each wait is for the side to change, run until it does. A click
+# without the wrench has no condition of its own to wait for, so it waits a fixed 20 ticks, and the
+# wrench click that follows is what proves a click on this pipe arrived: it goes down the same
+# ordered connection, and its rotation is waited for, so a rotation the wrenchless click had caused
+# would have moved the side the wrench click then lands on.
 # The fixture sits at the player's feet, as wooden_pipe_wrench's does, so the wrench click reaches it.
 step: number = 0
 waited: number = 0
@@ -70,6 +72,25 @@ export tick(ctx: TestTickContext) {
             return
         }
         ctx.assert(_side(ctx, level, x, y, z) == 5, "A click without the wrench should leave the side at 4.")
+
+        # The negative check above cannot prove that click arrived. This wrench click can: it is
+        # sent on the same ordered connection after the wrenchless one, so the rotation this waits
+        # for happens only after the server handled both. Had the wrenchless click turned the pipe,
+        # the pipe would be at east when the wrench click landed and this one would turn it back to
+        # west, so the wait below ends on the assertion instead of on a rotation.
+        ctx.set_held_item(player, wrench)
+        ctx.use_block(level, x, y, z)
+        waited = 0
+        step = 4
+        ctx.not_done()
+    } else {
+        ctx.tick_block_entity(_pipe(ctx, level, x, y, z), 1)
+        if _side(ctx, level, x, y, z) == 6 {
+            return
+        }
+        waited = waited + 1
+        ctx.assert(waited < 100, "The wrench click should have turned the pipe from west to east, side 5 saved as 6.")
+        ctx.not_done()
     }
 }
 

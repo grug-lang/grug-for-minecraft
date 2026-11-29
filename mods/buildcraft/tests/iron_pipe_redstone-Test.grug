@@ -5,6 +5,10 @@
 # which comes to the same thing as the reference's neighbour change, and its first read is the
 # reference's initialize, which records the signal the pipe starts with. The side is saved under
 # "side" as the metadata plus one, so west (4) is 5 and east (5) is 6.
+# The unchanged-signal ticks are an odd count on purpose. The only candidates here are the west and
+# east chests, so a port that turned once on the signal change and again on every powered tick would
+# alternate between the two sides: ten ticks, an even count, would leave it back on east and pass,
+# while eleven leave it on west, where the assertion catches it.
 # Band 39, clear of the bands the other tests' fixtures use.
 step: number = 0
 
@@ -40,7 +44,7 @@ export tick(ctx: TestTickContext) {
         }
         ctx.not_done()
     } else if step == 2 {
-        ctx.tick_block_entity(_pipe(ctx, level, x, y, z), 10)
+        ctx.tick_block_entity(_pipe(ctx, level, x, y, z), 11)
         ctx.assert(_side(ctx, level, x, y, z) == 6, "Ticks with the signal unchanged should not turn the pipe again.")
         ctx.assert(level.has_neighbor_signal(x, y, z), "The torch should still power the pipe.")
 
@@ -62,7 +66,7 @@ export tick(ctx: TestTickContext) {
         if level.has_neighbor_signal(x, y, z) {
             ctx.tick_block_entity(_pipe(ctx, level, x, y, z), 1)
             if _side(ctx, level, x, y, z) == 6 {
-                ctx.tick_block_entity(_pipe(ctx, level, x, y, z), 10)
+                ctx.tick_block_entity(_pipe(ctx, level, x, y, z), 11)
                 ctx.assert(_side(ctx, level, x, y, z) == 6, "Ticks with the signal unchanged should not turn the pipe again.")
                 return
             }

@@ -1,0 +1,106 @@
+# Covers what an iron pipe does beside a redstone engine, in BuildCraft 2.2.14. PipeLogicIron.switchPosition
+# tests the neighbouring tile only, and the engine is an ILiquidContainer, so the pipe turns toward it
+# (PipeLogicIron.java:31-32, TileEngine.java:14,282-285). The connection is a second question and the
+# reference answers it no: BlockEngine.isPipeConnected returns false for an EngineWood, which the
+# redstone engine is, so Utils.checkPipesConnections refuses the arm and the item for every pipe
+# (BlockEngine.java:100-106), which wooden_pipe_connections and wooden_pipe_refused_arm already pin.
+# The fixture is a chest west of the pipe and the engine east, so the fresh pipe picks the chest, a
+# wrench click turns it toward the engine, no arm appears toward the engine, and an item the pipe
+# points at the engine with bounces back into the chest instead of going in. The engine's capacity is
+# what the click's search accepts: with no capacity the search finds nothing after the chest and the
+# pipe keeps pointing west, so the wait ends on its assertion.
+# The fixture sits at the player's feet, as iron_pipe_wrench's does, so the wrench click reaches it.
+step: number = 0
+waited: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y()
+    z: number = origin.z()
+    player: Player = ctx.get_player()
+
+    if step == 0 {
+        level.place_block(x - 1, y, z, "minecraft:chest")
+        level.place_block(x + 1, y, z, "grug:redstone_engine")
+        level.place_block(x, y, z, "grug:iron_pipe")
+        ctx.tick_block_entity(_pipe(ctx, level, x, y, z), 1)
+        ctx.assert(_side(ctx, level, x, y, z) == 5, "A fresh pipe should point at the chest west of it, side 4 saved as 5.")
+
+        # The chest is an inventory and the engine is not, so the pipe has an arm toward the chest
+        # and none toward the engine, before any turning.
+        ctx.assert(ctx.block_collision(level, x, y, z, 0.02, 0.35, 0.35, 0.2, 0.65, 0.65), "An iron pipe should have an arm toward the chest.")
+        ctx.assert(not ctx.block_collision(level, x, y, z, 0.8, 0.35, 0.35, 0.98, 0.65, 0.65), "An iron pipe should have no arm toward a redstone engine, which refuses the connection.")
+
+        ctx.set_held_item(player, item(resource_location("grug:wrench")))
+        ctx.use_block(level, x, y, z)
+        step = 1
+        ctx.not_done()
+    } else if step == 1 {
+        # The click reaches the block by a packet on 1.20.6, so this waits for the side to change
+        # rather than for a tick count. A port that never turns toward the engine keeps side 5, and
+        # the wait below ends with the assertion instead of running out the test budget.
+        ctx.tick_block_entity(_pipe(ctx, level, x, y, z), 1)
+        if _side(ctx, level, x, y, z) == 6 {
+            _check_turned(ctx, level, x, y, z)
+            return
+        }
+        waited = waited + 1
+        ctx.assert(waited < 100, "A wrench click should turn the pipe toward the engine, which is an ILiquidContainer, to side 5 saved as 6.")
+        ctx.not_done()
+    }
+}
+
+# The pipe now points at the engine. It still grows no arm there, and an item it points at the engine
+# with is refused, so allowBouncing sends it back west into the chest.
+local _check_turned(ctx: TestTickContext, level: Level, x: number, y: number, z: number) {
+    ctx.assert(not ctx.block_collision(level, x, y, z, 0.8, 0.35, 0.35, 0.98, 0.65, 0.65), "A pipe turned toward a redstone engine should still have no arm toward it.")
+
+    pipe: BlockEntity = _pipe(ctx, level, x, y, z)
+    _record_at_centre(pipe, 5)
+    ctx.tick_block_entity(pipe, 60)
+    ctx.assert(_count(ctx, level, x - 1, y, z) == 1, "An engine should take no item, so the item should bounce back into the chest.")
+    ctx.assert(pipe.get_saved_list_size("traveling") == 0, "The bounced item should have left the pipe.")
+}
+
+# A record at the pipe's floor at its centre, heading for its own centre and for the engine east, so
+# the first tick's move runs the pipe's own pick of an exit.
+local _record_at_centre(pipe: BlockEntity, direction: number) {
+    center: Vec3 = pipe.block_pos().center()
+    index: number = pipe.append_saved_list_record("traveling")
+    pipe.set_saved_list_number("traveling", index, "x", center.x())
+    pipe.set_saved_list_number("traveling", index, "y", center.y() - 0.25)
+    pipe.set_saved_list_number("traveling", index, "z", center.z())
+    pipe.set_saved_list_number("traveling", index, "speed", 0.01)
+    pipe.set_saved_list_number("traveling", index, "direction", direction)
+    pipe.set_saved_list_number("traveling", index, "to_center", 1)
+    pipe.set_saved_list_number("traveling", index, "count", 1)
+    pipe.set_saved_list_number("traveling", index, "damage", 0)
+    pipe.set_saved_list_item("traveling", index, item(resource_location("minecraft:diamond")))
+}
+
+local _pipe(ctx: TestTickContext, level: Level, x: number, y: number, z: number) BlockEntity {
+    pipe_opt: Option[BlockEntity] = level.get_block_entity(x, y, z)
+    ctx.assert(pipe_opt.has(), "The iron pipe should have a block entity.")
+    return pipe_opt.unwrap()
+}
+
+local _side(ctx: TestTickContext, level: Level, x: number, y: number, z: number) number {
+    return _pipe(ctx, level, x, y, z).get_saved_number("side")
+}
+
+# How many items the chest's slots hold, which is one for the diamond the bounce hands over.
+local _count(ctx: TestTickContext, level: Level, x: number, y: number, z: number) number {
+    chest_opt: Option[BlockEntity] = level.get_block_entity(x, y, z)
+    ctx.assert(chest_opt.has(), "The chest should have a block entity.")
+    chest: BlockEntity = chest_opt.unwrap()
+    total: number = 0
+    slot: number = 0
+    size: number = chest.get_inventory_size()
+    while slot < size {
+        total = total + chest.get_item_count_in_slot(slot)
+        slot = slot + 1
+    }
+    return total
+}

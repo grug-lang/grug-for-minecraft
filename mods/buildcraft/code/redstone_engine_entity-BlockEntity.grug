@@ -18,6 +18,21 @@ z: number = center.z()
 # the saved number "progress" keeps its value, and the next stroke carries on from that.
 progress_part: number = 0
 
+# TileEngine is an ILiquidContainer with room for 10000 mB and nothing in it, which is what makes an
+# iron pipe able to turn toward it: PipeLogicIron.switchPosition accepts an ILiquidContainer
+# (TileEngine.java:14,282-285). It never takes or gives a drop of it, because TileEngine.fill answers
+# 0 unless the engine is an EngineIron and TileEngine.empty always answers 0 (TileEngine.java:268-
+# 276), and the redstone engine is the wooden engine, EngineWood. getLiquidId is 0, which is no
+# liquid, so get_liquid answers none (TileEngine.java:278-290). The capacity is a constant rather
+# than saved data, as the reference computes it.
+
+# The engine is not an inventory: TileEngine has one slot, but BlockEngine.isPipeConnected refuses
+# every pipe for an EngineWood (BlockEngine.java:100-106), so the connection that
+# Utils.checkPipesConnections would need for an arm is refused by the reference too. The port leaves
+# that slot undeclared, because a declared slot would draw the arm and let an item in where the
+# reference draws none and hands none over; see wooden_pipe_refused_arm-Test.grug, whose golden is
+# the reference's own refusal.
+
 # TileEngine.initialize configures the engine's power provider: it holds at most the engine's
 # maxEnergy, 1000. Nothing in 2.2.14 calls PowerFramework.savePowerProvider for an engine, so what
 # the provider holds is lost when its chunk unloads. The energy host functions save what a receiver
@@ -26,6 +41,37 @@ progress_part: number = 0
 export init(ctx: BlockEntityInitContext) {
     ctx.set_power_receiver(1000)
     me.extract_energy(1000)
+}
+
+# TileEngine.fill for EngineWood.
+export offer_liquid(liquid: string, amount: number, from_side: number, fill: bool, response: LiquidResponse) {
+    response.answer_amount(0)
+}
+
+# The reference has one tank, not a column, so the walk's first step is the whole answer.
+export offer_liquid_here(liquid: string, amount: number, from_side: number, fill: bool, response: LiquidResponse) {
+    response.answer_amount(0)
+}
+
+# TileEngine.empty.
+export take_liquid(amount: number, take: bool, response: LiquidResponse) {
+    response.answer_amount(0)
+}
+
+export take_liquid_here(amount: number, take: bool, response: LiquidResponse) {
+    response.answer_amount(0)
+}
+
+export get_liquid(response: LiquidResponse) {
+    response.answer_none()
+}
+
+export get_liquid_amount(response: LiquidResponse) {
+    response.answer_amount(0)
+}
+
+export get_liquid_capacity(response: LiquidResponse) {
+    response.answer_amount(10000)
 }
 
 # The engine as RenderEngine draws it, turned to face the way the engine does, with the trunk in its
