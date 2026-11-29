@@ -221,6 +221,16 @@ public class Grug125ServerAdapter extends Grug125Adapter {
         return screens.pressScreenKey(key, ctrl, shift, release);
     }
 
+    /**
+     * Pressed as AltGr on the client's screen, by the client of the player who started the run
+     * (#1906). This class lives in this loader's {@code src/server} tree, so it is the only
+     * dedicated adapter that is not beside a client one and it needs its own forward.
+     */
+    @Override
+    public boolean pressScreenKeyAltgr(int key) {
+        return screens.pressScreenKeyAltgr(key);
+    }
+
     @Override
     public boolean scrollScreen(double x, double y, double delta) {
         return screens.scrollScreen(x, y, delta);
