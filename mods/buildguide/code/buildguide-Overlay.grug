@@ -4249,8 +4249,9 @@ local _generate_all(ctx: OverlayWorldContext) {
 # One pass over the state text answers it for every set: asking _state_set_at for each set and
 # _set_gen_pending for each of the fifteen ids split and walked the state and the set's field list
 # thousands of times on every world frame, which is what tripped the 100 ms grug call limit on a
-# runner that had fallen behind (#1954). Nothing is cached across frames, so a change is seen on the
-# next one.
+# runner that had fallen behind (#1954). A set still pays for two cuts of its own field text and one
+# walk of the entries, as _set_any_gen_pending says. Nothing is cached across frames, so a change is
+# seen on the next one.
 
 local _any_generating() bool {
     length: number = String.length(state)
@@ -4378,14 +4379,23 @@ local _set_gen_pending(set: string, id: number) bool {
 
 # Whether any shape this set holds still waits on a generation pass, which _set_gen_pending answers
 # for one id: a record whose kind is `g`, or the set's current shape, whose record nothing has
-# written yet. A stalled (`s`), loaded-not-walked (`u`) or completed (`r`) record is not pending, and
-# neither is a record-less shape that is not current. One scan of the set's own fields answers it,
-# where asking that per id split and walked the field list fifteen times on every world frame.
-# Every record is written as `gen<id>=<kind>,<since>,<cells>` (see _set_gen_put), so the text holds
-# `=g,` exactly when a record is generating: the set's own fields are numbers, booleans and colours,
-# and a saved shape entry is a class name with numbers, so no other field can hold it. The current
-# shape's key search carries the `=`, because `gen1=` is not inside `gen10=`. An integer a stopped
-# load left outside the registry names no shape, so no record of it is the pending one.
+# written yet. A stalled (`s`), loaded-not-walked (`u`) or completed (`r`) record is not pending,
+# and neither is a record-less shape that is not current. The set's own field text is cut twice and
+# its entries walked once on a frame the scan finds no `g` record: once here for the `=g,` scan, and
+# again inside _set_int's lookup of the index field, which cuts the text and splits and walks the
+# entries. A set whose scan finds one cuts it once and returns. That is the cost, where asking
+# _set_gen_pending per id cut the state per set and walked the field list fifteen times on every
+# world frame.
+# The two answers agree only because every record reachable from here was written by _set_gen_put,
+# which always writes `gen<id>=<kind>,<since>,<cells>`, so the text holds `=g,` exactly when a
+# record is generating. A record of kind `g` always carries the comma after the kind, and nothing
+# else in the field text can hold `=g,`: the set's own fields are numbers, booleans, colours and
+# records, and a shape entry is a class name with numbers, which is in the part _set_fields cuts
+# away. A file cannot put a record there either: _set_new writes none, and _set_restore ignores
+# every key that is not a registry class name, so a `gen<id>` key the file holds is dropped rather
+# than restored. The current shape's key search carries the `=`, because `gen1=` is not inside
+# `gen10=`. An integer a stopped load left outside the registry names no shape, so no record of it
+# is the pending one.
 
 local _set_any_gen_pending(set: string) bool {
     fields: string = _set_fields(set)
