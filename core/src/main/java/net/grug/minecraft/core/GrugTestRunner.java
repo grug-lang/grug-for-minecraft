@@ -152,6 +152,12 @@ public class GrugTestRunner {
          */
         default void forgetQueuedGameKeysForTest() {}
 
+        /**
+         * Clears the lines the client's chat HUD still draws, before the next test starts, so a
+         * line an earlier test printed cannot be captured while its background fades. See #1940.
+         */
+        default void clearChatForTest() {}
+
         void build(int radius);
 
         /** Sweeps the dropped items out of the test area, in the tick a test ends. See #323. */
@@ -504,6 +510,11 @@ public class GrugTestRunner {
                     @Override
                     public void forgetQueuedGameKeysForTest() {
                         GrugCore.getAdapter().forgetQueuedGameKeysForTest();
+                    }
+
+                    @Override
+                    public void clearChatForTest() {
+                        GrugCore.getAdapter().clearChatForTest();
                     }
 
                     @Override
@@ -1813,6 +1824,10 @@ public class GrugTestRunner {
         // A press the previous test queued but the game never delivered would land in this test's
         // first tick, which then sees a key it never pressed. See #1926.
         boxBuilder.forgetQueuedGameKeysForTest();
+        // A line the previous test printed, or an error it raised, is still drawn while its
+        // background fades over 200 ticks, and the alpha on the capture's frame decides those
+        // pixels, so the frame rate moves them between runs. See #1940.
+        boxBuilder.clearChatForTest();
 
         // Before the first tick, so the budget it sets is the one the whole test runs under.
         long initFnId = ops.getExportFnId("Test", "init");

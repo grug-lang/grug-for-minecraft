@@ -43,6 +43,16 @@ public class ClientStationApiAdapter extends StationApiAdapter {
     }
 
     /**
+     * Clears the lines the chat HUD still draws, so a line an earlier test printed cannot be
+     * captured while its background fades (#1940). The log keeps every line; {@code clearChat}
+     * drops only the list the HUD draws.
+     */
+    @Override
+    public void clearChatForTest() {
+        game().inGameHud.clearChat();
+    }
+
+    /**
      * Mod-owned screens are the screen subclass this loader adds, so a {@code Screen.new()} and
      * {@code Screen.open()} are legal here. The dedicated server answers false, in {@link
      * ServerStationApiAdapter}, and has nothing to show.

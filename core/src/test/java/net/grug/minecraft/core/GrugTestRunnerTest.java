@@ -356,10 +356,11 @@ class GrugTestRunnerTest {
     void theResetBeforeATestDropsTheQueuesTheLastTestLeftBehind() {
         // A give a joined client sent as a test ended is applied by the drain before the next
         // test's first tick, so the reset between the two has to drop it (#1144). A key the last
-        // test queued for the game's own loop is the same kind of leftover (#1926). The reset is
-        // the runner's own, so this pins the seam it asks and the order it asks in: after the
-        // inventory reset, so the player's inventory is clean before the give queue is dropped,
-        // and the key queue beside it.
+        // test queued for the game's own loop is the same kind of leftover (#1926), and so is a
+        // chat line it printed, which is still drawn while its background fades over 200 ticks
+        // (#1940). The reset is the runner's own, so this pins the seam it asks and the order it
+        // asks in: after the inventory reset, so the player's inventory is clean before the give
+        // queue is dropped, and the key queue and the chat beside it.
         Map<String, Long> files = new LinkedHashMap<>();
         files.put("mymod/code/a-Test.grug", 1L);
         files.put("mymod/code/b-Test.grug", 2L);
@@ -392,6 +393,11 @@ class GrugTestRunnerTest {
                             }
 
                             @Override
+                            public void clearChatForTest() {
+                                reset.add("chat");
+                            }
+
+                            @Override
                             public void build(int radius) {
                                 reset.add("room");
                             }
@@ -402,7 +408,7 @@ class GrugTestRunnerTest {
                         1);
 
         runner.tick(null);
-        assertEquals(List.of("inventory", "achievements", "gives", "keys", "room"), reset);
+        assertEquals(List.of("inventory", "achievements", "gives", "keys", "chat", "room"), reset);
         runner.tick(null);
         assertEquals(
                 List.of(
@@ -410,11 +416,13 @@ class GrugTestRunnerTest {
                         "achievements",
                         "gives",
                         "keys",
+                        "chat",
                         "room",
                         "inventory",
                         "achievements",
                         "gives",
                         "keys",
+                        "chat",
                         "room"),
                 reset,
                 "every test starts with its own reset, not only the first");
