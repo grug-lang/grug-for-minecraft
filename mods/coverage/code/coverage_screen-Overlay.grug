@@ -283,6 +283,8 @@ export screen_init(ctx: ScreenInitContext) {
             field.unwrap().set_text(written.unwrap())
         }
     }
+    _stack_write("screen_stack/init.txt", String.concat(String.from_number(init_count), ":screen"))
+    _stack_write("screen_stack/tick.txt", _bool_text(tick_checked))
 }
 
 # Draws a title and, in stale mode, uses the row response the same frame's `screen_list_row` kept.
