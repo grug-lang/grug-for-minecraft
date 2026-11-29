@@ -869,7 +869,8 @@ public interface ModLoaderAdapter {
      *
      * <p>A loader calls this through {@code GrugModsWatcher.noteLoaderReloadFinished}, because a
      * reload that finishes inside a game tick changes what the next frame draws and says nothing
-     * about the frame already in the back buffer. See #324.
+     * about the frame already in the back buffer. See #324. {@link GrugTestBox} calls it too when a
+     * room build writes a block.
      */
     void forgetSettledFrames();
 
@@ -1703,10 +1704,11 @@ public interface ModLoaderAdapter {
      * player's y is already the feet passes it through. Nothing is built when there is no player,
      * which is the dedicated server before anyone has joined.
      *
-     * <p>An adapter whose settle answer counts frames also forgets them here, because the room
-     * build dirties the renderer and is the first thing a test does: an answer left over from the
-     * previous test would describe frames this one must not capture. See {@code
-     * GrugRenderSettle.reset}.
+     * <p>{@link GrugTestBox} forgets them itself whenever the build it runs writes a block, because
+     * that is what dirties the renderer: a build that finds the room whole and clears nothing
+     * writes nothing either, and a test that asks for the same room on every tick of a settle wait
+     * must not keep pushing the frames it waits for out of reach. See {@code
+     * GrugRenderSettle.reset} and #1956.
      */
     void buildTestBox(int radius);
 

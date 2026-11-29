@@ -77,6 +77,12 @@ public final class GrugTestBox {
      * the player on, so clearing it would drop them onto the stand block below by the missing part
      * of the block. Every other caller passes false and clears it as before, so a plant, water or a
      * wall torch at the feet never survives the build (#1102).
+     *
+     * <p>A build that writes a block forgets the settle frames through {@link
+     * ModLoaderAdapter#forgetSettledFrames}, because it changes what the next frame draws. A build
+     * that finds the room whole and its area clear writes nothing and keeps them: a test that calls
+     * {@code TestTickContext.set_box_radius} on every tick of a settle wait would otherwise push
+     * the two frames the answer needs out of reach forever (#1956).
      */
     public static void build(
             ModLoaderAdapter adapter,
@@ -138,6 +144,11 @@ public final class GrugTestBox {
                         wallBottomY,
                         ceilingY);
         boolean roomIsWhole = room.isWhole(adapter, level);
+        // Only a build that writes a block is work for the renderer, so only that one forgets the
+        // frames counted before it. A test that calls set_box_radius on every tick of a settle wait
+        // asks for the same whole room again and again, and forgetting the frames on each ask left
+        // the two idle frames the answer needs forever out of reach (#1956).
+        boolean changed = !roomIsWhole;
         // The clear and the placements each run as a batch: a loader that relights the world per
         // block (1.2.5) then relights once at the end of each instead of after every block. See
         // ModLoaderAdapter#beginBatch. The end state is the same, block for block.
@@ -156,7 +167,7 @@ public final class GrugTestBox {
                         if (keepFeetBlock && x == px && y == py && z == pz) {
                             continue;
                         }
-                        clearBlock(adapter, level, x, y, z);
+                        changed |= clearBlock(adapter, level, x, y, z);
                     }
                 }
             }
@@ -167,6 +178,9 @@ public final class GrugTestBox {
             clearItems(
                     adapter, level, areaMinX, wallBottomY, areaMinZ, areaMaxX, areaTopY, areaMaxZ);
             oweLight(adapter, minX, wallBottomY, minZ, maxX, ceilingY, maxZ);
+            if (changed) {
+                adapter.forgetSettledFrames();
+            }
             return;
         }
 
@@ -226,6 +240,7 @@ public final class GrugTestBox {
         // define. A whole room that was left in place needs none: it was settled when it was built.
         adapter.relightRoom(level, minX - 1, wallBottomY, minZ - 1, maxX + 1, ceilingY, maxZ + 1);
         oweLight(adapter, minX, wallBottomY, minZ, maxX, ceilingY, maxZ);
+        adapter.forgetSettledFrames();
     }
 
     /**
@@ -391,10 +406,12 @@ public final class GrugTestBox {
         }
     }
 
-    /** Clears one block to air, unless it is already air. */
-    private static void clearBlock(ModLoaderAdapter adapter, Object level, int x, int y, int z) {
-        if (!adapter.isAir(level, x, y, z)) {
-            adapter.placeBlock(level, x, y, z, "minecraft:air");
+    /** Clears one block to air, unless it is already air, and says whether it wrote one. */
+    private static boolean clearBlock(ModLoaderAdapter adapter, Object level, int x, int y, int z) {
+        if (adapter.isAir(level, x, y, z)) {
+            return false;
         }
+        adapter.placeBlock(level, x, y, z, "minecraft:air");
+        return true;
     }
 }

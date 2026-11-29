@@ -454,7 +454,6 @@ public class Grug125ServerAdapter extends Grug125Adapter {
     }
 
     private void buildOnHold(EntityPlayerMP player, double held, int radius) {
-        renderSettle.reset();
         GrugTestBox.build(
                 this,
                 getLevel(),
