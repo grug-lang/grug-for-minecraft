@@ -129,12 +129,6 @@ public final class GrugForge125Arms {
         }
     }
 
-    /** {@link #forwarded} unless {@code skip}, which asks no one and answers null. */
-    public static <T> T forwardedUnless(
-            boolean skip, Forward<T> call, String label, Consumer<String> fail) {
-        return skip ? null : forwarded(call, label, fail, null);
-    }
-
     /**
      * The client answered settled, so the blocks a test placed are held and the next ask carries
      * none.

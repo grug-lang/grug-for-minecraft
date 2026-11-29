@@ -156,17 +156,6 @@ class GrugForge125ArmsTest {
                         failed::add,
                         "b"));
         assertEquals(Arrays.asList("x: no"), failed);
-        assertNull(GrugForge125Arms.forwardedUnless(true, () -> "a", "x", failed::add));
-        assertEquals("a", GrugForge125Arms.forwardedUnless(false, () -> "a", "x", failed::add));
-        assertNull(
-                GrugForge125Arms.forwardedUnless(
-                        false,
-                        () -> {
-                            throw new GrugControlServer.ControlException("n");
-                        },
-                        "y",
-                        failed::add));
-        assertEquals(Arrays.asList("x: no", "y: n"), failed);
     }
 
     @Test
