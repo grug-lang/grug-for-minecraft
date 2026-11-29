@@ -107,8 +107,8 @@ local _reverse(side: number) number {
 }
 
 # Which kind of pipe stands at a position: 0 for none, 1 for a wooden pipe, 2 for a cobblestone pipe,
-# 3 for a stone pipe and 4 for a golden pipe, as the block entity's copy of this says. Every pipe's
-# copy of this has to agree.
+# 3 for a stone pipe, 4 for a golden pipe and 5 for an iron pipe, as the block entity's copy of this
+# says. Every pipe's copy of this has to agree.
 local _pipe_kind(world: Level, nx: number, ny: number, nz: number) number {
     name: string = world.get_block(nx, ny, nz)
     if name == "grug:wooden_pipe" {
@@ -122,6 +122,9 @@ local _pipe_kind(world: Level, nx: number, ny: number, nz: number) number {
     }
     if name == "grug:golden_pipe" {
         return 4
+    }
+    if name == "grug:iron_pipe" {
+        return 5
     }
     return 0
 }
