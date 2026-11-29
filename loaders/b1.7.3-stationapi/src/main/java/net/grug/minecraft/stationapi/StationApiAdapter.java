@@ -2158,9 +2158,7 @@ public class StationApiAdapter implements ModLoaderAdapter {
     }
 
     @Override
-    @GrugGenerated("the no-screen arm: a run rebuilds while the screen it just opened is up")
     public void rebuildScreen() {
-        if (refuseWithoutAClient("TestTickContext.rebuild_screen")) return;
         @SuppressWarnings("deprecation")
         net.minecraft.client.Minecraft mc =
                 (net.minecraft.client.Minecraft) FabricLoader.getInstance().getGameInstance();

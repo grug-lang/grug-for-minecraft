@@ -2188,7 +2188,6 @@ public class OrnitheAdapter implements ModLoaderAdapter {
 
     @Override
     public void rebuildScreen() {
-        if (refuseWithoutAClient("TestTickContext.rebuild_screen")) return;
         Minecraft minecraft = MinecraftInstance.get();
         if (minecraft.screen instanceof GrugScreenGeometry) {
             ((GrugScreenGeometry) minecraft.screen).grug$rebuild();
@@ -2196,6 +2195,7 @@ public class OrnitheAdapter implements ModLoaderAdapter {
     }
 
     @Override
+    @GrugGenerated("the refusal arm needs a dedicated server, whose coverage no CI run merges")
     public boolean repeatEventsEnabled() {
         if (refuseWithoutAClient("Test.repeat_events_enabled")) return false;
         return Keyboard.areRepeatEventsEnabled();

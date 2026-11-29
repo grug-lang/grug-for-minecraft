@@ -6,8 +6,9 @@
 # every client loader answers true: 1.20.6's keyboard delivers repeats without a setting.
 # The logic smoketest answers true because it delivers every press it is given, but it models no
 # field, so the typing half returns early where text_field_typing_supported is false. The test also
-# returns early on a loader without a screen host and on the dedicated server, whose joined client
-# owns the screen.
+# returns early on a loader without a screen host. A dedicated server has no client keyboard to read
+# the setting from: the Alpha, Beta and StationAPI adapters refuse there, and the test asserts that
+# refusal, while the 1.2.5 and 1.20.6 adapters answer from the server process itself.
 started: bool = false
 step: number = 0
 waited: number = 0
@@ -19,7 +20,18 @@ export init(ctx: TestInitContext) {
 export tick(ctx: TestTickContext) {
     if not started {
         started = true
-        if not me.owned_screens_supported() or not me.world_overlay_supported() or me.on_dedicated_server() {
+        if me.on_dedicated_server() {
+            # The Alpha, Beta and StationAPI adapters read the setting from a client keyboard, so
+            # they refuse on a dedicated server instead of answering a number that means nothing;
+            # the test asserts that refusal, which is the arm those adapters keep.
+            loader: string = me.loader_name()
+            if loader == "a1.1.2_01-ornithe" or loader == "b1.7.3-ornithe" or loader == "b1.7.3-stationapi" {
+                ctx.expect_error("Test.repeat_events_enabled: This needs a client, and grug is running on a dedicated server.")
+                me.repeat_events_enabled()
+            }
+            return
+        }
+        if not me.owned_screens_supported() or not me.world_overlay_supported() {
             return
         }
         files: File = File.open(r"files")

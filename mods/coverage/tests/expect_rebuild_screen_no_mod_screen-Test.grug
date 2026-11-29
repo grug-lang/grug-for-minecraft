@@ -1,0 +1,29 @@
+# A rebuild with no mod's screen open is a host error on the 1.2.5 and 1.20.6 hosts (#1914): the
+# 1.2.5 host shows its empty screen when a test closes, which is no mod's screen either, and the
+# 1.20.6 host holds no screen at all. Alpha, Beta and Beta's StationAPI have nothing to rebuild
+# and raise nothing instead, so the test asks for no error on those three and an error on the
+# others. A dedicated server refuses the rebuild before it reaches the adapter, and the logic
+# smoketest reports the same no-mod-screen error the 1.2.5 and 1.20.6 hosts do.
+started: bool = false
+
+export tick(ctx: TestTickContext) {
+    if not started {
+        started = true
+        if me.on_dedicated_server() {
+            return
+        }
+        loader: string = me.loader_name()
+        ctx.close_screen()
+        ctx.assert(not ctx.screen_open(), "The test's own close should leave no screen open.")
+        if loader == "a1.1.2_01-ornithe" or loader == "b1.7.3-ornithe" or loader == "b1.7.3-stationapi" {
+            # A screen the host does not own is not a mod's screen, and these hosts leave the
+            # rebuild alone rather than raising the error.
+            ctx.rebuild_screen()
+            ctx.assert(not ctx.screen_open(), "A rebuild with no screen open should leave none open.")
+            return
+        }
+        ctx.expect_error("TestTickContext.rebuild_screen: There is no mod screen open to rebuild.")
+        ctx.rebuild_screen()
+        return
+    }
+}

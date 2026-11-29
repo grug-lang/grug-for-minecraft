@@ -3694,6 +3694,8 @@ class GrugControlTest {
         assertFalse(forwarded.screenOpen());
         screens.keyTaken = false;
         assertFalse(forwarded.pressScreenKey(75, false, false, true));
+        screens.keyTaken = true;
+        assertTrue(forwarded.pressScreenKeyAltgr(64));
         screens.scrollTaken = true;
         assertTrue(forwarded.scrollScreen(10, 20, 1));
         screens.clickTaken = true;
@@ -3716,6 +3718,7 @@ class GrugControlTest {
                         "openInventory",
                         "screenOpen",
                         "key 75 false false true",
+                        "altgr 64",
                         "scroll 10.0 20.0 1.0",
                         "click 12.0 34.0 1",
                         "close"),

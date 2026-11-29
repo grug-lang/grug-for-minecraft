@@ -1,0 +1,61 @@
+# The release and rebuild a screen the host does not own inherits: the screen geometry interface
+# keeps default bodies that do nothing, and only a mod's own screen is expected to override them
+# (#1909, #1914). Alpha, Beta and Beta's StationAPI put the interface on the game's own container
+# screens without overriding the two, so opening the player's inventory and releasing and
+# rebuilding it runs the defaults. The other loaders keep their own screen hosts and have no such
+# interface, a dedicated server has no screen to put the game's own container screen on, and the
+# logic smoketest models no vanilla screen.
+started: bool = false
+step: number = 0
+waited: number = 0
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(2000)
+}
+
+export tick(ctx: TestTickContext) {
+    if not started {
+        started = true
+        if me.on_dedicated_server() {
+            return
+        }
+        loader: string = me.loader_name()
+        if loader != "a1.1.2_01-ornithe" and loader != "b1.7.3-ornithe" and loader != "b1.7.3-stationapi" {
+            return
+        }
+        ctx.not_done()
+        return
+    }
+
+    # The world has to settle before the game will open the inventory (#1287).
+    if step == 0 {
+        if not ctx.world_settled() {
+            waited = waited + 1
+            ctx.assert(waited < 1000, "The world should settle before the inventory opens.")
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        ctx.open_inventory(ctx.get_player())
+        step = 1
+        ctx.not_done()
+        return
+    }
+
+    if step == 1 {
+        if not ctx.screen_open() {
+            waited = waited + 1
+            ctx.assert(waited < 100, "The player's inventory should open.")
+            ctx.not_done()
+            return
+        }
+        # The inventory screen is the game's own, so both calls reach the interface's defaults.
+        ctx.release_screen(60, 80, 0)
+        ctx.rebuild_screen()
+        ctx.close_screen()
+        ctx.assert(not ctx.screen_open(), "The test's own close should leave no screen open.")
+        return
+    }
+
+    ctx.not_done()
+}

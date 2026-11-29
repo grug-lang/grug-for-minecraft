@@ -1093,9 +1093,7 @@ public class ClientForgeAdapter extends ForgeAdapter {
     }
 
     @Override
-    @GrugGenerated("the no-screen arm: a run rebuilds while the screen it just opened is up")
     public void rebuildScreen() {
-        if (refuseWithoutAClient("TestTickContext.rebuild_screen")) return;
         boolean[] notOwned = new boolean[1];
         onClientThread(
                 () -> {
