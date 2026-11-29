@@ -8,11 +8,16 @@
 # proves before the field is clicked.
 # The game's own text field belongs to the loader and the logic smoketest has no field at all, so
 # the test asks text_field_typing_supported after that first press and returns early where it is
-# false. It also returns early on a loader without a screen host and on the dedicated server, whose
-# joined client owns the screen.
+# false. It also returns early on a loader without a screen host. A dedicated server has no screen
+# host of its own, so its leg opens a chest on the joined client and presses AltGr there: the call
+# has to reach that client instead of taking the adapter's default arm, which reports a host
+# function error, and the answer is the overlay's, which takes none of the at sign. The typing
+# itself stays on the client legs, where the field writes the text the test reads back.
 started: bool = false
 step: number = 0
 waited: number = 0
+dedicated: bool = false
+dedicated_step: number = 0
 
 export init(ctx: TestInitContext) {
     ctx.set_max_ticks(2000)
@@ -21,12 +26,47 @@ export init(ctx: TestInitContext) {
 export tick(ctx: TestTickContext) {
     if not started {
         started = true
-        if not me.owned_screens_supported() or not me.world_overlay_supported() or me.on_dedicated_server() {
+        if me.on_dedicated_server() {
+            dedicated = true
+            ctx.not_done()
+            return
+        }
+        if not me.owned_screens_supported() or not me.world_overlay_supported() {
             return
         }
         files: File = File.open(r"files")
         files.write_text("screen_typing/edit.txt", "")
         ctx.not_done()
+        return
+    }
+
+    if dedicated {
+        if dedicated_step == 0 {
+            # A chest the joined client can open is a screen the coverage overlay is asked on, and
+            # this server's call reaches the client's own key path (#1094). A server that did not
+            # forward the AltGr call took the adapter's default arm, which reports a host function
+            # error and fails this test before the cast below.
+            ctx.close_screen()
+            level: Level = ctx.get_client_level()
+            origin: Vec3 = ctx.get_origin()
+            level.place_block(origin.x(), origin.y(), origin.z(), "minecraft:chest")
+            ctx.use_block(level, origin.x(), origin.y(), origin.z())
+            dedicated_step = 1
+            waited = 0
+            ctx.not_done()
+            return
+        }
+        if not ctx.screen_open() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The chest should open on the joined client.")
+            ctx.not_done()
+            return
+        }
+        # The overlay takes none of the at sign, so the press is left to the client's screen and
+        # the answer is the overlay's alone.
+        ctx.assert(not ctx.press_screen_key_altgr(64), "The forwarded AltGr press should be left to the client's screen, whose screen_key takes none of it.")
+        ctx.close_screen()
+        ctx.assert(not ctx.screen_open(), "The test's own close should leave no screen open.")
         return
     }
 
