@@ -1951,15 +1951,23 @@ export tick(ctx: TestTickContext) {
             return
         }
         waited = 0
-        # Cuboid's X is row 0, a NonzeroInt at its default 3. The int range guard must keep an
-        # ordinary step working, so its + at (370, 70) writes 4.
-        ctx.click_screen(380, 80, 0)
+        # Cuboid's X is row 0, a NonzeroInt. The saved file is shared by every test of the run, so
+        # the value is Typed rather than assumed to be the default 3, and the step below is the
+        # ordinary one that must keep working: its + at (370, 70) writes 4.
+        _type_property(ctx, 0, "3")
         step = 185
         ctx.not_done()
         return
     }
 
     if step == 185 {
+        ctx.click_screen(380, 80, 0)
+        step = 1851
+        ctx.not_done()
+        return
+    }
+
+    if step == 1851 {
         ctx.press_screen_key(256, false, false, true)
         step = 186
         ctx.not_done()
