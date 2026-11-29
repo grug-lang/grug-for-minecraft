@@ -1878,9 +1878,16 @@ static void overlay_press_world_key(double code, bool ctrl) {
     overlay_key_code = 0;
     overlay_ctrl = false;
 }
-// Asks one binding's world_binding export on every overlay of the mod, with the id the press names.
-// A loader that registers no binding delivers a raw key this way for each binding its declaration
-// gives that key; a press by id names the one binding it presses.
+// Asks one binding's world_binding export on the mod's overlays in clean-name order, with the id
+// the press names, and ends the pass at the first overlay that answers it. The game's
+// GrugWorldOverlay.binding walks the mod's scripts the same way and returns on the first
+// callAnswering (#1749's review), so a file that does not export world_binding answers false
+// without running and the next one handles the press, while the file that answered keeps every
+// later one from seeing it (#1900). An export that stopped with an error answered false in the
+// game too, because Grug.callExportFn answers what the VM's call answers, so the pass goes on to
+// the next overlay and the error is still recorded as the running test's own, as in every other
+// world pass. A loader that registers no binding delivers a raw key this way for each binding its
+// declaration gives that key; a press by id names the one binding it presses.
 static void overlay_deliver_binding(const char* mod, const char* bindingId) {
     for (size_t i = 0; i < noverlays; i++) {
         const char* overlay_mod = overlays[i].mod;
@@ -1897,7 +1904,14 @@ static void overlay_deliver_binding(const char* mod, const char* bindingId) {
         world_pass_mod = NULL;
         world_pass_serial = 0;
         overlay_binding_id = NULL;
-        if (ran && err[0] && !bg_missing[0]) snprintf(bg_missing, sizeof bg_missing, "an overlay's world_binding stopped: %.3900s", err);
+        if (!ran) continue;
+        if (err[0]) {
+            // The game's call answers false when the script raised, so this overlay does not hold
+            // the press; the error is still the running test's own, as in every other world pass.
+            if (!bg_missing[0]) snprintf(bg_missing, sizeof bg_missing, "an overlay's world_binding stopped: %.3900s", err);
+            continue;
+        }
+        return;
     }
 }
 // One press of one declared binding by the id its about.json names, which is how a test presses a
@@ -4715,7 +4729,7 @@ static void make_overlays(void) {
     for (size_t i = 0; i < G.f.len; i++) {
         struct grug_file_info* fi = &G.f.ptr[i];
         if (fi->file_id == UINT64_MAX || !fi->entity_type || strcmp(fi->entity_type, "Overlay")) continue;  // SMOKETEST_EXCL_BRANCH: a compiled file always has an id and a type, so only the type can skip it
-        if (noverlays == capoverlays) {  // SMOKETEST_EXCL_BRANCH: the four committed overlays fit the first allocation
+        if (noverlays == capoverlays) {  // SMOKETEST_EXCL_BRANCH: the eight committed overlays fit the first allocation
             capoverlays = capoverlays ? capoverlays * 2 : 8;  // SMOKETEST_EXCL_BRANCH: no more than eight overlays are compiled at once, so the doubling never runs
             overlays = xrealloc(overlays, capoverlays * sizeof *overlays);
         }
