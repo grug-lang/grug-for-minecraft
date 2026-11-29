@@ -5,6 +5,7 @@ import net.fabricmc.loader.api.FabricLoader;
 import net.grug.minecraft.core.GrugBlockSync;
 import net.grug.minecraft.core.GrugForcedNormalization;
 import net.grug.minecraft.core.GrugGameKeyQueue;
+import net.grug.minecraft.core.GrugLightBatch;
 import net.grug.minecraft.core.GrugLightSync;
 import net.grug.minecraft.core.GrugLinkArms;
 import net.grug.minecraft.core.GrugOperatorStatus;
@@ -529,7 +530,10 @@ public class OrnitheAdapter implements ModLoaderAdapter {
         int posY = (int) Math.floor(y);
         int posZ = (int) Math.floor(z);
 
-        world.setBlockQuietly(posX, posY, posZ, blockId);
+        // The write answers whether it changed the block, which is what the open batch accumulates:
+        // a write that changes nothing needs no light recomputed, and the batch's settle covers
+        // the cells its writes did change. See GrugLightBatch and beginBatch below.
+        GrugLightBatch.wrote(world.setBlockQuietly(posX, posY, posZ, blockId), posX, posY, posZ);
 
         // A placement that reports false because the block was already there is not a failure,
         // so the block's presence is the check rather than the return value.
@@ -587,6 +591,42 @@ public class OrnitheAdapter implements ModLoaderAdapter {
             Object levelObj, int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
         OrnitheRoomLight.settle((World) levelObj, minX, minY, minZ, maxX, maxY, maxZ);
         OrnitheRoomRemeshClient.remesh(minX, minY, minZ, maxX, maxY, maxZ);
+    }
+
+    /**
+     * Starts a batch whose light this version's mixin defers, and whose changed cells the
+     * placements accumulate. See {@link GrugLightBatch} and {@code WorldBatchLightMixin}.
+     *
+     * <p>Without the batch every write queues its own light update, and a room built over untouched
+     * terrain queues so many that the engine's flood does not finish inside one call (#1956).
+     */
+    @Override
+    public void beginBatch(Object levelObj) {
+        GrugLightBatch.begin();
+    }
+
+    /**
+     * Settles the box the batch changed, which is the clear's area as well as the room's: the same
+     * sweep {@link #relightRoom} runs, over the cells the writes actually changed.
+     *
+     * <p>The flag has to be down first, because the sweep queues light through the method the mixin
+     * makes a no-op while a batch is open. A batch that changed nothing settles nothing, which is
+     * the whole-room case the one-at-a-time build relit for no change.
+     */
+    @Override
+    public void endBatch(Object levelObj) {
+        GrugLightBatch.end();
+        if (!GrugLightBatch.touched()) {
+            return;
+        }
+        relightRoom(
+                levelObj,
+                GrugLightBatch.minX(),
+                GrugLightBatch.minY(),
+                GrugLightBatch.minZ(),
+                GrugLightBatch.maxX(),
+                GrugLightBatch.maxY(),
+                GrugLightBatch.maxZ());
     }
 
     /**

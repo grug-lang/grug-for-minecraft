@@ -4,6 +4,7 @@ import cpw.mods.fml.common.FMLCommonHandler;
 
 import net.grug.minecraft.core.GrugBlockSync;
 import net.grug.minecraft.core.GrugItemStacks;
+import net.grug.minecraft.core.GrugLightBatch;
 import net.grug.minecraft.core.GrugLightSync;
 import net.grug.minecraft.core.GrugLinkArms;
 import net.grug.minecraft.core.GrugOperatorStatus;
@@ -67,7 +68,6 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
@@ -927,7 +927,7 @@ public abstract class Grug125Adapter implements ModLoaderAdapter {
         int posY = (int) Math.floor(y);
         int posZ = (int) Math.floor(z);
 
-        if (batchActive) {
+        if (GrugLightBatch.isOpen()) {
             // The same write setBlockWithNotify makes, minus the relight: the batch relights at its
             // end. A write that changes nothing records nothing and is not relit, which is the
             // whole-room case the one-by-one build relit for no change. The neighbour notification
@@ -986,31 +986,42 @@ public abstract class Grug125Adapter implements ModLoaderAdapter {
     }
 
     /**
-     * Whether a batch of placements is open, in which case {@link #placeBlock} writes without the
-     * relight and records the position for {@link #endBatch}.
+     * Starts a batch of placements whose light the batch settles once, over the box the writes
+     * changed. See {@link GrugLightBatch} and {@link #endBatch}.
      */
-    private boolean batchActive;
-
-    /** Three ints per block the open batch changed: x, y and z, in the order it touched them. */
-    private int[] batchPositions = new int[0];
-
-    private int batchPositionCount;
-
     @Override
     public void beginBatch(Object levelObj) {
-        batchActive = true;
-        batchPositionCount = 0;
+        GrugLightBatch.begin();
     }
 
+    /**
+     * Settles the box the batch changed with the same sweep {@link #relightRoom} runs, instead of
+     * relighting each changed position on its own.
+     *
+     * <p>A room built over untouched terrain changes tens of thousands of cells, and 1.2.5's
+     * per-position relight floods the neighbourhood of every one of them, which is the minutes this
+     * batch exists to remove (#1956). A sweep reaches the one field the blocks define, since each
+     * cell is recomputed from neighbours the sweep has already settled. The sections and the
+     * rebuild {@link #relightRoom} records are what the client needs for that field too.
+     *
+     * <p>The flag goes down before anything else runs, because the sweep relights through the write
+     * path a still-open batch would defer. A batch that changed nothing settles nothing, which is
+     * the whole-room case the one-at-a-time build relit for no change.
+     */
     @Override
     public void endBatch(Object levelObj) {
-        batchActive = false;
-        World world = (World) levelObj;
-        for (int i = 0; i < batchPositionCount; i += 3) {
-            world.updateAllLightTypes(
-                    batchPositions[i], batchPositions[i + 1], batchPositions[i + 2]);
+        GrugLightBatch.end();
+        if (!GrugLightBatch.touched()) {
+            return;
         }
-        batchPositionCount = 0;
+        relightRoom(
+                levelObj,
+                GrugLightBatch.minX(),
+                GrugLightBatch.minY(),
+                GrugLightBatch.minZ(),
+                GrugLightBatch.maxX(),
+                GrugLightBatch.maxY(),
+                GrugLightBatch.maxZ());
     }
 
     /** Sweeps of the room's cells the light may take before it is called not settling. */
@@ -1075,17 +1086,6 @@ public abstract class Grug125Adapter implements ModLoaderAdapter {
         return hash;
     }
 
-    /** Records a position whose relight the open batch postponed. */
-    private void batchPosition(int x, int y, int z) {
-        if (batchPositionCount + 3 > batchPositions.length) {
-            batchPositions =
-                    Arrays.copyOf(batchPositions, Math.max(3 * 64, batchPositions.length * 2));
-        }
-        batchPositions[batchPositionCount++] = x;
-        batchPositions[batchPositionCount++] = y;
-        batchPositions[batchPositionCount++] = z;
-    }
-
     /**
      * One block write of an open batch: the chunk's own set, without the relight the batch does at
      * its end, and the neighbour notification the one-by-one build would have made.
@@ -1103,8 +1103,11 @@ public abstract class Grug125Adapter implements ModLoaderAdapter {
 
     /** The write of one block of a batch, at a position the bounds check has accepted. */
     private void writeBatchBlock(World world, int x, int y, int z, int blockId) {
-        if (world.getChunkFromChunkCoords(x >> 4, z >> 4).setBlockID(x & 15, y, z & 15, blockId)) {
-            batchPosition(x, y, z);
+        boolean changed =
+                world.getChunkFromChunkCoords(x >> 4, z >> 4)
+                        .setBlockID(x & 15, y, z & 15, blockId);
+        GrugLightBatch.wrote(changed, x, y, z);
+        if (changed) {
             world.notifyBlockChange(x, y, z, blockId);
         }
     }

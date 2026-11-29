@@ -6,7 +6,8 @@
   "mixins": [
     "BlockWithEntityMixin",
     "ChunkMixin",
-    "ResourcePackManagerMixin"
+    "ResourcePackManagerMixin",
+    "WorldBatchLightMixin"
   ],
   "server": [
     "ConnectionAccess",
