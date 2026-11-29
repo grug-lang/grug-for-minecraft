@@ -712,6 +712,11 @@ public final class GrugOwnedScreens {
     /**
      * Asks {@code screen_list_row} for every row of every visible list that this frame draws, so
      * the loader can draw them next. The answers replace the rows the previous frame got.
+     *
+     * <p>A row answer may change its list, so each row is planned from the widget as the answer
+     * before it left it: a callback that hides the list, or shrinks it past the row being asked,
+     * ends that list's rows for the frame rather than asking for rows the widget no longer shows or
+     * has (#1912).
      */
     public static void prepareFrame(GrugOwnedScreen screen) {
         if (screen != openScreen) return;
@@ -722,13 +727,18 @@ public final class GrugOwnedScreens {
             for (GrugWidget widget : screen.widgets()) {
                 widget.clearFrameRows();
             }
+            GrugOverlayScripts.Script script = screen.script();
+            // A frame that asks no row keeps the defect the last frame that did reported, as
+            // TestTickContext.list_row_error documents, so the clear below waits for a row export
+            // that can run. A script without the export asks no row in any frame (#1912).
+            if (!canAsk(script, script.screenListRowFnId)) return;
             boolean askedFirst = false;
             for (GrugWidget widget : screen.widgets()) {
-                if (!widget.is(GrugWidgetKind.LIST) || !widget.visible()) continue;
-                int first =
+                if (!widget.is(GrugWidgetKind.LIST)) continue;
+                int index =
                         GrugListMath.firstVisible(
                                 widget.scroll(), widget.rows(), widget.rowHeight());
-                for (int index = first; index < widget.rows(); index++) {
+                while (widget.visible() && index < widget.rows()) {
                     int last =
                             GrugListMath.lastVisible(
                                     widget.scroll(),
@@ -737,8 +747,6 @@ public final class GrugOwnedScreens {
                                     widget.height());
                     if (index > last) break;
                     if (!askedFirst) {
-                        // A frame that asks no row keeps the defect the last frame that did
-                        // reported, as TestTickContext.list_row_error documents.
                         GrugListRowResponse.clearLastDefect();
                         askedFirst = true;
                     }
@@ -746,6 +754,7 @@ public final class GrugOwnedScreens {
                     // screen_list_row may close or reopen the screen, which ends this pass: the
                     // rows after it would answer for widgets the new open time dropped.
                     if (openScreen != screen || screen.generation() != generation) return;
+                    index++;
                 }
             }
         } finally {

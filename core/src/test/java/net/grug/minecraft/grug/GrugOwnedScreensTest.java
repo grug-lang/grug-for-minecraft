@@ -1618,6 +1618,54 @@ class GrugOwnedScreensTest {
         assertTrue(recorder.asked.isEmpty(), "an export the script lacks is not asked");
     }
 
+    @Test
+    void aRowCallbackThatHidesItsListStopsThePass() {
+        GrugOwnedScreen screen = openScreen();
+        GrugWidget[] list = new GrugWidget[1];
+        recorder.onInit =
+                () -> {
+                    list[0] = declareList(screen, "list");
+                    list[0].applyRows(5);
+                };
+        init(screen, 320, 240);
+        recorder.asked.clear();
+        // The frame must not ask a list for rows its own row export just hid, because a mod that
+        // reads its data by the row can fail during rendering (#1912).
+        recorder.onListRow = () -> list[0].setVisible(false);
+        GrugOwnedScreens.prepareFrame(screen);
+        assertEquals(
+                1,
+                recorder.count(script.screenListRowFnId),
+                "the row that hid the list is the last one the frame asks");
+    }
+
+    @Test
+    void aScriptWithoutTheRowExportKeepsTheDefectTheLastFrameThatDidReported() {
+        GrugOverlayScripts.Script bare = newScript(78, "screen_list_row");
+        GrugOwnedScreens.beginScriptCreation(bare);
+        GrugOwnedScreen screen = GrugOwnedScreens.newScreen(loader.adapter()).screen;
+        GrugOwnedScreens.endScriptCreation();
+        assertNull(GrugOwnedScreens.open(loader.adapter(), screen));
+        GrugWidget[] list = new GrugWidget[1];
+        recorder.onInit =
+                () -> {
+                    list[0] = declareList(screen, "list");
+                    list[0].applyRows(3);
+                };
+        init(screen, 320, 240);
+        // A previous frame's row broke a rule, and this screen's script has no row export, so
+        // this frame runs no row callback and must not forget what the last one that did reported
+        // (#1912, TestTickContext.list_row_error).
+        assertFalse(new GrugListRowResponse(0, list[0]).finish());
+        String defect = GrugListRowResponse.lastDefect();
+        assertTrue(defect.contains("returned without answering"));
+        recorder.asked.clear();
+        GrugOwnedScreens.prepareFrame(screen);
+        assertTrue(recorder.asked.isEmpty(), "the script has no row export to ask");
+        assertEquals(defect, GrugListRowResponse.lastDefect(), "the frame asked no row");
+        GrugListRowResponse.clearLastDefect();
+    }
+
     // --- The model's own decisions, which no game run observes --------------------------------
 
     @Test
