@@ -1097,9 +1097,11 @@ public abstract class Grug125Adapter implements ModLoaderAdapter {
 
         @Override
         public int emission(int x, int y, int z) {
-            int blockId = this.world.getBlockId(x, y, z);
-            Block block = blockId == 0 ? null : Block.blocksList[blockId];
-            return block == null ? 0 : block.getLightValue(this.world, x, y, z);
+            // The same table, for the same reason as the opacity above: {@code
+            // Block.getLightValue(IBlockAccess, int, int, int)} is the client jar's, and its
+            // default
+            // is this table read at the block's id (#1956).
+            return Block.lightValue[this.world.getBlockId(x, y, z)];
         }
 
         @Override
