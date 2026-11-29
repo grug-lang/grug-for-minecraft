@@ -1993,10 +1993,12 @@ static union grug_value BIC_set_block_entity(ARGS) {
     return none();
 }
 REGISTER("BlockInitContext", "set_block_entity", BIC_set_block_entity);
-// The remaining setters record nothing, and no committed test reads what they set, so a test that
-// calls one is STUBBED: it passed without the property having any effect. (The toy world has no
-// mining, materials, shapes or drawing; a test that needs one fails on that entry by name.)
-static union grug_value BIC_noop(ARGS) { UNUSED; stubbed = true; return none(); }
+// A declaration is not a request: set_material, set_display_tick, set_flat_lighting, set_frame_render
+// and set_custom_render say what the block is made of or how it would draw if the game asked, and the
+// toy world never asks because it draws no block. The request the host cannot answer is the capture,
+// which stubs at Screenshot.capture, so these record nothing and do not stub the test that places the
+// block. A declaration that no mod_api.json entry reads back costs a verdict and buys nothing (#1990).
+static union grug_value BIC_declare(ARGS) { UNUSED; return none(); }
 // inventory_size-Test, set_item_out_of_range-Test and block_entity_me-Test read the size back. The
 // 1024 cap is this host's, not the game's, so a bigger size fails by name instead of allocating.
 static union grug_value BIC_set_inventory_size(ARGS) {
@@ -2031,17 +2033,17 @@ static union grug_value BIC_set_explosion_resistance(ARGS) {
     return none();
 }
 REGISTER("BlockInitContext", "set_explosion_resistance", BIC_set_explosion_resistance);
-REGISTER("BlockInitContext", "set_material", BIC_noop);
+REGISTER("BlockInitContext", "set_material", BIC_declare);
 // set_shape declares that the game asks the block's shape() export for its boxes (block_collision reads it).
 static union grug_value BIC_set_shape(ARGS) { UNUSED; cur_binit.shape = true; return none(); }
 REGISTER("BlockInitContext", "set_shape", BIC_set_shape);
 // set_drops_nothing declares that breaking the block leaves no item (drops_nothing-Test).
 static union grug_value BIC_set_drops_nothing(ARGS) { UNUSED; cur_binit.drops_nothing = true; return none(); }
 REGISTER("BlockInitContext", "set_drops_nothing", BIC_set_drops_nothing);
-REGISTER("BlockInitContext", "set_display_tick", BIC_noop);
-REGISTER("BlockInitContext", "set_flat_lighting", BIC_noop);
-REGISTER("BlockInitContext", "set_frame_render", BIC_noop);
-REGISTER("BlockInitContext", "set_custom_render", BIC_noop);
+REGISTER("BlockInitContext", "set_display_tick", BIC_declare);
+REGISTER("BlockInitContext", "set_flat_lighting", BIC_declare);
+REGISTER("BlockInitContext", "set_frame_render", BIC_declare);
+REGISTER("BlockInitContext", "set_custom_render", BIC_declare);
 
 enum { BLOCK_UNRESOLVED = -2, BLOCK_NO_ENTITY = -1 };  // anything else is the BlockEntity file's index
 // Runs Block.init once per name per test and answers the block's BlockEntity file. A "grug:" name
@@ -3344,7 +3346,8 @@ REGISTER("TestTickContext", "use_block", TTC_use_block);
 // smoketest seeds the level's java.util.Random (what the loaders' generators are) for the call and puts the
 // level's own seed state back. Every particle is recorded and none is drawn. The export is looked up on
 // the block's file, so a block that never exports display_tick spawns nothing, where the game also needs
-// set_display_tick (BIC_noop makes such a pass STUBBED, so a block that exports without declaring is not caught).
+// set_display_tick. The host does not record the declaration, so a block that exports without declaring
+// one is not caught.
 #define PARTICLE_MAX 64
 static struct { double x, y, z; } particles[PARTICLE_MAX];
 static size_t nparticles;
