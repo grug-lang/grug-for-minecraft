@@ -21,6 +21,7 @@ before_control: string = ""
 control_x: number = 0
 before_refusal: string = ""
 deletes_left: number = 0
+before_global: string = ""
 moved_x: number = 0
 moved_y: number = 0
 moved_z: number = 0
@@ -658,14 +659,91 @@ export tick(ctx: TestTickContext) {
         state: string = _saved_state(ctx)
         ctx.assert(_set_count(state) == start_count, "Delete should remove the current set and leave the rest.")
         ctx.assert(_field(state, "iShapeSet") == "0", "After removing row 0 of two, the row that moved up should be current.")
-        # The global origin is pressed from a position with a fraction in it, so the player is moved
-        # off the block centre the runner snapped it to, and the saved origin is read back as the
-        # whole blocks the next load parses.
+        # Set global origin must move every set, so the case runs with at least two sets at
+        # different origins: the player is moved to another block and a set is added there, which
+        # appends the new set at the player's feet and selects it. The fractional position the
+        # global origin is pressed from comes after the Add, so the moved set keeps its own saved
+        # coordinates to compare against.
         player: Player = ctx.get_player()
         feet: Vec3 = player.position()
+        add_x: number = feet.x() + 10.75
+        add_y: number = feet.y()
+        add_z: number = feet.z() + 0.25
         moved_x = feet.x() + 0.75
         moved_y = feet.y()
         moved_z = feet.z() + 0.25
+        ctx.set_player_position(add_x, add_y, add_z)
+        step = 80
+        ctx.not_done()
+        return
+    }
+
+    if step == 80 {
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        ctx.press_world_key(66, false)
+        step = 81
+        ctx.not_done()
+        return
+    }
+
+    if step == 81 {
+        if not ctx.screen_open() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The binding should reopen the screen at the added set's position.")
+            ctx.not_done()
+            return
+        }
+        if not ctx.overlay_drawn() {
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        ctx.click_screen(265, 40, 0)
+        step = 82
+        ctx.not_done()
+        return
+    }
+
+    if step == 82 {
+        if not ctx.overlay_drawn() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The Shape list tab should draw for the added set.")
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        # Add is at (5, 90), 160 wide and 20 high: it appends the set the global origin also moves.
+        ctx.click_screen(85, 100, 0)
+        step = 83
+        ctx.not_done()
+        return
+    }
+
+    if step == 83 {
+        ctx.press_screen_key(256, false, false, true)
+        step = 84
+        ctx.not_done()
+        return
+    }
+
+    if step == 84 {
+        if ctx.screen_open() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "Escape should close the screen after the added set.")
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        state: string = _saved_state(ctx)
+        ctx.assert(_set_count(state) == start_count + 1, "Add should append the set the global origin then moves.")
+        ctx.assert(_distinct_origins(state) >= 2, String.concat("The global origin case needs two sets at different origins. Saved: ", _origins_text(state)))
+        before_global = state
+        # The global origin is pressed from a position with a fraction in it, so the player is moved
+        # off the block centre the runner snapped it to, and the saved origin is read back as the
+        # whole blocks the next load parses.
         ctx.set_player_position(moved_x, moved_y, moved_z)
         step = 40
         ctx.not_done()
@@ -735,6 +813,16 @@ export tick(ctx: TestTickContext) {
         wanted: string = String.concat(String.concat(String.from_number(Math.floor(moved_x)), ","), String.concat(String.concat(String.from_number(Math.floor(moved_y)), ","), String.from_number(Math.floor(moved_z))))
         ctx.assert(_current_origin_text(state) == wanted, String.concat("Set global origin at a fractional position should store the current set at the floored block, not a fraction the next load refuses. Wanted: ", String.concat(wanted, String.concat(" got: ", _current_origin_text(state)))))
         ctx.assert(_every_origin_whole(state), String.concat("Every origin should be whole blocks the load parses, and one is not: ", _origins_text(state)))
+        # Set global origin shifts every set by the current set's own distance to the floored player
+        # position, so each set's saved origin is its own pre-press origin plus that same delta. With
+        # one set this would only recheck the assertion above; with two, a loader that skipped a set
+        # leaves that set at its old coordinates and fails here, and so does a set whose origin moved
+        # by a different amount.
+        before: string = _set_line(before_global, _current_set_index(before_global))
+        dx: number = Math.floor(moved_x) - _origin_piece(before, 0)
+        dy: number = Math.floor(moved_y) - _origin_piece(before, 1)
+        dz: number = Math.floor(moved_z) - _origin_piece(before, 2)
+        ctx.assert(_every_origin_moved(state, before_global, dx, dy, dz), String.concat("Set global origin should move every set by the current set's delta, not only the current one. Before: ", String.concat(_origins_text(before_global), String.concat(" after: ", _origins_text(state)))))
         # The visible box case runs while persistence is still on, so the closings it does write
         # the state it reads; the restore to the run's own persistence comes after it, at step 22.
         step = 30
@@ -857,7 +945,7 @@ export tick(ctx: TestTickContext) {
         }
         waited = 0
         state: string = _saved_state(ctx)
-        ctx.assert(_set_visible(state, 0) == "false", "The visible box should hide the current set and the close should save it.")
+        ctx.assert(_set_visible(state, _current_set_index(state)) == "false", "The visible box should hide the current set and the close should save it.")
         step = 34
         ctx.press_world_key(66, false)
         ctx.not_done()
@@ -915,7 +1003,7 @@ export tick(ctx: TestTickContext) {
         }
         waited = 0
         state: string = _saved_state(ctx)
-        ctx.assert(_set_visible(state, 0) == "true", "The box should show the hidden set on open, so one click makes it visible.")
+        ctx.assert(_set_visible(state, _current_set_index(state)) == "true", "The box should show the hidden set on open, so one click makes it visible.")
         if was_persistent {
             return
         }
@@ -925,26 +1013,93 @@ export tick(ctx: TestTickContext) {
     }
 }
 
-# The state text the mod saved for this world, which is the one file under buildguide that holds a
-# set. A test that runs before the first save gets an empty directory and fails the assertion.
+# The state text the mod saved for this world. The mod names the file from the world and its
+# dimension, and the directory outlives a run, so the name is resolved here rather than taking the
+# first file under buildguide that happens to hold a set: another world's file cannot answer for this
+# one. A test that runs before the first save has no such file and fails the assertion.
 
 local _saved_state(ctx: TestTickContext) string {
+    level: Level = ctx.get_client_level()
+    path: string = _state_file(level.name(), level.dimension())
     files: File = File.open(r"files")
-    count: number = files.entry_count("buildguide")
-    i: number = 0
-    while i < count {
-        name: string = files.entry_name("buildguide", i)
-        text: Option[string] = files.read_text(String.concat("buildguide/", name))
-        if text.has() {
-            state: string = text.unwrap()
-            if String.index_of(state, "shapeSet=") >= 0 {
-                return state
-            }
-        }
-        i = i + 1
+    text: Option[string] = files.read_text(path)
+    ctx.assert(text.has(), "The close should have saved this world's state file.")
+    if not text.has() {
+        return ""
     }
-    ctx.assert(false, "The close should have saved a state with a set.")
-    return ""
+    return text.unwrap()
+}
+
+# AbstractStateManager.getPersistenceFile in this test's own words: the world and the dimension
+# joined by an at sign, every character a Windows file name refuses replaced by a dot, then ".dat".
+# The reference falls back to "unknown" for a world with no name, as the mod does, and a dimension
+# is written as the resource location the reference's location().toString() gives.
+
+local _state_file(name: string, dimension: string) string {
+    host: string = name
+    if String.length(host) == 0 {
+        host = "unknown"
+    }
+    key: string = String.concat(String.concat(host, "@"), _dimension_text(dimension))
+    return String.concat("buildguide/", String.concat(_sanitise(key), ".dat"))
+}
+
+local _dimension_text(dimension: string) string {
+    if dimension == "overworld" {
+        return "minecraft:overworld"
+    }
+    if dimension == "the_nether" {
+        return "minecraft:the_nether"
+    }
+    if dimension == "the_end" {
+        return "minecraft:the_end"
+    }
+    if _has_prefix(dimension, "dimension_") {
+        key: string = String.substring(dimension, 10, String.length(dimension))
+        tilde: number = String.index_of(key, "~")
+        if tilde > 0 {
+            namespace: string = String.substring(key, 0, tilde)
+            path: string = String.substring(key, tilde + 1, String.length(key))
+            return String.concat(String.concat(namespace, ":"), _replace_all(path, "+", "/"))
+        }
+    }
+    return dimension
+}
+
+# AbstractStateManager's sanitiser: each of / < > : " \ | ? * becomes a dot.
+
+local _sanitise(text: string) string {
+    out: string = text
+    out = _replace_all(out, "/", ".")
+    out = _replace_all(out, "<", ".")
+    out = _replace_all(out, ">", ".")
+    out = _replace_all(out, ":", ".")
+    out = _replace_all(out, "\"", ".")
+    out = _replace_all(out, "\\", ".")
+    out = _replace_all(out, "|", ".")
+    out = _replace_all(out, "?", ".")
+    out = _replace_all(out, "*", ".")
+    return out
+}
+
+local _has_prefix(text: string, prefix: string) bool {
+    return String.length(text) >= String.length(prefix) and String.substring(text, 0, String.length(prefix)) == prefix
+}
+
+local _replace_all(text: string, needle: string, replacement: string) string {
+    if String.length(needle) == 0 {
+        return text
+    }
+    out: string = ""
+    rest: string = text
+    at: number = String.index_of(rest, needle)
+    while at >= 0 {
+        out = String.concat(out, String.substring(rest, 0, at))
+        out = String.concat(out, replacement)
+        rest = String.substring(rest, at + String.length(needle), String.length(rest))
+        at = String.index_of(rest, needle)
+    }
+    return String.concat(out, rest)
 }
 
 # How many shapeSet lines the state holds.
@@ -1014,6 +1169,71 @@ local _every_origin_whole(state: string) bool {
         i = i + 1
     }
     return true
+}
+
+# How many of the state's sets sit at origins no other set shares, which is what makes a check on
+# every set's own move more than a check of the one set it already asserted.
+
+local _distinct_origins(state: string) number {
+    count: number = _set_count(state)
+    distinct: number = 0
+    i: number = 0
+    while i < count {
+        origin: string = _origin_text(_set_line(state, i))
+        first: bool = true
+        j: number = 0
+        while j < i {
+            if _origin_text(_set_line(state, j)) == origin {
+                first = false
+            }
+            j = j + 1
+        }
+        if first {
+            distinct = distinct + 1
+        }
+        i = i + 1
+    }
+    return distinct
+}
+
+# Whether every set's saved origin is the same set's origin before the global origin press plus the
+# current set's own delta, on all three axes. A set the press skipped keeps its old coordinates and
+# fails here, which the single set the earlier cases leave could never show.
+
+local _every_origin_moved(state: string, before: string, dx: number, dy: number, dz: number) bool {
+    count: number = _set_count(state)
+    if count == 0 or count != _set_count(before) {
+        return false
+    }
+    if dx == 0 and dy == 0 and dz == 0 {
+        return false
+    }
+    i: number = 0
+    while i < count {
+        set: string = _set_line(state, i)
+        old: string = _set_line(before, i)
+        if _origin_piece(set, 0) != _origin_piece(old, 0) + dx {
+            return false
+        }
+        if _origin_piece(set, 1) != _origin_piece(old, 1) + dy {
+            return false
+        }
+        if _origin_piece(set, 2) != _origin_piece(old, 2) + dz {
+            return false
+        }
+        i = i + 1
+    }
+    return true
+}
+
+# The current set's sequence number, named by the state's iShapeSet, or -1 when it does not parse.
+
+local _current_set_index(state: string) number {
+    parsed: Option[number] = String.to_integer(_field(state, "iShapeSet"))
+    if not parsed.has() {
+        return -1
+    }
+    return parsed.unwrap()
 }
 
 # A set's origin field as the file holds it, which is the whole blocks the load parses.

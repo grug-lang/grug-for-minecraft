@@ -5,8 +5,9 @@
 # box is too large to generate and draws no cells rather than stalling the frame. Next, the M and I
 # boundaries are typed and stepped into, and the saved line proves neither was stored where a load
 # would refuse it. Next the overlay is turned on and each shape takes an oversize value in turn
-# (a Circle and a Torus of radius 10000, a Sphere and an Ellipsoid of 1e20, and a Circle of
-# Infinity); the world mark after each proves the frame drew the stalled set's origin cube, and the
+# (a Circle and a Torus of radius 10000, a Sphere and an Ellipsoid of 1e20, an Ellipse of 1e20 and
+# then of Infinity, and a Circle of Infinity); the world mark after each proves the frame drew the
+# stalled set's origin cube, and the
 # saved line proves the value survives a reload and that the set's transient generation state never
 # reaches the file. A Catenary whose first solve leaves the finite range then takes the reference's
 # error arm: the screen and the frame keep running, both the stalled and the errored set answer their
@@ -44,6 +45,8 @@ presses: number = 0
 was_persistent: bool = false
 start_origin_x: number = 0
 start_count: number = 0
+enabled_before: string = ""
+enabled_found: bool = false
 rows_before: number = 0
 deletes_left: number = 0
 draw_checks: number = 0
@@ -51,7 +54,7 @@ reload_baseline: number = -1
 overlay_path: string = "buildguide/code/buildguide-Overlay.grug"
 
 export init(ctx: TestInitContext) {
-    # The tab switch, the four oversize shapes, the deleted earlier sets, the two hot reloads and the
+    # The tab switch, the five oversize shapes, the deleted earlier sets, the two hot reloads and the
     # int-range group's six screen opens add enough one-click ticks that the default 200 is a tight
     # bound on the game's slower legs; the waits themselves are condition-bounded.
     ctx.set_max_ticks(800)
@@ -228,7 +231,7 @@ export tick(ctx: TestTickContext) {
         ctx.assert(_current_index(state) >= 0, "Add should leave the appended set current.")
         ctx.assert(_shape_values(state, "ShapeCircle") == "X,3.0,1,false", "The appended set should hold the new-set circle at its defaults.")
         ctx.assert(_reloaded_shape_values(_set_line(state, _current_index(state)), "brentmaas.buildguide.common.shape.ShapeCircle") == "X,3.0,1,false", "The saved circle should read back the way the loader splits the line.")
-        start_origin_x = _origin_x(state)
+        start_count = _set_count(state)
         step = 13
         ctx.press_world_key(66, false)
         ctx.not_done()
@@ -258,6 +261,85 @@ export tick(ctx: TestTickContext) {
         if not ctx.overlay_drawn() {
             waited = waited + 1
             ctx.assert(waited < 200, "The Shape tab should draw a frame.")
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        # A tab press opens the new tab's screen, and core asks the outgoing screen's close export
+        # from inside that open, after the mod already named the tab it is switching to. The close
+        # must save and leave the new tab alone: a close that cleared the active screen would route
+        # the new tab's widgets to the Shape tab's handler, so its Add would append nothing. The
+        # case runs here, before the first focused text field, so the headless run reaches it.
+        ctx.click_screen(265, 40, 0)
+        step = 22
+        ctx.not_done()
+        return
+    }
+
+    if step == 22 {
+        if not ctx.overlay_drawn() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The Shape list tab should draw after the switch.")
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        # Add is at (5, 90), 160 wide and 20 high.
+        ctx.click_screen(85, 100, 0)
+        step = 23
+        ctx.not_done()
+        return
+    }
+
+    if step == 23 {
+        ctx.press_screen_key(256, false, false, true)
+        step = 24
+        ctx.not_done()
+        return
+    }
+
+    if step == 24 {
+        if ctx.screen_open() {
+            presses = presses + 1
+            ctx.assert(presses < 8, "Escape should close the Shape list screen after the tab switch.")
+            ctx.press_screen_key(256, false, false, true)
+            ctx.not_done()
+            return
+        }
+        presses = 0
+        saved: string = _saved_state(ctx)
+        ctx.assert(_set_count(saved) == start_count + 1, "The Shape list tab should take Add after a tab switch, appending one set.")
+        # The set Add appended is the current one now, so the typed origin case below starts from its
+        # own origin rather than the set step 9 appended.
+        start_origin_x = _origin_x(saved)
+        step = 25
+        ctx.press_world_key(66, false)
+        ctx.not_done()
+        return
+    }
+
+    if step == 25 {
+        if not ctx.screen_open() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The binding should reopen the screen after the tab switch.")
+            ctx.not_done()
+            return
+        }
+        if not ctx.overlay_drawn() {
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        ctx.click_screen(65, 40, 0)
+        step = 26
+        ctx.not_done()
+        return
+    }
+
+    if step == 26 {
+        if not ctx.overlay_drawn() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The Shape tab should draw after the tab switch.")
             ctx.not_done()
             return
         }
@@ -790,69 +872,6 @@ export tick(ctx: TestTickContext) {
         presses = 0
         state: string = _saved_state(ctx)
         ctx.assert(_reloaded_shape_values(_set_line(state, _current_index(state)), "brentmaas.buildguide.common.shape.ShapeGrid") == "2,2,3,3,3,3", "The second I - and the typed 1 should both be refused, leaving the 2 the first - stepped to.")
-        # A tab press opens the new tab's screen, and core asks the outgoing screen's close export
-        # from inside that open, after the mod already named the tab it is switching to. The close
-        # must save and leave the new tab alone: a close that cleared the active screen would route
-        # the new tab's widgets to the Shape tab's handler, so its Add would append nothing.
-        start_count = _set_count(state)
-        step = 91
-        ctx.press_world_key(66, false)
-        ctx.not_done()
-        return
-    }
-
-    if step == 91 {
-        if not ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The binding should reopen the screen for the tab switch.")
-            ctx.not_done()
-            return
-        }
-        if not ctx.overlay_drawn() {
-            ctx.not_done()
-            return
-        }
-        waited = 0
-        # The Shape list tab is the third chrome button, at x 255 to 375 and y 30 to 50.
-        ctx.click_screen(265, 40, 0)
-        step = 92
-        ctx.not_done()
-        return
-    }
-
-    if step == 92 {
-        if not ctx.overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The Shape list tab should draw after the switch.")
-            ctx.not_done()
-            return
-        }
-        waited = 0
-        # Add is at (5, 90), 160 wide and 20 high.
-        ctx.click_screen(85, 100, 0)
-        step = 93
-        ctx.not_done()
-        return
-    }
-
-    if step == 93 {
-        ctx.press_screen_key(256, false, false, true)
-        step = 94
-        ctx.not_done()
-        return
-    }
-
-    if step == 94 {
-        if ctx.screen_open() {
-            presses = presses + 1
-            ctx.assert(presses < 8, "Escape should close the Shape list screen after the tab switch.")
-            ctx.press_screen_key(256, false, false, true)
-            ctx.not_done()
-            return
-        }
-        presses = 0
-        saved: string = _saved_state(ctx)
-        ctx.assert(_set_count(saved) == start_count + 1, "The Shape list tab should take Add after a tab switch, appending one set.")
         # A shape whose cell box cannot be walked in one call fails its own frame before anything
         # is drawn, so it must draw no cells rather than stall; a non-finite bound must emit no cell
         # at all where the old ring test let one through. Each case puts one such value on the set
@@ -860,6 +879,22 @@ export tick(ctx: TestTickContext) {
         # frame that reaches the end sets the world mark, while a loop that cannot finish stops the
         # export before it and leaves the mark clear. toggle_enable is unbound, as the reference
         # leaves it, so the test presses it by the id its about.json names.
+        # A single press flips the flag, and the state can arrive with the overlay already enabled
+        # from this world's own saved file, so the saved value is read first and the press that turns
+        # it on is skipped when it is already on. The value the run found is put back after the
+        # group, and the assertion there compares the file against this reading.
+        enabled_before = _enabled_text(state)
+        enabled_found = enabled_before == "true"
+        if enabled_found {
+            # The overlay is already on, so the press below would turn the group's own value off.
+            # H is a state key with no binding, and it clears the drawn mark, so the wait at step 95
+            # still reads a frame drawn after this point rather than one from before the group.
+            step = 95
+            ctx.press_world_key(72, false)
+            ctx.not_done()
+            return
+        }
+        ctx.assert(enabled_before == "false", String.concat("The saved state should hold the overlay flag, and it holds: ", enabled_before))
         step = 95
         ctx.press_world_key_id("toggle_enable")
         ctx.not_done()
@@ -1322,6 +1357,160 @@ export tick(ctx: TestTickContext) {
         if not ctx.world_overlay_drawn() {
             waited = waited + 1
             ctx.assert(waited < 200, "A frame with an Ellipsoid radius of 1e20 should still draw.")
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        step = 210
+        ctx.not_done()
+        return
+    }
+
+    if step == 210 {
+        ctx.press_world_key(66, false)
+        step = 211
+        ctx.not_done()
+        return
+    }
+
+    if step == 211 {
+        if not ctx.screen_open() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The binding should reopen the screen for the huge ellipse.")
+            ctx.not_done()
+            return
+        }
+        if not ctx.overlay_drawn() {
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        ctx.click_screen(155, 80, 0)
+        ctx.scroll_screen(85, 100, 8)
+        step = 212
+        ctx.not_done()
+        return
+    }
+
+    if step == 212 {
+        # The shape dropdown opens at its top, and row 4, Ellipse, is at y 170 to 190.
+        ctx.click_screen(85, 180, 0)
+        step = 213
+        ctx.not_done()
+        return
+    }
+
+    if step == 213 {
+        # Ellipse's semi_y is row 1, and 1e20 makes its ring box 2e20+1 by 7 positions.
+        _type_property(ctx, 1, "1e20")
+        step = 214
+        ctx.not_done()
+        return
+    }
+
+    if step == 214 {
+        ctx.press_screen_key(256, false, false, true)
+        step = 215
+        ctx.not_done()
+        return
+    }
+
+    if step == 215 {
+        if ctx.screen_open() {
+            presses = presses + 1
+            ctx.assert(presses < 8, "Escape should close the Shape screen after the huge ellipse.")
+            ctx.press_screen_key(256, false, false, true)
+            ctx.not_done()
+            return
+        }
+        presses = 0
+        state: string = _saved_state(ctx)
+        ctx.assert(_reloaded_shape_values(_set_line(state, _current_index(state)), "brentmaas.buildguide.common.shape.ShapeEllipse") == "X,1.0E20,3.0,1,false", "An Ellipse semi-axis of 1e20 should be kept, and the set should still load with it.")
+        ctx.assert(String.index_of(state, ";gen") < 0, "A stalled set's generation state should never reach the saved file.")
+        step = 216
+        ctx.press_world_key(72, false)
+        ctx.not_done()
+        return
+    }
+
+    if step == 216 {
+        if not ctx.world_overlay_drawn() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "A frame with an Ellipse semi-axis of 1e20 should still draw.")
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        step = 217
+        ctx.press_world_key(66, false)
+        ctx.not_done()
+        return
+    }
+
+    if step == 217 {
+        if not ctx.screen_open() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The binding should reopen the screen for the infinite ellipse.")
+            ctx.not_done()
+            return
+        }
+        if not ctx.overlay_drawn() {
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        ctx.click_screen(155, 80, 0)
+        ctx.scroll_screen(85, 100, 8)
+        step = 218
+        ctx.not_done()
+        return
+    }
+
+    if step == 218 {
+        ctx.click_screen(85, 180, 0)
+        step = 219
+        ctx.not_done()
+        return
+    }
+
+    if step == 219 {
+        # An infinite semi-axis makes both ring bounds infinite, which the guard must refuse before
+        # the ring loop walks them; the old test emitted one cell at -Infinity and reported an error.
+        _type_property(ctx, 1, "Infinity")
+        step = 220
+        ctx.not_done()
+        return
+    }
+
+    if step == 220 {
+        ctx.press_screen_key(256, false, false, true)
+        step = 221
+        ctx.not_done()
+        return
+    }
+
+    if step == 221 {
+        if ctx.screen_open() {
+            presses = presses + 1
+            ctx.assert(presses < 8, "Escape should close the Shape screen after the infinite semi-axis.")
+            ctx.press_screen_key(256, false, false, true)
+            ctx.not_done()
+            return
+        }
+        presses = 0
+        state: string = _saved_state(ctx)
+        ctx.assert(_reloaded_shape_values(_set_line(state, _current_index(state)), "brentmaas.buildguide.common.shape.ShapeEllipse") == "X,Infinity,3.0,1,false", "An infinite Ellipse semi-axis should be kept, and the set should still load with it.")
+        ctx.assert(String.index_of(state, ";gen") < 0, "A stalled set's generation state should never reach the saved file.")
+        step = 222
+        ctx.press_world_key(72, false)
+        ctx.not_done()
+        return
+    }
+
+    if step == 222 {
+        if not ctx.world_overlay_drawn() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "A frame with an infinite Ellipse semi-axis should draw its origin and no cell.")
             ctx.not_done()
             return
         }
@@ -1897,8 +2086,11 @@ export tick(ctx: TestTickContext) {
         waited = 0
         step = 180
         # toggle_enable is unbound, as the reference leaves it, so the toggle back off is a press
-        # by the id its about.json names.
-        ctx.press_world_key_id("toggle_enable")
+        # by the id its about.json names. A group that found the overlay already on never pressed it
+        # on, so this press would turn the run's own value off and is skipped.
+        if not enabled_found {
+            ctx.press_world_key_id("toggle_enable")
+        }
         ctx.not_done()
         return
     }
@@ -2210,8 +2402,44 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 124 {
-        # The overlay was on only for this group, so the state goes back to the way the test found
-        # it and a test that runs after this one sees the overlay off.
+        # The overlay is back to the value this run found. The close below writes that value while
+        # persistence is still on, so the next session on this world loads what this run found
+        # rather than the group's own toggle.
+        step = 178
+        ctx.press_world_key(66, false)
+        ctx.not_done()
+        return
+    }
+
+    if step == 178 {
+        if not ctx.screen_open() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The binding should reopen the screen to write the overlay flag back.")
+            ctx.not_done()
+            return
+        }
+        if not ctx.overlay_drawn() {
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        ctx.press_screen_key(256, false, false, true)
+        step = 179
+        ctx.not_done()
+        return
+    }
+
+    if step == 179 {
+        if ctx.screen_open() {
+            presses = presses + 1
+            ctx.assert(presses < 8, "Escape should close the screen after the overlay flag is put back.")
+            ctx.press_screen_key(256, false, false, true)
+            ctx.not_done()
+            return
+        }
+        presses = 0
+        state: string = _saved_state(ctx)
+        ctx.assert(_enabled_text(state) == enabled_before, String.concat("The close should save the overlay flag this run found. Wanted: ", String.concat(enabled_before, String.concat(" got: ", _enabled_text(state)))))
         if was_persistent {
             return
         }
@@ -2286,32 +2514,115 @@ export tick(ctx: TestTickContext) {
     }
 }
 
-# The state text the mod saved for this world, which is the one file under buildguide that holds a
-# set. A test that runs before the first save gets an empty directory and fails the assertion.
+# The state text the mod saved for this world. The mod names the file from the world and its
+# dimension, and the directory outlives a run, so the name is resolved here rather than taking the
+# first file under buildguide that happens to hold a set: another world's file cannot answer for this
+# one. A test that runs before the first save has no such file and fails the assertion.
 
 local _saved_state(ctx: TestTickContext) string {
+    level: Level = ctx.get_client_level()
+    path: string = _state_file(level.name(), level.dimension())
     files: File = File.open(r"files")
-    count: number = files.entry_count("buildguide")
-    i: number = 0
-    while i < count {
-        name: string = files.entry_name("buildguide", i)
-        text: Option[string] = files.read_text(String.concat("buildguide/", name))
-        if text.has() {
-            state: string = text.unwrap()
-            if String.index_of(state, "shapeSet=") >= 0 {
-                return state
-            }
-        }
-        i = i + 1
+    text: Option[string] = files.read_text(path)
+    ctx.assert(text.has(), "The close should have saved this world's state file.")
+    if not text.has() {
+        return ""
     }
-    ctx.assert(false, "The close should have saved a state with a set.")
-    return ""
+    return text.unwrap()
+}
+
+# AbstractStateManager.getPersistenceFile in this test's own words: the world and the dimension
+# joined by an at sign, every character a Windows file name refuses replaced by a dot, then ".dat".
+# The reference falls back to "unknown" for a world with no name, as the mod does, and a dimension
+# is written as the resource location the reference's location().toString() gives.
+
+local _state_file(name: string, dimension: string) string {
+    host: string = name
+    if String.length(host) == 0 {
+        host = "unknown"
+    }
+    key: string = String.concat(String.concat(host, "@"), _dimension_text(dimension))
+    return String.concat("buildguide/", String.concat(_sanitise(key), ".dat"))
+}
+
+local _dimension_text(dimension: string) string {
+    if dimension == "overworld" {
+        return "minecraft:overworld"
+    }
+    if dimension == "the_nether" {
+        return "minecraft:the_nether"
+    }
+    if dimension == "the_end" {
+        return "minecraft:the_end"
+    }
+    if _has_prefix(dimension, "dimension_") {
+        key: string = String.substring(dimension, 10, String.length(dimension))
+        tilde: number = String.index_of(key, "~")
+        if tilde > 0 {
+            namespace: string = String.substring(key, 0, tilde)
+            path: string = String.substring(key, tilde + 1, String.length(key))
+            return String.concat(String.concat(namespace, ":"), _replace_all(path, "+", "/"))
+        }
+    }
+    return dimension
+}
+
+# AbstractStateManager's sanitiser: each of / < > : " \ | ? * becomes a dot.
+
+local _sanitise(text: string) string {
+    out: string = text
+    out = _replace_all(out, "/", ".")
+    out = _replace_all(out, "<", ".")
+    out = _replace_all(out, ">", ".")
+    out = _replace_all(out, ":", ".")
+    out = _replace_all(out, "\"", ".")
+    out = _replace_all(out, "\\", ".")
+    out = _replace_all(out, "|", ".")
+    out = _replace_all(out, "?", ".")
+    out = _replace_all(out, "*", ".")
+    return out
+}
+
+local _has_prefix(text: string, prefix: string) bool {
+    return String.length(text) >= String.length(prefix) and String.substring(text, 0, String.length(prefix)) == prefix
+}
+
+local _replace_all(text: string, needle: string, replacement: string) string {
+    if String.length(needle) == 0 {
+        return text
+    }
+    out: string = ""
+    rest: string = text
+    at: number = String.index_of(rest, needle)
+    while at >= 0 {
+        out = String.concat(out, String.substring(rest, 0, at))
+        out = String.concat(out, replacement)
+        rest = String.substring(rest, at + String.length(needle), String.length(rest))
+        at = String.index_of(rest, needle)
+    }
+    return String.concat(out, rest)
 }
 
 # The current set's origin X, from its origin=x,y,z; field, which the load writes on every set.
 
 local _origin_x(state: string) number {
     return _origin_piece(_set_line(state, _current_index(state)), 0)
+}
+
+# The value of the state's enabled line, which is the text's first line. A state text the mod saved
+# always starts with it, so an empty answer means the file holds no saved state of this port's.
+
+local _enabled_text(state: string) string {
+    at: number = String.index_of(state, "enabled=")
+    if at != 0 {
+        return ""
+    }
+    rest: string = String.substring(state, 8, String.length(state))
+    end: number = String.index_of(rest, String.from_character(10))
+    if end >= 0 {
+        rest = String.substring(rest, 0, end)
+    }
+    return rest
 }
 
 # The iShapeSet line's number, or -1 when the state has none.

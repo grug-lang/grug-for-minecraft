@@ -263,26 +263,92 @@ export tick(ctx: TestTickContext) {
     }
 }
 
-# The state text the last Escape saved. A guard leaves it where a test's close writes it: a file
-# under buildguide/ that holds the enabled line and at least one set, whichever world and dimension
-# the run is in. A test that closes this way reads it back the way screens_shape-Test does.
+# The state text the last Escape saved for this world. The mod names the file from the world and its
+# dimension, and the directory outlives a run, so the name is resolved here rather than taking the
+# first file under buildguide that happens to hold a set: another world's file cannot answer for this
+# one. A test that runs before the first save has no such file and fails the assertion.
 local _saved_state(ctx: TestTickContext) string {
+    level: Level = ctx.get_client_level()
+    path: string = _state_file(level.name(), level.dimension())
     files: File = File.open(r"files")
-    count: number = files.entry_count("buildguide")
-    i: number = 0
-    while i < count {
-        name: string = files.entry_name("buildguide", i)
-        text: Option[string] = files.read_text(String.concat("buildguide/", name))
-        if text.has() {
-            state: string = text.unwrap()
-            if String.index_of(state, "shapeSet=") >= 0 {
-                return state
-            }
-        }
-        i = i + 1
+    text: Option[string] = files.read_text(path)
+    ctx.assert(text.has(), "The close should have saved this world's state file.")
+    if not text.has() {
+        return ""
     }
-    ctx.assert(false, "The close should have saved a state with a set.")
-    return ""
+    return text.unwrap()
+}
+
+# AbstractStateManager.getPersistenceFile in this test's own words: the world and the dimension
+# joined by an at sign, every character a Windows file name refuses replaced by a dot, then ".dat".
+# The reference falls back to "unknown" for a world with no name, as the mod does, and a dimension
+# is written as the resource location the reference's location().toString() gives.
+
+local _state_file(name: string, dimension: string) string {
+    host: string = name
+    if String.length(host) == 0 {
+        host = "unknown"
+    }
+    key: string = String.concat(String.concat(host, "@"), _dimension_text(dimension))
+    return String.concat("buildguide/", String.concat(_sanitise(key), ".dat"))
+}
+
+local _dimension_text(dimension: string) string {
+    if dimension == "overworld" {
+        return "minecraft:overworld"
+    }
+    if dimension == "the_nether" {
+        return "minecraft:the_nether"
+    }
+    if dimension == "the_end" {
+        return "minecraft:the_end"
+    }
+    if _has_prefix(dimension, "dimension_") {
+        key: string = String.substring(dimension, 10, String.length(dimension))
+        tilde: number = String.index_of(key, "~")
+        if tilde > 0 {
+            namespace: string = String.substring(key, 0, tilde)
+            path: string = String.substring(key, tilde + 1, String.length(key))
+            return String.concat(String.concat(namespace, ":"), _replace_all(path, "+", "/"))
+        }
+    }
+    return dimension
+}
+
+# AbstractStateManager's sanitiser: each of / < > : " \ | ? * becomes a dot.
+
+local _sanitise(text: string) string {
+    out: string = text
+    out = _replace_all(out, "/", ".")
+    out = _replace_all(out, "<", ".")
+    out = _replace_all(out, ">", ".")
+    out = _replace_all(out, ":", ".")
+    out = _replace_all(out, "\"", ".")
+    out = _replace_all(out, "\\", ".")
+    out = _replace_all(out, "|", ".")
+    out = _replace_all(out, "?", ".")
+    out = _replace_all(out, "*", ".")
+    return out
+}
+
+local _has_prefix(text: string, prefix: string) bool {
+    return String.length(text) >= String.length(prefix) and String.substring(text, 0, String.length(prefix)) == prefix
+}
+
+local _replace_all(text: string, needle: string, replacement: string) string {
+    if String.length(needle) == 0 {
+        return text
+    }
+    out: string = ""
+    rest: string = text
+    at: number = String.index_of(rest, needle)
+    while at >= 0 {
+        out = String.concat(out, String.substring(rest, 0, at))
+        out = String.concat(out, replacement)
+        rest = String.substring(rest, at + String.length(needle), String.length(rest))
+        at = String.index_of(rest, needle)
+    }
+    return String.concat(out, rest)
 }
 
 # How many shapeSet= lines the state holds, which is its number of sets.

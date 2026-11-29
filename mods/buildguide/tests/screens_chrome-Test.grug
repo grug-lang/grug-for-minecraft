@@ -3,8 +3,12 @@
 # persistence checkbox writes the config file, and Escape closes the screen through screen_closed,
 # which saves the state into this world's own file. The box is left ticked before the close, because
 # a close with persistence off writes nothing, and the config is put back the way the run found it,
-# so a later test or run starts from the same persistence value. A dedicated server has no mod
-# screen, so the leg ends before it opens one.
+# so a later test or run starts from the same persistence value. The close is proved to save the
+# state it is holding rather than a file an earlier run left: a marker is written over this world's
+# file, the chrome's enable box is clicked so the state differs from the last save, and the save must
+# replace the marker with the new value. The box is clicked again and a second close must write the
+# value it had before, so a close that saved the text from before the click is caught too.
+# A dedicated server has no mod screen, so the leg ends before it opens one.
 started: bool = false
 opened: bool = false
 waited: number = 0
@@ -14,8 +18,12 @@ enabled: bool = false
 closed: bool = false
 saved: bool = false
 reopened: bool = false
+reclosed: bool = false
+reread: bool = false
+restore_open: bool = false
 restored: bool = false
 was_persistent: bool = false
+first_enabled: string = ""
 
 export tick(ctx: TestTickContext) {
     if not started {
@@ -117,6 +125,18 @@ export tick(ctx: TestTickContext) {
         config = files.read_text("config/buildguide.cfg")
         ctx.assert(config.has(), "Turning persistence back on should leave the config file readable.")
         ctx.assert(String.index_of(config.unwrap(), "persistenceEnabled = true") >= 0, "The close has to run with persistence on, so it saves this run's state.")
+        # The state the close saves has to differ from the one the last save holds, or a
+        # screen_closed that saved nothing would pass on a file an earlier run wrote. The chrome's
+        # enable box at (5, 5) writes the state's enabled flag and the Configuration tab never does,
+        # so it is clicked once before the close and once again after it. A marker written over this
+        # world's file makes the first save prove itself: only a save that landed can replace the
+        # marker with an enabled line, and the second save has to write the value this one flipped
+        # away from.
+        level: Level = ctx.get_client_level()
+        path: string = _state_file(level.name(), level.dimension())
+        files = File.open(r"files")
+        files.write_text(path, "marker=an earlier run")
+        ctx.click_screen(15, 15, 0)
         enabled = true
         waited = 0
         ctx.not_done()
@@ -146,7 +166,8 @@ export tick(ctx: TestTickContext) {
         }
         # The close saved the state, and initCheck put the one set a fresh state gets into it. The
         # check reads this world's own file, whose name the loader's sanitiser builds from the world
-        # and its dimension, so a file an earlier run left for another world cannot satisfy it.
+        # and its dimension, so a file an earlier run left for another world cannot satisfy it, and
+        # the marker written above rules out the same world's earlier file as well.
         level: Level = ctx.get_client_level()
         path: string = _state_file(level.name(), level.dimension())
         files: File = File.open(r"files")
@@ -154,9 +175,12 @@ export tick(ctx: TestTickContext) {
         ctx.assert(text.has(), "The close should save this world's state file.")
         if text.has() {
             state: string = text.unwrap()
+            ctx.assert(String.index_of(state, "marker=an earlier run") < 0, "The close should replace the marker an earlier run left with the state it saved.")
             ctx.assert(String.index_of(state, "shapeSet=") >= 0, "The saved state should hold the set initCheck made.")
             ctx.assert(String.index_of(state, "enabled=") == 0, "The saved state should start with the enabled line.")
             ctx.assert(String.index_of(state, "!") < 0, "A saved state should not carry the refused-shape marker.")
+            first_enabled = _enabled_value(state)
+            ctx.assert(String.length(first_enabled) > 0, String.concat("The saved state should hold the enabled flag the chrome box wrote, and it holds: ", state))
         }
         saved = true
         waited = 0
@@ -174,7 +198,65 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
+        if not ctx.overlay_drawn() {
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        # The box is clicked again so the state is back to the value the run found, and the close
+        # below has to write that value over the one the first close saved.
+        ctx.click_screen(15, 15, 0)
         reopened = true
+        ctx.not_done()
+        return
+    }
+
+    if not reclosed {
+        took: bool = ctx.press_screen_key(256, false, false, true)
+        ctx.assert(took, "The screen should take Escape again, so its second close and save run.")
+        ctx.assert(not ctx.screen_open(), "Taking Escape should close the screen the second time.")
+        reclosed = true
+        ctx.not_done()
+        return
+    }
+
+    if not reread {
+        if ctx.screen_open() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "Escape should close the screen the second time.")
+            ctx.not_done()
+            return
+        }
+        level: Level = ctx.get_client_level()
+        path: string = _state_file(level.name(), level.dimension())
+        files: File = File.open(r"files")
+        text: Option[string] = files.read_text(path)
+        ctx.assert(text.has(), "The second close should save this world's state file.")
+        if text.has() {
+            state: string = text.unwrap()
+            ctx.assert(String.index_of(state, "marker=an earlier run") < 0, "The second close should save over the marker as well.")
+            ctx.assert(_enabled_value(state) == _other_enabled(first_enabled), String.concat("The second close should save the enabled flag the box put back, not the one it flipped away from. Wanted: ", String.concat(_other_enabled(first_enabled), String.concat(", saved: ", state))))
+        }
+        reread = true
+        waited = 0
+        ctx.press_world_key(66, false)
+        ctx.not_done()
+        return
+    }
+
+    if not restore_open {
+        if not ctx.screen_open() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The binding should reopen the Configuration screen for the restore.")
+            ctx.not_done()
+            return
+        }
+        if not ctx.overlay_drawn() {
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        restore_open = true
         ctx.not_done()
         return
     }
@@ -200,6 +282,32 @@ export tick(ctx: TestTickContext) {
 
     # One client serves the whole run, so a screen a test opened outlives it.
     ctx.close_screen()
+}
+
+# The enabled value of a saved state text, which State.savePersistence writes as its first line. A
+# text without that line answers an empty value, which no saved state of this port's has.
+
+local _enabled_value(state: string) string {
+    prefix: string = "enabled="
+    if not _has_prefix(state, prefix) {
+        return ""
+    }
+    rest: string = String.substring(state, String.length(prefix), String.length(state))
+    end: number = String.index_of(rest, String.from_character(10))
+    if end >= 0 {
+        rest = String.substring(rest, 0, end)
+    }
+    return rest
+}
+
+# The value a single click on the enable box leaves behind: the box is an on/off box, so a press
+# flips whatever it showed.
+
+local _other_enabled(value: string) string {
+    if value == "true" {
+        return "false"
+    }
+    return "true"
 }
 
 # AbstractStateManager.getPersistenceFile in this test's own words: the world and the dimension
