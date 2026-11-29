@@ -24,6 +24,10 @@ restore_open: bool = false
 restored: bool = false
 was_persistent: bool = false
 first_enabled: string = ""
+save_present: bool = false
+save_state: string = ""
+second_present: bool = false
+second_state: string = ""
 
 export tick(ctx: TestTickContext) {
     if not started {
@@ -167,20 +171,18 @@ export tick(ctx: TestTickContext) {
         # The close saved the state, and initCheck put the one set a fresh state gets into it. The
         # check reads this world's own file, whose name the loader's sanitiser builds from the world
         # and its dimension, so a file an earlier run left for another world cannot satisfy it, and
-        # the marker written above rules out the same world's earlier file as well.
+        # the marker written above rules out the same world's earlier file as well. The checks on
+        # the text run after the restore at the end of the test, so a save that did not land fails
+        # the test with the config left as the run found it; only the reading and the enabled flag
+        # the second close below compares against happen here.
         level: Level = ctx.get_client_level()
         path: string = _state_file(level.name(), level.dimension())
         files: File = File.open(r"files")
         text: Option[string] = files.read_text(path)
-        ctx.assert(text.has(), "The close should save this world's state file.")
+        save_present = text.has()
         if text.has() {
-            state: string = text.unwrap()
-            ctx.assert(String.index_of(state, "marker=an earlier run") < 0, "The close should replace the marker an earlier run left with the state it saved.")
-            ctx.assert(String.index_of(state, "shapeSet=") >= 0, "The saved state should hold the set initCheck made.")
-            ctx.assert(String.index_of(state, "enabled=") == 0, "The saved state should start with the enabled line.")
-            ctx.assert(String.index_of(state, "!") < 0, "A saved state should not carry the refused-shape marker.")
-            first_enabled = _enabled_value(state)
-            ctx.assert(String.length(first_enabled) > 0, String.concat("The saved state should hold the enabled flag the chrome box wrote, and it holds: ", state))
+            save_state = text.unwrap()
+            first_enabled = _enabled_value(save_state)
         }
         saved = true
         waited = 0
@@ -199,6 +201,8 @@ export tick(ctx: TestTickContext) {
             return
         }
         if not ctx.overlay_drawn() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The reopened Configuration screen should draw a frame.")
             ctx.not_done()
             return
         }
@@ -231,11 +235,10 @@ export tick(ctx: TestTickContext) {
         path: string = _state_file(level.name(), level.dimension())
         files: File = File.open(r"files")
         text: Option[string] = files.read_text(path)
-        ctx.assert(text.has(), "The second close should save this world's state file.")
+        # The checks on the text run after the restore, like the first close's above.
+        second_present = text.has()
         if text.has() {
-            state: string = text.unwrap()
-            ctx.assert(String.index_of(state, "marker=an earlier run") < 0, "The second close should save over the marker as well.")
-            ctx.assert(_enabled_value(state) == _other_enabled(first_enabled), String.concat("The second close should save the enabled flag the box put back, not the one it flipped away from. Wanted: ", String.concat(_other_enabled(first_enabled), String.concat(", saved: ", state))))
+            second_state = text.unwrap()
         }
         reread = true
         waited = 0
@@ -252,6 +255,8 @@ export tick(ctx: TestTickContext) {
             return
         }
         if not ctx.overlay_drawn() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The Configuration screen reopened for the restore should draw a frame.")
             ctx.not_done()
             return
         }
@@ -275,6 +280,22 @@ export tick(ctx: TestTickContext) {
             expected = "persistenceEnabled = true"
         }
         ctx.assert(String.index_of(config.unwrap(), expected) >= 0, "The restore should put the persistence value the run found back.")
+        # The two closes' saves are checked only now, after the restore above: an assertion that
+        # aborts the test must not leave the config with the persistence value this run's saves
+        # needed. The reads happened at each close, so the paths above are still the proof.
+        ctx.assert(save_present, "The close should save this world's state file.")
+        if save_present {
+            ctx.assert(String.index_of(save_state, "marker=an earlier run") < 0, "The close should replace the marker an earlier run left with the state it saved.")
+            ctx.assert(String.index_of(save_state, "shapeSet=") >= 0, "The saved state should hold the set initCheck made.")
+            ctx.assert(String.index_of(save_state, "enabled=") == 0, "The saved state should start with the enabled line.")
+            ctx.assert(String.index_of(save_state, "!") < 0, "A saved state should not carry the refused-shape marker.")
+            ctx.assert(String.length(first_enabled) > 0, String.concat("The saved state should hold the enabled flag the chrome box wrote, and it holds: ", save_state))
+        }
+        ctx.assert(second_present, "The second close should save this world's state file.")
+        if second_present {
+            ctx.assert(String.index_of(second_state, "marker=an earlier run") < 0, "The second close should save over the marker as well.")
+            ctx.assert(_enabled_value(second_state) == _other_enabled(first_enabled), String.concat("The second close should save the enabled flag the box put back, not the one it flipped away from. Wanted: ", String.concat(_other_enabled(first_enabled), String.concat(", saved: ", second_state))))
+        }
         restored = true
         ctx.not_done()
         return
