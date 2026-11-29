@@ -604,6 +604,15 @@ public class ServerForgeAdapter extends ForgeAdapter {
         return screens.pressScreenKey(key, ctrl, shift, release);
     }
 
+    /**
+     * Pressed as AltGr on the client's screen, by the client of the player who started the run
+     * (#1906).
+     */
+    @Override
+    public boolean pressScreenKeyAltgr(int key) {
+        return screens.pressScreenKeyAltgr(key);
+    }
+
     /** Turned on the client's screen, by the client of the player who started the run (#1094). */
     @Override
     public boolean scrollScreen(double x, double y, double delta) {

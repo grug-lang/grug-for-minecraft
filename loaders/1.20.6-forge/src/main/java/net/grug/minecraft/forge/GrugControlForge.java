@@ -79,8 +79,11 @@ public final class GrugControlForge {
                         // because two builds that call themselves the same while carrying
                         // different message sets silently disagree, and a client that never sends
                         // the barrier would instead trip the server's wait. #1748 takes 16 for the
-                        // shift flag in the press call's fourth slot.
-                        .networkProtocolVersion(16)
+                        // shift flag in the press call's fourth slot, and #1906 takes 17 for the
+                        // AltGr flag in its fifth: an older client ignores that slot and presses
+                        // control alone, which types nothing, so a pair built either side of it
+                        // must refuse each other rather than half-work.
+                        .networkProtocolVersion(17)
                         .optional()
                         .simpleChannel()
                         .messageBuilder(Packet.class, NetworkProtocol.PLAY)
