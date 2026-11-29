@@ -6,6 +6,12 @@ step: number = 0
 waited: number = 0
 shifts: number = 0
 
+export init(ctx: TestInitContext) {
+    # The settle wait and the reset's clicks can take more ticks than the default 200 on the older
+    # loaders; every wait ends on its own condition, so this only bounds the test.
+    ctx.set_max_ticks(2400)
+}
+
 export tick(ctx: TestTickContext) {
     if step == 0 {
         # S1: a screen capture runs at GUI scale 2, where the whole panel fits the 640-pixel GUI

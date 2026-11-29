@@ -11,6 +11,12 @@ oy: number = 0
 oz: number = 0
 settled_ticks: number = 0
 
+export init(ctx: TestInitContext) {
+    # The settle wait and the reset's clicks can take more ticks than the default 200 on the older
+    # loaders; every wait ends on its own condition, so this only bounds the test.
+    ctx.set_max_ticks(2400)
+}
+
 export tick(ctx: TestTickContext) {
     if step == 0 {
         # W1: a world capture runs at GUI scale 1, where every widget sits at its stated GUI
@@ -23,8 +29,9 @@ export tick(ctx: TestTickContext) {
         ctx.set_gui_scale(1)
         ctx.set_box_radius(13)
         if not ctx.world_settled() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The world should settle before the capture builds its set.")
+            # The room's 27x27x27 shell and its 33x33x60 clearing need more frames to reach the
+            # client than a fixed count allowed on the older loaders, so the wait ends on the
+            # condition and the test's own tick budget bounds it. See coverage_render-Test.grug.
             ctx.not_done()
             return
         }
