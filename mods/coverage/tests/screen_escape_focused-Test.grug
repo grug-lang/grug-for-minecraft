@@ -9,6 +9,13 @@
 started: bool = false
 step: number = 0
 waited: number = 0
+screen_waited: number = 0
+
+export init(ctx: TestInitContext) {
+    # The default 200 tick budget cannot hold the settle wait and the guard's own 200 tick screen
+    # wait, so the guard would die on the budget instead of with its message (#1964).
+    ctx.set_max_ticks(2000)
+}
 
 export tick(ctx: TestTickContext) {
     if not started {
@@ -33,11 +40,14 @@ export tick(ctx: TestTickContext) {
         }
         waited = 0
         if ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "No screen should be open before the test opens its own.")
+            screen_waited = screen_waited + 1
+            ctx.assert(screen_waited < 200, "No screen should be open before the test opens its own.")
             ctx.not_done()
             return
         }
+        # The screen wait counts from the tick the world settled, so this reset only runs once the
+        # guard has passed and cannot restart a wait that is already running (#1964).
+        screen_waited = 0
         # H is the overlay's open key.
         ctx.press_world_key(72, false)
         step = 1
