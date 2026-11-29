@@ -8,8 +8,14 @@ import net.grug.minecraft.core.GrugCore;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.CopyOption;
 import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -41,6 +47,11 @@ public final class GrugMetadata {
      * registers this as its own version's unbound key and never treats it as held.
      */
     public static final int UNBOUND_KEY = -1;
+
+    /** The name {@link #writeAtomically} gives the file it moves over the options file. */
+    private static final String TEMPORARY_PREFIX = ".grug-options-";
+
+    private static final String TEMPORARY_SUFFIX = ".tmp";
 
     /** One declared key binding: the game's own key with a name the player can rebind. */
     public static final class Key {
@@ -516,10 +527,72 @@ public final class GrugMetadata {
                             Files.readAllBytes(optionsFile.toPath()), StandardCharsets.ISO_8859_1);
             String migrated = migrateSavedKeys(options, declared);
             if (!migrated.equals(options)) {
-                Files.write(optionsFile.toPath(), migrated.getBytes(StandardCharsets.ISO_8859_1));
+                writeAtomically(
+                        optionsFile.toPath(), migrated.getBytes(StandardCharsets.ISO_8859_1));
             }
         } catch (IOException | RuntimeException e) {
             // See the javadoc.
+        }
+    }
+
+    /**
+     * Moves one file over another, as {@link Files#move} does.
+     *
+     * <p>It is an argument rather than a call inside {@link #writeAtomically} so a test can make
+     * the platform's atomic move fail, which no ordinary path does on a filesystem that supports
+     * it.
+     */
+    @FunctionalInterface
+    interface Mover {
+        void move(Path source, Path target, CopyOption... options) throws IOException;
+    }
+
+    /**
+     * Rewrites {@code target} with {@code bytes}, or leaves it exactly as it was.
+     *
+     * <p>The bytes go to a temporary file beside the target, are flushed to the platform's storage,
+     * and that file is moved over the target in one atomic move. A crash, a full disk or a killed
+     * process therefore leaves the old file whole: {@link Files#write} truncates the target in
+     * place, and a half-finished one holds no setting the game saved and no rebind.
+     *
+     * <p>A platform whose filesystem refuses the atomic move gets the same move without it rather
+     * than an error, because a whole file that arrives by a plain replace beats a whole file that
+     * does not arrive at all. A failure anywhere deletes the temporary file and is rethrown, so the
+     * caller sees it and the target keeps its old bytes.
+     */
+    static void writeAtomically(Path target, byte[] bytes) throws IOException {
+        writeAtomically(target, bytes, Files::move);
+    }
+
+    /** {@link #writeAtomically(Path, byte[])}, with the move the test can make fail. */
+    static void writeAtomically(Path target, byte[] bytes, Mover mover) throws IOException {
+        Path directory = target.toAbsolutePath().getParent();
+        Path temporary = Files.createTempFile(directory, TEMPORARY_PREFIX, TEMPORARY_SUFFIX);
+        boolean moved = false;
+        try {
+            Files.write(temporary, bytes);
+            // Files.write has closed the file but not necessarily reached the storage, and the move
+            // must not publish a name that holds bytes a crash can still take away.
+            try (FileChannel channel = FileChannel.open(temporary, StandardOpenOption.WRITE)) {
+                channel.force(true);
+            }
+            try {
+                mover.move(
+                        temporary,
+                        target,
+                        StandardCopyOption.REPLACE_EXISTING,
+                        StandardCopyOption.ATOMIC_MOVE);
+            } catch (AtomicMoveNotSupportedException e) {
+                // The platform cannot replace the target in one step, so the file is replaced the
+                // way it can: a plain replace of the temporary over it. The temporary file is
+                // complete by now, so the old file is only ever replaced by the whole new one.
+                mover.move(temporary, target, StandardCopyOption.REPLACE_EXISTING);
+            }
+            moved = true;
+        } finally {
+            if (!moved) {
+                Files.deleteIfExists(temporary);
+            }
         }
     }
 

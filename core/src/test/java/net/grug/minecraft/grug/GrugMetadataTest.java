@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import net.grug.minecraft.core.GrugCore;
 import net.grug.minecraft.core.ModLoaderAdapter;
@@ -17,12 +18,15 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.File;
+import java.io.IOException;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 
 /**
  * Covers what the host reads from a mod's {@code about.json}: the bindings it declares, the
@@ -565,6 +569,154 @@ class GrugMetadataTest {
     }
 
     @Test
+    void anOptionsFileWhoseMoveFailsKeepsItsOldBytesAndLeavesNoTemporary() throws Exception {
+        Path options = mods.resolve("options.txt");
+        byte[] saved = "music:1.0\nkey_Toggle:30\n".getBytes(StandardCharsets.ISO_8859_1);
+        Files.write(options, saved);
+
+        assertThrows(
+                IOException.class,
+                () ->
+                        GrugMetadata.writeAtomically(
+                                options,
+                                "music:1.0\nkey_Toggle:30\nkey_key.grug.only.toggle:30\n"
+                                        .getBytes(StandardCharsets.ISO_8859_1),
+                                (source, target, copyOptions) -> {
+                                    assertArrayEquals(
+                                            saved,
+                                            Files.readAllBytes(target),
+                                            "The move is the first moment the target changes, so "
+                                                    + "nothing has truncated it before it.");
+                                    throw new IOException("the disk is full");
+                                }),
+                "The failure reaches the caller instead of being swallowed.");
+
+        assertArrayEquals(
+                saved,
+                Files.readAllBytes(options),
+                "A write that never moves its temporary file leaves the old options file whole, so "
+                        + "every setting and rebind in it survives.");
+        assertEquals(
+                "music:1.0\nkey_Toggle:30\n",
+                new String(Files.readAllBytes(options), StandardCharsets.ISO_8859_1),
+                "The old file is still readable.");
+        assertNoTemporaryLeft(mods);
+    }
+
+    @Test
+    void anOptionsFileOnAPlatformWithoutAtomicMoveIsReplacedByThePlainMove() throws Exception {
+        Path options = mods.resolve("options.txt");
+        Files.write(options, "music:1.0\n".getBytes(StandardCharsets.ISO_8859_1));
+
+        GrugMetadata.writeAtomically(
+                options,
+                "music:1.0\nkey_Toggle:30\n".getBytes(StandardCharsets.ISO_8859_1),
+                (source, target, copyOptions) -> {
+                    for (java.nio.file.CopyOption option : copyOptions) {
+                        if (option == StandardCopyOption.ATOMIC_MOVE) {
+                            throw new AtomicMoveNotSupportedException(
+                                    source.toString(), target.toString(), "no atomic rename here");
+                        }
+                    }
+                    Files.move(source, target, copyOptions);
+                });
+
+        assertEquals(
+                "music:1.0\nkey_Toggle:30\n",
+                new String(Files.readAllBytes(options), StandardCharsets.ISO_8859_1),
+                "A platform that refuses the atomic move still gets the whole new file.");
+        assertNoTemporaryLeft(mods);
+    }
+
+    @Test
+    void anOptionsFileWhoseFallbackMoveFailsAlsoKeepsItsOldBytes() throws Exception {
+        Path options = mods.resolve("options.txt");
+        byte[] saved = "music:1.0\n".getBytes(StandardCharsets.ISO_8859_1);
+        Files.write(options, saved);
+
+        assertThrows(
+                IOException.class,
+                () ->
+                        GrugMetadata.writeAtomically(
+                                options,
+                                "music:1.0\nkey_Toggle:30\n".getBytes(StandardCharsets.ISO_8859_1),
+                                (source, target, copyOptions) -> {
+                                    for (java.nio.file.CopyOption option : copyOptions) {
+                                        if (option == StandardCopyOption.ATOMIC_MOVE) {
+                                            throw new AtomicMoveNotSupportedException(
+                                                    source.toString(),
+                                                    target.toString(),
+                                                    "no atomic rename here");
+                                        }
+                                    }
+                                    throw new IOException("the disk is full");
+                                }));
+
+        assertArrayEquals(
+                saved,
+                Files.readAllBytes(options),
+                "Both the atomic move and its fallback can fail, and the old file still survives.");
+        assertNoTemporaryLeft(mods);
+    }
+
+    @Test
+    void anOptionsFileInADirectoryThatRefusesANewFileKeepsItsBytesAndIsStillReadable()
+            throws Exception {
+        // A directory that refuses a new entry cannot hold the temporary file, and that is what
+        // tells this write from the old one: a truncating Files.write into the writable file itself
+        // would succeed here and lose nothing but the old bytes, so a test that finds them intact
+        // pins the atomic replacement.
+        Path declaredMod = mods.resolve("only");
+        Files.createDirectories(declaredMod);
+        Files.write(
+                new File(declaredMod.toFile(), "about.json").toPath(),
+                "{\"keys\": [{\"id\": \"toggle\", \"name\": \"Toggle\", \"default_key\": \"K\"}]}"
+                        .getBytes(StandardCharsets.UTF_8));
+        installAdapter(mods.toFile());
+
+        Path directory = mods.resolve("game");
+        Files.createDirectories(directory);
+        Path options = directory.resolve("options.txt");
+        byte[] saved = "music:1.0\nkey_Toggle:30\n".getBytes(StandardCharsets.ISO_8859_1);
+        Files.write(options, saved);
+
+        java.util.Set<java.nio.file.attribute.PosixFilePermission> writable =
+                Files.getPosixFilePermissions(directory);
+        Files.setPosixFilePermissions(
+                directory, java.nio.file.attribute.PosixFilePermissions.fromString("r-xr-xr-x"));
+        try {
+            assumeTrue(
+                    !Files.isWritable(directory),
+                    "A user that ignores directory permissions, such as root, cannot refuse the "
+                            + "temporary file.");
+            GrugMetadata.migrateSavedKeys(options.toFile(), GrugMetadata.declaredKeys());
+        } finally {
+            Files.setPosixFilePermissions(directory, writable);
+        }
+
+        assertArrayEquals(
+                saved,
+                Files.readAllBytes(options),
+                "A directory that refuses the temporary file leaves the options file exactly as it "
+                        + "was, and it is still readable.");
+    }
+
+    @Test
+    void aCompletedWriteReplacesTheOptionsFileAndLeavesNoTemporary() throws Exception {
+        Path options = mods.resolve("options.txt");
+        Files.write(options, "music:1.0\n".getBytes(StandardCharsets.ISO_8859_1));
+
+        GrugMetadata.writeAtomically(
+                options, "music:1.0\nkey_Toggle:30\n".getBytes(StandardCharsets.ISO_8859_1));
+
+        assertEquals(
+                "music:1.0\nkey_Toggle:30\n",
+                new String(Files.readAllBytes(options), StandardCharsets.ISO_8859_1),
+                "The temporary file is what the target holds once the write completes.");
+        assertNoTemporaryLeft(mods);
+    }
+
+    @Test
     void aMissingOptionsFileIsLeftForTheGameToCreate() throws Exception {
         File mod = mods.resolve("only").toFile();
         assertTrue(mod.mkdirs());
@@ -761,6 +913,18 @@ class GrugMetadataTest {
         assertTrue(
                 mod.options().isEmpty(),
                 "A colour with no default is not an option, however usable its type is.");
+    }
+
+    /** Asserts that the directory holds no file of {@link GrugMetadata}'s temporary name. */
+    private static void assertNoTemporaryLeft(Path directory) throws Exception {
+        try (java.util.stream.Stream<Path> entries = Files.list(directory)) {
+            assertEquals(
+                    java.util.Collections.emptyList(),
+                    entries.filter(entry -> entry.getFileName().toString().contains(".tmp"))
+                            .collect(java.util.stream.Collectors.toList()),
+                    "A failed write deletes its temporary file rather than leaving it beside the "
+                            + "options file.");
+        }
     }
 
     private static GrugMetadata.Option option(
