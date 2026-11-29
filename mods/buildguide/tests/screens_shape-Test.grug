@@ -4,7 +4,7 @@
 # its Radius field takes a typed 1e20 and the screen's next frame still draws, because the shape's
 # box is too large to generate and draws no cells rather than stalling the frame. Next, the M and I
 # boundaries are typed and stepped into, and the saved line proves neither was stored where a load
-# would refuse it. Last, the overlay is turned on and each shape takes an oversize value in turn
+# would refuse it. Next the overlay is turned on and each shape takes an oversize value in turn
 # (a Circle and a Torus of radius 10000, a Sphere and an Ellipsoid of 1e20, and a Circle of
 # Infinity); the world mark after each proves the frame drew the stalled set's origin cube, and the
 # saved line proves the value survives a reload and that the set's transient generation state never
@@ -26,6 +26,9 @@
 # its Radius Set presses the one writer that puts a `g` record on a shape the set already holds, and
 # a wait for the world mark then fails unless _any_generating answers that record pending: a set
 # whose current shape is `g` draws nothing at all, and no other set is left to mark the frame.
+# The Cuboid is then chosen and its X stepped at both ends of Integer.parseInt's range, the last
+# save: an ordinary 3 to 4 is stored, and a + at 2147483647 or a - at -2147483648 is refused,
+# leaving the typed end in the saved line rather than a value the next load stops on.
 # Every proof is read back from the saved state, because the widgets and their positions are the
 # host's and no test entry reads their pixels; a click a hidden or missing widget ignored therefore
 # shows up as a value the state did not take.
@@ -1890,10 +1893,206 @@ export tick(ctx: TestTickContext) {
             return
         }
         waited = 0
-        step = 124
+        step = 180
         # toggle_enable is unbound, as the reference leaves it, so the toggle back off is a press
         # by the id its about.json names.
         ctx.press_world_key_id("toggle_enable")
+        ctx.not_done()
+        return
+    }
+
+    if step == 180 {
+        ctx.press_world_key(66, false)
+        step = 181
+        ctx.not_done()
+        return
+    }
+
+    if step == 181 {
+        if not ctx.screen_open() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The binding should reopen the screen for the int ends.")
+            ctx.not_done()
+            return
+        }
+        if not ctx.overlay_drawn() {
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        # The shape dropdown's V is at (145, 70), and row 3, Cuboid, is at the list's (5, 90) with
+        # 20-pixel rows.
+        ctx.click_screen(155, 80, 0)
+        step = 182
+        ctx.not_done()
+        return
+    }
+
+    if step == 182 {
+        # The list scrolls back to the top, where Cuboid's row is visible.
+        ctx.scroll_screen(85, 100, 8)
+        step = 183
+        ctx.not_done()
+        return
+    }
+
+    if step == 183 {
+        ctx.click_screen(85, 160, 0)
+        step = 184
+        ctx.not_done()
+        return
+    }
+
+    if step == 184 {
+        if not ctx.overlay_drawn() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "Cuboid's property panel should draw for the ordinary step.")
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        # Cuboid's X is row 0, a NonzeroInt at its default 3. The int range guard must keep an
+        # ordinary step working, so its + at (370, 70) writes 4.
+        ctx.click_screen(380, 80, 0)
+        step = 185
+        ctx.not_done()
+        return
+    }
+
+    if step == 185 {
+        ctx.press_screen_key(256, false, false, true)
+        step = 186
+        ctx.not_done()
+        return
+    }
+
+    if step == 186 {
+        if ctx.screen_open() {
+            presses = presses + 1
+            ctx.assert(presses < 8, "Escape should close the Shape screen after the ordinary step.")
+            ctx.press_screen_key(256, false, false, true)
+            ctx.not_done()
+            return
+        }
+        presses = 0
+        state: string = _saved_state(ctx)
+        ctx.assert(_reloaded_shape_values(_set_line(state, _current_index(state)), "brentmaas.buildguide.common.shape.ShapeCuboid") == "4,3,3,ALL,false", "An ordinary step from 3 to 4 should still be stored.")
+        step = 187
+        ctx.press_world_key(66, false)
+        ctx.not_done()
+        return
+    }
+
+    if step == 187 {
+        if not ctx.screen_open() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The binding should reopen the screen for the int maximum.")
+            ctx.not_done()
+            return
+        }
+        if not ctx.overlay_drawn() {
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        _type_property(ctx, 0, "2147483647")
+        step = 188
+        ctx.not_done()
+        return
+    }
+
+    if step == 188 {
+        if not ctx.overlay_drawn() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The Shape tab should draw after the typed maximum.")
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        # The + would step 2147483647 to 2147483648, which Integer.parseInt refuses, so the step is
+        # refused and the field keeps the maximum the Set wrote.
+        ctx.click_screen(380, 80, 0)
+        step = 189
+        ctx.not_done()
+        return
+    }
+
+    if step == 189 {
+        ctx.press_screen_key(256, false, false, true)
+        step = 190
+        ctx.not_done()
+        return
+    }
+
+    if step == 190 {
+        if ctx.screen_open() {
+            presses = presses + 1
+            ctx.assert(presses < 8, "Escape should close the Shape screen after the refused maximum.")
+            ctx.press_screen_key(256, false, false, true)
+            ctx.not_done()
+            return
+        }
+        presses = 0
+        state: string = _saved_state(ctx)
+        ctx.assert(_reloaded_shape_values(_set_line(state, _current_index(state)), "brentmaas.buildguide.common.shape.ShapeCuboid") == "2147483647,3,3,ALL,false", "A step past the int maximum should be refused, leaving the maximum in the saved line.")
+        step = 191
+        ctx.press_world_key(66, false)
+        ctx.not_done()
+        return
+    }
+
+    if step == 191 {
+        if not ctx.screen_open() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The binding should reopen the screen for the int minimum.")
+            ctx.not_done()
+            return
+        }
+        if not ctx.overlay_drawn() {
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        _type_property(ctx, 0, "-2147483648")
+        step = 192
+        ctx.not_done()
+        return
+    }
+
+    if step == 192 {
+        if not ctx.overlay_drawn() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The Shape tab should draw after the typed minimum.")
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        # The - would step -2147483648 to -2147483649, which Integer.parseInt refuses.
+        ctx.click_screen(280, 80, 0)
+        step = 193
+        ctx.not_done()
+        return
+    }
+
+    if step == 193 {
+        ctx.press_screen_key(256, false, false, true)
+        step = 194
+        ctx.not_done()
+        return
+    }
+
+    if step == 194 {
+        if ctx.screen_open() {
+            presses = presses + 1
+            ctx.assert(presses < 8, "Escape should close the Shape screen after the refused minimum.")
+            ctx.press_screen_key(256, false, false, true)
+            ctx.not_done()
+            return
+        }
+        presses = 0
+        state: string = _saved_state(ctx)
+        ctx.assert(_reloaded_shape_values(_set_line(state, _current_index(state)), "brentmaas.buildguide.common.shape.ShapeCuboid") == "-2147483648,3,3,ALL,false", "A step past the int minimum should be refused, leaving the minimum in the saved line.")
+        step = 124
         ctx.not_done()
         return
     }
@@ -2160,6 +2359,9 @@ local _key_code(character: string) number {
     lower: number = String.index_of("abcdefghijklmnopqrstuvwxyz", character)
     if lower >= 0 {
         return 65 + lower
+    }
+    if character == "-" {
+        return 45
     }
     return 0
 }
