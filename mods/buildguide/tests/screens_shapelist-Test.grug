@@ -6,7 +6,8 @@
 # fraction in it, and every set's saved origin is read back as the whole blocks the next load parses.
 # Typing the int maximum into the X field asks the other set for one past it, and the whole shift is
 # refused: every origin and the saved line keep the last accepted values, because a coordinate the
-# load cannot parse would stop it (#1917). Every proof is read back from the saved state, because the
+# load cannot parse would stop it (#1917). A control first types a small value into the same field
+# and presses its Set, and the saved origin must move, so the refusal cannot pass on a missed click. Every proof is read back from the saved state, because the
 # list, the fields and the checkbox are the host's widgets and no test entry reads their pixels.
 # Persistence is turned on for the saves and put back as the run found it, so a later test sees the
 # config it would have seen.
@@ -16,6 +17,8 @@ presses: number = 0
 was_persistent: bool = false
 start_count: number = 0
 before_shift: string = ""
+before_control: string = ""
+control_x: number = 0
 before_refusal: string = ""
 deletes_left: number = 0
 moved_x: number = 0
@@ -23,9 +26,9 @@ moved_y: number = 0
 moved_z: number = 0
 
 export init(ctx: TestInitContext) {
-    # Typing the int maximum into the X field is twelve Deletes and ten key presses, on top of the
-    # screen opens and their waits, which the default 200 ticks cannot hold.
-    ctx.set_max_ticks(500)
+    # Typing into the X field is twelve Deletes and ten key presses, for the control and for the
+    # refusal, on top of the screen opens and their waits, which the default 200 ticks cannot hold.
+    ctx.set_max_ticks(700)
 }
 
 export tick(ctx: TestTickContext) {
@@ -377,6 +380,71 @@ export tick(ctx: TestTickContext) {
         state: string = _saved_state(ctx)
         ctx.assert(_origin_x(state) == _origin_x(before_shift) + 1, "The X row's + should move the current set one block along X.")
         ctx.assert(_every_origin_shifted(state, before_shift, 1), String.concat("The shift should move every set by the same block, not only the current one. Before: ", String.concat(_origins_text(before_shift), String.concat(" after: ", _origins_text(state)))))
+        # The refusal below is only a refusal if the pixels it clicks and the keys it types reach the
+        # code, so a control runs first: the same field is filled with a small value and its Set
+        # pressed, and the origin must actually move.
+        before_control = state
+        step = 72
+        ctx.press_world_key(66, false)
+        ctx.not_done()
+        return
+    }
+
+    if step == 72 {
+        if not ctx.screen_open() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The binding should reopen the screen for the control Set.")
+            ctx.not_done()
+            return
+        }
+        if not ctx.overlay_drawn() {
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        ctx.click_screen(265, 40, 0)
+        step = 73
+        ctx.not_done()
+        return
+    }
+
+    if step == 73 {
+        if not ctx.overlay_drawn() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The Shape list tab should draw for the control Set.")
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        # The X field is at (45, 220), 70 wide, and its Set at (115, 220), 30 wide. The field is
+        # cleared and the current origin plus five typed, so the Set has a real delta to apply.
+        ctx.click_screen(110, 230, 0)
+        control_x = _origin_x(before_control) + 5
+        _clear_type_set(ctx, String.from_number(control_x))
+        step = 74
+        ctx.not_done()
+        return
+    }
+
+    if step == 74 {
+        ctx.press_screen_key(256, false, false, true)
+        step = 75
+        ctx.not_done()
+        return
+    }
+
+    if step == 75 {
+        if ctx.screen_open() {
+            presses = presses + 1
+            ctx.assert(presses < 5, "Escape should close the screen after the control Set.")
+            ctx.press_screen_key(256, false, false, true)
+            ctx.not_done()
+            return
+        }
+        presses = 0
+        state: string = _saved_state(ctx)
+        ctx.assert(_origin_x(state) == control_x, String.concat("The X field's Set should store the value the control typed, so the refusal below is not a missed click or a dropped key. Wanted: ", String.concat(String.from_number(control_x), String.concat(" read: ", String.from_number(_origin_x(state))))))
+        ctx.assert(_every_origin_shifted(state, before_control, control_x - _origin_x(before_control)), String.concat("The control's Set should move every set by the same delta it moved the current one. Before: ", String.concat(_origins_text(before_control), String.concat(" after: ", _origins_text(state)))))
         # The two sets are two blocks apart, so typing the int maximum on the current one asks the
         # other for one past it: the whole shift must be refused, leaving every origin and the saved
         # line as they were, because the coordinate it would write is one the next load stops on.
@@ -1009,6 +1077,38 @@ local _origins_text(state: string) string {
         i = i + 1
     }
     return out
+}
+
+# Clears the Shape list's X field and types a value into it, then presses that row's Set. Home and
+# twelve Deletes empty it, which holds at most a sign and ten digits, and each character is its key.
+
+local _clear_type_set(ctx: TestTickContext, text: string) {
+    ctx.press_screen_key(268, false, false, true)
+    deleted: number = 0
+    while deleted < 12 {
+        ctx.press_screen_key(261, false, false, true)
+        deleted = deleted + 1
+    }
+    i: number = 0
+    while i < String.length(text) {
+        character: string = String.substring(text, i, i + 1)
+        ctx.press_screen_key(_key_code(character), false, false, true)
+        i = i + 1
+    }
+    ctx.click_screen(130, 230, 0)
+}
+
+# The key code of a typed character: a digit is its ASCII code and a minus is key 45.
+
+local _key_code(character: string) number {
+    digit: number = String.index_of("0123456789", character)
+    if digit >= 0 {
+        return 48 + digit
+    }
+    if character == "-" {
+        return 45
+    }
+    return 0
 }
 
 # The shapeSet line at a sequence number, or an empty text when there are fewer sets.

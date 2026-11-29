@@ -28,7 +28,9 @@
 # whose current shape is `g` draws nothing at all, and no other set is left to mark the frame.
 # The Cuboid is then chosen and its X stepped at both ends of Integer.parseInt's range, the last
 # save: an ordinary 3 to 4 is stored, and a + at 2147483647 or a - at -2147483648 is refused,
-# leaving the typed end in the saved line rather than a value the next load stops on.
+# leaving the typed end in the saved line rather than a value the next load stops on. Its origin X
+# is then set to the int maximum and the origin row's + pressed, which must be refused whole and
+# leave the saved origin at the maximum rather than one past it (#1978).
 # Every proof is read back from the saved state, because the widgets and their positions are the
 # host's and no test entry reads their pixels; a click a hidden or missing widget ignored therefore
 # shows up as a value the state did not take.
@@ -49,10 +51,10 @@ reload_baseline: number = -1
 overlay_path: string = "buildguide/code/buildguide-Overlay.grug"
 
 export init(ctx: TestInitContext) {
-    # The tab switch, the four oversize shapes, the deleted earlier sets and the two hot reloads add
-    # enough one-click ticks that the default 200 is a tight bound on the game's slower legs; the
-    # waits themselves are condition-bounded.
-    ctx.set_max_ticks(700)
+    # The tab switch, the four oversize shapes, the deleted earlier sets, the two hot reloads and the
+    # int-range group's six screen opens add enough one-click ticks that the default 200 is a tight
+    # bound on the game's slower legs; the waits themselves are condition-bounded.
+    ctx.set_max_ticks(800)
 }
 
 export tick(ctx: TestTickContext) {
@@ -2100,6 +2102,108 @@ export tick(ctx: TestTickContext) {
         presses = 0
         state: string = _saved_state(ctx)
         ctx.assert(_reloaded_shape_values(_set_line(state, _current_index(state)), "brentmaas.buildguide.common.shape.ShapeCuboid") == "-2147483648,3,3,ALL,false", "A step past the int minimum should be refused, leaving the minimum in the saved line.")
+        step = 195
+        ctx.not_done()
+        return
+    }
+
+    if step == 195 {
+        ctx.press_world_key(66, false)
+        step = 196
+        ctx.not_done()
+        return
+    }
+
+    if step == 196 {
+        if not ctx.screen_open() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The binding should reopen the screen for the origin maximum.")
+            ctx.not_done()
+            return
+        }
+        if not ctx.overlay_drawn() {
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        # The origin X field is at (45, 135), 70 wide, and its Set at (115, 135), 30 wide. Home and
+        # twelve Deletes clear it, then the int maximum is typed and Set pressed, which writes it.
+        ctx.click_screen(110, 145, 0)
+        ctx.press_screen_key(268, false, false, true)
+        deleted: number = 0
+        while deleted < 12 {
+            ctx.press_screen_key(261, false, false, true)
+            deleted = deleted + 1
+        }
+        _type_keys(ctx, "2147483647")
+        ctx.click_screen(130, 145, 0)
+        step = 197
+        ctx.not_done()
+        return
+    }
+
+    if step == 197 {
+        ctx.press_screen_key(256, false, false, true)
+        step = 198
+        ctx.not_done()
+        return
+    }
+
+    if step == 198 {
+        if ctx.screen_open() {
+            presses = presses + 1
+            ctx.assert(presses < 8, "Escape should close the Shape screen after the origin maximum.")
+            ctx.press_screen_key(256, false, false, true)
+            ctx.not_done()
+            return
+        }
+        presses = 0
+        state: string = _saved_state(ctx)
+        ctx.assert(_origin_x(state) == 2147483647, "The origin X field's Set should write the maximum it was typed.")
+        step = 199
+        ctx.press_world_key(66, false)
+        ctx.not_done()
+        return
+    }
+
+    if step == 199 {
+        if not ctx.screen_open() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The binding should reopen the screen for the refused origin step.")
+            ctx.not_done()
+            return
+        }
+        if not ctx.overlay_drawn() {
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        # The origin X row's + is at (145, 135), 20 by 20, and would write 2147483648, which the load
+        # refuses, so the whole step must be refused and the saved origin stay at the maximum.
+        ctx.click_screen(155, 145, 0)
+        step = 202
+        ctx.not_done()
+        return
+    }
+
+    if step == 202 {
+        ctx.press_screen_key(256, false, false, true)
+        step = 203
+        ctx.not_done()
+        return
+    }
+
+    if step == 203 {
+        if ctx.screen_open() {
+            presses = presses + 1
+            ctx.assert(presses < 8, "Escape should close the Shape screen after the refused origin step.")
+            ctx.press_screen_key(256, false, false, true)
+            ctx.not_done()
+            return
+        }
+        presses = 0
+        state: string = _saved_state(ctx)
+        ctx.assert(_origin_x(state) == 2147483647, "An origin step past the int maximum should be refused whole, leaving the saved origin at the maximum.")
         step = 124
         ctx.not_done()
         return
