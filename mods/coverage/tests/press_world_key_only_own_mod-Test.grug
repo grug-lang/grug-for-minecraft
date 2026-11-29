@@ -1,0 +1,73 @@
+# Covers that a test's key press reaches only the running test's mod, both its world_key export and
+# its own declared bindings (#1873). B is the declared default of two bindings in the tree: this
+# mod's coverage_toggle, which flips the mark render_world draws, and Build Guide's open_screen,
+# which opens its Shape screen. A press from a coverage test must do the first and not the second: a
+# press that reached every loaded mod would open Build Guide's screen in a test that never meant to
+# touch it, and that screen stayed over the frames a later test captured. The mark is waited for, so
+# a press that reached no mod at all fails here too, and the second press turns the mark off again so
+# the overlay is left as the test found it. See overlay_binding-Test.grug for the mark the declared
+# binding flips, overlay_binding_id-Test.grug for a press by id, and overlay_triangles-Test.grug for
+# a world key this mod's own overlay answers.
+started: bool = false
+pressed: bool = false
+turned_off: bool = false
+waited: number = 0
+cleared_at: number = 0
+
+export tick(ctx: TestTickContext) {
+    if not started {
+        if not me.world_overlay_supported() {
+            started = true
+            return
+        }
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        # Every test that opens a screen closes it, so a screen still open here belongs to a press
+        # that leaked out of a test before this one, and the checks below could not tell it from one
+        # this test's own press opened.
+        ctx.assert(not ctx.screen_open(), "No screen is open before the press.")
+        started = true
+        ctx.not_done()
+        return
+    }
+
+    if not pressed {
+        pressed = true
+        waited = 0
+        ctx.press_world_key(66, false)
+        # Build Guide's open_screen is B too, and its world_binding opens the Shape screen, which the
+        # host shows at once, so the answer is read on the tick the press returned on.
+        ctx.assert(not ctx.screen_open(), "A test press must not open another mod's screen.")
+        ctx.not_done()
+        return
+    }
+
+    if not turned_off {
+        # A press clears the drawn mark, and the client draws fewer frames than it runs ticks at the
+        # game's maximum speed, so the frame is waited for rather than read on the next tick.
+        if not ctx.world_overlay_drawn() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The press should draw the mark its own binding flips.")
+            ctx.not_done()
+            return
+        }
+        turned_off = true
+        cleared_at = ctx.current_tick()
+        # The second press turns the mark off again, so no later test draws it.
+        ctx.press_world_key(66, false)
+        ctx.not_done()
+        return
+    }
+
+    if ctx.current_tick() - cleared_at < 12 {
+        # Asking also asks the client for a frame, which a test that never captures does not get
+        # otherwise.
+        ctx.world_overlay_drawn()
+        ctx.not_done()
+        return
+    }
+    ctx.assert(not ctx.world_overlay_drawn(), "The second press turns the mark off.")
+    ctx.assert(not ctx.screen_open(), "The press must not have opened another mod's screen.")
+}
