@@ -6077,9 +6077,17 @@ static void ask_row(struct owned_screen* s, uint64_t widget_handle, int index) {
         frame_asked_a_row = true;
     }
     rows_asked += 1;
+    unsigned generation = s->generation;
     call_screen_export(s, screen_list_row_fn, &arg, 1);
     r = &objs[rid - 1];
     r->open = false;
+    // The export may have closed or reopened its screen, which ends the open time whose frame
+    // asked this row: the missing answer belongs to a frame that is no longer drawn, so it is
+    // dropped rather than written into the restored screen's or the new open time's record, as
+    // GrugOwnedScreens.askRow ends its response with close() at the same check (#1973, #1966).
+    // These are the two comparisons of GrugOwnedScreens.stillOpen, and the open screen is the one
+    // whose open flag is set. A row whose screen stayed open still records the defect.
+    if (open_owned_screen != s || s->generation != generation) return;
     if (!r->has)
         row_defect("screen_list_row returned without answering its response, and every response has to be answered before the call returns.");
 }

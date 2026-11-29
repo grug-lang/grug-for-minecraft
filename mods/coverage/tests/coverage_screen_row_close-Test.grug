@@ -1,0 +1,88 @@
+# A screen_list_row export that closes its own screen without answering the row ends the open time
+# whose frame asked it, so the missing answer belongs to a frame that is no longer drawn and must
+# not be recorded as that frame's defect (#1973). The game's GrugOwnedScreens.askRow ends the
+# response with close() when the screen is no longer the same after the export, and the smoketest
+# makes the same check. The overlay's L key arms a one-shot close: screen_list_row closes the screen,
+# writes "closed" to the mod's own file and returns without answering.
+# The last step reads ctx.list_row_error() while no screen is open, which is where a host that
+# recorded the missing answer anyway leaves the defect. A row whose screen stayed open and answered
+# nothing still records it, which coverage_screen_row_unanswered-Test.grug pins.
+# A loader without a screen host answers an err to Screen.open, so the test returns early there, and
+# it ends early on the dedicated server, whose joined client owns the screen.
+started: bool = false
+step: number = 0
+waited: number = 0
+screen_waited: number = 0
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(2000)
+}
+
+export tick(ctx: TestTickContext) {
+    if not started {
+        started = true
+        if not me.owned_screens_supported() or not me.world_overlay_supported() or me.on_dedicated_server() {
+            return
+        }
+        files: File = File.open(r"files")
+        # The writable directory outlives a run, so the marker starts empty and a later run of the
+        # suite cannot read what this test wrote before.
+        files.write_text("screen_reopen/state.txt", "")
+        ctx.not_done()
+        return
+    }
+
+    if step == 0 {
+        if not ctx.world_settled() {
+            waited = waited + 1
+            ctx.assert(waited < 1000, "The world should settle before the screen opens.")
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        if ctx.screen_open() {
+            screen_waited = screen_waited + 1
+            ctx.assert(screen_waited < 200, "No screen should be open before the test opens its own.")
+            ctx.not_done()
+            return
+        }
+        # The screen wait counts from the tick the world settled, so this reset only runs once the
+        # guard has passed and cannot restart a wait that is already running (#1964).
+        screen_waited = 0
+        # L arms the one-shot close from screen_list_row.
+        ctx.press_world_key(76, false)
+        step = 1
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    if step == 1 {
+        # H is the overlay's open key.
+        ctx.press_world_key(72, false)
+        step = 2
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    if step == 2 {
+        files: File = File.open(r"files")
+        state: string = files.read_text("screen_reopen/state.txt").unwrap()
+        if state != "closed" {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The armed row should close the screen.")
+            ctx.not_done()
+            return
+        }
+        if ctx.screen_open() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The row's own close should leave no screen open.")
+            ctx.not_done()
+            return
+        }
+        ctx.assert(not ctx.screen_open(), "The row's own close should leave no screen open.")
+        ctx.assert(String.length(ctx.list_row_error()) == 0, "A row that closed its screen without answering should not record the unanswered defect.")
+        ctx.close_screen()
+    }
+}
