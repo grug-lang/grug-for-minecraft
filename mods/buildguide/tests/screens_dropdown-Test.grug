@@ -13,6 +13,7 @@ waited: number = 0
 was_persistent: bool = false
 pick: number = 0
 pick_class: string = "ShapeCatenary"
+sets_before: number = 0
 
 export tick(ctx: TestTickContext) {
     if step == 0 {
@@ -37,6 +38,8 @@ export tick(ctx: TestTickContext) {
             return
         }
         if not ctx.overlay_drawn() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "Build Guide's screen should draw a frame.")
             ctx.not_done()
             return
         }
@@ -120,6 +123,8 @@ export tick(ctx: TestTickContext) {
             return
         }
         if not ctx.overlay_drawn() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The reopened screen should draw a frame.")
             ctx.not_done()
             return
         }
@@ -163,8 +168,10 @@ export tick(ctx: TestTickContext) {
         }
         waited = 0
         # The row picked below is one that is not the current new-set shape, so the value the row
-        # writes is one this test can tell apart from the value it replaced.
+        # writes is one this test can tell apart from the value it replaced. The set count is read
+        # here, before the second Add, so that Add has to leave exactly one more set behind.
         state: string = _saved_state(ctx)
+        sets_before = _set_count(state)
         if _field(state, "iShapeNew") == "0" {
             pick = 2
             pick_class = "ShapeCone"
@@ -186,6 +193,8 @@ export tick(ctx: TestTickContext) {
             return
         }
         if not ctx.overlay_drawn() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The screen reopened after Add should draw a frame.")
             ctx.not_done()
             return
         }
@@ -246,7 +255,11 @@ export tick(ctx: TestTickContext) {
         waited = 0
         state: string = _saved_state(ctx)
         ctx.assert(_field(state, "iShapeNew") == String.from_number(pick), "The Shape list's dropdown should write the new-set shape.")
-        ctx.assert(_shape_values(state, pick_class) == _defaults(pick), "Add should append the set at the shape the dropdown chose, at its defaults.")
+        # The old check read whatever set the file's iShapeSet names, so a run that already held a
+        # set carrying this shape at these defaults passed while both Adds did nothing. The count
+        # names the set the Add had to append, and its own line has to hold the picked shape.
+        ctx.assert(_set_count(state) == sets_before + 1, "The second Add should append one set to the save.")
+        ctx.assert(_line_shape_values(_set_line(state, sets_before), pick_class) == _defaults(pick), "Add should append the set at the shape the dropdown chose, at its defaults.")
         step = 16
         ctx.press_world_key(66, false)
         ctx.not_done()
@@ -261,6 +274,8 @@ export tick(ctx: TestTickContext) {
             return
         }
         if not ctx.overlay_drawn() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The screen reopened after the pick and Add should draw a frame.")
             ctx.not_done()
             return
         }
@@ -304,9 +319,12 @@ export tick(ctx: TestTickContext) {
         # parent, and the close below reads the stepped value back from the saved state.
         ctx.assert(ctx.screen_open(), "A row should close the list and leave its parent screen open.")
         if not ctx.overlay_drawn() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The Shape tab restored by the row click should draw a frame.")
             ctx.not_done()
             return
         }
+        waited = 0
         ctx.click_screen(380, 100, 0)
         step = 20
         ctx.not_done()
@@ -346,9 +364,12 @@ export tick(ctx: TestTickContext) {
         # hidden list, is the screen that is open.
         ctx.assert(ctx.screen_open(), "Clicking the selected row should close the list and leave the screen open.")
         if not ctx.overlay_drawn() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The Shape tab restored by the second row click should draw a frame.")
             ctx.not_done()
             return
         }
+        waited = 0
         # The Shape tab's V is back at (145, 70), so one click opens the child again for its own X.
         ctx.click_screen(155, 80, 0)
         step = 23
@@ -431,6 +452,8 @@ export tick(ctx: TestTickContext) {
             return
         }
         if not ctx.overlay_drawn() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The screen reopened to put persistence back should draw a frame.")
             ctx.not_done()
             return
         }
@@ -493,26 +516,30 @@ local _defaults(id: number) string {
     return "X,3.0,1,false"
 }
 
-# The state text the mod saved for this world, which is the one file under buildguide that holds a
-# set. A test that runs before the first save gets an empty directory and fails the assertion.
+# The state text the mod saved for this world and dimension, whose path the loader's own sanitiser
+# builds. A test that runs before the first save fails here with the path the save should have
+# written, and no file an earlier run left for another world can answer in its place.
 
 local _saved_state(ctx: TestTickContext) string {
+    level: Level = ctx.get_client_level()
+    path: string = _state_file(level.name(), level.dimension())
     files: File = File.open(r"files")
-    count: number = files.entry_count("buildguide")
-    i: number = 0
-    while i < count {
-        name: string = files.entry_name("buildguide", i)
-        text: Option[string] = files.read_text(String.concat("buildguide/", name))
-        if text.has() {
-            state: string = text.unwrap()
-            if String.index_of(state, "shapeSet=") >= 0 {
-                return state
-            }
-        }
-        i = i + 1
+    text: Option[string] = files.read_text(path)
+    ctx.assert(text.has(), String.concat("The close should have saved this world's state, and the file it did not write is: ", path))
+    if not text.has() {
+        return ""
     }
-    ctx.assert(false, "The close should have saved a state with a set.")
-    return ""
+    return text.unwrap()
+}
+
+# The number of sets the state text holds.
+
+local _set_count(state: string) number {
+    count: number = 0
+    while String.length(_set_line(state, count)) > 0 {
+        count = count + 1
+    }
+    return count
 }
 
 # A scalar line's value, such as iShapeNew's, or an empty text when the line is not there.
@@ -557,7 +584,12 @@ local _index_field(state: string) number {
 # also what the loader's own restore does with it.
 
 local _shape_values(state: string, class_name: string) string {
-    set: string = _set_line(state, _current_index(state))
+    return _line_shape_values(_set_line(state, _current_index(state)), class_name)
+}
+
+# One set line's value text for a shape class: the part between its "=" and the following ";".
+
+local _line_shape_values(set: string, class_name: string) string {
     needle: string = String.concat(class_name, "=")
     at: number = String.index_of(set, needle)
     if at < 0 {
@@ -616,4 +648,76 @@ local _set_line(state: string, wanted: number) string {
         at = String.index_of(rest, "shapeSet=")
     }
     return ""
+}
+
+# AbstractStateManager.getPersistenceFile in this test's own words: the world and the dimension
+# joined by an at sign, every character a Windows file name refuses replaced by a dot, then ".dat".
+# The reference falls back to "unknown" for a world with no name, as the mod does, and a dimension
+# is written as the resource location the reference's location().toString() gives.
+
+local _state_file(name: string, dimension: string) string {
+    host: string = name
+    if String.length(host) == 0 {
+        host = "unknown"
+    }
+    key: string = String.concat(String.concat(host, "@"), _dimension_text(dimension))
+    return String.concat("buildguide/", String.concat(_sanitise(key), ".dat"))
+}
+
+local _dimension_text(dimension: string) string {
+    if dimension == "overworld" {
+        return "minecraft:overworld"
+    }
+    if dimension == "the_nether" {
+        return "minecraft:the_nether"
+    }
+    if dimension == "the_end" {
+        return "minecraft:the_end"
+    }
+    if _has_prefix(dimension, "dimension_") {
+        key: string = String.substring(dimension, 10, String.length(dimension))
+        tilde: number = String.index_of(key, "~")
+        if tilde > 0 {
+            namespace: string = String.substring(key, 0, tilde)
+            path: string = String.substring(key, tilde + 1, String.length(key))
+            return String.concat(String.concat(namespace, ":"), _replace_all(path, "+", "/"))
+        }
+    }
+    return dimension
+}
+
+# AbstractStateManager's sanitiser: each of / < > : " \ | ? * becomes a dot.
+
+local _sanitise(text: string) string {
+    out: string = text
+    out = _replace_all(out, "/", ".")
+    out = _replace_all(out, "<", ".")
+    out = _replace_all(out, ">", ".")
+    out = _replace_all(out, ":", ".")
+    out = _replace_all(out, "\"", ".")
+    out = _replace_all(out, "\\", ".")
+    out = _replace_all(out, "|", ".")
+    out = _replace_all(out, "?", ".")
+    out = _replace_all(out, "*", ".")
+    return out
+}
+
+local _has_prefix(text: string, prefix: string) bool {
+    return String.length(text) >= String.length(prefix) and String.substring(text, 0, String.length(prefix)) == prefix
+}
+
+local _replace_all(text: string, needle: string, replacement: string) string {
+    if String.length(needle) == 0 {
+        return text
+    }
+    out: string = ""
+    rest: string = text
+    at: number = String.index_of(rest, needle)
+    while at >= 0 {
+        out = String.concat(out, String.substring(rest, 0, at))
+        out = String.concat(out, replacement)
+        rest = String.substring(rest, at + String.length(needle), String.length(rest))
+        at = String.index_of(rest, needle)
+    }
+    return String.concat(out, rest)
 }
