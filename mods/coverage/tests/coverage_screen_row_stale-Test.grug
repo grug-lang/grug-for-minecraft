@@ -11,6 +11,7 @@
 started: bool = false
 step: number = 0
 waited: number = 0
+screen_waited: number = 0
 
 # Settling, opening the screen once or three times and waiting for its frames passes the
 # default 200 ticks.
@@ -37,11 +38,14 @@ export tick(ctx: TestTickContext) {
         }
         waited = 0
         if ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "No screen should be open before the test opens its own.")
+            screen_waited = screen_waited + 1
+            ctx.assert(screen_waited < 200, "No screen should be open before the test opens its own.")
             ctx.not_done()
             return
         }
+        # The screen wait counts from the tick the world settled, so this reset only runs once the
+        # guard has passed and cannot restart a wait that is already running (#1964).
+        screen_waited = 0
         # F is the overlay's stale mode.
         ctx.press_world_key(70, false)
         waited = 0

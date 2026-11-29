@@ -1,13 +1,17 @@
-# Covers that a test's key press reaches only the running test's mod, both its world_key export and
-# its own declared bindings (#1873). B is the declared default of two bindings in the tree: this
-# mod's coverage_toggle, which flips the mark render_world draws, and Build Guide's open_screen,
-# which opens its Shape screen. A press from a coverage test must do the first and not the second: a
-# press that reached every loaded mod would open Build Guide's screen in a test that never meant to
-# touch it, and that screen stayed over the frames a later test captured. The mark is waited for, so
-# a press that reached no mod at all fails here too, and the second press turns the mark off again so
-# the overlay is left as the test found it. See overlay_binding-Test.grug for the mark the declared
-# binding flips, overlay_binding_id-Test.grug for a press by id, and overlay_triangles-Test.grug for
-# a world key this mod's own overlay answers.
+# Covers that a test's key press reaches only the running test's own declared binding (#1873). B is
+# the declared default of two bindings in the tree: this mod's coverage_toggle, which flips the mark
+# render_world draws, and Build Guide's open_screen, which opens its Shape screen. A press from a
+# coverage test must do the first and not the second: a press that reached every loaded mod would
+# open Build Guide's screen in a test that never meant to touch it, and that screen stayed over the
+# frames a later test captured. The mark is waited for, so a press that reached no mod at all fails
+# here too, and the second press turns the mark off again so the overlay is left as the test found
+# it. The world_key export filter is not claimed here, because it has no cross-mod observable a grug
+# test can read: only this mod and mobcap export a world key, and mobcap only draws HUD text (#1987).
+# The negative half rests on Build Guide's open_screen still defaulting to B, which
+# mods/buildguide/about.json declares and mods/buildguide/tests/screens_shape-Test.grug pins, so a
+# change of that default is caught in Build Guide's own test and not here. See
+# overlay_binding-Test.grug for the mark the declared binding flips, overlay_binding_id-Test.grug for
+# a press by id, and overlay_triangles-Test.grug for a world key this mod's own overlay answers.
 started: bool = false
 pressed: bool = false
 turned_off: bool = false
@@ -38,7 +42,10 @@ export tick(ctx: TestTickContext) {
         waited = 0
         ctx.press_world_key(66, false)
         # Build Guide's open_screen is B too, and its world_binding opens the Shape screen, which the
-        # host shows at once, so the answer is read on the tick the press returned on.
+        # host shows at once, so the answer is read on the tick the press returned on. That default
+        # is declared in mods/buildguide/about.json and pinned by
+        # mods/buildguide/tests/screens_shape-Test.grug, which presses 66 and asserts its screen
+        # opens, so a change of it fails there rather than passing here for the wrong reason.
         ctx.assert(not ctx.screen_open(), "A test press must not open another mod's screen.")
         ctx.not_done()
         return
