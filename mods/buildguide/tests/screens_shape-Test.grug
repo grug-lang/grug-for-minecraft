@@ -22,7 +22,10 @@
 # because a world frame draws every set and another one would mark the world for a reason this test
 # does not own. The restored Ellipsoid selected from the dropdown then draws nothing at all for
 # forty ticks, origin cube included, because nothing ever generated it; choosing it keeps its saved
-# values and no transient record reaches the file.
+# values and no transient record reaches the file. Last, on that one set, the Circle is chosen and
+# its Radius Set presses the one writer that puts a `g` record on a shape the set already holds, and
+# a wait for the world mark then fails unless _any_generating answers that record pending: a set
+# whose current shape is `g` draws nothing at all, and no other set is left to mark the frame.
 # Every proof is read back from the saved state, because the widgets and their positions are the
 # host's and no test entry reads their pixels; a click a hidden or missing widget ignored therefore
 # shows up as a value the state did not take.
@@ -1127,10 +1130,12 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 116 {
-        # The setter wrote a `g` record for every shape the set holds, and a set whose current shape
-        # is `g` draws nothing at all, origin cube included, so this mark can only come from
-        # _any_generating answering the record pending for the pass that follows to turn the Torus
-        # into its stalled `s`.
+        # The Set pressed the Torus's outer radius, which writes a `g` record for the set's current
+        # shape alone, through _prop_set and _prop_store; the Circle and the Sphere the set also
+        # holds keep the `s` records their own passes wrote. This mark does not pin the `g` record's
+        # branch: the first set, the one step 9 appended, is still there with its Grid current, so it
+        # marks the world every frame whatever this set's Torus answers. The isolated wait at step
+        # 177 pins it.
         if not ctx.world_overlay_drawn() {
             waited = waited + 1
             ctx.assert(waited < 200, "A frame with a Torus radius of 10000 should still draw.")
@@ -1774,6 +1779,117 @@ export tick(ctx: TestTickContext) {
         ctx.assert(String.index_of(state, ";gen") < 0, "A restored shape's generation state should never reach the saved file.")
         # The text was put back at step 200, before the load this group reads, so no later test
         # reads an edited script.
+        # The state now holds the one set step 164 left, with the restored Ellipsoid current and
+        # nothing pending, which is what the next group needs to isolate a `g` record.
+        step = 170
+        ctx.not_done()
+        return
+    }
+
+    if step == 170 {
+        # One set is in the state and no other can draw, so a world mark from here on can only come
+        # from that set's own generation pass.
+        ctx.press_world_key(66, false)
+        step = 171
+        ctx.not_done()
+        return
+    }
+
+    if step == 171 {
+        if not ctx.screen_open() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The binding should reopen the screen for the pinned record.")
+            ctx.not_done()
+            return
+        }
+        if not ctx.overlay_drawn() {
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        ctx.click_screen(155, 80, 0)
+        step = 172
+        ctx.not_done()
+        return
+    }
+
+    if step == 172 {
+        ctx.scroll_screen(85, 100, 8)
+        step = 173
+        ctx.not_done()
+        return
+    }
+
+    if step == 173 {
+        # Row 1, Circle, at the dropdown's (5, 90) and 20-pixel rows. The set already holds it with
+        # the infinite radius the reload restored, so choosing it keeps its `s` record and only moves
+        # the index: a shape the set already holds is not restarted by the dropdown.
+        ctx.click_screen(85, 120, 0)
+        step = 174
+        ctx.not_done()
+        return
+    }
+
+    if step == 174 {
+        # The Radius row's Set is the one writer that puts a `g` record on a shape the set already
+        # holds, and it writes the current shape alone. The Ellipsoid keeps its `u` and the Torus,
+        # Sphere and Catenary have no record and are not current, so the Circle's `g` is the state's
+        # only pending shape.
+        _type_property(ctx, 1, "10000")
+        step = 175
+        ctx.not_done()
+        return
+    }
+
+    if step == 175 {
+        ctx.press_screen_key(256, false, false, true)
+        step = 176
+        ctx.not_done()
+        return
+    }
+
+    if step == 176 {
+        if ctx.screen_open() {
+            presses = presses + 1
+            ctx.assert(presses < 8, "Escape should close the Shape screen after the pinned record.")
+            ctx.press_screen_key(256, false, false, true)
+            ctx.not_done()
+            return
+        }
+        presses = 0
+        state: string = _saved_state(ctx)
+        # The close's save proves the Set took, and that the record is this port's transient state:
+        # the file holds the Circle's new radius and no `gen` key, so no test entry can read the
+        # record's kind and the wait below is what pins the scan's `=g,` branch instead. The value
+        # also rules out a refused Set, which would leave the Circle at its infinite radius and
+        # stalled, drawing its origin cube and marking the world whatever the scan answered.
+        ctx.assert(_set_count(state) == 1, "The delete should leave the one set the pinned record is in.")
+        ctx.assert(_reloaded_shape_values(_set_line(state, _current_index(state)), "brentmaas.buildguide.common.shape.ShapeCircle") == "X,10000.0,1,false", "The Radius Set should have written the pinned record's Circle.")
+        ctx.assert(String.index_of(state, ";gen") < 0, "A pinned generation record should never reach the saved file.")
+        # H has no binding and clears the drawn mark, so the wait below reads a frame drawn after the
+        # Set rather than one before it.
+        step = 177
+        ctx.press_world_key(72, false)
+        ctx.not_done()
+        return
+    }
+
+    if step == 177 {
+        # The Circle's `g` record is the state's only pending shape, and a set whose current shape is
+        # `g` draws nothing at all, origin cube included, so no frame of this one-set state can mark
+        # the world until _any_generating answers the record pending: that answer is what queues the
+        # pass which stalls the Circle at 10000 to `s`, and the stalled set draws its origin cube.
+        # A scan that ignored `=g,` would find the current shape's key present and answer nothing
+        # pending, so no pass would ever run, the Circle would stay `g`, and this wait would fail.
+        # Step 151 pins the rule's other half, the record-less current shape, which the scan answers
+        # from the absent key; this is the half a record alone can answer.
+        if not ctx.world_overlay_drawn() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The `g` record on the current shape should answer pending and be stalled.")
+            ctx.not_done()
+            return
+        }
+        waited = 0
         step = 124
         # toggle_enable is unbound, as the reference leaves it, so the toggle back off is a press
         # by the id its about.json names.
