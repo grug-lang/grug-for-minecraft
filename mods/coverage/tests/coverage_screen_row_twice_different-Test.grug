@@ -198,6 +198,23 @@ export tick(ctx: TestTickContext) {
             ctx.assert(second.unwrap().change_from(normal.unwrap()) >= 1, "A row answered only \"second\" should change the row, so the crop above proves it sees the row's text.")
         }
         ctx.close_screen()
+        waited = 0
+        step = 11
+        ctx.not_done()
+        return
+    }
+
+    if step == 11 {
+        if ctx.screen_open() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "Closing the screen should leave no screen open.")
+            ctx.not_done()
+            return
+        }
+        # X left the screen's rows answering "second", and this mod's overlay entity outlives the
+        # test, so a later test that reads or captures the rows would see that fixture. C puts the
+        # rows back to the ordinary one and draws nothing.
+        ctx.press_world_key(67, false)
     }
 }
 
