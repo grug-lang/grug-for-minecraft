@@ -5,14 +5,38 @@
 # presses coverage_toggle's declared default key B and reads that receipt after the first overlay's
 # mark proves the press arrived, so a host that pressed nothing cannot pass by leaving it empty. A
 # second press turns the mark off, so the overlay is left as the test found it.
+# An empty receipt is evidence only while the file that would write it can answer at all, so the
+# test then takes the first overlay away: it puts coverage_overlay into its "swapped" text, which
+# exports no world_binding, waits for the edit to be reported and for the frames that make the
+# overlays again, and presses B. The second overlay's handler then writes the receipt and sets a
+# flag that draws one frame of its own, so a client leg reads the receipt and every leg reads the
+# frame, and a second overlay that could never answer fails the test. A frame keeps drawing while
+# the first overlay's mark is on and the second overlay draws exactly one, so a further press that
+# clears the mark and a frame that must leave it clear tell a press the old text answered from the
+# second overlay's own. The file is then put back, and a press after the restore proves the
+# restored first overlay answers its own binding again, so the next test draws what it expects.
 # On a dedicated leg the overlay is the joined client's, so a receipt it wrote lands in that client's
 # files directory and the empty file this test reads is its own: the mark still proves the press
-# reached the mod, and the client leg is where the emptiness of the receipt is the proof.
+# reached the mod, and the client leg is where the emptiness of the receipt is the proof. The swap
+# reaches that client too, because the edit and the reload count are forwarded there as
+# overlay_hot_reload forwards them, and the one frame the second file draws is what proves on that
+# leg that its handler ran.
 started: bool = false
 pressed: bool = false
 turned_off: bool = false
+swapped: bool = false
+step: number = 0
 waited: number = 0
 cleared_at: number = 0
+reloads: number = 0
+reported: bool = false
+path: string = "coverage/code/coverage_overlay-Overlay.grug"
+
+export init(ctx: TestInitContext) {
+    # The swap waits on the game's own watcher and every mark is read on a frame the loader draws,
+    # so the default budget of 200 ticks does not cover this test.
+    ctx.set_max_ticks(1500)
+}
 
 export tick(ctx: TestTickContext) {
     if not started {
@@ -62,14 +86,158 @@ export tick(ctx: TestTickContext) {
         return
     }
 
+    if not swapped {
+        if ctx.current_tick() - cleared_at < 12 {
+            # Asking also asks the client for a frame, which a test that never captures does not get
+            # otherwise.
+            ctx.world_overlay_drawn()
+            ctx.not_done()
+            return
+        }
+        ctx.assert(not ctx.world_overlay_drawn(), "The second binding press turns the first overlay's mark off.")
+        files: File = File.open(r"files")
+        ctx.assert(files.read_text("binding_second/pressed.txt").unwrap() == "", "The second overlay must not receive the second binding press either.")
+        # Both receipts are empty because the pass stopped at the first overlay. The rest of the
+        # test makes the second overlay able to write one, so these assertions are about the pass
+        # and not about a handler that could never have run.
+        reloads = ctx.hot_reload_count(path)
+        ctx.set_mod_file_state(path, "swapped")
+        swapped = true
+        step = 0
+        reported = false
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    if step == 0 {
+        # The count rises in the watcher's report, before the same call compiles the new text and
+        # queues this file's overlay to be made again, so the count alone does not say the new text
+        # is live. Every frame asks scripts() and so makes the reported overlay again, which is why
+        # the settle below asks for frames, and the press after it reads the swapped text.
+        if not reported {
+            if ctx.hot_reload_count(path) <= reloads {
+                waited = waited + 1
+                ctx.assert(waited < 800, "The first overlay's swapped text should be reported.")
+                ctx.not_done()
+                return
+            }
+            reported = true
+            waited = 0
+            ctx.not_done()
+            return
+        }
+        if waited < 60 {
+            waited = waited + 1
+            ctx.world_overlay_drawn()
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        # The swapped text exports no world_binding, so this press reaches the second overlay, and
+        # a press that still reached the old text would leave the first overlay's mark on rather
+        # than drawing one frame, which the step after the next one tells apart.
+        ctx.press_world_key(66, false)
+        step = 1
+        ctx.not_done()
+        return
+    }
+
+    if step == 1 {
+        if not ctx.world_overlay_drawn() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The second overlay should answer the press the first overlay cannot, and draw its frame.")
+            ctx.not_done()
+            return
+        }
+        # The swapped text exports nothing, so the only frame that can set the mark is the second
+        # overlay's own, and the file it wrote names the binding it was asked for. A server leg
+        # cannot read the client's file, so the frame is its proof there.
+        if not me.on_dedicated_server() {
+            files: File = File.open(r"files")
+            ctx.assert(files.read_text("binding_second/pressed.txt").unwrap() == "coverage_toggle", "The second overlay should answer the press the first overlay cannot, and write the id it was asked for.")
+        }
+        # X draws nothing and no binding declares it, so this press only clears the mark and asks
+        # for a frame. The first overlay's mark is drawn again on every frame while it is on, and
+        # the second overlay's flag is spent by the frame that drew it, so a mark that comes back
+        # is the old text's answer rather than the second overlay's.
+        ctx.press_world_key(88, false)
+        step = 2
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    if step == 2 {
+        if waited < 20 {
+            waited = waited + 1
+            ctx.world_overlay_drawn()
+            ctx.not_done()
+            return
+        }
+        ctx.assert(not ctx.world_overlay_drawn(), "The second overlay should draw one frame and leave the mark clear, so a press the first overlay still answered is told from it.")
+        files: File = File.open(r"files")
+        files.write_text("binding_second/pressed.txt", "")
+        reloads = ctx.hot_reload_count(path)
+        ctx.set_mod_file_state(path, "normal")
+        step = 3
+        reported = false
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    if step == 3 {
+        if not reported {
+            if ctx.hot_reload_count(path) <= reloads {
+                waited = waited + 1
+                ctx.assert(waited < 800, "The restored overlay file should be reported.")
+                ctx.not_done()
+                return
+            }
+            reported = true
+            waited = 0
+            ctx.not_done()
+            return
+        }
+        if waited < 60 {
+            waited = waited + 1
+            ctx.world_overlay_drawn()
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        # The restored text answers every binding again: a press it takes turns its mark on and
+        # leaves the receipt empty, whereas a file still swapped would leave a receipt here.
+        ctx.press_world_key(66, false)
+        step = 4
+        ctx.not_done()
+        return
+    }
+
+    if step == 4 {
+        if not ctx.world_overlay_drawn() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The restored first overlay should answer the binding press and draw its mark.")
+            ctx.not_done()
+            return
+        }
+        if not me.on_dedicated_server() {
+            files: File = File.open(r"files")
+            ctx.assert(files.read_text("binding_second/pressed.txt").unwrap() == "", "The restored first overlay should keep the binding press from the second overlay.")
+        }
+        # The second press leaves the restored overlay with its mark off, as the test found it.
+        ctx.press_world_key(66, false)
+        cleared_at = ctx.current_tick()
+        step = 5
+        ctx.not_done()
+        return
+    }
+
     if ctx.current_tick() - cleared_at < 12 {
-        # Asking also asks the client for a frame, which a test that never captures does not get
-        # otherwise.
         ctx.world_overlay_drawn()
         ctx.not_done()
         return
     }
-    ctx.assert(not ctx.world_overlay_drawn(), "The second binding press turns the first overlay's mark off.")
-    files: File = File.open(r"files")
-    ctx.assert(files.read_text("binding_second/pressed.txt").unwrap() == "", "The second overlay must not receive the second binding press either.")
+    ctx.assert(not ctx.world_overlay_drawn(), "The restored overlay's second press turns its mark off.")
 }

@@ -4,7 +4,25 @@
 # every one of the mod's bindings and this handler runs only if the host asks every file instead.
 # It records a receipt in a file, because a test cannot ask an overlay export for its state
 # directly.
+# A frame it draws once after answering is the same receipt for a leg whose file reads never see
+# this process: on a dedicated server the overlay runs on the joined client, which answers a test's
+# world_overlay_drawn and never its file reads. The flag is cleared by the frame that draws it, so
+# no later test's frame draws this file's line.
+answered: bool = false
+
+export render_world(ctx: OverlayWorldContext) {
+    if not answered {
+        return
+    }
+    answered = false
+    x: number = ctx.camera_x()
+    y: number = ctx.camera_y()
+    z: number = ctx.camera_z() + 4
+    ctx.draw_line(x - 1, y - 1, z, x + 1, y + 1, z, Color.rgb(0, 255, 0))
+}
+
 export world_binding(ctx: OverlayWorldBindingContext) {
     files: File = File.open(r"files")
     files.write_text("binding_second/pressed.txt", ctx.id())
+    answered = true
 }
