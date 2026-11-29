@@ -899,6 +899,7 @@ public final class GrugOwnedScreens {
         // prepareFrame asks only when canAsk holds, and nothing in the loop can change the
         // screen's script, so the row export is askable here (#1912).
         GrugOverlayScripts.Script script = screen.script();
+        long generation = screen.generation();
         GrugListRowResponse.rowAsked();
         GrugListRowResponse response = new GrugListRowResponse(index, widget);
         long responseId =
@@ -908,6 +909,16 @@ public final class GrugOwnedScreens {
             calls.callWithId(script.entityHandle, script.screenListRowFnId, responseId);
         } finally {
             GrugScriptDispatch.end(previousMod);
+        }
+        // The export may have closed or reopened its screen, which ends the open time whose frame
+        // asked this row: closing above another screen restores the one below and clears its row
+        // defect, and reopening begins a new open time with none. The row's missing answer then
+        // belongs to a frame that is no longer drawn, so it is dropped rather than written into
+        // the restored screen's or the new open time's record (#1973, #1966). prepareFrame stops
+        // its pass at the same check.
+        if (!GrugOwnedScreens.stillOpen(screen, generation)) {
+            response.close();
+            return;
         }
         if (response.finish()) {
             widget.addFrameRow(index, response.answeredText(), response.answeredRgb());

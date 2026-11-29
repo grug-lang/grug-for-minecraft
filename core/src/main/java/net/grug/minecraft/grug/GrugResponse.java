@@ -85,7 +85,11 @@ public abstract class GrugResponse {
         return true;
     }
 
-    /** Ends the call without judging it, for an export that did not run at all. */
+    /**
+     * Ends the call without judging it, for an export that did not run at all, or one whose answer
+     * belongs to a scope that ended while it ran, such as a row of a screen open time that the
+     * export closed or reopened.
+     */
     public final void close() {
         open = false;
     }

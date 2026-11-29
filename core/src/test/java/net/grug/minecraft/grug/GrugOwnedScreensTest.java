@@ -1403,6 +1403,65 @@ class GrugOwnedScreensTest {
     }
 
     @Test
+    void aRowThatClosesTheScreenItWasAskedForLeavesTheRestoredScreenNoRowDefect() {
+        GrugOwnedScreen below = openScreen();
+        recorder.onInit =
+                () -> {
+                    GrugWidget list = below.declareList("below", 0, 0, 100, 30, 10).widget;
+                    list.applyRows(1);
+                };
+        init(below, 320, 240);
+        GrugOwnedScreen above = createScreen();
+        assertNull(GrugOwnedScreens.openOver(loader.adapter(), above));
+        recorder.onInit =
+                () -> {
+                    GrugWidget list = above.declareList("above", 0, 0, 100, 30, 10).widget;
+                    list.applyRows(1);
+                };
+        init(above, 320, 240);
+
+        recorder.onListRow = () -> HostFunctions.Screen_close(above.entityId());
+        GrugOwnedScreens.prepareFrame(above);
+
+        // The row belonged to the open time the close ended, so the screen that came back must not
+        // read its unanswered export as its own defect, which is what list_row_error answers
+        // (#1973). The close itself is unchanged: the screen below keeps its widgets and is shown
+        // again, and a mod's close asks screen_closed for nothing (mod_api.json's screen_closed,
+        // and closingTheTopPutsTheScreenBelowBackWithItsWidgetsKept).
+        assertEquals("", GrugListRowResponse.lastDefect());
+        assertFalse(above.open());
+        assertTrue(below.open());
+        assertSame(below, GrugOwnedScreens.openScreen());
+        assertNotNull(below.widget("below"), "the screen below keeps its widgets");
+        assertSame(below, loader.shown.get(loader.shown.size() - 1));
+        assertEquals(0, recorder.count(script.screenClosedFnId));
+    }
+
+    @Test
+    void aRowThatReopensItsScreenLeavesTheNewOpenTimeNoRowDefect() {
+        GrugOwnedScreen screen = openScreen();
+        GrugWidget[] list = new GrugWidget[1];
+        recorder.onInit =
+                () -> {
+                    list[0] = screen.declareList("list", 0, 0, 100, 30, 10).widget;
+                    list[0].applyRows(1);
+                };
+        init(screen, 320, 240);
+        long generation = screen.generation();
+
+        recorder.onListRow = () -> HostFunctions.Screen_open(screen.entityId());
+        GrugOwnedScreens.prepareFrame(screen);
+
+        // Opening the screen again ends the open time that asked the row, so its unanswered export
+        // belongs to that open time and not to the new one, which a test reads before the new
+        // screen asks a row of its own (#1966).
+        assertTrue(screen.open());
+        assertTrue(screen.generation() > generation, "reopening began a new open time");
+        assertEquals("", GrugListRowResponse.lastDefect());
+        assertEquals(0, GrugListRowResponse.askedRows(), "the new open time has asked no row");
+    }
+
+    @Test
     void aHiddenListAsksForNoRows() {
         GrugOwnedScreen screen = openScreen();
         GrugWidget[] list = new GrugWidget[1];
