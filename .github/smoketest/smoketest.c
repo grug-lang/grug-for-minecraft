@@ -1905,11 +1905,13 @@ static void overlay_deliver_binding(const char* mod, const char* bindingId) {
         world_pass_serial = 0;
         overlay_binding_id = NULL;
         if (!ran) continue;
-        if (err[0]) {
+        if (err[0]) {  // SMOKETEST_EXCL_BRANCH: a raised world_binding is recorded in bg_missing and fails the run, so no passing test takes the raised arm
             // The game's call answers false when the script raised, so this overlay does not hold
             // the press; the error is still the running test's own, as in every other world pass.
+            // SMOKETEST_EXCL_START: an overlay that raises its world_binding fails the run, so no passing test reaches this report
             if (!bg_missing[0]) snprintf(bg_missing, sizeof bg_missing, "an overlay's world_binding stopped: %.3900s", err);
             continue;
+            // SMOKETEST_EXCL_STOP
         }
         return;
     }
