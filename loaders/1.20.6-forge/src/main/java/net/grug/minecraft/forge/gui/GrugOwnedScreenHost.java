@@ -194,15 +194,23 @@ public final class GrugOwnedScreenHost extends Screen {
      */
     @Override
     protected void setInitialFocus() {
+        // The remembered field is put back before the game's own default runs, and that default is
+        // skipped when the field is restored. The default focuses the first focusable widget when
+        // the last input came from the keyboard, and that focus runs this screen's setFocused with
+        // carryingFocus false, which would forget the field first (#1914's review).
+        if (rememberedFocus != null) {
+            AbstractWidget mirror = mirrors.get(rememberedFocus);
+            if (mirror instanceof EditBox) {
+                EditBox field = (EditBox) mirror;
+                if (rememberedText.equals(field.getValue())) {
+                    field.setCursorPosition(rememberedCaret);
+                    field.setHighlightPos(rememberedSelection);
+                    setFocused(field);
+                    return;
+                }
+            }
+        }
         super.setInitialFocus();
-        if (rememberedFocus == null) return;
-        AbstractWidget mirror = mirrors.get(rememberedFocus);
-        if (!(mirror instanceof EditBox)) return;
-        EditBox field = (EditBox) mirror;
-        if (!rememberedText.equals(field.getValue())) return;
-        field.setCursorPosition(rememberedCaret);
-        field.setHighlightPos(rememberedSelection);
-        setFocused(field);
     }
 
     /** The game's own widget for one the mod declared, at the state the mod last set it to. */
