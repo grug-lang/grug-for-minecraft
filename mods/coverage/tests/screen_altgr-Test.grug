@@ -46,7 +46,7 @@ export tick(ctx: TestTickContext) {
             # A chest the joined client can open is a screen the coverage overlay is asked on, and
             # this server's call reaches the client's own key path (#1094). A server that did not
             # forward the AltGr call took the adapter's default arm, which reports a host function
-            # error and fails this test before the cast below.
+            # error and fails this test before the screen opens.
             ctx.close_screen()
             level: Level = ctx.get_client_level()
             origin: Vec3 = ctx.get_origin()
