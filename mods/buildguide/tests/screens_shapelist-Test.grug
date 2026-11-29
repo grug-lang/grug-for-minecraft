@@ -823,6 +823,69 @@ export tick(ctx: TestTickContext) {
         dy: number = Math.floor(moved_y) - _origin_piece(before, 1)
         dz: number = Math.floor(moved_z) - _origin_piece(before, 2)
         ctx.assert(_every_origin_moved(state, before_global, dx, dy, dz), String.concat("Set global origin should move every set by the current set's delta, not only the current one. Before: ", String.concat(_origins_text(before_global), String.concat(" after: ", _origins_text(state)))))
+        # The case added a set only to have two at distinct origins, and the rest of the run expects
+        # the count the Delete above left: a later test's exact-value reads name the first set, which
+        # with a second one beside it can be a different set than the one the screen then writes. The
+        # row this case added is the current one, so Delete removes it and selects the row above,
+        # which is the same state the run had before the case.
+        step = 300
+        ctx.press_world_key(66, false)
+        ctx.not_done()
+        return
+    }
+
+    if step == 300 {
+        if not ctx.screen_open() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The binding should reopen the screen to remove the global origin case's set.")
+            ctx.not_done()
+            return
+        }
+        if not ctx.overlay_drawn() {
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        ctx.click_screen(265, 40, 0)
+        step = 301
+        ctx.not_done()
+        return
+    }
+
+    if step == 301 {
+        if not ctx.overlay_drawn() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The Shape list tab should draw to remove the global origin case's set.")
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        # Delete is at (5, 155), 160 wide and 20 high, and removes the current set, which is the
+        # last row this case added.
+        ctx.click_screen(85, 165, 0)
+        step = 302
+        ctx.not_done()
+        return
+    }
+
+    if step == 302 {
+        ctx.press_screen_key(256, false, false, true)
+        step = 303
+        ctx.not_done()
+        return
+    }
+
+    if step == 303 {
+        if ctx.screen_open() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "Escape should close the screen after removing the global origin case's set.")
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        state: string = _saved_state(ctx)
+        ctx.assert(_set_count(state) == start_count, "Removing the global origin case's set should leave the count the Delete above left.")
+        ctx.assert(_field(state, "iShapeSet") == String.from_number(start_count - 1), "Removing the last row should select the row above it.")
         # The visible box case runs while persistence is still on, so the closings it does write
         # the state it reads; the restore to the run's own persistence comes after it, at step 22.
         step = 30
