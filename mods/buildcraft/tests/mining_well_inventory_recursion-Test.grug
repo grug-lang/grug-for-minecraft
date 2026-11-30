@@ -1,0 +1,47 @@
+# Covers StackUtil.addToRandomInventory's recursion: the stack the chosen inventory does not take is
+# offered again from that inventory's own position, with the same `from` the search started with, so
+# an inventory beside the first one takes the rest. The chest beside the well is full except one slot
+# of 63 redstone, so it takes exactly one of the ore's four or five; the autocrafting table beside
+# the chest is then the only candidate from the chest, and it takes the remainder.
+# The table is found by the special test alone, which needs no pipe connection: it is an
+# ISpecialInventory, and TileAutoWorkbench.addItem accepts when a slot already holds the same item
+# with room, so slot 0 holds one redstone to match. The well is not a candidate from the chest
+# because it is not an inventory, which is why the recursion does not loop back.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    # Band 44, clear of the bands the other tests use.
+    y: number = Math.floor(origin.y()) + 44
+    z: number = Math.floor(origin.z())
+
+    redstone: Item = item(resource_location("minecraft:redstone"))
+    stone: Item = item(resource_location("minecraft:stone"))
+
+    level.place_block(x, y, z, "grug:mining_well")
+    level.place_block(x, y - 1, z, "minecraft:redstone_ore")
+    level.place_block(x, y, z - 1, "minecraft:chest")
+    level.place_block(x, y, z - 2, "grug:autocrafting_table")
+
+    well: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    near: BlockEntity = level.get_block_entity(x, y, z - 1).unwrap()
+    table: BlockEntity = level.get_block_entity(x, y, z - 2).unwrap()
+    near.set_item_in_slot(0, redstone, 63)
+    slot: number = 1
+    while slot < 27 {
+        near.set_item_in_slot(slot, stone, 64)
+        slot = slot + 1
+    }
+    table.set_item_in_slot(0, redstone, 1)
+    original_time: number = level.get_time()
+
+    level.set_time(50)
+    well.receive_energy(25)
+    ctx.tick_block_entity(well, 1)
+
+    ctx.assert(near.count_item_in_inventory(redstone, 0) == 64, "The chest beside the well should take one more redstone and be full.")
+    ctx.assert(table.count_item_in_inventory(redstone, 0) == 4 or table.count_item_in_inventory(redstone, 0) == 5, "The remainder should be offered again from the chest and go into the table beside it.")
+    ctx.assert(level.count_item_entities_of(x + 0.5, y + 1.0, z + 0.5, 0.71, redstone) == 0, "The recursion should place the rest, so nothing should be dropped.")
+
+    level.set_time(original_time)
+}
