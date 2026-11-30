@@ -154,4 +154,31 @@ class GrugLightResendTest {
 
         assertArrayEquals(new int[] {1, 63, 4, 6, 71, 10}, resend.lastBox());
     }
+
+    @Test
+    void aSettledClientGetsTheRegion() {
+        int[] sends = {0};
+
+        GrugLightResend.sendUnlessNotSettled(Boolean.TRUE, () -> sends[0]++);
+
+        assertEquals(1, sends[0], "a client that settled holds the field the region is cut from");
+    }
+
+    @Test
+    void aClientThatHasNotSettledWaitsForItsDrain() {
+        int[] sends = {0};
+
+        GrugLightResend.sendUnlessNotSettled(Boolean.FALSE, () -> sends[0]++);
+
+        assertEquals(0, sends[0], "the client's drain would light the region away (#1956)");
+    }
+
+    @Test
+    void aClientThatCouldNotAnswerStillGetsTheRegion() {
+        int[] sends = {0};
+
+        GrugLightResend.sendUnlessNotSettled(null, () -> sends[0]++);
+
+        assertEquals(1, sends[0], "the ask's failure is reported, and the run is not held for it");
+    }
 }

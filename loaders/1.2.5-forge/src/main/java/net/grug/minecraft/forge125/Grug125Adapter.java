@@ -1120,6 +1120,14 @@ public abstract class Grug125Adapter implements ModLoaderAdapter {
         }
 
         @Override
+        @GrugGenerated(
+                "1.2.5's chunk write settles this version's sky column as it stores a block"
+                        + " (Chunk.setBlockIDWithMetadata calls relightBlock), so a box a batch"
+                        + " swept already holds the sky the sweep computes and this store never"
+                        + " runs. A test cannot sweep a box of its own: a batch's box is the"
+                        + " runner's room, whose closed cells the write path already set to 0 and"
+                        + " whose open air is already 15. The sweep's Field needs the method, and"
+                        + " room_sky_light pins the field it leaves (#1956).")
         public void setSky(int x, int y, int z, int value) {
             this.world.setLightValue(EnumSkyBlock.Sky, x, y, z, value);
         }

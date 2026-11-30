@@ -662,9 +662,7 @@ public class Grug125ServerAdapter extends Grug125Adapter {
             // region goes out only once the client answers settled, and the poll that arms or
             // sends it answers false. A client that could not answer already failed the test, and
             // the region still goes out so the run is not held to its deadline for it.
-            if (asked == null || asked) {
-                resendLight();
-            }
+            GrugLightResend.sendUnlessNotSettled(asked, this::resendLight);
             return false;
         }
         return GrugForge125Arms.settled(false, asked);
