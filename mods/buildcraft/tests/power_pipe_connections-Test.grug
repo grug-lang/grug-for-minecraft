@@ -1,0 +1,77 @@
+# Covers which neighbours a power pipe grows an arm toward, asked through its collision box. BuildCraft
+# 2.2.14's Pipe.isPipeConnected is the pipe's logic and its transport both answering yes
+# (Pipe.java:76-78), and Utils.checkPipesConnections requires an answer from both blocks
+# (Utils.java:313-323). PipeTransportPower accepts a pipe, an IMachine or an IPowerReceptor
+# (PipeTransportPower.java:34-36), so a quarry gets an arm: it is an IPowerReceptor
+# (TileQuarry.java:22) and its block reports every side connected (BlockQuarry.java:65-67).
+# BlockEngine refuses an EngineWood on every side (BlockEngine.java:100-106), so the redstone engine
+# gets none. No item pipe connects to a power pipe in either direction, because
+# BlockGenericPipe.isPipeConnected refuses two pipes whose transports are not assignable one from the
+# other (BlockGenericPipe.java:228-246), and PipeLogicWood refuses another pipe whose logic is
+# PipeLogicWood (PipeLogicWood.java:65-74), so two wooden power pipes refuse each other while the
+# stone and golden ones connect to every power pipe.
+# The reference's blocks are named differently, and its pipes are placed by a player, so this test is
+# about the port only; wooden_pipe_connections covers the reference's side of the engine refusal.
+phase: number = 0
+
+export tick(ctx: TestTickContext) {
+    if me.is_reference() {
+        return
+    }
+    if phase == 0 {
+        phase = 1
+        level: Level = ctx.get_client_level()
+        origin: Vec3 = ctx.get_origin()
+        x: number = Math.floor(origin.x())
+        y: number = Math.floor(origin.y()) + 42
+        z: number = Math.floor(origin.z())
+
+        # One wooden power pipe with every kind of neighbour it can tell apart: a wooden power pipe to
+        # its west, a stone one to the north, a golden one to the south, a wooden item pipe to its
+        # east and a redstone engine below it.
+        level.place_block(x, y, z, "grug:wooden_power_pipe")
+        level.place_block(x - 1, y, z, "grug:wooden_power_pipe")
+        level.place_block(x, y, z - 1, "grug:stone_power_pipe")
+        level.place_block(x, y, z + 1, "grug:golden_power_pipe")
+        level.place_block(x + 1, y, z, "grug:wooden_pipe")
+        level.place_block(x, y - 1, z, "grug:redstone_engine")
+
+        # A stone power pipe with a quarry above it, which is the only machine in the mod that answers
+        # as a power receiver, and the two same-kind pairs the reference's logics tell apart: two golden
+        # power pipes connect, as PipeLogicGold refuses no pipe, and so do two stone ones, as
+        # PipeLogicStone refuses only a cobblestone pipe.
+        level.place_block(x + 4, y, z, "grug:stone_power_pipe")
+        level.place_block(x + 4, y + 1, z, "grug:quarry")
+        level.place_block(x + 8, y, z, "grug:golden_power_pipe")
+        level.place_block(x + 9, y, z, "grug:golden_power_pipe")
+        level.place_block(x + 12, y, z, "grug:stone_power_pipe")
+        level.place_block(x + 13, y, z, "grug:stone_power_pipe")
+        ctx.not_done()
+    } else if phase == 1 and not ctx.world_settled() {
+        ctx.not_done()
+    } else {
+        _check(ctx)
+    }
+}
+
+local _check(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y()) + 42
+    z: number = Math.floor(origin.z())
+
+    ctx.assert(ctx.block_collision(level, x, y, z, 0.35, 0.35, 0.35, 0.65, 0.65, 0.65), "The power pipe's centre should collide.")
+    ctx.assert(not ctx.block_collision(level, x, y, z, 0.02, 0.4, 0.4, 0.2, 0.6, 0.6), "A wooden power pipe beside a wooden power pipe should have no arm toward it.")
+    ctx.assert(ctx.block_collision(level, x, y, z, 0.4, 0.4, 0.02, 0.6, 0.6, 0.2), "A wooden power pipe beside a stone power pipe should have an arm toward it.")
+    ctx.assert(ctx.block_collision(level, x, y, z, 0.4, 0.4, 0.8, 0.6, 0.6, 0.98), "A wooden power pipe beside a golden power pipe should have an arm toward it.")
+    ctx.assert(not ctx.block_collision(level, x, y, z, 0.8, 0.4, 0.4, 0.98, 0.6, 0.6), "A power pipe beside an item pipe should have no arm toward it.")
+    ctx.assert(not ctx.block_collision(level, x, y, z, 0.4, 0.02, 0.4, 0.6, 0.2, 0.6), "A power pipe beside a redstone engine should have no arm toward it.")
+
+    # The refusal is symmetric: the item pipe's own transport refuses the power pipe too.
+    ctx.assert(not ctx.block_collision(level, x + 1, y, z, 0.02, 0.4, 0.4, 0.2, 0.6, 0.6), "An item pipe beside a power pipe should have no arm toward it either.")
+
+    ctx.assert(ctx.block_collision(level, x + 4, y, z, 0.4, 0.8, 0.4, 0.6, 0.98, 0.6), "A power pipe beside a quarry should have an arm toward it.")
+    ctx.assert(ctx.block_collision(level, x + 8, y, z, 0.8, 0.4, 0.4, 0.98, 0.6, 0.6), "A golden power pipe beside another golden one should have an arm, as PipeLogicGold refuses no pipe.")
+    ctx.assert(ctx.block_collision(level, x + 12, y, z, 0.8, 0.4, 0.4, 0.98, 0.6, 0.6), "A stone power pipe beside another stone one should have an arm, as PipeLogicStone refuses only a cobblestone pipe.")
+}

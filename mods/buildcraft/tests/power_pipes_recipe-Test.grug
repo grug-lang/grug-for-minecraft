@@ -1,0 +1,50 @@
+# The three power pipes' recipes, which BuildCraftTransport.createPipe registers with a redstone
+# over the matching item pipe (BuildCraftTransport.java:155-160) and names "Wooden Conductive Pipe",
+# "Stone Conductive Pipe" and "Golden Conductive Pipe" (BuildCraftTransport.java:104-106). The
+# pattern is "A ", "B " and the result is one pipe, unlike the item pipes' eight. The reference's
+# ingredients are its own item pipes, so each recipe is asked of a grid with the item pipe it
+# upgrades, and a loader that registers no mod recipe skips the whole test.
+# Band 46, clear of the bands the other tests' fixtures use.
+export tick(ctx: TestTickContext) {
+    # A loader that registers no mod recipe answers the grid with nothing, so the loader is asked
+    # rather than assumed.
+    if not me.registers_mod_recipes() {
+        return
+    }
+
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y() + 46
+    z: number = origin.z()
+
+    _recipe(ctx, level, x, y, z, item(resource_location("grug:wooden_pipe")), item(resource_location("grug:wooden_power_pipe")))
+    _recipe(ctx, level, x + 4, y, z, item(resource_location("grug:stone_pipe")), item(resource_location("grug:stone_power_pipe")))
+    _recipe(ctx, level, x + 8, y, z, item(resource_location("grug:golden_pipe")), item(resource_location("grug:golden_power_pipe")))
+}
+
+# Fills a grid with the reference's pattern and checks that it answers the power pipe once.
+local _recipe(ctx: TestTickContext, level: Level, x: number, y: number, z: number, from: Item, to: Item) {
+    redstone: Item = item(resource_location("minecraft:redstone"))
+
+    grid: BlockEntity = _grid(ctx, level, x, y, z)
+    # The pattern's rows are the grid's first two, and only their first column is occupied: slots 0
+    # and 3.
+    grid.set_item_in_slot(0, redstone, 1)
+    grid.set_item_in_slot(3, from, 1)
+    grid.update_recipe_output(0)
+
+    result: Option[Item] = grid.get_crafting_result_item()
+    ctx.assert(result.has(), "Redstone over an item pipe should craft a power pipe.")
+    ctx.assert(equals(result.unwrap(), to), "Each power pipe's recipe should answer that power pipe.")
+    ctx.assert(grid.take_crafting_result(1) == 1, "Each power pipe's recipe should give one pipe.")
+}
+
+# The coverage block's block entity has the nine slots a crafting grid reads, which is why this is
+# the block to place rather than a chest or the autocrafting table.
+local _grid(ctx: TestTickContext, level: Level, x: number, y: number, z: number) BlockEntity {
+    level.place_block(x, y, z, "grug:coverage_block")
+    found: Option[BlockEntity] = level.get_block_entity(x, y, z)
+    ctx.assert(found.has(), "The coverage block should have a block entity after being placed.")
+    return found.unwrap()
+}

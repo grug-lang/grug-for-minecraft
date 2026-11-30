@@ -1,0 +1,181 @@
+# Covers what the transport and the provider of the three power pipes do with energy, as
+# PipeTransportPower and PipePowerWood run them in BuildCraft 2.2.14. PipePowerWood.updateEntity
+# takes a share of the provider for every neighbouring pipe that is a power pipe: a fortieth of the
+# store plus 4 above 40, a tenth above 10, and one energy otherwise, and only a TileGenericPipe is
+# given any, so a machine the pipe connects to takes nothing directly (PipePowerWood.java:48-77).
+# PipeTransportPower.receiveEnergy puts what arrives into the next list for the side it came in on,
+# less the receiving pipe's own resistance, 0.01 for the wooden and stone pipes and 0.001 for the
+# golden one (PipeTransportPower.java:135-145, PipePowerGold.java:16). A step promotes the next lists
+# and empties them (PipeTransportPower.java:124-133). PipeTransportPower.updateEntity then moves each
+# side's energy to the sides that asked, in proportion to their requests, giving a machine the whole
+# part of its share and lighting both ends by half of it, truncated (PipeTransportPower.java:45-96).
+# The energy a wooden power pipe holds is its provider's, which is no receiver's store of its own: the
+# pipe is the only one of the three that declares one.
+# The reference asks each machine it touches for its powerRequest, which TileMachine.powerRequest
+# answers with the provider's 25 only while the machine is active (TileMachine.java:9-11,
+# TileQuarry.isActive). The port has no power_request host function and its quarry has no mining yet
+# (#1543), so a non-pipe receptor is asked for that 25; the engine's 0 is named out in the entity.
+# Only the engine is ticked with ctx.tick_block_entity where a stroke is involved, and everything
+# happens inside one tick() call, so the game's own tick cannot move the pipe in between. The test
+# waits for a time 5 to 15 ticks past a multiple of 20, so the engine gains nothing while it is
+# ticked, and every later fixture is measured before any level tick can reach it.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+
+    phase: number = Math.remainder(level.get_time(), 20)
+    # A clock at or past 105 makes the first tick lose the provider's 1 energy and move the loss
+    # mark with it, so no later tick before the fixtures are read can lose another, whatever side of
+    # the 100-tick mark the loaders tick on.
+    if level.get_time() < 105 or phase < 5 or phase > 15 {
+        ctx.not_done()
+        return
+    }
+
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y()) + 44
+    z: number = Math.floor(origin.z())
+
+    # The test area is 16 blocks around the player, so the five fixtures sit three apart and the last
+    # one, with its quarry one block further east, still ends inside it.
+    _engine_delivery(ctx, level, x, y, z)
+    _push_into_stone(ctx, level, x + 3, y, z)
+    _push_into_golden(ctx, level, x + 6, y, z)
+    _no_push_into_a_machine(ctx, level, x + 9, y, z)
+    _distribution(ctx, level, x + 12, y, z)
+}
+
+# A redstone engine under a wooden power pipe hands the pipe 1 energy a stroke: the engine's default
+# facing is up, which is the pipe, and the pipe is a power receptor. The pipe still grows no arm
+# toward the engine, because BlockEngine refuses an EngineWood on every side, so the energy arrives
+# through the provider and not through a connection; power_pipe_connections asks the shape.
+local _engine_delivery(ctx: TestTickContext, level: Level, x: number, y: number, z: number) {
+    level.place_block(x, y - 2, z, "minecraft:stone")
+    level.place_block(x, y - 1, z, "minecraft:redstone_torch")
+    level.place_block(x, y, z, "grug:redstone_engine")
+    level.place_block(x, y + 1, z, "grug:wooden_power_pipe")
+
+    engine_opt: Option[BlockEntity] = level.get_block_entity(x, y, z)
+    pipe_opt: Option[BlockEntity] = level.get_block_entity(x, y + 1, z)
+    ctx.assert(engine_opt.has(), "The redstone engine should have a block entity.")
+    ctx.assert(pipe_opt.has(), "The wooden power pipe should have a block entity.")
+    ctx.assert(level.has_neighbor_signal(x, y, z), "The engine's torch should power it.")
+
+    engine: BlockEntity = engine_opt.unwrap()
+    engine.set_saved_number("energy", 100)
+    engine.set_saved_number("oriented", 1)
+    engine.set_saved_number("orientation", 1)
+
+    pipe: BlockEntity = pipe_opt.unwrap()
+    ctx.assert(pipe.get_energy_stored() == 0, "A fresh wooden power pipe should hold no energy.")
+    ctx.assert(pipe.is_power_receiver(), "The wooden power pipe should be a power receptor.")
+
+    # A Blue engine's stroke delivers on its 51st tick, counting the start tick (redstone_engine_stroke).
+    ctx.tick_block_entity(engine, 51)
+    ctx.assert(pipe.get_energy_stored() == 1, "A stroke of the engine under it should put 1 energy in the wooden power pipe.")
+    ctx.assert(engine.get_saved_number("energy") == 99, "The engine should have spent its 1 energy on the stroke.")
+}
+
+# A wooden power pipe above a stone power pipe pushes a share of its provider into it, and the stone
+# pipe takes 99% of it into its next list for the side the energy came in on. Ticking once with an
+# empty store settles the provider's 100-tick loss, whose trackers start at 0, so the two ticks that
+# follow move only the energy the test gave the pipe.
+local _push_into_stone(ctx: TestTickContext, level: Level, x: number, y: number, z: number) {
+    level.place_block(x, y, z, "grug:wooden_power_pipe")
+    level.place_block(x, y - 1, z, "grug:stone_power_pipe")
+    wooden: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    stone: BlockEntity = level.get_block_entity(x, y - 1, z).unwrap()
+
+    ctx.tick_block_entity(wooden, 1)
+    wooden.receive_energy(1000)
+    ctx.tick_block_entity(wooden, 1)
+
+    # 1000 energy is over 40, so the share is 1000 / 40 + 4 = 29, which the provider loses whole.
+    ctx.assert(wooden.get_energy_stored() == 971, "The wooden power pipe should have pushed 29 of its 1000 energy.")
+    ctx.assert(wooden.get_saved_list_number("power", 0, "display") == 29, "The side it pushed through should light by the whole 29.")
+    ctx.assert(_close(stone.get_saved_list_number("power", 1, "internal_next"), 28.71), "The stone power pipe should take 29 less its 1% resistance.")
+
+    # A step promotes the next lists. The pipe's own saved date is moved back by one instead of
+    # running the whole level, so the wooden pipe does not push a second share in the same step.
+    stone.set_saved_number("power_date", level.get_time() - 1)
+    ctx.tick_block_entity(stone, 1)
+    ctx.assert(_close(stone.get_saved_list_number("power", 1, "internal"), 28.71), "A step should promote the energy the stone pipe received.")
+    ctx.assert(stone.get_saved_list_number("power", 1, "internal_next") == 0, "A step should empty the next list it promoted.")
+    ctx.assert(not stone.is_power_receiver(), "A stone power pipe should be no power receptor, so it holds no provider energy of its own.")
+}
+
+# The golden power pipe's transport keeps 0.001 as its resistance, a tenth of the stone pipe's.
+local _push_into_golden(ctx: TestTickContext, level: Level, x: number, y: number, z: number) {
+    level.place_block(x, y, z, "grug:wooden_power_pipe")
+    level.place_block(x, y - 1, z, "grug:golden_power_pipe")
+    wooden: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    golden: BlockEntity = level.get_block_entity(x, y - 1, z).unwrap()
+
+    ctx.tick_block_entity(wooden, 1)
+    wooden.receive_energy(1000)
+    ctx.tick_block_entity(wooden, 1)
+
+    ctx.assert(wooden.get_energy_stored() == 971, "The golden pipe's share should be the same 29 the stone pipe takes.")
+    ctx.assert(_close(golden.get_saved_list_number("power", 1, "internal_next"), 28.971), "The golden power pipe should take 29 less its 0.1% resistance.")
+}
+
+# The push gives energy only to a pipe. A quarry beside the wooden power pipe is a receptor, so the
+# pipe asks it for power, but the provider keeps everything, and the quarry takes nothing until a
+# pipe has carried energy to it.
+local _no_push_into_a_machine(ctx: TestTickContext, level: Level, x: number, y: number, z: number) {
+    level.place_block(x, y, z, "grug:wooden_power_pipe")
+    level.place_block(x, y - 1, z, "grug:quarry")
+    wooden: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    quarry: BlockEntity = level.get_block_entity(x, y - 1, z).unwrap()
+
+    ctx.tick_block_entity(wooden, 1)
+    wooden.receive_energy(1000)
+    # The settle tick was a game tick of its own in the reference's clock, so the request it left in
+    # the machine's side is dropped: tick_block_entity does not advance the clock, so the step that
+    # would have promoted it never runs, and the measured tick asks once.
+    wooden.set_saved_list_number("power", 0, "next_query", 0)
+    ctx.tick_block_entity(wooden, 1)
+
+    ctx.assert(wooden.get_energy_stored() == 1000, "A wooden power pipe should push its energy into a pipe and not into a machine.")
+    ctx.assert(quarry.get_energy_stored() == 0, "A machine beside a wooden power pipe should take nothing directly.")
+    ctx.assert(wooden.get_saved_list_number("power", 0, "display") == 0, "The side toward the machine should light by nothing.")
+    ctx.assert(wooden.get_saved_list_number("power", 0, "query") == 0, "The request should wait for the next step, not be used at once.")
+    ctx.assert(wooden.get_saved_list_number("power", 0, "next_query") == 25, "The quarry should have asked the pipe for its 25 energy.")
+}
+
+# A stone power pipe holding 100 energy on its up side gives half to each of two quarries that asked
+# for 25, and lights both ends by the half, truncated.
+local _distribution(ctx: TestTickContext, level: Level, x: number, y: number, z: number) {
+    level.place_block(x, y, z, "grug:stone_power_pipe")
+    level.place_block(x, y - 1, z, "grug:quarry")
+    level.place_block(x + 1, y, z, "grug:quarry")
+    stone: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    below: BlockEntity = level.get_block_entity(x, y - 1, z).unwrap()
+    east: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
+
+    # Two ticks of the world clock: the first asks each quarry for its power, and the second promotes
+    # that request into the pipe's query lists.
+    ctx.tick_level(level, 2)
+    ctx.assert(stone.get_saved_list_number("power", 0, "query") == 25, "The quarry below should have asked the pipe for 25 energy.")
+    ctx.assert(stone.get_saved_list_number("power", 5, "query") == 25, "The quarry east should have asked the pipe for 25 energy.")
+
+    # The energy the test puts on the up side is not the transport's own next list, so the date is
+    # pinned to the clock to keep this tick from promoting that list over it. The two loaders
+    # advance the clock on different sides of the block entity tick, so the date can lag the clock by
+    # one after tick_level, and pinning it makes the tick a distribution on both.
+    stone.set_saved_number("power_date", level.get_time())
+    stone.set_saved_list_number("power", 1, "internal", 100)
+    ctx.tick_block_entity(stone, 1)
+
+    ctx.assert(below.get_energy_stored() == 50, "The quarry below should take half of the 100 energy, as its 25 of the 50 asked.")
+    ctx.assert(east.get_energy_stored() == 50, "The quarry east should take the other half.")
+    ctx.assert(stone.get_saved_list_number("power", 1, "internal") == 0, "The up side should have given all it held.")
+    ctx.assert(stone.get_saved_list_number("power", 1, "display") == 50, "The side the energy came from should light by both halves.")
+    ctx.assert(stone.get_saved_list_number("power", 0, "display") == 25, "The side toward the quarry below should light by its half.")
+    ctx.assert(stone.get_saved_list_number("power", 5, "display") == 25, "The side toward the quarry east should light by its half.")
+}
+
+# Whether two energy values a pipe's list holds are the same, within the rounding a resistance leaves.
+local _close(a: number, b: number) bool {
+    return Math.abs(a - b) < 0.000000001
+}
