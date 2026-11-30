@@ -161,6 +161,45 @@ class RecreationTest(unittest.TestCase):
     def test_recreation_mods_is_empty_without_a_mods_directory(self):
         self.assertEqual([], recreation.recreation_mods(Path(self.directory.name) / "missing"))
 
+    def write_about(self, mod: str, about: dict) -> Path:
+        path = Path(self.directory.name) / "mods" / mod / "about.json"
+        path.parent.mkdir(parents=True)
+        path.write_text(json.dumps(about), encoding="utf-8")
+        return path
+
+    def test_a_mod_directory_with_a_dot_is_rejected(self):
+        # A binding's saved name is key.grug.<mod>.<id>, so a dot in the mod directory lets two
+        # bindings compose one name; every walk over the mods tree refuses it (#1870).
+        about = self.write_about("a.b", {"derived_from": [lineage_entry()]})
+        self.assertEqual(
+            [
+                "the mod directory name 'a.b' contains a dot; a binding's saved name is"
+                " key.grug.<mod>.<id>, so a dot in the mod directory name or the key id lets two"
+                " bindings compose one saved name."
+            ],
+            recreation.mod_directory_errors(about),
+        )
+
+    def test_a_mod_directory_without_a_dot_is_accepted(self):
+        about = self.write_about("safesquares", {"derived_from": [lineage_entry()]})
+        self.assertEqual([], recreation.mod_directory_errors(about))
+        self.assertEqual(
+            [(about, lineage_entry())], recreation.recreation_mods(about.parent.parent)
+        )
+
+    def test_a_dotted_key_id_is_left_to_the_schema(self):
+        # about_schema.json's key_binding.id pattern already refuses a dot, so a committed mod
+        # cannot reach recreation.py with one; the directory rule must not become a second,
+        # different refusal of the other half of the saved name.
+        about = self.write_about(
+            "safesquares",
+            {
+                "keys": [{"id": "a.b", "name": "Toggle"}],
+                "derived_from": [lineage_entry()],
+            },
+        )
+        self.assertEqual([], recreation.mod_directory_errors(about))
+
     def test_install_plan_names_the_runtime_and_the_files(self):
         plan = recreation.install_plan(lineage_entry())
         self.assertIn("Minecraft b1.7.3", plan)

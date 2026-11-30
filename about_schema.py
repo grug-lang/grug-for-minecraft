@@ -238,6 +238,24 @@ def recreation_errors(derived_from) -> list:
     return errors
 
 
+def mod_directory_errors(about_path: Path) -> list:
+    """The rule for the directory a mod sits in, which jsonschema cannot see, as messages.
+
+    A binding's saved name is ``key.grug.<mod>.<id>``, composed from the mod directory's name and
+    the key id, so a dot in either lets two bindings compose one name and share one ``options.txt``
+    line. The key id is a field the schema's pattern already refuses a dot in; the directory is not
+    a field, so the walk over ``mods/`` checks it here, before anything composes a name.
+    """
+    name = about_path.parent.name
+    if "." not in name:
+        return []
+    return [
+        f"the mod directory name {name!r} contains a dot; a binding's saved name is"
+        " key.grug.<mod>.<id>, so a dot in the mod directory name or the key id lets two"
+        " bindings compose one saved name."
+    ]
+
+
 def declaration_errors(about: dict) -> list:
     """The rules for the declared key bindings and configuration options jsonschema cannot express.
 
@@ -366,12 +384,16 @@ def main() -> int:
             continue
 
         errors = list(validator.iter_errors(data))
+        directory_problems = [
+            (rel_path.parent.as_posix(), message) for message in mod_directory_errors(file_path)
+        ]
         recreation_problems = recreation_errors(data.get("derived_from"))
         loaders_problems = loaders_errors(data)
         done_problems = done_errors(data)
         declaration_problems = declaration_errors(data)
         if (
             errors
+            or directory_problems
             or recreation_problems
             or loaders_problems
             or done_problems
@@ -382,7 +404,9 @@ def main() -> int:
             for err in errors:
                 json_path = "/" + "/".join(str(p) for p in err.path) if err.path else "/"
                 print(f"  - At '{json_path}': {err.message}", file=sys.stderr)
-            for json_path, message in recreation_problems + loaders_problems + done_problems:
+            for json_path, message in (
+                directory_problems + recreation_problems + loaders_problems + done_problems
+            ):
                 print(f"  - At '{json_path}': {message}", file=sys.stderr)
             for json_path, message in declaration_problems:
                 print(f"  - At '{json_path}': {message}", file=sys.stderr)
