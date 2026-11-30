@@ -59,7 +59,7 @@ import javax.imageio.ImageIO;
 public final class GrugModelRenderer {
 
     /** The game's own shade per side, from BlockRenderer: 0 down, 1 up, 2 north ... 5 east. */
-    private static final float[] SHADE = {0.5F, 1.0F, 0.8F, 0.8F, 0.6F, 0.6F};
+    static final float[] SHADE = {0.5F, 1.0F, 0.8F, 0.8F, 0.6F, 0.6F};
 
     /** The normal per side, for the item form, which the game lights with OpenGL. */
     private static final float[][] NORMAL = {
@@ -625,22 +625,46 @@ public final class GrugModelRenderer {
     }
 
     /**
+     * The texture a frame draw's box is drawn with, uploading it the first time, or null when the
+     * file cannot be read.
+     *
+     * <p>The path is the one {@code draw_box} was handed, which names the mod first, so it is
+     * joined onto the mods directory rather than searched for among the mods as a model's own
+     * texture is. A frame draws immediately, outside every display list, so the upload is made here
+     * rather than queued like a chunk compile's.
+     */
+    public static Integer frameTexture(String path) {
+        Integer cached = TEXTURES.get(path);
+        if (cached != null) return cached;
+        BufferedImage image = read(path);
+        if (image == null) return null;
+        Integer texture = MinecraftInstance.get().textureManager.load(image);
+        TEXTURES.put(path, texture);
+        return texture;
+    }
+
+    /**
      * The image at {@code path} in the mods tree, or null once a missing one has been reported.
      *
-     * <p>A model naming a texture no mod ships is a mod-tree defect: the faces would draw with
+     * <p>A model names a texture under its mod's assets directory and the first mod that ships it
+     * is drawn, while a {@code draw_box} resource names its own mod first and is joined onto the
+     * mods directory. A path neither form resolves is a mod-tree defect: the faces would draw with
      * whatever texture was bound last, which is a picture nobody chose. It is reported once and the
      * faces are left out.
      */
     private static BufferedImage read(String path) {
-        File file =
-                GrugResourceIndex.findDirectResource(
-                        GrugCore.getAdapter().getGrugModsDirectory(), path);
+        File modsDir = GrugCore.getAdapter().getGrugModsDirectory();
+        File file = GrugResourceIndex.findDirectResource(modsDir, path);
         if (file == null) {
-            if (REPORTED.add(path)) {
-                GrugModTreeDefect.report(
-                        "A model names the texture " + path + ", which no mod ships.");
+            File resource = new File(modsDir, path);
+            if (!resource.isFile()) {
+                if (REPORTED.add(path)) {
+                    GrugModTreeDefect.report(
+                            "The texture " + path + ", which no mod ships, was not drawn.");
+                }
+                return null;
             }
-            return null;
+            file = resource;
         }
         try {
             BufferedImage image = ImageIO.read(file);
