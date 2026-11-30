@@ -1,0 +1,6 @@
+# BlockPlainPipe's drawing, as RenderPipe.renderWorldBlock draws a plain pipe: the fixed quarter
+# column its bounds name and no arm, because BlockPlainPipe.isPipeConnected answers false for every
+# neighbour. The block has no state, so it saves nothing and ticks nothing.
+export render(ctx: RenderContext) {
+    ctx.draw_box(0.25, 0.0, 0.25, 0.75, 1.0, 0.75)
+}

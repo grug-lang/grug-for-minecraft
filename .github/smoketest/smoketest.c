@@ -152,6 +152,7 @@ enum kind {
     K_SCREEN_WIDGET_CTX,
     K_LIST_ROW_RESPONSE,
     K_RANDOM,
+    K_BLOCKDROP,
 };
 // What a Screenshot's capture recorded, as GrugScreenshot holds it: the rectangle it read and a
 // token of the drawn state the frame had. Capturing replaces the entity in the game, so the fields
@@ -1561,6 +1562,21 @@ static union grug_value hf_item(ARGS) {
     return id(item_named(rl->str));
 }
 REGISTER(NULL, "item", hf_item);
+
+// BlockDrop (Level.get_block_drop): one item, a whole count of at least 1 and a whole damage of at
+// least 0. The item name is kept in the arena (made by Level_get_block_drop below), so item_named
+// can intern it as it interns any other item.
+static struct obj* block_drop_of(const union grug_value a[], const char* who) {
+    struct obj* d = get_obj(a[0]._id, K_BLOCKDROP);
+    if (!d) fail("%s: not a BlockDrop", who);
+    return d;
+}
+static union grug_value BlockDrop_item(ARGS) { UNUSED; struct obj* d = block_drop_of(a, "BlockDrop.item"); return id(item_named(d->str)); }
+REGISTER("BlockDrop", "item", BlockDrop_item);
+static union grug_value BlockDrop_count(ARGS) { UNUSED; return num(block_drop_of(a, "BlockDrop.count")->x); }
+REGISTER("BlockDrop", "count", BlockDrop_count);
+static union grug_value BlockDrop_damage(ARGS) { UNUSED; return num(block_drop_of(a, "BlockDrop.damage")->y); }
+REGISTER("BlockDrop", "damage", BlockDrop_damage);
 
 // item_stack (expect_item_stack_count*-Test, item_stack_save-Test): a stack of 1 to 127, the largest count the
 // byte-saving loaders keep, which is the limit the smoketest takes because its loader name is not 1.20.6-forge.
@@ -4159,6 +4175,60 @@ static union grug_value TTC_break_block(ARGS) {
     return none();
 }
 REGISTER("TestTickContext", "break_block", TTC_break_block);
+
+// Level.get_block_drop (#2031): what breaking the block would leave, as BuildCraftBlockUtil's
+// getItemStackFromBlock reads it. Air, a position outside the world, and a block that declares no
+// drop answer an empty Option. A grug block answers its own item, count 1 and damage 0, which is
+// what its init() and the game's own break yield. The vanilla table below is the drop path of the
+// four blocks a committed test digs through, in the reference's order (item id first, then count):
+// stone answers cobblestone, clay four clay balls, redstone ore four or five redstone drawn from the
+// host's own random, and glass nothing. Any other vanilla block is STUBBED, since the toy host keeps
+// no loot table, exactly as break_block does.
+struct vanilla_drop { const char* block; const char* item; int count; bool random_count; };
+static const struct vanilla_drop vanilla_drops[] = {
+    {"minecraft:stone", "minecraft:cobblestone", 1, false},
+    {"minecraft:clay", "minecraft:clay_ball", 4, false},
+    {"minecraft:redstone_ore", "minecraft:redstone", 4, true},  // 4 + nextInt(2) in 1.2.5
+    {"minecraft:glass", NULL, 0, false},
+    {"minecraft:water", NULL, 0, false},  // a liquid has no drop; the well digs it, so the entry answers nothing
+    {"minecraft:flowing_water", NULL, 0, false},
+};
+static uint64_t make_block_drop(const char* item, int count, int damage) {
+    uint64_t d = new_obj(K_BLOCKDROP);
+    objs[d - 1].str = keep(xstrdup(item));
+    objs[d - 1].x = (double)count;
+    objs[d - 1].y = (double)damage;
+    return d;
+}
+static union grug_value option_of_drop(uint64_t drop) {
+    uint64_t o = new_obj(K_OPTION);
+    objs[o - 1].has = true;
+    objs[o - 1].val = id(drop);
+    return id(o);
+}
+static union grug_value Level_get_block_drop(ARGS) {
+    UNUSED;
+    long p[3];
+    pos_arg(a, p);
+    struct block* b = find_block(p[0], p[1], p[2]);
+    const char* name = b ? b->name : "minecraft:air";
+    if (!strcmp(name, "minecraft:air")) return id(new_obj(K_OPTION));
+    if (block_drops_nothing(name)) return id(new_obj(K_OPTION));
+    if (!strncmp(name, "grug:", 5)) return option_of_drop(make_block_drop(name, 1, 0));
+    for (size_t i = 0; i < sizeof vanilla_drops / sizeof vanilla_drops[0]; i++) {
+        if (strcmp(vanilla_drops[i].block, name)) continue;
+        if (!vanilla_drops[i].item) return id(new_obj(K_OPTION));
+        int count = vanilla_drops[i].count;
+        if (vanilla_drops[i].random_count) count += rnd_next_int(2);
+        return option_of_drop(make_block_drop(vanilla_drops[i].item, count, 0));
+    }
+    // SMOKETEST_EXCL_START: no committed test digs a vanilla block this table does not name, and
+    // this host models no loot table, so what the game leaves there is not known here.
+    stubbed = true;
+    return id(new_obj(K_OPTION));
+    // SMOKETEST_EXCL_STOP
+}
+REGISTER("Level", "get_block_drop", Level_get_block_drop);
 
 // Mod file states (the hot_reload*-Test files, expect_set_mod_file_state_*-Test). The real call rewrites the
 // file on disk and the engine's watcher reports the change; the smoketest rewrites nothing (a test must

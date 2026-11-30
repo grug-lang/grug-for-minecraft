@@ -1,0 +1,64 @@
+# Covers the mining well's energy, as TileMiningWell's provider configured (50, 25, 25, 25, 1000)
+# and PowerProvider.update spend it: a work step needs at least the minimum activation energy of 25
+# and 50 ticks of the world's clock since the step before, and it spends exactly 25 before it digs,
+# so a step with 24 stored does nothing and keeps its energy. The provider also loses the default 1
+# energy every 100 ticks, which TileMiningWell never configures away.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    # Band 43, clear of the bands the other tests use.
+    y: number = Math.floor(origin.y()) + 43
+    z: number = Math.floor(origin.z())
+
+    level.place_block(x, y, z, "grug:mining_well")
+    level.place_block(x, y - 1, z, "minecraft:stone")
+    level.place_block(x, y - 2, z, "minecraft:stone")
+    level.place_block(x, y - 3, z, "minecraft:stone")
+
+    well: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    original_time: number = level.get_time()
+
+    # No energy, and 24 is below the minimum activation energy of 25, so neither digs.
+    level.set_time(0)
+    ctx.tick_block_entity(well, 1)
+    ctx.assert(level.get_block(x, y - 1, z) == "minecraft:stone", "A well with no energy should not dig.")
+
+    well.receive_energy(24)
+    level.set_time(50)
+    ctx.tick_block_entity(well, 1)
+    ctx.assert(level.get_block(x, y - 1, z) == "minecraft:stone", "24 energy is below the activation energy, so the well should not dig.")
+    ctx.assert(well.get_energy_stored() == 24, "A step that does not fire should spend no energy.")
+
+    # 25 is enough, and the first eligible tick passes the latency because the mark starts at 0.
+    well.receive_energy(1)
+    level.set_time(50)
+    ctx.tick_block_entity(well, 1)
+    ctx.assert(level.get_block(x, y - 1, z) == "grug:mining_pipe", "25 energy should drive one work step.")
+    ctx.assert(well.get_energy_stored() == 0, "A work step should spend exactly 25 energy.")
+
+    # The latency is 50 ticks, so 49 ticks later the well waits even with the energy to dig.
+    level.set_time(99)
+    well.receive_energy(25)
+    ctx.tick_block_entity(well, 1)
+    ctx.assert(level.get_block(x, y - 2, z) == "minecraft:stone", "The well should wait 50 ticks between work steps.")
+    ctx.assert(well.get_energy_stored() == 25, "A step that waits should spend no energy.")
+
+    # The 50th tick digs the next block and spends the 25.
+    level.set_time(100)
+    ctx.tick_block_entity(well, 1)
+    ctx.assert(level.get_block(x, y - 2, z) == "grug:mining_pipe", "The 50th tick should dig the next block.")
+    ctx.assert(well.get_energy_stored() == 0, "The second work step should spend exactly 25 energy.")
+
+    # The provider's default loss is 1 energy every 100 ticks, which no mining well configures away.
+    well.receive_energy(10)
+    level.set_time(199)
+    ctx.tick_block_entity(well, 1)
+    ctx.assert(well.get_energy_stored() == 10, "The loss is due only every 100 ticks.")
+    level.set_time(200)
+    ctx.tick_block_entity(well, 1)
+    ctx.assert(well.get_energy_stored() == 9, "100 ticks past the last loss should lose 1 energy.")
+    ctx.assert(level.get_block(x, y - 3, z) == "minecraft:stone", "Nine energy is below the activation energy, so the well should not dig.")
+
+    level.set_time(original_time)
+}
