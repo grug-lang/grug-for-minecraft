@@ -153,16 +153,18 @@ local _distribution(ctx: TestTickContext, level: Level, x: number, y: number, z:
     below: BlockEntity = level.get_block_entity(x, y - 1, z).unwrap()
     east: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
 
-    # Two ticks of the world clock: the first asks each quarry for its power, and the second promotes
-    # that request into the pipe's query lists.
-    ctx.tick_level(level, 2)
+    # Two ticks at different clocks: the first asks each quarry for its power, and the second promotes
+    # that request into the pipe's query lists. tick_level is a no-op on the three old loaders' client,
+    # so the second tick's date is moved back one instead, which makes that tick the step.
+    ctx.tick_block_entity(stone, 1)
+    stone.set_saved_number("power_date", level.get_time() - 1)
+    ctx.tick_block_entity(stone, 1)
     ctx.assert(stone.get_saved_list_number("power", 0, "query") == 25, "The quarry below should have asked the pipe for 25 energy.")
     ctx.assert(stone.get_saved_list_number("power", 5, "query") == 25, "The quarry east should have asked the pipe for 25 energy.")
 
     # The energy the test puts on the up side is not the transport's own next list, so the date is
-    # pinned to the clock to keep this tick from promoting that list over it. The two loaders
-    # advance the clock on different sides of the block entity tick, so the date can lag the clock by
-    # one after tick_level, and pinning it makes the tick a distribution on both.
+    # pinned to the clock to keep this tick from promoting that list over it: a step would replace the
+    # internal lists from their next lists before the distribution reads them.
     stone.set_saved_number("power_date", level.get_time())
     stone.set_saved_list_number("power", 1, "internal", 100)
     ctx.tick_block_entity(stone, 1)
