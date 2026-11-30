@@ -12,6 +12,10 @@
 # an animation. The cursor is parked over the cell, which only a client can do, so a dedicated
 # server skips the test. Alpha names no item, so no tooltip is drawn there: the golden then shows
 # the highlighted cell alone, which is the platform difference about.json records.
+# The test save's clock starts just after dawn, where the sky light changes by the tick, and the
+# world behind the grid is part of this capture (#2058). Noon's sky light holds for thousands of
+# ticks, so the backdrop is the same in two runs of this test whatever the run's frame count.
+noon_waited: number = 0
 started: bool = false
 opened: bool = false
 waited: number = 0
@@ -56,6 +60,16 @@ export tick(ctx: TestTickContext) {
         if not me.screenshots_supported() {
             # The logic smoketest paints nothing, so every capture is blank and none can differ;
             # the contract asks this before a test asserts on a capture.
+            return
+        }
+        if noon_waited == 0 {
+            level: Level = ctx.get_client_level()
+            level.set_time(6000)
+        }
+        noon_waited = noon_waited + 1
+        if noon_waited < 40 {
+            # Level.set_time's description asks a joined client to wait 40 ticks for the light.
+            ctx.not_done()
             return
         }
         ctx.close_screen()
