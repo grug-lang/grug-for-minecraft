@@ -19,6 +19,10 @@ export tick(ctx: TestTickContext) {
             # being there and grey rather than for a phrase.
             ctx.assert(String.length(horn) > 0, "A goat horn's 1.20.6 tooltip should carry its instrument.")
             ctx.assert(String.index_of(horn, String.concat(section, "7")) == 0, "The instrument line should carry the grey the game gives it.")
+            # A smithing template's description line is a space and then the game's blue, so the
+            # line begins with a style that carries no colour at all.
+            template: string = item_tooltip(item(resource_location("minecraft:netherite_upgrade_smithing_template")))
+            ctx.assert(String.index_of(template, String.concat(" ", String.concat(section, "9"))) >= 0, "A smithing template's description should be an unstyled space and then the game's blue.")
         } else {
             ctx.assert(String.length(sword) == 0, "A version whose tooltip is the name alone should answer no further lines.")
         }

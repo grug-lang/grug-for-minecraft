@@ -73,7 +73,9 @@ import net.minecraftforge.fml.loading.FMLEnvironment;
 import net.minecraftforge.server.ServerLifecycleHooks;
 
 import java.awt.image.BufferedImage;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
@@ -141,7 +143,7 @@ public class ClientForgeAdapter extends ForgeAdapter {
         return lines;
     }
 
-    /** One tooltip line as the legacy {@code §} text, style runs and all. */
+    /** One tooltip line as the legacy {@code §} text, its colour runs and all. */
     private static String legacyText(Component line) {
         LegacyStyleSink sink = new LegacyStyleSink();
         // The characters are read in logical order, the order a script's string holds them in; the
@@ -158,79 +160,61 @@ public class ClientForgeAdapter extends ForgeAdapter {
     }
 
     /**
-     * Writes a formatted line as the legacy text the game's older font renderers read, emitting a
-     * reset and the whole style again whenever the style changes. A colour code already resets the
-     * formats after it, so the reset keeps a format that turns off from leaking across a colour.
+     * Writes a tooltip line as the legacy text the game's older font renderers read, emitting a
+     * colour code whenever the colour changes. A line from a stack built from an item alone moves
+     * from no colour to the line's own one, and a colour code replaces the one before it, so the
+     * sink keeps no format state: the game turns a format on only for a custom name, and such a
+     * stack carries none. A line whose style is no colour, such as the space before a smithing
+     * template's blue description, writes no code.
      */
     private static final class LegacyStyleSink implements FormattedCharSink {
+        /** The legacy code each of the game's colours writes, and nothing for no colour. */
+        private static final Map<ChatFormatting, String> CODES = codes();
+
+        /** Each colour the game names, by its RGB value. */
+        private static final Map<Integer, ChatFormatting> COLORS = colors();
+
         private final StringBuilder text = new StringBuilder();
         private ChatFormatting color;
-        private boolean bold;
-        private boolean italic;
-        private boolean underlined;
-        private boolean strikethrough;
-        private boolean obfuscated;
 
         @Override
         public boolean accept(int position, Style style, int codePoint) {
             ChatFormatting wantedColor = styleColor(style);
-            boolean wantedBold = style.isBold();
-            boolean wantedItalic = style.isItalic();
-            boolean wantedUnderlined = style.isUnderlined();
-            boolean wantedStrikethrough = style.isStrikethrough();
-            boolean wantedObfuscated = style.isObfuscated();
-            if (wantedColor != color
-                    || wantedBold != bold
-                    || wantedItalic != italic
-                    || wantedUnderlined != underlined
-                    || wantedStrikethrough != strikethrough
-                    || wantedObfuscated != obfuscated) {
-                // Nothing precedes the first line's first character, so only a style the game has
-                // already set needs the reset that turns its formats off again.
-                if (color != null || bold || italic || underlined || strikethrough || obfuscated) {
-                    text.append('\u00a7').append('r');
-                }
+            if (wantedColor != color) {
                 color = wantedColor;
-                bold = wantedBold;
-                italic = wantedItalic;
-                underlined = wantedUnderlined;
-                strikethrough = wantedStrikethrough;
-                obfuscated = wantedObfuscated;
-                if (color != null) {
-                    text.append('\u00a7').append(color.getChar());
-                }
-                appendFormat(bold, 'l');
-                appendFormat(italic, 'o');
-                appendFormat(underlined, 'n');
-                appendFormat(strikethrough, 'm');
-                appendFormat(obfuscated, 'k');
+                text.append(CODES.getOrDefault(color, ""));
             }
             text.appendCodePoint(codePoint);
             return true;
         }
 
-        private void appendFormat(boolean on, char code) {
-            if (on) {
-                text.append('\u00a7').append(code);
+        private static Map<ChatFormatting, String> codes() {
+            Map<ChatFormatting, String> codes = new HashMap<>();
+            codes.put(null, "");
+            for (ChatFormatting formatting : ChatFormatting.values()) {
+                codes.put(formatting, "\u00a7" + formatting.getChar());
             }
+            return codes;
+        }
+
+        private static Map<Integer, ChatFormatting> colors() {
+            Map<Integer, ChatFormatting> colors = new HashMap<>();
+            for (ChatFormatting formatting : ChatFormatting.values()) {
+                Integer rgb = formatting.getColor();
+                if (rgb != null) {
+                    colors.put(rgb, formatting);
+                }
+            }
+            return colors;
         }
 
         /**
-         * The style's colour as one of the game's sixteen colour codes, or null for the default.
+         * The style's colour as one of the game's sixteen colour codes, or null for a style with
+         * none or a colour those codes cannot name, which the older font draws in its default.
          */
         private static ChatFormatting styleColor(Style style) {
             TextColor textColor = style.getColor();
-            if (textColor == null) {
-                return null;
-            }
-            int value = textColor.getValue();
-            for (ChatFormatting formatting : ChatFormatting.values()) {
-                Integer rgb = formatting.getColor();
-                if (rgb != null && rgb == value) {
-                    return formatting;
-                }
-            }
-            return null;
+            return textColor == null ? null : COLORS.get(textColor.getValue());
         }
     }
 
