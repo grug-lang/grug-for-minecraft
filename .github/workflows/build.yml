@@ -2128,8 +2128,10 @@ jobs:
           # The mods this run's suite is (#909): the matrix entry's selection, empty for every mod.
           GRUG_CI_MODS: ${{ matrix.mods }}
           # The game's own limit. The launcher's install has its own, GRUG_CI_INSTALL_TIMEOUT (600 s
-          # by default), so a slow download there cannot spend this time (#725).
-          GRUG_CI_RUN_TIMEOUT: '480'
+          # by default), so a slow download there cannot spend this time (#725). This run executes
+          # the same suite as the development client job, whose cap the suite outgrew at 480 s
+          # (#1998), so it takes the same 600 s cap.
+          GRUG_CI_RUN_TIMEOUT: '600'
           # An update-goldens dispatch accepts each unmatched capture in this run too, so it does
           # not fail on the golden it is generating (#1490).
           GRUG_UPDATE_GOLDENS: ${{ inputs.update-goldens && '1' || '' }}
