@@ -313,6 +313,134 @@ static void test_toy_light(void) {
     clear_world();
 }
 
+// The room's layout is GrugTestBox's, and these rows are that class's blockAt for a feet anchor at
+// (8, 67, 8), which is the smoketest's own (player_y 67.5 floors to 67). The radii are the default
+// 3, BuildCraft's 6, and 0, where the room has no floor tile but the player's own column and so no
+// torch. The rows below a room's wall bottom are absent because the Java callers stay at or above
+// it, so blockAt is only asked inside that range.
+static void test_test_box_layout(void) {
+    struct cell { long radius, x, y, z; const char* want; };
+    const struct cell cells[] = {
+        // Radius 3: 5..11 across, floor at 63, stand block at 66, torches at 64, ceiling at 74 and
+        // walls from the wall bottom at 62.
+        {3, 8, 63, 8, "minecraft:stone"},   // the torch floor under the player
+        {3, 5, 63, 8, "minecraft:stone"},   // and its corner
+        {3, 8, 66, 8, "minecraft:stone"},   // the block the player stands on
+        {3, 9, 64, 8, "minecraft:torch"},   // a torch beside the player's column
+        {3, 5, 64, 5, "minecraft:torch"},   // and in a far floor corner
+        {3, 8, 64, 8, NULL},                // no torch under the stand block
+        {3, 8, 65, 8, NULL},                // air between the two
+        {3, 8, 70, 8, NULL},                // air inside the room
+        {3, 8, 74, 8, "minecraft:stone"},   // the ceiling over the player
+        {3, 5, 74, 5, "minecraft:stone"},   // and over a floor corner
+        {3, 4, 70, 8, "minecraft:stone"},   // the west wall
+        {3, 12, 70, 8, "minecraft:stone"},  // the east wall
+        {3, 8, 70, 4, "minecraft:stone"},   // the north wall
+        {3, 8, 70, 12, "minecraft:stone"},  // the south wall
+        {3, 4, 70, 4, "minecraft:stone"},   // the corner column
+        {3, 4, 62, 8, "minecraft:stone"},   // the wall's lowest ring
+        {3, 8, 62, 8, NULL},                // the cleared shaft under the floor
+        {3, 13, 70, 8, NULL},               // past the shell
+        {3, 4, 70, 13, NULL},               // past the shell in z
+        {3, 8, 75, 8, NULL},                // above the ceiling
+        // Radius 0: a single floor tile, which is the player's column, so no torch at all.
+        {0, 8, 63, 8, "minecraft:stone"},
+        {0, 8, 64, 8, NULL},
+        {0, 8, 66, 8, "minecraft:stone"},
+        {0, 8, 68, 8, "minecraft:stone"},
+        {0, 7, 67, 7, "minecraft:stone"},
+        // Radius 6: 2..14 across, the same floor and stand block, ceiling at 80, walls from 59.
+        {6, 2, 63, 2, "minecraft:stone"},
+        {6, 2, 64, 8, "minecraft:torch"},
+        {6, 14, 64, 8, "minecraft:torch"},
+        {6, 8, 66, 8, "minecraft:stone"},
+        {6, 8, 80, 8, "minecraft:stone"},
+        {6, 2, 80, 2, "minecraft:stone"},
+        {6, 1, 70, 8, "minecraft:stone"},
+        {6, 15, 70, 8, "minecraft:stone"},
+        {6, 1, 59, 8, "minecraft:stone"},
+        {6, 8, 59, 8, NULL},
+        {6, 16, 70, 8, NULL},
+        {6, 1, 81, 1, NULL},
+    };
+    struct test_box room;
+    for (size_t i = 0; i < sizeof cells / sizeof *cells; i++) {
+        const struct cell* c = &cells[i];
+        test_box_init(&room, 8, 67, 8, c->radius);
+        const char* got = test_box_block_at(&room, c->x, c->y, c->z);
+        CHECK((got == NULL) == (c->want == NULL) && (!got || !strcmp(got, c->want)),
+              "radius %ld at (%ld, %ld, %ld) is %s, want %s",
+              c->radius, c->x, c->y, c->z, got ? got : "none", c->want ? c->want : "none");
+    }
+    // The derived heights that those rows come from, so a row cannot agree with a wrong anchor.
+    test_box_init(&room, 8, 67, 8, 3);
+    CHECK(room.torch_floor_y == 63 && room.torch_y == 64 && room.ceiling_y == 74 && room.wall_bottom_y == 62,
+          "radius 3 is floor 63, torch 64, ceiling 74, wall bottom 62");
+    test_box_init(&room, 8, 67, 8, 6);
+    CHECK(room.torch_floor_y == 63 && room.ceiling_y == 80 && room.wall_bottom_y == 59,
+          "radius 6 is floor 63, ceiling 80, wall bottom 59");
+    // The wall bottom is capped at the torch floor when the cube reaches below it, as build's
+    // Math.min does.
+    test_box_init(&room, 8, 67, 8, 0);
+    CHECK(room.wall_bottom_y == 63, "radius 0 caps the wall bottom at the floor, got %ld", room.wall_bottom_y);
+}
+
+static const char* test_box_world_at(long x, long y, long z) {
+    struct block* b = find_block(x, y, z);
+    return b && strcmp(b->name, "minecraft:air") ? b->name : NULL;
+}
+
+// The end state GrugTestBox.build leaves in the toy store: the layout above, the area cleared to the
+// AREA_RADIUS and AREA_TOP bounds, and a whole room left standing with only what is not the room
+// cleared. Each expected cell is a block the Java build places or clears, read against the same
+// (8, 67, 8) anchor.
+static void test_test_box_build(void) {
+    clear_world();
+    // What the previous test left: an earlier fixture at a band the clear reaches, and two blocks
+    // past its bounds that must survive.
+    set_block(8, 70, 8, "minecraft:dirt");
+    set_block(20, 70, 20, "minecraft:dirt");
+    set_block(24, 70, 8, "minecraft:dirt");
+    set_block(25, 70, 8, "minecraft:dirt");
+    set_block(8, 123, 8, "minecraft:dirt");
+    set_block(8, 124, 8, "minecraft:dirt");
+    test_box_build(8, 67, 8, 3);
+    const char* stone = "minecraft:stone";
+    CHECK(test_box_world_at(8, 63, 8) && !strcmp(test_box_world_at(8, 63, 8), stone), "the floor under the player");
+    CHECK(test_box_world_at(11, 63, 11) && !strcmp(test_box_world_at(11, 63, 11), stone), "the far floor corner");
+    CHECK(test_box_world_at(8, 66, 8) && !strcmp(test_box_world_at(8, 66, 8), stone), "the block the player stands on");
+    CHECK(test_box_world_at(5, 64, 5) && !strcmp(test_box_world_at(5, 64, 5), "minecraft:torch"), "a torch on a far tile");
+    CHECK(test_box_world_at(8, 64, 8) == NULL, "no torch on the player's column");
+    CHECK(test_box_world_at(8, 74, 8) && !strcmp(test_box_world_at(8, 74, 8), stone), "the ceiling");
+    CHECK(test_box_world_at(4, 74, 4) && !strcmp(test_box_world_at(4, 74, 4), stone), "the ceiling's corner ring");
+    CHECK(test_box_world_at(4, 62, 8) && !strcmp(test_box_world_at(4, 62, 8), stone), "the wall at its bottom");
+    CHECK(test_box_world_at(8, 62, 8) == NULL, "the shaft under the floor is cleared");
+    CHECK(test_box_world_at(8, 75, 8) == NULL, "nothing above the ceiling");
+    CHECK(test_box_world_at(13, 70, 8) == NULL, "no shell past the wall");
+    CHECK(test_box_world_at(8, 70, 8) == NULL, "a fixture inside the room is cleared");
+    CHECK(test_box_world_at(20, 70, 20) == NULL, "a fixture in the area is cleared");
+    CHECK(test_box_world_at(24, 70, 8) == NULL, "the area's last block is cleared");
+    CHECK(test_box_world_at(25, 70, 8) != NULL, "past the area is left alone");
+    CHECK(test_box_world_at(8, 123, 8) == NULL, "the area's top block is cleared");
+    CHECK(test_box_world_at(8, 124, 8) != NULL, "above the area is left alone");
+
+    // A whole room is recognised and left in place, and only what is not the room is cleared: no
+    // placement runs again, and a fixture that appeared inside it goes. The floor tile below the
+    // player is the one the clear must not remove while the room is whole.
+    struct test_box room;
+    test_box_init(&room, 8, 67, 8, 3);
+    CHECK(test_box_is_whole(&room), "the room the build placed is whole");
+    set_block(5, 63, 5, "minecraft:air");
+    CHECK(!test_box_is_whole(&room), "a missing floor tile makes it not whole");
+    set_block(5, 63, 5, "minecraft:stone");
+    set_block(8, 70, 8, "minecraft:dirt");
+    test_box_build(8, 67, 8, 3);
+    CHECK(test_box_world_at(8, 70, 8) == NULL, "the whole-room clear removes a fixture inside it");
+    CHECK(test_box_world_at(5, 63, 5) && !strcmp(test_box_world_at(5, 63, 5), stone), "and keeps the room's floor");
+    CHECK(test_box_world_at(8, 74, 8) && !strcmp(test_box_world_at(8, 74, 8), stone), "and its ceiling");
+    clear_world();
+}
+
 static void test_nbt_helpers(void) {
     char m[256];
     // Messages and verdicts mirror GrugBlockEntityNbt.parsePath and checkValue.
@@ -377,6 +505,8 @@ int main(void) {
     test_float_text();
     test_pos_arg();
     test_toy_light();
+    test_test_box_layout();
+    test_test_box_build();
     test_nbt_helpers();
     test_file_charge();
     test_argument_checks();

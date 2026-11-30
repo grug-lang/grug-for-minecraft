@@ -211,6 +211,12 @@ static union grug_value fail(const char* fmt, ...) {
 
 // Java's (int) cast of a double, defined with the other converts below.
 static int32_t java_int(double d);
+// Records a test write as work a capture's frame has not seen yet; defined with the runner state,
+// which is where the settle answer it moves lives.
+static void world_written(int ticks);
+// Takes the item entities inside a box out of the world without a drop, the room build's sweep;
+// defined with the entity store below.
+static void remove_item_entities_in(double x1, double y1, double z1, double x2, double y2, double z2);
 
 // The three coordinates of a call, floored and narrowed exactly as the Java host narrows a block
 // position: (int) Math.floor(x). java_int answers NaN as 0, saturates both infinities, and saturates
@@ -348,6 +354,130 @@ static bool toy_spawn_space(long x, long y, long z) {
     struct block* below = find_block(x, y - 1, z);
     return below && toy_solid(below->name);
 }
+
+// The sealed room GrugTestBox.build makes around the player's feet (#253, #1586): a hollow box of
+// stone whose floor sits TORCH_FLOOR_DEPTH below the feet, with a torch on every floor tile but the
+// player's column, so the room is lit by its torches and not by the sky. The cells are
+// GrugTestBox.Room.blockAt's and the two radii are build's AREA_RADIUS and AREA_TOP, so a test that
+// reads the room here reads what the game builds at that radius. This is the build's end state
+// rather than a replay of its batch and relight calls: the toy store applies every write at the
+// call, and the light a build owes is this model's on-read answer. Set_box_radius is the only
+// caller here, so build's keepFeetBlock stays out: only the b1.7.3-ornithe server asks for it, for
+// a collision shape no test in this host reads (#1102).
+#define BOX_AREA_RADIUS 16
+#define BOX_AREA_TOP 56
+#define BOX_TORCH_FLOOR_DEPTH 4
+
+struct test_box {
+    long px, py, pz, min_x, max_x, min_z, max_z;
+    long torch_floor_y, torch_y, wall_bottom_y, ceiling_y;
+};
+
+static void test_box_init(struct test_box* room, long px, long py, long pz, long radius) {
+    room->px = px;
+    room->py = py;
+    room->pz = pz;
+    room->min_x = px - radius;
+    room->max_x = px + radius;
+    room->min_z = pz - radius;
+    room->max_z = pz + radius;
+    room->ceiling_y = py + 2 * radius + 1;
+    room->torch_floor_y = py - BOX_TORCH_FLOOR_DEPTH;
+    room->torch_y = room->torch_floor_y + 1;
+    // Below the floor by more than the room is wide, so a slope just outside the wall cannot leave a
+    // gap under it for the sky light (#1255). The walls also reach one below the bottom of the cube
+    // a scan of radius + 1 around the feet covers, which is why torchFloorY caps it.
+    room->wall_bottom_y = py - radius - 2;
+    if (room->torch_floor_y < room->wall_bottom_y) room->wall_bottom_y = room->torch_floor_y;
+}
+
+// GrugTestBox.Room.blockAt: the block the room holds at a cell, or NULL where the room has none.
+// Both Java callers stay at or above the bottom of the walls, so only the top is checked.
+static const char* test_box_block_at(const struct test_box* room, long x, long y, long z) {
+    if (x >= room->min_x && x <= room->max_x && z >= room->min_z && z <= room->max_z) {
+        if (y == room->torch_floor_y || y == room->ceiling_y) return "minecraft:stone";
+        if (y == room->py - 1 && x == room->px && z == room->pz) return "minecraft:stone";
+        if (y == room->torch_y && (x != room->px || z != room->pz)) return "minecraft:torch";
+        return NULL;
+    }
+    bool in_shell = x >= room->min_x - 1 && x <= room->max_x + 1 && z >= room->min_z - 1 && z <= room->max_z + 1;
+    return in_shell && y <= room->ceiling_y ? "minecraft:stone" : NULL;
+}
+
+// GrugTestBox.Room.isWhole: every block the room has is in place. A loader that cannot tell answers
+// false in the game; this store can, so a room that already stands is left alone here as the loaders
+// that answer isBlock leave it (#1255).
+static bool test_box_is_whole(const struct test_box* room) {
+    for (long y = room->wall_bottom_y; y <= room->ceiling_y; y++)
+        for (long z = room->min_z - 1; z <= room->max_z + 1; z++)
+            for (long x = room->min_x - 1; x <= room->max_x + 1; x++) {
+                const char* block = test_box_block_at(room, x, y, z);
+                if (!block) continue;
+                struct block* here = find_block(x, y, z);
+                if (!here || strcmp(here->name, block) != 0) return false;
+            }
+    return true;
+}
+
+// Build's clear: every block of the test area that is not the whole room's own goes to air. The Java
+// build walks the area top down and skips the room's cells when it is whole; this store needs only
+// its end state, because an air cell here is an absent or "minecraft:air" entry and clearing writes
+// nothing else. Clearing the entries the area holds therefore leaves the same world. The area is
+// px +- AREA_RADIUS up to py + AREA_TOP and down to the new room's wall bottom, as build has it.
+static void test_box_clear(const struct test_box* room, bool room_is_whole) {
+    long min_x = room->px - BOX_AREA_RADIUS, max_x = room->px + BOX_AREA_RADIUS;
+    long min_z = room->pz - BOX_AREA_RADIUS, max_z = room->pz + BOX_AREA_RADIUS;
+    long top_y = room->py + BOX_AREA_TOP;
+    for (size_t i = 0; i < nworld; i++) {
+        long x = world[i].x, y = world[i].y, z = world[i].z;
+        if (x < min_x || x > max_x || z < min_z || z > max_z) continue;
+        if (y < room->wall_bottom_y || y > top_y) continue;
+        if (room_is_whole && test_box_block_at(room, x, y, z) != NULL) continue;
+        if (!strcmp(world[i].name, "minecraft:air")) continue;
+        set_block(x, y, z, "minecraft:air");
+    }
+}
+
+// GrugTestBox.build's placements, in its order: the torch floor and the block the player stands on,
+// a torch on every floor tile but the player's column, the four walls, then the ceiling. A whole
+// room keeps its blocks: build leaves it in place and only clears what is not the room.
+static void test_box_build(long feet_x, long feet_y, long feet_z, long radius) {
+    struct test_box room;
+    test_box_init(&room, feet_x, feet_y, feet_z, radius);
+    bool room_is_whole = test_box_is_whole(&room);
+    test_box_clear(&room, room_is_whole);
+    if (!room_is_whole) {
+        for (long z = room.min_z; z <= room.max_z; z++)
+            for (long x = room.min_x; x <= room.max_x; x++)
+                set_block(x, room.torch_floor_y, z, "minecraft:stone");
+        set_block(room.px, room.py - 1, room.pz, "minecraft:stone");
+        for (long z = room.min_z; z <= room.max_z; z++)
+            for (long x = room.min_x; x <= room.max_x; x++)
+                if (x != room.px || z != room.pz) set_block(x, room.torch_y, z, "minecraft:torch");
+        for (long y = room.wall_bottom_y; y <= room.ceiling_y; y++) {
+            for (long z = room.min_z - 1; z <= room.max_z + 1; z++) {
+                set_block(room.min_x - 1, y, z, "minecraft:stone");
+                set_block(room.max_x + 1, y, z, "minecraft:stone");
+            }
+            for (long x = room.min_x - 1; x <= room.max_x + 1; x++) {
+                set_block(x, y, room.min_z - 1, "minecraft:stone");
+                set_block(x, y, room.max_z + 1, "minecraft:stone");
+            }
+        }
+        for (long z = room.min_z - 1; z <= room.max_z + 1; z++)
+            for (long x = room.min_x - 1; x <= room.max_x + 1; x++)
+                set_block(x, room.ceiling_y, z, "minecraft:stone");
+    }
+    // GrugTestBox.build's clearItems, last so the room is sealed again: whatever the clearing freed
+    // and whatever else is in the area. The player picks up anything that lands near them, and an
+    // item in the hotbar shows in every capture that has one in frame (#254).
+    remove_item_entities_in(
+            room.px - BOX_AREA_RADIUS, room.wall_bottom_y, room.pz - BOX_AREA_RADIUS,
+            room.px + BOX_AREA_RADIUS + 1, room.py + BOX_AREA_TOP + 1, room.pz + BOX_AREA_RADIUS + 1);
+    // The build dirties the renderer and resets the frames a settle answer counted (buildTestBox), so
+    // the world is not settled until two frames after it, which is two ticks here.
+    world_written(2);
+}
 // One square a scan kept: its position and the two lights a mod's rule reads.
 struct square { long x, y, z; int block_light, sky_light; };
 struct square_scan { struct square* squares; size_t count; };
@@ -396,6 +526,15 @@ static bool not_done_called;
 static char* expected_error;
 static bool quiet;
 static bool stubbed;  // the running test called a graphics or capability stub, so a pass proves less
+// How many ticks (frames, in this host) have to pass before TestTickContext.world_settled answers
+// true, standing in for GrugRenderSettle.settled's two idle frames after the last work. A room
+// build, a block the test places and the hand's rise after the held item changes all leave work the
+// frames counted so far have not seen, so the wait is false until they have been drawn (#253, #961,
+// #1586). The largest pending count wins, so a burst of writes in one tick is one wait.
+static int settle_ticks;
+static void world_written(int ticks) { if (ticks > settle_ticks) settle_ticks = ticks; }
+static void settle_after_tick(void) { if (settle_ticks > 0) settle_ticks--; }
+
 // The defect a broken screen_list_row response rule reported in the most recent frame, the first of
 // the frame, or empty. The row export runs between two ticks with no call of the test around it, so
 // its defect is bounded to the frame and reported to the test through
@@ -675,6 +814,9 @@ static union grug_value Level_place_block(ARGS) {
         return fail("Level.place_block: the game did not put %s at (%g, %g, %g)", a[4]._string, x, y, z);
     if (resolve_block_fwd(a[4]._string) == -2) return fail("Level.place_block: Could not resolve block %s", a[4]._string);
     set_block(p[0], p[1], p[2], a[4]._string);
+    // A block the test places is one the frames counted so far have not shown, so the settle waits
+    // for it before it answers (#804, #1086).
+    world_written(2);
     on_block_placed(p[0], p[1], p[2], a[4]._string);
     return none();
 }
@@ -733,6 +875,7 @@ static union grug_value Level_explode(ARGS) {
         set_block(hit[i].x, hit[i].y, hit[i].z, "minecraft:air");
         on_block_placed(hit[i].x, hit[i].y, hit[i].z, "minecraft:air");
     }
+    if (n) world_written(2);  // the broken blocks are work the frames counted so far have not seen
     free(hit);
     return none();
 }
@@ -1452,6 +1595,11 @@ static union grug_value TTC_set_held_item(ARGS) {
     UNUSED;
     if (!get_obj(a[1]._id, K_PLAYER)) return fail("TestTickContext.set_held_item: not a Player");  // SMOKETEST_EXCL: no committed test
     if (!get_obj(a[2]._id, K_ITEM)) return fail("TestTickContext.set_held_item: not an Item");  // SMOKETEST_EXCL: no committed test
+    // The first-person hand eases up when an empty hand takes an item, and GrugRenderSettle counts a
+    // frame whose hand moved as work, so the settle does not answer true through the rise (#961).
+    // The game moves the equip height by at most 0.4 a tick, so the rise is three ticks; this host
+    // counts eight frames rather than modelling the easing, which only makes the wait longer.
+    if (!inv[0].has) world_written(8);
     inv[0].has = true; inv[0].item = a[2]._id; inv[0].count = 1;
     return none();
 }
@@ -1459,6 +1607,7 @@ REGISTER("TestTickContext", "set_held_item", TTC_set_held_item);
 static union grug_value TTC_clear_held_item(ARGS) {
     UNUSED;
     if (!get_obj(a[1]._id, K_PLAYER)) return fail("TestTickContext.clear_held_item: not a Player");  // SMOKETEST_EXCL: no committed test
+    if (inv[0].has) world_written(8);  // the hand eases back down, as above
     inv[0].has = false; inv[0].count = 0;
     return none();
 }
@@ -3339,6 +3488,7 @@ static union grug_value TTC_use_block(ARGS) {
         struct block* t = find_block(at[0], at[1], at[2]);
         if (!t || !strcmp(t->name, "minecraft:air")) {
             set_block(at[0], at[1], at[2], "minecraft:cobblestone");
+            world_written(2);  // a placed block is work the frames counted so far have not seen
             on_block_placed(at[0], at[1], at[2], "minecraft:cobblestone");
             inv[0].count--;  // the block item takes one from the stack
             if (inv[0].count <= 0) inv[0].has = false;
@@ -3655,11 +3805,24 @@ struct ent { double x, y, z; uint64_t item; double damage, count, delay, vx, vy,
 static struct ent* ents;
 static size_t nents, capents;
 static void clear_entities(void) { nents = 0; }
-// Takes every item entity out of the world without a drop: the room build's sweep and
-// TestTickContext.remove_entities(level, "item") both answer with it. The toy world has no chunks, so
-// neither of them has a box to stop at and both clear the whole table.
+// Takes every item entity out of the world without a drop: TestTickContext.remove_entities(level,
+// "item") answers with it, since that call is level-wide. The room build's sweep uses the box below
+// instead, because GrugTestBox.clearItems takes only the items its area holds.
 static void remove_item_entities(void) {
     for (size_t i = 0; i < nents; i++) ents[i].spawned = false;
+}
+// Takes the item entities inside the box out of the world without a drop, which is the room build's
+// sweep (GrugTestBox.clearItems). An item is a point here, and the upper bounds are one past the last
+// cleared block as the build passes them, so an item in the block at the max corner is inside. The
+// build sweeps the level's items through the loader's own box query, whose exact edge is the game's;
+// no committed test rests an item outside the area to tell the two apart.
+static void remove_item_entities_in(double x1, double y1, double z1, double x2, double y2, double z2) {
+    for (size_t i = 0; i < nents; i++) {
+        struct ent* e = &ents[i];
+        if (!e->spawned) continue;
+        if (e->x < x1 || e->x >= x2 || e->y < y1 || e->y >= y2 || e->z < z1 || e->z >= z2) continue;
+        e->spawned = false;
+    }
 }
 static struct ent* ent_of(uint64_t id, enum kind kind) {
     struct obj* o = get_obj(id, kind);
@@ -3892,6 +4055,7 @@ static union grug_value TTC_break_block(ARGS) {
         e->item = item; e->count = 1; e->spawned = true;
     }
     set_block(p[0], p[1], p[2], "minecraft:air");
+    world_written(2);  // a removed block is work the frames counted so far have not seen
     on_block_placed(p[0], p[1], p[2], "minecraft:air");
     return none();
 }
@@ -4644,15 +4808,25 @@ static union grug_value TIC_set_max_ticks(ARGS) {
     return none();
 }
 REGISTER("TestInitContext", "set_max_ticks", TIC_set_max_ticks);
-// Only the upper bound has a committed test (expect_box_radius_beyond_view-Test); the room itself
-// is not built, so a pass is STUBBED.
+// TestTickContext.set_box_radius (#1586): builds the same room GrugTestBox.build builds at the
+// radius, around the player's feet, and sweeps the item entities the way the build's clearItems
+// does. The radius checks are HostFunctions.boxRadiusProblem's; expect_box_radius_beyond_view-Test
+// asserts the upper bound, and a radius below zero, a fraction or a non-finite one is refused as
+// the game refuses it rather than built.
 static union grug_value TTC_set_box_radius(ARGS) {
     UNUSED;
-    stubbed = true;
-    // The room build's sweep removes the item entities in the test area (test_box_sweep-Test); the room
-    // itself is not built, so every spawned item entity is taken out of the world.
-    remove_item_entities();
-    if (a[1]._number > 30) return fail("The radius has to be at most 30: a wider room would reach chunks the client never receives");
+    double radius = a[1]._number;
+    if (!isfinite(radius) || radius != floor(radius) || radius < 0) {
+        char text[40];
+        double_text(radius, text, sizeof text);
+        return fail("TestTickContext.set_box_radius: The radius has to be a whole number from 0 up, and was %s.", text);
+    }
+    if (radius > 30) {
+        char text[40];
+        double_text(radius, text, sizeof text);
+        return fail("TestTickContext.set_box_radius: The radius has to be at most 30 so the room stays inside the chunks the client holds, and was %s.", text);
+    }
+    test_box_build(java_int(floor(player_x)), java_int(floor(player_y)), java_int(floor(player_z)), (long)radius);
     return none();
 }
 REGISTER("TestTickContext", "set_box_radius", TTC_set_box_radius);
@@ -4827,11 +5001,11 @@ REGISTER("Test", "screenshots_supported", Test_screenshots_supported);
 // what a loader whose item draw inherits the state reports and marks the run STUBBED (#1137).
 static union grug_value TTC_normalization_forced(ARGS) { UNUSED; stubbed = true; return boolean(true); }
 REGISTER("TestTickContext", "normalization_forced", TTC_normalization_forced);
-// The smoketest has no renderer: it draws an overlay's geometry into no framebuffer, and a tick's
-// world work is finished when the tick returns, so no frame is ever left with work to read. The
-// answer is therefore an immediate yes, and only a capture is what this host cannot answer
-// (#1287); TestTickContext.screenshot is what says so.
-static union grug_value TTC_world_settled(ARGS) { UNUSED; return boolean(true); }
+// The settle answer the runner gives, from the count above: false while a room build, a placed block
+// or the hand's rise is still work the frames counted so far have not seen, and true once two ticks
+// have passed since the last of them. This host draws no frame, so a tick stands in for one; what it
+// cannot answer is a capture's content, which TestTickContext.screenshot says (#253, #257).
+static union grug_value TTC_world_settled(ARGS) { UNUSED; return boolean(settle_ticks == 0); }
 REGISTER("TestTickContext", "world_settled", TTC_world_settled);
 // The client's copy of the world's block light, which a toy world with one copy always matches (a loader whose
 // client and server share one world answers true the same way), so a pass is STUBBED. The position check is
@@ -7213,6 +7387,7 @@ static int run_test(const char* label, uint64_t file_id, uint64_t tick_fn, uint6
     operator_status = true;
     bg_missing[0] = 0;
     stubbed = false;
+    settle_ticks = 0;
     cur_tick = 0;
     free(expected_error);
     expected_error = NULL;
@@ -7254,6 +7429,7 @@ static int run_test(const char* label, uint64_t file_id, uint64_t tick_fn, uint6
         } else if (not_done_called) {
             overlay_render_world();
             tick_bes();
+            settle_after_tick();  // one tick is one frame, which is the work a settle count pictures
             if (++cur_tick >= max_ticks) { report("FAIL", label, "exceeded %d ticks", max_ticks); rc = 1; }
         } else {
             if (expected_error) { report("FAIL", label, "expected an error containing '%s', but it completed without one", expected_error); rc = 1; }
