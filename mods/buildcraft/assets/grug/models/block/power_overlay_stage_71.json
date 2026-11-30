@@ -1,0 +1,79 @@
+{
+    "parent": "minecraft:block/block",
+    "render_type": "minecraft:cutout",
+    "textures": {
+        "all": "grug:block/power_pipe_overlay",
+        "particle": "grug:block/power_pipe_overlay"
+    },
+    "elements": [
+        {
+            "name": "power_overlay",
+            "from": [
+                0,
+                4.4455,
+                4.4455
+            ],
+            "to": [
+                11.5545,
+                11.5545,
+                11.5545
+            ],
+            "faces": {
+                "down": {
+                    "uv": [
+                        0,
+                        11.5545,
+                        11.5545,
+                        4.4455
+                    ],
+                    "texture": "#all"
+                },
+                "up": {
+                    "uv": [
+                        0,
+                        4.4455,
+                        11.5545,
+                        11.5545
+                    ],
+                    "texture": "#all"
+                },
+                "north": {
+                    "uv": [
+                        0,
+                        4.4455,
+                        11.5545,
+                        11.5545
+                    ],
+                    "texture": "#all"
+                },
+                "south": {
+                    "uv": [
+                        0,
+                        4.4455,
+                        11.5545,
+                        11.5545
+                    ],
+                    "texture": "#all"
+                },
+                "west": {
+                    "uv": [
+                        4.4455,
+                        4.4455,
+                        11.5545,
+                        11.5545
+                    ],
+                    "texture": "#all"
+                },
+                "east": {
+                    "uv": [
+                        4.4455,
+                        4.4455,
+                        11.5545,
+                        11.5545
+                    ],
+                    "texture": "#all"
+                }
+            }
+        }
+    ]
+}

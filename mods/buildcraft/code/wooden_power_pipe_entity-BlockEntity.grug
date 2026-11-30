@@ -1,0 +1,760 @@
+# The wooden power pipe, which is BlockGenericPipe with PipePowerWood: PipeTransportPower and
+# PipeLogicWood, the logic the wooden item pipe carries too. Its transport carries power the way the
+# reference's does, and its provider is what an engine fills: the pipe is an IPowerReceptor holding at
+# most 1000 energy, and every tick it pushes a share of what it holds to each neighbouring power pipe.
+# It loses 1 energy every 100 ticks, and the provider's energy is a plain field in 2.2.14, so a chunk
+# reload loses it, which the init empties.
+
+# The transport is PipeTransportPower in all three power pipes, and grug has no shared code between
+# block entities, so this file, stone_power_pipe_entity and golden_power_pipe_entity each hold a copy:
+# keep the three in step.
+
+level: Level = me.level()
+pos: BlockPos = me.block_pos()
+center: Vec3 = pos.center()
+x: number = center.x()
+y: number = center.y()
+z: number = center.z()
+
+# PowerProvider.energyLossTracker's lastMark: not saved, like the quarry's, so it starts
+# again at 0 whenever the pipe's chunk is loaded.
+loss_mark: number = 0
+
+# PipePowerWood's provider, configure(50, 1, 1000, 1, 1000) and
+# configurePowerPerdition(1, 100). Nothing in 2.2.14 calls PowerFramework.savePowerProvider, so
+# what the provider holds is lost when the chunk unloads; the energy host functions save what a
+# receiver holds, so the pipe reproduces that by emptying its store whenever its grug entity is
+# created, which is every time its chunk is loaded.
+export init(ctx: BlockEntityInitContext) {
+    ctx.set_power_receiver(1000)
+    me.extract_energy(1000)
+}
+
+# RenderPipe.renderWorldBlock's centre-and-arms shape, as the item pipes draw it: the centre
+# box and an arm on every side the pipe connects to. The chunk hook is what lets the block look
+# through its texture's opening and see the lit strip inside it.
+export render(ctx: RenderContext) {
+    ctx.draw_box(0.25, 0.25, 0.25, 0.75, 0.75, 0.75)
+    _draw_arm(ctx, 0)
+    _draw_arm(ctx, 1)
+    _draw_arm(ctx, 2)
+    _draw_arm(ctx, 3)
+    _draw_arm(ctx, 4)
+    _draw_arm(ctx, 5)
+}
+
+# RenderPipe.renderPower: the lit strip along one side, from the centre out to the block's edge,
+# drawn per frame because its length is the energy on that side and a chunk mesh is built only when a
+# neighbour changes. The reference turns one display list by a quarter turn per side and draws nothing
+# when the side holds less than one energy; each stage of 80 is a model whose box the reference's
+# display list list defines, and the stage is the first whose limit is above the energy. The
+# reference disables lighting for it, so the strip is full bright there; a frame draw here takes the
+# block's light, the one difference the display has and a reason to keep the test room lit.
+export render_frame(ctx: RenderFrameContext) {
+    side: number = 0
+    while side < 6 {
+        _draw_power(ctx, side)
+        side = side + 1
+    }
+}
+
+export tick() {
+    # PipeLogicWood: Pipe.initialize's switchSourceIfNeeded and onNeighborBlockChange's,
+    # which a check every tick comes to the same as, and the wrench's switchSource when the
+    # block's use export sets "rotate".
+    if me.get_saved_number("rotate") == 1 {
+        me.set_saved_number("rotate", 0)
+        _switch_source()
+    }
+    _switch_source_if_needed()
+
+    # TileGenericPipe.n_ updates the power provider before the pipe: PipePowerWood.doWork is
+    # empty, so only the 100-tick loss is left, and it comes after that empty doWork.
+    _lose_power()
+
+    # Pipe.updateEntity is the transport and then the logic; PipePowerWood's push runs after it.
+    _update_transport()
+    _push()
+}
+
+# grug wants a helper defined after the first place it is called, so the helpers below are ordered
+# by their callers rather than grouped by topic.
+
+# One arm of the shape, if this side has a connection.
+# The source side's arm is prepareTextureFor's plain texture, which PipeLogicWood gives the
+# side its metadata names. isInput also requires the pipes to connect, which
+# PipeTransportPower.isPipeConnected makes true only for a machine that is a power receptor, so
+# a plain chest is not a source.
+local _draw_arm(ctx: RenderContext, side: number) {
+    if not _is_connected(side) {
+        return
+    }
+    if side == _meta() and _is_input(side) {
+        _draw_source_arm(ctx, side)
+        return
+    }
+    if side == 0 {
+        ctx.draw_box(0.25, 0.0, 0.25, 0.75, 0.25, 0.75)
+    } else if side == 1 {
+        ctx.draw_box(0.25, 0.75, 0.25, 0.75, 1.0, 0.75)
+    } else if side == 2 {
+        ctx.draw_box(0.25, 0.25, 0.0, 0.75, 0.75, 0.25)
+    } else if side == 3 {
+        ctx.draw_box(0.25, 0.25, 0.75, 0.75, 0.75, 1.0)
+    } else if side == 4 {
+        ctx.draw_box(0.0, 0.25, 0.25, 0.25, 0.75, 0.75)
+    } else if side == 5 {
+        ctx.draw_box(0.75, 0.25, 0.25, 1.0, 0.75, 0.75)
+    }
+}
+
+# The lit strip of one side, if that side holds at least one energy.
+local _draw_power(ctx: RenderFrameContext, side: number) {
+    display: number = _get_power(side, "display")
+    if display < 1.0 {
+        return
+    }
+
+    # RenderPipe.renderPower: the first stage whose limit is above the energy, and the last
+    # stage for an energy that none is above, which is 1000 and more.
+    stage: number = 0
+    while stage < 80 and not (_limit(stage) > display) {
+        stage = stage + 1
+    }
+    if stage >= 80 {
+        stage = 79
+    }
+    _draw_stage(ctx, side, stage)
+}
+
+# The model of one stage of the display, turned to the side it is drawn on. The reference turns
+# by glRotatef's angles, which are counter-clockwise, and a model turn here is clockwise, so
+# each side gets the negated angle: y 270 becomes 90 and z 90 becomes 270. Side 4 needs no
+# turn, which is why the models are written as the west arm.
+local _draw_stage(ctx: RenderFrameContext, side: number, stage: number) {
+    y_angle: number = _y_angle(side)
+    z_angle: number = _z_angle(side)
+    if stage == 0 {
+        ctx.draw_model(r"assets/grug/models/block/power_overlay_stage_0.json", 0.0, y_angle, z_angle, 0.0, 0.0, 0.0)
+    } else if stage == 1 {
+        ctx.draw_model(r"assets/grug/models/block/power_overlay_stage_1.json", 0.0, y_angle, z_angle, 0.0, 0.0, 0.0)
+    } else if stage == 2 {
+        ctx.draw_model(r"assets/grug/models/block/power_overlay_stage_2.json", 0.0, y_angle, z_angle, 0.0, 0.0, 0.0)
+    } else if stage == 3 {
+        ctx.draw_model(r"assets/grug/models/block/power_overlay_stage_3.json", 0.0, y_angle, z_angle, 0.0, 0.0, 0.0)
+    } else if stage == 4 {
+        ctx.draw_model(r"assets/grug/models/block/power_overlay_stage_4.json", 0.0, y_angle, z_angle, 0.0, 0.0, 0.0)
+    } else if stage == 5 {
+        ctx.draw_model(r"assets/grug/models/block/power_overlay_stage_5.json", 0.0, y_angle, z_angle, 0.0, 0.0, 0.0)
+    } else if stage == 6 {
+        ctx.draw_model(r"assets/grug/models/block/power_overlay_stage_6.json", 0.0, y_angle, z_angle, 0.0, 0.0, 0.0)
+    } else if stage == 7 {
+        ctx.draw_model(r"assets/grug/models/block/power_overlay_stage_7.json", 0.0, y_angle, z_angle, 0.0, 0.0, 0.0)
+    } else if stage == 8 {
+        ctx.draw_model(r"assets/grug/models/block/power_overlay_stage_8.json", 0.0, y_angle, z_angle, 0.0, 0.0, 0.0)
+    } else if stage == 9 {
+        ctx.draw_model(r"assets/grug/models/block/power_overlay_stage_9.json", 0.0, y_angle, z_angle, 0.0, 0.0, 0.0)
+    } else if stage == 10 {
+        ctx.draw_model(r"assets/grug/models/block/power_overlay_stage_10.json", 0.0, y_angle, z_angle, 0.0, 0.0, 0.0)
+    } else if stage == 11 {
+        ctx.draw_model(r"assets/grug/models/block/power_overlay_stage_11.json", 0.0, y_angle, z_angle, 0.0, 0.0, 0.0)
+    } else if stage == 12 {
+        ctx.draw_model(r"assets/grug/models/block/power_overlay_stage_12.json", 0.0, y_angle, z_angle, 0.0, 0.0, 0.0)
+    } else if stage == 13 {
+        ctx.draw_model(r"assets/grug/models/block/power_overlay_stage_13.json", 0.0, y_angle, z_angle, 0.0, 0.0, 0.0)
+    } else if stage == 14 {
+        ctx.draw_model(r"assets/grug/models/block/power_overlay_stage_14.json", 0.0, y_angle, z_angle, 0.0, 0.0, 0.0)
+    } else if stage == 15 {
+        ctx.draw_model(r"assets/grug/models/block/power_overlay_stage_15.json", 0.0, y_angle, z_angle, 0.0, 0.0, 0.0)
+    } else if stage == 16 {
+        ctx.draw_model(r"assets/grug/models/block/power_overlay_stage_16.json", 0.0, y_angle, z_angle, 0.0, 0.0, 0.0)
+    } else if stage == 17 {
+        ctx.draw_model(r"assets/grug/models/block/power_overlay_stage_17.json", 0.0, y_angle, z_angle, 0.0, 0.0, 0.0)
+    } else if stage == 18 {
+        ctx.draw_model(r"assets/grug/models/block/power_overlay_stage_18.json", 0.0, y_angle, z_angle, 0.0, 0.0, 0.0)
+    } else if stage == 19 {
+        ctx.draw_model(r"assets/grug/models/block/power_overlay_stage_19.json", 0.0, y_angle, z_angle, 0.0, 0.0, 0.0)
+    } else if stage == 20 {
+        ctx.draw_model(r"assets/grug/models/block/power_overlay_stage_20.json", 0.0, y_angle, z_angle, 0.0, 0.0, 0.0)
+    } else if stage == 21 {
+        ctx.draw_model(r"assets/grug/models/block/power_overlay_stage_21.json", 0.0, y_angle, z_angle, 0.0, 0.0, 0.0)
+    } else if stage == 22 {
+        ctx.draw_model(r"assets/grug/models/block/power_overlay_stage_22.json", 0.0, y_angle, z_angle, 0.0, 0.0, 0.0)
+    } else if stage == 23 {
+        ctx.draw_model(r"assets/grug/models/block/power_overlay_stage_23.json", 0.0, y_angle, z_angle, 0.0, 0.0, 0.0)
+    } else if stage == 24 {
+        ctx.draw_model(r"assets/grug/models/block/power_overlay_stage_24.json", 0.0, y_angle, z_angle, 0.0, 0.0, 0.0)
+    } else if stage == 25 {
+        ctx.draw_model(r"assets/grug/models/block/power_overlay_stage_25.json", 0.0, y_angle, z_angle, 0.0, 0.0, 0.0)
+    } else if stage == 26 {
+        ctx.draw_model(r"assets/grug/models/block/power_overlay_stage_26.json", 0.0, y_angle, z_angle, 0.0, 0.0, 0.0)
+    } else if stage == 27 {
+        ctx.draw_model(r"assets/grug/models/block/power_overlay_stage_27.json", 0.0, y_angle, z_angle, 0.0, 0.0, 0.0)
+    } else if stage == 28 {
+        ctx.draw_model(r"assets/grug/models/block/power_overlay_stage_28.json", 0.0, y_angle, z_angle, 0.0, 0.0, 0.0)
+    } else if stage == 29 {
+        ctx.draw_model(r"assets/grug/models/block/power_overlay_stage_29.json", 0.0, y_angle, z_angle, 0.0, 0.0, 0.0)
+    } else if stage == 30 {
+        ctx.draw_model(r"assets/grug/models/block/power_overlay_stage_30.json", 0.0, y_angle, z_angle, 0.0, 0.0, 0.0)
+    } else if stage == 31 {
+        ctx.draw_model(r"assets/grug/models/block/power_overlay_stage_31.json", 0.0, y_angle, z_angle, 0.0, 0.0, 0.0)
+    } else if stage == 32 {
+        ctx.draw_model(r"assets/grug/models/block/power_overlay_stage_32.json", 0.0, y_angle, z_angle, 0.0, 0.0, 0.0)
+    } else if stage == 33 {
+        ctx.draw_model(r"assets/grug/models/block/power_overlay_stage_33.json", 0.0, y_angle, z_angle, 0.0, 0.0, 0.0)
+    } else if stage == 34 {
+        ctx.draw_model(r"assets/grug/models/block/power_overlay_stage_34.json", 0.0, y_angle, z_angle, 0.0, 0.0, 0.0)
+    } else if stage == 35 {
+        ctx.draw_model(r"assets/grug/models/block/power_overlay_stage_35.json", 0.0, y_angle, z_angle, 0.0, 0.0, 0.0)
+    } else if stage == 36 {
+        ctx.draw_model(r"assets/grug/models/block/power_overlay_stage_36.json", 0.0, y_angle, z_angle, 0.0, 0.0, 0.0)
+    } else if stage == 37 {
+        ctx.draw_model(r"assets/grug/models/block/power_overlay_stage_37.json", 0.0, y_angle, z_angle, 0.0, 0.0, 0.0)
+    } else if stage == 38 {
+        ctx.draw_model(r"assets/grug/models/block/power_overlay_stage_38.json", 0.0, y_angle, z_angle, 0.0, 0.0, 0.0)
+    } else if stage == 39 {
+        ctx.draw_model(r"assets/grug/models/block/power_overlay_stage_39.json", 0.0, y_angle, z_angle, 0.0, 0.0, 0.0)
+    } else if stage == 40 {
+        ctx.draw_model(r"assets/grug/models/block/power_overlay_stage_40.json", 0.0, y_angle, z_angle, 0.0, 0.0, 0.0)
+    } else if stage == 41 {
+        ctx.draw_model(r"assets/grug/models/block/power_overlay_stage_41.json", 0.0, y_angle, z_angle, 0.0, 0.0, 0.0)
+    } else if stage == 42 {
+        ctx.draw_model(r"assets/grug/models/block/power_overlay_stage_42.json", 0.0, y_angle, z_angle, 0.0, 0.0, 0.0)
+    } else if stage == 43 {
+        ctx.draw_model(r"assets/grug/models/block/power_overlay_stage_43.json", 0.0, y_angle, z_angle, 0.0, 0.0, 0.0)
+    } else if stage == 44 {
+        ctx.draw_model(r"assets/grug/models/block/power_overlay_stage_44.json", 0.0, y_angle, z_angle, 0.0, 0.0, 0.0)
+    } else if stage == 45 {
+        ctx.draw_model(r"assets/grug/models/block/power_overlay_stage_45.json", 0.0, y_angle, z_angle, 0.0, 0.0, 0.0)
+    } else if stage == 46 {
+        ctx.draw_model(r"assets/grug/models/block/power_overlay_stage_46.json", 0.0, y_angle, z_angle, 0.0, 0.0, 0.0)
+    } else if stage == 47 {
+        ctx.draw_model(r"assets/grug/models/block/power_overlay_stage_47.json", 0.0, y_angle, z_angle, 0.0, 0.0, 0.0)
+    } else if stage == 48 {
+        ctx.draw_model(r"assets/grug/models/block/power_overlay_stage_48.json", 0.0, y_angle, z_angle, 0.0, 0.0, 0.0)
+    } else if stage == 49 {
+        ctx.draw_model(r"assets/grug/models/block/power_overlay_stage_49.json", 0.0, y_angle, z_angle, 0.0, 0.0, 0.0)
+    } else if stage == 50 {
+        ctx.draw_model(r"assets/grug/models/block/power_overlay_stage_50.json", 0.0, y_angle, z_angle, 0.0, 0.0, 0.0)
+    } else if stage == 51 {
+        ctx.draw_model(r"assets/grug/models/block/power_overlay_stage_51.json", 0.0, y_angle, z_angle, 0.0, 0.0, 0.0)
+    } else if stage == 52 {
+        ctx.draw_model(r"assets/grug/models/block/power_overlay_stage_52.json", 0.0, y_angle, z_angle, 0.0, 0.0, 0.0)
+    } else if stage == 53 {
+        ctx.draw_model(r"assets/grug/models/block/power_overlay_stage_53.json", 0.0, y_angle, z_angle, 0.0, 0.0, 0.0)
+    } else if stage == 54 {
+        ctx.draw_model(r"assets/grug/models/block/power_overlay_stage_54.json", 0.0, y_angle, z_angle, 0.0, 0.0, 0.0)
+    } else if stage == 55 {
+        ctx.draw_model(r"assets/grug/models/block/power_overlay_stage_55.json", 0.0, y_angle, z_angle, 0.0, 0.0, 0.0)
+    } else if stage == 56 {
+        ctx.draw_model(r"assets/grug/models/block/power_overlay_stage_56.json", 0.0, y_angle, z_angle, 0.0, 0.0, 0.0)
+    } else if stage == 57 {
+        ctx.draw_model(r"assets/grug/models/block/power_overlay_stage_57.json", 0.0, y_angle, z_angle, 0.0, 0.0, 0.0)
+    } else if stage == 58 {
+        ctx.draw_model(r"assets/grug/models/block/power_overlay_stage_58.json", 0.0, y_angle, z_angle, 0.0, 0.0, 0.0)
+    } else if stage == 59 {
+        ctx.draw_model(r"assets/grug/models/block/power_overlay_stage_59.json", 0.0, y_angle, z_angle, 0.0, 0.0, 0.0)
+    } else if stage == 60 {
+        ctx.draw_model(r"assets/grug/models/block/power_overlay_stage_60.json", 0.0, y_angle, z_angle, 0.0, 0.0, 0.0)
+    } else if stage == 61 {
+        ctx.draw_model(r"assets/grug/models/block/power_overlay_stage_61.json", 0.0, y_angle, z_angle, 0.0, 0.0, 0.0)
+    } else if stage == 62 {
+        ctx.draw_model(r"assets/grug/models/block/power_overlay_stage_62.json", 0.0, y_angle, z_angle, 0.0, 0.0, 0.0)
+    } else if stage == 63 {
+        ctx.draw_model(r"assets/grug/models/block/power_overlay_stage_63.json", 0.0, y_angle, z_angle, 0.0, 0.0, 0.0)
+    } else if stage == 64 {
+        ctx.draw_model(r"assets/grug/models/block/power_overlay_stage_64.json", 0.0, y_angle, z_angle, 0.0, 0.0, 0.0)
+    } else if stage == 65 {
+        ctx.draw_model(r"assets/grug/models/block/power_overlay_stage_65.json", 0.0, y_angle, z_angle, 0.0, 0.0, 0.0)
+    } else if stage == 66 {
+        ctx.draw_model(r"assets/grug/models/block/power_overlay_stage_66.json", 0.0, y_angle, z_angle, 0.0, 0.0, 0.0)
+    } else if stage == 67 {
+        ctx.draw_model(r"assets/grug/models/block/power_overlay_stage_67.json", 0.0, y_angle, z_angle, 0.0, 0.0, 0.0)
+    } else if stage == 68 {
+        ctx.draw_model(r"assets/grug/models/block/power_overlay_stage_68.json", 0.0, y_angle, z_angle, 0.0, 0.0, 0.0)
+    } else if stage == 69 {
+        ctx.draw_model(r"assets/grug/models/block/power_overlay_stage_69.json", 0.0, y_angle, z_angle, 0.0, 0.0, 0.0)
+    } else if stage == 70 {
+        ctx.draw_model(r"assets/grug/models/block/power_overlay_stage_70.json", 0.0, y_angle, z_angle, 0.0, 0.0, 0.0)
+    } else if stage == 71 {
+        ctx.draw_model(r"assets/grug/models/block/power_overlay_stage_71.json", 0.0, y_angle, z_angle, 0.0, 0.0, 0.0)
+    } else if stage == 72 {
+        ctx.draw_model(r"assets/grug/models/block/power_overlay_stage_72.json", 0.0, y_angle, z_angle, 0.0, 0.0, 0.0)
+    } else if stage == 73 {
+        ctx.draw_model(r"assets/grug/models/block/power_overlay_stage_73.json", 0.0, y_angle, z_angle, 0.0, 0.0, 0.0)
+    } else if stage == 74 {
+        ctx.draw_model(r"assets/grug/models/block/power_overlay_stage_74.json", 0.0, y_angle, z_angle, 0.0, 0.0, 0.0)
+    } else if stage == 75 {
+        ctx.draw_model(r"assets/grug/models/block/power_overlay_stage_75.json", 0.0, y_angle, z_angle, 0.0, 0.0, 0.0)
+    } else if stage == 76 {
+        ctx.draw_model(r"assets/grug/models/block/power_overlay_stage_76.json", 0.0, y_angle, z_angle, 0.0, 0.0, 0.0)
+    } else if stage == 77 {
+        ctx.draw_model(r"assets/grug/models/block/power_overlay_stage_77.json", 0.0, y_angle, z_angle, 0.0, 0.0, 0.0)
+    } else if stage == 78 {
+        ctx.draw_model(r"assets/grug/models/block/power_overlay_stage_78.json", 0.0, y_angle, z_angle, 0.0, 0.0, 0.0)
+    } else if stage == 79 {
+        ctx.draw_model(r"assets/grug/models/block/power_overlay_stage_79.json", 0.0, y_angle, z_angle, 0.0, 0.0, 0.0)
+    }
+}
+
+local _y_angle(side: number) number {
+    if side == 2 {
+        return 90.0
+    }
+    if side == 3 {
+        return 270.0
+    }
+    if side == 5 {
+        return 180.0
+    }
+    return 0.0
+}
+
+local _z_angle(side: number) number {
+    if side == 0 {
+        return 270.0
+    }
+    if side == 1 {
+        return 90.0
+    }
+    return 0.0
+}
+
+# The bounds RenderPipe.initializeDisplayPowerList gives stage s: minSize 0.005 and a unit of
+# (0.5 - minSize) / 2 / 80, with the box growing from the centre outwards, so stage 0 is the
+# thinnest strip and 79 the widest.
+local _limit(stage: number) number {
+    return 1000.0 - Math.sqrt(12658.0 * (79.0 - stage))
+}
+
+# The source side's arm, drawn from the plain-texture model for that side, as the wooden item
+# pipe draws it. Each side has its own model rather than one turned into place, because a face
+# takes its texture from where it sits before draw_model turns it.
+local _draw_source_arm(ctx: RenderContext, side: number) {
+    if side == 0 {
+        ctx.draw_model(r"assets/grug/models/block/wooden_pipe_source_arm_down.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 1 {
+        ctx.draw_model(r"assets/grug/models/block/wooden_pipe_source_arm_up.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 2 {
+        ctx.draw_model(r"assets/grug/models/block/wooden_pipe_source_arm_north.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 3 {
+        ctx.draw_model(r"assets/grug/models/block/wooden_pipe_source_arm_south.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 4 {
+        ctx.draw_model(r"assets/grug/models/block/wooden_pipe_source_arm_west.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 5 {
+        ctx.draw_model(r"assets/grug/models/block/wooden_pipe_source_arm_east.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    }
+}
+
+# PipeTransportPower.updateEntity: step the lists, light nothing, move each side's energy to the
+# sides that asked for it, ask each machine this pipe touches for its power, and pass each side's
+# total query on to the pipe beside it.
+local _update_transport() {
+    _step_self()
+
+    side: number = 0
+    while side < 6 {
+        _set_power(side, "display", 0)
+        side = side + 1
+    }
+
+    ix: number = 0
+    while ix < 6 {
+        internal: number = _get_power(ix, "internal")
+        if internal > 0.0 {
+            # div is the total of the demand on every side but the one the energy came from, and
+            # only a side that is a pipe or a power receptor is asked. PowerQuery can only be
+            # positive on such a side, but the check is the reference's own.
+            div: number = 0.0
+            j: number = 0
+            while j < 6 {
+                if j != ix and _get_power(j, "query") > 0 and _is_connected(j) {
+                    div = div + _get_power(j, "query")
+                }
+                j = j + 1
+            }
+            # The reference divides by div even when it is zero; neither branch of its inner
+            # loop can then match, because a side with no power-looking tile is no pipe and no
+            # receptor, so nothing happens and the energy stays where it is.
+            if div != 0.0 {
+                jx: number = 0
+                while jx < 6 {
+                    if jx != ix and _get_power(jx, "query") > 0 {
+                        watts: number = internal / div * _get_power(jx, "query")
+                        _deliver(jx, ix, watts)
+                    }
+                    jx = jx + 1
+                }
+            }
+        }
+        ix = ix + 1
+    }
+
+    # IPowerReceptor.powerRequest on every machine this pipe touches. The port has no
+    # power_request host function, so the request is the 25 the quarry's TileMachine asks
+    # for; the redstone engine's TileEngine.powerRequest is 0 and is named out. A wooden
+    # power pipe is a receptor too, but it is a pipe, which the reference skips here.
+    side = 0
+    while side < 6 {
+        if _is_connected(side) and _pipe_kind(_neighbor_x(side), _neighbor_y(side), _neighbor_z(side)) == 0 {
+            request: number = _power_request(side)
+            if request > 0 {
+                _request(me, side, request)
+            }
+        }
+        side = side + 1
+    }
+
+    # Each side's transferQuery is the total demand on its other sides, and the pipe there
+    # adds it to its own demand for this side.
+    side = 0
+    while side < 6 {
+        transfer: number = 0
+        j: number = 0
+        while j < 6 {
+            if j != side {
+                transfer = transfer + _get_power(j, "query")
+            }
+            j = j + 1
+        }
+        if transfer != 0 and _is_connected(side) {
+            nx: number = _neighbor_x(side)
+            ny: number = _neighbor_y(side)
+            nz: number = _neighbor_z(side)
+            if _pipe_kind(nx, ny, nz) != 0 {
+                neighbor_opt: Option[BlockEntity] = level.get_block_entity(nx, ny, nz)
+                if neighbor_opt.has() {
+                    _request(neighbor_opt.unwrap(), _reverse(side), transfer)
+                }
+            }
+        }
+        side = side + 1
+    }
+}
+
+# One receiving side of that distribution. A pipe's share waits in the neighbour's "next"
+# list, which the neighbour's own step promotes, and a machine takes the whole part of the
+# watts straight away. Both ends light by half the watts, truncated on every addition as the
+# reference's short cast truncates.
+local _deliver(side: number, from_side: number, watts: number) {
+    if not _is_connected(side) {
+        return
+    }
+    nx: number = _neighbor_x(side)
+    ny: number = _neighbor_y(side)
+    nz: number = _neighbor_z(side)
+    neighbor_opt: Option[BlockEntity] = level.get_block_entity(nx, ny, nz)
+    if not neighbor_opt.has() {
+        return
+    }
+    neighbor: BlockEntity = neighbor_opt.unwrap()
+    if _pipe_kind(nx, ny, nz) != 0 {
+        _receive(neighbor, _reverse(side), watts, nx, ny, nz)
+    } else {
+        neighbor.receive_energy(Math.floor(watts))
+    }
+    _set_power(side, "display", Math.floor(_get_power(side, "display") + watts / 2.0))
+    _set_power(from_side, "display", Math.floor(_get_power(from_side, "display") + watts / 2.0))
+    _set_power(from_side, "internal", _get_power(from_side, "internal") - watts)
+}
+
+# PipePowerWood.updateEntity: every connected power pipe takes the provider's share, which is
+# a fortieth of what is stored above 40, a tenth above 10, and one energy otherwise. The
+# reference recomputes that share from the store on each side, so a side that drained the
+# store lowers the next side's share.
+local _push() {
+    side: number = 0
+    while side < 6 {
+        if _is_connected(side) {
+            nx: number = _neighbor_x(side)
+            ny: number = _neighbor_y(side)
+            nz: number = _neighbor_z(side)
+            if _pipe_kind(nx, ny, nz) != 0 {
+                stored: number = me.get_energy_stored()
+                want: number = 1
+                if stored > 40 {
+                    want = Math.floor(stored / 40) + 4
+                } else if stored > 10 {
+                    want = Math.floor(stored / 10)
+                }
+                used: number = me.extract_energy(want)
+                neighbor_opt: Option[BlockEntity] = level.get_block_entity(nx, ny, nz)
+                if neighbor_opt.has() {
+                    _receive(neighbor_opt.unwrap(), _reverse(side), used, nx, ny, nz)
+                }
+                _set_power(side, "display", _get_power(side, "display") + used)
+            }
+        }
+        side = side + 1
+    }
+}
+
+# PowerProvider.update's power loss: 1 energy every 100 ticks, and a clock that went backwards
+# moves the mark without firing.
+local _lose_power() {
+    time: number = level.get_time()
+    if time < loss_mark {
+        loss_mark = time
+    } else if loss_mark + 100 <= time {
+        loss_mark = time
+        me.extract_energy(1)
+    }
+}
+
+# PipeTransportPower.receiveEnergy: the energy joins the list of the side it came in on, less
+# the resistance of the pipe that receives it, and a thousand at once explodes the pipe where
+# the reference explodes it, at the block's integer coordinates.
+local _receive(entity: BlockEntity, from: number, value: number, nx: number, ny: number, nz: number) {
+    _step_of(entity)
+    next: number = _get_power_of(entity, from, "internal_next") + value * (1.0 - _resistance(_pipe_kind(nx, ny, nz)))
+    _set_power_of(entity, from, "internal_next", next)
+    if next >= 1000.0 {
+        level.explode(nx - 0.5, ny - 0.5, nz - 0.5, 2)
+    }
+}
+
+# PipeTransportPower.requestEnergy: the demand joins the list of the side it came in on.
+local _request(entity: BlockEntity, from: number, value: number) {
+    _step_of(entity)
+    _set_power_of(entity, from, "next_query", _get_power_of(entity, from, "next_query") + value)
+}
+
+# PipeTransportPower.step, as a helper so a neighbour's lists can be stepped before this pipe
+# writes into them. The reference's currentDate is not saved and Pipe.initialize sets it to the
+# world time once, so a fresh pipe does not promote its next lists on its first tick while this
+# does; the difference is one tick of latency at most.
+local _step_of(entity: BlockEntity) {
+    if entity.get_saved_number("power_date") == level.get_time() {
+        return
+    }
+    _ensure_power_of(entity)
+    side: number = 0
+    while side < 6 {
+        _set_power_of(entity, side, "query", _get_power_of(entity, side, "next_query"))
+        _set_power_of(entity, side, "next_query", 0)
+        _set_power_of(entity, side, "internal", _get_power_of(entity, side, "internal_next"))
+        _set_power_of(entity, side, "internal_next", 0)
+        side = side + 1
+    }
+    entity.set_saved_number("power_date", level.get_time())
+}
+
+local _step_self() {
+    _step_of(me)
+}
+
+# The six records of the saved list "power", one per side: the energy inside the pipe on that
+# side (internal), the energy waiting to be promoted (internal_next), the demand on that side
+# (query), the demand just asked of it (next_query), and the length of its lit strip (display).
+# The reference splits these over PowerQuery, nextPowerQuery, internalPower and internalNextPower
+# and a displayPower short array; a list keeps them together across a chunk reload, as the
+# reference's NBT does.
+local _get_power(side: number, key: string) number {
+    return _get_power_of(me, side, key)
+}
+
+local _set_power(side: number, key: string, value: number) {
+    _set_power_of(me, side, key, value)
+}
+
+local _get_power_of(entity: BlockEntity, side: number, key: string) number {
+    if side >= entity.get_saved_list_size("power") {
+        return 0
+    }
+    return entity.get_saved_list_number("power", side, key)
+}
+
+local _set_power_of(entity: BlockEntity, side: number, key: string, value: number) {
+    _ensure_power_of(entity)
+    entity.set_saved_list_number("power", side, key, value)
+}
+
+local _ensure_power_of(entity: BlockEntity) {
+    while entity.get_saved_list_size("power") < 6 {
+        entity.append_saved_list_record("power")
+    }
+}
+
+# PipeTransportPower.powerResitance: PipePowerGold sets 0.001, the other two keep 0.01.
+local _resistance(kind: number) number {
+    if kind == 8 {
+        return 0.001
+    }
+    return 0.01
+}
+
+# IPowerReceptor.powerRequest. TileQuarry answers TileMachine's maxEnergyReceived, 25; the
+# redstone engine's TileEngine answers 0. Only a non-pipe neighbour is ever asked, and every
+# other power receiver this mod has is a pipe.
+local _power_request(side: number) number {
+    if level.get_block(_neighbor_x(side), _neighbor_y(side), _neighbor_z(side)) == "grug:redstone_engine" {
+        return 0
+    }
+    return 25
+}
+
+# PipeLogicWood.isInput: not a pipe, an inventory, and connected, which for this pipe means
+# the neighbour is a power receptor.
+local _is_input(side: number) bool {
+    nx: number = _neighbor_x(side)
+    ny: number = _neighbor_y(side)
+    nz: number = _neighbor_z(side)
+    if _pipe_kind(nx, ny, nz) != 0 {
+        return false
+    }
+    if not _is_connected(side) {
+        return false
+    }
+    neighbor_opt: Option[BlockEntity] = level.get_block_entity(nx, ny, nz)
+    if not neighbor_opt.has() {
+        return false
+    }
+    return neighbor_opt.unwrap().get_inventory_size() > 0
+}
+
+# PipeLogicWood.switchSourceIfNeeded: a pipe with no side, or whose side is no longer an
+# input, looks for another.
+local _switch_source_if_needed() {
+    meta: number = _meta()
+    if meta > 5 {
+        _switch_source()
+        return
+    }
+    if not _is_input(meta) {
+        _switch_source()
+    }
+}
+
+# PipeLogicWood.switchSource, which the wrench shares: the search starts at the side after the
+# current one and wraps round, so the current side is the last one tried, and with no input
+# around the pipe it has no side.
+local _switch_source() {
+    meta: number = _meta()
+    last: number = meta + 6
+    i: number = meta + 1
+    while i <= last {
+        side: number = Math.remainder(i, 6)
+        if _is_input(side) {
+            _set_meta(side)
+            return
+        }
+        i = i + 1
+    }
+    _set_meta(6)
+}
+
+# The pipe's metadata as PipeLogicWood reads it: 0 to 5 is the side it draws plain, and 6 is
+# none. It is saved as "source" plus one, so a pipe whose number was never saved reads as the
+# reference's fresh metadata of 0.
+local _meta() number {
+    stored: number = me.get_saved_number("source")
+    if stored == 0 {
+        return 0
+    }
+    return stored - 1
+}
+
+local _set_meta(meta: number) {
+    me.set_saved_number("source", meta + 1)
+}
+
+# The same connection test as the block's _is_connected: a power pipe this one's logic accepts,
+# or a block that answers is_power_receiver. BlockGenericPipe.isPipeConnected refuses two pipes
+# whose transports are not assignable from one another, so no item pipe ever connects to a power
+# pipe; among power pipes the logic decides. PipeTransportPower.isPipeConnected accepts an
+# IPowerReceptor, but a block may refuse the connection itself, as BlockEngine.isPipeConnected does
+# for an EngineWood on every side, so the redstone engine is named out.
+local _is_connected(side: number) bool {
+    nx: number = _neighbor_x(side)
+    ny: number = _neighbor_y(side)
+    nz: number = _neighbor_z(side)
+    kind: number = _pipe_kind(nx, ny, nz)
+    if kind != 0 {
+        return _pipe_connects(kind)
+    }
+    if level.get_block(nx, ny, nz) == "grug:redstone_engine" {
+        return false
+    }
+    neighbor_opt: Option[BlockEntity] = level.get_block_entity(nx, ny, nz)
+    if not neighbor_opt.has() {
+        return false
+    }
+    return neighbor_opt.unwrap().is_power_receiver()
+}
+
+# Which kind of pipe stands at a position: 0 for none, 1 for a wooden pipe, 2 for a cobblestone
+# pipe, 3 for a stone pipe, 4 for a golden pipe, 5 for an iron pipe, 6 for a wooden power pipe, 7
+# for a stone power pipe and 8 for a golden power pipe, as the block's copy of this says.
+local _pipe_kind(nx: number, ny: number, nz: number) number {
+    name: string = level.get_block(nx, ny, nz)
+    if name == "grug:wooden_pipe" {
+        return 1
+    }
+    if name == "grug:cobblestone_pipe" {
+        return 2
+    }
+    if name == "grug:stone_pipe" {
+        return 3
+    }
+    if name == "grug:golden_pipe" {
+        return 4
+    }
+    if name == "grug:iron_pipe" {
+        return 5
+    }
+    if name == "grug:wooden_power_pipe" {
+        return 6
+    }
+    if name == "grug:stone_power_pipe" {
+        return 7
+    }
+    if name == "grug:golden_power_pipe" {
+        return 8
+    }
+    return 0
+}
+
+# PipePowerWood.isPipeConnected: PipeLogicWood refuses another pipe whose logic is PipeLogicWood,
+# which among the power pipes is only this one, and every item pipe is refused by the transport-class
+# rule. Every other power pipe therefore connects, and an unknown kind is not a power pipe.
+local _pipe_connects(kind: number) bool {
+    return kind == 7 or kind == 8
+}
+
+# The side of a neighbour that faces the pipe, given the side of the pipe the neighbour is on.
+local _reverse(side: number) number {
+    if Math.remainder(side, 2) == 0 {
+        return side + 1
+    }
+    return side - 1
+}
+
+local _neighbor_x(side: number) number {
+    if side == 4 {
+        return x - 1
+    }
+    if side == 5 {
+        return x + 1
+    }
+    return x
+}
+
+local _neighbor_y(side: number) number {
+    if side == 0 {
+        return y - 1
+    }
+    if side == 1 {
+        return y + 1
+    }
+    return y
+}
+
+local _neighbor_z(side: number) number {
+    if side == 2 {
+        return z - 1
+    }
+    if side == 3 {
+        return z + 1
+    }
+    return z
+}

@@ -1,0 +1,144 @@
+# The golden power pipe, which is BlockGenericPipe with PipePowerGold: the same pipe block as the
+# wooden power pipe, whose transport is PipeTransportPower, but its logic is PipeLogicGold and its
+# transport loses a tenth of the wooden and stone pipes' resistance. It has no provider and no push
+# loop, so its block entity only carries power through. This file has only the block: what a player
+# collides with, the shape the pipe draws, its material and its entity. See wooden_pipe-Block.grug for
+# the reasoning behind the copy of the shape's connection walk.
+export init(ctx: BlockInitContext) {
+    ctx.set_hardness(0.5)
+    ctx.set_material("wood")
+    ctx.set_block_entity(e"golden_power_pipe_entity")
+    # The pipe is a centre with arms, so it is not a full cube: the block entity's render() draws the
+    # shape through the chunk hook, which also keeps the block non-opaque.
+    ctx.set_custom_render()
+    # The reference's collision and selection boxes are the drawn centre-and-arms shape, not the full
+    # cube, so the block declares a shape the same way it declares its render.
+    ctx.set_shape()
+}
+
+# Pipe.c(...): the union of the centre's box and an arm on every side the pipe connects to. The
+# reference recomputes it from the connections on every query, so the same box serves collision, the
+# outline and the ray trace.
+export shape(ctx: ShapeContext, world: Level, x: number, y: number, z: number) {
+    min_x: number = 0.25
+    min_y: number = 0.25
+    min_z: number = 0.25
+    max_x: number = 0.75
+    max_y: number = 0.75
+    max_z: number = 0.75
+
+    if _is_connected(world, x, y, z, 4) {
+        min_x = 0.0
+    }
+    if _is_connected(world, x, y, z, 5) {
+        max_x = 1.0
+    }
+    if _is_connected(world, x, y, z, 0) {
+        min_y = 0.0
+    }
+    if _is_connected(world, x, y, z, 1) {
+        max_y = 1.0
+    }
+    if _is_connected(world, x, y, z, 2) {
+        min_z = 0.0
+    }
+    if _is_connected(world, x, y, z, 3) {
+        max_z = 1.0
+    }
+
+    ctx.add_collision_box(min_x, min_y, min_z, max_x, max_y, max_z)
+}
+
+# The same connection test as the block entity's _is_connected: a power pipe this one's logic accepts,
+# or a block that answers is_power_receiver. BlockGenericPipe.isPipeConnected refuses two pipes whose
+# transports are not assignable from one another, so no item pipe ever connects to a power pipe; among
+# power pipes the logic decides. PipeTransportPower.isPipeConnected accepts an IPowerReceptor, but a
+# block may refuse the connection itself, as BlockEngine.isPipeConnected does for an EngineWood on
+# every side, so the redstone engine is named out.
+local _is_connected(world: Level, x: number, y: number, z: number, side: number) bool {
+    nx: number = _neighbor_x(x, side)
+    ny: number = _neighbor_y(y, side)
+    nz: number = _neighbor_z(z, side)
+    kind: number = _pipe_kind(world, nx, ny, nz)
+    if kind != 0 {
+        return _pipe_connects(kind)
+    }
+    if world.get_block(nx, ny, nz) == "grug:redstone_engine" {
+        return false
+    }
+    neighbor_opt: Option[BlockEntity] = world.get_block_entity(nx, ny, nz)
+    if not neighbor_opt.has() {
+        return false
+    }
+    return neighbor_opt.unwrap().is_power_receiver()
+}
+
+# Which kind of pipe stands at a position: 0 for none, 1 for a wooden pipe, 2 for a cobblestone pipe,
+# 3 for a stone pipe, 4 for a golden pipe, 5 for an iron pipe, 6 for a wooden power pipe, 7 for a
+# stone power pipe and 8 for a golden power pipe, as the block entity's copy of this says. Every
+# pipe's copy of this has to agree.
+local _pipe_kind(world: Level, nx: number, ny: number, nz: number) number {
+    name: string = world.get_block(nx, ny, nz)
+    if name == "grug:wooden_pipe" {
+        return 1
+    }
+    if name == "grug:cobblestone_pipe" {
+        return 2
+    }
+    if name == "grug:stone_pipe" {
+        return 3
+    }
+    if name == "grug:golden_pipe" {
+        return 4
+    }
+    if name == "grug:iron_pipe" {
+        return 5
+    }
+    if name == "grug:wooden_power_pipe" {
+        return 6
+    }
+    if name == "grug:stone_power_pipe" {
+        return 7
+    }
+    if name == "grug:golden_power_pipe" {
+        return 8
+    }
+    return 0
+}
+
+# PipePowerGold.isPipeConnected: PipeLogicGold is the base logic, which accepts every pipe, so every
+# power pipe connects. Every item pipe is refused by the transport-class rule, and an unknown kind is
+# not a power pipe.
+local _pipe_connects(kind: number) bool {
+    return kind == 6 or kind == 7 or kind == 8
+}
+
+local _neighbor_x(x: number, side: number) number {
+    if side == 4 {
+        return x - 1
+    }
+    if side == 5 {
+        return x + 1
+    }
+    return x
+}
+
+local _neighbor_y(y: number, side: number) number {
+    if side == 0 {
+        return y - 1
+    }
+    if side == 1 {
+        return y + 1
+    }
+    return y
+}
+
+local _neighbor_z(z: number, side: number) number {
+    if side == 2 {
+        return z - 1
+    }
+    if side == 3 {
+        return z + 1
+    }
+    return z
+}

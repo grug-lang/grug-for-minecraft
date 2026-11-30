@@ -1,0 +1,79 @@
+{
+    "parent": "minecraft:block/block",
+    "render_type": "minecraft:cutout",
+    "textures": {
+        "all": "grug:block/power_pipe_overlay",
+        "particle": "grug:block/power_pipe_overlay"
+    },
+    "elements": [
+        {
+            "name": "power_overlay",
+            "from": [
+                0,
+                7.465,
+                7.465
+            ],
+            "to": [
+                8.535,
+                8.535,
+                8.535
+            ],
+            "faces": {
+                "down": {
+                    "uv": [
+                        0,
+                        8.535,
+                        8.535,
+                        7.465
+                    ],
+                    "texture": "#all"
+                },
+                "up": {
+                    "uv": [
+                        0,
+                        7.465,
+                        8.535,
+                        8.535
+                    ],
+                    "texture": "#all"
+                },
+                "north": {
+                    "uv": [
+                        0,
+                        7.465,
+                        8.535,
+                        8.535
+                    ],
+                    "texture": "#all"
+                },
+                "south": {
+                    "uv": [
+                        0,
+                        7.465,
+                        8.535,
+                        8.535
+                    ],
+                    "texture": "#all"
+                },
+                "west": {
+                    "uv": [
+                        7.465,
+                        7.465,
+                        8.535,
+                        8.535
+                    ],
+                    "texture": "#all"
+                },
+                "east": {
+                    "uv": [
+                        7.465,
+                        7.465,
+                        8.535,
+                        8.535
+                    ],
+                    "texture": "#all"
+                }
+            }
+        }
+    ]
+}

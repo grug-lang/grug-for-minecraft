@@ -1,0 +1,19 @@
+{
+    "type": "minecraft:crafting_shaped",
+    "pattern": [
+        "r ",
+        "p "
+    ],
+    "key": {
+        "r": {
+            "item": "minecraft:redstone"
+        },
+        "p": {
+            "item": "grug:golden_pipe"
+        }
+    },
+    "result": {
+        "id": "grug:golden_power_pipe",
+        "count": 1
+    }
+}
