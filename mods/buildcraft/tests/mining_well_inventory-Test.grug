@@ -1,6 +1,6 @@
 # Covers TileMiningWell.doWork's first choice of where the drop goes: StackUtil.addToRandomInventory,
 # from Orientations.Unknown, so any neighbouring inventory is a candidate. A chest beside the well
-# takes the cobblestone, even though an item pipe is also beside it, and nothing reaches the pipe or
+# takes the coal, even though an item pipe is also beside it, and nothing reaches the pipe or
 # the world. The inventory search asks the add_item export first and the inventory slots otherwise,
 # which is the port's one answer to both of the reference's candidate tests.
 export tick(ctx: TestTickContext) {
@@ -12,7 +12,7 @@ export tick(ctx: TestTickContext) {
     z: number = Math.floor(origin.z())
 
     level.place_block(x, y, z, "grug:mining_well")
-    level.place_block(x, y - 1, z, "minecraft:stone")
+    level.place_block(x, y - 1, z, "minecraft:coal_ore")
     level.place_block(x, y, z - 1, "minecraft:chest")
     level.place_block(x, y, z + 1, "grug:cobblestone_pipe")
 
@@ -25,9 +25,11 @@ export tick(ctx: TestTickContext) {
     well.receive_energy(25)
     ctx.tick_block_entity(well, 1)
 
-    cobblestone: Item = item(resource_location("minecraft:cobblestone"))
-    ctx.assert(level.get_block(x, y - 1, z) == "grug:mining_pipe", "The stone below the well should become a mining pipe.")
-    ctx.assert(chest.count_item_in_inventory(cobblestone, 0) == 1, "The chest should hold the cobblestone the stone dropped.")
+    # Coal ore drops coal, an item on all five loaders. A cobblestone drop would be the block on
+    # Alpha and Beta, and this call casts its item argument to one.
+    coal: Item = item(resource_location("minecraft:coal"))
+    ctx.assert(level.get_block(x, y - 1, z) == "grug:mining_pipe", "The ore below the well should become a mining pipe.")
+    ctx.assert(chest.count_item_in_inventory(coal, 0) == 1, "The chest should hold the coal the ore dropped.")
     ctx.assert(pipe.get_saved_list_size("traveling") == 0, "The pipe should get nothing while the chest takes the drop.")
     ctx.assert(level.count_item_entities(x + 0.5, y + 0.5, z + 0.5, 2.0) == 0, "No item should be dropped into the world.")
 
