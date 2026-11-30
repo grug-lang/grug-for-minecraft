@@ -276,16 +276,22 @@ local _field_y(ctx: TestTickContext) number {
     return ctx.gui_top() * 2 + ctx.gui_height() - 6 - 10
 }
 
-# The capture's rectangle in window pixels, from 4 scaled pixels right of the hovered cell's middle
-# to 96 scaled pixels wide, and from 24 above the middle to 26 below, which holds the panel of a
-# tooltip of up to three lines on every version. It is a fixed width rather than one that reaches
+# The capture's rectangle in window pixels: 96 scaled pixels wide, from 4 scaled pixels right of
+# the hovered cell's middle, and from 24 above the middle to 26 below, which holds the panel of a
+# tooltip of up to three lines on every version. The width is fixed rather than one that reaches
 # the window's edge, because Alpha's window is one scaled pixel narrower and every reference in one
-# directory has to have the same size. It starts below the page buttons' row, so the page number and
-# the buttons stay out of it.
+# directory has to have the same size. On a version whose grid starts near the window's right edge,
+# such as 1.20.6 with its five columns, the origin moves left just enough that the right edge stays
+# inside the last pixel, which keeps the panel to the cursor's right and still in the capture. It
+# starts below the page buttons' row, so the page number and the buttons stay out of it.
 local _left(ctx: TestTickContext) number {
     column: number = hover_index - Math.floor(hover_index / _columns(ctx)) * _columns(ctx)
-    row: number = Math.floor(hover_index / _columns(ctx))
-    return (_cell_x(ctx, column) + 4) * frame_scale
+    left: number = _cell_x(ctx, column) + 4
+    limit: number = ctx.screen_width() - 1 - 96
+    if left > limit {
+        left = limit
+    }
+    return left * frame_scale
 }
 
 local _top(ctx: TestTickContext) number {

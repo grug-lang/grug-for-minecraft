@@ -4009,7 +4009,8 @@ public class HostFunctions {
      * where the version styles it, or the empty string on a version with no item names. A stack's
      * custom name is not read, because the caller has an item and not a stack. It is the first line
      * of the game's tooltip, which {@link #item_tooltip} answers the rest of, so a mod that draws
-     * the whole tooltip asks for both.
+     * the whole tooltip asks for both. The adapter answers a list that is never null and holds no
+     * null line, so only emptiness has to be checked here.
      */
     public static String item_name(long itemId) {
         return withEntity(
@@ -4018,9 +4019,7 @@ public class HostFunctions {
                 itemId,
                 item -> {
                     List<String> lines = GrugCore.getAdapter().itemTooltipLines(item);
-                    return lines == null || lines.isEmpty() || lines.get(0) == null
-                            ? ""
-                            : lines.get(0);
+                    return lines.isEmpty() ? "" : lines.get(0);
                 },
                 "");
     }
@@ -4031,7 +4030,8 @@ public class HostFunctions {
      * 1.20.6, a goat horn's instrument, and the advanced details while the game's advanced tooltips
      * are on. A line carries the game's legacy formatting codes where the version styles it. A
      * stack built from the item carries no lore or enchantment, so those are never among the lines.
-     * A tooltip with only a name answers the empty string.
+     * A tooltip with only a name answers the empty string. The adapter answers a list that is never
+     * null and holds no null line, so only its length has to be checked here.
      */
     public static String item_tooltip(long itemId) {
         return withEntity(
@@ -4040,7 +4040,7 @@ public class HostFunctions {
                 itemId,
                 item -> {
                     List<String> lines = GrugCore.getAdapter().itemTooltipLines(item);
-                    if (lines == null || lines.size() < 2) {
+                    if (lines.size() < 2) {
                         return "";
                     }
                     StringBuilder text = new StringBuilder();
@@ -4048,7 +4048,7 @@ public class HostFunctions {
                         if (index > 1) {
                             text.append('\n');
                         }
-                        text.append(lines.get(index) == null ? "" : lines.get(index));
+                        text.append(lines.get(index));
                     }
                     return text.toString();
                 },
@@ -4071,9 +4071,6 @@ public class HostFunctions {
 
     /** {@code text} without the {@code §} codes the game's own text may carry. */
     static String stripLegacyFormatting(String text) {
-        if (text == null) {
-            return "";
-        }
         StringBuilder plain = new StringBuilder(text.length());
         for (int index = 0; index < text.length(); index++) {
             char character = text.charAt(index);
