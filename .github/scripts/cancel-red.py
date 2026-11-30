@@ -15,8 +15,10 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import subprocess
 import sys
+import time
 
 # The exemptions of #1343, by job id. A smoke or a layer job is not a test of what a proof changes,
 # and a NeoForge smoke hang (#1335) cancelled the #1068 proof 43766892846 before its dedicated legs
@@ -34,13 +36,29 @@ def cancels(job_id: str) -> bool:
     return job_id not in EXEMPT_JOBS
 
 
-def cancel(slug: str, run_id: str) -> None:
-    subprocess.run(
-        ["gh", "api", "-X", "POST", f"repos/{slug}/actions/runs/{run_id}/cancel"],
-        check=True,
-        capture_output=True,
-        text=True,
-    )
+def cancel(slug: str, run_id: str, attempts: int = 3, delay: float = 5.0) -> bool:
+    """Ask the API to cancel the run, retrying a transient answer so a 502 cannot leave it running."""
+    for attempt in range(1, attempts + 1):
+        try:
+            subprocess.run(
+                ["gh", "api", "-X", "POST", f"repos/{slug}/actions/runs/{run_id}/cancel"],
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            return True
+        except subprocess.CalledProcessError as e:
+            error = (e.stderr or "").strip()
+            code = int(m.group(1)) if (m := re.search(r"HTTP (\d{3})", error)) else 0
+            # 404 and 409 say the run has already ended or is ending, which is the expected race
+            # with another failing job's step and not an error to retry.
+            if code in (404, 409):
+                print(f"cancel-red: the run was already ending ({error})")
+                return True
+            print(f"cancel-red: attempt {attempt} of {attempts} did not cancel the run: {error}")
+            if attempt < attempts:
+                time.sleep(delay)
+    return False
 
 
 def main() -> int:
@@ -56,12 +74,9 @@ def main() -> int:
         print(f"cancel-red: '{args.own_job}' is exempt, so this run is left to finish")
         return 0
     print(f"cancel-red: '{args.own_job}' failed, so this proof dispatch is cancelled")
-    try:
-        cancel(args.repo_slug, args.run_id)
-    except subprocess.CalledProcessError as e:
-        # A run that another failing job is already cancelling refuses the second request, which is
-        # the expected race and not an error of this step.
-        print(f"cancel-red: the API did not accept the cancel: {(e.stderr or '').strip()}")
+    if not cancel(args.repo_slug, args.run_id):
+        print("cancel-red: the run is still not cancelled")
+        return 1
     return 0
 
 
