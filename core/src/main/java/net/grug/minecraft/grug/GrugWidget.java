@@ -215,6 +215,20 @@ public final class GrugWidget {
         return true;
     }
 
+    /**
+     * Records a player moving the list's selection with the keyboard to {@code index}, scrolls the
+     * view just far enough to show the row, and answers whether the selection moved. The scroll is
+     * silent and happens even when the selection stayed where it was, so Home on the first row
+     * brings back a list the wheel scrolled away (#1922).
+     */
+    boolean applyListSelection(int index) {
+        if (index < 0 || index >= rows) return false;
+        boolean moved = index != selected;
+        selected = index;
+        scroll = GrugListMath.scrollToShow(index, scroll, rows, rowHeight, height);
+        return moved;
+    }
+
     /** Records a player ticking or unticking a checkbox. */
     boolean applyChecked(boolean nowChecked) {
         if (checked == nowChecked) return false;

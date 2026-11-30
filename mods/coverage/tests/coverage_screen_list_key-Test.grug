@@ -1,0 +1,165 @@
+# A list's selection moves with the keyboard: a press on a row hands its list the keyboard, and the
+# arrow keys, Home and End then move the selection, which the mod hears through
+# screen_widget_changed just as it hears a click. The export writes the selection it read to
+# `screen_widget/list.txt`, so a host whose list has no key handler leaves the file on the row the
+# press selected and this test fails (#1922).
+# P is pressed before H so the list has ten rows, more than its viewport shows: End then moves the
+# selection to the last row and scrolls the view, and Home brings both back to the first row.
+# The game's own focus and key plumbing reach a list only on a loader with a screen host, so the
+# logic smoketest, which has neither, returns early on text_field_typing_supported. A loader without
+# a screen host and a dedicated server, whose joined client owns the screen, return early too.
+started: bool = false
+step: number = 0
+waited: number = 0
+screen_waited: number = 0
+width: number = 0
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(2000)
+}
+
+export tick(ctx: TestTickContext) {
+    if not started {
+        started = true
+        if not me.owned_screens_supported() or not me.world_overlay_supported() or me.on_dedicated_server() {
+            return
+        }
+        if not me.text_field_typing_supported() {
+            return
+        }
+        files: File = File.open(r"files")
+        files.write_text("screen_widget/list.txt", "")
+        ctx.not_done()
+        return
+    }
+
+    if step == 0 {
+        if not ctx.world_settled() {
+            waited = waited + 1
+            ctx.assert(waited < 1000, "The world should settle before the screen opens.")
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        if ctx.screen_open() {
+            screen_waited = screen_waited + 1
+            ctx.assert(screen_waited < 200, "No screen should be open before the test opens its own.")
+            ctx.not_done()
+            return
+        }
+        screen_waited = 0
+        # P gives the list ten rows, and H opens the coverage screen.
+        ctx.press_world_key(80, false)
+        ctx.press_world_key(72, false)
+        step = 1
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    if step == 1 {
+        if not ctx.screen_open() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "H should open the coverage screen.")
+            ctx.not_done()
+            return
+        }
+        if not ctx.overlay_drawn() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The coverage screen should draw a frame before it is pressed.")
+            ctx.not_done()
+            return
+        }
+        width = ctx.screen_width()
+        # The list occupies (width - 150, 130) by 140 by 80. The press is on its first row, which
+        # selects that row and gives the list the keyboard.
+        ctx.click_screen(width - 145, 135, 0)
+        step = 2
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    if step == 2 {
+        files: File = File.open(r"files")
+        selected: Option[string] = files.read_text("screen_widget/list.txt")
+        if not selected.has() or selected.unwrap() != "0" {
+            waited = waited + 1
+            ctx.assert(waited < 200, "A press on the list's first row should select it.")
+            ctx.not_done()
+            return
+        }
+        ctx.press_screen_key(264, false, false, true)
+        step = 3
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    if step == 3 {
+        files: File = File.open(r"files")
+        selected: Option[string] = files.read_text("screen_widget/list.txt")
+        if not selected.has() or selected.unwrap() != "1" {
+            waited = waited + 1
+            ctx.assert(waited < 200, "Down should move the list's selection one row, and the mod should hear it.")
+            ctx.not_done()
+            return
+        }
+        ctx.press_screen_key(265, false, false, true)
+        step = 4
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    if step == 4 {
+        files: File = File.open(r"files")
+        selected: Option[string] = files.read_text("screen_widget/list.txt")
+        if not selected.has() or selected.unwrap() != "0" {
+            waited = waited + 1
+            ctx.assert(waited < 200, "Up should move the list's selection back to the first row.")
+            ctx.not_done()
+            return
+        }
+        ctx.press_screen_key(269, false, false, true)
+        step = 5
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    if step == 5 {
+        files: File = File.open(r"files")
+        selected: Option[string] = files.read_text("screen_widget/list.txt")
+        if not selected.has() or selected.unwrap() != "9" {
+            waited = waited + 1
+            ctx.assert(waited < 200, "End should move the list's selection to its last row.")
+            ctx.not_done()
+            return
+        }
+        ctx.press_screen_key(268, false, false, true)
+        step = 6
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    if step == 6 {
+        files: File = File.open(r"files")
+        selected: Option[string] = files.read_text("screen_widget/list.txt")
+        if not selected.has() or selected.unwrap() != "0" {
+            waited = waited + 1
+            ctx.assert(waited < 200, "Home should move the list's selection to its first row.")
+            ctx.not_done()
+            return
+        }
+        ctx.close_screen()
+        ctx.assert(not ctx.screen_open(), "The test's own close should leave no screen open.")
+        # P flips the list back to its default, so no test that runs after this one inherits ten
+        # rows.
+        ctx.press_world_key(80, false)
+        return
+    }
+
+    ctx.not_done()
+}
