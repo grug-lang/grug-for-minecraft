@@ -1,5 +1,6 @@
 package net.grug.minecraft.forge125.client;
 
+import net.grug.minecraft.core.GrugClipboardEdit;
 import net.grug.minecraft.core.GrugRunWindow;
 import net.grug.minecraft.forge125.GrugTextFieldAccess;
 import net.grug.minecraft.grug.GrugListMath;
@@ -22,6 +23,9 @@ import org.lwjgl.input.Keyboard;
 import org.lwjgl.opengl.Display;
 import org.lwjgl.opengl.GL11;
 
+import java.awt.Toolkit;
+import java.awt.datatransfer.Clipboard;
+import java.awt.datatransfer.StringSelection;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -535,7 +539,7 @@ public final class GrugOwnedScreenHost extends GuiScreen {
             return !field.getText().equals(before);
         }
         if (command == 3) {
-            GuiScreen.setClipboardString(field.func_50039_c());
+            clipboardEdit(field.func_50039_c(), false);
             return false;
         }
         if (command == 22) {
@@ -543,7 +547,10 @@ public final class GrugOwnedScreenHost extends GuiScreen {
             return !field.getText().equals(before);
         }
         if (command == 24) {
-            GuiScreen.setClipboardString(field.func_50039_c());
+            // The field's own handler writes the clipboard and deletes the selection even where
+            // that write threw, so this host writes it instead: a headless client still cuts, and
+            // a clipboard another application holds keeps the selection (#1968).
+            if (!clipboardEdit(field.func_50039_c(), true)) return false;
             field.func_50031_b("");
             return !field.getText().equals(before);
         }
@@ -610,6 +617,41 @@ public final class GrugOwnedScreenHost extends GuiScreen {
         if (character == 0 || !ChatAllowedCharacters.isAllowedCharacter(character)) return false;
         field.func_50031_b(Character.toString(character));
         return !field.getText().equals(before);
+    }
+
+    /**
+     * Writes {@code selected} to the system clipboard and answers whether {@link GrugClipboardEdit}
+     * says the field removes the selection.
+     *
+     * <p>The host owns the field's chords rather than letting {@code textboxKeyTyped} run them, so
+     * the game's own {@code setClipboardString}, which swallows the exception and lets its cut
+     * delete the selection, is never on this path. The probe is the clipboard the write needs,
+     * which a headless client has none of: that client's paste reads nothing, and its cut still
+     * removes the text. A clipboard that exists but throws on the write, as one another application
+     * holds does, keeps the selection, so a paste cannot insert the clipboard's older contents in
+     * its place.
+     */
+    private static boolean clipboardEdit(String selected, boolean cut) {
+        Clipboard clipboard = null;
+        try {
+            clipboard = Toolkit.getDefaultToolkit().getSystemClipboard();
+        } catch (RuntimeException e) {
+            // A headless client has no system clipboard, which is the client whose paste reads
+            // nothing either.
+        }
+        GrugClipboardEdit.Write write;
+        if (clipboard == null) {
+            write = GrugClipboardEdit.Write.NO_CLIPBOARD;
+        } else {
+            try {
+                clipboard.setContents(new StringSelection(selected), null);
+                write = GrugClipboardEdit.Write.WRITTEN;
+            } catch (RuntimeException e) {
+                // Another application holds the clipboard, so it keeps its older contents.
+                write = GrugClipboardEdit.Write.FAILED;
+            }
+        }
+        return GrugClipboardEdit.deletesSelection(cut, write);
     }
 
     /**
