@@ -6641,7 +6641,7 @@
 			}
 		},
 		"item_name": {
-			"description": "The item's name as the game's own item tooltip draws its first line, with the game's legacy formatting codes (§) where the version styles it: the rarity's colour, and italics when the item carries a custom name. It is exactly that tooltip's first line, and the further lines are item_tooltip's answer, so a mod that draws the game's whole tooltip asks for both and draws the name first. A version that has no item name at all, such as Alpha, answers the empty string, so a mod that draws the name draws nothing there.",
+			"description": "The item's name as the game's own item tooltip draws its first line for the item itself, with the game's legacy formatting codes (§) where the version styles it, such as the rarity's colour. A custom name is not among it, because the call takes an Item and not a stack, and a stack's own name would be the only place it could come from. It is exactly that tooltip's first line, and the further lines are item_tooltip's answer, so a mod that draws the game's whole tooltip asks for both and draws the name first. A version that has no item name at all, such as Alpha, answers the empty string, so a mod that draws the name draws nothing there.",
 			"parameters": [
 				{
 					"name": "item",
@@ -6681,7 +6681,7 @@
 			]
 		},
 		"item_tooltip": {
-			"description": "The lines the game's own item tooltip draws below the item's name, one per line and joined with a line feed (\\n), with the game's legacy formatting codes (§) where the version styles them: the item's lore, its enchantments, its attributes and, while the game's advanced tooltips are on, its advanced details. The name is not among them, because item_name answers that first line; a tooltip with only a name, which most items have, answers the empty string. grug has no call that splits a text, so the lines are drawn by one draw_tooltip call, which splits the text at each line feed. The game's own tooltip draws no stack count line, so a count is never among the lines. On a version whose tooltip is the plain name, the answer is the empty string.",
+			"description": "The lines the game's own item tooltip draws for the item itself, below its name, one per line and joined with a line feed (\\n), with the game's legacy formatting codes (§) where the version styles them: the item's own default lines, such as a diamond sword's attack damage or a goat horn's instrument on 1.20.6. A stack's own lore, enchantments and custom name are not among them, because the call takes an Item and not a stack. The name is not among them either, because item_name answers that first line; an item whose tooltip is only a name, which most items have, answers the empty string. grug has no call that splits a text, so the lines are drawn by one draw_tooltip call, which splits the text at each line feed. The game's own tooltip draws no stack count line, so a count is never among the lines. On a version whose tooltip is the plain name, the answer is the empty string.",
 			"parameters": [
 				{
 					"name": "item",
