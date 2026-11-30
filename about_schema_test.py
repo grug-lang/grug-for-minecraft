@@ -471,6 +471,15 @@ class DeclarationsTest(SchemaCase):
         ]
         self.assertInvalid(mod, "binding ids must be unique")
 
+    def test_a_binding_id_with_a_dot_is_refused_by_the_schema(self):
+        # A binding's saved name is key.grug.<mod>.<id>, so a dot in the id would let two bindings
+        # compose one name. The schema's own id pattern is what refuses it, so this pins that the
+        # recreation and declaration rules do not need a second check for it.
+        self.assertInvalid(
+            self.mod_with_binding({"id": "a.b", "name": "Toggle"}),
+            "does not match '^[a-z][a-z0-9_]*$'",
+        )
+
     def test_an_option_default_must_match_its_type(self):
         option = {
             "key": "enabled",
@@ -724,6 +733,40 @@ class DoneSchemaTest(SchemaCase):
         mod = base_mod()
         mod["Done"] = "all"
         self.assertInvalid(mod, "Additional properties are not allowed")
+
+
+class ModDirectoryTest(SchemaCase):
+    """The mod directory's name, which is not a field in about.json (#1870).
+
+    A binding is saved as key.grug.<mod>.<id>, so a dot in either part lets two bindings compose one
+    saved name and share one options.txt line. The schema refuses a dotted key id already; the
+    directory name is only known from the walk over mods/, so it is checked there.
+    """
+
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.directory.cleanup)
+
+    def about(self, mod: str) -> Path:
+        about = Path(self.directory.name) / "mods" / mod / "about.json"
+        about.parent.mkdir(parents=True)
+        about.write_text(json.dumps(base_mod()), encoding="utf-8")
+        return about
+
+    def test_a_mod_directory_with_a_dot_is_rejected(self):
+        self.assertEqual(
+            [
+                "the mod directory name 'a.b' contains a dot; a binding's saved name is"
+                " key.grug.<mod>.<id>, so a dot in the mod directory name or the key id lets two"
+                " bindings compose one saved name."
+            ],
+            about_schema.mod_directory_errors(self.about("a.b")),
+        )
+
+    def test_a_mod_directory_without_a_dot_is_accepted(self):
+        about = self.about("safesquares")
+        self.assertEqual([], about_schema.mod_directory_errors(about))
+        self.assertValid(json.loads(about.read_text(encoding="utf-8")))
 
 
 if __name__ == "__main__":

@@ -237,6 +237,24 @@ def stage_command(entry: dict, args) -> int:
     return 0
 
 
+def mod_directory_errors(about_path: Path) -> list:
+    """The rule for the directory a mod sits in, as failure messages.
+
+    A binding's saved name is ``key.grug.<mod>.<id>``, composed from the mod directory's name and
+    the key id, so a dot in either lets two bindings compose one name and share one ``options.txt``
+    line. The key id is a field the schema's pattern already refuses a dot in; the directory is not
+    a field, so every walk over the mods tree checks it here before anything composes a name.
+    """
+    name = about_path.parent.name
+    if "." not in name:
+        return []
+    return [
+        f"the mod directory name {name!r} contains a dot; a binding's saved name is"
+        " key.grug.<mod>.<id>, so a dot in the mod directory name or the key id lets two"
+        " bindings compose one saved name."
+    ]
+
+
 def recreation_mods(mods_dir: Path) -> list:
     """Every mod under mods_dir with a recreation entry, as (about.json path, entry) pairs."""
     mods = []
@@ -275,6 +293,14 @@ def verify_artifacts(entry: dict, output: Path) -> list:
     return failures
 
 
+def report_directory_failures(failures: list) -> int:
+    """Prints the dotted mod directories and returns the failure exit code."""
+    print("FAILED: some mod directory names contain a dot:", file=sys.stderr)
+    for about_path, message in failures:
+        print(f"  - {about_path}: {message}", file=sys.stderr)
+    return 1
+
+
 def report_failures(failures: list) -> int:
     """Prints the verification failures and returns the failure exit code."""
     print("FAILED: some artifacts do not match the recreation entry:", file=sys.stderr)
@@ -299,6 +325,14 @@ def verify_all_command(mods_dir: Path, output: Path) -> int:
     mods a pull request changes; for now it walks them all so a moved or corrupted artifact is
     caught wherever it lives.
     """
+    directory_failures = [
+        (about_path, message)
+        for about_path in sorted(mods_dir.glob("*/about.json"))
+        for message in mod_directory_errors(about_path)
+    ]
+    if directory_failures:
+        return report_directory_failures(directory_failures)
+
     mods = recreation_mods(mods_dir)
     if not mods:
         print(f"No recreation entries found under {mods_dir}.", file=sys.stderr)
@@ -355,6 +389,10 @@ def main() -> int:
 
     if args.command == "verify-all":
         return verify_all_command(args.path, args.output)
+
+    directory_failures = [(args.path, message) for message in mod_directory_errors(args.path)]
+    if directory_failures:
+        return report_directory_failures(directory_failures)
 
     entry = load_recreation(args.path)
     if entry is None:
