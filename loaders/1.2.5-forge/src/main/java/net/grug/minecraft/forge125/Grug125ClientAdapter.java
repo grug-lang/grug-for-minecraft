@@ -1182,7 +1182,6 @@ public class Grug125ClientAdapter extends Grug125Adapter {
     public void relightClientRoom(int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
         World world = ModLoader.getMinecraftInstance().theWorld;
         Grug125Adapter.relightSweep(world, minX, minY, minZ, maxX, maxY, maxZ);
-        Grug125Adapter.markSweptSections(world, minX, minY, minZ, maxX, maxY, maxZ);
     }
 
     /**
