@@ -3425,12 +3425,12 @@ static union grug_value TTC_camera(ARGS) {
 }
 REGISTER("TestTickContext", "camera", TTC_camera);
 
-// Block shapes (expect_shape_box_unordered-Test, block_shape-Test's collision and selection reads). A
-// block that called set_shape is asked for its boxes by running its shape() export on a fresh entity,
-// as GrugShapes.call does; any other grug block is the full cube. block_collision reads the collision
-// boxes and block_selection the selection ones, or the collision ones when the shape declared none,
-// which is the rule GrugShapes.Context.selection states. block_ray_trace has no implementation yet, so
-// a test that asks it fails by name.
+// Block shapes (expect_shape_box_unordered-Test, block_shape-Test and wooden_pipe_boxes-Test's
+// collision, selection and ray reads). A block that called set_shape is asked for its boxes by
+// running its shape() export on a fresh entity, as GrugShapes.call does; any other grug block is the
+// full cube. block_collision reads the collision boxes and block_selection and block_ray_trace the
+// selection ones, or the collision ones when the shape declared none, which is the rule
+// GrugShapes.Context.selection states.
 #define SHAPE_BOXES_MAX 16
 static struct { double v[6]; bool collision; } shape_boxes[SHAPE_BOXES_MAX];
 static size_t nshape_boxes;
@@ -3466,7 +3466,7 @@ static union grug_value shape_add_box(const union grug_value a[], bool collision
 }
 static union grug_value SC_add_collision_box(ARGS) { UNUSED; return shape_add_box(a, true); }
 REGISTER("ShapeContext", "add_collision_box", SC_add_collision_box);
-static union grug_value SC_add_selection_box(ARGS) { UNUSED; return shape_add_box(a, false); }  // SMOKETEST_EXCL: no committed test reaches a declared selection box yet, because block_shape-Test asks block_ray_trace first, which this host does not implement
+static union grug_value SC_add_selection_box(ARGS) { UNUSED; return shape_add_box(a, false); }
 REGISTER("ShapeContext", "add_selection_box", SC_add_selection_box);
 // Whether the box overlaps the other with a positive volume, which is what AxisAlignedBB.intersectsWith and
 // Shapes.joinIsNotEmpty both ask of two boxes.
@@ -3525,18 +3525,122 @@ static union grug_value TTC_block_selection(ARGS) {
     if (!ask_shape_boxes(fi->file_id, a[1], p[0], p[1], p[2], err)) return fail("%s", err);
     bool has_selection = false;
     for (size_t i = 0; i < nshape_boxes; i++)
-        if (!shape_boxes[i].collision) has_selection = true;  // SMOKETEST_EXCL_BRANCH: no committed test reaches a declared selection box yet, see SC_add_selection_box
+        if (!shape_boxes[i].collision) has_selection = true;
     bool hit = false;
     for (size_t i = 0; i < nshape_boxes; i++) {
         bool selected_box = !shape_boxes[i].collision;
         // The game targets the declared selection boxes, or the collision boxes when it declared none.
-        if (selected_box != has_selection) continue;  // SMOKETEST_EXCL_BRANCH: no committed test reaches a declared selection box yet, see SC_add_selection_box
+        if (selected_box != has_selection) continue;
         if (box_contains(shape_boxes[i].v, px, py, pz)) hit = true;
     }
     if (nshape_boxes == 0) { stubbed = true; return boolean(box_contains(cube, px, py, pz)); }  // SMOKETEST_EXCL_BRANCH: no committed shape() adds nothing; the game then keeps the full cube and reports the block
     return boolean(hit);
 }
 REGISTER("TestTickContext", "block_selection", TTC_block_selection);
+// The outline of one block at one position, in block-local coordinates: the boxes a click clips
+// against. A shape's selection boxes are the outline, or its collision boxes when it declared none,
+// and a block with no shape, or a shape that added nothing, keeps the full cube. `unknown` is set for
+// a vanilla block, whose real outline this host does not keep (a torch's is not a cube), so the
+// caller reports the full-cube guess as STUBBED rather than as the game's answer.
+struct outline { double v[SHAPE_BOXES_MAX][6]; size_t n; bool unknown; };
+static bool outline_at(union grug_value level, long x, long y, long z, struct outline* o, char* err) {
+    static const double cube[6] = {0, 0, 0, 1, 1, 1};
+    o->n = 0;
+    o->unknown = false;
+    struct block* b = find_block(x, y, z);
+    if (!b || !strcmp(b->name, "minecraft:air")) return true;  // SMOKETEST_EXCL_BRANCH: a committed ray starts either inside its block or in a voxel the sparse world does not hold, never on an explicit air block
+    struct grug_file_info* fi = block_file_of(b->name);
+    // SMOKETEST_EXCL_START: no committed test puts a vanilla block in a traced ray
+    if (!fi) {
+        o->unknown = true;
+        memcpy(o->v[0], cube, sizeof cube);
+        o->n = 1;
+        return true;
+    }
+    // SMOKETEST_EXCL_STOP
+    if (!block_declares_shape(b->name)) {
+        memcpy(o->v[0], cube, sizeof cube);
+        o->n = 1;
+        return true;
+    }
+    if (!ask_shape_boxes(fi->file_id, level, x, y, z, err)) return false;  // SMOKETEST_EXCL_BRANCH: no committed test traces a ray through a shape that raises
+    // SMOKETEST_EXCL_START: no committed shape adds nothing, since the game then keeps the full cube and reports the block
+    if (nshape_boxes == 0) {
+        memcpy(o->v[0], cube, sizeof cube);
+        o->n = 1;
+        return true;
+    }
+    // SMOKETEST_EXCL_STOP
+    bool has_selection = false;
+    for (size_t i = 0; i < nshape_boxes; i++)
+        if (!shape_boxes[i].collision) has_selection = true;
+    for (size_t i = 0; i < nshape_boxes; i++) {
+        if ((!shape_boxes[i].collision) != has_selection) continue;
+        memcpy(o->v[o->n++], shape_boxes[i].v, sizeof o->v[0]);
+    }
+    return true;
+}
+// Whether the segment s + t*d meets the box, for t in [0, 1], by the slab method. A segment that
+// starts inside the box meets it at 0, and one that ends inside it still meets it.
+static bool segment_box_hit(const double v[6], const double s[3], const double d[3]) {
+    double tmin = 0.0, tmax = 1.0;
+    for (int i = 0; i < 3; i++) {
+        if (d[i] == 0.0) {
+            if (s[i] < v[i] || s[i] > v[i + 3]) return false;
+            continue;
+        }
+        double t1 = (v[i] - s[i]) / d[i], t2 = (v[i + 3] - s[i]) / d[i];
+        if (t1 > t2) { double t = t1; t1 = t2; t2 = t; }  // SMOKETEST_EXCL_BRANCH: no committed test traces a ray backwards along an axis
+        if (t1 > tmin) tmin = t1;
+        if (t2 < tmax) tmax = t2;
+        if (tmin > tmax) return false;
+    }
+    return true;
+}
+// The click a player makes at a block (block_shape-Test, wooden_pipe_boxes-Test): whether the game's
+// own ray trace from start to end first meets the block at this position. Both points are block-local
+// to it and may lie outside it, so the segment is traced through the world in that block's
+// coordinates, voxel by voxel: a block in front of the target takes the hit, and the target answers
+// true only when its own outline is the first one the segment meets. The outline is the one
+// block_selection reads, moved to the voxel it belongs to.
+static union grug_value TTC_block_ray_trace(ARGS) {
+    UNUSED;
+    if (!get_obj(a[1]._id, K_LEVEL)) return fail("TestTickContext.block_ray_trace: not a Level");  // SMOKETEST_EXCL_BRANCH: no committed test passes anything but a Level
+    long p[3];
+    pos_arg(a + 1, p);
+    double s[3] = {p[0] + a[5]._number, p[1] + a[6]._number, p[2] + a[7]._number};
+    double e[3] = {p[0] + a[8]._number, p[1] + a[9]._number, p[2] + a[10]._number};
+    double d[3] = {e[0] - s[0], e[1] - s[1], e[2] - s[2]};
+    long cur[3] = {java_int(floor(s[0])), java_int(floor(s[1])), java_int(floor(s[2]))};
+    // The next voxel boundary on each axis, and how much t a whole voxel takes on it.
+    int step[3];
+    double tmax[3], tdelta[3];
+    for (int i = 0; i < 3; i++) {
+        if (d[i] > 0.0) { step[i] = 1; tmax[i] = (cur[i] + 1 - s[i]) / d[i]; tdelta[i] = 1.0 / d[i]; }
+        else if (d[i] < 0.0) { step[i] = -1; tmax[i] = (cur[i] - s[i]) / d[i]; tdelta[i] = -1.0 / d[i]; }
+        else { step[i] = 0; tmax[i] = INFINITY; tdelta[i] = INFINITY; }
+    }
+    for (;;) {
+        struct outline o;
+        char err[4096];
+        if (!outline_at(a[1], cur[0], cur[1], cur[2], &o, err)) return fail("%s", err);
+        for (size_t i = 0; i < o.n; i++) {
+            double wb[6] = {cur[0] + o.v[i][0], cur[1] + o.v[i][1], cur[2] + o.v[i][2],
+                            cur[0] + o.v[i][3], cur[1] + o.v[i][4], cur[2] + o.v[i][5]};
+            if (!segment_box_hit(wb, s, d)) continue;
+            if (o.unknown) stubbed = true;  // SMOKETEST_EXCL: no committed test puts a vanilla block in a traced ray
+            return boolean(cur[0] == p[0] && cur[1] == p[1] && cur[2] == p[2]);  // SMOKETEST_EXCL_BRANCH: no committed test puts a block in front of the target, so the hit is always the target
+        }
+        int axis = 0;
+        if (tmax[1] < tmax[0]) axis = 1;
+        if (tmax[2] < tmax[axis]) axis = 2;
+        if (tmax[axis] > 1.0) break;
+        cur[axis] += step[axis];
+        tmax[axis] += tdelta[axis];
+    }
+    return boolean(false);
+}
+REGISTER("TestTickContext", "block_ray_trace", TTC_block_ray_trace);
 
 // =============================================================================================
 // SECTION: Item entities
