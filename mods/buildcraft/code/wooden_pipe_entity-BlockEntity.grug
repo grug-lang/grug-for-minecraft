@@ -654,8 +654,8 @@ local _store(item: Item, damage: number, count: number) {
 }
 
 # Which kind of pipe stands at a position: 0 for none, 1 for a wooden pipe, 2 for a cobblestone pipe,
-# 3 for a stone pipe, 4 for a golden pipe and 5 for an iron pipe. Every pipe's copy of this has to
-# agree.
+# 3 for a stone pipe, 4 for a golden pipe, 5 for an iron pipe, 6 for a wooden power pipe, 7 for a
+# stone power pipe and 8 for a golden power pipe. Every pipe's copy of this has to agree.
 local _pipe_kind(nx: number, ny: number, nz: number) number {
     name: string = level.get_block(nx, ny, nz)
     if name == "grug:wooden_pipe" {
@@ -673,12 +673,27 @@ local _pipe_kind(nx: number, ny: number, nz: number) number {
     if name == "grug:iron_pipe" {
         return 5
     }
+    if name == "grug:wooden_power_pipe" {
+        return 6
+    }
+    if name == "grug:stone_power_pipe" {
+        return 7
+    }
+    if name == "grug:golden_power_pipe" {
+        return 8
+    }
     return 0
 }
 
 # PipeLogicWood.isPipeConnected: another wooden pipe is refused, because pipes.alwaysConnect is false
 # by default, and every other pipe connects.
+# A power pipe is not an item pipe, and BlockGenericPipe.isPipeConnected refuses two pipes
+# whose transports are not assignable one from the other, so the power kinds are refused
+# before the logic is asked: 6 is a wooden power pipe, 7 a stone one and 8 a golden one.
 local _pipe_connects(kind: number) bool {
+    if kind >= 6 {
+        return false
+    }
     return kind != 1
 }
 
