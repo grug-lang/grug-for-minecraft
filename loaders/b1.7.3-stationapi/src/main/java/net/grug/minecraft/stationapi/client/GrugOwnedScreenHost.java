@@ -1,6 +1,7 @@
 package net.grug.minecraft.stationapi.client;
 
 import net.fabricmc.loader.api.FabricLoader;
+import net.grug.minecraft.core.GrugClipboardEdit;
 import net.grug.minecraft.core.GrugRunWindow;
 import net.grug.minecraft.grug.GrugListMath;
 import net.grug.minecraft.grug.GrugOverlay;
@@ -21,6 +22,7 @@ import org.lwjgl.input.Mouse;
 import org.lwjgl.opengl.GL11;
 
 import java.awt.Toolkit;
+import java.awt.datatransfer.Clipboard;
 import java.awt.datatransfer.StringSelection;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -1080,23 +1082,46 @@ public final class GrugOwnedScreenHost extends Screen implements GrugScreenGeome
         }
 
         /**
-         * Copies the selection, or cuts it, and answers whether the text changed. A headless client
-         * has no system clipboard to write, which is the same client whose paste reads nothing; the
-         * cut still removes the text, which is what the player asked for.
+         * Copies the selection, or cuts it, and answers whether the text changed. The clipboard is
+         * probed before the write, so a headless client and a write that failed are not one path:
+         * {@link GrugClipboardEdit} decides, and a headless client still cuts (#1968).
          */
         private boolean copySelection(boolean cut) {
             if (!hasSelection()) return false;
             String selected = text.substring(selectionLow(), selectionHigh());
+            return clipboardEdit(selected, cut) && deleteSelection();
+        }
+
+        /**
+         * Writes {@code selected} to the system clipboard and answers whether {@link
+         * GrugClipboardEdit} says the field removes the selection.
+         *
+         * <p>The probe is the clipboard the write needs, which a headless client has none of: that
+         * client's paste reads nothing, and its cut still removes the text. A clipboard that exists
+         * but throws on the write, as one another application holds does, keeps the selection, so a
+         * paste cannot insert the clipboard's older contents in its place.
+         */
+        private static boolean clipboardEdit(String selected, boolean cut) {
+            Clipboard clipboard = null;
             try {
-                Toolkit.getDefaultToolkit()
-                        .getSystemClipboard()
-                        .setContents(new StringSelection(selected), null);
+                clipboard = Toolkit.getDefaultToolkit().getSystemClipboard();
             } catch (RuntimeException e) {
-                // A run whose window has no clipboard still cuts, which is the edit the player
-                // asked for; the paste that follows reads nothing, as it does there.
-                return cut && deleteSelection();
+                // A headless client has no system clipboard, which is the client whose paste
+                // reads nothing either.
             }
-            return cut && deleteSelection();
+            GrugClipboardEdit.Write write;
+            if (clipboard == null) {
+                write = GrugClipboardEdit.Write.NO_CLIPBOARD;
+            } else {
+                try {
+                    clipboard.setContents(new StringSelection(selected), null);
+                    write = GrugClipboardEdit.Write.WRITTEN;
+                } catch (RuntimeException e) {
+                    // Another application holds the clipboard, so it keeps its older contents.
+                    write = GrugClipboardEdit.Write.FAILED;
+                }
+            }
+            return GrugClipboardEdit.deletesSelection(cut, write);
         }
     }
 }
