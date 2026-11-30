@@ -529,6 +529,17 @@ static void clear_overlays(void);
 // =============================================================================================
 // Test state, the part of the runner a test can reach.
 static long cur_tick;
+// Wall-clock milliseconds since the running test started, as TestTickContext.elapsed_millis answers
+// them. The real host reads the runner's clock; this host has no server thread that a stall blocks,
+// so a stall adds the time it models to test_elapsed_ms instead, which keeps the wall clock moving
+// where the real one would (#2053).
+static double test_elapsed_ms;
+static double test_started_ms;
+static double monotonic_ms(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (double)ts.tv_sec * 1000.0 + (double)ts.tv_nsec / 1e6;
+}
 static bool not_done_called;
 static char* expected_error;
 static bool quiet;
@@ -647,6 +658,14 @@ static union grug_value TTC_not_done(ARGS) { UNUSED; not_done_called = true; ret
 REGISTER("TestTickContext", "not_done", TTC_not_done);
 static union grug_value TTC_current_tick(ARGS) { UNUSED; return num((double)cur_tick); }
 REGISTER("TestTickContext", "current_tick", TTC_current_tick);
+// Wall-clock milliseconds since the test started, which is real time here plus the pause each
+// TestTickContext.stall models without blocking. The real host's runner clock includes the stall
+// because the stall blocks its thread (#2053).
+static union grug_value TTC_elapsed_millis(ARGS) {
+    UNUSED;
+    return num(test_elapsed_ms + monotonic_ms() - test_started_ms);
+}
+REGISTER("TestTickContext", "elapsed_millis", TTC_elapsed_millis);
 static union grug_value TTC_expect_error(ARGS) {
     UNUSED;
     // The real runner matches with contains(), so an empty message would accept every error; here
@@ -5234,6 +5253,9 @@ static union grug_value TTC_stall(ARGS) {
     UNUSED;
     stubbed = true;
     if (!(a[1]._number >= 0 && a[1]._number <= 10000)) return fail("The time has to be from 0 to 10000 milliseconds");
+    // Nothing blocks here, so the pause the call models goes on the wall clock instead, which is
+    // what elapsed_millis reads (#2053).
+    test_elapsed_ms += a[1]._number;
     return none();
 }
 REGISTER("TestTickContext", "stall", TTC_stall);
@@ -7687,6 +7709,8 @@ static int run_test(const char* label, uint64_t file_id, uint64_t tick_fn, uint6
     stubbed = false;
     settle_ticks = 0;
     cur_tick = 0;
+    test_elapsed_ms = 0;
+    test_started_ms = monotonic_ms();
     free(expected_error);
     expected_error = NULL;
     void* entity = grug_create_entity(g_state, file_id);

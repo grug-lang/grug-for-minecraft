@@ -1604,6 +1604,11 @@ public class HostFunctions {
         return (double) GrugTestState.currentTestTick;
     }
 
+    public static double TestTickContext_elapsed_millis(long contextId) {
+        if (!requireTickContext("TestTickContext.elapsed_millis", contextId)) return 0.0;
+        return GrugTestState.elapsedTestMilliseconds();
+    }
+
     public static void TestTickContext_not_done(long contextId) {
         if (!requireTickContext("TestTickContext.not_done", contextId)) return;
         GrugTestState.testNotDone = true;

@@ -5441,6 +5441,12 @@
 						}
 					]
 				},
+				"elapsed_millis": {
+					"description": "Test only: how many milliseconds of wall-clock time have passed since the running test started, measured from the same instant the runner records as its start, so the setup before its first tick is included. It is not a count of game ticks: a starved 1.20.6 integrated server can run thousands of game ticks behind, so a wait bounded by ticks lasts a fraction of a second there, and a test whose real duration matters bounds it with this instead (#2053). A wait still asserts the condition it waits for; this is the bound, not the signal. Only legal on the context tick() was passed, while that call is running: a context saved for later is refused.",
+					"return_type": {
+						"name": "number"
+					}
+				},
 				"expect_error": {
 					"description": "Marks the current test as expecting the next host call to fail with an error whose message contains the given substring. The runner then accepts the resulting abort as a pass, which is how the error branches of host functions are exercised. Only legal on the context tick() was passed, while that call is running: a context saved for later is refused.",
 					"parameters": [

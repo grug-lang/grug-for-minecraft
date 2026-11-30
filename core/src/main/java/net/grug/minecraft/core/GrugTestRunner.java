@@ -357,12 +357,6 @@ public class GrugTestRunner {
     private int currentTick = 0;
 
     /**
-     * When the running test started, so its duration can be worked out when it ends, and -1 until a
-     * test has started, so a test that never did is not timed as if it took the whole run.
-     */
-    private long currentTestStartNanos = -1;
-
-    /**
      * How many tests this runner has started, raised once a test's room is built and before its
      * first tick.
      *
@@ -804,6 +798,10 @@ public class GrugTestRunner {
         this.ops = ops;
         this.coverage = coverage;
         this.clock = clock;
+        // The host functions time a test with the same clock, so elapsed_millis and the test's own
+        // duration in the log measure from one instant. A unit-test runner's step clock reaches
+        // them too, which is what pins them in a unit test.
+        GrugTestState.testClock = clock;
         this.boxBuilder = boxBuilder;
         this.repeats = repeats;
         this.repeatsRemaining = repeats;
@@ -1502,12 +1500,12 @@ public class GrugTestRunner {
      * slow.
      */
     private void recordTestTime(String path) {
-        if (currentTestStartNanos < 0) {
+        if (GrugTestState.testStartNanos < 0) {
             // The test never started, so it took no time, and must not be timed from the start of
             // whatever test it did not replace.
             return;
         }
-        testNanos.put(path, clock.getAsLong() - currentTestStartNanos);
+        testNanos.put(path, clock.getAsLong() - GrugTestState.testStartNanos);
     }
 
     /**
@@ -1776,7 +1774,7 @@ public class GrugTestRunner {
 
         // Started before the entity exists, so the time includes the setup a test needs rather than
         // reporting only the part after it, which would make the cheapest test look free.
-        currentTestStartNanos = clock.getAsLong();
+        GrugTestState.testStartNanos = clock.getAsLong();
 
         System.out.println("[GRUG CI] Executing test: " + path);
 
@@ -2146,7 +2144,7 @@ public class GrugTestRunner {
         GrugRunWindow.forgetParkPoint();
         // The test's start goes back to "no test has started" with the rest, so a test that is not
         // started, such as the one a reload deadline fails, is not timed from this test's start.
-        currentTestStartNanos = -1;
+        GrugTestState.testStartNanos = -1;
         // The test is over, so frames draw again until the next test's room is built, whether it
         // passed, failed or aborted. That also puts drawing back after the last test, so a client
         // that outlives a run is the client the run found. See GrugFrameRequest.

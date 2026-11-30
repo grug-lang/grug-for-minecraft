@@ -7,6 +7,7 @@ import net.grug.minecraft.core.GrugTestRunner;
 import java.util.ArrayDeque;
 import java.util.Queue;
 import java.util.function.LongPredicate;
+import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 
 /**
@@ -185,6 +186,32 @@ public final class GrugTestState {
      * {@code TestInitContext.set_max_ticks}.
      */
     public static int maxTestTicks = GrugTestRunner.DEFAULT_MAX_TEST_TICKS;
+
+    /**
+     * The wall clock the running test is timed with, which is the same clock the runner times a
+     * test with: the runner gives it that clock, and a unit test sets one it can step. Wall clock
+     * rather than game ticks, because a starved 1.20.6 integrated server runs thousands of game
+     * ticks behind, so a tick count is a fraction of a second there while this stays real time
+     * (#2053).
+     */
+    public static LongSupplier testClock = System::nanoTime;
+
+    /**
+     * When the running test started on {@link #testClock}, or -1 when none has started. The runner
+     * sets it from the read it records as the test's start, so {@code
+     * TestTickContext.elapsed_millis} and the runner's per-test timing measure from one instant,
+     * and clears it when the test ends.
+     */
+    public static long testStartNanos = -1;
+
+    /**
+     * Wall-clock milliseconds since the running test started, which is what {@code
+     * TestTickContext.elapsed_millis} answers. A test that has not started answers 0.
+     */
+    public static double elapsedTestMilliseconds() {
+        if (testStartNanos < 0) return 0.0;
+        return (testClock.getAsLong() - testStartNanos) / 1_000_000.0;
+    }
 
     /**
      * How many runtime errors have been raised so far. The runner compares it across a call to tell
