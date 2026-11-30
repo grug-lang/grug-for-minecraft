@@ -74,6 +74,38 @@ public final class GrugListMath {
     }
 
     /**
+     * The last row of the first {@code rows} whose painted top edge is at or above {@code y}, or -1
+     * when no row's is. The caller passes the number of rows the viewport shows, not the list's row
+     * count, so the search stays where {@code index * rowHeight - scroll} is small and its cast to
+     * a pixel cannot wrap.
+     *
+     * <p>No two rows share a painted top edge at a row height of one pixel or more. Below one pixel
+     * later rows can share a line, and the later one is drawn over the earlier one, so the earlier
+     * row's band is covered. Its text is not: the host draws a row's text above the row's painted
+     * band, so a frame that asks only the later row of the line leaves the earlier row's glyphs
+     * out. That is the trade that keeps a list of a million rows finite, and this helper answers
+     * the later row so the frame asks the row a click on the line selects.
+     */
+    public static int lastPaintedRowAtOrAbove(double y, double scroll, int rows, double rowHeight) {
+        if (rows <= 0 || rowHeight <= 0.0) return -1;
+        // The painted tops only rise as the index does, so a binary search finds the last one at
+        // or above the point.
+        int low = 0;
+        int high = rows - 1;
+        int index = -1;
+        while (low <= high) {
+            int middle = low + ((high - low) >>> 1);
+            if (paintedRowTop(middle, scroll, rowHeight) <= y) {
+                index = middle;
+                low = middle + 1;
+            } else {
+                high = middle - 1;
+            }
+        }
+        return index;
+    }
+
+    /**
      * The row a point inside the list is painted as belonging to, or -1 when it belongs to none.
      * The point answers with the row whose painted top edge is the last at or above it, so a click
      * on a row's first painted pixel is that row's even when the unrounded position would put it in
@@ -87,25 +119,15 @@ public final class GrugListMath {
             double y, double height, double scroll, int rows, double rowHeight) {
         if (rows <= 0 || rowHeight <= 0.0 || !(height > 0.0)) return -1;
         if (!(y >= 0.0) || y >= height) return -1;
+        // The rows below the viewport paint at or below its bottom edge, so the search stops at
+        // the last one it shows: a huge row count cannot take the index times the row height past
+        // the int a painted top rounds to.
+        int last = Math.min(rows - 1, lastVisible(scroll, rows, rowHeight, height));
+        if (last < 0) return -1;
         if (y < paintedRowTop(0, scroll, rowHeight)) return -1;
-        int belowLast = paintedRowTop(rows - 1, scroll, rowHeight) + paintedRowHeight(rowHeight);
+        int belowLast = paintedRowTop(last, scroll, rowHeight) + paintedRowHeight(rowHeight);
         if (y >= belowLast) return -1;
-        // The painted tops only rise as the index does, so a binary search finds the last one at
-        // or above the point. A row height below one pixel lets two rows share a top, and the
-        // later row answers then, because it was drawn over the earlier one.
-        int low = 0;
-        int high = rows - 1;
-        int index = 0;
-        while (low <= high) {
-            int middle = (low + high) >>> 1;
-            if (paintedRowTop(middle, scroll, rowHeight) <= y) {
-                index = middle;
-                low = middle + 1;
-            } else {
-                high = middle - 1;
-            }
-        }
-        return index;
+        return lastPaintedRowAtOrAbove(y, scroll, last + 1, rowHeight);
     }
 
     /** The selection left after the row count becomes {@code rows}: -1 when its row is gone. */

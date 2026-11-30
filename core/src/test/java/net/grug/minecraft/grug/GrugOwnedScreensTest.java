@@ -17,6 +17,7 @@ import org.junit.jupiter.api.Test;
 import java.lang.reflect.Field;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 /**
@@ -1783,6 +1784,240 @@ class GrugOwnedScreensTest {
                 1,
                 recorder.count(script.screenListRowFnId),
                 "the row that hid the list is the last one the frame asks");
+    }
+
+    /** Records the index of every row this frame asks, and answers its text. */
+    private List<Integer> recordAskedRows() {
+        List<Integer> asked = new ArrayList<>();
+        recorder.onListRow =
+                () -> {
+                    Asked call = recorder.asked.get(recorder.asked.size() - 1);
+                    GrugListRowResponse response =
+                            (GrugListRowResponse)
+                                    GrugEntities.entityData.get(call.argumentId).object;
+                    HostFunctions.ListRowResponse_set_text(call.argumentId, "x");
+                    asked.add(response.index());
+                };
+        return asked;
+    }
+
+    /**
+     * Every row the viewport shows when the list asks for all of them, which is what `main` does.
+     */
+    private static List<Integer> everyVisibleRow(
+            double scroll, int rows, double rowHeight, double height) {
+        List<Integer> visible = new ArrayList<>();
+        int last = GrugListMath.lastVisible(scroll, rows, rowHeight, height);
+        for (int index = GrugListMath.firstVisible(scroll, rows, rowHeight);
+                index <= last;
+                index++) {
+            visible.add(index);
+        }
+        return visible;
+    }
+
+    /** The pixel lines a set of answered rows paints, one entry per line of the list's height. */
+    private static boolean[] paintedLines(
+            List<Integer> rows, double scroll, double rowHeight, int lines) {
+        boolean[] painted = new boolean[lines];
+        int rowPixels = GrugListMath.paintedRowHeight(rowHeight);
+        for (int row : rows) {
+            int top = GrugListMath.paintedRowTop(row, scroll, rowHeight);
+            for (int line = Math.max(0, top); line < Math.min(lines, top + rowPixels); line++) {
+                painted[line] = true;
+            }
+        }
+        return painted;
+    }
+
+    @Test
+    void aRowThatShrinksTheListStillAsksEveryRowThatFits() {
+        GrugOwnedScreen screen = openScreen();
+        GrugWidget[] list = new GrugWidget[1];
+        recorder.onInit =
+                () -> {
+                    list[0] = screen.declareList("list", 0, 0, 100, 100, 10).widget;
+                    list[0].applyRows(5);
+                };
+        init(screen, 320, 240);
+        List<Integer> asked = new ArrayList<>();
+        recorder.onListRow =
+                () -> {
+                    Asked call = recorder.asked.get(recorder.asked.size() - 1);
+                    GrugListRowResponse response =
+                            (GrugListRowResponse)
+                                    GrugEntities.entityData.get(call.argumentId).object;
+                    HostFunctions.ListRowResponse_set_text(call.argumentId, "x");
+                    asked.add(response.index());
+                    if (response.index() == 0) list[0].applyRows(3);
+                };
+        GrugOwnedScreens.prepareFrame(screen);
+
+        // The frame re-reads the count after every answer, so the rows the shorter list still has
+        // are asked, and only the rows it dropped are skipped (#1871).
+        assertEquals(List.of(0, 1, 2), asked);
+        assertEquals(3, list[0].frameRows().size());
+    }
+
+    @Test
+    void aRowThatGrowsTheListAsksTheRowsThatNowFit() {
+        GrugOwnedScreen screen = openScreen();
+        GrugWidget[] list = new GrugWidget[1];
+        recorder.onInit =
+                () -> {
+                    list[0] = screen.declareList("list", 0, 0, 100, 100, 10).widget;
+                    list[0].applyRows(3);
+                };
+        init(screen, 320, 240);
+        List<Integer> asked = new ArrayList<>();
+        recorder.onListRow =
+                () -> {
+                    Asked call = recorder.asked.get(recorder.asked.size() - 1);
+                    GrugListRowResponse response =
+                            (GrugListRowResponse)
+                                    GrugEntities.entityData.get(call.argumentId).object;
+                    HostFunctions.ListRowResponse_set_text(call.argumentId, "x");
+                    asked.add(response.index());
+                    if (response.index() == 0) list[0].applyRows(6);
+                };
+        GrugOwnedScreens.prepareFrame(screen);
+
+        assertEquals(List.of(0, 1, 2, 3, 4, 5), asked);
+    }
+
+    @Test
+    void aSubPixelRowHeightPaintsEveryLineTheFullListPaints() {
+        GrugOwnedScreen screen = openScreen();
+        GrugWidget[] list = new GrugWidget[1];
+        recorder.onInit =
+                () -> {
+                    list[0] = screen.declareList("list", 0, 0, 100, 30, 0.5).widget;
+                    list[0].applyRows(100);
+                };
+        init(screen, 320, 240);
+        List<Integer> asked = recordAskedRows();
+        GrugOwnedScreens.prepareFrame(screen);
+
+        // `main` asks all 60 rows that touch the 30 pixel viewport. The bound asks only the 30 rows
+        // the pixels show, one per line, and paints exactly the same lines.
+        boolean[] full = paintedLines(everyVisibleRow(0.0, 100, 0.5, 30.0), 0.0, 0.5, 30);
+        boolean[] painted = paintedLines(asked, 0.0, 0.5, 30);
+        assertTrue(
+                Arrays.equals(full, painted), "the bound paints every line the full pass paints");
+        for (int line = 0; line < 30; line++) {
+            assertTrue(painted[line], "line " + line + " is painted");
+        }
+        assertTrue(asked.size() <= 31, "a 30 pixel list asks about its height in rows");
+        assertEquals(asked.size(), list[0].frameRows().size());
+        for (int index : asked) {
+            int top = GrugListMath.paintedRowTop(index, 0.0, 0.5);
+            // The row on the bottom edge has its band outside the viewport but still draws its
+            // text above the edge, so only the rows with a line inside the viewport can be clicked.
+            if (top >= 30) continue;
+            assertEquals(
+                    index,
+                    GrugListMath.rowAtPainted(top + 0.5, 30.0, 0.0, 100, 0.5),
+                    "a click on the row's first line selects the row the frame asked");
+        }
+        for (int line = 0; line < 30; line++) {
+            assertTrue(
+                    asked.contains(GrugListMath.rowAtPainted(line + 0.5, 30.0, 0.0, 100, 0.5)),
+                    "line " + line + " selects a row the frame asked");
+        }
+    }
+
+    @Test
+    void aFractionalScrollSubPixelRowHeightPaintsEveryLineTheFullListPaints() {
+        GrugOwnedScreen screen = openScreen();
+        GrugWidget[] list = new GrugWidget[1];
+        recorder.onInit =
+                () -> {
+                    list[0] = screen.declareList("list", 0, 0, 100, 30, 0.5).widget;
+                    list[0].applyRows(100);
+                    list[0].scroll = 0.3;
+                };
+        init(screen, 320, 240);
+        List<Integer> asked = recordAskedRows();
+        GrugOwnedScreens.prepareFrame(screen);
+
+        boolean[] full = paintedLines(everyVisibleRow(0.3, 100, 0.5, 30.0), 0.3, 0.5, 30);
+        boolean[] painted = paintedLines(asked, 0.3, 0.5, 30);
+        assertTrue(
+                Arrays.equals(full, painted), "the bound paints every line the full pass paints");
+        for (int line = 0; line < 30; line++) {
+            assertTrue(painted[line], "line " + line + " is painted");
+        }
+        assertEquals(1, asked.get(0), "the later of the two rows on line 0 is asked");
+        for (int line = 0; line < 30; line++) {
+            assertTrue(
+                    asked.contains(GrugListMath.rowAtPainted(line + 0.5, 30.0, 0.3, 100, 0.5)),
+                    "line " + line + " selects a row the frame asked");
+        }
+    }
+
+    @Test
+    void aTinyRowHeightAsksOnlyTheRowItsSingleLinePaints() {
+        GrugOwnedScreen screen = openScreen();
+        GrugWidget[] list = new GrugWidget[1];
+        recorder.onInit =
+                () -> {
+                    list[0] = screen.declareList("list", 0, 0, 100, 30, 1e-9).widget;
+                    list[0].applyRows(10_000);
+                };
+        init(screen, 320, 240);
+        List<Integer> asked = recordAskedRows();
+        GrugOwnedScreens.prepareFrame(screen);
+
+        // Every one of the 10,000 rows paints the same single line, so the last one is the row the
+        // line shows, and it is the only row the frame asks.
+        assertEquals(List.of(9_999), asked);
+        assertEquals(1, list[0].frameRows().size());
+        assertTrue(
+                Arrays.equals(
+                        paintedLines(everyVisibleRow(0.0, 10_000, 1e-9, 30.0), 0.0, 1e-9, 30),
+                        paintedLines(asked, 0.0, 1e-9, 30)),
+                "the one asked row paints the line the full pass paints");
+        assertEquals(9_999, GrugListMath.rowAtPainted(0.5, 30.0, 0.0, 10_000, 1e-9));
+    }
+
+    @Test
+    void aVeryLongListAsksOnlyItsVisibleRows() {
+        GrugOwnedScreen screen = openScreen();
+        GrugWidget[] list = new GrugWidget[1];
+        recorder.onInit =
+                () -> {
+                    list[0] = screen.declareList("list", 0, 0, 100, 30, 10).widget;
+                    list[0].applyRows(430_000_000);
+                };
+        init(screen, 320, 240);
+        List<Integer> asked = recordAskedRows();
+        GrugOwnedScreens.prepareFrame(screen);
+
+        // Index times this row height passes 2^31 long before the list ends. The frame must ask
+        // the three rows the 30 pixel viewport shows, not an index wrapped by that overflow.
+        assertEquals(List.of(0, 1, 2), asked);
+        assertEquals(3, list[0].frameRows().size());
+    }
+
+    @Test
+    void aListThatPaintsNothingAsksNoRow() {
+        GrugOwnedScreen screen = openScreen();
+        GrugWidget[] list = new GrugWidget[3];
+        recorder.onInit =
+                () -> {
+                    list[0] = screen.declareList("empty", 0, 0, 100, 30, 10).widget;
+                    list[0].applyRows(0);
+                    list[1] = screen.declareList("flat", 0, 40, 100, 0, 10).widget;
+                    list[1].applyRows(5);
+                    list[2] = screen.declareList("thin", 0, 80, 100, 30, 10).widget;
+                    list[2].applyRows(5);
+                    list[2].rowHeight = 0.0;
+                };
+        init(screen, 320, 240);
+        recorder.asked.clear();
+        GrugOwnedScreens.prepareFrame(screen);
+
+        assertEquals(0, recorder.count(script.screenListRowFnId), "no list paints a row");
     }
 
     @Test
