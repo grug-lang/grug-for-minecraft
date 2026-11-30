@@ -1497,7 +1497,7 @@
 				},
 				{
 				"name": "screen_key",
-				"description": "Called by the game when a key is pressed or a character is typed while the screen is open, unless a text field of the screen has focus: the focused field gets the key instead, and this export is not asked at all while a field has focus, so typing into a field cannot be stolen by the mod. Escape is the exception, because the game closes the whole screen stack with it: this export is always asked for Escape whatever has focus, and the whole stack is ended after the export returns, with `screen_closed` asked once on the screen that was open. `take()` only keeps any other key from reaching the screen's widgets; it cannot keep Escape from ending the stack. The context is an overlay's key context, which carries the letter and digit keys, space, backspace, control and shift, and reports a typed character separately from its key, so a text field does not need it.",
+				"description": "Called by the game when a key is pressed or a character is typed while the screen is open, unless a text field of the screen has focus: the focused field gets the key instead, and this export is not asked at all while a field has focus, so typing into a field cannot be stolen by the mod. Escape is the exception, because the game closes the whole screen stack with it: this export is always asked for Escape whatever has focus, and the whole stack is ended after the export returns, with `screen_closed` asked once on the screen that was open. `take()` only keeps any other key from reaching the screen's widgets; it cannot keep Escape from ending the stack. A key it does not take reaches a list the player gave the keyboard by clicking it, which moves the list's selection with the up and down arrows and Home and End and asks `screen_widget_changed` as a click on a row does; anything else falls to the screen's widgets, as before. The context is an overlay's key context, which carries the letter and digit keys, space, backspace, control and shift, and reports a typed character separately from its key, so a text field does not need it.",
 				"engine_called": true,
 				"parameters": [
 				{
@@ -4362,7 +4362,7 @@
 					]
 				},
 				"add_list": {
-					"description": "Declares a scrolling list at the position and size given, with rows `row_height` pixels tall, and answers its Widget. It starts with no rows: `set_rows` says how many it has, and `screen_list_row` is asked for the text of each row the frame draws. The list draws its background, row separators, selection highlight and scrollbar at the rectangle asked for, on every loader, and the wheel scrolls it while the mouse is over it. A click on a row selects it and asks `screen_widget_changed`. A later `screen_init` that declares the same name answers the same Widget, moved and resized, and keeps its rows and its selection, because only `set_rows` and `select` change those. The other rules are `add_button`'s: only in `screen_init`, and the same name twice in one `screen_init` or a name of another kind is an err.",
+					"description": "Declares a scrolling list at the position and size given, with rows `row_height` pixels tall, and answers its Widget. It starts with no rows: `set_rows` says how many it has, and `screen_list_row` is asked for the text of each row the frame draws. The list draws its background, row separators, selection highlight and scrollbar at the rectangle asked for, on every loader, and the wheel scrolls it while the mouse is over it. A click on a row selects it and asks `screen_widget_changed`. After the player has pressed the list to give it the keyboard, the up and down arrows move the selection by one row and Home and End jump to the first and last row, each move asking `screen_widget_changed` as a click does, and the list scrolls the row it moved to into view. A later `screen_init` that declares the same name answers the same Widget, moved and resized, and keeps its rows and its selection, because only `set_rows`, `select` and the player move those. The other rules are `add_button`'s: only in `screen_init`, and the same name twice in one `screen_init` or a name of another kind is an err.",
 					"return_type": {
 						"name": "Widget"
 					},
@@ -6382,7 +6382,7 @@
 					]
 				},
 				"selected": {
-					"description": "The index of the row a list has selected, or -1 while it has none. A row the player clicks and a row `select` names are both selected this way, and `set_rows` drops the selection when the row it named is gone. Asking a widget that is not a list is an err naming its kind.",
+					"description": "The index of the row a list has selected, or -1 while it has none. A row the player clicks, a row the arrow keys move to and a row `select` names are all selected this way, and `set_rows` drops the selection when the row it named is gone. Asking a widget that is not a list is an err naming its kind.",
 					"return_type": {
 						"name": "number"
 					}

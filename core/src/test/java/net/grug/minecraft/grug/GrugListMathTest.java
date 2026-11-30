@@ -1,6 +1,8 @@
 package net.grug.minecraft.grug;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
 
@@ -199,5 +201,91 @@ class GrugListMathTest {
         assertEquals(4, GrugListMath.selectionAfterRowsChange(4, 5));
         assertEquals(-1, GrugListMath.selectionAfterRowsChange(5, 5));
         assertEquals(-1, GrugListMath.selectionAfterRowsChange(0, 0));
+    }
+
+    @Test
+    void onlyTheFourSelectionKeysMoveTheSelection() {
+        assertTrue(GrugListMath.isSelectionKey(GrugOverlay.KEY_UP));
+        assertTrue(GrugListMath.isSelectionKey(GrugOverlay.KEY_DOWN));
+        assertTrue(GrugListMath.isSelectionKey(GrugOverlay.KEY_HOME));
+        assertTrue(GrugListMath.isSelectionKey(GrugOverlay.KEY_END));
+        assertFalse(GrugListMath.isSelectionKey(GrugOverlay.KEY_LEFT));
+        assertFalse(GrugListMath.isSelectionKey(GrugOverlay.KEY_ENTER));
+        assertFalse(GrugListMath.isSelectionKey(0));
+    }
+
+    @Test
+    void theArrowKeysWalkTheRowsAndClampAtTheEnds() {
+        assertEquals(1, GrugListMath.selectionAfterKey(0, 3, GrugOverlay.KEY_DOWN));
+        assertEquals(2, GrugListMath.selectionAfterKey(1, 3, GrugOverlay.KEY_DOWN));
+        assertEquals(
+                2,
+                GrugListMath.selectionAfterKey(2, 3, GrugOverlay.KEY_DOWN),
+                "Down on the last row stays there");
+        assertEquals(1, GrugListMath.selectionAfterKey(2, 3, GrugOverlay.KEY_UP));
+        assertEquals(0, GrugListMath.selectionAfterKey(1, 3, GrugOverlay.KEY_UP));
+        assertEquals(
+                0,
+                GrugListMath.selectionAfterKey(0, 3, GrugOverlay.KEY_UP),
+                "Up on the first row stays there");
+        assertEquals(
+                Integer.MAX_VALUE - 1,
+                GrugListMath.selectionAfterKey(
+                        Integer.MAX_VALUE, Integer.MAX_VALUE, GrugOverlay.KEY_DOWN),
+                "a selection on the last row of the largest list does not overflow");
+    }
+
+    @Test
+    void homeAndEndJumpToTheEnds() {
+        assertEquals(0, GrugListMath.selectionAfterKey(2, 3, GrugOverlay.KEY_HOME));
+        assertEquals(2, GrugListMath.selectionAfterKey(0, 3, GrugOverlay.KEY_END));
+        assertEquals(0, GrugListMath.selectionAfterKey(-1, 3, GrugOverlay.KEY_HOME));
+        assertEquals(2, GrugListMath.selectionAfterKey(-1, 3, GrugOverlay.KEY_END));
+    }
+
+    @Test
+    void aListWithNoSelectionStartsAtItsFirstRow() {
+        assertEquals(0, GrugListMath.selectionAfterKey(-1, 3, GrugOverlay.KEY_DOWN));
+        assertEquals(0, GrugListMath.selectionAfterKey(-1, 3, GrugOverlay.KEY_UP));
+        assertEquals(-1, GrugListMath.selectionAfterKey(-1, 0, GrugOverlay.KEY_DOWN));
+        assertEquals(-1, GrugListMath.selectionAfterKey(-1, 0, GrugOverlay.KEY_HOME));
+        assertEquals(-1, GrugListMath.selectionAfterKey(-1, 0, GrugOverlay.KEY_END));
+    }
+
+    @Test
+    void aKeyTheListDoesNotTakeLeavesTheSelectionAlone() {
+        assertEquals(1, GrugListMath.selectionAfterKey(1, 3, GrugOverlay.KEY_LEFT));
+    }
+
+    @Test
+    void theScrollFollowsARowOutOfTheViewport() {
+        // Ten-pixel rows in a forty-pixel viewport, so rows 0 to 3 fill it at the top.
+        assertEquals(
+                10.0,
+                GrugListMath.scrollToShow(4, 0.0, 10, 10.0, 40.0),
+                "a row below the viewport scrolls it to the row's bottom edge");
+        assertEquals(
+                0.0,
+                GrugListMath.scrollToShow(0, 30.0, 10, 10.0, 40.0),
+                "a row above the viewport scrolls it to the row's top edge");
+        assertEquals(
+                30.0,
+                GrugListMath.scrollToShow(5, 30.0, 10, 10.0, 40.0),
+                "a row already shown keeps the scroll");
+        assertEquals(
+                60.0,
+                GrugListMath.scrollToShow(9, 0.0, 10, 10.0, 40.0),
+                "the last row stops at the largest scroll");
+        assertEquals(
+                50.0,
+                GrugListMath.scrollToShow(1, 0.0, 3, 50.0, 40.0),
+                "a row taller than the viewport shows its top");
+        assertEquals(
+                30.0,
+                GrugListMath.scrollToShow(-1, 30.0, 10, 10.0, 40.0),
+                "no row keeps the scroll");
+        assertEquals(0.0, GrugListMath.scrollToShow(0, 0.0, 0, 10.0, 40.0));
+        assertEquals(0.0, GrugListMath.scrollToShow(0, 0.0, 10, 0.0, 40.0));
+        assertEquals(0.0, GrugListMath.scrollToShow(0, 0.0, 10, 10.0, 0.0));
     }
 }

@@ -47,7 +47,9 @@ import java.util.Map;
  * the list. The keyboard reaches the focused text field and is never asked of {@code screen_key}
  * while a field has it, so typing cannot be taken from the field by the mod, except for Escape: the
  * game closes the screen with it, so a mod that runs its screen's own close from screen_key would
- * otherwise never hear of the close.
+ * otherwise never hear of the close. A list the player pressed takes the arrow keys, Home and End
+ * after the mod's {@code screen_key} declined them, so a keyboard-only player can move its
+ * selection (#1922).
  *
  * <p>The screen never pauses the game: a mod builds in the world it draws over. A screen the game
  * takes away, on Escape or because another screen replaced it, tells core in {@link
@@ -113,6 +115,13 @@ public final class GrugOwnedScreenHost extends GuiScreen {
 
     /** The game's field for each text field widget. */
     private final Map<GrugWidget, GuiTextField> fields = new LinkedHashMap<>();
+
+    /**
+     * The list the player last pressed, which the selection keys move while no field has the
+     * keyboard, or null when no list does. This version has no widget focus of its own, so the
+     * press that selected a row is what hands its list the keyboard (#1922).
+     */
+    private GrugWidget focusedList;
 
     /**
      * The bounds each field was made with, because the game's field keeps its own as final and a
@@ -234,6 +243,9 @@ public final class GrugOwnedScreenHost extends GuiScreen {
                 }
             }
         }
+        // A rebuild drops the keyboard from a list, as it drops the focused field's mirror, so
+        // the list a re-init declares starts without it and the player presses a row again.
+        focusedList = null;
     }
 
     /** Rebuilds the widgets the way a resize does, so a test reaches a rebuild without one. */
@@ -421,6 +433,9 @@ public final class GrugOwnedScreenHost extends GuiScreen {
             } else if (widget.kind() == GrugWidgetKind.LIST) {
                 releaseFields(null);
                 if (button == 0) {
+                    // The press gives this list the keyboard even when it lands below the rows,
+                    // because the list's rectangle is what a player points at (#1922).
+                    focusedList = widget;
                     int index =
                             GrugListMath.rowAtPainted(
                                     y - round(widget.y()),
@@ -443,11 +458,15 @@ public final class GrugOwnedScreenHost extends GuiScreen {
         releaseFields(null);
     }
 
-    /** Takes the keyboard from every field but {@code keep}, which may be null. */
+    /**
+     * Takes the keyboard from every field but {@code keep}, which may be null, and from the list
+     * that had it.
+     */
     private void releaseFields(GuiTextField keep) {
         for (GuiTextField field : fields.values()) {
             if (field != keep) field.setFocused(false);
         }
+        focusedList = null;
     }
 
     @Override
@@ -463,9 +482,10 @@ public final class GrugOwnedScreenHost extends GuiScreen {
 
     /**
      * Delivers one press: a focused field gets it, otherwise {@code screen_key} is asked and a
-     * press it does not take closes the screen when it is Escape. A real press and a test's
-     * synthetic one both land here, so the two see the same order. Answers whether the press was
-     * used up, which is always true because Escape is the screen's own close.
+     * press it does not take reaches the focused list's rows, which the arrow keys, Home and End
+     * move (#1922), or closes the screen when it is Escape. A real press and a test's synthetic one
+     * both land here, so the two see the same order. Answers whether the press was used up, which
+     * is always true because Escape is the screen's own close.
      */
     boolean pressKey(
             char character, int key, boolean ctrl, boolean shift, boolean alt, boolean repeat) {
@@ -496,8 +516,27 @@ public final class GrugOwnedScreenHost extends GuiScreen {
             GrugOverlayHost.escapeScreenKey(character, ctrl, shift, repeat);
             return true;
         }
-        GrugOverlayHost.pressScreenKey(this, character, key, ctrl, shift, alt, repeat);
+        if (!GrugOverlayHost.pressScreenKey(this, character, key, ctrl, shift, alt, repeat)) {
+            listPress(key);
+        }
         return true;
+    }
+
+    /**
+     * Gives one press the mod's {@code screen_key} did not take to the focused list's rows, asking
+     * the mod through core as a click on a row does (#1922). A list that is not active or visible
+     * keeps its selection, which core decides, and a press of any other key moves nothing.
+     */
+    private void listPress(int key) {
+        // A screen_key answer may have closed or reopened the screen, and the list the press was
+        // for belongs to the open time before it (#1885).
+        if (focusedList == null || !GrugOwnedScreens.stillOpen(screen, generation)) return;
+        int code = GrugOverlay.keyCodeForName(Keyboard.getKeyName(key));
+        if (code < 0 || !GrugListMath.isSelectionKey(code)) return;
+        GrugOwnedScreens.listRowChanged(
+                screen,
+                focusedList,
+                GrugListMath.selectionAfterKey(focusedList.selected(), focusedList.rows(), code));
     }
 
     /**
