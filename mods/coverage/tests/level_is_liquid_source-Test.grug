@@ -49,9 +49,11 @@ export tick(ctx: TestTickContext) {
             ctx.assert(not level.is_liquid_source(x, y - 1, z), "Falling water should not be a source.")
             ctx.assert(level.is_liquid_source(x, y, z), "The source above should still be a source.")
 
-            # Lava is the other liquid the reference pumps, and its still block is a source too.
-            level.place_block(x, y + 1, z, "minecraft:lava")
-            ctx.assert(level.is_liquid_source(x, y + 1, z), "A placed lava block should be a source.")
+            # Lava is the other liquid the reference pumps, and its still block is a source too. It is
+            # placed away from the water, because a lava block that touches water hardens to stone
+            # and would answer as no liquid at all.
+            level.place_block(x + 2, y + 1, z, "minecraft:lava")
+            ctx.assert(level.is_liquid_source(x + 2, y + 1, z), "A placed lava block should be a source.")
 
             level.place_block(x, y, z, "minecraft:air")
             level.place_block(x, y + 1, z, "minecraft:air")
