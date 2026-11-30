@@ -868,6 +868,12 @@ public abstract class Grug125Adapter implements ModLoaderAdapter {
     }
 
     @Override
+    public Vec3 getEntityPosition(Object entityObj) {
+        Entity entity = (Entity) entityObj;
+        return new Vec3(entity.posX, entity.posY, entity.posZ);
+    }
+
+    @Override
     public void spawnEntity(Object levelObj, Object entityObj) {
         ((World) levelObj).spawnEntityInWorld((Entity) entityObj);
     }

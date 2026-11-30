@@ -457,6 +457,7 @@ String.trim(text: string) string
 .gui_width() number
 .high_block_round_trip() number
 .hot_reload_count(relative_path: string) number
+.item_entity_position(item_entity: ItemEntity) Vec3
 .light_applied(x: number, y: number, z: number) bool
 .list_row_error() string
 .load_nbt(block_entity: BlockEntity)
