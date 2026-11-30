@@ -108,6 +108,16 @@
 					"what": "The quarry's light is not raised by 0.5 while a machine in the 3 by 3 by 3 blocks around it is active.",
 					"why": "The reference's BlockMachineRoot.e adds 0.5 when a neighbour's tile entity is an active IMachine, and a grug block's light is a number its own init declares: no host function asks a neighbouring block entity whether its machine is active.",
 					"tracking_issue": 1543
+				},
+				{
+					"what": "An item pipe against a quarry draws no arm, where the reference's BlockQuarry.isPipeConnected answers true for every pipe on every side. The three power pipes do connect to the quarry, through PipeTransportPower.isPipeConnected's power-receptor clause, and the liquid pipes will have the same gap when they land.",
+					"why": "The item pipes' neighbour test asks the neighbour for an extractable slot, which is how they read any inventory, and the quarry exports none because it has no inventory in the port, so BlockQuarry's every-side answer for every pipe kind has no equivalent in the item pipe's rule.",
+					"tracking_issue": 1543
+				},
+				{
+					"what": "A machine beside a power pipe is asked for 25 energy whether or not it is asking for any, so an idle or finished quarry takes a share of the energy a running machine would have taken, and a machine that is not asking still receives.",
+					"why": "The reference's TileMachine.powerRequest answers its provider's maxEnergyReceived, 25, only while isActive() is true, and no host function gives a machine's own power request to a neighbouring block entity; a grug entity cannot read another entity's saved numbers either, so the pipe cannot ask. The receptor numbers this needs are #1567's gap.",
+					"tracking_issue": 1567
 				}
 			]
 		}

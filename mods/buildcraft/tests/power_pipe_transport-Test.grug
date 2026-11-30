@@ -13,8 +13,9 @@
 # pipe is the only one of the three that declares one.
 # The reference asks each machine it touches for its powerRequest, which TileMachine.powerRequest
 # answers with the provider's 25 only while the machine is active (TileMachine.java:9-11,
-# TileQuarry.isActive). The port has no power_request host function and its quarry has no mining yet
-# (#1543), so a non-pipe receptor is asked for that 25; the engine's 0 is named out in the entity.
+# TileQuarry.isActive). The port asks a non-pipe receptor for that 25 whether it is asking or not,
+# which is the power request deviation in about.json (#1567): the idle quarry below is asked for 25
+# and still receives, where the reference asks it for nothing. The engine's 0 is named out.
 # Only the engine is ticked with ctx.tick_block_entity where a stroke is involved, and everything
 # happens inside one tick() call, so the game's own tick cannot move the pipe in between. The test
 # waits for a time 5 to 15 ticks past a multiple of 20, so the engine gains nothing while it is
@@ -120,8 +121,10 @@ local _push_into_golden(ctx: TestTickContext, level: Level, x: number, y: number
 }
 
 # The push gives energy only to a pipe. A quarry beside the wooden power pipe is a receptor, so the
-# pipe asks it for power, but the provider keeps everything, and the quarry takes nothing until a
-# pipe has carried energy to it.
+# pipe asks it for power, though the quarry is idle and the reference would ask it for none: that is
+# the power request deviation in about.json (#1567), and the request it leaves is what this test
+# pins. The provider keeps everything, and the quarry takes nothing until a pipe has carried energy
+# to it.
 local _no_push_into_a_machine(ctx: TestTickContext, level: Level, x: number, y: number, z: number) {
     level.place_block(x, y, z, "grug:wooden_power_pipe")
     level.place_block(x, y - 1, z, "grug:quarry")
