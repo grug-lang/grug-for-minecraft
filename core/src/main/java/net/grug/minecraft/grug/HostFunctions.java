@@ -3757,22 +3757,32 @@ public class HostFunctions {
     /** The search text the cached answer of {@link #searchedItems} was made for. */
     private static String searchedText = null;
 
-    /** The item count {@link #searchedItems} was made for, so a changed list is searched again. */
+    /** The item count the cached {@link #searchedFields} was made for. */
     private static int searchedCount = -1;
 
     /**
-     * The screen serial {@link #searchedItems} was made on. The names depend on the language, which
-     * only changes on a screen of its own, so a new screen searches again, and no language or item
-     * list change goes unseen however many frames the same screen draws.
+     * The screen serial the cached {@link #searchedFields} was made on. The names and tooltips
+     * depend on the language, which only changes on a screen of its own, so a new screen reads them
+     * again, and no language or item list change goes unseen however many frames the same screen
+     * draws.
      */
     private static double searchedScreen = -1;
+
+    /**
+     * What every listed item's name, tooltip, tags and mods say, which is read once per screen and
+     * list rather than once per keystroke: the tooltip alone is the game's own tooltip call for
+     * every item, which the reference also reads once when it builds its index (#865).
+     */
+    private static GrugItemSearch.Fields searchedFields = null;
 
     /** The listed items' indexes that {@link #searchedText} matched. */
     private static List<Integer> searchedIndexes = null;
 
     /**
-     * The listed items' indexes the search text matches, searched again only when the text or the
-     * list changed, since an overlay asks once per frame. Null when this loader has no item list.
+     * The listed items' indexes the search text matches, searched again only when the text changed,
+     * since an overlay asks once per frame. The text the search matches is read again when the list
+     * or the screen changed, which is where the language may have changed under it. Null when this
+     * loader has no item list.
      */
     @GrugGenerated("reads the adapter's item list: a unit test has no game")
     private static List<Integer> searchedItems(String method, String text) {
@@ -3784,33 +3794,60 @@ public class HostFunctions {
             return null;
         }
         double screen = GrugOverlay.screenSerial();
-        if (searchedIndexes == null
-                || count != searchedCount
-                || screen != searchedScreen
-                || !text.equals(searchedText)) {
-            String[] names = new String[count];
-            String[] modIds = new String[count];
-            for (int index = 0; index < count; index++) {
-                Object item = adapter.listedItemByIndex(index);
-                String registryName = adapter.itemName(item);
-                String display = adapter.itemDisplayName(item);
-                names[index] =
-                        (display != null ? display : String.valueOf(registryName))
-                                .toLowerCase(Locale.ROOT);
-                String modId = adapter.itemModId(item);
-                modIds[index] = modId != null ? modId : GrugItemSearch.modIdOf(registryName);
-            }
-            searchedIndexes = GrugItemSearch.search(text, searchNames(names, modIds));
+        if (searchedFields == null || count != searchedCount || screen != searchedScreen) {
+            searchedFields = searchFields(adapter, count);
             searchedCount = count;
             searchedScreen = screen;
+            searchedText = null;
+        }
+        if (searchedIndexes == null || !text.equals(searchedText)) {
+            searchedIndexes = GrugItemSearch.search(text, searchedFields);
             searchedText = text;
         }
         return searchedIndexes;
     }
 
-    /** The search's view of the names {@link #searchedItems} read. */
-    static GrugItemSearch.Names searchNames(String[] names, String[] modIds) {
-        return new GrugItemSearch.Names() {
+    /**
+     * What the search reads of every listed item, in the list's order: its lower case display name,
+     * its tooltip lines cleaned the way the reference's tooltip search cleans them, its tag paths
+     * and its mod names and ids (#865). A loader with no item names names an item by its registry
+     * name, and a version with no tags answers none.
+     */
+    @GrugGenerated("reads the adapter's item list: a unit test has no game")
+    static GrugItemSearch.Fields searchFields(ModLoaderAdapter adapter, int count) {
+        String[] names = new String[count];
+        String[] tooltips = new String[count];
+        String[] tags = new String[count];
+        String[] mods = new String[count];
+        for (int index = 0; index < count; index++) {
+            Object item = adapter.listedItemByIndex(index);
+            String registryName = adapter.itemName(item);
+            String display = adapter.itemDisplayName(item);
+            names[index] =
+                    (display != null ? display : registryName != null ? registryName : "")
+                            .toLowerCase(Locale.ROOT);
+            String modId = adapter.itemModId(item);
+            if (modId == null) {
+                modId = GrugItemSearch.modIdOf(registryName);
+            }
+            String modName = adapter.itemModName(item);
+            tooltips[index] =
+                    GrugItemSearch.tooltipText(
+                            adapter.itemTooltipLines(item),
+                            names[index],
+                            modId,
+                            modName,
+                            registryName);
+            tags[index] = GrugItemSearch.tagText(adapter.itemTagIds(item));
+            mods[index] = GrugItemSearch.modText(modName, modId);
+        }
+        return searchFieldsOf(names, tooltips, tags, mods);
+    }
+
+    /** The search's view of the item texts {@link #searchFields} read. */
+    static GrugItemSearch.Fields searchFieldsOf(
+            String[] names, String[] tooltips, String[] tags, String[] mods) {
+        return new GrugItemSearch.Fields() {
             @Override
             public int count() {
                 return names.length;
@@ -3822,8 +3859,18 @@ public class HostFunctions {
             }
 
             @Override
-            public String modId(int index) {
-                return modIds[index];
+            public String tooltip(int index) {
+                return tooltips[index];
+            }
+
+            @Override
+            public String tags(int index) {
+                return tags[index];
+            }
+
+            @Override
+            public String mods(int index) {
+                return mods[index];
             }
         };
     }
@@ -4076,16 +4123,7 @@ public class HostFunctions {
 
     /** {@code text} without the {@code §} codes the game's own text may carry. */
     static String stripLegacyFormatting(String text) {
-        StringBuilder plain = new StringBuilder(text.length());
-        for (int index = 0; index < text.length(); index++) {
-            char character = text.charAt(index);
-            if (character == 167) {
-                index++;
-                continue;
-            }
-            plain.append(character);
-        }
-        return plain.toString();
+        return GrugItemSearch.stripFormatting(text);
     }
 
     public static long item_stack(long itemId, double damage, double count) {

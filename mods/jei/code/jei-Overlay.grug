@@ -22,9 +22,10 @@
 # reference's other unfocus paths, Enter and Escape (:24-26), are keys the host does not deliver. It
 # unfocuses on a screen change too. While it is focused the letters, the digits and the
 # space are typed into it and backspace deletes the last character, and the list shows only the
-# items the text matches, the reference's own search syntax (see search_item_count): words are
-# matched against the item name, an @ word against the mod, a minus removes, a bar separates
-# alternatives. A change of the text goes back to the first page. See #865.
+# items the text matches, the reference's own search syntax (see search_item_count): a word matches
+# the item's name and its tooltip, an @ word its mod names and ids, a # word its tooltip and a $
+# word its tags, a minus removes, a bar separates alternatives. A change of the text goes back to
+# the first page. See #865.
 
 slot: number = 18
 max_columns: number = 9
