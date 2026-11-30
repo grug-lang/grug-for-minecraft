@@ -1,0 +1,82 @@
+{
+    "format_version": "1.9.0",
+    "parent": "minecraft:block/block",
+    "render_type": "minecraft:cutout",
+    "textures": {
+        "all": "grug:block/marker",
+        "particle": "grug:block/marker"
+    },
+    "elements": [
+        {
+            "name": "x_plane_west",
+            "from": [6.99, 0, 0],
+            "to": [7.01, 16, 16],
+            "faces": {
+                "west": {
+                    "uv": [0, 0, 16, 16],
+                    "texture": "#all"
+                },
+                "east": {
+                    "uv": [0, 0, 16, 16],
+                    "texture": "#all"
+                }
+            }
+        },
+        {
+            "name": "x_plane_east",
+            "from": [8.99, 0, 0],
+            "to": [9.01, 16, 16],
+            "faces": {
+                "west": {
+                    "uv": [0, 0, 16, 16],
+                    "texture": "#all"
+                },
+                "east": {
+                    "uv": [0, 0, 16, 16],
+                    "texture": "#all"
+                }
+            }
+        },
+        {
+            "name": "z_plane_north",
+            "from": [0, 0, 6.99],
+            "to": [16, 16, 7.01],
+            "faces": {
+                "north": {
+                    "uv": [0, 0, 16, 16],
+                    "texture": "#all"
+                },
+                "south": {
+                    "uv": [0, 0, 16, 16],
+                    "texture": "#all"
+                }
+            }
+        },
+        {
+            "name": "z_plane_south",
+            "from": [0, 0, 8.99],
+            "to": [16, 16, 9.01],
+            "faces": {
+                "north": {
+                    "uv": [0, 0, 16, 16],
+                    "texture": "#all"
+                },
+                "south": {
+                    "uv": [0, 0, 16, 16],
+                    "texture": "#all"
+                }
+            }
+        },
+        {
+            "name": "sensor",
+            "from": [7, 8.99, 7],
+            "to": [9, 9.01, 9],
+            "faces": {
+                "up": {
+                    "uv": [7, 6, 8, 7],
+                    "texture": "#all"
+                }
+            }
+        }
+    ]
+}

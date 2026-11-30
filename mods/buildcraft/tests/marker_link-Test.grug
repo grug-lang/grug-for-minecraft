@@ -1,0 +1,73 @@
+# Covers TileMarker.tryConnection's link along all three axes and TileMarker.createLasers' box, from
+# BuildCraft 2.2.14 (#2019): a right click on a marker scans 1 to 63 blocks each way on every axis
+# whose vector is unset, takes the first marker it finds, and turns the clicked marker into the
+# group's origin with the found marker as that axis's vector. The port saves the whole group on every
+# marker, so the box is read from the origin or from any partner, and this test reads both.
+step: number = 0
+waited: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y()
+    z: number = origin.z()
+
+    if step == 0 {
+        level.place_block(x, y, z + 2, "grug:marker")
+        level.place_block(x + 5, y, z + 2, "grug:marker")
+        level.place_block(x, y + 4, z + 2, "grug:marker")
+        level.place_block(x, y, z + 8, "grug:marker")
+        ctx.use_block(level, x, y, z + 2)
+        step = 1
+        ctx.not_done()
+    } else {
+        marker: BlockEntity = _entity(ctx, level, x, y, z + 2)
+        if marker.get_saved_number("linked") == 0 {
+            waited = waited + 1
+            ctx.assert(waited < 100, "A right click on a marker should link it to the markers on its three axes.")
+            ctx.not_done()
+            return
+        }
+
+        ctx.assert(marker.get_saved_number("axis") == 3, "The clicked marker should become the group's origin.")
+        ctx.assert(marker.get_saved_number("origin_x") == x, "The origin should be the clicked marker's x.")
+        ctx.assert(marker.get_saved_number("origin_y") == y, "The origin should be the clicked marker's y.")
+        ctx.assert(marker.get_saved_number("origin_z") == z + 2, "The origin should be the clicked marker's z.")
+        ctx.assert(marker.get_saved_number("v0set") == 1, "The x axis should have linked the marker five blocks east.")
+        ctx.assert(marker.get_saved_number("v0x") == x + 5, "The x vector should be the marker five blocks east.")
+        ctx.assert(marker.get_saved_number("v1set") == 1, "The y axis should have linked the marker four blocks up.")
+        ctx.assert(marker.get_saved_number("v1y") == y + 4, "The y vector should be the marker four blocks up.")
+        ctx.assert(marker.get_saved_number("v2set") == 1, "The z axis should have linked the marker six blocks south.")
+        ctx.assert(marker.get_saved_number("v2z") == z + 8, "The z vector should be the marker six blocks south.")
+
+        ctx.assert(marker.get_saved_number("x_min") == x, "The box should start at the origin's x.")
+        ctx.assert(marker.get_saved_number("x_max") == x + 5, "The box should end at the x vector.")
+        ctx.assert(marker.get_saved_number("y_min") == y, "The box should start at the origin's y.")
+        ctx.assert(marker.get_saved_number("y_max") == y + 4, "The box should end at the y vector.")
+        ctx.assert(marker.get_saved_number("z_min") == z + 2, "The box should start at the origin's z.")
+        ctx.assert(marker.get_saved_number("z_max") == z + 8, "The box should end at the z vector.")
+
+        east: BlockEntity = _entity(ctx, level, x + 5, y, z + 2)
+        ctx.assert(east.get_saved_number("linked") == 1, "The x vector should hold the group too.")
+        ctx.assert(east.get_saved_number("axis") == 0, "The x vector should be the x axis's marker.")
+        ctx.assert(east.get_saved_number("origin_x") == x, "The x vector should know the same origin.")
+        ctx.assert(east.get_saved_number("x_max") == x + 5, "The x vector should answer the whole box.")
+
+        up: BlockEntity = _entity(ctx, level, x, y + 4, z + 2)
+        ctx.assert(up.get_saved_number("linked") == 1, "The y vector should hold the group too.")
+        ctx.assert(up.get_saved_number("axis") == 1, "The y vector should be the y axis's marker.")
+        ctx.assert(up.get_saved_number("y_max") == y + 4, "The y vector should answer the whole box.")
+
+        south: BlockEntity = _entity(ctx, level, x, y, z + 8)
+        ctx.assert(south.get_saved_number("linked") == 1, "The z vector should hold the group too.")
+        ctx.assert(south.get_saved_number("axis") == 2, "The z vector should be the z axis's marker.")
+        ctx.assert(south.get_saved_number("z_max") == z + 8, "The z vector should answer the whole box.")
+    }
+}
+
+local _entity(ctx: TestTickContext, level: Level, x: number, y: number, z: number) BlockEntity {
+    block_entity: Option[BlockEntity] = level.get_block_entity(x, y, z)
+    ctx.assert(block_entity.has(), "A placed marker should have a block entity.")
+    return block_entity.unwrap()
+}

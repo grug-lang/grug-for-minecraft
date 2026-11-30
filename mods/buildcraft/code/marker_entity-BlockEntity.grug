@@ -1,0 +1,13 @@
+# The Land Mark's body, as mod_BuildCraftCore.renderMarkerWithMeta draws the standing form (metadata
+# 5): two full-block planes through each of x = 0.4375 and x = 0.5625, the same pair through z, and
+# the 2 by 2 pixel sensor square the reference puts at y = 0.5625. The reference maps the whole
+# marker sprite onto each plane and the sensor samples the sprite's blue texel, so the body is the
+# torch the texture holds with a blue lens on top. The block's placement side is not in the API
+# yet, so this one model is drawn for every direction; the reference's six forms turn and offset it
+# per metadata.
+
+# The red box and the blue signal rays are separate drawings (TileMarker.createLasers and
+# switchSignals) and wait on RenderFrameContext.draw_box.
+export render(ctx: RenderContext) {
+    ctx.draw_model(r"assets/grug/models/block/marker.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+}
