@@ -33,6 +33,11 @@ export tick(ctx: TestTickContext) {
         ctx.assert(near.get_saved_number("linked") == 1, "The marker 63 blocks away should hold the group.")
         far: BlockEntity = _entity(ctx, level, x + 64, y, z + 2)
         ctx.assert(far.get_saved_number("linked") == 0, "The marker 64 blocks away should stay unlinked.")
+
+        # The fixture reaches past the cleared test area, which ends 16 blocks from the player, so
+        # the test takes its own markers out for the tests that come after it.
+        level.place_block(x + 63, y, z + 2, "minecraft:air")
+        level.place_block(x + 64, y, z + 2, "minecraft:air")
     }
 }
 
