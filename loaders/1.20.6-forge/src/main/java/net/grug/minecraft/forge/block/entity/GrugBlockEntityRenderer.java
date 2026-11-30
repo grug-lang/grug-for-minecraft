@@ -412,6 +412,8 @@ public class GrugBlockEntityRenderer implements BlockEntityRenderer<GrugBlockEnt
                             ux,
                             vy);
 
+                    // The reference's west face runs the image the other way along x, so the
+                    // same tile reads from the same side of the box.
                     boxVertex(
                             vertices,
                             pose,
@@ -420,7 +422,7 @@ public class GrugBlockEntityRenderer implements BlockEntityRenderer<GrugBlockEnt
                             (float) lx,
                             (float) hy,
                             (float) hz,
-                            u0,
+                            ux,
                             v0);
                     boxVertex(
                             vertices,
@@ -430,7 +432,7 @@ public class GrugBlockEntityRenderer implements BlockEntityRenderer<GrugBlockEnt
                             (float) lx,
                             (float) ly,
                             (float) hz,
-                            u0,
+                            ux,
                             vy);
                     boxVertex(
                             vertices,
@@ -440,7 +442,7 @@ public class GrugBlockEntityRenderer implements BlockEntityRenderer<GrugBlockEnt
                             (float) hx,
                             (float) ly,
                             (float) hz,
-                            ux,
+                            u0,
                             vy);
                     boxVertex(
                             vertices,
@@ -450,7 +452,7 @@ public class GrugBlockEntityRenderer implements BlockEntityRenderer<GrugBlockEnt
                             (float) hx,
                             (float) hy,
                             (float) hz,
-                            ux,
+                            u0,
                             v0);
 
                     boxVertex(
