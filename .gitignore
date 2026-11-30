@@ -51,3 +51,7 @@ reference-artifact.*
 
 # The real mod's jars that recreation.py downloads and verifies by hash for a reference run, never committed
 /reference-artifacts/
+
+# Local loader run logs, and the decompiled tree a local debugging run leaves. Never committed:
+/multiplayer-*-logs/
+/net/
