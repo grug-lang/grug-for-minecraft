@@ -110,8 +110,8 @@
 					"tracking_issue": 1543
 				},
 				{
-					"what": "An item pipe against a quarry draws no arm, where the reference's BlockQuarry.isPipeConnected answers true for every pipe on every side. The three power pipes do connect to the quarry, through PipeTransportPower.isPipeConnected's power-receptor clause, and the liquid pipes will have the same gap when they land.",
-					"why": "The item pipes' neighbour test asks the neighbour for an extractable slot, which is how they read any inventory, and the quarry exports none because it has no inventory in the port, so BlockQuarry's every-side answer for every pipe kind has no equivalent in the item pipe's rule.",
+					"what": "An item pipe against a quarry or a mining well draws no arm, where the reference's BlockQuarry.isPipeConnected and BlockMiningWell.isPipeConnected answer true for every pipe on every side, and both tiles' manageSolids is true. The three power pipes do connect to the quarry, through PipeTransportPower.isPipeConnected's power-receptor clause, and the liquid pipes will have the same gap when they land.",
+					"why": "The item pipes' neighbour test asks the neighbour for an extractable slot, which is how they read any inventory, and neither the quarry nor the mining well exports one because neither has an inventory in the port, so BlockQuarry's and BlockMiningWell's every-side answer for every pipe kind has no equivalent in the item pipe's rule.",
 					"tracking_issue": 1543
 				},
 				{
