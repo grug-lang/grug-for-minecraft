@@ -387,18 +387,35 @@ public final class GrugModelRenderer {
      * one whose item model cannot be drawn, which core has reported.
      */
     public static boolean drawItemForm(Block block) {
-        if (!(block instanceof GrugBlock)) return false;
-        GrugBlock grugBlock = (GrugBlock) block;
-        if (!grugBlock.drawsCustomGeometry()) return false;
-
-        List<GrugQuad> quads =
-                GrugModels.itemModel(
-                        GrugCore.getAdapter().getGrugModsDirectory(),
-                        GrugDeclarations.blockDataByFileId.get(grugBlock.blockFileId).id);
+        List<GrugQuad> quads = itemQuads(block);
         if (quads == null) return false;
 
-        drawAsItem(quads, grugBlock.drawsFlatLighting());
+        drawAsItem(quads, ((GrugBlock) block).drawsFlatLighting());
         return true;
+    }
+
+    /**
+     * The quads of {@code block}'s item model, or null if it does not draw its own geometry or its
+     * model cannot be drawn, which core has reported.
+     */
+    static List<GrugQuad> itemQuads(Block block) {
+        if (!(block instanceof GrugBlock)) return null;
+        GrugBlock grugBlock = (GrugBlock) block;
+        if (!grugBlock.drawsCustomGeometry()) return null;
+
+        return GrugModels.itemModel(
+                GrugCore.getAdapter().getGrugModsDirectory(),
+                GrugDeclarations.blockDataByFileId.get(grugBlock.blockFileId).id);
+    }
+
+    /**
+     * Whether {@code block}'s item form is a flat sprite, such as the Land Mark's 16 by 16 icon.
+     * The game draws such an item as its own icon, so {@link GrugItemRenderer} stays out of its
+     * way: a plane put through Forge's inventory transform comes out a sheared parallelogram, where
+     * the reference's item is the flat icon vanilla draws.
+     */
+    static boolean itemIsFlatSprite(Block block) {
+        return GrugModels.isSprite(itemQuads(block));
     }
 
     /**

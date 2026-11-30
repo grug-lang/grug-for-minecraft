@@ -10,7 +10,8 @@
         "BlockEntityRenderDispatcherMixin",
         "BlockRendererMixin",
         "StaleBlockEntityMixin",
-        "TesselatorMixin"
+        "TesselatorMixin",
+        "ItemRendererMixin"
     ],
     "injectors": {
         "defaultRequire": 1

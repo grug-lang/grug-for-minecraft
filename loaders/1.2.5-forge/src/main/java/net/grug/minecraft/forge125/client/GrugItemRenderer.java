@@ -45,7 +45,15 @@ public final class GrugItemRenderer implements IItemRenderer {
 
     @Override
     public boolean handleRenderType(ItemStack item, ItemRenderType type) {
-        return type != ItemRenderType.FIRST_PERSON_MAP;
+        if (type == ItemRenderType.FIRST_PERSON_MAP) return false;
+        // An item model that is a flat sprite is drawn by the game itself, the way BuildCraft
+        // 2.2.14 draws the Land Mark's item: vanilla's flat icon in the GUI and a billboarded
+        // sprite in the hand and on the ground. Drawing that model through Forge's block transform
+        // instead would shear the plane into a parallelogram.
+        // Item ids run past the block table's 4096 slots, so an item's id is not a block id until
+        // it is shown to be in range.
+        if (item == null || item.itemID < 0 || item.itemID >= Block.blocksList.length) return true;
+        return !GrugModelRenderer.itemIsFlatSprite(Block.blocksList[item.itemID]);
     }
 
     @Override
