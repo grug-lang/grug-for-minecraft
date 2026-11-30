@@ -1,0 +1,48 @@
+# TileMiningWell's block, BlockMiningWell: hardness 1.5 and Material.ground (acn.c), which the
+# port's "dirt" names. It is a full cube drawn from four textures, one per horizontal facing, so it
+# draws its own geometry and is non-opaque in the port, as the reference's BlockMachineRoot is not
+# (#1568). The digging is mining_well_entity-BlockEntity.grug.
+export init(ctx: BlockInitContext) {
+    ctx.set_hardness(1.5)
+    # BlockMiningWell calls setResistance(10), which is blockResistance 30 and reports 6 from
+    # getExplosionResistance (Block.java stores three times the argument and reports a fifth of the
+    # store). This number is that reported value, which is the same on every loader.
+    ctx.set_explosion_resistance(6.0)
+    ctx.set_material("dirt")
+    ctx.set_block_entity(e"mining_well_entity")
+    ctx.set_custom_render()
+}
+
+# BlockMiningWell.a(world, i, j, k, entityliving): the metadata is Utils.get2dOrientation(placer,
+# block) turned round, so the front faces the player. The placer's position is its x and z, and the
+# block's is its corner, as the reference passes new Position(i, j, k). The metadata is in
+# Orientations order, which is the number of the side the front is on: 2 north, 3 south, 4 west and
+# 5 east.
+# get2dOrientation takes the angle atan2(Dz, Dx) in degrees plus 180 and cuts it at 45, 135, 225 and
+# 315 degrees. grug has no atan2, so the same four cuts are made on Dx and Dz, which are the
+# placer's offset from the corner: the diagonals belong to the sector the reference's strict and
+# non-strict comparisons give them, and an offset of exactly zero is the angle 0 that atan2 answers,
+# 180 once the 180 is added. quarry-Block.grug makes the same four cuts.
+export placed(world: Level, x: number, y: number, z: number, placer: Player) {
+    position: Vec3 = placer.position()
+    dx: number = position.x() - x
+    dz: number = position.z() - z
+
+    # XPos, ZPos, XNeg and ZNeg, turned round, are 4, 2, 5 and 3.
+    meta: number = 3
+    if dx < 0 and Math.abs(dz) < Math.abs(dx) {
+        meta = 4
+    } else if dx > 0 and dz >= -dx and dz < dx {
+        meta = 5
+    } else if dz < 0 and Math.abs(dx) <= Math.abs(dz) {
+        meta = 2
+    } else if dx == 0 and dz == 0 {
+        meta = 5
+    }
+
+    well: Option[BlockEntity] = world.get_block_entity(x, y, z)
+    if well.has() {
+        well.unwrap().set_saved_number("meta", meta)
+        well.unwrap().redraw()
+    }
+}

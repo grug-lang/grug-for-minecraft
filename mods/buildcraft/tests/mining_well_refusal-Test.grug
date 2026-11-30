@@ -1,0 +1,51 @@
+# Covers TileMiningWell.doWork's refusal: the well may not dig bedrock or lava, whichever way the lava
+# flows, and it still spends the 25 energy of the step it refused. It digs water, which is not in the
+# reference's refuse set. The reference names the blocks by their 1.2.5 ids (pb.z, pb.C and pb.D);
+# Level.get_block has no canonical name for a flowing liquid on the older loaders, so the port asks
+# Level.get_liquid too and refuses either flow of lava. Each well is its own column, and each is
+# ticked at the same clock so only its own state decides.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    # Band 47, clear of the bands the other tests use.
+    y: number = Math.floor(origin.y()) + 47
+    z: number = Math.floor(origin.z())
+
+    level.place_block(x, y, z, "grug:mining_well")
+    level.place_block(x, y - 1, z, "minecraft:bedrock")
+    level.place_block(x + 4, y, z, "grug:mining_well")
+    level.place_block(x + 4, y - 1, z, "minecraft:lava")
+    level.place_block(x + 8, y, z, "grug:mining_well")
+    level.place_block(x + 8, y - 1, z, "minecraft:flowing_lava")
+    level.place_block(x + 12, y, z, "grug:mining_well")
+    level.place_block(x + 12, y - 1, z, "minecraft:water")
+
+    original_time: number = level.get_time()
+    level.set_time(50)
+
+    bedrock_well: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    bedrock_well.receive_energy(25)
+    ctx.tick_block_entity(bedrock_well, 1)
+    ctx.assert(level.get_block(x, y - 1, z) == "minecraft:bedrock", "The well should not dig bedrock.")
+    ctx.assert(bedrock_well.get_energy_stored() == 0, "A refused step should still spend its 25 energy.")
+
+    lava_well: BlockEntity = level.get_block_entity(x + 4, y, z).unwrap()
+    lava_well.receive_energy(25)
+    ctx.tick_block_entity(lava_well, 1)
+    ctx.assert(level.get_block(x + 4, y - 1, z) == "minecraft:lava", "The well should not dig still lava.")
+    ctx.assert(level.get_liquid(x + 4, y - 1, z).has(), "The lava should still be a liquid.")
+
+    flowing_well: BlockEntity = level.get_block_entity(x + 8, y, z).unwrap()
+    flowing_well.receive_energy(25)
+    ctx.tick_block_entity(flowing_well, 1)
+    ctx.assert(level.get_block(x + 8, y - 1, z) == "minecraft:flowing_lava", "The well should not dig flowing lava either.")
+
+    water_well: BlockEntity = level.get_block_entity(x + 12, y, z).unwrap()
+    water_well.receive_energy(25)
+    ctx.tick_block_entity(water_well, 1)
+    ctx.assert(level.get_block(x + 12, y - 1, z) == "grug:mining_pipe", "The well should dig water, which is not refused.")
+    ctx.assert(level.count_item_entities(x + 12.5, y, z + 0.5, 2.0) == 0, "Water should leave no item behind.")
+
+    level.set_time(original_time)
+}
