@@ -37,4 +37,12 @@ if [[ ! -f "${JAR}" ]]; then
     mv "${JAR}.tmp" "${JAR}"
 fi
 
-exec java -jar "${JAR}" "$@"
+# The formatter's Main.formatFiles starts a fixed pool of min(20, fileCount) threads, and the CLI
+# has no option for either the pool or the heap, so `--all-files` formats 20 files at once in one
+# JVM. Without a heap flag that JVM takes a quarter of physical RAM as its ceiling and G1 grows
+# towards it, which peaked near 4 GB here and hard-locked a 15 GB laptop during `pre-commit
+# run --all-files` on 2026-11-30. The whole tree formats inside 256 MB, so 512m is a wide margin:
+# measured at 798 MB peak resident and 3.9 s for 753 files, against 1186 MB and 6.9 s at -Xmx1g.
+# C1-only compilation is what keeps the smaller heap as fast as the larger one. Raise the ceiling
+# with GRUG_JAVA_FORMAT_HEAP if a file ever needs more.
+exec java "-Xmx${GRUG_JAVA_FORMAT_HEAP:-512m}" -XX:TieredStopAtLevel=1 -jar "${JAR}" "$@"
