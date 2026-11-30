@@ -1,0 +1,2 @@
+# A quiet block entity, the one coverage_on_break needs so its on_break can prove the block entity
+# is still in the world while the export runs.

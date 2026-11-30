@@ -1,0 +1,17 @@
+# Fixture block for coverage: its on_break writes glass above itself, which a test reads back after
+# replacing and after breaking the block. The first glass says the export ran at all. The second is
+# written only while the block's own block entity is still in the world, so it proves the loader
+# calls on_break before it removes the block entity, which is what a mod that reads its own block
+# entity there depends on (wooden_pipe-Block.grug does).
+export init(ctx: BlockInitContext) {
+    ctx.set_material("stone")
+    ctx.set_block_entity(e"coverage_on_break_entity")
+}
+
+export on_break(world: Level, x: number, y: number, z: number) {
+    world.place_block(x, y + 2, z, "minecraft:glass")
+    entity: Option[BlockEntity] = world.get_block_entity(x, y, z)
+    if entity.has() {
+        world.place_block(x, y + 3, z, "minecraft:glass")
+    }
+}
