@@ -1,8 +1,8 @@
 # item_mod_name is the name the game shows for the item's mod, without formatting, which the JEI
 # port draws after the item's own tooltip lines (#870). A vanilla item is the game's own mod on
-# every version. A grug item's mod has no loader mod entry on the versions with no mod list, so the
-# reference's fallback upper-cases the mod id there, and 1.20.6's mod list names the loader's own
-# mod as its own metadata does.
+# every version. 1.20.6's mod list names the loader's own mod as its own metadata does; every other
+# loader does not read its mod list (1.2.5's FML list included) and attributes only the grug mod's
+# items, so a grug item's mod id, upper-cased by the reference's fallback, still answers there.
 export tick(ctx: TestTickContext) {
     if ctx.current_tick() == 0 {
         vanilla: string = item_mod_name(item(resource_location("minecraft:iron_ingot")))

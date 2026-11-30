@@ -19,7 +19,9 @@ step: number = 0
 attempts: number = 0
 retry_at: number = 0
 before: Option[Screenshot] = Option.new()
+before_panel: Option[Screenshot] = Option.new()
 shown: Option[Screenshot] = Option.new()
+expects_tooltip: bool = false
 settles: number = 0
 settle_attempts: number = 0
 hover_index: number = 0
@@ -138,6 +140,7 @@ export tick(ctx: TestTickContext) {
         }
         # Alpha names no item at all, so its tooltip is the platform difference and the cell below
         # the buttons is the one to capture.
+        expects_tooltip = best_length != 1000
         if best_length == 1000 {
             hover_index = _columns(ctx)
         }
@@ -147,9 +150,14 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 1 {
-        # The frame before the cursor moves, so the capture below can tell the tooltip's arrival
-        # from a capture of a frame drawn before the cursor moved.
+        # The frames before the cursor moves, so the assert below can tell the tooltip's panel
+        # from a frame drawn before the cursor moved. The cell's own highlight lies inside the
+        # full capture, so a changed frame alone does not prove the tooltip: the panel's own
+        # rectangle starts one scaled pixel right of the cell and proves it on its own.
         before.set(ctx.screenshot().capture(_left(ctx), _top(ctx), _right(ctx), _bottom(ctx)))
+        if expects_tooltip {
+            before_panel.set(ctx.screenshot().capture(_panel_left(ctx), _top(ctx), _right(ctx), _bottom(ctx)))
+        }
         column: number = hover_index - Math.floor(hover_index / _columns(ctx)) * _columns(ctx)
         row: number = Math.floor(hover_index / _columns(ctx))
         ctx.set_mouse_position(_cell_x(ctx, column) * frame_scale, _cell_y(row) * frame_scale)
@@ -165,7 +173,12 @@ export tick(ctx: TestTickContext) {
             return
         }
         drawn: Screenshot = ctx.screenshot().capture(_left(ctx), _top(ctx), _right(ctx), _bottom(ctx))
-        if drawn.change_from(before.unwrap()) < 1 {
+        panel_changed: number = 0
+        if expects_tooltip {
+            panel_frame: Screenshot = ctx.screenshot().capture(_panel_left(ctx), _top(ctx), _right(ctx), _bottom(ctx))
+            panel_changed = panel_frame.change_from(before_panel.unwrap())
+        }
+        if drawn.change_from(before.unwrap()) < 1 or (expects_tooltip and panel_changed < 1) {
             attempts = attempts + 1
             ctx.assert(attempts < 8, "The hover tooltip never reached the frame.")
             retry_at = ctx.current_tick()
@@ -297,6 +310,14 @@ local _left(ctx: TestTickContext) number {
 local _top(ctx: TestTickContext) number {
     row: number = Math.floor(hover_index / _columns(ctx))
     return (_cell_y(row) - 24) * frame_scale
+}
+
+# The tooltip panel's own rectangle: from 10 scaled pixels right of the hovered cell's middle, so
+# the cell's 18 pixel highlight, which ends 9 pixels right of the middle, is outside it, and the
+# panel's left border at 12 is inside. A frame the tooltip never drew leaves it unchanged.
+local _panel_left(ctx: TestTickContext) number {
+    column: number = hover_index - Math.floor(hover_index / _columns(ctx)) * _columns(ctx)
+    return (_cell_x(ctx, column) + 10) * frame_scale
 }
 
 local _right(ctx: TestTickContext) number {
