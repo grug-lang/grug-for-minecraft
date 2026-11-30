@@ -1,0 +1,41 @@
+# Covers BlockMarker.b, which BuildCraft 2.2.14 returns true from whatever tryConnection did, as
+# returning true is what tells the game the click was used: a right click on a marker with no partner
+# in reach links nothing, and the held block item must not be placed on the face the click chose.
+waited: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y()
+    z: number = origin.z()
+    player: Player = ctx.get_player()
+
+    if waited == 0 {
+        level.place_block(x, y, z + 2, "grug:marker")
+        ctx.set_held_item(player, item(resource_location("grug:marker")))
+        ctx.use_block(level, x, y, z + 2)
+        waited = 1
+        ctx.not_done()
+    } else if waited < 10 {
+        waited = waited + 1
+        ctx.not_done()
+    } else {
+        ctx.assert(level.get_block(x, y, z + 2) == "grug:marker", "The clicked marker should stay.")
+        ctx.assert(level.get_block(x + 1, y, z + 2) != "grug:marker", "The click should not place the held marker beside it.")
+        ctx.assert(level.get_block(x - 1, y, z + 2) != "grug:marker", "The click should not place the held marker beside it.")
+        ctx.assert(level.get_block(x, y + 1, z + 2) != "grug:marker", "The click should not place the held marker above it.")
+        ctx.assert(level.get_block(x, y - 1, z + 2) != "grug:marker", "The click should not place the held marker below it.")
+        ctx.assert(level.get_block(x, y, z + 1) != "grug:marker", "The click should not place the held marker toward the player.")
+        ctx.assert(level.get_block(x, y, z + 3) != "grug:marker", "The click should not place the held marker away from the player.")
+        ctx.assert(ctx.get_held_count(player) == 1, "A consumed click should leave the held marker in hand.")
+        marker: BlockEntity = _entity(ctx, level, x, y, z + 2)
+        ctx.assert(marker.get_saved_number("linked") == 0, "A marker with no partner should link nothing.")
+    }
+}
+
+local _entity(ctx: TestTickContext, level: Level, x: number, y: number, z: number) BlockEntity {
+    block_entity: Option[BlockEntity] = level.get_block_entity(x, y, z)
+    ctx.assert(block_entity.has(), "A placed marker should have a block entity.")
+    return block_entity.unwrap()
+}

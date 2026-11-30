@@ -1,0 +1,57 @@
+# Covers TileMarker.destroy, which BlockMarker.b_ reaches through Utils.preDestroyBlock, from
+# BuildCraft 2.2.14 (#2019): breaking one marker of a group unlinks every other marker of that group,
+# and the broken marker itself drops as the block's own item.
+step: number = 0
+waited: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y()
+    z: number = origin.z()
+
+    if step == 0 {
+        level.place_block(x, y, z + 2, "grug:marker")
+        level.place_block(x + 2, y, z + 2, "grug:marker")
+        ctx.use_block(level, x, y, z + 2)
+        step = 1
+        ctx.not_done()
+    } else if step == 1 {
+        marker: BlockEntity = _entity(ctx, level, x, y, z + 2)
+        if marker.get_saved_number("linked") == 0 {
+            waited = waited + 1
+            ctx.assert(waited < 100, "The click should link the two markers.")
+            ctx.not_done()
+            return
+        }
+
+        partner: BlockEntity = _entity(ctx, level, x + 2, y, z + 2)
+        ctx.assert(partner.get_saved_number("linked") == 1, "The partner should hold the group before the break.")
+        ctx.break_block(level, x, y, z + 2)
+        step = 2
+        waited = 0
+        ctx.not_done()
+    } else {
+        partner: BlockEntity = _entity(ctx, level, x + 2, y, z + 2)
+        dropped: Item = item(resource_location("grug:marker"))
+        count: number = level.count_item_entities_of(x, y, z + 2, 6, dropped)
+        if partner.get_saved_number("linked") == 1 or count == 0 {
+            waited = waited + 1
+            ctx.assert(waited < 100, "Breaking the origin should unlink the partner and drop one marker.")
+            ctx.not_done()
+            return
+        }
+
+        ctx.assert(level.get_block(x, y, z + 2) == "minecraft:air", "The broken marker should be gone.")
+        ctx.assert(partner.get_saved_number("linked") == 0, "The partner should lose the group.")
+        ctx.assert(partner.get_saved_number("origin_x") == -1, "An unlinked marker should save no origin.")
+        ctx.assert(count == 1, "Breaking a marker should drop one marker item.")
+    }
+}
+
+local _entity(ctx: TestTickContext, level: Level, x: number, y: number, z: number) BlockEntity {
+    block_entity: Option[BlockEntity] = level.get_block_entity(x, y, z)
+    ctx.assert(block_entity.has(), "A placed marker should have a block entity.")
+    return block_entity.unwrap()
+}

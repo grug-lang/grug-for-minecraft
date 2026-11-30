@@ -1,0 +1,372 @@
+# TileMarker and BlockMarker, BuildCraft 2.2.14's Land Mark: a torch-sized block that a right click
+# links to the nearest marker up to 63 blocks away along each axis, and whose group answers the box
+# the filler, builder, template table and quarry adopt (#2019).
+
+# The reference shares one TileMarker.Origin between the four markers of a box and saves it on the
+# origin marker alone (TileMarker.java:337-352). The port saves the whole group on every marker, as
+# section 2.1 of the waves document decides, because the port's chunk load order is not the
+# reference's: each marker keeps "linked", its "axis" (0 to 2 for the vector it holds, 3 for the
+# origin), the origin's coordinates and the three vectors, and the box is derived from those numbers
+# into "x_min" and its neighbours, so a consumer reads the area off any of the four markers. An
+# unlinked marker saves nothing, and a consumer answers its own single block, as TileMarker.xMin and
+# its neighbours do when no origin is set.
+
+# The red box (TileMarker.createLasers) and the six blue signal rays (TileMarker.switchSignals) wait
+# on RenderFrameContext.draw_box, which the pump's pull request adds; the body's model is drawn by
+# marker_entity-BlockEntity.grug. The torch support check and the placement side wait on a full-cube
+# world query (the map's open item), so the block lands in its standing form only.
+export init(ctx: BlockInitContext) {
+    ctx.set_hardness(0.5)
+    # BlockMarker's Material is acn.p, which 1.2.5 names circuits; the loaders' shared name is
+    # "decoration".
+    ctx.set_material("decoration")
+    ctx.set_block_entity(e"marker_entity")
+    ctx.set_custom_render()
+    ctx.set_shape()
+}
+
+# TileMarker.h, which is TileEntity.invalidate and runs before the game removes a broken marker, calls
+# destroy: every other marker of the group is unlinked, so a broken marker dissolves its whole box.
+# The game drops the marker item itself, as the reference's idDropped is the block's own id.
+export on_break(world: Level, x: number, y: number, z: number) {
+    marker_opt: Option[BlockEntity] = world.get_block_entity(x, y, z)
+    if not marker_opt.has() {
+        return
+    }
+
+    marker: BlockEntity = marker_opt.unwrap()
+    if marker.get_saved_number("linked") == 0 {
+        return
+    }
+
+    origin_x: number = marker.get_saved_number("origin_x")
+    origin_y: number = marker.get_saved_number("origin_y")
+    origin_z: number = marker.get_saved_number("origin_z")
+    v0_set: number = marker.get_saved_number("v0set")
+    v0_x: number = marker.get_saved_number("v0x")
+    v0_y: number = marker.get_saved_number("v0y")
+    v0_z: number = marker.get_saved_number("v0z")
+    v1_set: number = marker.get_saved_number("v1set")
+    v1_x: number = marker.get_saved_number("v1x")
+    v1_y: number = marker.get_saved_number("v1y")
+    v1_z: number = marker.get_saved_number("v1z")
+    v2_set: number = marker.get_saved_number("v2set")
+    v2_x: number = marker.get_saved_number("v2x")
+    v2_y: number = marker.get_saved_number("v2y")
+    v2_z: number = marker.get_saved_number("v2z")
+
+    _unlink_at(world, origin_x, origin_y, origin_z)
+    if v0_set != 0 {
+        _unlink_at(world, v0_x, v0_y, v0_z)
+    }
+    if v1_set != 0 {
+        _unlink_at(world, v1_x, v1_y, v1_z)
+    }
+    if v2_set != 0 {
+        _unlink_at(world, v2_x, v2_y, v2_z)
+    }
+    _unlink(marker)
+}
+
+# BlockMarker.d: the collision box of the standing form (metadata 5), 0.15 wide and 0.65 tall over
+# the block's foot, and BlockMarker.c, which returns null so the selection box is the same box. The
+# reference's other five forms need the side the block was placed against, which does not exist yet.
+export shape(ctx: ShapeContext, world: Level, x: number, y: number, z: number) {
+    ctx.add_collision_box(0.35, 0.0, 0.35, 0.65, 0.65, 0.65)
+}
+
+# BlockMarker.b is a right click on the marker, which calls TileMarker.tryConnection: each axis whose
+# vector is not set scans for a partner and takes the first marker it can link to. A marker that
+# receives a click always consumes it, as the reference's blockActivated returns true.
+export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, player: Player) {
+    marker_opt: Option[BlockEntity] = world.get_block_entity(x, y, z)
+    if not marker_opt.has() {
+        return
+    }
+
+    marker: BlockEntity = marker_opt.unwrap()
+    axis: number = 0
+    while axis < 3 {
+        if marker.get_saved_number("linked") == 0 or _vector_set(marker, axis) == 0 {
+            _scan(world, marker, x, y, z, axis)
+        }
+        axis = axis + 1
+    }
+}
+
+# Whether the group's vector on that axis is set, and the axis's own saved set flag.
+local _vector_set(marker: BlockEntity, axis: number) number {
+    if axis == 0 {
+        return marker.get_saved_number("v0set")
+    }
+    if axis == 1 {
+        return marker.get_saved_number("v1set")
+    }
+    return marker.get_saved_number("v2set")
+}
+
+# TileMarker.setVect: offsets 1 to 63 (maxSize is 64 and the loop stops below it) are tried in the
+# positive direction and then in the negative one, and the first marker that links ends the axis, so
+# one 64 blocks away is out of reach.
+local _scan(world: Level, marker: BlockEntity, x: number, y: number, z: number, axis: number) {
+    offset: number = 1
+    while offset < 64 {
+        if axis == 0 {
+            if _link_at(world, marker, x, y, z, x + offset, y, z, axis) {
+                return
+            }
+            if _link_at(world, marker, x, y, z, x - offset, y, z, axis) {
+                return
+            }
+        } else if axis == 1 {
+            if _link_at(world, marker, x, y, z, x, y + offset, z, axis) {
+                return
+            }
+            if _link_at(world, marker, x, y, z, x, y - offset, z, axis) {
+                return
+            }
+        } else {
+            if _link_at(world, marker, x, y, z, x, y, z + offset, axis) {
+                return
+            }
+            if _link_at(world, marker, x, y, z, x, y, z - offset, axis) {
+                return
+            }
+        }
+        offset = offset + 1
+    }
+}
+
+# A world cell that holds a marker is offered to the clicked marker, and a link it refuses leaves the
+# scan running as TileMarker.setVect's loop does.
+local _link_at(world: Level, marker: BlockEntity, x: number, y: number, z: number, target_x: number, target_y: number, target_z: number, axis: number) bool {
+    if world.get_block(target_x, target_y, target_z) != "grug:marker" {
+        return false
+    }
+
+    target_opt: Option[BlockEntity] = world.get_block_entity(target_x, target_y, target_z)
+    if not target_opt.has() {
+        return false
+    }
+    return _link(world, marker, x, y, z, target_opt.unwrap(), target_x, target_y, target_z, axis)
+}
+
+# TileMarker.linkTo. Two linked markers never join, even when they are already in one group. When
+# neither has a group, the clicked marker becomes the origin and the found one becomes its vector on
+# the axis. When only one has a group, the other joins it, and the origin's vector on that axis is
+# overwritten even when it already pointed at another marker, which is the reference's own bug and is
+# kept.
+local _link(world: Level, marker: BlockEntity, x: number, y: number, z: number, target: BlockEntity, target_x: number, target_y: number, target_z: number, axis: number) bool {
+    marker_linked: number = marker.get_saved_number("linked")
+    target_linked: number = target.get_saved_number("linked")
+    if marker_linked != 0 and target_linked != 0 {
+        return false
+    }
+
+    if marker_linked == 0 and target_linked == 0 {
+        marker.set_saved_number("linked", 1)
+        marker.set_saved_number("axis", 3)
+        marker.set_saved_number("origin_x", x)
+        marker.set_saved_number("origin_y", y)
+        marker.set_saved_number("origin_z", z)
+        marker.set_saved_number("v0set", 0)
+        marker.set_saved_number("v1set", 0)
+        marker.set_saved_number("v2set", 0)
+        _set_vector(marker, axis, target_x, target_y, target_z)
+        _update_bounds(marker)
+        _copy_at(world, marker, target_x, target_y, target_z, axis)
+        return true
+    }
+
+    if marker_linked == 0 {
+        # The clicked marker joins the found one's group. Its table can already point its vector on
+        # this axis at a third marker, which the reference leaves just as linked, so that marker is
+        # given the new table too.
+        old_set: number = _vector_set(target, axis)
+        old_x: number = 0
+        old_y: number = 0
+        old_z: number = 0
+        old_axis: number = 3
+        if old_set != 0 {
+            if axis == 0 {
+                old_x = target.get_saved_number("v0x")
+                old_y = target.get_saved_number("v0y")
+                old_z = target.get_saved_number("v0z")
+            } else if axis == 1 {
+                old_x = target.get_saved_number("v1x")
+                old_y = target.get_saved_number("v1y")
+                old_z = target.get_saved_number("v1z")
+            } else {
+                old_x = target.get_saved_number("v2x")
+                old_y = target.get_saved_number("v2y")
+                old_z = target.get_saved_number("v2z")
+            }
+            old_marker_opt: Option[BlockEntity] = world.get_block_entity(old_x, old_y, old_z)
+            if old_marker_opt.has() {
+                old_axis = old_marker_opt.unwrap().get_saved_number("axis")
+            }
+        }
+
+        _set_vector(target, axis, x, y, z)
+        _update_bounds(target)
+        _publish(world, target)
+        if old_set != 0 {
+            _copy_at(world, target, old_x, old_y, old_z, old_axis)
+        }
+        _copy_at(world, target, x, y, z, axis)
+        return true
+    }
+
+    # The clicked marker has a group and its vector on this axis is unset, so the found marker joins.
+    _set_vector(marker, axis, target_x, target_y, target_z)
+    _update_bounds(marker)
+    _publish(world, marker)
+    _copy_at(world, marker, target_x, target_y, target_z, axis)
+    return true
+}
+
+# The vector a group holds on one axis: which flag it is and where the partner stands.
+local _set_vector(marker: BlockEntity, axis: number, x: number, y: number, z: number) {
+    if axis == 0 {
+        marker.set_saved_number("v0set", 1)
+        marker.set_saved_number("v0x", x)
+        marker.set_saved_number("v0y", y)
+        marker.set_saved_number("v0z", z)
+    } else if axis == 1 {
+        marker.set_saved_number("v1set", 1)
+        marker.set_saved_number("v1x", x)
+        marker.set_saved_number("v1y", y)
+        marker.set_saved_number("v1z", z)
+    } else {
+        marker.set_saved_number("v2set", 1)
+        marker.set_saved_number("v2x", x)
+        marker.set_saved_number("v2y", y)
+        marker.set_saved_number("v2z", z)
+    }
+}
+
+# TileMarker.createLasers derives the box from the origin and each vector, taking the smaller and the
+# larger coordinate of the two; a vector that is not set collapses that axis to the origin. The
+# numbers are saved so any marker answers its group's box without reaching the origin's block entity.
+local _update_bounds(marker: BlockEntity) {
+    origin_x: number = marker.get_saved_number("origin_x")
+    origin_y: number = marker.get_saved_number("origin_y")
+    origin_z: number = marker.get_saved_number("origin_z")
+    x_min: number = origin_x
+    x_max: number = origin_x
+    y_min: number = origin_y
+    y_max: number = origin_y
+    z_min: number = origin_z
+    z_max: number = origin_z
+
+    if marker.get_saved_number("v0set") != 0 {
+        x: number = marker.get_saved_number("v0x")
+        x_min = Math.min(x, origin_x)
+        x_max = Math.max(x, origin_x)
+    }
+    if marker.get_saved_number("v1set") != 0 {
+        y: number = marker.get_saved_number("v1y")
+        y_min = Math.min(y, origin_y)
+        y_max = Math.max(y, origin_y)
+    }
+    if marker.get_saved_number("v2set") != 0 {
+        z: number = marker.get_saved_number("v2z")
+        z_min = Math.min(z, origin_z)
+        z_max = Math.max(z, origin_z)
+    }
+
+    marker.set_saved_number("x_min", x_min)
+    marker.set_saved_number("y_min", y_min)
+    marker.set_saved_number("z_min", z_min)
+    marker.set_saved_number("x_max", x_max)
+    marker.set_saved_number("y_max", y_max)
+    marker.set_saved_number("z_max", z_max)
+}
+
+# Every marker of a group holds the same table, so the one that changed it hands it to the group's
+# four places: the origin and each vector that is set.
+local _publish(world: Level, source: BlockEntity) {
+    _copy_at(world, source, source.get_saved_number("origin_x"), source.get_saved_number("origin_y"), source.get_saved_number("origin_z"), 3)
+    if source.get_saved_number("v0set") != 0 {
+        _copy_at(world, source, source.get_saved_number("v0x"), source.get_saved_number("v0y"), source.get_saved_number("v0z"), 0)
+    }
+    if source.get_saved_number("v1set") != 0 {
+        _copy_at(world, source, source.get_saved_number("v1x"), source.get_saved_number("v1y"), source.get_saved_number("v1z"), 1)
+    }
+    if source.get_saved_number("v2set") != 0 {
+        _copy_at(world, source, source.get_saved_number("v2x"), source.get_saved_number("v2y"), source.get_saved_number("v2z"), 2)
+    }
+}
+
+# The marker at a position takes the source's table and keeps its own place in the group.
+local _copy_at(world: Level, source: BlockEntity, x: number, y: number, z: number, axis: number) {
+    if world.get_block(x, y, z) != "grug:marker" {
+        return
+    }
+
+    target_opt: Option[BlockEntity] = world.get_block_entity(x, y, z)
+    if not target_opt.has() {
+        return
+    }
+    _copy(source, target_opt.unwrap(), axis)
+}
+
+# The group table, as every marker saves it.
+local _copy(source: BlockEntity, target: BlockEntity, axis: number) {
+    target.set_saved_number("linked", 1)
+    target.set_saved_number("axis", axis)
+    target.set_saved_number("origin_x", source.get_saved_number("origin_x"))
+    target.set_saved_number("origin_y", source.get_saved_number("origin_y"))
+    target.set_saved_number("origin_z", source.get_saved_number("origin_z"))
+    target.set_saved_number("v0set", source.get_saved_number("v0set"))
+    target.set_saved_number("v0x", source.get_saved_number("v0x"))
+    target.set_saved_number("v0y", source.get_saved_number("v0y"))
+    target.set_saved_number("v0z", source.get_saved_number("v0z"))
+    target.set_saved_number("v1set", source.get_saved_number("v1set"))
+    target.set_saved_number("v1x", source.get_saved_number("v1x"))
+    target.set_saved_number("v1y", source.get_saved_number("v1y"))
+    target.set_saved_number("v1z", source.get_saved_number("v1z"))
+    target.set_saved_number("v2set", source.get_saved_number("v2set"))
+    target.set_saved_number("v2x", source.get_saved_number("v2x"))
+    target.set_saved_number("v2y", source.get_saved_number("v2y"))
+    target.set_saved_number("v2z", source.get_saved_number("v2z"))
+    target.set_saved_number("x_min", source.get_saved_number("x_min"))
+    target.set_saved_number("y_min", source.get_saved_number("y_min"))
+    target.set_saved_number("z_min", source.get_saved_number("z_min"))
+    target.set_saved_number("x_max", source.get_saved_number("x_max"))
+    target.set_saved_number("y_max", source.get_saved_number("y_max"))
+    target.set_saved_number("z_max", source.get_saved_number("z_max"))
+}
+
+# A marker at a position loses its group, if it is still there: a member's chunk may not be loaded,
+# and TileMarker.destroy then leaves that member as unlinked as it does the ones it can reach.
+local _unlink_at(world: Level, x: number, y: number, z: number) {
+    if world.get_block(x, y, z) != "grug:marker" {
+        return
+    }
+
+    target_opt: Option[BlockEntity] = world.get_block_entity(x, y, z)
+    if not target_opt.has() {
+        return
+    }
+    _unlink(target_opt.unwrap())
+}
+
+# TileMarker's Origin is replaced with an empty one when a marker leaves a group, so every field the
+# port saves is cleared. "origin_x" of -1 says the marker has no group.
+local _unlink(marker: BlockEntity) {
+    marker.set_saved_number("linked", 0)
+    marker.set_saved_number("axis", 0)
+    marker.set_saved_number("origin_x", -1)
+    marker.set_saved_number("origin_y", -1)
+    marker.set_saved_number("origin_z", -1)
+    marker.set_saved_number("v0set", 0)
+    marker.set_saved_number("v1set", 0)
+    marker.set_saved_number("v2set", 0)
+    marker.set_saved_number("x_min", 0)
+    marker.set_saved_number("y_min", 0)
+    marker.set_saved_number("z_min", 0)
+    marker.set_saved_number("x_max", 0)
+    marker.set_saved_number("y_max", 0)
+    marker.set_saved_number("z_max", 0)
+}

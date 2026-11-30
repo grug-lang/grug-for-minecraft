@@ -1,0 +1,64 @@
+# Covers TileMarker.setVect taking the first marker it finds, and TileMarker.linkTo's overwrite bug,
+# from BuildCraft 2.2.14 (#2019): a scan stops at the nearest marker on its direction, and a marker
+# that joins a group from the side replaces the origin's vector on that axis even when it already
+# pointed at a third marker, which stays linked but unreferenced.
+step: number = 0
+waited: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y()
+    z: number = origin.z()
+
+    if step == 0 {
+        level.place_block(x, y, z + 2, "grug:marker")
+        level.place_block(x + 2, y, z + 2, "grug:marker")
+        level.place_block(x + 5, y, z + 2, "grug:marker")
+        ctx.use_block(level, x, y, z + 2)
+        step = 1
+        ctx.not_done()
+    } else if step == 1 {
+        marker: BlockEntity = _entity(ctx, level, x, y, z + 2)
+        if marker.get_saved_number("linked") == 0 {
+            waited = waited + 1
+            ctx.assert(waited < 100, "The clicked marker should link the nearest marker on its x axis.")
+            ctx.not_done()
+            return
+        }
+
+        ctx.assert(marker.get_saved_number("v0x") == x + 2, "The scan should stop at the nearest marker, two blocks east.")
+        far: BlockEntity = _entity(ctx, level, x + 5, y, z + 2)
+        ctx.assert(far.get_saved_number("linked") == 0, "The marker past the nearest one should stay unlinked.")
+
+        ctx.set_player_position(x + 3, y, z)
+        ctx.use_block(level, x + 5, y, z + 2)
+        step = 2
+        ctx.not_done()
+    } else {
+        far: BlockEntity = _entity(ctx, level, x + 5, y, z + 2)
+        if far.get_saved_number("linked") == 0 {
+            waited = waited + 1
+            ctx.assert(waited < 100, "The second marker should join the group from the side.")
+            ctx.not_done()
+            return
+        }
+
+        marker: BlockEntity = _entity(ctx, level, x, y, z + 2)
+        ctx.assert(marker.get_saved_number("v0x") == x + 5, "The joining marker should replace the origin's x vector.")
+        ctx.assert(far.get_saved_number("axis") == 0, "The joining marker should be the x axis's marker.")
+        ctx.assert(far.get_saved_number("origin_x") == x, "The joining marker should know the group's origin.")
+        ctx.assert(marker.get_saved_number("x_max") == x + 5, "The box should reach the joining marker.")
+
+        near: BlockEntity = _entity(ctx, level, x + 2, y, z + 2)
+        ctx.assert(near.get_saved_number("linked") == 1, "The replaced marker should stay linked, as the reference leaves it.")
+        ctx.assert(near.get_saved_number("origin_x") == x, "The replaced marker should keep the group's origin.")
+    }
+}
+
+local _entity(ctx: TestTickContext, level: Level, x: number, y: number, z: number) BlockEntity {
+    block_entity: Option[BlockEntity] = level.get_block_entity(x, y, z)
+    ctx.assert(block_entity.has(), "A placed marker should have a block entity.")
+    return block_entity.unwrap()
+}

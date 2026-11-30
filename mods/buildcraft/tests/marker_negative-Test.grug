@@ -1,0 +1,47 @@
+# Covers the negative direction of TileMarker.setVect, from BuildCraft 2.2.14 (#2019): the scan tries
+# the positive direction first and only then the negative one, so a marker with nothing east still
+# links the nearest marker west, and a farther one west stays unlinked.
+step: number = 0
+waited: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y()
+    z: number = origin.z()
+
+    if step == 0 {
+        level.place_block(x, y, z + 2, "grug:marker")
+        level.place_block(x - 40, y, z + 2, "grug:marker")
+        level.place_block(x - 50, y, z + 2, "grug:marker")
+        ctx.use_block(level, x, y, z + 2)
+        step = 1
+        ctx.not_done()
+    } else {
+        marker: BlockEntity = _entity(ctx, level, x, y, z + 2)
+        if marker.get_saved_number("linked") == 0 {
+            waited = waited + 1
+            ctx.assert(waited < 100, "A marker 40 blocks west should be in reach.")
+            ctx.not_done()
+            return
+        }
+
+        ctx.assert(marker.get_saved_number("v0x") == x - 40, "The scan should link the nearest marker west, not the farther one.")
+        ctx.assert(marker.get_saved_number("x_min") == x - 40, "A vector west of the origin should be the box's minimum.")
+        ctx.assert(marker.get_saved_number("x_max") == x, "The origin should be the box's maximum when the vector is west.")
+        ctx.assert(marker.get_saved_number("y_min") == y, "An unset y axis should collapse the box to the origin.")
+        ctx.assert(marker.get_saved_number("y_max") == y, "An unset y axis should collapse the box to the origin.")
+        near: BlockEntity = _entity(ctx, level, x - 40, y, z + 2)
+        ctx.assert(near.get_saved_number("linked") == 1, "The nearest marker west should hold the group.")
+        ctx.assert(near.get_saved_number("axis") == 0, "The nearest marker west should be the x axis's marker.")
+        far: BlockEntity = _entity(ctx, level, x - 50, y, z + 2)
+        ctx.assert(far.get_saved_number("linked") == 0, "The marker past the nearest one west should stay unlinked.")
+    }
+}
+
+local _entity(ctx: TestTickContext, level: Level, x: number, y: number, z: number) BlockEntity {
+    block_entity: Option[BlockEntity] = level.get_block_entity(x, y, z)
+    ctx.assert(block_entity.has(), "A placed marker should have a block entity.")
+    return block_entity.unwrap()
+}
