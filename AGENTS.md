@@ -90,10 +90,13 @@ revision goes to `main`. The measurement follows the evidence rules like any oth
 
 - **Orchestrator.** Reads the issue, writes the subagent a self-contained brief, reviews the
   subagent's diff against the issue, watches CI, merges, and keeps its own context small. Its brief
-  opens with the worktree and the repository's configured commit identity, then holds the issue and
-  its acceptance points, the rules of this file that apply, the exact steps, that the change's own
-  unit tests and grug compile pass before the first dispatch, that Minecraft runs only in CI
-  (except the debugger exception under "Where Minecraft runs"), and how to report.
+  opens with the worktree, the repository's configured commit identity and the `pre-push` guard
+  installed with `install -m 755 .github/scripts/refuse-live-run-push.sh
+  "$(git rev-parse --git-common-dir)/hooks/pre-push"` when the clone does not have it yet, because
+  a missing guard cost three superseded runs and 162.9 job minutes (7.4 %) on 2026-11-30, then
+  holds the issue and its acceptance points, the rules of this file that apply, the exact steps,
+  that the change's own unit tests and grug compile pass before the first dispatch, that Minecraft
+  runs only in CI (except the debugger exception under "Where Minecraft runs"), and how to report.
   A dispatch whose new tests fail is a local failure found late, not a measurement. A new grug test
   that only the game can run is tried with one `-f mods=<mod>` dispatch of its branch before the pull
   request opens, because the local checks above cannot reach it and #1768 spent six pull request runs
