@@ -1,9 +1,9 @@
 # Covers TileMiningWell.doWork's last choice: with no inventory and no pipe beside it, the stack
 # becomes an item entity above the well, at the well's block coordinates each offset by a random 0.1
 # to 0.9 and the y a further half block up, with the reference's small velocity. The exact draw cannot
-# be asserted, because the game's level random is shared with the world's own behaviour; the boxes
-# below pin the reference's range instead. The centre and the corner probes show the offsets are
-# applied, since the reference never places the item at either.
+# be asserted, because the game's level random is shared with the world's own behaviour; the box
+# below pins the reference's range instead. The centre probe and the drop's own position show the
+# offsets are applied, since the reference never places the item at either.
 # The well digs coal ore rather than stone because its drop is coal, an item on all five loaders,
 # while `item("minecraft:cobblestone")` answers the block on Alpha and Beta and so would never equal
 # the item entity's stack. A drop of coal also proves the block's own drop was read rather than the
@@ -12,8 +12,10 @@ export tick(ctx: TestTickContext) {
     level: Level = ctx.get_client_level()
     origin: Vec3 = ctx.get_origin()
     x: number = Math.floor(origin.x())
-    # Band 21, clear of the bands the other tests use.
-    y: number = Math.floor(origin.y()) + 21
+    # Band 21, clear of the bands the other tests use. A room whose origin is at 108 or higher
+    # would put the well past the top of a 128 high loader, so the band is clamped to keep the well
+    # and its drop inside the world there.
+    y: number = Math.min(Math.floor(origin.y()) + 21, 106)
     z: number = Math.floor(origin.z())
 
     level.place_block(x, y, z, "grug:mining_well")
@@ -30,11 +32,21 @@ export tick(ctx: TestTickContext) {
     ctx.assert(level.get_block(x, y - 1, z) == "grug:mining_pipe", "The ore below the well should become a mining pipe.")
     ctx.assert(level.count_item_entities_of(x + 0.5, y + 1.0, z + 0.5, 0.71, coal) == 1, "One coal should be inside the well's column, a half block up plus its random offsets.")
     ctx.assert(level.count_item_entities(x + 0.5, y + 0.5, z + 0.5, 0.09) == 0, "The drop should not sit at the well's block centre.")
-    ctx.assert(level.count_item_entities(x, y + 1.0, z, 0.09) == 0, "The drop should not sit at the well's corner.")
 
     found_opt: Option[ItemEntity] = level.find_item_entity(x + 0.5, y + 1.0, z + 0.5, 0.71)
     ctx.assert(found_opt.has(), "The drop should be an item entity above the well.")
     found: ItemEntity = found_opt.unwrap()
+    # The offsets are read from the entity's own position, not from a count: a count takes the item
+    # entity's quarter block bounding box, which reaches within 0.09 of the well's corner even when
+    # the drop's own position is a valid 0.1 away (#2031). The reference draws each axis 0.1 to 0.9
+    # off the corner, and a client leg reads that spawn position before the item can tick. A
+    # dedicated leg reads it after the item has moved, as it reads the velocity below, so the count
+    # above is what covers that leg (#1146).
+    if not me.on_dedicated_server() {
+        at: Vec3 = ctx.item_entity_position(found)
+        ctx.assert(Math.abs(at.x() - x) > 0.05, "The drop's x should be off the well's corner.")
+        ctx.assert(Math.abs(at.z() - z) > 0.05, "The drop's z should be off the well's corner.")
+    }
     ctx.assert(found.count() == 1, "The drop should hold the one coal.")
     ctx.assert(found.damage() == 0, "Coal carries no damage.")
     # The motion is the spawn packet's, which only a client observes. A dedicated server sends it

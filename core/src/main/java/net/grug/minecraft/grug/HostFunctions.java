@@ -1564,6 +1564,28 @@ public class HostFunctions {
                 GrugEntityType.Vec3, new Vec3(particle.x, particle.y, particle.z));
     }
 
+    /**
+     * Where an item entity's own origin is, which a drop test reads because the level's item
+     * queries cannot answer where a drop was placed: they take the entity's bounding box, so a
+     * point 0.09 from the drop's own position still finds it even when that position is a valid 0.1
+     * away.
+     *
+     * <p>The item entity kind is the {@code ItemEntity} the test holds, and the answer is its
+     * position, never its box. See #2031.
+     */
+    public static long TestTickContext_item_entity_position(long contextId, long itemEntityId) {
+        if (!requireTickContext("TestTickContext.item_entity_position", contextId)) return 0;
+        return withEntity(
+                "TestTickContext.item_entity_position",
+                "item entity",
+                itemEntityId,
+                entity ->
+                        GrugEntities.addEntity(
+                                GrugEntityType.Vec3,
+                                GrugCore.getAdapter().getEntityPosition(entity)),
+                0L);
+    }
+
     public static long TestTickContext_screenshot(long contextId) {
         if (!requireTickContext("TestTickContext.screenshot", contextId)) return 0;
         // A test that builds a screenshot entity is about to capture, so it wants frames drawn from
