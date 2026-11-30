@@ -18,6 +18,7 @@ retry_at: number = 0
 before: Option[Screenshot] = Option.new()
 shown: Option[Screenshot] = Option.new()
 settles: number = 0
+settle_attempts: number = 0
 hover_index: number = 0
 
 # The window is 1280 by 720 at a GUI scale of 3, which the crop below assumes; a scaled width of
@@ -40,6 +41,11 @@ export tick(ctx: TestTickContext) {
         }
         if me.on_dedicated_server() {
             # The hovered cell is the client's own pointer, and the server's test cannot move it.
+            return
+        }
+        if not me.screenshots_supported() {
+            # The logic smoketest paints nothing, so every capture is blank and none can differ;
+            # the contract asks this before a test asserts on a capture.
             return
         }
         ctx.close_screen()
@@ -159,9 +165,11 @@ export tick(ctx: TestTickContext) {
     settled: Screenshot = ctx.screenshot().capture(_left(ctx), _top(ctx), _right(ctx), _bottom(ctx))
     if settled.change_from(shown.unwrap()) >= 1 {
         # The grid's icons settle rather than being drawn at once, as the delete look's capture
-        # explains (#1834), so the crop is compared only once two frames agree.
-        settles = settles + 1
-        ctx.assert(settles < 8, "The hover tooltip never stopped changing between frames.")
+        # explains (#1834), so the crop is compared only once three captures in a row agree. A
+        # capture that changed starts that count again, and the retries are bounded on their own.
+        settles = 0
+        settle_attempts = settle_attempts + 1
+        ctx.assert(settle_attempts < 8, "The hover tooltip never stopped changing between frames.")
         shown.set(settled)
         retry_at = ctx.current_tick() + 60
         ctx.not_done()
