@@ -724,7 +724,7 @@ export tick(ctx: TestTickContext) {
         }
         presses = 0
         state: string = _saved_state(ctx)
-        ctx.assert(_reloaded_shape_values(_set_line(state, _current_index(state)), "brentmaas.buildguide.common.shape.ShapePolygon") == "4,3.0,X,ROT0,1,false", "The M - and the typed 3 should both be refused, leaving the 4 the set was stepped to.")
+        ctx.assert(_reloaded_shape_values(_set_line(state, _current_index(state)), "brentmaas.buildguide.common.shape.ShapePolygon") == "4,3.0,X,ROT0,1,false", String.concat("DIAG index=", String.concat(String.from_number(_current_index(state)), String.concat(" count=", String.concat(String.from_number(_set_count(state)), String.concat(" line=[", String.concat(_set_line(state, _current_index(state)), String.concat("] state=[", String.concat(state, "]")))))))))
         step = 73
         ctx.press_world_key(66, false)
         ctx.not_done()
