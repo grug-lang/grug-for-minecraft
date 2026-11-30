@@ -243,7 +243,10 @@ CI. Light jobs stay local: Gradle builds,
   `multiplayer` matrix: that costs three jobs instead of the whole pipeline. A measurement whose
   question names one loader uses the same branch with `-f repeats=`, because the repeat needs that
   loader's jobs and not the other four's: the three 10-repeat #1580 a1 probes each ran 54 jobs and
-  about 180 runner minutes, where three jobs a session would have answered the same question.
+  about 180 runner minutes, where three jobs a session would have answered the same question. A
+  branch verification dispatch whose question is one mod's test passes `-f mods=<mod>` instead,
+  because a dispatch with no `mods` runs every mod on every loader: 187.9 runner minutes for one test
+  on #1980's dispatch against 3.6 to 9.1 for the window's narrowed probes.
 - A release takes its jar from a dispatch of `build.yml` on main, not from the push that merged the
   commit, so `release.yml` requires that dispatch and refuses a jar without the Windows native. A
   docs-only push to `main` now runs only `discover` (#822), so the four-hourly check below is what
@@ -305,17 +308,21 @@ CI. Light jobs stay local: Gradle builds,
   other loader's job: dropping setup-java's shared Gradle cache cost `1.2.5-forge` 22 s until its
   own user-home entry was enabled (#801).
 - Before pushing, check locally what can be checked: `pre-commit run --all-files`, the grug compile
-  check, the Python tests. Wait on the run with `.github/scripts/watch-run.sh <run-id>` started as a
-  background shell command (the tool's background option), not a foreground call and not a sleep
-  loop: a foreground call is killed at its two-minute timeout while a run takes 10 to 20 minutes, a
-  sleep loop checks at arbitrary moments, and `gh pr checks --watch` fails right after a push and
-  reads stale runs after a force-push. The watcher exits 1 at the first failed job with the 80 log
-  lines before its first error, 0 when all are green, and 3 when GitHub could not be reached (no
-  verdict); the harness hands the session its output when it exits, so end the turn rather than
-  poll. Right after a push the run does not exist for a few seconds, and the run list has lagged
-  minutes, so poll `gh run list --branch <branch> --limit 5 --json databaseId,headSha` for up to
-  five minutes until the pushed commit's id is listed, then start the watch once. Read a job's whole
-  log with
+  check, the Python tests. The repository's `Build` runs are protected by the `pre-push` hook at
+  `.github/scripts/refuse-live-run-push.sh`, installed once with
+  `ln -sf ../../.github/scripts/refuse-live-run-push.sh .git/hooks/pre-push`: it refuses while that
+  branch has a `Build` run queued or in progress and names the run to watch, and
+  `git push --no-verify` is only for a hung run or a supersession you accept. Wait on the run with
+  `.github/scripts/watch-run.sh <run-id>` started as a background shell command (the tool's
+  background option), not a foreground call and not a sleep loop: a foreground call is killed at its
+  two-minute timeout while a run takes 10 to 20 minutes, a sleep loop checks at arbitrary moments,
+  and `gh pr checks --watch` fails right after a push and reads stale runs after a force-push. The
+  watcher exits 1 at the first failed job with the 80 log lines before its first error, 0 when all
+  are green, and 3 when GitHub could not be reached (no verdict); the harness hands the session its
+  output when it exits, so end the turn rather than poll. Right after a push the run does not exist
+  for a few seconds, and the run list has lagged minutes, so poll
+  `gh run list --branch <branch> --limit 5 --json databaseId,headSha` for up to five minutes until
+  the pushed commit's id is listed, then start the watch once. Read a job's whole log with
   `gh api repos/grug-lang/grug-for-minecraft/actions/jobs/<id>/logs`. Pushing freely to check a
   pipeline is fine; a push that shows no CI run usually means a conflict (`gh pr view <n> --json
   mergeable`).
