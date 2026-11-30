@@ -7,14 +7,17 @@ import com.mojang.math.Axis;
 import net.grug.minecraft.forge.block.GrugBakedModel;
 import net.grug.minecraft.forge.block.GrugBlock;
 import net.grug.minecraft.grug.GrugBlockGeometry;
+import net.grug.minecraft.grug.GrugBoxDraw;
 import net.grug.minecraft.grug.GrugFrameDraw;
 import net.grug.minecraft.grug.GrugFrameGeometry;
 import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.grug.GrugItemDraw;
 import net.grug.minecraft.grug.GrugLiquidDraw;
+import net.grug.minecraft.grug.GrugModTreeDefect;
 import net.grug.minecraft.grug.GrugModelDraw;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.BiomeColors;
+import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
@@ -23,12 +26,17 @@ import net.minecraft.client.renderer.entity.ItemRenderer;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.client.resources.model.BakedModel;
+import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
+
+import java.util.HashSet;
+import java.util.Set;
 
 /**
  * Draws what a grug block entity's {@code render_frame()} drew, on top of the chunk geometry, once
@@ -91,6 +99,8 @@ public class GrugBlockEntityRenderer implements BlockEntityRenderer<GrugBlockEnt
                 drawItem(blockEntity, item, poseStack, buffer, packedLight, yaw);
             } else if (draw instanceof GrugLiquidDraw liquid) {
                 drawLiquid(blockEntity, liquid, poseStack, buffer);
+            } else if (draw instanceof GrugBoxDraw box) {
+                drawBox(blockEntity, box, poseStack, buffer);
             }
         }
     }
@@ -199,6 +209,405 @@ public class GrugBlockEntityRenderer implements BlockEntityRenderer<GrugBlockEnt
                 .uv2(packedLight)
                 .normal(0.0F, 0.0F, 1.0F)
                 .endVertex();
+    }
+
+    /** The draw_box textures already reported as not being in the block atlas. */
+    private static final Set<String> BOX_REPORTED = new HashSet<>();
+
+    /**
+     * Draws the box a frame recorded with {@code draw_box}, the way the reference's {@code
+     * RenderEntityBlock} draws an {@code EntityBlock}: split into the unit cubes it covers, each
+     * cube showing the part of the image its fraction covers on each axis, every face taking the
+     * game's own shade for its direction times the light of the cube's own world cell.
+     *
+     * <p>The reference draws each cube from its own minimum corner and repeats the whole image once
+     * per block, so a shaft half a block across shows half the tile across and a whole tile per
+     * block of height. The light comes from the cell the cube starts in, which is the block's
+     * position plus the box's minimum corner, floored, plus the cube's index along the axis. Its
+     * {@code f4} floor is the same cell's brightness on every face of the cube, because the
+     * renderer is called once per cube.
+     *
+     * <p>The texture is one the mod ships under its {@code textures/block}, which this version's
+     * resource pack stitches into the block atlas, so the box is drawn from that stitched sprite,
+     * with the sprite's own bounds and the same 0.01 of a texel pulled off the larger edge.
+     */
+    private static void drawBox(
+            GrugBlockEntity blockEntity,
+            GrugBoxDraw draw,
+            PoseStack poseStack,
+            MultiBufferSource buffer) {
+        Level level = blockEntity.getLevel();
+        if (level == null) return;
+        TextureAtlasSprite sprite = boxSprite(draw.texture());
+        if (sprite == null) return;
+
+        int cubesX = draw.cubesX();
+        int cubesY = draw.cubesY();
+        int cubesZ = draw.cubesZ();
+        if (cubesX == 0 || cubesY == 0 || cubesZ == 0) return;
+
+        double x1 = draw.x1();
+        double y1 = draw.y1();
+        double z1 = draw.z1();
+        double sizeX = draw.x2() - x1;
+        double sizeY = draw.y2() - y1;
+        double sizeZ = draw.z2() - z1;
+
+        BlockPos base = blockEntity.getBlockPos();
+        int cellX = base.getX() + (int) Math.floor(x1);
+        int cellY = base.getY() + (int) Math.floor(y1);
+        int cellZ = base.getZ() + (int) Math.floor(z1);
+
+        float u0 = sprite.getU0();
+        float v0 = sprite.getV0();
+        float spanU = sprite.getU1() - u0;
+        float spanV = sprite.getV1() - v0;
+
+        VertexConsumer vertices =
+                buffer.getBuffer(RenderType.entityCutout(InventoryMenu.BLOCK_ATLAS));
+        PoseStack.Pose pose = poseStack.last();
+        for (int ix = 0; ix < cubesX; ix++) {
+            double lx = x1 + ix;
+            double hx = lx + Math.min(1.0, sizeX - ix);
+            double fx = Math.min(1.0, sizeX - ix);
+            for (int iy = 0; iy < cubesY; iy++) {
+                double ly = y1 + iy;
+                double hy = ly + Math.min(1.0, sizeY - iy);
+                double fy = Math.min(1.0, sizeY - iy);
+                for (int iz = 0; iz < cubesZ; iz++) {
+                    double lz = z1 + iz;
+                    double hz = lz + Math.min(1.0, sizeZ - iz);
+                    double fz = Math.min(1.0, sizeZ - iz);
+                    int light =
+                            LevelRenderer.getLightColor(
+                                    level, new BlockPos(cellX + ix, cellY + iy, cellZ + iz));
+
+                    // The reference's own coordinates for a cube: min 0 and max the cube's
+                    // fraction on each axis, with the larger edge pulled in 0.01 of a texel.
+                    float ux = u0 + (float) ((fx * 16.0 - 0.01) / 16.0) * spanU;
+                    float uz = u0 + (float) ((fz * 16.0 - 0.01) / 16.0) * spanU;
+                    float vy = v0 + (float) ((fy * 16.0 - 0.01) / 16.0) * spanV;
+                    float vz = v0 + (float) ((fz * 16.0 - 0.01) / 16.0) * spanV;
+
+                    boxVertex(
+                            vertices,
+                            pose,
+                            SHADE[0],
+                            light,
+                            (float) lx,
+                            (float) ly,
+                            (float) hz,
+                            u0,
+                            vz);
+                    boxVertex(
+                            vertices,
+                            pose,
+                            SHADE[0],
+                            light,
+                            (float) lx,
+                            (float) ly,
+                            (float) lz,
+                            u0,
+                            v0);
+                    boxVertex(
+                            vertices,
+                            pose,
+                            SHADE[0],
+                            light,
+                            (float) hx,
+                            (float) ly,
+                            (float) lz,
+                            ux,
+                            v0);
+                    boxVertex(
+                            vertices,
+                            pose,
+                            SHADE[0],
+                            light,
+                            (float) hx,
+                            (float) ly,
+                            (float) hz,
+                            ux,
+                            vz);
+
+                    boxVertex(
+                            vertices,
+                            pose,
+                            SHADE[1],
+                            light,
+                            (float) hx,
+                            (float) hy,
+                            (float) hz,
+                            ux,
+                            vz);
+                    boxVertex(
+                            vertices,
+                            pose,
+                            SHADE[1],
+                            light,
+                            (float) hx,
+                            (float) hy,
+                            (float) lz,
+                            ux,
+                            v0);
+                    boxVertex(
+                            vertices,
+                            pose,
+                            SHADE[1],
+                            light,
+                            (float) lx,
+                            (float) hy,
+                            (float) lz,
+                            u0,
+                            v0);
+                    boxVertex(
+                            vertices,
+                            pose,
+                            SHADE[1],
+                            light,
+                            (float) lx,
+                            (float) hy,
+                            (float) hz,
+                            u0,
+                            vz);
+
+                    boxVertex(
+                            vertices,
+                            pose,
+                            SHADE[2],
+                            light,
+                            (float) lx,
+                            (float) hy,
+                            (float) lz,
+                            ux,
+                            v0);
+                    boxVertex(
+                            vertices,
+                            pose,
+                            SHADE[2],
+                            light,
+                            (float) hx,
+                            (float) hy,
+                            (float) lz,
+                            u0,
+                            v0);
+                    boxVertex(
+                            vertices,
+                            pose,
+                            SHADE[2],
+                            light,
+                            (float) hx,
+                            (float) ly,
+                            (float) lz,
+                            u0,
+                            vy);
+                    boxVertex(
+                            vertices,
+                            pose,
+                            SHADE[2],
+                            light,
+                            (float) lx,
+                            (float) ly,
+                            (float) lz,
+                            ux,
+                            vy);
+
+                    boxVertex(
+                            vertices,
+                            pose,
+                            SHADE[3],
+                            light,
+                            (float) lx,
+                            (float) hy,
+                            (float) hz,
+                            u0,
+                            v0);
+                    boxVertex(
+                            vertices,
+                            pose,
+                            SHADE[3],
+                            light,
+                            (float) lx,
+                            (float) ly,
+                            (float) hz,
+                            u0,
+                            vy);
+                    boxVertex(
+                            vertices,
+                            pose,
+                            SHADE[3],
+                            light,
+                            (float) hx,
+                            (float) ly,
+                            (float) hz,
+                            ux,
+                            vy);
+                    boxVertex(
+                            vertices,
+                            pose,
+                            SHADE[3],
+                            light,
+                            (float) hx,
+                            (float) hy,
+                            (float) hz,
+                            ux,
+                            v0);
+
+                    boxVertex(
+                            vertices,
+                            pose,
+                            SHADE[4],
+                            light,
+                            (float) lx,
+                            (float) hy,
+                            (float) hz,
+                            uz,
+                            v0);
+                    boxVertex(
+                            vertices,
+                            pose,
+                            SHADE[4],
+                            light,
+                            (float) lx,
+                            (float) hy,
+                            (float) lz,
+                            u0,
+                            v0);
+                    boxVertex(
+                            vertices,
+                            pose,
+                            SHADE[4],
+                            light,
+                            (float) lx,
+                            (float) ly,
+                            (float) lz,
+                            u0,
+                            vy);
+                    boxVertex(
+                            vertices,
+                            pose,
+                            SHADE[4],
+                            light,
+                            (float) lx,
+                            (float) ly,
+                            (float) hz,
+                            uz,
+                            vy);
+
+                    boxVertex(
+                            vertices,
+                            pose,
+                            SHADE[5],
+                            light,
+                            (float) hx,
+                            (float) ly,
+                            (float) hz,
+                            u0,
+                            vy);
+                    boxVertex(
+                            vertices,
+                            pose,
+                            SHADE[5],
+                            light,
+                            (float) hx,
+                            (float) ly,
+                            (float) lz,
+                            uz,
+                            vy);
+                    boxVertex(
+                            vertices,
+                            pose,
+                            SHADE[5],
+                            light,
+                            (float) hx,
+                            (float) hy,
+                            (float) lz,
+                            uz,
+                            v0);
+                    boxVertex(
+                            vertices,
+                            pose,
+                            SHADE[5],
+                            light,
+                            (float) hx,
+                            (float) hy,
+                            (float) hz,
+                            u0,
+                            v0);
+                }
+            }
+        }
+    }
+
+    /** The game's shade per side, from the block renderer: 0 down, 1 up, 2 north ... 5 east. */
+    private static final float[] SHADE = {0.5F, 1.0F, 0.8F, 0.8F, 0.6F, 0.6F};
+
+    /** One corner of a box, shaded by its face and lit by its cube's own cell. */
+    private static void boxVertex(
+            VertexConsumer vertices,
+            PoseStack.Pose pose,
+            float side,
+            int light,
+            float x,
+            float y,
+            float z,
+            float u,
+            float v) {
+        int colour = Math.round(side * 255.0F);
+        vertices.vertex(pose, x, y, z)
+                .color(colour, colour, colour, 255)
+                .uv(u, v)
+                .overlayCoords(OverlayTexture.NO_OVERLAY)
+                .uv2(light)
+                .normal(0.0F, 1.0F, 0.0F)
+                .endVertex();
+    }
+
+    /**
+     * The block atlas sprite of a {@code draw_box} texture, or null when the path is not a PNG
+     * under a mod's {@code textures/block}, which is the tree this version stitches into the atlas.
+     */
+    private static TextureAtlasSprite boxSprite(String texture) {
+        String path = texture.replace('\\', '/');
+        int assets = path.indexOf("/assets/");
+        int slash = assets < 0 ? -1 : path.indexOf('/', assets + "/assets/".length());
+        if (assets <= 0 || slash < 0) {
+            reportBoxTexture(texture);
+            return null;
+        }
+        String namespace = path.substring(assets + "/assets/".length(), slash);
+        String resource = path.substring(slash + 1);
+        int dot = resource.lastIndexOf('.');
+        if (!resource.startsWith("textures/block/") || dot < 0) {
+            reportBoxTexture(texture);
+            return null;
+        }
+        String spritePath = resource.substring("textures/".length(), dot);
+        ResourceLocation location = new ResourceLocation(namespace, spritePath);
+        TextureAtlasSprite sprite =
+                Minecraft.getInstance()
+                        .getModelManager()
+                        .getAtlas(InventoryMenu.BLOCK_ATLAS)
+                        .getSprite(location);
+        // The atlas answers a name it does not know with the missing texture, so a box would draw
+        // that picture rather than nothing. The reference's own box names a file it ships, and a
+        // missing one is a mod-tree defect like any other texture nothing provides.
+        if (!sprite.contents().name().equals(location)) {
+            reportBoxTexture(texture);
+            return null;
+        }
+        return sprite;
+    }
+
+    /** Reports a draw_box texture the block atlas cannot hold, once per path. */
+    private static void reportBoxTexture(String texture) {
+        if (BOX_REPORTED.add(texture)) {
+            GrugModTreeDefect.report(
+                    "The texture "
+                            + texture
+                            + " is not under a mod's textures/block, so this version's block"
+                            + " atlas does not stitch it.");
+        }
     }
 
     /**

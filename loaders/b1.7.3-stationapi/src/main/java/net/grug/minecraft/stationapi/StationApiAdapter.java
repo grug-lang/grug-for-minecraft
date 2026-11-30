@@ -1607,6 +1607,35 @@ public class StationApiAdapter implements ModLoaderAdapter {
         return null;
     }
 
+    /**
+     * Answers with {@code TilePump.isPumpableLiquid}'s rule (#2035): the block is a liquid by
+     * {@link #getLiquid}'s definition, and its metadata is 0.
+     *
+     * <p>Beta keeps a source block's metadata at 0 while a liquid that only flows carries its decay
+     * there, so a spread or falling liquid answers false. Converting a flowing block back into a
+     * source keeps its metadata, as this version's {@code FlowingLiquidBlock} does, so a still
+     * block that never settled to 0 answers false too, which is the reference's own answer for the
+     * same metadata on 1.2.5. A block of any id whose material is water's or lava's and whose
+     * metadata is 0 is a source, which is the same liquid definition {@link #getLiquid} uses rather
+     * than a second one.
+     */
+    @Override
+    public boolean isLiquidSource(Object levelObj, double x, double y, double z) {
+        World world = (World) levelObj;
+        int posX = (int) Math.floor(x);
+        int posY = (int) Math.floor(y);
+        int posZ = (int) Math.floor(z);
+        Block block = GrugLinkArms.tableEntry(Block.BLOCKS, world.getBlockId(posX, posY, posZ));
+        if (block == null) {
+            return false;
+        }
+        Material material = block.material;
+        if (material != Material.WATER && material != Material.LAVA) {
+            return false;
+        }
+        return world.getBlockMeta(posX, posY, posZ) == 0;
+    }
+
     @GrugGenerated("block names: an out-of-range id and an unregistered block cannot be forced")
     private String blockName(int id) {
         Block block = (id >= 0 && id < Block.BLOCKS.length) ? Block.BLOCKS[id] : null;

@@ -1591,6 +1591,27 @@ public abstract class ForgeAdapter implements ModLoaderAdapter {
         return GrugLiquids.canonical(name);
     }
 
+    /**
+     * Whether the space holds a liquid block whose fluid state is its source, this version's form
+     * of the reference's {@code TilePump.isPumpableLiquid} rule (#2035): the block is a liquid by
+     * {@link #getLiquid}'s definition, and the fluid says it is the still one rather than a flowing
+     * one.
+     *
+     * <p>The block check keeps the answer the same as {@link #getLiquid}'s: a waterlogged block
+     * holds a source fluid, but the reference tests the block's material, so it is not a liquid the
+     * pump may take. 1.20.6 keeps one water block for both still and flowing water and gives it a
+     * fluid state, so the fluid's source flag is what tells a source from a liquid that only flows.
+     */
+    @Override
+    public boolean isLiquidSource(Object levelObj, double x, double y, double z) {
+        Level world = (Level) levelObj;
+        net.minecraft.core.BlockPos pos = blockPosOf(x, y, z);
+        if (!(world.getBlockState(pos).getBlock() instanceof LiquidBlock)) {
+            return false;
+        }
+        return world.getFluidState(pos).isSource();
+    }
+
     /** The name the client or the server holds at a position, as both spell it in a registry. */
     static String blockNameAt(Level world, net.minecraft.core.BlockPos pos) {
         Block block = world.getBlockState(pos).getBlock();

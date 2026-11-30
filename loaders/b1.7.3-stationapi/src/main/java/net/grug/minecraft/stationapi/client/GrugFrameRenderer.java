@@ -2,6 +2,7 @@ package net.grug.minecraft.stationapi.client;
 
 import net.fabricmc.loader.api.FabricLoader;
 import net.grug.minecraft.grug.GrugBlockGeometry;
+import net.grug.minecraft.grug.GrugBoxDraw;
 import net.grug.minecraft.grug.GrugFrameDraw;
 import net.grug.minecraft.grug.GrugFrameGeometry;
 import net.grug.minecraft.grug.GrugGenerated;
@@ -132,6 +133,16 @@ public class GrugFrameRenderer extends BlockEntityRenderer {
                             brightness);
                 } else if (draw instanceof GrugLiquidDraw) {
                     drawLiquid((GrugLiquidDraw) draw, dx, dy, dz);
+                } else if (draw instanceof GrugBoxDraw) {
+                    drawBox(
+                            (GrugBoxDraw) draw,
+                            dx,
+                            dy,
+                            dz,
+                            grugBlockEntity.world,
+                            grugBlockEntity.x,
+                            grugBlockEntity.y,
+                            grugBlockEntity.z);
                 }
             }
         } finally {
@@ -306,6 +317,146 @@ public class GrugFrameRenderer extends BlockEntityRenderer {
             blockItemRenderer = new BlockRenderManager(world);
         }
         return blockItemRenderer;
+    }
+
+    /**
+     * Draws the box a frame recorded with {@code draw_box}, the way the reference's {@code
+     * RenderEntityBlock} draws an {@code EntityBlock}: split into the unit cubes it covers, each
+     * cube showing the part of the image its fraction covers on each axis, every face taking the
+     * game's own shade for its direction times the brightness of the cube's own world cell.
+     *
+     * <p>The reference draws each cube from its own minimum corner and repeats the whole image once
+     * per block, so a shaft half a block across shows half the tile across and a whole tile per
+     * block of height. The light comes from the cell the cube starts in, which is the block's
+     * position plus the box's minimum corner, floored, plus the cube's index along the axis. Its
+     * {@code f4} floor is the same cell's brightness on every face of the cube, because the
+     * renderer is called once per cube.
+     */
+    private static void drawBox(
+            GrugBoxDraw draw,
+            double dx,
+            double dy,
+            double dz,
+            BlockView world,
+            int bx,
+            int by,
+            int bz) {
+        Integer texture = GrugModelRenderer.frameTexture(draw.texture());
+        if (texture == null) return;
+
+        int cubesX = draw.cubesX();
+        int cubesY = draw.cubesY();
+        int cubesZ = draw.cubesZ();
+        if (cubesX == 0 || cubesY == 0 || cubesZ == 0) return;
+
+        double x1 = draw.x1();
+        double y1 = draw.y1();
+        double z1 = draw.z1();
+        double sizeX = draw.x2() - x1;
+        double sizeY = draw.y2() - y1;
+        double sizeZ = draw.z2() - z1;
+
+        int cellX = (int) Math.floor(bx + x1);
+        int cellY = (int) Math.floor(by + y1);
+        int cellZ = (int) Math.floor(bz + z1);
+
+        TextureManager textures =
+                ((Minecraft) FabricLoader.getInstance().getGameInstance()).textureManager;
+        Tessellator tessellator = Tessellator.INSTANCE;
+        // The reference's renderer leaves the game's own cull state, which draws the outside of
+        // its boxes. Stating it keeps a liquid drawn earlier in this pass, which turns culling off
+        // so both sides of its column show, from changing which faces of this box survive.
+        GL11.glEnable(GL11.GL_CULL_FACE);
+        GL11.glPushMatrix();
+        GL11.glTranslatef((float) dx, (float) dy, (float) dz);
+        textures.bindTexture(texture);
+        // The face colour carries the brightness, because the frame pass has GL lighting off, as
+        // the reference turns it off around its box renderer and lights every face itself.
+        GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
+        tessellator.startQuads();
+        for (int ix = 0; ix < cubesX; ix++) {
+            double lx = x1 + ix;
+            double hx = lx + Math.min(1.0, sizeX - ix);
+            double fx = Math.min(1.0, sizeX - ix);
+            for (int iy = 0; iy < cubesY; iy++) {
+                double ly = y1 + iy;
+                double hy = ly + Math.min(1.0, sizeY - iy);
+                double fy = Math.min(1.0, sizeY - iy);
+                for (int iz = 0; iz < cubesZ; iz++) {
+                    double lz = z1 + iz;
+                    double hz = lz + Math.min(1.0, sizeZ - iz);
+                    double fz = Math.min(1.0, sizeZ - iz);
+                    float brightness = world.method_1782(cellX + ix, cellY + iy, cellZ + iz);
+
+                    // The reference's own coordinates for a cube: min 0 and max the cube's
+                    // fraction on each axis, with the larger edge pulled in 0.01 of a texel.
+                    double ux = frameU(fx, 0.01);
+                    double uz = frameU(fz, 0.01);
+                    double vy = frameV(fy, 0.01);
+                    double vz = frameV(fz, 0.01);
+
+                    tessellator.normal(0.0F, -1.0F, 0.0F);
+                    shade(tessellator, GrugModelRenderer.SHADE[0], brightness);
+                    tessellator.vertex(lx, ly, hz, 0.0, vz);
+                    tessellator.vertex(lx, ly, lz, 0.0, 0.0);
+                    tessellator.vertex(hx, ly, lz, ux, 0.0);
+                    tessellator.vertex(hx, ly, hz, ux, vz);
+
+                    tessellator.normal(0.0F, 1.0F, 0.0F);
+                    shade(tessellator, GrugModelRenderer.SHADE[1], brightness);
+                    tessellator.vertex(hx, hy, hz, ux, vz);
+                    tessellator.vertex(hx, hy, lz, ux, 0.0);
+                    tessellator.vertex(lx, hy, lz, 0.0, 0.0);
+                    tessellator.vertex(lx, hy, hz, 0.0, vz);
+
+                    tessellator.normal(0.0F, 0.0F, -1.0F);
+                    shade(tessellator, GrugModelRenderer.SHADE[2], brightness);
+                    tessellator.vertex(lx, hy, lz, ux, 0.0);
+                    tessellator.vertex(hx, hy, lz, 0.0, 0.0);
+                    tessellator.vertex(hx, ly, lz, 0.0, vy);
+                    tessellator.vertex(lx, ly, lz, ux, vy);
+
+                    tessellator.normal(0.0F, 0.0F, 1.0F);
+                    shade(tessellator, GrugModelRenderer.SHADE[3], brightness);
+                    tessellator.vertex(lx, hy, hz, 0.0, 0.0);
+                    tessellator.vertex(lx, ly, hz, 0.0, vy);
+                    tessellator.vertex(hx, ly, hz, ux, vy);
+                    tessellator.vertex(hx, hy, hz, ux, 0.0);
+
+                    tessellator.normal(-1.0F, 0.0F, 0.0F);
+                    shade(tessellator, GrugModelRenderer.SHADE[4], brightness);
+                    tessellator.vertex(lx, hy, hz, uz, 0.0);
+                    tessellator.vertex(lx, hy, lz, 0.0, 0.0);
+                    tessellator.vertex(lx, ly, lz, 0.0, vy);
+                    tessellator.vertex(lx, ly, hz, uz, vy);
+
+                    tessellator.normal(1.0F, 0.0F, 0.0F);
+                    shade(tessellator, GrugModelRenderer.SHADE[5], brightness);
+                    tessellator.vertex(hx, ly, hz, 0.0, vy);
+                    tessellator.vertex(hx, ly, lz, uz, vy);
+                    tessellator.vertex(hx, hy, lz, uz, 0.0);
+                    tessellator.vertex(hx, hy, hz, 0.0, 0.0);
+                }
+            }
+        }
+        tessellator.draw();
+        GL11.glPopMatrix();
+    }
+
+    /** One face's colour: the game's shade for its side times the brightness of its cube. */
+    private static void shade(Tessellator tessellator, float side, float brightness) {
+        float colour = side * brightness;
+        tessellator.color(colour, colour, colour);
+    }
+
+    /** A frame texture's u at {@code fraction} of its width, pulled in by {@code inset} texels. */
+    private static double frameU(double fraction, double inset) {
+        return (fraction * 16.0 - inset) / 16.0;
+    }
+
+    /** A frame texture's v at {@code fraction} of its height, see {@link #frameU}. */
+    private static double frameV(double fraction, double inset) {
+        return (fraction * 16.0 - inset) / 16.0;
     }
 
     /**
