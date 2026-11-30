@@ -120,11 +120,12 @@ class Layer:
 LAYERS = {
     "1.20.6-forge": Layer("forge", "net/grug/minecraft/forge/"),
     # Reobfuscation moves this helper from net.minecraft.src into the default package, where the
-    # obfuscated vanilla classes it reaches live.
+    # obfuscated vanilla classes it reaches live. GrugBlockDropAccess reads Block.damageDropped,
+    # which is protected, so it has to sit in the game's own package the same way.
     "1.2.5-forge": Layer(
         "modloader",
         "net/grug/minecraft/forge125/",
-        ("GrugTorchFlicker.class", "GrugTitleButton.class"),
+        ("GrugTorchFlicker.class", "GrugTitleButton.class", "GrugBlockDropAccess.class"),
     ),
     "a1.1.2_01-ornithe": Layer(
         "fabric", "net/grug/minecraft/ornithe/", ("net/minecraft/crafting/GrugRecipeHelper.class",)
