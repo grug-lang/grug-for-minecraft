@@ -309,9 +309,10 @@ CI. Light jobs stay local: Gradle builds,
   own user-home entry was enabled (#801).
 - Before pushing, check locally what can be checked: `pre-commit run --all-files`, the grug compile
   check, the Python tests. The repository's `Build` runs are protected by the `pre-push` hook at
-  `.github/scripts/refuse-live-run-push.sh`, installed once with
-  `ln -sf ../../.github/scripts/refuse-live-run-push.sh .git/hooks/pre-push`: it refuses while that
-  branch has a `Build` run queued or in progress and names the run to watch, and
+  `.github/scripts/refuse-live-run-push.sh`, copied once into the hooks directory shared by every
+  worktree with `install -m 755 .github/scripts/refuse-live-run-push.sh
+  "$(git rev-parse --git-common-dir)/hooks/pre-push"` (rerun it when the script changes): it refuses
+  while that branch has a `Build` run queued or in progress and names the run to watch, and
   `git push --no-verify` is only for a hung run or a supersession you accept. Wait on the run with
   `.github/scripts/watch-run.sh <run-id>` started as a background shell command (the tool's
   background option), not a foreground call and not a sleep loop: a foreground call is killed at its
