@@ -413,8 +413,14 @@ export tick(ctx: TestTickContext) {
 
     if step == 33 {
         if not ctx.world_settled() {
+            # This layer is the largest edit any capture test makes, and on 1.20.6 the server
+            # computes its light. The runner's 10x speed makes 200 ticks under two seconds of wall
+            # time, which the layer's light and mesh outlast while the server catches up: run
+            # 46415669025 failed here at 200 ticks with the server 2401 ticks behind, while the
+            # radius-27 room's own settle took about that long. The bound is only a ceiling, and
+            # the test's own 24000-tick budget still bounds a world that never settles.
             waited = waited + 1
-            ctx.assert(waited < 200, "The restored ground should reach the client.")
+            ctx.assert(waited < 4000, "The restored ground should reach the client.")
             ctx.not_done()
             return
         }
