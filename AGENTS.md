@@ -356,7 +356,9 @@ not left in the tree to be rerun again.
   request: rerun the failed jobs once to tell a flake from a real failure, then fix forward or
   revert, and do not pause the work in flight. Keeping `main` green still matters, because a red
   `main` blocks the next release and makes the next pull request's comparisons noisy, but only the
-  Sunday release has to be green.
+  Sunday release has to be green. A later push that goes green does not close a flake: a rerun that
+  passes is not a fix, and the flake is still in the tree, so its occurrence goes in the tracking
+  issue and its fix lands in its own pull request even when `main` is green again.
 - A proof is dispatched only on a pull request head whose own run is green, and a failed proof arm is
   rerun only after its failing leg's log has been read and the cause named. On 2026-11-13 five of the
   ten red dispatches were the branch's own new code before it measured, and the rule that a subagent
