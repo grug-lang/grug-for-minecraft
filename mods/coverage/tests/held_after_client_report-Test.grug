@@ -5,17 +5,24 @@
 # slot and replaces the main inventory from a full one. The harness pushes its own inventory to the
 # joined client after every set, so the client's copy changes because of a set the server already
 # made, and the client reports the copy of the set before it: an echo, not a player's own choice.
-# A round trip to the client is what puts that echo behind a later set. The server thread is frozen
-# inside the call, the client ticks while it waits and sends the echo then, and the echo is only
-# read after the tick that made the later set, so it puts the older item back into the hand. Without
-# the round trip the echo is read between ticks, before the later set, and nothing is lost, which is
-# why the same set and read passes in the other tests of every port. The full report is the one that
-# is easy to miss: it is sent every twenty ticks, so a round trip long enough to span one lands it
-# behind a set even when the held-item report is already dropped.
-# The echo is Alpha's alone: the other loaders' clients report a change of the selected slot and
-# not of the item in it, and the server's push changes the client's copy without moving its slot.
-# The reads are bounded rather than timed: a span of twenty ticks is at most one full report, so the
-# forty reads below are more than a run has ever needed.
+# The server thread is frozen while a call waits for the client, the client ticks and sends the echo
+# then, and the echo is only read after the tick that made the later set, so it puts the older item
+# back into the hand. Without the freeze the echo is read before the later set and nothing is lost,
+# which is why the same set and read passes in the other tests of every port.
+# The full report is the one that is easy to miss. It goes out only when the client's twenty-tick
+# counter reaches its period, so a freeze shorter than a period can end before the report is sent
+# at all, and the test then passes without ever testing that channel. The freeze below is counted
+# in the client's own time, not in the server's reads: the joined client ticks twenty times a
+# second whatever the server does, so one 50 ms stall is one client tick (a read on the dedicated
+# leg is about 12 ms of server time, which is why forty reads covered only about ten client ticks).
+# Thirty stalls span thirty client ticks, more than the twenty ticks between two reports (twenty-one
+# for one delayed by a tick), so a report is sent whatever phase the counter is in. The stalls and
+# the second set are in one tick, so the reports the client sends during them are still queued when
+# the later set lands and are only read on the next tick, after it. The wait's length is asserted,
+# so a shorter wait fails with a message instead of passing emptily. On a client leg the client and
+# the server share a thread, where the stall would stop the client too, so only the dedicated leg
+# waits, and the echo is Alpha's alone, so no other loader has anything to wait for.
+set_bucket: bool = false
 set_hand: bool = false
 reads: number = 0
 
@@ -26,18 +33,30 @@ export init(ctx: TestInitContext) {
 export tick(ctx: TestTickContext) {
     player: Player = ctx.get_player()
 
-    if not set_hand {
+    if not set_bucket {
         ctx.set_held_item(player, _bucket())
-        # The round trip: on a dedicated server this is answered by the joined client, which ticks
-        # and reports the bucket it sees before it answers.
-        camera: Vec3 = ctx.camera()
+        set_bucket = true
+        ctx.not_done()
+        return
+    }
+
+    if not set_hand {
+        client_time: bool = me.on_dedicated_server() and me.loader_name() == "a1.1.2_01-ornithe"
+        stalls: number = 0
+        while stalls < 30 {
+            if client_time {
+                ctx.stall(50)
+            }
+            stalls = stalls + 1
+        }
+        ctx.assert(stalls >= 30, "The wait between the two sets has to run thirty 50 ms stalls, one client tick each and more than the client's twenty-tick inventory report period, and it ran fewer.")
         ctx.set_held_item(player, _water_bucket())
         set_hand = true
         ctx.not_done()
         return
     }
 
-    if reads < 40 {
+    if reads < 10 {
         reads = reads + 1
         held: Option[Item] = player.get_held_item()
         ctx.assert(held.has(), "The hand the test set should still hold an item.")
