@@ -1,0 +1,112 @@
+# A drag reports the pointer only when it moves (#1967). The three older hosts reported the held
+# pointer again on the release, and on every frame while the button stayed down, so a callback that
+# set a different value was overridden. V arms a slider callback that counts its runs and sets the
+# value to 2; a press and its release at one still pointer runs the callback once with the rule and
+# twice on the old release path. The frame report of a still pointer is the pure rule's unit test,
+# because a test press cannot hold the real button down (see coverage_screen_slider_release-Test).
+# 1.2.5 delivers a click's press and release together and did not report the release, and 1.20.6
+# applies only a changed value, so the count is one before and after there; the calls below still
+# run each host's own press and release paths.
+# A loader without a screen host answers an err to Screen.open, so the test returns early there,
+# and it ends early on the dedicated server, whose joined client owns the screen.
+started: bool = false
+step: number = 0
+waited: number = 0
+screen_waited: number = 0
+start_tick: number = 0
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(2000)
+}
+
+export tick(ctx: TestTickContext) {
+    if not started {
+        started = true
+        if not me.owned_screens_supported() or not me.world_overlay_supported() or me.on_dedicated_server() {
+            return
+        }
+        files: File = File.open(r"files")
+        files.write_text("screen_slider/count.txt", "")
+        files.write_text("screen_slider/value.txt", "")
+        ctx.not_done()
+        return
+    }
+
+    if step == 0 {
+        if not ctx.world_settled() {
+            waited = waited + 1
+            ctx.assert(waited < 1000, "The world should settle before the screen opens.")
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        if ctx.screen_open() {
+            screen_waited = screen_waited + 1
+            ctx.assert(screen_waited < 200, "No screen should be open before the test opens its own.")
+            ctx.not_done()
+            return
+        }
+        # The screen wait counts from the tick the world settled, so this reset only runs once the
+        # guard has passed and cannot restart a wait that is already running (#1964).
+        screen_waited = 0
+        # V arms the pin, and H opens the screen.
+        ctx.press_world_key(86, false)
+        ctx.press_world_key(72, false)
+        step = 1
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    if step == 1 {
+        if not ctx.screen_open() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "H should open the coverage screen.")
+            ctx.not_done()
+            return
+        }
+        if not ctx.overlay_drawn() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The coverage screen should draw a frame before it is pressed.")
+            ctx.not_done()
+            return
+        }
+        # The slider occupies (10, 70) by 100 by 20, and x 40 names a fraction the value 5 does not
+        # have, so the press changes the value and asks the callback. The release is at the same
+        # pointer, and a still pointer must not ask the callback again.
+        ctx.set_mouse_position(40, 80)
+        ctx.click_screen(40, 80, 0)
+        ctx.release_screen(40, 80, 0)
+        start_tick = ctx.current_tick()
+        step = 2
+        ctx.not_done()
+        return
+    }
+
+    if step == 2 {
+        # A few frames pass, so a host that reports a still pointer from its frame would repeat the
+        # callback as well; one report is the rule.
+        if ctx.current_tick() - start_tick < 3 {
+            ctx.not_done()
+            return
+        }
+        files: File = File.open(r"files")
+        count: Option[string] = files.read_text("screen_slider/count.txt")
+        ctx.assert(count.has(), "The press should ask the slider's callback.")
+        if count.has() {
+            ctx.assert(count.unwrap() == "1", "A pointer that does not move must be reported once, so the callback runs once.")
+        }
+        value: Option[string] = files.read_text("screen_slider/value.txt")
+        ctx.assert(value.has(), "The callback should write the value it kept.")
+        if value.has() {
+            ctx.assert(value.unwrap() == "2", "The value the callback set must survive the later reports of a still pointer.")
+        }
+        ctx.close_screen()
+        ctx.assert(not ctx.screen_open(), "The test's own close should leave no screen open.")
+        # V disarms the pin, so no later test inherits a callback that rewrites its value.
+        ctx.press_world_key(86, false)
+        return
+    }
+
+    ctx.not_done()
+}

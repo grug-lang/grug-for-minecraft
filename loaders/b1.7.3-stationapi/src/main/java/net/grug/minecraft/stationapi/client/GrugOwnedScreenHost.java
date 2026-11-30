@@ -8,6 +8,7 @@ import net.grug.minecraft.grug.GrugOverlay;
 import net.grug.minecraft.grug.GrugOverlayGeometry;
 import net.grug.minecraft.grug.GrugOwnedScreen;
 import net.grug.minecraft.grug.GrugOwnedScreens;
+import net.grug.minecraft.grug.GrugSliderMath;
 import net.grug.minecraft.grug.GrugTextLayout;
 import net.grug.minecraft.grug.GrugWidget;
 import net.grug.minecraft.grug.GrugWidgetKind;
@@ -843,6 +844,9 @@ public final class GrugOwnedScreenHost extends Screen implements GrugScreenGeome
         /** Is the handle being held, which this version's button has no field for. */
         private boolean dragging;
 
+        /** The pointer position the drag last reported, or NaN before its first report. */
+        private double lastReportedX = Double.NaN;
+
         GrugSliderButton(int id, GrugOwnedScreen screen, GrugWidget widget) {
             super(id, widget);
             this.screen = screen;
@@ -864,7 +868,11 @@ public final class GrugOwnedScreenHost extends Screen implements GrugScreenGeome
             if (!this.visible) return;
             // This version tells its screens nothing between the press and the release, so a held
             // handle follows the frame's mouse position here, as this version's own slider does.
-            if (this.dragging) report(mouseX);
+            // Only a pointer the drag has not reported yet is reported again, so a callback that
+            // sets a different value is not overridden by the next frame (#1967).
+            if (this.dragging && GrugSliderMath.pointerMovedSince(this.lastReportedX, mouseX)) {
+                report(mouseX);
+            }
             GL11.glBindTexture(3553, minecraft.textureManager.getTextureId("/gui/gui.png"));
             GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
             int handle = this.x + round(this.widget.sliderFraction() * (this.width - 8));
@@ -887,8 +895,12 @@ public final class GrugOwnedScreenHost extends Screen implements GrugScreenGeome
         @Override
         public void mouseReleased(int mouseX, int mouseY) {
             // The release is the last position a drag reports, so a press, drag and release that
-            // all happen between two ticks leaves the handle where the player let go of it.
-            if (this.dragging) report(mouseX);
+            // all happen between two ticks leaves the handle where the player let go of it. A
+            // pointer the drag already reported needs no second report, or a callback that set a
+            // different value would be overridden by a click that never moved (#1967).
+            if (this.dragging && GrugSliderMath.pointerMovedSince(this.lastReportedX, mouseX)) {
+                report(mouseX);
+            }
             this.dragging = false;
         }
 
@@ -906,6 +918,7 @@ public final class GrugOwnedScreenHost extends Screen implements GrugScreenGeome
             if (fraction < 0.0) fraction = 0.0;
             if (fraction > 1.0) fraction = 1.0;
             GrugOwnedScreens.sliderMoved(screen, widget, fraction);
+            this.lastReportedX = mouseX;
         }
     }
 

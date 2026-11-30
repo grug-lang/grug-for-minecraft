@@ -66,4 +66,15 @@ public final class GrugSliderMath {
         if (!(fraction > 0.0)) return 0.0;
         return Math.min(fraction, 1.0);
     }
+
+    /**
+     * Whether a held drag has a pointer position it has not reported yet. A version that tells its
+     * screen nothing between the press and the release redraws the slider every frame, and a drag
+     * that reported the same pointer on each frame would override the value its own callback set,
+     * so only a pointer that moved is reported. {@code Double.NaN} is the nothing-reported-yet
+     * sentinel, because it differs from every pointer, including itself (#1967).
+     */
+    public static boolean pointerMovedSince(double lastReported, double pointer) {
+        return lastReported != pointer;
+    }
 }

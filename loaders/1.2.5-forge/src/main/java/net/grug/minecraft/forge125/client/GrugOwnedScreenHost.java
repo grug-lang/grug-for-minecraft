@@ -8,6 +8,7 @@ import net.grug.minecraft.grug.GrugOverlay;
 import net.grug.minecraft.grug.GrugOverlayGeometry;
 import net.grug.minecraft.grug.GrugOwnedScreen;
 import net.grug.minecraft.grug.GrugOwnedScreens;
+import net.grug.minecraft.grug.GrugSliderMath;
 import net.grug.minecraft.grug.GrugWidget;
 import net.grug.minecraft.grug.GrugWidgetKind;
 import net.minecraft.client.Minecraft;
@@ -902,6 +903,9 @@ public final class GrugOwnedScreenHost extends GuiScreen {
         /** Is the handle being held, which this version's button has no field for. */
         private boolean dragging;
 
+        /** The pointer position the drag last reported, or NaN before its first report. */
+        private double lastReportedX = Double.NaN;
+
         GrugSliderButton(int id, GrugOwnedScreen screen, GrugWidget widget) {
             super(
                     id,
@@ -924,7 +928,10 @@ public final class GrugOwnedScreenHost extends GuiScreen {
         protected void mouseDragged(Minecraft minecraft, int x, int y) {
             if (!this.drawButton) return;
             if (this.dragging) {
-                report(x);
+                // This version's draw calls this every frame, so only a pointer the drag has not
+                // reported yet is reported again; otherwise a callback that sets a different
+                // value is overridden on the next frame (#1967).
+                if (GrugSliderMath.pointerMovedSince(this.lastReportedX, x)) report(x);
                 this.displayString = widget.sliderLabel();
             }
             GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
@@ -943,6 +950,13 @@ public final class GrugOwnedScreenHost extends GuiScreen {
 
         @Override
         public void mouseReleased(int x, int y) {
+            // The release is the last position a drag reports, so a press, drag and release that
+            // all happen between two frames leaves the handle where the player let go of it. A
+            // pointer the drag already reported needs no second report, or a callback that set a
+            // different value would be overridden by a click that never moved (#1967).
+            if (this.dragging && GrugSliderMath.pointerMovedSince(this.lastReportedX, x)) {
+                report(x);
+            }
             this.dragging = false;
         }
 
@@ -955,6 +969,7 @@ public final class GrugOwnedScreenHost extends GuiScreen {
             if (fraction < 0.0) fraction = 0.0;
             if (fraction > 1.0) fraction = 1.0;
             GrugOwnedScreens.sliderMoved(screen, widget, fraction);
+            this.lastReportedX = x;
         }
     }
 }

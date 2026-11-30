@@ -36,7 +36,9 @@
 # slider's value to `screen_slider/value.txt` and the list's selection to
 # `screen_widget/list.txt`; the field chain writes what the field still holds to
 # `screen_typing/left.txt`, a reopen writes "reopened" to `screen_reopen/state.txt`, and a frame
-# writes the first row the list drew to `screen_reopen/rows.txt`.
+# writes the first row the list drew to `screen_reopen/rows.txt`. While V arms the slider pin, the
+# slider's callback writes how many times it ran to `screen_slider/count.txt` and sets the value to
+# 2, which is how the held-pointer test tells one report from one per frame (#1967).
 screen: Screen = Screen.new()
 
 # The second screen the stack tests show over the first, and the handles of the two widgets it
@@ -101,6 +103,13 @@ fractional: bool = false
 # Whether the slider is eight pixels wide, the narrowest core accepts. J flips it, and a click at
 # the last pixel has to move the handle to the far end (#1909). A test flips it back before it ends.
 narrow_slider: bool = false
+
+# Whether the slider's callback sets a different value than the pointer names, and how many times
+# it has run while so armed. V arms it and counts, and the held-pointer test reads the count from
+# `screen_slider/count.txt`: a drag that reports the same pointer every frame overrides the value
+# on each frame, so the callback runs many times instead of once (#1967).
+slider_pin: bool = false
+slider_reports: number = 0
 
 # Whether the field starts with the long text a test wrote to `screen_long/text.txt`, which is
 # longer than the 1024 characters every loader's own field used to keep (#1915). L sets it.
@@ -237,6 +246,14 @@ export world_key(ctx: OverlayWorldKeyContext) {
         # J flips the slider between its normal width and the eight pixels core accepts, where a
         # click at the last pixel still has to move the handle (#1909).
         narrow_slider = not narrow_slider
+    } else if key == 86 {
+        # V arms the slider pin: while it is on, the slider's callback sets the value to 2 and
+        # counts its runs, so a drag that reports a still pointer on every frame shows up as a
+        # count that grows (#1967). The test turns it off before it ends.
+        slider_pin = not slider_pin
+        if slider_pin {
+            slider_reports = 0
+        }
     } else if key == 76 and ctx.ctrl() {
         # Ctrl+L makes the next open declare the field with the long text a test wrote, so the
         # model and the loader's own field can be compared past the old 1024 character cap
@@ -515,6 +532,13 @@ export screen_widget_changed(ctx: ScreenWidgetContext) {
     # The slider's value, so the slider tests can tell a click, a release and a drag apart (#1909).
     if slider.has() and equals(widget, slider.unwrap()) {
         files: File = File.open(r"files")
+        if slider_pin {
+            # A callback that sets a value the pointer does not name is what a frame that keeps
+            # reporting the still pointer overrides. The count is what the held-pointer test reads.
+            slider_reports = slider_reports + 1
+            files.write_text("screen_slider/count.txt", String.from_number(slider_reports))
+            widget.set_value(2)
+        }
         files.write_text("screen_slider/value.txt", String.from_number(widget.value()))
         return
     }

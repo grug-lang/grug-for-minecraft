@@ -1,6 +1,7 @@
 package net.grug.minecraft.grug;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -67,6 +68,18 @@ class GrugSliderMathTest {
         assertEquals(5.0, GrugSliderMath.clamp(5, 0, Double.POSITIVE_INFINITY));
         assertEquals(5.0, GrugSliderMath.clamp(5, 5, 5));
         assertEquals(5.0, GrugSliderMath.clamp(5, 10, 0));
+    }
+
+    @Test
+    void aHeldDragReportsAPointerOnlyOnceUntilItMoves() {
+        // The frame that draws the same pointer again reports nothing, so a callback that set a
+        // different value keeps it; a moved pointer is always a new report (#1967).
+        assertTrue(GrugSliderMath.pointerMovedSince(Double.NaN, 40.0), "the first report");
+        assertTrue(GrugSliderMath.pointerMovedSince(40.0, 41.0));
+        assertTrue(GrugSliderMath.pointerMovedSince(41.0, 40.0));
+        assertFalse(GrugSliderMath.pointerMovedSince(40.0, 40.0));
+        assertFalse(GrugSliderMath.pointerMovedSince(-0.0, 0.0));
+        assertTrue(GrugSliderMath.pointerMovedSince(40.0, 40.5));
     }
 
     @Test
