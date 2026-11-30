@@ -53,6 +53,7 @@ import org.lwjgl.opengl.GL12;
 import java.awt.image.BufferedImage;
 import java.lang.reflect.Field;
 import java.nio.ByteBuffer;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
@@ -68,6 +69,28 @@ public class Grug125ClientAdapter extends Grug125Adapter {
     @Override
     public GrugSide getSide() {
         return GrugSide.CLIENT;
+    }
+
+    /**
+     * The game's own item tooltip, exactly the lines {@code GuiContainer}'s hover draws: the name,
+     * then the item's {@code addInformation} lines and its enchantments. The first line carries the
+     * rarity's colour and each later line the grey the game prefixes them with ({@code
+     * GuiContainer.java:109-175}).
+     */
+    @Override
+    @GrugGenerated("reads the client's own tooltip: a unit test has no game")
+    public List<String> itemTooltipLines(Object itemObj) {
+        ItemStack stack = new ItemStack((Item) itemObj);
+        List<?> raw = stack.getItemNameandInformation();
+        List<String> lines = new ArrayList<>(raw.size());
+        int rarity = stack.getRarity().rarityColor;
+        for (int index = 0; index < raw.size(); index++) {
+            Object line = raw.get(index);
+            lines.add(
+                    (index == 0 ? "\u00a7" + Integer.toHexString(rarity) : "\u00a77")
+                            + (line == null ? "" : line.toString()));
+        }
+        return lines;
     }
 
     /**

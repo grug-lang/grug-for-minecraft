@@ -29,6 +29,7 @@ import net.grug.minecraft.grug.GrugLevelKey;
 import net.grug.minecraft.grug.GrugOverlay;
 import net.grug.minecraft.grug.GrugOwnedScreen;
 import net.grug.minecraft.grug.GrugScreenshots;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.screens.Screen;
@@ -41,12 +42,16 @@ import net.minecraft.client.renderer.block.model.BakedQuad;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.Style;
+import net.minecraft.network.chat.TextColor;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.level.ThreadedLevelLightEngine;
 import net.minecraft.sounds.SoundEvent;
+import net.minecraft.util.FormattedCharSink;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
@@ -54,6 +59,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
@@ -107,6 +113,115 @@ public class ClientForgeAdapter extends ForgeAdapter {
     @Override
     public String languageCode() {
         return Minecraft.getInstance().getLanguageManager().getSelected();
+    }
+
+    /**
+     * The game's own item tooltip, the same lines its hover draws: the name with the rarity's
+     * colour and the custom name's italic, then the lore, the enchantments, the attributes and,
+     * with the game's advanced tooltips on, the registry key and the component count. Each line is
+     * written back as the legacy {@code §} text the older loaders' tooltip already uses, so every
+     * version draws the lines through one string.
+     */
+    @Override
+    @GrugGenerated("reads the client's own tooltip: a unit test has no game")
+    public List<String> itemTooltipLines(Object itemObj) {
+        Minecraft minecraft = Minecraft.getInstance();
+        TooltipFlag flag =
+                minecraft.options.advancedItemTooltips
+                        ? TooltipFlag.Default.ADVANCED
+                        : TooltipFlag.Default.NORMAL;
+        List<Component> tooltip =
+                new ItemStack((Item) itemObj)
+                        .getTooltipLines(Item.TooltipContext.EMPTY, minecraft.player, flag);
+        List<String> lines = new java.util.ArrayList<>(tooltip.size());
+        for (Component line : tooltip) {
+            lines.add(legacyText(line));
+        }
+        return lines;
+    }
+
+    /** One tooltip line as the legacy {@code §} text, style runs and all. */
+    private static String legacyText(Component line) {
+        LegacyStyleSink sink = new LegacyStyleSink();
+        line.getVisualOrderText().accept(sink);
+        return sink.text.toString();
+    }
+
+    /**
+     * Writes a formatted line as the legacy text the game's older font renderers read, emitting a
+     * reset and the whole style again whenever the style changes. A colour code already resets the
+     * formats after it, so the reset keeps a format that turns off from leaking across a colour.
+     */
+    private static final class LegacyStyleSink implements FormattedCharSink {
+        private final StringBuilder text = new StringBuilder();
+        private ChatFormatting color;
+        private boolean bold;
+        private boolean italic;
+        private boolean underlined;
+        private boolean strikethrough;
+        private boolean obfuscated;
+
+        @Override
+        public boolean accept(int position, Style style, int codePoint) {
+            ChatFormatting wantedColor = styleColor(style);
+            boolean wantedBold = style.isBold();
+            boolean wantedItalic = style.isItalic();
+            boolean wantedUnderlined = style.isUnderlined();
+            boolean wantedStrikethrough = style.isStrikethrough();
+            boolean wantedObfuscated = style.isObfuscated();
+            if (wantedColor != color
+                    || wantedBold != bold
+                    || wantedItalic != italic
+                    || wantedUnderlined != underlined
+                    || wantedStrikethrough != strikethrough
+                    || wantedObfuscated != obfuscated) {
+                // Nothing precedes the first line's first character, so only a style the game has
+                // already set needs the reset that turns its formats off again.
+                if (color != null || bold || italic || underlined || strikethrough || obfuscated) {
+                    text.append('\u00a7').append('r');
+                }
+                color = wantedColor;
+                bold = wantedBold;
+                italic = wantedItalic;
+                underlined = wantedUnderlined;
+                strikethrough = wantedStrikethrough;
+                obfuscated = wantedObfuscated;
+                if (color != null) {
+                    text.append('\u00a7').append(color.getChar());
+                }
+                appendFormat(bold, 'l');
+                appendFormat(italic, 'o');
+                appendFormat(underlined, 'n');
+                appendFormat(strikethrough, 'm');
+                appendFormat(obfuscated, 'k');
+            }
+            text.appendCodePoint(codePoint);
+            return true;
+        }
+
+        private void appendFormat(boolean on, char code) {
+            if (on) {
+                text.append('\u00a7').append(code);
+            }
+        }
+
+        /**
+         * The style's colour as one of the game's sixteen colour codes, or null for the default.
+         */
+        private static ChatFormatting styleColor(Style style) {
+            TextColor textColor = style.getColor();
+            if (textColor == null) {
+                return null;
+            }
+            int value = textColor.getValue();
+            for (ChatFormatting formatting : ChatFormatting.values()) {
+                Integer rgb = formatting.getColor();
+                if (rgb != null && rgb == value) {
+                    return formatting;
+                }
+            }
+            return null;
+        }
     }
 
     /**

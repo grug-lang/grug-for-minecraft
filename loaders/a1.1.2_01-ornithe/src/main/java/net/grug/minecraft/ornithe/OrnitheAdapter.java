@@ -824,6 +824,22 @@ public class OrnitheAdapter implements ModLoaderAdapter {
         return "vanilla:" + item.id;
     }
 
+    /**
+     * The mod the item belongs to, which the hover tooltip's mod line names (#870): a grug item, or
+     * the item of a grug block, is the grug mod's, and a vanilla item answers null so the name's
+     * namespace, which is {@code vanilla}, stands in for the game's own mod.
+     */
+    @Override
+    @GrugGenerated("asks the game which item is a grug mod's: a unit test has no game")
+    public String itemModId(Object itemObj) {
+        Item item = (Item) itemObj;
+        if (item instanceof GrugItem) {
+            return "grug";
+        }
+        Block block = item.id < Block.BY_ID.length ? Block.BY_ID[item.id] : null;
+        return block instanceof GrugBlock ? "grug" : null;
+    }
+
     @Override
     public int getItemMaxStack(Object itemObj) {
         return ((Item) itemObj).getMaxStackSize();

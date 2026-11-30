@@ -3987,6 +3987,84 @@ public class HostFunctions {
                 0.0);
     }
 
+    /**
+     * The item's name as the game's own tooltip shows it, with the game's legacy formatting codes
+     * where the version styles it, or the empty string on a version with no item names. It is the
+     * first line of {@link #item_tooltip}; a mod that draws the whole tooltip asks for both.
+     */
+    public static String item_name(long itemId) {
+        return withEntity(
+                "item_name",
+                "item",
+                itemId,
+                item -> {
+                    List<String> lines = GrugCore.getAdapter().itemTooltipLines(item);
+                    return lines == null || lines.isEmpty() || lines.get(0) == null
+                            ? ""
+                            : lines.get(0);
+                },
+                "");
+    }
+
+    /**
+     * The rest of the game's own item tooltip below the name, one line per entry and separated by
+     * {@code \n}: lore, enchantments, potion effects and, while the game's advanced tooltips are
+     * on, the advanced details. A line carries the game's legacy formatting codes where the version
+     * styles it. A tooltip with only a name answers the empty string.
+     */
+    public static String item_tooltip(long itemId) {
+        return withEntity(
+                "item_tooltip",
+                "item",
+                itemId,
+                item -> {
+                    List<String> lines = GrugCore.getAdapter().itemTooltipLines(item);
+                    if (lines == null || lines.size() < 2) {
+                        return "";
+                    }
+                    StringBuilder text = new StringBuilder();
+                    for (int index = 1; index < lines.size(); index++) {
+                        if (index > 1) {
+                            text.append('\n');
+                        }
+                        text.append(lines.get(index) == null ? "" : lines.get(index));
+                    }
+                    return text.toString();
+                },
+                "");
+    }
+
+    /**
+     * The name the game shows for the item's mod, without formatting, which the hover tooltip's mod
+     * line draws after the item's own lines. A version with no mod list answers the mod id with its
+     * first letter upper-cased, the reference's fallback ({@code ModIdHelper}).
+     */
+    public static String item_mod_name(long itemId) {
+        return withEntity(
+                "item_mod_name",
+                "item",
+                itemId,
+                item -> stripLegacyFormatting(GrugCore.getAdapter().itemModName(item)),
+                "");
+    }
+
+    /** {@code text} without the {@code §} codes the game's own text may carry. */
+    static String stripLegacyFormatting(String text) {
+        if (text == null) {
+            return "";
+        }
+        StringBuilder plain = new StringBuilder(text.length());
+        for (int index = 0; index < text.length(); index++) {
+            char character = text.charAt(index);
+            if (character == 167) {
+                index++;
+                continue;
+            }
+            plain.append(character);
+        }
+        return plain.toString();
+    }
+
     public static long item_stack(long itemId, double damage, double count) {
         return withEntity(
                 "item_stack",

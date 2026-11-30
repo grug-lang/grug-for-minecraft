@@ -1,0 +1,18 @@
+# item_name is the first line of the game's own item tooltip, which the JEI port's hover tooltip
+# draws above the mod name line (#870). An iron ingot is a plain item, so the line is the game's
+# name and not the registry key; Alpha has no item name at all, so its answer is empty and that
+# difference is in mods/jei/about.json.
+export tick(ctx: TestTickContext) {
+    if ctx.current_tick() == 0 {
+        name: string = item_name(item(resource_location("minecraft:iron_ingot")))
+        if me.loader_name() == "a1.1.2_01-ornithe" {
+            ctx.assert(String.length(name) == 0, "Alpha has no item names, so item_name should answer nothing.")
+        } else {
+            ctx.assert(String.length(name) > 0, "A plain item should have the game's own name.")
+            ctx.assert(String.index_of(name, "ron") >= 0, "The name should be the game's own, such as Iron Ingot, and not the registry key.")
+            ctx.assert(String.index_of(name, ":") < 0, "The name should not be the registry key.")
+            sword: string = item_name(item(resource_location("minecraft:diamond_sword")))
+            ctx.assert(String.index_of(sword, "iamond") >= 0, "An item outside the port's list should still answer its own name.")
+        }
+    }
+}

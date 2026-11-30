@@ -236,11 +236,25 @@ public final class GrugOverlayHost {
             for (GrugScreenTooltip tooltip : tooltips) {
                 int x = (int) tooltip.x() + 12;
                 int y = (int) tooltip.y() - 12;
-                int width = minecraft.textRenderer.getWidth(tooltip.text());
+                List<String> lines = tooltip.lines();
+                int width = 0;
+                for (String line : lines) {
+                    width = Math.max(width, minecraft.textRenderer.getWidth(line));
+                }
+                int height = 8;
+                if (lines.size() > 1) {
+                    height += 2 + (lines.size() - 1) * 10;
+                }
                 // 0xC0000000, the game's own tooltip panel colour.
                 fill.grug$fillGradient(
-                        x - 3, y - 3, x + width + 3, y + 8 + 3, -1073741824, -1073741824);
-                minecraft.textRenderer.drawWithShadow(tooltip.text(), x, y, -1);
+                        x - 3, y - 3, x + width + 3, y + height + 3, -1073741824, -1073741824);
+                int lineY = y;
+                for (int index = 0; index < lines.size(); index++) {
+                    minecraft.textRenderer.drawWithShadow(lines.get(index), x, lineY, -1);
+                    // The game's tooltip puts two pixels after the first line and ten per line
+                    // after.
+                    lineY += index == 0 ? 12 : 10;
+                }
             }
         } finally {
             GL11.glPopAttrib();
