@@ -17,6 +17,14 @@ SPEC.loader.exec_module(cancel_red)
 
 
 class ExemptionTest(unittest.TestCase):
+    def test_the_exemption_set_is_exactly_kh1343s(self):
+        # Pinned literally, so a quieter rewrite of the module's own set fails here rather than
+        # making every assertion below agree with it.
+        self.assertEqual(
+            cancel_red.EXEMPT_JOBS,
+            frozenset({"layer", "smoketest", "smoke", "windows", "windows-installed"}),
+        )
+
     def test_exempt_jobs_do_not_cancel(self):
         for job_id in ("layer", "smoketest", "smoke", "windows", "windows-installed"):
             self.assertFalse(cancel_red.cancels(job_id), job_id)
@@ -106,6 +114,39 @@ class WorkflowTest(unittest.TestCase):
         for name, job in self.jobs().items():
             for step in self.cancel_steps(job):
                 self.assertIn('--own-job "${{ github.job }}"', str(step["run"]), name)
+
+    def test_the_step_runs_python_on_windows_too(self):
+        # `native-windows` is a windows-2025 runner, whose image guarantees python.exe but not
+        # python3.exe, so a hardcoded `python3` would exit 127 and never cancel there.
+        for name, job in self.jobs().items():
+            for step in self.cancel_steps(job):
+                self.assertIn(
+                    "runner.os == 'Windows' && 'python' || 'python3'", str(step["run"]), name
+                )
+
+    def test_the_step_is_the_jobs_last_and_follows_its_checkout(self):
+        # Last, so the failing leg still uploads its logs and captures before the run ends; after a
+        # checkout, because the script is a file of this repository.
+        for name, job in self.jobs().items():
+            steps = job.get("steps", [])
+            cancel_at = [i for i, s in enumerate(steps) if "cancel-red.py" in str(s.get("run", ""))]
+            if not cancel_at:
+                continue
+            self.assertEqual(cancel_at, [len(steps) - 1], name)
+            checkouts = [
+                i
+                for i, s in enumerate(steps)
+                if str(s.get("uses", "")).startswith("actions/checkout@")
+            ]
+            self.assertTrue(checkouts, name)
+            self.assertLess(checkouts[0], cancel_at[0], name)
+
+    def test_every_job_that_cancels_may_write_actions(self):
+        # A job-level permissions block replaces the workflow's, so each of these needs both keys.
+        permissions = {"contents": "read", "actions": "write"}
+        for name, job in self.jobs().items():
+            if self.cancel_steps(job):
+                self.assertEqual(job.get("permissions"), permissions, name)
 
 
 if __name__ == "__main__":
