@@ -205,10 +205,10 @@ public final class GrugOverlayHost {
             GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
             GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
             for (GrugScreenText text : texts) {
-                // A code this version's font has no meaning for is dropped here rather than
+                // A style code this version's font has no meaning for is dropped here rather
                 // drawn as the white an unknown code maps to; see GrugLegacyText.
                 minecraft.textRenderer.drawWithShadow(
-                        GrugLegacyText.supported(text.text(), GrugLegacyText.COLOURS),
+                        GrugLegacyText.supported(text.text(), GrugLegacyText.COLOURS_AND_RESET),
                         (int) text.x(),
                         (int) text.y(),
                         0xFF000000 | text.rgb());
@@ -259,7 +259,8 @@ public final class GrugOverlayHost {
                     // The mod line is blue and italic; this font has colours but no italic, so
                     // the italic code is dropped and the blue before it stays.
                     minecraft.textRenderer.drawWithShadow(
-                            GrugLegacyText.supported(lines.get(index), GrugLegacyText.COLOURS),
+                            GrugLegacyText.supported(
+                                    lines.get(index), GrugLegacyText.COLOURS_AND_RESET),
                             x,
                             lineY,
                             -1);
@@ -619,7 +620,7 @@ public final class GrugOverlayHost {
                             window.getHeight());
             for (GrugWorldOverlay.Text text : texts) {
                 minecraft.textRenderer.drawWithShadow(
-                        GrugLegacyText.supported(text.text(), GrugLegacyText.COLOURS),
+                        GrugLegacyText.supported(text.text(), GrugLegacyText.COLOURS_AND_RESET),
                         (int) text.x(),
                         (int) text.y(),
                         0xFF000000 | text.rgb());
