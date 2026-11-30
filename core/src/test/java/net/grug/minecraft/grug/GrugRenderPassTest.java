@@ -538,9 +538,10 @@ class GrugRenderPassTest {
     }
 
     @Test
-    void aFramePassRefusesABoxAndAModel() throws Exception {
+    void aFramePassRefusesAChunkBoxAndAModel() throws Exception {
         GrugRenderPass.openFrame(0.0, 0.0);
 
+        // Draw a box with draw_box (recordBox), not with a chunk pass's own record.
         assertFalse(GrugRenderPass.record(0, 0, 0, 1, 1, 1));
         assertTrue(
                 GrugRenderPass.recordModel(mods.toFile(), writePlate(), 0, 0, 0, 0, 0, 0)
@@ -593,6 +594,57 @@ class GrugRenderPassTest {
 
         String problem = GrugRenderPass.recordLiquid("minecraft:water", 1, 0, 0, 0, 1, 1);
         assertTrue(problem.contains("corners have to be the right way round"));
+        assertTrue(GrugRenderPass.closeFrame().draws().isEmpty());
+    }
+
+    @Test
+    void aFramePassRecordsABoxWithItsTextureInTheOrderItWasDrawn() {
+        GrugRenderPass.openFrame(0.0, 0.0);
+        assertEquals(
+                null,
+                GrugRenderPass.recordBox("a/assets/box.png", 0.25, -1.0, 0.25, 0.75, 0.0, 0.75));
+        GrugRenderPass.recordItem(ITEM, 0, 1, 0.0, 0.0, 0.0);
+
+        List<GrugFrameDraw> draws = GrugRenderPass.closeFrame().draws();
+        assertEquals(2, draws.size());
+        GrugBoxDraw first = (GrugBoxDraw) draws.get(0);
+        assertEquals("a/assets/box.png", first.texture());
+        assertEquals(0.25, first.x1());
+        assertEquals(-1.0, first.y1());
+        assertEquals(0.25, first.z1());
+        assertEquals(0.75, first.x2());
+        assertEquals(0.0, first.y2());
+        assertEquals(0.75, first.z2());
+        assertEquals(1, first.cubesY());
+        assertTrue(draws.get(1) instanceof GrugItemDraw);
+    }
+
+    @Test
+    void aBoxOutsideAFramePassIsRefusedWithTheReasonTheCallerReports() {
+        assertTrue(
+                GrugRenderPass.recordBox("a/assets/box.png", 0, 0, 0, 1, 1, 1)
+                        .contains("while a block entity's render_frame() is drawing"));
+
+        GrugRenderPass.open();
+        assertTrue(
+                GrugRenderPass.recordBox("a/assets/box.png", 0, 0, 0, 1, 1, 1)
+                        .contains("while a block entity's render_frame() is drawing"));
+        assertTrue(GrugRenderPass.close().isEmpty());
+    }
+
+    @Test
+    void aBoxWithItsCornersTheWrongWayRoundNamesThePairAndIsNotRecorded() {
+        GrugRenderPass.openFrame(0.0, 0.0);
+
+        assertTrue(
+                GrugRenderPass.recordBox("a/assets/box.png", 1, 0, 0, 0, 1, 1)
+                        .contains("x1 has to be at most x2"));
+        assertTrue(
+                GrugRenderPass.recordBox("a/assets/box.png", 0, 1, 0, 1, 0, 1)
+                        .contains("y1 has to be at most y2"));
+        assertTrue(
+                GrugRenderPass.recordBox("a/assets/box.png", 0, 0, 1, 1, 1, 0)
+                        .contains("z1 has to be at most z2"));
         assertTrue(GrugRenderPass.closeFrame().draws().isEmpty());
     }
 

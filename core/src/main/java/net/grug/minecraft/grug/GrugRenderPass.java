@@ -16,13 +16,15 @@ import java.util.List;
  *
  * <p>There are two kinds of pass. A chunk pass is opened for {@code render()} and records the
  * shapes the game bakes into a chunk's geometry. A frame pass is opened for {@code render_frame()}
- * and records the stacks and models drawn on top of that geometry every frame; it carries the
- * frame's partial tick and the direction the camera looks in, which is what lets a mod interpolate
- * between ticks and turn a sprite towards the player. The two kinds cannot be mixed: a chunk pass
- * refuses draw_item, and a frame pass refuses draw_box, because neither has anywhere to go. Both
- * accept draw_model, which is the same shape drawn where each pass can put it: a frame pass keeps a
- * model's vertices near the block, which is what a reference that draws it from a block entity
- * renderer does, and a chunk pass bakes them at the block's place in the world.
+ * and records the stacks, models, liquids and boxes drawn on top of that geometry every frame; it
+ * carries the frame's partial tick and the direction the camera looks in, which is what lets a mod
+ * interpolate between ticks and turn a sprite towards the player. The two kinds cannot be mixed: a
+ * chunk pass refuses draw_item, because a stack baked into a chunk could not turn to face the
+ * player, and a chunk pass's liquid and frame-only draws have nowhere to go either. Both accept
+ * draw_model and draw_box, which are the same shapes drawn where each pass can put them: a frame
+ * pass keeps a model's vertices and a box's faces near the block, which is what a reference that
+ * draws them from a block entity renderer does, and a chunk pass bakes them at the block's place in
+ * the world.
  *
  * <p>There is at most one open pass at a time. The caller ({@link GrugBlockGeometry}) holds {@link
  * GrugStateLock} across the whole pass, so two loaders on different threads cannot interleave their
@@ -144,7 +146,7 @@ public final class GrugRenderPass {
     }
 
     /**
-     * Closes a frame pass and returns the stacks and models it drew, in the order it drew them.
+     * Closes a frame pass and returns the draws it recorded, in the order it drew them.
      *
      * <p>Copies for the same reason as {@link #close()}.
      */
@@ -344,6 +346,38 @@ public final class GrugRenderPass {
                     + " draw_liquid(..., 1, 0, 0, 0, 1, 1).";
         }
         FRAME_DRAWS.add(new GrugLiquidDraw(liquid, x1, y1, z1, x2, y2, z2));
+        return null;
+    }
+
+    /**
+     * Records a box drawn with one of the mod's own textures for the frame pass to draw.
+     *
+     * <p>A box whose corners are the wrong way round is refused and the pair that is wrong is
+     * named, for the reason {@link #record} gives. A box with no extent on an axis is accepted: a
+     * plate is a shape, and a loader's cube loop draws nothing for that axis rather than a face
+     * grug chose.
+     *
+     * @return null when the box was recorded, or what stopped it, which the caller reports.
+     */
+    public static String recordBox(
+            String texture, double x1, double y1, double z1, double x2, double y2, double z2) {
+        if (!isFrame()) {
+            return "It can only be called while a block entity's render_frame() is drawing.";
+        }
+        String problem = cornerProblem(x1, y1, z1, x2, y2, z2);
+        if (problem != null) {
+            return "The box was not recorded. " + problem;
+        }
+        FRAME_DRAWS.add(new GrugBoxDraw(texture, x1, y1, z1, x2, y2, z2));
+        return null;
+    }
+
+    /** Which pair of a box's corners is the wrong way round, or null when they are in order. */
+    private static String cornerProblem(
+            double x1, double y1, double z1, double x2, double y2, double z2) {
+        if (x1 > x2) return "x1 has to be at most x2, and " + x1 + " is past " + x2 + ".";
+        if (y1 > y2) return "y1 has to be at most y2, and " + y1 + " is past " + y2 + ".";
+        if (z1 > z2) return "z1 has to be at most z2, and " + z1 + " is past " + z2 + ".";
         return null;
     }
 

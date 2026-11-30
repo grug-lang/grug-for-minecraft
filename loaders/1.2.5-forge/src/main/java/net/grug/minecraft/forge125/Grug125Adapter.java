@@ -1683,6 +1683,35 @@ public abstract class Grug125Adapter implements ModLoaderAdapter {
     }
 
     /**
+     * Answers with {@code TilePump.isPumpableLiquid}'s rule (#2035): the block is a liquid by
+     * {@link #getLiquid}'s definition, and its metadata is 0.
+     *
+     * <p>This version keeps a source block's metadata at 0 and gives a liquid that only flows its
+     * decay, 1 to 8, so a spread or falling liquid answers false. The metadata is also 0 for the
+     * tick between a neighbour change turning a still block into this version's flowing one and
+     * that block flowing or settling, and the reference answers that tick the same way, because its
+     * rule is the metadata and not the block id. A block of any id whose material is water's or
+     * lava's and whose metadata is 0 is a source, which is the same liquid definition {@link
+     * #getLiquid} uses rather than a second one.
+     */
+    @Override
+    public boolean isLiquidSource(Object levelObj, double x, double y, double z) {
+        World world = (World) levelObj;
+        int posX = (int) Math.floor(x);
+        int posY = (int) Math.floor(y);
+        int posZ = (int) Math.floor(z);
+        Block block = GrugLinkArms.tableEntry(Block.blocksList, world.getBlockId(posX, posY, posZ));
+        if (block == null) {
+            return false;
+        }
+        Material material = block.blockMaterial;
+        if (material != Material.water && material != Material.lava) {
+            return false;
+        }
+        return world.getBlockMetadata(posX, posY, posZ) == 0;
+    }
+
+    /**
      * The name a block id is answered with: air, a grug block's declared name, or the name table's
      * spelling mapped to the canonical one.
      *
