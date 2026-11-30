@@ -5,6 +5,7 @@ import net.grug.minecraft.core.GrugRunWindow;
 import net.grug.minecraft.forge125.GrugGuiAccess;
 import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugGenerated;
+import net.grug.minecraft.grug.GrugLegacyText;
 import net.grug.minecraft.grug.GrugMetadata;
 import net.grug.minecraft.grug.GrugOverlay;
 import net.grug.minecraft.grug.GrugOverlayGeometry;
@@ -300,7 +301,11 @@ public final class GrugOverlayHost {
                 x - 3, y + height + 2, x + width + 3, y + height + 3, innerBottom, innerBottom);
         int lineY = y;
         for (int index = 0; index < lines.size(); index++) {
-            minecraft.fontRenderer.drawStringWithShadow(lines.get(index), x, lineY, -1);
+            minecraft.fontRenderer.drawStringWithShadow(
+                    GrugLegacyText.supported(lines.get(index), GrugLegacyText.COLOURS_AND_STYLES),
+                    x,
+                    lineY,
+                    -1);
             // GuiContainer.drawScreen: two pixels of gap after the first line, ten per line after.
             lineY += index == 0 ? 12 : 10;
         }
@@ -355,7 +360,10 @@ public final class GrugOverlayHost {
             GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
             for (GrugScreenText text : texts) {
                 minecraft.fontRenderer.drawStringWithShadow(
-                        text.text(), (int) text.x(), (int) text.y(), 0xFF000000 | text.rgb());
+                        GrugLegacyText.supported(text.text(), GrugLegacyText.COLOURS_AND_STYLES),
+                        (int) text.x(),
+                        (int) text.y(),
+                        0xFF000000 | text.rgb());
             }
         } finally {
             GL11.glPopAttrib();
@@ -924,7 +932,11 @@ public final class GrugOverlayHost {
                                 resolution.getScaledHeight());
                 for (GrugWorldOverlay.Text text : texts) {
                     minecraft.fontRenderer.drawStringWithShadow(
-                            text.text(), (int) text.x(), (int) text.y(), 0xFF000000 | text.rgb());
+                            GrugLegacyText.supported(
+                                    text.text(), GrugLegacyText.COLOURS_AND_STYLES),
+                            (int) text.x(),
+                            (int) text.y(),
+                            0xFF000000 | text.rgb());
                 }
                 if (!texts.isEmpty() && overlay.mod.equals(testMod)) {
                     GrugWorldOverlay.noteDrawn();

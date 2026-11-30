@@ -5,6 +5,7 @@ import net.grug.minecraft.core.GrugRunWindow;
 import net.grug.minecraft.core.GrugTestOrigin;
 import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugGenerated;
+import net.grug.minecraft.grug.GrugLegacyText;
 import net.grug.minecraft.grug.GrugOverlay;
 import net.grug.minecraft.grug.GrugOverlayGeometry;
 import net.grug.minecraft.grug.GrugOverlayScripts;
@@ -204,8 +205,13 @@ public final class GrugOverlayHost {
             GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
             GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
             for (GrugScreenText text : texts) {
+                // A code this version's font has no meaning for is dropped here rather than
+                // drawn as the white an unknown code maps to; see GrugLegacyText.
                 minecraft.textRenderer.drawWithShadow(
-                        text.text(), (int) text.x(), (int) text.y(), 0xFF000000 | text.rgb());
+                        GrugLegacyText.supported(text.text(), GrugLegacyText.COLOURS),
+                        (int) text.x(),
+                        (int) text.y(),
+                        0xFF000000 | text.rgb());
             }
         } finally {
             GL11.glPopAttrib();
@@ -250,7 +256,13 @@ public final class GrugOverlayHost {
                         x - 3, y - 3, x + width + 3, y + height + 3, -1073741824, -1073741824);
                 int lineY = y;
                 for (int index = 0; index < lines.size(); index++) {
-                    minecraft.textRenderer.drawWithShadow(lines.get(index), x, lineY, -1);
+                    // The mod line is blue and italic; this font has colours but no italic, so
+                    // the italic code is dropped and the blue before it stays.
+                    minecraft.textRenderer.drawWithShadow(
+                            GrugLegacyText.supported(lines.get(index), GrugLegacyText.COLOURS),
+                            x,
+                            lineY,
+                            -1);
                     // The game's tooltip puts two pixels after the first line and ten per line
                     // after.
                     lineY += index == 0 ? 12 : 10;
@@ -607,7 +619,10 @@ public final class GrugOverlayHost {
                             window.getHeight());
             for (GrugWorldOverlay.Text text : texts) {
                 minecraft.textRenderer.drawWithShadow(
-                        text.text(), (int) text.x(), (int) text.y(), 0xFF000000 | text.rgb());
+                        GrugLegacyText.supported(text.text(), GrugLegacyText.COLOURS),
+                        (int) text.x(),
+                        (int) text.y(),
+                        0xFF000000 | text.rgb());
             }
             if (!texts.isEmpty() && overlay.mod.equals(testMod)) {
                 GrugWorldOverlay.noteDrawn();
