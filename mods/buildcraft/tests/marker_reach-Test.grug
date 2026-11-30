@@ -1,0 +1,43 @@
+# Covers TileMarker's 64-block reach, maxSize in BuildCraft 2.2.14 (#2019): setVect tries offsets 1
+# to 63, so a marker 63 blocks away links and one 64 blocks away, the same distance maxSize names,
+# does not. A marker further out stays unlinked, which is what stops a group from spanning more than
+# one chunk of reach.
+step: number = 0
+waited: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y()
+    z: number = origin.z()
+
+    if step == 0 {
+        level.place_block(x, y, z + 2, "grug:marker")
+        level.place_block(x + 63, y, z + 2, "grug:marker")
+        level.place_block(x + 64, y, z + 2, "grug:marker")
+        ctx.use_block(level, x, y, z + 2)
+        step = 1
+        ctx.not_done()
+    } else {
+        marker: BlockEntity = _entity(ctx, level, x, y, z + 2)
+        if marker.get_saved_number("linked") == 0 {
+            waited = waited + 1
+            ctx.assert(waited < 100, "A marker 63 blocks away should be in reach.")
+            ctx.not_done()
+            return
+        }
+
+        ctx.assert(marker.get_saved_number("v0x") == x + 63, "The marker 63 blocks away should link.")
+        near: BlockEntity = _entity(ctx, level, x + 63, y, z + 2)
+        ctx.assert(near.get_saved_number("linked") == 1, "The marker 63 blocks away should hold the group.")
+        far: BlockEntity = _entity(ctx, level, x + 64, y, z + 2)
+        ctx.assert(far.get_saved_number("linked") == 0, "The marker 64 blocks away should stay unlinked.")
+    }
+}
+
+local _entity(ctx: TestTickContext, level: Level, x: number, y: number, z: number) BlockEntity {
+    block_entity: Option[BlockEntity] = level.get_block_entity(x, y, z)
+    ctx.assert(block_entity.has(), "A placed marker should have a block entity.")
+    return block_entity.unwrap()
+}

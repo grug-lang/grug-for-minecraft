@@ -1,0 +1,73 @@
+# Covers TileMarker.linkTo's refusal, from BuildCraft 2.2.14 (#2019): two markers that already hold
+# a group never join, even when they stand on a free axis of one another, and a refused offer does
+# not stop the scan, so the next marker along is offered too and refused as well. Both groups must
+# come out of the click unchanged.
+step: number = 0
+waited: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y()
+    z: number = origin.z()
+
+    if step == 0 {
+        level.place_block(x, y, z + 2, "grug:marker")
+        level.place_block(x + 2, y, z + 2, "grug:marker")
+        ctx.use_block(level, x, y, z + 2)
+        step = 1
+        ctx.not_done()
+    } else if step == 1 {
+        marker: BlockEntity = _entity(ctx, level, x, y, z + 2)
+        if marker.get_saved_number("linked") == 0 {
+            waited = waited + 1
+            ctx.assert(waited < 100, "The first click should link the x axis.")
+            ctx.not_done()
+            return
+        }
+
+        # A second group above the first, linked along the y axis.
+        level.place_block(x, y + 2, z + 2, "grug:marker")
+        level.place_block(x, y + 4, z + 2, "grug:marker")
+        ctx.use_block(level, x, y + 2, z + 2)
+        step = 2
+        ctx.not_done()
+    } else if step == 2 {
+        upper: BlockEntity = _entity(ctx, level, x, y + 2, z + 2)
+        if upper.get_saved_number("linked") == 0 {
+            waited = waited + 1
+            ctx.assert(waited < 100, "The second click should link the upper y axis.")
+            ctx.not_done()
+            return
+        }
+
+        # The lower group's y axis is free, and the first marker it meets above is the linked
+        # bottom of the upper group. Both are linked, so neither offer joins, and the scan reaches
+        # the upper group's top marker, which is refused the same way.
+        ctx.use_block(level, x, y, z + 2)
+        step = 3
+        ctx.not_done()
+    } else {
+        lower: BlockEntity = _entity(ctx, level, x, y, z + 2)
+        upper: BlockEntity = _entity(ctx, level, x, y + 2, z + 2)
+        top: BlockEntity = _entity(ctx, level, x, y + 4, z + 2)
+
+        ctx.assert(lower.get_saved_number("v1set") == 0, "A refused offer should leave the lower group's y axis free.")
+        ctx.assert(lower.get_saved_number("v0x") == x + 2, "The lower group should keep its x vector.")
+        ctx.assert(lower.get_saved_number("x_max") == x + 2, "The lower group's box should not grow.")
+        ctx.assert(lower.get_saved_number("y_max") == y, "The lower group's box should not grow upward.")
+
+        ctx.assert(upper.get_saved_number("axis") == 3, "The upper group's origin should stay its own marker.")
+        ctx.assert(upper.get_saved_number("origin_y") == y + 2, "The upper group's origin should not move.")
+        ctx.assert(upper.get_saved_number("v0set") == 0, "The upper group's x axis should stay free.")
+        ctx.assert(top.get_saved_number("axis") == 1, "The upper group's top marker should stay its y vector.")
+        ctx.assert(top.get_saved_number("linked") == 1, "The upper group's top marker should stay linked.")
+    }
+}
+
+local _entity(ctx: TestTickContext, level: Level, x: number, y: number, z: number) BlockEntity {
+    block_entity: Option[BlockEntity] = level.get_block_entity(x, y, z)
+    ctx.assert(block_entity.has(), "A placed marker should have a block entity.")
+    return block_entity.unwrap()
+}
