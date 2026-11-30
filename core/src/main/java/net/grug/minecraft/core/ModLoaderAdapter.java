@@ -144,6 +144,15 @@ public interface ModLoaderAdapter {
 
     Vec3 getEntityDeltaMovement(Object entityObj);
 
+    /**
+     * Where the entity's own origin is in the world, which for an item entity is the point its
+     * quarter-block box is centred on.
+     *
+     * <p>A test reads this where the level's item queries cannot answer: a query takes the box, so
+     * it finds an item whose own position is up to half that box away from the point asked about.
+     */
+    Vec3 getEntityPosition(Object entityObj);
+
     void spawnEntity(Object levelObj, Object entityObj);
 
     void consumeCraftingIngredients(Object blockEntityObj, double startSlot);

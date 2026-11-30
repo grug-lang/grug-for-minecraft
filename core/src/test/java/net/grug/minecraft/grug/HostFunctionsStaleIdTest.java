@@ -441,6 +441,7 @@ class HostFunctionsStaleIdTest {
         long level = stale(GrugEntityType.Level);
         long player = stale(GrugEntityType.Player);
         long blockPos = stale(GrugEntityType.BlockPos);
+        long itemEntity = stale(GrugEntityType.ItemEntity);
         long resourceLocation = stale(GrugEntityType.ResourceLocation);
         long itemStack = stale(GrugEntityType.ItemStack);
 
@@ -472,6 +473,17 @@ class HostFunctionsStaleIdTest {
         reports.clear();
         assertEquals(0L, HostFunctions.Level_find_item_entity(level, 0, 0, 0, 1));
         assertEquals(List.of(staleMessage("Level.find_item_entity", "level", level)), reports);
+
+        reports.clear();
+        assertEquals(
+                0L,
+                HostFunctions.TestTickContext_item_entity_position(
+                        GrugTestContexts.tick(), itemEntity));
+        assertEquals(
+                List.of(
+                        staleMessage(
+                                "TestTickContext.item_entity_position", "item entity", itemEntity)),
+                reports);
 
         reports.clear();
         assertEquals(0L, HostFunctions.item(resourceLocation));

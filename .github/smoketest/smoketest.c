@@ -4172,6 +4172,20 @@ static union grug_value IE_entity(ARGS) {
     return id(n);
 }
 REGISTER("ItemEntity", "entity", IE_entity);
+// The item entity's own position (mining_well_drop-Test and item_entity_position-Test): the drop's
+// placement, which the level's item queries cannot answer because they take the entity's
+// quarter-block box. The EntityItem constructor keeps the position it was given and only sets the
+// item's motion, so the answer is that point until the game ticks the item.
+static union grug_value TTC_item_entity_position(ARGS) {
+    UNUSED;
+    struct ent* e = ent_of(a[1]._id, K_ITEM_ENTITY);
+    if (!e) return fail("TestTickContext.item_entity_position: not an ItemEntity");  // SMOKETEST_EXCL_BRANCH: no committed test passes anything but an ItemEntity
+    double x = e->x, y = e->y, z = e->z;  // before new_obj, which may move the table
+    uint64_t v = new_obj(K_VEC3);
+    objs[v - 1].x = x; objs[v - 1].y = y; objs[v - 1].z = z;
+    return id(v);
+}
+REGISTER("TestTickContext", "item_entity_position", TTC_item_entity_position);
 static union grug_value Entity_set_delta_movement(ARGS) {
     UNUSED;
     struct ent* e = ent_of(a[0]._id, K_ENTITY);
