@@ -1544,8 +1544,16 @@ public abstract class Grug125Adapter implements ModLoaderAdapter {
         // and the quantity second, each drawing the world's random where the block's own drop does,
         // and the damage last. getBlockDropped draws the quantity first and one item id per unit,
         // which is not the reference's order or its one stack, so it is not used.
+        //
+        // The reference's quantity call is Forge's quantityDropped(meta, fortune, random), which
+        // ignores the metadata and answers quantityDroppedWithBonus(fortune, random). That overload
+        // is added to the development classes by a Forge source patch and has no obfuscated name,
+        // so the dedicated runtime this loader builds from the vanilla server jar does not carry it
+        // and the literal call answered a NoSuchMethodError there. The vanilla method is the same
+        // call for every block whose drop path is vanilla's or a grug block's, and no block a grug
+        // run loads overrides the Forge overload alone.
         int itemId = block.idDropped(metadata, world.rand, 0);
-        int count = block.quantityDropped(metadata, 0, world.rand);
+        int count = block.quantityDroppedWithBonus(0, world.rand);
         int damage = GrugBlockDropAccess.damageDropped(block, metadata);
         return dropOrNothing(itemId, count, damage);
     }
