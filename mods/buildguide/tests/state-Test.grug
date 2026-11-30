@@ -13,7 +13,10 @@
 # state and not the truncated prefix: not the cuboid or the sphere the prefix held, and no part of
 # the line the load stopped on.
 # The test opens the screen, so it closes it, and persistence is turned on for the load and put back
-# as the run found it, so a later test sees the config it would have seen (#1752).
+# as the run found it, so a later test sees the config it would have seen (#1752). The click leaves
+# the guide enabled, and `enabled` gates every world frame, so the screen is opened once more to turn
+# it off and save that: a later test's capture must not have this mod's shapes drawn over it. The
+# state file the test leaves says `enabled=false` too.
 step: number = 0
 waited: number = 0
 was_persistent: bool = false
@@ -242,11 +245,9 @@ export tick(ctx: TestTickContext) {
         ctx.assert(String.index_of(saved, _default_set()) >= 0, "The only set saved should be the fresh default circle, not a set the truncated file held.")
         ctx.assert(String.index_of(saved, "ShapeCuboid") < 0 and String.index_of(saved, "ShapeSphere") < 0, "Neither set the truncated file held may be present.")
         ctx.assert(String.index_of(saved, "notanumber") < 0, "The number the load stopped on must not be written back.")
-        if was_persistent {
-            return
-        }
-        # The run found persistence off, so the box is clicked once more to put it back, as the test
-        # that turned it on does (#1752).
+        # The click left the guide enabled, and `enabled` gates the world overlay, so the screen is
+        # opened once more to turn it off before the test ends. Leaving it on would draw this mod's
+        # shapes over a later test's capture. The close saves the off state, so the file says so.
         step = 12
         ctx.press_world_key(66, false)
         ctx.not_done()
@@ -254,6 +255,54 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 12 {
+        if not ctx.screen_open() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The binding should reopen the screen to turn the guide off.")
+            ctx.not_done()
+            return
+        }
+        if not ctx.overlay_drawn() {
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        # The chrome's enable box again: the loaded state has enabled=true, so this flips it off.
+        ctx.click_screen(15, 15, 0)
+        step = 13
+        ctx.not_done()
+        return
+    }
+
+    if step == 13 {
+        # Persistence is still on, so this Escape saves the state with enabled=false.
+        ctx.press_screen_key(256, false, false, true)
+        step = 14
+        ctx.not_done()
+        return
+    }
+
+    if step == 14 {
+        if ctx.screen_open() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "Escape should close the screen after the guide is turned off.")
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        turned_off: string = _saved_state(ctx)
+        ctx.assert(_state_field(turned_off, "enabled") == "false", "The guide must be saved off, so a later test's world frame does not draw it.")
+        if was_persistent {
+            return
+        }
+        # The run found persistence off, so it is put back now, after the guide-off save above has
+        # landed. The close that puts it back saves no state, because persistence is already off.
+        step = 15
+        ctx.press_world_key(66, false)
+        ctx.not_done()
+        return
+    }
+
+    if step == 15 {
         if not ctx.screen_open() {
             waited = waited + 1
             ctx.assert(waited < 200, "The binding should reopen the screen for the config restore.")
@@ -271,12 +320,12 @@ export tick(ctx: TestTickContext) {
             tab_x = width - 10
         }
         ctx.click_screen(tab_x, 40, 0)
-        step = 13
+        step = 16
         ctx.not_done()
         return
     }
 
-    if step == 13 {
+    if step == 16 {
         if not ctx.overlay_drawn() {
             waited = waited + 1
             ctx.assert(waited < 200, "The Configuration tab should draw a frame for the restore.")
@@ -286,29 +335,23 @@ export tick(ctx: TestTickContext) {
         waited = 0
         # The persistence checkbox, which this test ticked to true above.
         ctx.click_screen(262, 168, 0)
-        step = 14
-        ctx.not_done()
-        return
-    }
-
-    if step == 14 {
-        files: File = File.open(r"files")
-        config: Option[string] = files.read_text("config/buildguide.cfg")
-        ctx.assert(config.has(), "The restore should leave the config file readable.")
-        ctx.assert(String.index_of(config.unwrap(), "persistenceEnabled = false") >= 0, "The restore should put the persistence value the run found back.")
         ctx.press_screen_key(256, false, false, true)
-        step = 15
+        step = 17
         ctx.not_done()
         return
     }
 
-    if step == 15 {
+    if step == 17 {
         if ctx.screen_open() {
             waited = waited + 1
             ctx.assert(waited < 200, "Escape should close the screen after the config restore.")
             ctx.not_done()
             return
         }
+        files: File = File.open(r"files")
+        config: Option[string] = files.read_text("config/buildguide.cfg")
+        ctx.assert(config.has(), "The restore should leave the config file readable.")
+        ctx.assert(String.index_of(config.unwrap(), "persistenceEnabled = false") >= 0, "The restore should put the persistence value the run found back.")
         return
     }
 }
