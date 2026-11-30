@@ -5,12 +5,16 @@ Build's concurrency cancels an older run of the same ref, so a push into a live 
 branch throws that run away: on 2026-11-29 eight pushes did, for 539.0 job minutes, and the rule
 that a fix is batched into the next push was prose only. This hook turns it into a refusal.
 
-Install it once from the repository root:
+Install it once from the repository root, into the hooks directory every worktree shares, and
+rerun it when this file changes, since a copy does not follow edits:
 
-    ln -sf ../../.github/scripts/refuse-live-run-push.sh .git/hooks/pre-push
+    install -m 755 .github/scripts/refuse-live-run-push.sh \
+        "$(git rev-parse --git-common-dir)/hooks/pre-push"
 
-Do not set core.hooksPath to the scripts directory instead: the repository installs pre-commit's
-own hooks in .git/hooks, and pointing hooksPath elsewhere silently disables them.
+Do not symlink it into .git/hooks instead: `.git` is a file inside a worktree, where the link
+cannot be created, and the main worktree's link resolves through a checkout that goes stale. Do not
+set core.hooksPath to the scripts directory either: the repository installs pre-commit's own hooks
+in the shared directory, and pointing hooksPath elsewhere silently disables them.
 
 A push is allowed when the branch is detached, when it has no Build run, when the only live runs
 belong to another workflow (Pre-commit is seconds long and is not what the concurrency cancels),
