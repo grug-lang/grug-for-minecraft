@@ -3,6 +3,9 @@
 # labels, or one that keeps a set from an earlier test, fails here. The whole window is captured at
 # GUI scale 2, so the shared chrome and the blurred background are pinned with the panel.
 step: number = 0
+# Whether the GUI scale is already set. Step 0 repeats every tick until the world settles, and a
+# setting is not something the settle wait itself should apply again.
+scaled: bool = false
 waited: number = 0
 shifts: number = 0
 
@@ -19,7 +22,10 @@ export tick(ctx: TestTickContext) {
         if not me.owned_screens_supported() or not me.world_overlay_supported() or me.on_dedicated_server() {
             return
         }
-        ctx.set_gui_scale(2)
+        if not scaled {
+            ctx.set_gui_scale(2)
+            scaled = true
+        }
         if not ctx.world_settled() {
             waited = waited + 1
             ctx.assert(waited < 200, "The world should settle before the screen opens.")

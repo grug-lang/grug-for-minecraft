@@ -6,6 +6,10 @@
 # tab, whose Add appends iShapeNew at the player's feet, and the origin is then shifted twelve
 # blocks along Z with the Shape tab's own + button.
 step: number = 0
+# Whether the room and the GUI scale are already asked for. Step 0 repeats every tick until the
+# world settles, and asking for the room again rebuilds it, which schedules its light again, so the
+# settle answer would never be true.
+room: bool = false
 waited: number = 0
 shifts: number = 0
 ox: number = 0
@@ -27,8 +31,11 @@ export tick(ctx: TestTickContext) {
         if not me.owned_screens_supported() or not me.world_overlay_supported() or me.on_dedicated_server() {
             return
         }
-        ctx.set_gui_scale(1)
-        ctx.set_box_radius(13)
+        if not room {
+            ctx.set_gui_scale(1)
+            ctx.set_box_radius(13)
+            room = true
+        }
         if not ctx.world_settled() {
             # The room's 27x27x27 shell and its 33x33x60 clearing need more frames to reach the
             # client than a fixed count allowed on the older loaders, so the wait ends on the
