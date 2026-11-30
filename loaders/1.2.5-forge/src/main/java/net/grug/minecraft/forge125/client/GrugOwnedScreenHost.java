@@ -417,7 +417,7 @@ public final class GrugOwnedScreenHost extends GuiScreen {
                 releaseFields(null);
                 if (button == 0) {
                     int index =
-                            GrugListMath.rowAt(
+                            GrugListMath.rowAtPainted(
                                     y - round(widget.y()),
                                     Math.max(1, round(widget.height())),
                                     widget.scroll(),
@@ -771,15 +771,14 @@ public final class GrugOwnedScreenHost extends GuiScreen {
         int right = left + Math.max(1, round(widget.width()));
         int bottom = top + Math.max(1, round(widget.height()));
         Gui.drawRect(left, top, right, bottom, LIST_BACKGROUND);
-        int rowHeight = Math.max(1, round(widget.rowHeight()));
+        int rowHeight = GrugListMath.paintedRowHeight(widget.rowHeight());
         enableClip(left, top, right, bottom);
         try {
             for (GrugWidget.Row row : widget.frameRows()) {
                 int rowTop =
                         top
-                                + round(
-                                        GrugListMath.rowY(
-                                                row.index(), widget.scroll(), widget.rowHeight()));
+                                + GrugListMath.paintedRowTop(
+                                        row.index(), widget.scroll(), widget.rowHeight());
                 if (row.index() == widget.selected()) {
                     Gui.drawRect(left, rowTop, right, rowTop + rowHeight, LIST_SELECTION);
                 }

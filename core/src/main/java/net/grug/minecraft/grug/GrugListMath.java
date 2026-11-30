@@ -8,6 +8,10 @@ package net.grug.minecraft.grug;
  * trackpad's fraction of a notch moves it that fraction. The viewport shows every row that
  * intersects it, including a partly visible row at either end, which is what the reference's own
  * selection list draws.
+ *
+ * <p>A row is drawn at a whole pixel, because the frame rounds its top edge and its height. The hit
+ * test reads the same two pixels through {@link #paintedRowTop} and {@link #rowAtPainted}, so a
+ * fractional scroll or row height moves the drawn boundary and the clicked one together (#1965).
  */
 public final class GrugListMath {
 
@@ -59,18 +63,49 @@ public final class GrugListMath {
         return Math.max(0, last - first + 1);
     }
 
-    /** The row a point inside the list belongs to, or -1 when it belongs to none. */
-    public static int rowAt(double y, double height, double scroll, int rows, double rowHeight) {
-        if (rows <= 0 || rowHeight <= 0.0 || !(height > 0.0)) return -1;
-        if (!(y >= 0.0) || y >= height) return -1;
-        int index = (int) Math.floor((scroll + y) / rowHeight);
-        if (index < 0 || index >= rows) return -1;
-        return index;
+    /** The pixel height a list paints each row at. The frame and the hit test both read it. */
+    public static int paintedRowHeight(double rowHeight) {
+        return Math.max(1, (int) Math.round(rowHeight));
     }
 
-    /** Where a row's top edge is drawn, as a distance from the list's own top edge. */
-    public static double rowY(int index, double scroll, double rowHeight) {
-        return index * rowHeight - scroll;
+    /** The pixel top edge of row {@code index}, as a distance from the list's own top edge. */
+    public static int paintedRowTop(int index, double scroll, double rowHeight) {
+        return (int) Math.round(index * rowHeight - scroll);
+    }
+
+    /**
+     * The row a point inside the list is painted as belonging to, or -1 when it belongs to none.
+     * The point answers with the row whose painted top edge is the last at or above it, so a click
+     * on a row's first painted pixel is that row's even when the unrounded position would put it in
+     * the row before.
+     *
+     * <p>A point below the last row's painted band belongs to no row, which leaves a click on the
+     * empty space under a short list unselected. A point above the first row's painted top is the
+     * same, which only happens while the scroll is not clamped.
+     */
+    public static int rowAtPainted(
+            double y, double height, double scroll, int rows, double rowHeight) {
+        if (rows <= 0 || rowHeight <= 0.0 || !(height > 0.0)) return -1;
+        if (!(y >= 0.0) || y >= height) return -1;
+        if (y < paintedRowTop(0, scroll, rowHeight)) return -1;
+        int belowLast = paintedRowTop(rows - 1, scroll, rowHeight) + paintedRowHeight(rowHeight);
+        if (y >= belowLast) return -1;
+        // The painted tops only rise as the index does, so a binary search finds the last one at
+        // or above the point. A row height below one pixel lets two rows share a top, and the
+        // later row answers then, because it was drawn over the earlier one.
+        int low = 0;
+        int high = rows - 1;
+        int index = 0;
+        while (low <= high) {
+            int middle = (low + high) >>> 1;
+            if (paintedRowTop(middle, scroll, rowHeight) <= y) {
+                index = middle;
+                low = middle + 1;
+            } else {
+                high = middle - 1;
+            }
+        }
+        return index;
     }
 
     /** The selection left after the row count becomes {@code rows}: -1 when its row is gone. */

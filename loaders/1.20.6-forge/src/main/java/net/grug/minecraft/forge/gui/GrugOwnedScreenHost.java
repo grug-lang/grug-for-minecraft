@@ -663,12 +663,8 @@ public final class GrugOwnedScreenHost extends Screen {
             for (GrugWidget.Row row : widget.frameRows()) {
                 int rowTop =
                         top
-                                + (int)
-                                        Math.round(
-                                                GrugListMath.rowY(
-                                                        row.index(),
-                                                        widget.scroll(),
-                                                        widget.rowHeight()));
+                                + GrugListMath.paintedRowTop(
+                                        row.index(), widget.scroll(), widget.rowHeight());
                 if (row.index() == widget.selected()) {
                     graphics.fill(left, rowTop, right, rowTop + rowHeight, LIST_SELECTION);
                 }
@@ -688,7 +684,7 @@ public final class GrugOwnedScreenHost extends Screen {
         }
 
         private int rowHeight() {
-            return Math.max(1, (int) Math.round(widget.rowHeight()));
+            return GrugListMath.paintedRowHeight(widget.rowHeight());
         }
 
         /** The scrollbar, drawn only while the rows are taller than the list. */
@@ -715,7 +711,7 @@ public final class GrugOwnedScreenHost extends Screen {
         @Override
         public void onClick(double mouseX, double mouseY) {
             int index =
-                    GrugListMath.rowAt(
+                    GrugListMath.rowAtPainted(
                             mouseY - getY(),
                             getHeight(),
                             widget.scroll(),

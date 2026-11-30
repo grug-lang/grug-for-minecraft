@@ -82,28 +82,83 @@ class GrugListMathTest {
     }
 
     @Test
-    void thePointPicksTheRowItFallsIn() {
-        assertEquals(0, GrugListMath.rowAt(0.0, 50.0, 0.0, 10, 10.0));
-        assertEquals(0, GrugListMath.rowAt(9.9, 50.0, 0.0, 10, 10.0));
-        assertEquals(1, GrugListMath.rowAt(10.0, 50.0, 0.0, 10, 10.0));
-        assertEquals(2, GrugListMath.rowAt(5.0, 50.0, 15.0, 10, 10.0));
-        assertEquals(-1, GrugListMath.rowAt(50.0, 50.0, 0.0, 10, 10.0));
-        assertEquals(-1, GrugListMath.rowAt(-1.0, 50.0, 0.0, 10, 10.0));
-        assertEquals(-1, GrugListMath.rowAt(0.0, 50.0, 0.0, 0, 10.0));
-        assertEquals(-1, GrugListMath.rowAt(0.0, 50.0, 0.0, 10, 0.0));
-        assertEquals(-1, GrugListMath.rowAt(Double.NaN, 50.0, 0.0, 10, 10.0));
-        assertEquals(-1, GrugListMath.rowAt(45.0, 50.0, 100.0, 10, 10.0));
-        assertEquals(-1, GrugListMath.rowAt(0.0, 0.0, 0.0, 10, 10.0), "a list of no height");
-        assertEquals(-1, GrugListMath.rowAt(0.0, -5.0, 0.0, 10, 10.0), "above the list top");
-        assertEquals(-1, GrugListMath.rowAt(0.0, 50.0, -15.0, 10, 10.0), "scrolled above row 0");
+    void aRowIsPaintedAtAWholePixelItsTopAndHeight() {
+        assertEquals(0, GrugListMath.paintedRowTop(0, 0.0, 10.0));
+        assertEquals(20, GrugListMath.paintedRowTop(2, 0.0, 10.0));
+        assertEquals(10, GrugListMath.paintedRowTop(2, 10.0, 10.0));
+        assertEquals(-5, GrugListMath.paintedRowTop(0, 5.0, 10.0));
+        assertEquals(20, GrugListMath.paintedRowTop(1, 0.25, 20.0), "19.75 rounds to 20");
+        assertEquals(19, GrugListMath.paintedRowTop(1, 0.75, 20.0), "19.25 rounds to 19");
+        assertEquals(21, GrugListMath.paintedRowTop(2, 0.0, 10.4), "20.8 rounds to 21");
+        assertEquals(9, GrugListMath.paintedRowTop(1, 0.6, 10.0), "9.4 rounds to 9");
+        assertEquals(10, GrugListMath.paintedRowHeight(10.0));
+        assertEquals(10, GrugListMath.paintedRowHeight(10.4));
+        assertEquals(11, GrugListMath.paintedRowHeight(10.5));
+        assertEquals(1, GrugListMath.paintedRowHeight(0.4));
     }
 
     @Test
-    void aRowIsDrawnBelowTheListTopByItsIndexMinusTheScroll() {
-        assertEquals(0.0, GrugListMath.rowY(0, 0.0, 10.0));
-        assertEquals(20.0, GrugListMath.rowY(2, 0.0, 10.0));
-        assertEquals(10.0, GrugListMath.rowY(2, 10.0, 10.0));
-        assertEquals(-5.0, GrugListMath.rowY(0, 5.0, 10.0));
+    void aPointPicksTheRowWhosePaintedPixelsContainIt() {
+        assertEquals(0, GrugListMath.rowAtPainted(0.0, 50.0, 0.0, 10, 10.0));
+        assertEquals(0, GrugListMath.rowAtPainted(9.9, 50.0, 0.0, 10, 10.0));
+        assertEquals(1, GrugListMath.rowAtPainted(10.0, 50.0, 0.0, 10, 10.0));
+        assertEquals(2, GrugListMath.rowAtPainted(5.0, 50.0, 15.0, 10, 10.0));
+    }
+
+    @Test
+    void aFractionalScrollMovesThePaintedBoundaryAndTheHitTestTogether() {
+        // A scroll of 0.25 with 20 pixel rows paints row 1 from relative y 20, so a point just
+        // above that pixel is row 0 even though the unrounded boundary is at 19.75 (#1965).
+        assertEquals(0, GrugListMath.rowAtPainted(19.75, 50.0, 0.25, 10, 20.0));
+        assertEquals(0, GrugListMath.rowAtPainted(19.99, 50.0, 0.25, 10, 20.0));
+        assertEquals(1, GrugListMath.rowAtPainted(20.0, 50.0, 0.25, 10, 20.0));
+        // A scroll of 0.6 with 10 pixel rows paints row 1 from y 9, where the unrounded boundary
+        // is 9.4, so the whole-pixel press at 9 is the case a player and a test can hit.
+        assertEquals(0, GrugListMath.rowAtPainted(8.0, 80.0, 0.6, 10, 10.0));
+        assertEquals(1, GrugListMath.rowAtPainted(9.0, 80.0, 0.6, 10, 10.0));
+        assertEquals(2, GrugListMath.rowAtPainted(19.0, 80.0, 0.6, 10, 10.0));
+    }
+
+    @Test
+    void aFractionalRowHeightMovesThePaintedBoundaryToo() {
+        // 10.4 pixel rows paint row 1 from y 10, where the unrounded boundary is 10.4.
+        assertEquals(0, GrugListMath.rowAtPainted(9.0, 80.0, 0.0, 10, 10.4));
+        assertEquals(1, GrugListMath.rowAtPainted(10.0, 80.0, 0.0, 10, 10.4));
+        assertEquals(2, GrugListMath.rowAtPainted(21.0, 80.0, 0.0, 10, 10.4));
+    }
+
+    @Test
+    void aPointBelowTheLastRowBelongsToNoRow() {
+        assertEquals(1, GrugListMath.rowAtPainted(19.0, 80.0, 0.0, 3, 10.0));
+        assertEquals(-1, GrugListMath.rowAtPainted(30.0, 80.0, 0.0, 3, 10.0));
+        assertEquals(-1, GrugListMath.rowAtPainted(79.0, 80.0, 0.0, 3, 10.0));
+        // With two 10 pixel rows at scroll 0.6 the last row is painted from 9, so its band ends
+        // at 19.
+        assertEquals(1, GrugListMath.rowAtPainted(18.9, 80.0, 0.6, 2, 10.0));
+        assertEquals(-1, GrugListMath.rowAtPainted(19.0, 80.0, 0.6, 2, 10.0));
+    }
+
+    @Test
+    void aPointOutsideTheListOrItsRowsIsUnselected() {
+        assertEquals(-1, GrugListMath.rowAtPainted(50.0, 50.0, 0.0, 10, 10.0), "the bottom edge");
+        assertEquals(-1, GrugListMath.rowAtPainted(-1.0, 50.0, 0.0, 10, 10.0));
+        assertEquals(-1, GrugListMath.rowAtPainted(0.0, 50.0, 0.0, 0, 10.0));
+        assertEquals(-1, GrugListMath.rowAtPainted(0.0, 50.0, 0.0, 10, 0.0));
+        assertEquals(-1, GrugListMath.rowAtPainted(Double.NaN, 50.0, 0.0, 10, 10.0));
+        assertEquals(-1, GrugListMath.rowAtPainted(45.0, 50.0, 100.0, 10, 10.0));
+        assertEquals(-1, GrugListMath.rowAtPainted(0.0, 0.0, 0.0, 10, 10.0), "no height");
+        assertEquals(-1, GrugListMath.rowAtPainted(0.0, -5.0, 0.0, 10, 10.0), "above the top");
+        assertEquals(
+                -1, GrugListMath.rowAtPainted(0.0, 50.0, -15.0, 10, 10.0), "scrolled above row 0");
+    }
+
+    @Test
+    void twoRowsOnTheSamePixelAnswerTheLastPaintedOne() {
+        // A row height below a pixel lets two rows share a painted top, and the later row answers
+        // then because it was drawn over the earlier one.
+        assertEquals(1, GrugListMath.rowAtPainted(0.0, 50.0, 0.0, 3, 0.4));
+        assertEquals(2, GrugListMath.rowAtPainted(1.0, 50.0, 0.0, 3, 0.4));
+        assertEquals(-1, GrugListMath.rowAtPainted(2.0, 50.0, 0.0, 3, 0.4));
     }
 
     @Test

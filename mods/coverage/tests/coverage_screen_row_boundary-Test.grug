@@ -1,0 +1,104 @@
+# A list paints a row's top at a whole pixel and must hit-test that same pixel (#1965). The list is
+# ten 10 pixel rows at y 130, and the wheel is moved -0.06 notches, which leaves a scroll of 0.6
+# (0.5833 on 1.2.5, whose wheel arrives in whole units). Row 1 is then painted from relative y 9,
+# while the unrounded boundary is 9.4, so a press at relative y 9 is inside row 1's painted band
+# and selects row 1; the unrounded hit test answered row 0. P gives the list more rows than its
+# viewport, and the test flips it back before it ends.
+# A loader without a screen host answers an err to Screen.open, so the test returns early there,
+# and it ends early on the dedicated server, whose joined client owns the screen.
+started: bool = false
+step: number = 0
+waited: number = 0
+screen_waited: number = 0
+width: number = 0
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(2000)
+}
+
+export tick(ctx: TestTickContext) {
+    if not started {
+        started = true
+        if not me.owned_screens_supported() or not me.world_overlay_supported() or me.on_dedicated_server() {
+            return
+        }
+        files: File = File.open(r"files")
+        files.write_text("screen_widget/list.txt", "")
+        ctx.not_done()
+        return
+    }
+
+    if step == 0 {
+        if not ctx.world_settled() {
+            waited = waited + 1
+            ctx.assert(waited < 1000, "The world should settle before the screen opens.")
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        if ctx.screen_open() {
+            screen_waited = screen_waited + 1
+            ctx.assert(screen_waited < 200, "No screen should be open before the test opens its own.")
+            ctx.not_done()
+            return
+        }
+        # The screen wait counts from the tick the world settled, so this reset only runs once the
+        # guard has passed and cannot restart a wait that is already running (#1964).
+        screen_waited = 0
+        # P gives the list more rows than its viewport shows, and H opens the screen.
+        ctx.press_world_key(80, false)
+        ctx.press_world_key(72, false)
+        step = 1
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    if step == 1 {
+        if not ctx.screen_open() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "H should open the coverage screen.")
+            ctx.not_done()
+            return
+        }
+        if not ctx.overlay_drawn() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The coverage screen should draw a frame before the wheel turns.")
+            ctx.not_done()
+            return
+        }
+        width = ctx.screen_width()
+        # The list occupies (width - 150, 130) by 140 by 80. The scroll is read by the hit test, so
+        # the press waits for the frame that paints the new scroll before it lands.
+        ctx.scroll_screen(width - 130, 150, -0.06)
+        step = 2
+        ctx.not_done()
+        return
+    }
+
+    if step == 2 {
+        # A scroll of 0.6 leaves row 1 painted from relative y 9, and the press at y 139 is the
+        # first pixel of that painted band.
+        ctx.click_screen(width - 145, 139, 0)
+        step = 3
+        ctx.not_done()
+        return
+    }
+
+    if step == 3 {
+        files: File = File.open(r"files")
+        selected: Option[string] = files.read_text("screen_widget/list.txt")
+        ctx.assert(selected.has(), "The press on the painted first pixel of row 1 should select a row.")
+        if selected.has() {
+            ctx.assert(selected.unwrap() == "1", "The press should select the row whose painted band it is in, not the row the unrounded boundary names.")
+        }
+        ctx.close_screen()
+        ctx.assert(not ctx.screen_open(), "The test's own close should leave no screen open.")
+        # P flips the list back to its default, so no test that runs after this one inherits ten
+        # rows.
+        ctx.press_world_key(80, false)
+        return
+    }
+
+    ctx.not_done()
+}
