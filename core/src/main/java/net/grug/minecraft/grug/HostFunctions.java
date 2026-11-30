@@ -4006,8 +4006,10 @@ public class HostFunctions {
 
     /**
      * The item's name as the game's own tooltip shows it, with the game's legacy formatting codes
-     * where the version styles it, or the empty string on a version with no item names. It is the
-     * first line of {@link #item_tooltip}; a mod that draws the whole tooltip asks for both.
+     * where the version styles it, or the empty string on a version with no item names. A stack's
+     * custom name is not read, because the caller has an item and not a stack. It is the first line
+     * of the game's tooltip, which {@link #item_tooltip} answers the rest of, so a mod that draws
+     * the whole tooltip asks for both.
      */
     public static String item_name(long itemId) {
         return withEntity(
@@ -4025,9 +4027,11 @@ public class HostFunctions {
 
     /**
      * The rest of the game's own item tooltip below the name, one line per entry and separated by
-     * {@code \n}: lore, enchantments, potion effects and, while the game's advanced tooltips are
-     * on, the advanced details. A line carries the game's legacy formatting codes where the version
-     * styles it. A tooltip with only a name answers the empty string.
+     * {@code \n}: the item's own default lines, such as a diamond sword's attack damage and, on
+     * 1.20.6, a goat horn's instrument, and the advanced details while the game's advanced tooltips
+     * are on. A line carries the game's legacy formatting codes where the version styles it. A
+     * stack built from the item carries no lore or enchantment, so those are never among the lines.
+     * A tooltip with only a name answers the empty string.
      */
     public static String item_tooltip(long itemId) {
         return withEntity(

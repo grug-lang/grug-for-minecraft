@@ -795,6 +795,9 @@ public class OrnitheAdapter implements ModLoaderAdapter {
     }
 
     /** The item the game keeps for a block at {@code block.id}, or null where the game has none. */
+    @GrugGenerated(
+            "the out-of-range guard: the game keeps every block id inside Item.BY_ID, so a run"
+                    + " only ever reaches the array's own null entry")
     private static Item itemForBlock(Block block) {
         int blockId = block.id;
         return blockId >= 0 && blockId < Item.BY_ID.length ? Item.BY_ID[blockId] : null;

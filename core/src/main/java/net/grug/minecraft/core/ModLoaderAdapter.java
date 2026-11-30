@@ -253,8 +253,10 @@ public interface ModLoaderAdapter {
      * The lines the game's own item tooltip shows, the first being the item's name, each with the
      * game's legacy formatting codes ({@code §}) where the version has them. A loader with no item
      * names, or no tooltip of its own, answers the one plain name {@link #itemDisplayName} gives,
-     * or nothing when that is null (#870). A version whose tooltip carries lore, enchantments or
-     * the advanced details answers those lines too, as its own tooltip does.
+     * or nothing when that is null (#870). A version whose tooltip carries more for the item
+     * itself, such as 1.20.6's attack damage and a goat horn's instrument, answers those lines too,
+     * as its own tooltip does, and the advanced details while the game's advanced tooltips are on.
+     * A stack built from the item carries no lore or enchantment, so a loader never adds those.
      */
     default List<String> itemTooltipLines(Object itemObj) {
         String name = itemDisplayName(itemObj);

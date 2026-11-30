@@ -72,10 +72,11 @@ public class Grug125ClientAdapter extends Grug125Adapter {
     }
 
     /**
-     * The game's own item tooltip, exactly the lines {@code GuiContainer}'s hover draws: the name,
-     * then the item's {@code addInformation} lines and its enchantments. The first line carries the
-     * rarity's colour and each later line the grey the game prefixes them with ({@code
-     * GuiContainer.java:109-175}).
+     * The game's own item tooltip for a stack built from the item, exactly the lines {@code
+     * GuiContainer}'s hover draws for one: the name, then the item's own {@code addInformation}
+     * lines. A stack built here carries no lore or enchantment, so those never appear. The first
+     * line carries the rarity's colour and each later line the grey the game prefixes them with
+     * ({@code GuiContainer.java:109-175}).
      */
     @Override
     @GrugGenerated("reads the client's own tooltip: a unit test has no game")
