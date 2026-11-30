@@ -38,6 +38,7 @@ export tick(ctx: TestTickContext) {
     ctx.assert(found.count() == 1, "The drop should hold the one coal.")
     ctx.assert(found.damage() == 0, "Coal carries no damage.")
     velocity: Vec3 = found.entity().get_delta_movement()
+    print2("mining_well_drop velocity y", velocity.y())
     ctx.assert(velocity.y() > 0, "The reference gives the drop a small upward velocity, so it should not be left still.")
 
     level.set_time(original_time)
