@@ -398,8 +398,9 @@ local _page_count(per_page: number, count: number) number {
 }
 
 # JEI's mod name line for a hover tooltip: the mod name in the reference's default format, blue and
-# italic (ModIdFormatConfig.defaultModNameFormat), which the game's own tooltip reads as the legacy
-# codes for those two styles.
+# italic (ModIdFormatConfig.defaultModNameFormat). It is written as the legacy codes for both
+# styles, which the game's own tooltip reads; a loader whose font has no italic code drops that one
+# and keeps the blue before it, which is the closest the version's font allows.
 local _mod_line(name: string) string {
     section: string = String.from_character(167)
     return String.concat(section, String.concat("9", String.concat(section, String.concat("o", name))))
