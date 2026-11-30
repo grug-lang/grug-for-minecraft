@@ -1,13 +1,14 @@
-# Covers the mining pipe's placed drawing, which BuildCraft 2.2.14 makes through the pipe model:
-# RenderPipe.renderWorldBlock finds no IPipe tile for a plain pipe, because BlockPlainPipe has no
-# tile entity, so it falls into legacyPipeRender (mod_BuildCraftCore.java:136) and draws the quarter
-# cube its bounds name, 0.25 to 0.75 on every axis (line 140), with no arm, because
-# BlockPlainPipe.isPipeConnected answers false for every neighbour. The full-height quarter column
-# is renderInvBlock's item icon (line 190) and is not this drawing, so the scene holds no item in
-# the player's hand. The screenshot is the assertion.
+# Covers the mining pipe's placed drawing. BlockPlainPipe does not override getRenderType(), so it
+# keeps Block's 0 and the game's default renderer draws it from the constructor bounds
+# (BlockPlainPipe.java:10-19): 0.25 to 0.75 in x and z and the whole block in y. The pipe model's
+# legacyPipeRender (mod_BuildCraftCore.java:136) is reached only for a block whose getRenderType
+# answers pipeModel, which BlockGenericPipe does (BlockGenericPipe.java:27) and BlockPlainPipe does
+# not, so its half cube (line 140) is not this block's drawing. renderInvBlock (line 190) draws the
+# item icon with the same full-height column, so the scene holds no item in the player's hand. The
+# screenshot is the assertion.
 # The scene is the sibling pipes' stone wall with one pipe on the camera's line, and their crop: a
-# lone pipe there shows the cube's top, bottom and front faces against the wall, which is what the
-# half-cube height and the gap above it look like.
+# lone pipe there shows the column's top and front faces against the wall, which is what the
+# full-height drawing and its quarter width look like.
 
 # Whether the wall and the pipe's section have been meshed again from the settled light yet.
 remeshed: bool = false
