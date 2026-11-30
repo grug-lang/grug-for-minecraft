@@ -5,8 +5,14 @@
 # default does.
 export tick(ctx: TestTickContext) {
     if ctx.current_tick() == 0 {
+        section: string = String.from_character(167)
+        # A 1.20.6 client whose advanced tooltips are on adds the item's registry key, dark grey,
+        # below the name and nothing else for an iron ingot; the client's option is not set by the
+        # test, so either state has to pass and a run with the option on proves neither more nor
+        # less than one with it off.
+        key: string = String.concat(section, String.concat("8", "minecraft:iron_ingot"))
         plain: string = item_tooltip(item(resource_location("minecraft:iron_ingot")))
-        ctx.assert(String.length(plain) == 0, "A plain item should have no tooltip line below its name.")
+        ctx.assert(String.length(plain) == 0 or plain == key, "A plain item should have no tooltip line below its name except the registry key advanced tooltips add.")
         sword: string = item_tooltip(item(resource_location("minecraft:diamond_sword")))
         if me.loader_name() == "1.20.6-forge" and not me.on_dedicated_server() {
             # Several lines are joined with a line feed, which is what one draw_tooltip call splits
@@ -14,7 +20,6 @@ export tick(ctx: TestTickContext) {
             ctx.assert(String.index_of(sword, String.from_character(10)) >= 0, "Several tooltip lines should be joined with a line feed.")
             ctx.assert(String.index_of(sword, "Attack") >= 0, "A diamond sword's tooltip should carry its attack damage attribute.")
             horn: string = item_tooltip(item(resource_location("minecraft:goat_horn")))
-            section: string = String.from_character(167)
             # The instrument's own name is one word, such as Ponder, so the line is checked for
             # being there and grey rather than for a phrase.
             ctx.assert(String.length(horn) > 0, "A goat horn's 1.20.6 tooltip should carry its instrument.")

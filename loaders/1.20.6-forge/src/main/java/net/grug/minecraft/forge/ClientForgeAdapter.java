@@ -161,14 +161,15 @@ public class ClientForgeAdapter extends ForgeAdapter {
 
     /**
      * Writes a tooltip line as the legacy text the game's older font renderers read, emitting a
-     * colour code whenever the colour changes. A line from a stack built from an item alone moves
-     * from no colour to the line's own one, and a colour code replaces the one before it, so the
-     * sink keeps no format state: the game turns a format on only for a custom name, and such a
-     * stack carries none. A line whose style is no colour, such as the space before a smithing
-     * template's blue description, writes no code.
+     * colour code whenever the colour changes and a reset when the colour returns to none, so the
+     * rest of the line is not left in the colour of an earlier run. A line from a stack built from
+     * an item alone moves from no colour to the line's own one, and a colour code replaces the one
+     * before it, so the sink keeps no format state: the game turns a format on only for a custom
+     * name, and such a stack carries none. A line whose style is no colour, such as the space
+     * before a smithing template's blue description, writes no code at its start.
      */
     private static final class LegacyStyleSink implements FormattedCharSink {
-        /** The legacy code each of the game's colours writes, and nothing for no colour. */
+        /** The legacy code each of the game's colours writes, and the reset for no colour. */
         private static final Map<ChatFormatting, String> CODES = codes();
 
         /** Each colour the game names, by its RGB value. */
@@ -182,7 +183,7 @@ public class ClientForgeAdapter extends ForgeAdapter {
             ChatFormatting wantedColor = styleColor(style);
             if (wantedColor != color) {
                 color = wantedColor;
-                text.append(CODES.getOrDefault(color, ""));
+                text.append(CODES.get(wantedColor));
             }
             text.appendCodePoint(codePoint);
             return true;
@@ -190,7 +191,9 @@ public class ClientForgeAdapter extends ForgeAdapter {
 
         private static Map<ChatFormatting, String> codes() {
             Map<ChatFormatting, String> codes = new HashMap<>();
-            codes.put(null, "");
+            // The first run's no colour writes nothing, because it follows no colour; the map's
+            // entry is read only when a coloured run ends and the rest of the line is default.
+            codes.put(null, "\u00a7r");
             for (ChatFormatting formatting : ChatFormatting.values()) {
                 codes.put(formatting, "\u00a7" + formatting.getChar());
             }
