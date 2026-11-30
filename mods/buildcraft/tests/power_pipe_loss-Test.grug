@@ -1,0 +1,43 @@
+# Covers the wooden power pipe's power loss, which PipePowerWood configures as
+# configurePowerPerdition(1, 100) (PipePowerWood.java:21-22) and PowerProvider.update applies through
+# its energyLossTracker's markTimeIfDelay: the tracker starts at 0, so the first tick of a world clock
+# already past 100 ticks loses 1, and the next loss comes 100 ticks later (PowerProvider.java:45-50,
+# SafeTimeTracker.java:6-24). The store cannot go below zero, as PowerProvider cuts it there.
+# The energy is the pipe's provider, so receive_energy fills it, and the pipe is alone in the air so no
+# push can carry energy away before the loss can be read. tick_block_entity leaves the world clock
+# alone, so the first two ticks read the clock at one instant and the two below one can only pass the
+# mark: the loaders advance the clock on different sides of the block entity tick, so the test does
+# not depend on which side that is.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+
+    # The first tick of a clock past 100 ticks loses 1, so the test waits for one rather than for a
+    # number of its own ticks.
+    if level.get_time() < 100 {
+        ctx.not_done()
+        return
+    }
+
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y()) + 48
+    z: number = Math.floor(origin.z())
+
+    level.place_block(x, y, z, "grug:wooden_power_pipe")
+    pipe: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    pipe.receive_energy(100)
+
+    ctx.tick_block_entity(pipe, 1)
+    ctx.assert(pipe.get_energy_stored() == 99, "The first tick of a clock past 100 ticks should lose 1 energy.")
+
+    ctx.tick_block_entity(pipe, 1)
+    ctx.assert(pipe.get_energy_stored() == 99, "A tick that leaves the clock where it is should lose nothing.")
+
+    # 99 ticks later the next loss is one tick away, so it has not come. The two loaders advance
+    # the clock on different sides of the block entity tick (1.20.6 before it, 1.2.5 after it), so
+    # the mark is passed by a tick of either order; two more ticks reach it on both.
+    ctx.tick_level(level, 99)
+    ctx.assert(pipe.get_energy_stored() == 99, "The pipe should lose nothing in the 99 ticks before its next 100-tick mark.")
+    ctx.tick_level(level, 2)
+    ctx.assert(pipe.get_energy_stored() == 98, "The first tick that reads the clock at the next 100-tick mark should lose 1 energy.")
+}
