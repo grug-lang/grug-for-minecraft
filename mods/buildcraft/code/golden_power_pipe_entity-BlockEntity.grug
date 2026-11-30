@@ -334,10 +334,11 @@ local _update_transport() {
         ix = ix + 1
     }
 
-    # IPowerReceptor.powerRequest on every machine this pipe touches. The port has no
-    # power_request host function, so the request is the 25 the quarry's TileMachine asks
-    # for; the redstone engine's TileEngine.powerRequest is 0 and is named out. A wooden
-    # power pipe is a receptor too, but it is a pipe, which the reference skips here.
+    # IPowerReceptor.powerRequest on every machine this pipe touches. The request is 25 for
+    # every receptor but the engine, which answers 0 and is named out; that is the power
+    # request deviation in about.json (#1567), since TileMachine answers 25 only while its
+    # machine is active. A wooden power pipe is a receptor too, but it is a pipe, which the
+    # reference skips here.
     side = 0
     while side < 6 {
         if _is_connected(side) and _pipe_kind(_neighbor_x(side), _neighbor_y(side), _neighbor_z(side)) == 0 {
@@ -484,9 +485,10 @@ local _resistance(kind: number) number {
     return 0.01
 }
 
-# IPowerReceptor.powerRequest. TileQuarry answers TileMachine's maxEnergyReceived, 25; the
-# redstone engine's TileEngine answers 0. Only a non-pipe neighbour is ever asked, and every
-# other power receiver this mod has is a pipe.
+# IPowerReceptor.powerRequest. The reference's TileQuarry answers TileMachine's maxEnergyReceived,
+# 25, only while isActive() is true, and the redstone engine's TileEngine answers 0. This returns
+# 25 for every other non-pipe neighbour whether or not it is asking, which is the power request
+# deviation in about.json (#1567): no host function lets the pipe ask a machine's own request.
 local _power_request(side: number) number {
     if level.get_block(_neighbor_x(side), _neighbor_y(side), _neighbor_z(side)) == "grug:redstone_engine" {
         return 0
