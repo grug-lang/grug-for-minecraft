@@ -409,6 +409,12 @@ public final class GrugModelRenderer {
         List<GrugQuad> quads = itemQuads(block);
         if (quads == null) return false;
 
+        // A sprite item model is not a shape: the reference draws such an item as its own flat 16
+        // by 16 icon, and the block item's transform would shear the plane into a parallelogram.
+        if (GrugModels.isSprite(quads)) {
+            return drawSpriteInGui(quads, x, y);
+        }
+
         GL11.glPushMatrix();
         GL11.glTranslatef((float) (x - 2), (float) (y + 3), -3.0F);
         GL11.glScalef(10.0F, 10.0F, 10.0F);
@@ -423,6 +429,44 @@ public final class GrugModelRenderer {
         // The item renderer leaves culling on for whatever draws next.
         GL11.glEnable(GL11.GL_CULL_FACE);
         GL11.glPopMatrix();
+        return true;
+    }
+
+    /**
+     * Draws the sprite {@code quads} names as a full 16 by 16 icon at {@code x} and {@code y}, the
+     * way this version's own flat item path draws a block item's icon, and answers whether it found
+     * the sprite's texture to draw.
+     */
+    private static boolean drawSpriteInGui(List<GrugQuad> quads, int x, int y) {
+        TextureManager textures =
+                ((Minecraft) FabricLoader.getInstance().getGameInstance()).textureManager;
+        String path = quads.get(0).texturePath();
+        Integer texture = texture(textures, path);
+        if (texture == null) return false;
+
+        GrugQuad quad = quads.get(0);
+        double minU = Math.min(Math.min(quad.u(0), quad.u(1)), Math.min(quad.u(2), quad.u(3)));
+        double maxU = Math.max(Math.max(quad.u(0), quad.u(1)), Math.max(quad.u(2), quad.u(3)));
+        double minV = Math.min(Math.min(quad.v(0), quad.v(1)), Math.min(quad.v(2), quad.v(3)));
+        double maxV = Math.max(Math.max(quad.v(0), quad.v(1)), Math.max(quad.v(2), quad.v(3)));
+
+        Tessellator tesselator = Tessellator.INSTANCE;
+        GL11.glPushAttrib(GL11.GL_TEXTURE_BIT | GL11.GL_ENABLE_BIT | GL11.GL_CURRENT_BIT);
+        GL11.glDisable(GL11.GL_LIGHTING);
+        GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
+        textures.bindTexture(texture);
+        // The GUI's y runs down the screen where the texture's v runs down the image, so the top of
+        // the icon takes the smallest v.
+        tesselator.startQuads();
+        tesselator.vertex(x, y + 16, 0.0, minU, maxV);
+        tesselator.vertex(x + 16, y + 16, 0.0, maxU, maxV);
+        tesselator.vertex(x + 16, y, 0.0, maxU, minV);
+        tesselator.vertex(x, y, 0.0, minU, minV);
+        tesselator.draw();
+        GL11.glPopAttrib();
+        // Every path of the game's own renderGuiItem ends with the depth test on, and a caller that
+        // left it off must not have that leak past the icon this call drew.
+        GL11.glEnable(GL11.GL_DEPTH_TEST);
         return true;
     }
 

@@ -1,7 +1,7 @@
 # Covers BlockMarker.b, which BuildCraft 2.2.14 returns true from whatever tryConnection did, as
 # returning true is what tells the game the click was used: a right click on a marker with no partner
 # in reach links nothing, and the held block item must not be placed on the face the click chose.
-waited: number = 0
+step: number = 0
 
 export tick(ctx: TestTickContext) {
     level: Level = ctx.get_client_level()
@@ -11,14 +11,16 @@ export tick(ctx: TestTickContext) {
     z: number = Math.floor(origin.z())
     player: Player = ctx.get_player()
 
-    if waited == 0 {
+    if step == 0 {
         level.place_block(x, y, z + 2, "grug:marker")
         ctx.set_held_item(player, item(resource_location("grug:marker")))
         ctx.use_block(level, x, y, z + 2)
-        waited = 1
+        step = 1
         ctx.not_done()
-    } else if waited < 10 {
-        waited = waited + 1
+    } else if not ctx.world_settled() {
+        # A wrongly placed marker reaches the client as a block update, and the settle answer
+        # compares the client's copy with the world's, so a click that fell through is only
+        # proved absent once the client holds every block the click placed.
         ctx.not_done()
     } else {
         ctx.assert(level.get_block(x, y, z + 2) == "grug:marker", "The clicked marker should stay.")

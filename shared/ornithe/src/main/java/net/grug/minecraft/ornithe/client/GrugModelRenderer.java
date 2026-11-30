@@ -401,23 +401,84 @@ public final class GrugModelRenderer {
      * Alpha shows of a cube, so a model item looks like the block items beside it.
      */
     public static boolean drawItemForm(Block block, boolean showFarSide) {
-        if (!(block instanceof GrugBlock)) return false;
-        GrugBlock grugBlock = (GrugBlock) block;
-        if (!grugBlock.drawsCustomGeometry()) return false;
-
-        List<GrugQuad> quads =
-                GrugModels.itemModel(
-                        GrugCore.getAdapter().getGrugModsDirectory(),
-                        GrugDeclarations.blockDataByFileId.get(grugBlock.blockFileId).id);
+        List<GrugQuad> quads = itemQuads(block);
         if (quads == null) return false;
 
         if (showFarSide) {
             mirrorFrontToBack();
         }
-        drawAsItem(quads, grugBlock.drawsFlatLighting());
+        drawAsItem(quads, ((GrugBlock) block).drawsFlatLighting());
         if (showFarSide) {
             GL11.glPopMatrix();
         }
+        return true;
+    }
+
+    /**
+     * The quads of {@code block}'s item model, or null if it does not draw its own geometry or its
+     * model cannot be drawn, which core has reported.
+     */
+    private static List<GrugQuad> itemQuads(Block block) {
+        if (!(block instanceof GrugBlock)) return null;
+        GrugBlock grugBlock = (GrugBlock) block;
+        if (!grugBlock.drawsCustomGeometry()) return null;
+
+        return GrugModels.itemModel(
+                GrugCore.getAdapter().getGrugModsDirectory(),
+                GrugDeclarations.blockDataByFileId.get(grugBlock.blockFileId).id);
+    }
+
+    /**
+     * Draws {@code block}'s item form into the GUI slot at {@code x} and {@code y} as the flat icon
+     * BuildCraft 2.2.14's item renderer draws, and answers whether it did.
+     *
+     * <p>An item model that is a sprite is not a shape: the game draws such an item as its own
+     * icon, a full 16 by 16 texture at the slot. A plane put through the block item's item
+     * transform, which turns it 210 degrees about x and 45 about y, comes out a sheared
+     * parallelogram instead. Every other item form is left to {@link #drawItemForm(Block,
+     * boolean)}.
+     */
+    public static boolean drawSpriteItemInGui(Block block, int x, int y) {
+        List<GrugQuad> quads = itemQuads(block);
+        if (!GrugModels.isSprite(quads)) return false;
+
+        return drawSpriteInGui(quads, x, y);
+    }
+
+    /**
+     * Draws the sprite {@code quads} names as a full 16 by 16 icon at {@code x} and {@code y}, the
+     * way the game's own flat item path draws a block item's icon, and answers whether it found the
+     * sprite's texture to draw.
+     */
+    private static boolean drawSpriteInGui(List<GrugQuad> quads, int x, int y) {
+        TextureManager textures = MinecraftInstance.get().textureManager;
+        String path = quads.get(0).texturePath();
+        Integer texture = texture(textures, path);
+        if (texture == null) return false;
+
+        GrugQuad quad = quads.get(0);
+        double minU = Math.min(Math.min(quad.u(0), quad.u(1)), Math.min(quad.u(2), quad.u(3)));
+        double maxU = Math.max(Math.max(quad.u(0), quad.u(1)), Math.max(quad.u(2), quad.u(3)));
+        double minV = Math.min(Math.min(quad.v(0), quad.v(1)), Math.min(quad.v(2), quad.v(3)));
+        double maxV = Math.max(Math.max(quad.v(0), quad.v(1)), Math.max(quad.v(2), quad.v(3)));
+
+        Tesselator tesselator = Tesselator.INSTANCE;
+        GL11.glPushAttrib(GL11.GL_TEXTURE_BIT | GL11.GL_ENABLE_BIT | GL11.GL_CURRENT_BIT);
+        GL11.glDisable(GL11.GL_LIGHTING);
+        GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
+        textures.bind(texture);
+        // The GUI's y runs down the screen where the texture's v runs down the image, so the top of
+        // the icon takes the smallest v, as drawTexture does.
+        tesselator.begin();
+        tesselator.vertex(x, y + 16, 0.0, minU, maxV);
+        tesselator.vertex(x + 16, y + 16, 0.0, maxU, maxV);
+        tesselator.vertex(x + 16, y, 0.0, maxU, minV);
+        tesselator.vertex(x, y, 0.0, minU, minV);
+        tesselator.end();
+        GL11.glPopAttrib();
+        // Every path of the game's own renderGuiItem ends with the depth test on, and a caller that
+        // left it off must not have that leak past the icon this call drew.
+        GL11.glEnable(GL11.GL_DEPTH_TEST);
         return true;
     }
 

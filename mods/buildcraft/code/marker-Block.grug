@@ -22,6 +22,7 @@ export init(ctx: BlockInitContext) {
     ctx.set_material("decoration")
     ctx.set_block_entity(e"marker_entity")
     ctx.set_custom_render()
+    ctx.set_flat_lighting()
     ctx.set_shape()
 }
 
