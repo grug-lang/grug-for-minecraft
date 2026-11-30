@@ -4,6 +4,10 @@
 # be asserted, because the game's level random is shared with the world's own behaviour; the boxes
 # below pin the reference's range instead. The centre and the corner probes show the offsets are
 # applied, since the reference never places the item at either.
+# The well digs coal ore rather than stone because its drop is coal, an item on all five loaders,
+# while `item("minecraft:cobblestone")` answers the block on Alpha and Beta and so would never equal
+# the item entity's stack. A drop of coal also proves the block's own drop was read rather than the
+# block itself, which a drop of coal ore would not.
 export tick(ctx: TestTickContext) {
     level: Level = ctx.get_client_level()
     origin: Vec3 = ctx.get_origin()
@@ -13,7 +17,7 @@ export tick(ctx: TestTickContext) {
     z: number = Math.floor(origin.z())
 
     level.place_block(x, y, z, "grug:mining_well")
-    level.place_block(x, y - 1, z, "minecraft:stone")
+    level.place_block(x, y - 1, z, "minecraft:coal_ore")
 
     well: BlockEntity = level.get_block_entity(x, y, z).unwrap()
     original_time: number = level.get_time()
@@ -22,17 +26,17 @@ export tick(ctx: TestTickContext) {
     well.receive_energy(25)
     ctx.tick_block_entity(well, 1)
 
-    cobblestone: Item = item(resource_location("minecraft:cobblestone"))
-    ctx.assert(level.get_block(x, y - 1, z) == "grug:mining_pipe", "The stone below the well should become a mining pipe.")
-    ctx.assert(level.count_item_entities_of(x + 0.5, y + 1.0, z + 0.5, 0.71, cobblestone) == 1, "One cobblestone should be inside the well's column, a half block up plus its random offsets.")
+    coal: Item = item(resource_location("minecraft:coal"))
+    ctx.assert(level.get_block(x, y - 1, z) == "grug:mining_pipe", "The ore below the well should become a mining pipe.")
+    ctx.assert(level.count_item_entities_of(x + 0.5, y + 1.0, z + 0.5, 0.71, coal) == 1, "One coal should be inside the well's column, a half block up plus its random offsets.")
     ctx.assert(level.count_item_entities(x + 0.5, y + 0.5, z + 0.5, 0.09) == 0, "The drop should not sit at the well's block centre.")
     ctx.assert(level.count_item_entities(x, y + 1.0, z, 0.09) == 0, "The drop should not sit at the well's corner.")
 
     found_opt: Option[ItemEntity] = level.find_item_entity(x + 0.5, y + 1.0, z + 0.5, 0.71)
     ctx.assert(found_opt.has(), "The drop should be an item entity above the well.")
     found: ItemEntity = found_opt.unwrap()
-    ctx.assert(found.count() == 1, "The drop should hold the one cobblestone.")
-    ctx.assert(found.damage() == 0, "Cobblestone carries no damage.")
+    ctx.assert(found.count() == 1, "The drop should hold the one coal.")
+    ctx.assert(found.damage() == 0, "Coal carries no damage.")
     velocity: Vec3 = found.entity().get_delta_movement()
     ctx.assert(velocity.y() > 0, "The reference gives the drop a small upward velocity, so it should not be left still.")
 
