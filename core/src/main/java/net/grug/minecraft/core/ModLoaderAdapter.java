@@ -269,6 +269,19 @@ public interface ModLoaderAdapter {
     }
 
     /**
+     * The tags the item is in, which the item list's {@code $} search reads (#865). A tag is a
+     * resource location ({@code namespace:path}) where the version has them, and the search reads
+     * only its path, as the reference does. A version that predates tags, Alpha and both Beta
+     * loaders, answers an empty list, which is that version having no such grouping rather than an
+     * item outside every group. 1.2.5 answers its Forge ore dictionary names, its own way of
+     * grouping the same items, as the reference's own {@code $} search read the ore dictionary of
+     * the version it ran on. The list is never null and holds no null entry.
+     */
+    default List<String> itemTagIds(Object itemObj) {
+        return Collections.emptyList();
+    }
+
+    /**
      * The name the game shows for the item's mod, which the hover tooltip's mod line reads (#870):
      * the loader's own mod list names it where the version has one, and the mod id with its first
      * letter upper-cased stands in where it has none, which is the reference's fallback ({@code

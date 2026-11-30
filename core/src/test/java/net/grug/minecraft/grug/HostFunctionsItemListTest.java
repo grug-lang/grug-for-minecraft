@@ -123,12 +123,18 @@ class HostFunctionsItemListTest {
     }
 
     @Test
-    void theSearchsViewOfTheNamesIsTheArraysItWasGiven() {
-        GrugItemSearch.Names names =
-                HostFunctions.searchNames(new String[] {"a", "b"}, new String[] {"x", "y"});
-        assertEquals(2, names.count());
-        assertEquals("b", names.name(1));
-        assertEquals("x", names.modId(0));
+    void theSearchsViewOfTheItemTextsIsTheArraysItWasGiven() {
+        GrugItemSearch.Fields fields =
+                HostFunctions.searchFieldsOf(
+                        new String[] {"stone", "iron ingot"},
+                        new String[] {"", "attack damage 2"},
+                        new String[] {"blocks", "ingots"},
+                        new String[] {"minecraft", "minecraft"});
+        assertEquals(2, fields.count());
+        assertEquals("iron ingot", fields.name(1));
+        assertEquals("attack damage 2", fields.tooltip(1));
+        assertEquals("blocks", fields.tags(0));
+        assertEquals("minecraft", fields.mods(0));
     }
 
     @Test
