@@ -470,6 +470,12 @@ public class OrnitheAdapter implements ModLoaderAdapter {
     }
 
     @Override
+    public Vec3 getEntityPosition(Object entityObj) {
+        Entity entity = (Entity) entityObj;
+        return new Vec3(entity.x, entity.y, entity.z);
+    }
+
+    @Override
     public void spawnEntity(Object levelObj, Object entityObj) {
         ((World) levelObj).addEntity((Entity) entityObj);
     }

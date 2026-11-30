@@ -41,17 +41,21 @@ export tick(ctx: TestTickContext) {
     ctx.assert(level.get_block(x, y - 2, z) == "grug:mining_pipe", "The shaft should walk past the first pipe and dig the second block.")
     ctx.assert(level.get_block(x, y - 3, z) == "minecraft:stone", "A work tick should dig one block only.")
 
-    # The third block, and then the glass: a block that drops nothing still becomes pipe.
+    # The third block, and then the glass: a block that drops nothing still becomes pipe. The three
+    # stone digs each left their drop above the well, because the well drops every block there and
+    # not where the block was, so the glass is shown to add none by counting the same volume before
+    # and after its tick.
     level.set_time(150)
     well.receive_energy(25)
     ctx.tick_block_entity(well, 1)
     ctx.assert(level.get_block(x, y - 3, z) == "grug:mining_pipe", "The third block should become a mining pipe.")
+    above: number = level.count_item_entities(x + 0.5, y + 1.0, z + 0.5, 0.71)
 
     level.set_time(200)
     well.receive_energy(25)
     ctx.tick_block_entity(well, 1)
     ctx.assert(level.get_block(x, y - 4, z) == "grug:mining_pipe", "The glass should become a mining pipe although it leaves nothing.")
-    ctx.assert(level.count_item_entities(x + 0.5, y - 4.5, z + 0.5, 0.6) == 0, "The glass should spawn no item entity.")
+    ctx.assert(level.count_item_entities(x + 0.5, y + 1.0, z + 0.5, 0.71) == above, "The glass should spawn no item entity.")
 
     # The clock goes back where it was, so a later test's sky and light are not this test's.
     level.set_time(original_time)

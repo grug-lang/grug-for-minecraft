@@ -201,6 +201,12 @@ public abstract class ForgeAdapter implements ModLoaderAdapter {
     }
 
     @Override
+    public Vec3 getEntityPosition(Object entityObj) {
+        Entity entity = (Entity) entityObj;
+        return new Vec3(entity.getX(), entity.getY(), entity.getZ());
+    }
+
+    @Override
     public void spawnEntity(Object levelObj, Object entityObj) {
         ((Level) levelObj).addFreshEntity((Entity) entityObj);
     }
