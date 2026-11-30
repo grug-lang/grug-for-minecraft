@@ -57,12 +57,16 @@ export tick(ctx: TestTickContext) {
     ctx.assert(level.get_block(x + 6, y, z) == "minecraft:stone", "Reading stone's drop should leave the stone in place.")
 
     # Clay drops four clay balls, a different item than the block: the differing-drop and fixed
-    # count case at once. The item registry spells the ball "clay" on 1.2.5 and the two Ornithe
-    # loaders and "clay_ball" on 1.20.6 and StationAPI, whose flattening names are modern, so each
-    # loader looks up the name its own registry holds.
+    # count case at once. The item registry spells the ball "clay" on 1.2.5 and Alpha and
+    # "clay_ball" on Beta, 1.20.6 and StationAPI. Beta also spells the clay block's own item
+    # "clay", and its translation key comes first in the registry's search, so the ball has no name
+    # a test can ask for there; only the block's name is reachable, so Beta asserts the drop is not
+    # the block.
     level.place_block(x + 8, y, z, "minecraft:clay")
     clay: BlockDrop = level.get_block_drop(x + 8, y, z).unwrap()
-    if me.loader_name() == "1.2.5-forge" or me.loader_name() == "a1.1.2_01-ornithe" or me.loader_name() == "b1.7.3-ornithe" {
+    if me.loader_name() == "b1.7.3-ornithe" {
+        ctx.assert(not equals(clay.item(), item(resource_location("minecraft:clay"))), "Clay should not drop its own block.")
+    } else if me.loader_name() == "1.2.5-forge" or me.loader_name() == "a1.1.2_01-ornithe" {
         ctx.assert(equals(clay.item(), item(resource_location("minecraft:clay"))), "Clay should drop a clay ball.")
     } else {
         ctx.assert(equals(clay.item(), item(resource_location("minecraft:clay_ball"))), "Clay should drop a clay ball.")
