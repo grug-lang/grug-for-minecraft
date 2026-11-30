@@ -57,11 +57,16 @@ export tick(ctx: TestTickContext) {
     ctx.assert(level.get_block(x + 6, y, z) == "minecraft:stone", "Reading stone's drop should leave the stone in place.")
 
     # Clay drops four clay balls, a different item than the block: the differing-drop and fixed
-    # count case at once. Clay balls are real items on every loader, so the item comparison is
-    # sound there.
+    # count case at once. The item registry spells the ball "clay" on 1.2.5 and the two Ornithe
+    # loaders and "clay_ball" on 1.20.6 and StationAPI, whose flattening names are modern, so each
+    # loader looks up the name its own registry holds.
     level.place_block(x + 8, y, z, "minecraft:clay")
     clay: BlockDrop = level.get_block_drop(x + 8, y, z).unwrap()
-    ctx.assert(equals(clay.item(), item(resource_location("minecraft:clay_ball"))), "Clay should drop a clay ball.")
+    if me.loader_name() == "1.2.5-forge" or me.loader_name() == "a1.1.2_01-ornithe" or me.loader_name() == "b1.7.3-ornithe" {
+        ctx.assert(equals(clay.item(), item(resource_location("minecraft:clay"))), "Clay should drop a clay ball.")
+    } else {
+        ctx.assert(equals(clay.item(), item(resource_location("minecraft:clay_ball"))), "Clay should drop a clay ball.")
+    }
     ctx.assert(clay.count() == 4, "Clay should drop four clay balls.")
     ctx.assert(clay.damage() == 0, "Clay's drop should carry no damage.")
 
