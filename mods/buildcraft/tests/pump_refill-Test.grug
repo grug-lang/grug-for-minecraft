@@ -1,0 +1,66 @@
+# Covers the pump's work when its buffer is empty: one block of liquid costs useEnergy(10, 10, true),
+# which needs 10 energy stored and takes 10, and the block becomes 1000 mB in the buffer, so a pump
+# that cannot pay takes nothing while a pump beside a tank takes a block a tick. A take writes the
+# liquid's name before it spends the energy, so a pump that cannot pay still names the liquid it
+# would have taken.
+# A pool of two cells lets the test show that the buffer emptying on the push lets the next tick take
+# the next cell, which is what refills the pump between blocks.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y()) + 20
+    z: number = Math.floor(origin.z())
+    a: number = y - 3
+
+    # Two cells at the seed's layer with a tank east: the seed is peeked, the cell pushed last is
+    # popped, and the tank takes each 1000 mB, so the next tick can take the other cell.
+    level.place_block(x, y, z, "grug:pump")
+    level.place_block(x + 1, y, z, "grug:tank")
+    level.place_block(x, a, z, "minecraft:water")
+    level.place_block(x + 1, a, z, "minecraft:water")
+    pump: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    tank: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
+    level.set_time(0)
+    pump.set_saved_number("aim_y", a)
+    pump.set_saved_number("tube_y", a + 0.005)
+    ctx.assert(pump.receive_energy(100) == 100, "The pump should take the 100 energy it is offered.")
+
+    ctx.tick_block_entity(pump, 1)
+    ctx.tick_block_entity(pump, 1)
+    ctx.assert(level.get_block(x + 1, a, z) == "minecraft:air", "The first cell should be taken on the first tick after the flood.")
+    ctx.assert(pump.get_saved_number("internal_liquid") == 0, "The tank should have emptied the buffer.")
+    ctx.assert(pump.get_energy_stored() == 90, "One block should cost 10 energy.")
+
+    ctx.tick_block_entity(pump, 1)
+    ctx.assert(level.get_block(x, a, z) == "minecraft:air", "The emptied buffer should let the next tick take the second cell.")
+    ctx.assert(tank.get_liquid_amount() == 2000, "The tank should hold both cells.")
+    ctx.assert(pump.get_energy_stored() == 80, "Two blocks should cost 20 energy.")
+
+    # useEnergy(10, 10, true) needs 10 stored: with 9 the pump writes the liquid's name and takes
+    # nothing, and the block stays where it is.
+    x2: number = x + 6
+    level.place_block(x2, y, z, "grug:pump")
+    level.place_block(x2, a, z, "minecraft:water")
+    poor: BlockEntity = level.get_block_entity(x2, y, z).unwrap()
+    level.set_time(0)
+    poor.set_saved_number("aim_y", a)
+    poor.set_saved_number("tube_y", a + 0.005)
+    ctx.assert(poor.receive_energy(9) == 9, "The pump should take the 9 energy it is offered.")
+
+    ctx.tick_block_entity(poor, 1)
+    ctx.tick_block_entity(poor, 1)
+    ctx.assert(level.get_block(x2, a, z) == "minecraft:water", "A pump with 9 energy should not take a block.")
+    ctx.assert(poor.get_saved_number("internal_liquid") == 0, "A pump that cannot pay should hold no liquid.")
+    ctx.assert(poor.get_energy_stored() == 9, "A pump that cannot pay should spend nothing.")
+    ctx.assert(poor.get_saved_string("liquid").has(), "A pump that cannot pay should still name the liquid it would have taken.")
+    ctx.assert(poor.get_saved_string("liquid").unwrap() == "minecraft:water", "The name should be the liquid it peeked.")
+
+    # One more energy reaches the 10 a take needs, and the take empties the store and fills the
+    # buffer, which this pump has no tank to empty.
+    ctx.assert(poor.receive_energy(1) == 1, "The pump should take the last energy it needs.")
+    ctx.tick_block_entity(poor, 1)
+    ctx.assert(level.get_block(x2, a, z) == "minecraft:air", "A pump with exactly 10 energy should take the block.")
+    ctx.assert(poor.get_energy_stored() == 0, "The take should spend all 10 energy.")
+    ctx.assert(poor.get_saved_number("internal_liquid") == 1000, "A take should put 1000 mB in the buffer.")
+}

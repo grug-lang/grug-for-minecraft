@@ -1,0 +1,52 @@
+# Covers TilePump's column scan: on a tick whose world time is a multiple of 100, and only when the
+# flood has nothing to pump, the pump walks down its own column from the block below itself and stops
+# at the first liquid, which becomes aimY, or at the first block that is not air. The scan starts at
+# the pump's block y minus one, not at the liquid's old y.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y()) + 20
+    z: number = Math.floor(origin.z())
+
+    # The first liquid below wins, even when air sits between it and the pump.
+    level.place_block(x, y, z, "grug:pump")
+    level.place_block(x, y - 1, z, "minecraft:air")
+    level.place_block(x, y - 2, z, "minecraft:air")
+    level.place_block(x, y - 3, z, "minecraft:air")
+    level.place_block(x, y - 4, z, "minecraft:water")
+    level.set_time(0)
+    pump: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    ctx.tick_block_entity(pump, 1)
+    ctx.assert(pump.get_saved_number("aim_y") == y - 4, "The scan should stop at the first liquid and set aim_y to it.")
+
+    # A block that is not air stops the scan, so a liquid below it is never found.
+    level.place_block(x + 4, y, z, "grug:pump")
+    level.place_block(x + 4, y - 1, z, "minecraft:air")
+    level.place_block(x + 4, y - 2, z, "minecraft:stone")
+    level.place_block(x + 4, y - 4, z, "minecraft:water")
+    blocked: BlockEntity = level.get_block_entity(x + 4, y, z).unwrap()
+    ctx.tick_block_entity(blocked, 1)
+    ctx.assert(blocked.get_saved_number("aim_y") == y, "A block that is not air should stop the scan, leaving aim_y at the pump's y.")
+
+    # A liquid is checked before the air test, so a liquid directly below wins over the air rule.
+    level.place_block(x + 8, y, z, "grug:pump")
+    level.place_block(x + 8, y - 1, z, "minecraft:water")
+    level.place_block(x + 8, y - 2, z, "minecraft:stone")
+    shallow: BlockEntity = level.get_block_entity(x + 8, y, z).unwrap()
+    ctx.tick_block_entity(shallow, 1)
+    ctx.assert(shallow.get_saved_number("aim_y") == y - 1, "A liquid just below the pump should become aim_y.")
+
+    # The scan only runs on a multiple of 100 ticks, so a pump ticked at 1 does not scan, and the
+    # next tick at 100 does.
+    level.place_block(x + 12, y, z, "grug:pump")
+    level.place_block(x + 12, y - 1, z, "minecraft:air")
+    level.place_block(x + 12, y - 2, z, "minecraft:water")
+    waiting: BlockEntity = level.get_block_entity(x + 12, y, z).unwrap()
+    level.set_time(1)
+    ctx.tick_block_entity(waiting, 1)
+    ctx.assert(waiting.get_saved_number("aim_y") == y, "A tick that is not a multiple of 100 should not scan.")
+    level.set_time(100)
+    ctx.tick_block_entity(waiting, 1)
+    ctx.assert(waiting.get_saved_number("aim_y") == y - 2, "The tick at a multiple of 100 should scan and find the liquid.")
+}
