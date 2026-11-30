@@ -63,8 +63,8 @@
 					"tracking_issue": 872
 				},
 				{
-					"what": "The list is paged with the back and next buttons, which are drawn as plain highlight boxes without the reference's arrows; the page number the reference centres between them is drawn.",
-					"why": "The buttons' arrows are part of the chrome the first version does not draw, where the number is text the overlay can draw.",
+					"what": "The list is paged with the back and next buttons, which are drawn as plain highlight boxes without the reference's arrows; the page number the reference centres between them is drawn. The reference's PageNavigation.draw also fills the 20 pixel row between the buttons with a translucent 0x30000000 strip behind the number, which the port does not draw, so the number sits on the bare screen.",
+					"why": "The buttons' arrows are part of the chrome the first version does not draw, where the number is text the overlay can draw. The strip needs a rectangle of an arbitrary colour, and the overlay's draw_box has one fixed highlight colour and takes no colour, so the strip is recorded here with the rest of the chrome.",
 					"tracking_issue": 870
 				},
 				{
@@ -131,8 +131,8 @@
 			"platform_differences": [
 				{
 					"rule": "item-details-come-from-the-game",
-					"what": "The reference's hover tooltip starts with the item's own name, which is the game's tooltip line and carries the game's rarity colour. Alpha's items have no name at all: its Item class has no method that answers one, so on a1.1.2_01 the port's item_name and item_tooltip answer nothing and the hover draws no tooltip, where 1.20.6, 1.2.5 and both b1.7.3 loaders name the item.",
-					"why": "A grug mod reads an item's name, tooltip and mod only through the host's item calls, which answer what the running game version's items carry. Alpha's items carry no name, and inventing one from a texture path or a numeric id would not be the game's own name, so no grug mod can draw the reference's name line there.",
+					"what": "The reference's hover tooltip starts with the item's own name, which is the game's tooltip line and carries the game's rarity colour. Alpha's items have no name at all: its Item class has no method that answers one, so on a1.1.2_01 the port's item_name and item_tooltip answer nothing and the hover draws no tooltip, where 1.20.6, 1.2.5 and both b1.7.3 loaders name the item. The mod line follows the same rule: a version with no mod list cannot attribute an item to the Java mod that adds it either, so on 1.2.5 and both Beta loaders item_mod_name answers Minecraft for a third-party Java mod's item, whose own game name carries no namespace, where 1.20.6's mod list names such a mod.",
+					"why": "A grug mod reads an item's name, tooltip and mod only through the host's item calls, which answer what the running game version's items carry. Alpha's items carry no name, and inventing one from a texture path or a numeric id would not be the game's own name, so no grug mod can draw the reference's name line there. A version with no mod list likewise carries nothing that says which Java mod added an item, and the port reads the mod name only through those game calls, so the game's own name stands in.",
 					"tracking_issue": 870
 				}
 			]
