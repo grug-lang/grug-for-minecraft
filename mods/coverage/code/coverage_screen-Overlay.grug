@@ -7,14 +7,14 @@
 # give. What the stale mode keeps is used by `screen_render`, which runs later in the same frame
 # after `screen_list_row` has returned. See #1760.
 # World keys arm what the screen tests drive, because a screen export cannot be reached from a test
-# directly. K, L, T, R, S and Q arm a one-shot reopen or close from `screen_list_row` (L closes
-# without answering the row), `screen_render`, `screen_click` twice and `screen_scroll`; the test
-# that arms one opens the screen itself, so the change happens inside that frame or that event, and
-# the host has to stop the rest of the work once its open time has ended (#1885, #1973). O arms a
-# text field state: the next click on the screen rewrites
-# the field's text and the one after deactivates it, so a key pressed in the same tick has to be
-# applied to the text the mod wrote and a deactivated field has to give the keyboard up before the
-# game's own copy reaches it (#1884).
+# directly. K, T, R, S and Q arm a one-shot reopen or close from `screen_list_row`, `screen_render`,
+# `screen_click` twice and `screen_scroll`, and Ctrl with the open key H arms a close from
+# `screen_list_row` that answers no row; the test that arms one opens the screen itself, so the
+# change happens inside that frame or that event, and the host has to stop the rest of the work once
+# its open time has ended (#1885, #1973). O arms a text field state: the next click on the screen
+# rewrites the field's text and the one after deactivates it, so a key pressed in the same tick has
+# to be applied to the text the mod wrote and a deactivated field has to give the keyboard up before
+# the game's own copy reaches it (#1884).
 # The same exports serve both of the script's screens, because the API gives an export no screen of
 # its own and asks it on whichever screen is on top. `stack_top` is therefore what the mod records
 # before every open and close it asks for, and the exports lay out and answer for that screen. The
@@ -79,9 +79,9 @@ field_mode: number = 0
 # arm, closes it and opens nothing. Each is one-shot and armed before the test opens the screen, so
 # only the first call of the armed open time changes it (#1885).
 reopen_once: bool = false
-# Whether the next `screen_list_row` call closes the screen without answering the row, which is the
-# one-shot L arms. A host that records the missing answer anyway reports a defect for a frame that
-# no longer exists (#1973).
+# Whether the next `screen_list_row` call closes the screen without answering the row, which is what
+# the open key armed with Ctrl sets. A host that records the missing answer anyway reports a defect
+# for a frame that no longer exists (#1973).
 row_close_once: bool = false
 click_reopen_once: bool = false
 click_close_once: bool = false
@@ -157,6 +157,11 @@ export world_key(ctx: OverlayWorldKeyContext) {
         row_mode = 5
     } else if key == 72 {
         stack_top = "screen"
+        # Ctrl with the open key arms the one-shot close from screen_list_row, which the row close
+        # test presses so the screen it opens closes itself on the first row (#1973).
+        if ctx.ctrl() {
+            row_close_once = true
+        }
         screen.open()
     } else if key == 90 {
         # Z resets what the stack tests read, because this mod's own entity outlives a test: the
@@ -182,8 +187,6 @@ export world_key(ctx: OverlayWorldKeyContext) {
         _stack_write("screen_stack/covered.txt", "")
     } else if key == 75 {
         reopen_once = true
-    } else if key == 76 {
-        row_close_once = true
     } else if key == 81 {
         scroll_reopen_once = true
     } else if key == 82 {
@@ -472,8 +475,8 @@ export screen_list_row(ctx: ListRowResponse) {
         files.write_text("screen_reopen/state.txt", "reopened")
         return
     }
-    # A one-shot close the test armed with L: the row is not answered, and the screen ends its own
-    # open time, so the missing answer belongs to a frame that no longer exists (#1973).
+    # A one-shot close the open key armed with Ctrl: the row is not answered, and the screen ends
+    # its own open time, so the missing answer belongs to a frame that no longer exists (#1973).
     if row_close_once {
         row_close_once = false
         screen.close()
