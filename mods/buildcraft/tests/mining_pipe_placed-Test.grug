@@ -9,6 +9,9 @@
 # The scene is the sibling pipes' stone wall with one pipe on the camera's line, and their crop: a
 # lone pipe there shows the column's top and front faces against the wall, which is what the
 # full-height drawing and its quarter width look like.
+# The test saves start just after dawn, where a few hundred ticks change the sky light a lot, so the
+# clock is pinned to noon before anything is placed and the capture does not depend on how many
+# ticks the run took. Noon holds the darkness at 0 for about 5000 ticks.
 
 # Whether the wall and the pipe's section have been meshed again from the settled light yet.
 remeshed: bool = false
@@ -16,14 +19,36 @@ remeshed: bool = false
 # How many runner ticks in a row the world has answered settled. See the hold in tick().
 settled_ticks: number = 0
 
+# Ticks waited after the clock jumped to noon, so the meshes already built are rebuilt from the new
+# hour's light before the scene is placed. A joined client and 1.20.6 learn the new time from a
+# packet every 20 ticks, so 40 outlasts one; see the safesquares overlay tests (#1550).
+clock_ticks: number = 0
+
+# Whether the scene has been placed.
+placed: bool = false
+
 # The origin _setup built from, which the later steps build from too.
 origin_x: number = 0
 origin_y: number = 0
 origin_z: number = 0
 
+# The 40 clock ticks come before the settle and the remesh, so the test states a 400 tick bound
+# rather than the runner's 200.
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(400)
+}
+
 export tick(ctx: TestTickContext) {
     if ctx.current_tick() == 0 {
+        level: Level = ctx.get_client_level()
+        level.set_time(6000)
+        ctx.not_done()
+    } else if clock_ticks < 40 {
+        clock_ticks = clock_ticks + 1
+        ctx.not_done()
+    } else if not placed {
         _setup(ctx)
+        placed = true
         ctx.not_done()
     } else if not ctx.world_settled() {
         # The mesh below has to read the settled light, so the wait comes first. See coverage_render
