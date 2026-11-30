@@ -43,7 +43,9 @@ public enum GrugEntityType {
     ScreenInitContext,
     ScreenWidgetContext,
     ListRowResponse,
-    Random;
+    Random,
+    // Appended rather than sorted in, because an entity id embeds this ordinal (#2031).
+    BlockDrop;
 
     private static final GrugEntityType[] values = GrugEntityType.values();
 
