@@ -1,14 +1,18 @@
 # item_tooltip is the game's own tooltip below the name, which the JEI port draws under item_name
-# (#870). A plain item has no line below its name; a goat horn's instrument is the extra line a
-# 1.20.6 client's tooltip carries for it, and every older version's tooltip is the name alone. A
-# dedicated server answers the name alone, as the adapter's default does.
+# (#870). A plain item has no line below its name; a goat horn's instrument is one extra line a
+# 1.20.6 client's tooltip carries for it, a diamond sword's attributes are several, and every older
+# version's tooltip is the name alone. A dedicated server answers the name alone, as the adapter's
+# default does.
 export tick(ctx: TestTickContext) {
     if ctx.current_tick() == 0 {
         plain: string = item_tooltip(item(resource_location("minecraft:iron_ingot")))
         ctx.assert(String.length(plain) == 0, "A plain item should have no tooltip line below its name.")
         sword: string = item_tooltip(item(resource_location("minecraft:diamond_sword")))
         if me.loader_name() == "1.20.6-forge" and not me.on_dedicated_server() {
-            ctx.assert(String.length(sword) == 0, "A tooltip that is the name alone should answer no further lines.")
+            # Several lines are joined with a line feed, which is what one draw_tooltip call splits
+            # again, so a sword's attribute lines prove the join as the horn's single line cannot.
+            ctx.assert(String.index_of(sword, String.from_character(10)) >= 0, "Several tooltip lines should be joined with a line feed.")
+            ctx.assert(String.index_of(sword, "Attack") >= 0, "A diamond sword's tooltip should carry its attack damage attribute.")
             horn: string = item_tooltip(item(resource_location("minecraft:goat_horn")))
             section: string = String.from_character(167)
             ctx.assert(String.length(horn) > 0, "A goat horn's 1.20.6 tooltip should carry its instrument.")
