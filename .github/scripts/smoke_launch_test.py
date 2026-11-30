@@ -16,6 +16,16 @@ retried once, and that a game which ran is never repeated. They also pin the two
 install could still be blamed on the game or go unseen: a deadline that expires while the launcher is
 still installing, and the ModLoader recipe's dry install, whose output used to be discarded.
 
+#2059: a Forge 1.6.4 install spent the whole 480-second window with its progress position stuck at
+"100.0% (5/6)" and its reported rate falling from 1.1 MB/s to 49.8 kB/s, while the log kept growing
+(a few hundred bytes every 30-second heartbeat, and never 90 seconds without a byte), so no silence
+test could see it and the deadline reported a slow install with no second attempt. The cases pin the
+install budget instead: an install that outlives its budget is retried once and its log kept, a
+healthy retry that installs longer than the first budget still finishes, an install that keeps
+running after the retry is reported as the install budget when the window ends, a budget that expires
+with the window starts no retry, and a game that goes quiet after `Launched` is still reported by the
+game's own deadline, never by the install budget.
+
 The harness copies the real script next to a fake launcher.sh whose `start` runs a canned game, and
 puts a fake `import` on the path, so no Minecraft or X server is involved.
 """
@@ -83,6 +93,37 @@ echo "installing libraries"
 exec sleep 600
 """
 
+# #2059's shape: the progress position stops at "100.0% (5/6)" while the log keeps growing because
+# the launcher rewrites that one line, so no silence test can see it, and it never reports an error
+# and never spawns the game.
+INCIDENT_INSTALL_THAT_NEVER_LAUNCHES = """\
+i=0
+while true; do
+  i=$((i + 1))
+  printf 'Downloading -- 1.1 MB/s 100.0%% (5/6) chunk %d\\r' "$i"
+  sleep 0.25
+done
+"""
+
+# The same outlived install, followed by a retry whose install takes longer than the first attempt's
+# budget and still reaches the game: the retry is bounded by the window, not by that budget again.
+INCIDENT_INSTALL_THEN_HEALTHY_RETRY = """\
+if [ -f "$FAKE_STATE/attempted" ]; then
+  echo "installing on the retry"
+  sleep 3
+  echo "Launched"
+  echo "Exception: grug does not run on this game: remove it"
+  exec sleep 600
+fi
+touch "$FAKE_STATE/attempted"
+i=0
+while true; do
+  i=$((i + 1))
+  printf 'Downloading -- 1.1 MB/s 100.0%% (5/6) chunk %d\\r' "$i"
+  sleep 0.25
+done
+"""
+
 # The ModLoader recipe's dry install is a `portablemc start --dry` before the patched jar exists. It
 # fetches like any install, so a bad response there exits the launcher before the game is spawned.
 DRY_INSTALL_FETCH_FAILURE = """\
@@ -138,7 +179,13 @@ exit 4
 
 class SmokeLaunchTest(unittest.TestCase):
     def run_script(
-        self, game, recipe="neoforge-21.1", timeout="6", heartbeat="30", portablemc=None
+        self,
+        game,
+        recipe="neoforge-21.1",
+        timeout="6",
+        heartbeat="30",
+        portablemc=None,
+        install=None,
     ):
         tmp = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, tmp, True)
@@ -168,6 +215,8 @@ class SmokeLaunchTest(unittest.TestCase):
             GRUG_SMOKE_TIMEOUT=timeout,
             GRUG_SMOKE_HEARTBEAT=heartbeat,
         )
+        if install is not None:
+            env["GRUG_SMOKE_INSTALL"] = install
         result = subprocess.run(
             [
                 str(scripts / "smoke-launch.sh"),
@@ -204,6 +253,21 @@ class SmokeLaunchTest(unittest.TestCase):
         self.assertIsNotNone(match)
         self.assertLess(int(match.group(1)), JOB_TIMEOUT_SECONDS - 60)
         self.assertIn("deadline=$((SECONDS + SMOKE_TIMEOUT))", source)
+
+    def test_the_default_install_budget_leaves_the_retry_a_third_of_the_window(self):
+        source = SCRIPT.read_text()
+        install = re.search(
+            r"^INSTALL_TIMEOUT=\$\{GRUG_SMOKE_INSTALL:-(\d+)\}$", source, re.MULTILINE
+        )
+        self.assertIsNotNone(install)
+        timeout = re.search(
+            r"^SMOKE_TIMEOUT=\$\{GRUG_SMOKE_TIMEOUT:-(\d+)\}$", source, re.MULTILINE
+        )
+        self.assertIsNotNone(timeout)
+        # Twice the slowest of run 46521750298's nine healthy games is 89.8 seconds, and the budget
+        # has to leave the retry at least a third of the window.
+        self.assertGreaterEqual(int(install.group(1)), 90)
+        self.assertLessEqual(int(install.group(1)), int(timeout.group(1)) * 2 // 3)
 
     def test_a_heartbeat_names_the_elapsed_time_and_the_log(self):
         result, _ = self.run_script(HUNG_GAME_WITHOUT_ERROR, timeout="4", heartbeat="1")
@@ -248,6 +312,54 @@ class SmokeLaunchTest(unittest.TestCase):
                 self.assertNotIn("grug's error did not appear", result.stderr)
                 self.assertNotIn("did not end within the timeout", result.stderr)
                 self.assertIn("installing libraries", result.stderr)
+
+    def test_an_install_that_outlives_its_budget_is_retried_once(self):
+        result, work = self.run_script(
+            INCIDENT_INSTALL_THEN_HEALTHY_RETRY, timeout="15", install="2"
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("Retrying the launch, attempt 2 of 2", result.stderr)
+        self.assertIn("the install used its 2s budget", result.stderr)
+        # The stuck progress position, not only a byte count, and the first attempt's log kept.
+        self.assertIn("100.0% (5/6)", result.stderr)
+        self.assertIn("stopped with grug's error: grug does not run on this game", result.stdout)
+        self.assertTrue((work / "title.png").exists())
+        kept = work / "launch.log.attempt-1"
+        self.assertTrue(kept.exists())
+        self.assertIn("100.0% (5/6)", kept.read_text())
+
+    def test_an_install_that_outlives_its_budget_twice_is_reported_as_the_install(self):
+        result, work = self.run_script(
+            INCIDENT_INSTALL_THAT_NEVER_LAUNCHES, timeout="12", install="2"
+        )
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("used its 2s install budget", result.stderr)
+        self.assertIn("100.0% (5/6)", result.stderr)
+        # Both logs are named: the first attempt's kept log and the live retry's.
+        self.assertIn("The attempt logs are:", result.stderr)
+        self.assertIn("launch.log.attempt-1", result.stderr)
+        self.assertIn("launch.log\n", result.stderr)
+        self.assertNotIn("the game exited", result.stderr)
+        self.assertTrue((work / "launch.log.attempt-1").exists())
+
+    def test_a_budget_that_expires_with_the_window_starts_no_retry(self):
+        result, work = self.run_script(
+            INCIDENT_INSTALL_THAT_NEVER_LAUNCHES, timeout="2", install="2"
+        )
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("had no time left for a retry", result.stderr)
+        self.assertNotIn("Retrying the launch", result.stderr)
+        # The failed attempt's log is not truncated by a launch that would never finish.
+        self.assertIn("100.0% (5/6)", result.stderr)
+        self.assertNotIn("launch.log.attempt-1", result.stderr)
+        self.assertTrue((work / "launch.log").exists())
+
+    def test_a_game_that_goes_quiet_after_launched_is_left_to_its_own_deadline(self):
+        result, _ = self.run_script(HUNG_GAME_WITHOUT_ERROR, timeout="4", install="1")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("grug's error did not appear within the timeout", result.stderr)
+        self.assertNotIn("install budget", result.stderr)
+        self.assertNotIn("Retrying the launch", result.stderr)
 
     def test_a_failed_dry_install_is_reported_and_retried(self):
         result, work = self.run_script(
