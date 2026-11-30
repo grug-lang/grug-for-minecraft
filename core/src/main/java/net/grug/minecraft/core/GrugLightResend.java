@@ -70,10 +70,12 @@ public final class GrugLightResend {
     }
 
     /**
-     * The box {@code {minX, minY, minZ, maxX, maxY, maxZ}} the regions {@link #due} last returned
-     * were cut from, or an empty array before it has returned any. The loader recomputes its light
-     * over this box before it sends, so the light that goes out is the field the final blocks
-     * define and not the one the order of the placements left.
+     * The box {@code {minX, minY, minZ, maxX, maxY, maxZ}} the changes last sent touched, or an
+     * empty array before one has been sent. The loader recomputes its light over this box before it
+     * sends, so the light that goes out is the field the final blocks define and not the one the
+     * order of the placements left. The regions themselves are cut from the whole sections this box
+     * falls in, which reach up to fifteen blocks past it and are inside the box that recompute
+     * settles, since {@link GrugLightSweep} grows a box by its reach.
      */
     public synchronized int[] lastBox() {
         return sent.clone();
@@ -83,6 +85,14 @@ public final class GrugLightResend {
      * The regions to send the client now, one per chunk the changes touched, each as {@code {x, y,
      * z, sizeX, sizeY, sizeZ}} in blocks, or an empty list while nothing is owed or the tick that
      * made the change has not ended. Clears what it returns.
+     *
+     * <p>A region is cut to the whole sixteen-block sections the changed box falls in, not to the
+     * box itself, because a client keeps its light per section and applies a packet only to the
+     * cells the packet names: the rest of each section keeps the light its own engine lit from the
+     * block changes, which is a level off this server's swept field at the room's edge, and a test
+     * that reads that section then compares unequal forever (#1956). The loaders whose carrier can
+     * only name sections already send the whole section, and this is the same box for the ones that
+     * can name cells.
      */
     public synchronized List<int[]> due() {
         List<int[]> regions = new ArrayList<>();
@@ -101,16 +111,17 @@ public final class GrugLightResend {
         if (fromY > toY) {
             return regions;
         }
-        for (int chunkX = minX >> 4; chunkX <= maxX >> 4; chunkX++) {
-            for (int chunkZ = minZ >> 4; chunkZ <= maxZ >> 4; chunkZ++) {
-                int fromX = Math.max(minX, chunkX << 4);
-                int toX = Math.min(maxX, (chunkX << 4) + 15);
-                int fromZ = Math.max(minZ, chunkZ << 4);
-                int toZ = Math.min(maxZ, (chunkZ << 4) + 15);
-                regions.add(
-                        new int[] {
-                            fromX, fromY, fromZ, toX - fromX + 1, toY - fromY + 1, toZ - fromZ + 1
-                        });
+        // The whole section each corner falls in, clamped to the world's height: a carrier that can
+        // name cells sends the section a client stores its light in, not the cells that changed.
+        int fromX = minX & ~15;
+        int fromZ = minZ & ~15;
+        int lowY = fromY & ~15;
+        // The last section of the world ends at 127, the highest value `toY | 15` can take for a
+        // toY inside the world, so the section needs no clamp of its own.
+        int highY = toY | 15;
+        for (int chunkX = fromX >> 4; chunkX <= maxX >> 4; chunkX++) {
+            for (int chunkZ = fromZ >> 4; chunkZ <= maxZ >> 4; chunkZ++) {
+                regions.add(new int[] {chunkX << 4, lowY, chunkZ << 4, 16, highY - lowY + 1, 16});
             }
         }
         return regions;
