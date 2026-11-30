@@ -100,6 +100,16 @@ class BranchRunsTest(unittest.TestCase):
         with self.run_gh(**answer):
             self.assertEqual(guard.branch_runs("branch")[0]["databaseId"], 111)
 
+    def test_asks_only_for_build_runs(self):
+        """The workflow filter has to run before the limit, or ten newer runs hide a live Build."""
+        answer = {"returncode": 0, "stdout": "[]", "stderr": ""}
+        with self.run_gh(**answer) as run:
+            guard.branch_runs("branch")
+        command = run.call_args.args[0]
+        self.assertIn("--workflow", command)
+        self.assertEqual(command[command.index("--workflow") + 1], "build.yml")
+        self.assertLess(command.index("--workflow"), command.index("--limit"))
+
     def test_a_failed_gh_raises(self):
         answer = {"returncode": 1, "stdout": "", "stderr": "HTTP 403: API rate limit exceeded"}
         with self.run_gh(**answer), self.assertRaises(guard.GuardUnavailable) as caught:

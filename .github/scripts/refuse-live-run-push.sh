@@ -28,6 +28,7 @@ import subprocess
 import sys
 
 BUILD_WORKFLOW = "Build"
+BUILD_WORKFLOW_FILE = "build.yml"
 LIVE_STATUSES = ("queued", "in_progress")
 
 
@@ -69,7 +70,13 @@ def current_branch() -> str:
 
 
 def branch_runs(branch: str) -> list:
-    """The branch's recent runs, from gh; raises GuardUnavailable when gh cannot answer."""
+    """The branch's recent Build runs, from gh; raises GuardUnavailable when gh cannot answer.
+
+    The workflow filter runs before the limit, so a live Build run cannot be pushed out of the
+    answer by newer runs of another workflow on the same branch. A ref has at most one live Build
+    run because Build's concurrency cancels the older one, and that run is the newest of its
+    workflow, so the ten most recent are enough.
+    """
     try:
         result = subprocess.run(
             [
@@ -78,6 +85,8 @@ def branch_runs(branch: str) -> list:
                 "list",
                 "--branch",
                 branch,
+                "--workflow",
+                BUILD_WORKFLOW_FILE,
                 "--limit",
                 "10",
                 "--json",
