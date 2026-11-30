@@ -5,6 +5,9 @@
 step: number = 0
 waited: number = 0
 shifts: number = 0
+# The visible box before its click, so the wait below proves a frame drawn after it rather than one
+# already drawn for the Add.
+before: Option[Screenshot] = Option.new()
 
 export init(ctx: TestInitContext) {
     # The settle wait and the reset's clicks can take more ticks than the default 200 on the older
@@ -131,7 +134,9 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 9 {
-        # S4: the visible box at (5, 135), 20 by 20.
+        # S4: the visible box at (5, 135), 20 by 20. Its tick is captured before the click, so the
+        # wait below proves a frame drawn after it rather than one already drawn for the Add.
+        before.set(ctx.screenshot().capture(8, 268, 52, 312))
         ctx.click_screen(15, 145, 0)
         step = 10
         ctx.not_done()
@@ -139,10 +144,12 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 10 {
-        # S5: the last change has to be drawn before the capture reads the window.
-        if not ctx.overlay_drawn() {
+        # S5: the tick has to leave the box, and the row it strikes through has to be redrawn,
+        # before the capture reads the window.
+        after: Screenshot = ctx.screenshot().capture(8, 268, 52, 312)
+        if after.change_from(before.unwrap()) < 3 {
             waited = waited + 1
-            ctx.assert(waited < 200, "The capture's screen should draw a frame.")
+            ctx.assert(waited < 200, "The visible box never drew its untick after the click.")
             ctx.not_done()
             return
         }

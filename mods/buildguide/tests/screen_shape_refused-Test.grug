@@ -4,6 +4,8 @@
 step: number = 0
 waited: number = 0
 shifts: number = 0
+# The Radius field before the Set click, so the wait below proves a frame drawn after it.
+before: Option[Screenshot] = Option.new()
 
 export init(ctx: TestInitContext) {
     # The settle wait and the reset's clicks can take more ticks than the default 200 on the older
@@ -190,7 +192,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 15 {
         # The row's Set at (340, 90) parses the field, refuses the 0 and turns the field red,
-        # while the set keeps its 3.0.
+        # while the set keeps its 3.0. The field is captured before the click, so a frame drawn
+        # for the typing above cannot answer for the refusal.
+        before.set(ctx.screenshot().capture(584, 188, 608, 212))
         ctx.click_screen(355, 100, 0)
         step = 16
         ctx.not_done()
@@ -198,10 +202,11 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 16 {
-        # S5: the last change has to be drawn before the capture reads the window.
-        if not ctx.overlay_drawn() {
+        # S5: the refusal has to turn the field red in a frame drawn since its own click.
+        after: Screenshot = ctx.screenshot().capture(584, 188, 608, 212)
+        if after.change_from(before.unwrap()) < 1 {
             waited = waited + 1
-            ctx.assert(waited < 200, "The capture's screen should draw a frame.")
+            ctx.assert(waited < 200, "The Radius field never turned red after the refused Set.")
             ctx.not_done()
             return
         }

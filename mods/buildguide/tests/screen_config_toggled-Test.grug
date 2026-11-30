@@ -1,10 +1,19 @@
 # The Configuration tab with all three boxes flipped: async, random and persistence are clicked once
-# each, so a tick drawn outside its box, or a click that does not write, fails here. The same three
-# boxes are clicked again after the capture, so every value ends where the run found it. The whole
-# window is captured at GUI scale 2 with the shared chrome.
+# each, so a tick drawn outside its box fails here, and the port's run also reads its config file to
+# check each click wrote the flipped value. The reference's file is outside the tree a test can read,
+# so its capture is its own proof of the write. The same three boxes are clicked again after the
+# capture, so every value ends where the run found it. The whole window is captured at GUI scale 2
+# with the shared chrome.
 step: number = 0
 waited: number = 0
 shifts: number = 0
+# The third box before its click, so the wait below proves a frame drawn after it rather than one
+# already drawn for the first two.
+before: Option[Screenshot] = Option.new()
+# The three values the run found in the config file, so the checks after the last click read a flip.
+was_async: bool = false
+was_random: bool = false
+was_persistence: bool = false
 
 export init(ctx: TestInitContext) {
     # The settle wait and the reset's clicks can take more ticks than the default 200 on the older
@@ -152,7 +161,20 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 11 {
-        # S4: the async box is at (255, 60), 20 by 20, the first of the three config boxes.
+        # S4: the async box is at (255, 60), 20 by 20, the first of the three config boxes. The port's
+        # config lives in the mod's files tree, which File.open reads, so the file checks below are
+        # the port's own: the reference writes <gameDir>/config/buildguide.cfg instead, outside the
+        # tree a test can read, and is checked by the capture alone. The click and the capture are
+        # the same on both sides.
+        if not me.is_reference() {
+            files: File = File.open(r"files")
+            config: Option[string] = files.read_text("config/buildguide.cfg")
+            ctx.assert(config.has(), "The config file should exist before the boxes are flipped.")
+            found: string = config.unwrap()
+            was_async = String.index_of(found, "asyncEnabled = true") >= 0
+            was_random = String.index_of(found, "shapeListRandomColorsDefaultEnabled = true") >= 0
+            was_persistence = String.index_of(found, "persistenceEnabled = true") >= 0
+        }
         ctx.click_screen(265, 70, 0)
         step = 12
         ctx.not_done()
@@ -168,7 +190,10 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 13 {
-        # The persistence box at (255, 160), so all three are flipped for the capture.
+        # The persistence box at (255, 160), so all three are flipped for the capture. Its own box
+        # is captured before the click, so a frame drawn for the two earlier clicks cannot answer
+        # for this one.
+        before.set(ctx.screenshot().capture(508, 318, 554, 356))
         ctx.click_screen(265, 170, 0)
         step = 14
         ctx.not_done()
@@ -176,14 +201,27 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 14 {
-        # S5: the last change has to be drawn before the capture reads the window.
-        if not ctx.overlay_drawn() {
+        # S5: the third box's tick has to be drawn before the capture reads the window, which a
+        # frame drawn since this box's own click is the only thing that can show.
+        after: Screenshot = ctx.screenshot().capture(508, 318, 554, 356)
+        if after.change_from(before.unwrap()) < 1 {
             waited = waited + 1
-            ctx.assert(waited < 200, "The capture's screen should draw a frame.")
+            ctx.assert(waited < 200, "The persistence box's tick never appeared after its click.")
             ctx.not_done()
             return
         }
         waited = 0
+        # Each click writes the config file at once, so the port's file holds all three flipped
+        # values. The reference's file is outside the tree a test can read, so it is skipped here.
+        if not me.is_reference() {
+            files: File = File.open(r"files")
+            config: Option[string] = files.read_text("config/buildguide.cfg")
+            ctx.assert(config.has(), "Clicking the config boxes should leave the config file readable.")
+            text: string = config.unwrap()
+            ctx.assert((String.index_of(text, "asyncEnabled = true") >= 0) != was_async, "The async box should write the opposite of the value it found.")
+            ctx.assert((String.index_of(text, "shapeListRandomColorsDefaultEnabled = true") >= 0) != was_random, "The random box should write the opposite of the value it found.")
+            ctx.assert((String.index_of(text, "persistenceEnabled = true") >= 0) != was_persistence, "The persistence box should write the opposite of the value it found.")
+        }
         step = 15
         ctx.not_done()
         return

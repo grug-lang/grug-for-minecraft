@@ -1,10 +1,15 @@
 # The Visualization tab with two sliders clicked at their tracks' ends: shape R at its left end and
 # shape A at its right end, with no Set click, so the thumbs and their labels move while the set
 # keeps its colour. A thumb that does not reach an end, or a label that does not follow it, fails
-# here. The whole window is captured at GUI scale 2 with the shared chrome.
+# the pixel-exact golden below; the wait proves only that the last click's frame was drawn, because
+# no test-facing entry returns a screen widget's value. The whole window is captured at GUI scale 2
+# with the shared chrome.
 step: number = 0
 waited: number = 0
 shifts: number = 0
+# The shape A slider before its click, so the wait below proves a frame drawn after it rather than
+# one already drawn for the shape R click.
+before: Option[Screenshot] = Option.new()
 
 export init(ctx: TestInitContext) {
     # The settle wait and the reset's clicks can take more ticks than the default 200 on the older
@@ -163,6 +168,9 @@ export tick(ctx: TestTickContext) {
     if step == 12 {
         # The shape A slider is the track at (5, 130), and (121, 140) is its right end, 1.0. No
         # Set click follows, so the sliders and their labels move while the set keeps its colour.
+        # Its own track is captured before the click, so a frame drawn for the shape R click cannot
+        # answer for this one.
+        before.set(ctx.screenshot().capture(8, 258, 252, 302))
         ctx.click_screen(121, 140, 0)
         step = 13
         ctx.not_done()
@@ -170,10 +178,13 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 13 {
-        # S5: the last change has to be drawn before the capture reads the window.
-        if not ctx.overlay_drawn() {
+        # S5: the shape A handle and its label have to be drawn at their new places before the
+        # capture reads the window. The frame that shows them also shows the shape R handle, which
+        # moved on the click before this one.
+        after: Screenshot = ctx.screenshot().capture(8, 258, 252, 302)
+        if after.change_from(before.unwrap()) < 1 {
             waited = waited + 1
-            ctx.assert(waited < 200, "The capture's screen should draw a frame.")
+            ctx.assert(waited < 200, "The shape A handle never moved after its click.")
             ctx.not_done()
             return
         }

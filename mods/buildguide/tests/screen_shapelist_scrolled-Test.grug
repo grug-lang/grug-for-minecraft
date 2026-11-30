@@ -1,11 +1,14 @@
-# The Shape list tab overflowing: fifteen Add clicks on top of the reset's set make sixteen rows, so
-# the list shows rows 0 to 14 with row 14 clipped at the bottom and the scrollbar appears. A list
-# that hides its last row, or a missing scrollbar, fails here. The fifteen deletes after the capture
-# put the run back to the set it found. The whole window is captured at GUI scale 2 with the shared
-# chrome.
+# The Shape list tab overflowing: the reset deletes every set, then the Add in step 8 and fifteen more
+# make sixteen rows, so the list shows rows 0 to 14 with row 14 clipped at the bottom and the
+# scrollbar appears. A list that hides its last row, or a missing scrollbar, fails here. The fifteen
+# deletes after the capture leave the run with the one set the step 8 Add made. The whole window is
+# captured at GUI scale 2 with the shared chrome.
 step: number = 0
 waited: number = 0
 shifts: number = 0
+# The list's last visible row before the sixteenth Add, so the wait below proves a frame drawn after
+# it rather than one already drawn for the earlier Adds.
+before: Option[Screenshot] = Option.new()
 
 export init(ctx: TestInitContext) {
     # The reset's sixteen deletes and the capture's own steps add more one-click ticks than the
@@ -132,8 +135,13 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 9 {
-        # S4: Add at (5, 90), 160 wide, fifteen more times, for sixteen sets in all. The reset
-        # made the first one.
+        # S4: Add at (5, 90), 160 wide, fifteen more times, for sixteen sets in all. The step 8 Add
+        # made the first one. Each Add selects the new row, so the sixteenth takes the selection
+        # off row 14, the last one the list shows; row 14's own strip is captured before that last
+        # click, so the wait below proves a frame drawn after it.
+        if shifts == 14 {
+            before.set(ctx.screenshot().capture(360, 700, 650, 720))
+        }
         ctx.click_screen(85, 100, 0)
         shifts = shifts + 1
         if shifts < 15 {
@@ -149,24 +157,12 @@ export tick(ctx: TestTickContext) {
     if step == 10 {
         # At scale 2 the list is (180, 70, 145, 290), so sixteen sets put rows 0 to 14 on screen
         # with row 14 clipped to its top 10 pixels, and the scrollbar appears because maxScroll is
-        # 30.
-        if not ctx.overlay_drawn() {
+        # 30. The sixteenth set is selected off screen, which clears row 14's selection fill, so
+        # the bottom strip has to differ from the frame captured before the last Add.
+        after: Screenshot = ctx.screenshot().capture(360, 700, 650, 720)
+        if after.change_from(before.unwrap()) < 5 {
             waited = waited + 1
-            ctx.assert(waited < 200, "The full list should draw a frame.")
-            ctx.not_done()
-            return
-        }
-        waited = 0
-        step = 11
-        ctx.not_done()
-        return
-    }
-
-    if step == 11 {
-        # S5: the last change has to be drawn before the capture reads the window.
-        if not ctx.overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The capture's screen should draw a frame.")
+            ctx.assert(waited < 200, "The list never drew the sixteenth set, which clears the last visible row's selection.")
             ctx.not_done()
             return
         }
@@ -185,8 +181,8 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 13 {
-        # S6: Delete at (5, 155) fifteen times puts the run back to the one set it found, so the
-        # next test starts where this one did.
+        # S6: Delete at (5, 155) fifteen times leaves one of the sixteen sets, so the next test
+        # starts with a single set.
         ctx.click_screen(85, 165, 0)
         shifts = shifts + 1
         if shifts < 15 {

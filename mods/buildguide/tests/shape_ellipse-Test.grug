@@ -1,10 +1,11 @@
-# The Ellipse row of Build Guide's shape dropdown, captured in the world: the reset's fresh set is a
+# The Ellipse row of Build Guide's shape dropdown, captured in the world: the reset's fresh set is an
 # Ellipse at its registry defaults (Direction X, Y semi-axis 3.0, Z semi-axis 3.0, Depth 1 and Even
-# mode off), twelve blocks ahead of the player and turned on, so the golden pins two distinct semi-
-# axes, not a circle. The panel itself is not part of this capture, because a world capture crops
-# the world around the crosshair. The set is built on the Shape list tab, whose Add appends
-# iShapeNew at the player's feet, and the origin is then shifted twelve blocks along Z with the
-# Shape tab's own + button.
+# mode off), twelve blocks ahead of the player and turned on. The reference's defaults give the two
+# semi-axes the same value, so this Ellipse draws as a circle and the golden pins the band a default
+# Ellipse makes; a distinct-axes pair is not what the defaults hold. The panel itself is not part of
+# this capture, because a world capture crops the world around the crosshair. The set is built on the
+# Shape list tab, whose Add appends iShapeNew at the player's feet, and the origin is then shifted
+# twelve blocks along Z with the Shape tab's own + button.
 step: number = 0
 waited: number = 0
 shifts: number = 0

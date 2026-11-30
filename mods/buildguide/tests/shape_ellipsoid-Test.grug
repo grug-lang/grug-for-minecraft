@@ -1,5 +1,5 @@
 # The Ellipsoid row of Build Guide's shape dropdown, captured in the world: the reset's fresh set is
-# a Ellipsoid at its registry defaults (X semi-axis 3.0, Y semi-axis 3.0, Z semi-axis 3.0, Dome -
+# an Ellipsoid at its registry defaults (X semi-axis 3.0, Y semi-axis 3.0, Z semi-axis 3.0, Dome -
 # and Even mode off), twelve blocks ahead of the player and turned on, so the golden pins the closed
 # shell of all three semi-axes, not a dome. The panel itself is not part of this capture, because a
 # world capture crops the world around the crosshair. The set is built on the Shape list tab, whose

@@ -1,8 +1,8 @@
 # The same Circle and stone wall as edge_depth_on, with the guide's depth test switched off: the
 # golden shows the whole circle over the wall and the stone beside it, where the depth-tested frame
 # shows only the sliver above the wall. The box goes back on after the capture, so a later test sees
-# the default. The depth test is not read by render_world yet, so this capture needs that entry (G2)
-# before it can pass.
+# the default. render_world reads the state's flag for the whole guide pass, so this capture pins the
+# depth test itself.
 step: number = 0
 waited: number = 0
 shifts: number = 0
