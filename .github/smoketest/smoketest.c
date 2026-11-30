@@ -4371,14 +4371,16 @@ REGISTER("TestTickContext", "break_block", TTC_break_block);
 // drop answer an empty Option. A grug block answers its own item, count 1 and damage 0, which is
 // what its init() and the game's own break yield. The vanilla table below is the drop path of the
 // blocks committed tests read, in the reference's order (item id first, then count): stone answers
-// cobblestone, clay four clay balls, redstone ore four or five redstone drawn from the host's own
-// random, and glass nothing. A bookshelf answers three books on 1.2.5 and 1.20.6 and nothing on
-// Alpha and Beta, whose own drop path answers a count of 0; the toy is not either of the two later
-// loaders, so it answers the count-0 arm a test's else branch expects. Any other vanilla block is
-// STUBBED, since the toy host keeps no loot table, exactly as break_block does.
+// cobblestone, coal ore one coal, clay four clay balls, redstone ore four or five redstone drawn
+// from the host's own random, and glass nothing. A bookshelf answers three books on 1.2.5 and
+// 1.20.6 and nothing on Alpha and Beta, whose own drop path answers a count of 0; the toy is not
+// either of the two later loaders, so it answers the count-0 arm a test's else branch expects. Any
+// other vanilla block is STUBBED, since the toy host keeps no loot table, exactly as break_block
+// does.
 struct vanilla_drop { const char* block; const char* item; int count; bool random_count; };
 static const struct vanilla_drop vanilla_drops[] = {
     {"minecraft:stone", "minecraft:cobblestone", 1, false},
+    {"minecraft:coal_ore", "minecraft:coal", 1, false},
     {"minecraft:clay", "minecraft:clay_ball", 4, false},
     {"minecraft:redstone_ore", "minecraft:redstone", 4, true},  // 4 + nextInt(2) in 1.2.5
     {"minecraft:glass", NULL, 0, false},
