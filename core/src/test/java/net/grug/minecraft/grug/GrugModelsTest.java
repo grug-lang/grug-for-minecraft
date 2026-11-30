@@ -392,6 +392,32 @@ class GrugModelsTest {
     }
 
     @Test
+    void aModelOfOnlyNorthAndSouthFacesIsASprite() throws Exception {
+        String path =
+                oneElement(
+                        "sprite",
+                        "{\"from\": [0, 0, 7.5], \"to\": [16, 16, 8.5], \"faces\": {"
+                                + "\"north\": {\"texture\": \"#t\"},"
+                                + "\"south\": {\"texture\": \"#t\"}}}");
+
+        assertTrue(GrugModels.isSprite(load(path)));
+    }
+
+    @Test
+    void aModelWithAnyOtherFaceOrNoFacesIsNotASprite() throws Exception {
+        String box =
+                oneElement(
+                        "box",
+                        "{\"from\": [0, 0, 0], \"to\": [16, 8, 16], \"faces\": {"
+                                + "\"north\": {\"texture\": \"#t\"},"
+                                + "\"up\": {\"texture\": \"#t\"}}}");
+
+        assertTrue(!GrugModels.isSprite(load(box)));
+        assertTrue(!GrugModels.isSprite(null));
+        assertTrue(!GrugModels.isSprite(java.util.Collections.<GrugQuad>emptyList()));
+    }
+
+    @Test
     void aBlocksItemFormIsItsItemModel() throws Exception {
         oneElement(
                 "item_block",

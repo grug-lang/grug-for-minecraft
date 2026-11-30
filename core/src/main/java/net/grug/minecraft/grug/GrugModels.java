@@ -150,6 +150,20 @@ public final class GrugModels {
     }
 
     /**
+     * Whether {@code quads} is a flat icon rather than a shape: a model whose every face lies in
+     * the block's plane, pointing north or south, which is what a loader's GUI and hand draw as two
+     * dimensions. BuildCraft 2.2.14 draws the Land Mark's item this way, as its own 16 by 16
+     * sprite, and a model with no faces is not a sprite because there is nothing to draw.
+     */
+    public static boolean isSprite(List<GrugQuad> quads) {
+        if (quads == null || quads.isEmpty()) return false;
+        for (GrugQuad quad : quads) {
+            if (quad.side() != 2 && quad.side() != 3) return false;
+        }
+        return true;
+    }
+
+    /**
      * Where a texture reference's file lives in a mod: {@code grug:block/foo} is {@code
      * assets/grug/textures/block/foo.png}, and a reference with no namespace is a vanilla one.
      */
