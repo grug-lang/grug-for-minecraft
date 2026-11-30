@@ -1,0 +1,29 @@
+# Covers BlockDrop.damage on every block a grug test can place. grug has no way to place a block with
+# metadata, so every placed block's drop carries damage 0: the non-zero path (wool on 1.2.5, wool or a
+# log on b1.7.3) needs a place_block metadata argument first and is not reachable from a test.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y() + 24
+    z: number = origin.z()
+
+    # Terrain can reach the offset, so climb until the spot is air.
+    steps: number = 0
+    while not level.is_air(x, y, z) and steps < 64 {
+        y = y + 1
+        steps = steps + 1
+    }
+
+    level.place_block(x, y, z, "grug:coverage_drops_control")
+    ctx.assert(level.get_block_drop(x, y, z).unwrap().damage() == 0, "A grug block's drop should carry no damage.")
+
+    level.place_block(x + 2, y, z, "minecraft:stone")
+    ctx.assert(level.get_block_drop(x + 2, y, z).unwrap().damage() == 0, "Stone's drop should carry no damage.")
+
+    level.place_block(x + 4, y, z, "minecraft:clay")
+    ctx.assert(level.get_block_drop(x + 4, y, z).unwrap().damage() == 0, "Clay's drop should carry no damage.")
+
+    level.place_block(x + 6, y, z, "minecraft:redstone_ore")
+    ctx.assert(level.get_block_drop(x + 6, y, z).unwrap().damage() == 0, "Redstone ore's drop should carry no damage.")
+}

@@ -1,5 +1,6 @@
 package net.grug.minecraft.core;
 
+import net.grug.minecraft.grug.BlockDrop;
 import net.grug.minecraft.grug.BlockPos;
 import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugBlockEntityNbt;
@@ -526,6 +527,20 @@ public interface ModLoaderAdapter {
     double nextRandomGaussian(Object levelObj);
 
     String getBlock(Object levelObj, double x, double y, double z);
+
+    /**
+     * What breaking the block at the position would leave, or null when it leaves nothing: the
+     * first item its drop path answers, how many, and the item's damage.
+     *
+     * <p>It is BuildCraft 2.2.14's {@code BuildCraftBlockUtil.getItemStackFromBlock}, read while
+     * the block is still there: the block's own drop path with no tool, no player and no
+     * harvestability check. The call draws the level's own random in the order that path draws it,
+     * which is the item id first and the quantity second on the four loaders before 1.20.6, and the
+     * loot table's rolls on 1.20.6. Air, a position outside the world's height, and a block whose
+     * drop path answers nothing all answer null, and a level whose chunks are not loaded reads as
+     * air.
+     */
+    BlockDrop getBlockDrop(Object levelObj, double x, double y, double z);
 
     /**
      * The still liquid's canonical name for what fills the space at the position, either {@code
