@@ -1,0 +1,82 @@
+# Covers the five gears and the wrench in item form, which BuildCraft 2.2.14 draws from
+# buildcraft/core/gui/item_textures.png: icons 16 to 20 are the wooden, stone, iron, gold and
+# diamond gear and icon 2 is the wrench, which ItemBuildCraftTexture points at through its
+# ITextureProvider. The six items are put in the top two rows of an autocrafting table's grid and
+# the table's GUI is opened, which is the smallest way to get items drawn in slots on every loader.
+# The capture pins each icon at its real sprite, so a gear drawn with the wrong icon, or a wrench
+# that is missing, fails here on every loader. Neither side can craft these items in this fixture:
+# six different items in a grid match no recipe, so nothing changes under the capture.
+# The test closes the GUI it opens, so the next test starts clean. See #195.
+export tick(ctx: TestTickContext) {
+    if ctx.current_tick() == 0 {
+        _setup(ctx)
+        ctx.not_done()
+    } else if not ctx.screen_open() {
+        # On a server the screen is opened by a packet from the server, so it is not open yet when
+        # use_block returns, and a settled world does not say the packet has arrived. See #418.
+        ctx.not_done()
+    } else if not ctx.world_settled() {
+        # The same wait as autocrafting_table-Test.grug: the panel is only on screen once a frame
+        # holding it, and the slot's item, has been drawn.
+        ctx.not_done()
+    } else {
+        # The grid's 3 by 2 top rows at the panel's 1280x720 scale of 3. The panel's top left is at
+        # (376, 111), slot cell 0 starts at (29, 16) in the panel, and each cell is 18 pixels, so the
+        # six cells span panel (29, 16) to (83, 52): screen (463, 159) to (625, 267). The crop keeps
+        # a margin of the slots' own background around the icons. See autocrafting_table-Test.grug
+        # and frame_item-Test.grug for how the panel's geometry was found.
+        ctx.screenshot().equals(r"screenshots/gear_items", 460, 156, 628, 270)
+        ctx.close_screen()
+    }
+}
+
+local _setup(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y()
+    z: number = origin.z()
+
+    # The reference's table names itself autoWorkbenchBlock, and 1.2.5 has no block registry names.
+    if me.is_reference() {
+        level.place_block(x, y, z, "buildcraft:autoWorkbenchBlock")
+    } else {
+        level.place_block(x, y, z, "grug:autocrafting_table")
+    }
+    table_opt: Option[BlockEntity] = level.get_block_entity(x, y, z)
+    ctx.assert(table_opt.has(), "The autocrafting table should have a block entity.")
+    table: BlockEntity = table_opt.unwrap()
+
+    # ItemBuildCraftTexture names the reference's items after the field each one is assigned to, and
+    # the port names them after their asset files. Both orderings are the reference's own catalogue
+    # order: wooden, stone, iron, gold, diamond and the wrench last.
+    if me.is_reference() {
+        wooden: Item = item(resource_location("buildcraft:woodenGearItem"))
+        stone: Item = item(resource_location("buildcraft:stoneGearItem"))
+        iron: Item = item(resource_location("buildcraft:ironGearItem"))
+        gold: Item = item(resource_location("buildcraft:goldGearItem"))
+        diamond: Item = item(resource_location("buildcraft:diamondGearItem"))
+        wrench: Item = item(resource_location("buildcraft:wrenchItem"))
+        _fill_grid(table, wooden, stone, iron, gold, diamond, wrench)
+    } else {
+        wooden: Item = item(resource_location("grug:wooden_gear"))
+        stone: Item = item(resource_location("grug:stone_gear"))
+        iron: Item = item(resource_location("grug:iron_gear"))
+        gold: Item = item(resource_location("grug:gold_gear"))
+        diamond: Item = item(resource_location("grug:diamond_gear"))
+        wrench: Item = item(resource_location("grug:wrench"))
+        _fill_grid(table, wooden, stone, iron, gold, diamond, wrench)
+    }
+
+    ctx.use_block(level, x, y, z)
+}
+
+# One of each item, in slots 0 to 5, which is the top two rows of the 3 by 3 grid.
+local _fill_grid(table: BlockEntity, wooden: Item, stone: Item, iron: Item, gold: Item, diamond: Item, wrench: Item) {
+    table.set_item_in_slot(0, wooden, 1)
+    table.set_item_in_slot(1, stone, 1)
+    table.set_item_in_slot(2, iron, 1)
+    table.set_item_in_slot(3, gold, 1)
+    table.set_item_in_slot(4, diamond, 1)
+    table.set_item_in_slot(5, wrench, 1)
+}

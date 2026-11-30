@@ -1,0 +1,142 @@
+# Covers the stone conductive pipe's centre-and-arms shape: a straight run with another stone
+# conductive pipe on each side, which PipeLogicStone accepts, since it refuses only a cobblestone
+# logic (PipeLogicStone.java:7-14). The arms are the reference's RenderPipe.renderWorldBlock boxes
+# drawn from the block entity's chunk render, in block texture 120, one tile for the centre and every
+# arm. Nothing feeds the pipes, so every side's display power is zero and no lit strip is drawn; the
+# lit overlay is left to a test that can hold an energy steady. The screenshot is the assertion.
+pipe: Option[BlockEntity] = Option.new()
+
+# Whether the wall and the pipes' section have been meshed again from the settled light yet.
+remeshed: bool = false
+
+# How many runner ticks in a row the world has answered settled. See the hold in tick().
+settled_ticks: number = 0
+
+# How many of the three pipes stand: the west one, the centre one, then the east one.
+placed: number = 0
+
+# Whether the click for the pipe being placed has been made. Each pipe is clicked once, see
+# _place_pipes().
+clicked: bool = false
+
+# The origin _setup built from, which the later steps build from too.
+origin_x: number = 0
+origin_y: number = 0
+origin_z: number = 0
+
+export tick(ctx: TestTickContext) {
+    if ctx.current_tick() == 0 {
+        _setup(ctx)
+        ctx.not_done()
+    } else if placed < 3 {
+        _place_pipes(ctx)
+        ctx.not_done()
+    } else if not ctx.world_settled() {
+        settled_ticks = 0
+        ctx.not_done()
+    } else if settled_ticks < 5 {
+        settled_ticks = settled_ticks + 1
+        ctx.not_done()
+    } else if not remeshed {
+        _force_remesh(ctx)
+        remeshed = true
+        ctx.not_done()
+    } else if not ctx.world_settled() {
+        ctx.not_done()
+    } else {
+        ctx.assert(pipe.has(), "The pipe should have a block entity.")
+        ctx.screenshot().equals(r"screenshots/stone_power_pipe", 400, 120, 880, 360)
+    }
+}
+
+local _setup(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+
+    ctx.set_box_radius(6)
+
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y()
+    z: number = origin.z()
+    origin_x = x
+    origin_y = y
+    origin_z = z
+
+    _wall(level, x - 6, y - 9, z + 6)
+
+    # The stones the three pipes are placed against, one block behind each pipe's cell and cleared
+    # again once the pipe stands, so both scenes hold the same blocks.
+    level.place_block(x - 1, y - 1.88, z + 5, "minecraft:stone")
+    level.place_block(x, y - 1.88, z + 5, "minecraft:stone")
+    level.place_block(x + 1, y - 1.88, z + 5, "minecraft:stone")
+}
+
+# Both the reference and the port place each pipe the way a player does: hold the pipe item and
+# right-click the side of the stone at z + 5, which is the face the test player's eye sees of it, so
+# the pipe lands at z + 4. The reference's ItemPipe sets the pipe's kind, and the placement is what
+# settles the light around the pipe, so both scenes must use the same path. On 1.20.6 the click is
+# the client's and reaches the server as a packet, and the client's click on a stone it has not got
+# yet places nothing, so the click waits for the world to settle. Each pipe is then clicked exactly
+# once and the test waits for the pipe to stand, so no second packet queues behind the first.
+local _place_pipes(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    x: number = origin_x
+    y: number = origin_y
+    z: number = origin_z
+    player: Player = ctx.get_player()
+    px: number = x - 1
+    if placed == 1 {
+        px = x
+    } else if placed == 2 {
+        px = x + 1
+    }
+    pipe_opt: Option[BlockEntity] = level.get_block_entity(px, y - 1.88, z + 4)
+    if not pipe_opt.has() {
+        if clicked or not ctx.world_settled() {
+            return
+        }
+        clicked = true
+        if me.is_reference() {
+            ctx.set_held_item(player, item(resource_location("buildcraft:PipePowerStone")))
+        } else {
+            ctx.set_held_item(player, item(resource_location("grug:stone_power_pipe")))
+        }
+        ctx.use_block(level, px, y - 1.88, z + 5)
+        return
+    }
+    clicked = false
+    ctx.clear_held_item(player)
+    level.place_block(px, y - 1.88, z + 5, "minecraft:air")
+    placed = placed + 1
+    if placed == 2 {
+        # The centre pipe is the one whose arms the capture pins.
+        pipe.set(pipe_opt.unwrap())
+    }
+}
+
+# Thirteen blocks square of minecraft:stone at (x0, y0, z), which covers the crop with room to
+# spare.
+local _wall(level: Level, x0: number, y0: number, z: number) {
+    wy: number = y0
+    while wy < y0 + 13 {
+        wx: number = x0
+        while wx < x0 + 13 {
+            level.place_block(wx, wy, z, "minecraft:stone")
+            wx = wx + 1
+        }
+        wy = wy + 1
+    }
+}
+
+# Meshes the crop's section again from the settled light by changing a block state and putting it
+# back. The swapped block is outside the crop, and dirt and stone are both opaque and unlit, so the
+# swap changes no light and no compared pixel.
+local _force_remesh(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    x: number = origin_x
+    y: number = origin_y
+    z: number = origin_z
+    level.place_block(x - 6, y + 3, z + 6, "minecraft:dirt")
+    level.place_block(x - 6, y + 3, z + 6, "minecraft:stone")
+    ctx.assert(level.get_block(x - 6, y + 3, z + 6) == "minecraft:stone", "The remesh swap should have put the wall block back.")
+}
