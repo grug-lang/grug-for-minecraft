@@ -1688,6 +1688,7 @@ jobs:
         if: >-
           failure() && github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
           && (inputs.base != '' || inputs.mods != '')
+          && github.job != 'reference'
         env:
           GH_TOKEN: ${{ github.token }}
         run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} .github/scripts/cancel-red.py --own-job "${{ github.job }}"
@@ -2771,6 +2772,7 @@ jobs:
         if: >-
           failure() && github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
           && (inputs.base != '' || inputs.mods != '')
+          && github.job != 'coverage'
         env:
           GH_TOKEN: ${{ github.token }}
         run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} .github/scripts/cancel-red.py --own-job "${{ github.job }}"
