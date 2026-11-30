@@ -1,0 +1,478 @@
+# BuildCraft 2.2.14's TilePump: a pump pulls a source block of liquid every tick it has the energy
+# for, buffering 1000 mB per block and offering what it holds to the liquid containers beside it in
+# Orientations order. The pool it pumps from is found by a column scan below the pump and a flood
+# fill over that pool's top layer, both on the world's own fuel-free clock, and its tube descends
+# towards the liquid one hundredth of a block per tick.
+# The buffer, the tube's y, the liquid's y and the liquid's name are saved rather than member
+# variables, because a member variable starts over whenever the pump's chunk is loaded again and
+# TilePump keeps all four in its NBT. The flood's lists are saved too, only because grug has no
+# other list, and are dropped on the first tick after a load as the reference drops its own.
+level: Level = me.level()
+pos: BlockPos = me.block_pos()
+center: Vec3 = pos.center()
+x: number = Math.floor(center.x())
+y: number = Math.floor(center.y())
+z: number = Math.floor(center.z())
+
+# The time of the last energy loss: SafeTimeTracker's lastMark, which the reference does not save.
+loss_mark: number = 0
+
+# TileBuildCraft's `init` flag: the reference creates the tube and sets the two sentinels on its first
+# tick, and that is also where this port drops the flood lists its NBT carried.
+loaded: bool = false
+
+# The entity's y before setTubePosition moved it. It is what the shaft's length is measured from, so
+# the top lags one step behind, and it is not saved: TilePump.b reads tube.p and initialize puts the
+# tube at the saved y again.
+tube_prev: number = 0
+
+# The cell getNextIndexToPump found last, so the caller that needs its three numbers after the call
+# does not have to be handed a record.
+next_x: number = 0
+next_y: number = 0
+next_z: number = 0
+
+export init(ctx: BlockEntityInitContext) {
+    ctx.set_power_receiver(100)
+}
+
+# BlockPump.a_(side): side 0 (down) draws 100, side 1 (up) draws 101 and every side 2 to 5 draws 99,
+# which the one model below uses for all four of its sides. There is no metadata and no facing.
+export render(ctx: RenderContext) {
+    ctx.draw_model(r"assets/grug/models/block/pump.json", 0, 0, 0, 0, 0, 0)
+}
+
+# TilePump.setTubePosition's box, block-local: a 0.5 by 0.5 shaft from the tube's y up to the pump's
+# bottom face, with the top one step behind the bottom because the length is measured before the
+# entity moves. The reference's entity renderer interpolates between the previous tick's y and this
+# one; a descent moves it by exactly 0.01, so a tube still above its target stood 0.01 higher last
+# tick, and a tube flush with the pump has not moved at all.
+export render_frame(ctx: RenderFrameContext) {
+    tube_y: number = me.get_saved_number("tube_y")
+    if tube_y == 0 {
+        return
+    }
+    bottom: number = tube_y
+    if tube_y < y and tube_y - me.get_saved_number("aim_y") > 0.01 {
+        bottom = tube_y + 0.01 * (1.0 - ctx.partial_tick())
+    }
+    height: number = Math.max(0.0, y - tube_y - 0.01)
+    ctx.draw_box(r"assets/grug/textures/block/pump_tube.png", 0.25, bottom - y, 0.25, 0.75, bottom - y + height, 0.75)
+}
+
+# TilePump.n_, in the reference's order. TileBuildCraft.n_ runs the provider's update first, which is
+# the 1-per-100-ticks energy loss; its doWork call is empty in TilePump, so only the loss can show.
+export tick() {
+    if not loaded {
+        _first_tick()
+    }
+
+    # PowerProvider.update's energy loss. SafeTimeTracker.markTimeIfDelay drops a mark that is in the
+    # future, which is what a clock that went backwards gives it, and fires when the delay has passed.
+    time: number = level.get_time()
+    if time < loss_mark {
+        loss_mark = time
+    } else if loss_mark + 100 <= time {
+        loss_mark = time
+        me.extract_energy(1)
+    }
+
+    # A tick that moves the tube pumps nothing, and the tube stops within 0.01 of the liquid's y.
+    tube_y: number = me.get_saved_number("tube_y")
+    if tube_y - me.get_saved_number("aim_y") > 0.01 {
+        _descend(tube_y)
+        return
+    }
+
+    if me.get_saved_number("internal_liquid") <= 0 {
+        _try_pump()
+    }
+
+    # The push is outside both the server check and the empty-buffer guard, and it runs in the same
+    # tick as the block that was just taken.
+    if me.get_saved_number("internal_liquid") >= 0 {
+        _push()
+    }
+}
+
+# TilePump.initialize: the tube at the saved y, or at the pump's own block y when the save has none,
+# and the liquid's y at the pump's own y when it has none. Neither tube_y nor aim_y can legitimately
+# be 0 (the scan starts below y=1 and the tube stops above the liquid's block), so 0 is the port's
+# "unset" of the reference's NaN. The flood lists are unsaved in the reference, so a save this block
+# entity made is dropped here rather than resumed.
+local _first_tick() {
+    loaded = true
+    tube_y: number = me.get_saved_number("tube_y")
+    if tube_y == 0 {
+        tube_y = y
+        me.set_saved_number("tube_y", tube_y)
+    }
+    tube_prev = tube_y
+    if me.get_saved_number("aim_y") == 0 {
+        me.set_saved_number("aim_y", y)
+    }
+    _clear_list("marked")
+    _clear_list("found_a")
+    _clear_list("found_b")
+    key: number = me.get_saved_number("top_key")
+    while key >= 1 {
+        _clear_list(_layer_name(key))
+        key = key - 1
+    }
+    me.set_saved_number("top_key", 0)
+}
+
+# TilePump.n_'s descent: 0.01 of a block a tick, with the shaft's length left one step behind because
+# setTubePosition measures it before the entity moves.
+local _descend(from_y: number) {
+    tube_prev = from_y
+    me.set_saved_number("tube_y", from_y - 0.01)
+}
+
+# The part of TilePump.n_ that takes a block: peek the next cell, pump it when it is a source of the
+# liquid the buffer holds, and otherwise let the 100-tick scan find the pool again.
+local _try_pump() {
+    if not _next_index(false) {
+        _scan_pool()
+        return
+    }
+    if not level.is_liquid_source(next_x, next_y, next_z) {
+        _scan_pool()
+        return
+    }
+    liquid_opt: Option[string] = level.get_liquid(next_x, next_y, next_z)
+    if not liquid_opt.has() {
+        _scan_pool()
+        return
+    }
+    liquid: string = liquid_opt.unwrap()
+
+    # TilePump's guard is `internalLiquid == 0 || liquidId == liquidToPump`, and the buffer is 0 here
+    # in every normal tick, so an empty pump takes whatever liquid it finds.
+    buffer: number = me.get_saved_number("internal_liquid")
+    held: Option[string] = me.get_saved_string("liquid")
+    if buffer != 0 {
+        if not held.has() {
+            return
+        }
+        if held.unwrap() != liquid {
+            return
+        }
+    }
+
+    # liquidId is written before the energy is spent, so a pump that cannot pay still names the liquid
+    # it would have taken. useEnergy(10, 10, true) == 10 needs a store of at least 10, and takes 10.
+    me.set_saved_string("liquid", liquid)
+    if me.get_energy_stored() < 10 {
+        return
+    }
+    me.extract_energy(10)
+
+    # The check read getLast of the layer and the removal pops its head, which is the quirk the
+    # reference has: the cell that is emptied is not always the one that was checked.
+    if not _next_index(true) {
+        return
+    }
+    # BuildCraftCore.consumeWaterSources is true and never assigned, so water sources are removed too.
+    level.place_block(next_x, next_y, next_z, "minecraft:air")
+    me.set_saved_number("internal_liquid", buffer + 1000)
+}
+
+# TilePump.n_'s 100-tick branch: flood from the liquid's own y, and if that found nothing, walk the
+# pump's column down from the block below to the first liquid or the first block that is not air.
+local _scan_pool() {
+    if Math.remainder(level.get_time(), 100) != 0 {
+        return
+    }
+    _flood()
+    if _next_index(false) {
+        return
+    }
+    probe: number = y - 1
+    while probe > 0 {
+        if level.get_liquid(x, probe, z).has() {
+            me.set_saved_number("aim_y", probe)
+            return
+        }
+        if not level.is_air(x, probe, z) {
+            return
+        }
+        probe = probe - 1
+    }
+}
+
+# TilePump.initializePumpFromPosition and addToPumpIfLiquid. The seed is the raw block at the pump's
+# own column and the liquid's y, and only cells of that same raw block join: still water never
+# passes through flowing water, and a flood seeded on flowing water finds only cells that are not
+# sources, so the pump stays stuck as the reference does. The port's raw-block key is the liquid's
+# canonical name together with whether it is a source (#2035).
+# The reference pushes a cell onto the layer its loop is carrying, not onto the cell's own y: the
+# seed and the first visited cell's horizontal neighbours reach the seed's layer, and after that the
+# horizontal neighbours of a cell reach the previous visited cell's y+1 layer. Preserve that,
+# because the top layer and the order the pump takes cells in depend on it.
+local _flood() {
+    seed_y: number = me.get_saved_number("aim_y")
+    seed_key: string = _cell_key(x, seed_y, z)
+    if seed_key == "" {
+        return
+    }
+    _clear_list("marked")
+    _clear_list("found_a")
+    _clear_list("found_b")
+
+    # The seed is visited with the list the reference took before its loop, the seed's own layer.
+    pump_list: string = _layer_name(seed_y)
+    _ensure_layer(seed_y)
+    _add_to_pump(x, seed_y, z, pump_list, seed_key)
+    while me.get_saved_list_size("found_a") > 0 {
+        _move_wave()
+        i: number = 0
+        wave: number = me.get_saved_list_size("found_b")
+        while i < wave {
+            cx: number = me.get_saved_list_number("found_b", i, "x")
+            cy: number = me.get_saved_list_number("found_b", i, "y")
+            cz: number = me.get_saved_list_number("found_b", i, "z")
+            _add_to_pump(cx + 1, cy, cz, pump_list, seed_key)
+            _add_to_pump(cx - 1, cy, cz, pump_list, seed_key)
+            _add_to_pump(cx, cy, cz + 1, pump_list, seed_key)
+            _add_to_pump(cx, cy, cz - 1, pump_list, seed_key)
+            pump_list = _layer_name(cy + 1)
+            _ensure_layer(cy + 1)
+            _add_to_pump(cx, cy + 1, cz, pump_list, seed_key)
+            i = i + 1
+        }
+        _clear_list("found_b")
+    }
+}
+
+# TilePump.addToPumpIfLiquid. A far cell is marked and then dropped, so the radius bounds what the
+# flood walks and the flood never turns down.
+local _add_to_pump(cx: number, cy: number, cz: number, layer: string, seed_key: string) {
+    if _cell_key(cx, cy, cz) != seed_key {
+        return
+    }
+    if _set_contains("marked", cx, cy, cz) {
+        return
+    }
+    _set_append("marked", cx, cy, cz)
+
+    dx: number = cx - x
+    dz: number = cz - z
+    if dx * dx + dz * dz > 4096 {
+        return
+    }
+    if level.is_liquid_source(cx, cy, cz) {
+        _layer_push(layer, cx, cy, cz)
+    }
+    _set_append("found_a", cx, cy, cz)
+}
+
+# TilePump.getNextIndexToPump: the highest non-empty layer key above 0, its getLast for a peek and
+# its pop for a removal. A layer's push puts the cell at the list's end, so the first pushed is at
+# index 0, which is what getLast answers, and the newest is at the last index, which pop takes.
+local _next_index(remove: bool) bool {
+    key: number = me.get_saved_number("top_key")
+    while key >= 1 {
+        name: string = _layer_name(key)
+        size: number = me.get_saved_list_size(name)
+        if size > 0 {
+            if remove {
+                next_x = me.get_saved_list_number(name, size - 1, "x")
+                next_y = me.get_saved_list_number(name, size - 1, "y")
+                next_z = me.get_saved_list_number(name, size - 1, "z")
+                me.remove_saved_list_record(name, size - 1)
+            } else {
+                next_x = me.get_saved_list_number(name, 0, "x")
+                next_y = me.get_saved_list_number(name, 0, "y")
+                next_z = me.get_saved_list_number(name, 0, "z")
+            }
+            return true
+        }
+        key = key - 1
+    }
+    return false
+}
+
+# The six orientations of Orientations.values(), down, up, north, south, west and east, each offering
+# the whole buffer to the container on that side with the side that faces the pump. The walk stops as
+# soon as the buffer is used up, and a neighbour with no liquid export answers -1, which is no
+# container and so takes nothing.
+local _push() {
+    buffer: number = me.get_saved_number("internal_liquid")
+    held: Option[string] = me.get_saved_string("liquid")
+    if not held.has() {
+        return
+    }
+    liquid: string = held.unwrap()
+    buffer = _offer_at(x, y - 1, z, 1, liquid, buffer)
+    me.set_saved_number("internal_liquid", buffer)
+    if buffer <= 0 {
+        return
+    }
+    buffer = _offer_at(x, y + 1, z, 0, liquid, buffer)
+    me.set_saved_number("internal_liquid", buffer)
+    if buffer <= 0 {
+        return
+    }
+    buffer = _offer_at(x, y, z - 1, 3, liquid, buffer)
+    me.set_saved_number("internal_liquid", buffer)
+    if buffer <= 0 {
+        return
+    }
+    buffer = _offer_at(x, y, z + 1, 2, liquid, buffer)
+    me.set_saved_number("internal_liquid", buffer)
+    if buffer <= 0 {
+        return
+    }
+    buffer = _offer_at(x - 1, y, z, 5, liquid, buffer)
+    me.set_saved_number("internal_liquid", buffer)
+    if buffer <= 0 {
+        return
+    }
+    buffer = _offer_at(x + 1, y, z, 4, liquid, buffer)
+    me.set_saved_number("internal_liquid", buffer)
+}
+
+local _offer_at(nx: number, ny: number, nz: number, from_side: number, liquid: string, buffer: number) number {
+    neighbour: Option[BlockEntity] = level.get_block_entity(nx, ny, nz)
+    if not neighbour.has() {
+        return buffer
+    }
+    taken: number = neighbour.unwrap().offer_liquid(liquid, buffer, from_side, true)
+    if taken < 0 {
+        return buffer
+    }
+    return buffer - taken
+}
+
+# The key addToPumpIfLiquid compares, which is the reference's raw block id: the liquid's canonical
+# name plus whether the cell is a source, or nothing when the cell holds no liquid.
+local _cell_key(cx: number, cy: number, cz: number) string {
+    liquid: Option[string] = level.get_liquid(cx, cy, cz)
+    if not liquid.has() {
+        return ""
+    }
+    if level.is_liquid_source(cx, cy, cz) {
+        return String.concat(liquid.unwrap(), ":source")
+    }
+    return String.concat(liquid.unwrap(), ":flow")
+}
+
+local _layer_name(key: number) string {
+    return String.concat("cells_", String.from_number(key))
+}
+
+# The reference creates a layer's list whenever it visits a cell, even if nothing lands on it, and
+# getNextIndexToPump looks for the highest key with a non-empty list. An empty layer is the same as a
+# missing one to this port, so only the highest key ever created has to be remembered.
+local _ensure_layer(key: number) {
+    if key > me.get_saved_number("top_key") {
+        me.set_saved_number("top_key", key)
+    }
+}
+
+# LinkedList.push: the cell becomes the newest of its layer, which is the list's last record.
+local _layer_push(name: string, cx: number, cy: number, cz: number) {
+    at: number = me.append_saved_list_record(name)
+    me.set_saved_list_number(name, at, "x", cx)
+    me.set_saved_list_number(name, at, "y", cy)
+    me.set_saved_list_number(name, at, "z", cz)
+}
+
+# TreeSet.copy then clear: the wave that is being visited, in BlockIndex order. found_a collects this
+# wave's finds in the order they were added, and the copy is sorted once so the visit order is the
+# reference's TreeSet order.
+local _move_wave() {
+    count: number = me.get_saved_list_size("found_a")
+    i: number = 0
+    while i < count {
+        at: number = me.append_saved_list_record("found_b")
+        me.set_saved_list_number("found_b", at, "x", me.get_saved_list_number("found_a", i, "x"))
+        me.set_saved_list_number("found_b", at, "y", me.get_saved_list_number("found_a", i, "y"))
+        me.set_saved_list_number("found_b", at, "z", me.get_saved_list_number("found_a", i, "z"))
+        i = i + 1
+    }
+    _clear_list("found_a")
+    _sort_set("found_b", count)
+}
+
+# BlockIndex.compareTo's order, x then z then y, by selecting each place's cell from the rest. A
+# saved list only appends and drops records, so the sort moves records by swapping neighbours.
+local _sort_set(name: string, count: number) {
+    i: number = 0
+    while i < count {
+        lowest: number = i
+        j: number = i + 1
+        while j < count {
+            if _record_sorts_after(name, lowest, me.get_saved_list_number(name, j, "x"), me.get_saved_list_number(name, j, "y"), me.get_saved_list_number(name, j, "z")) {
+                lowest = j
+            }
+            j = j + 1
+        }
+        if lowest != i {
+            _swap_records(name, i, lowest)
+        }
+        i = i + 1
+    }
+}
+
+# TreeSet.add's append half: a saved list only appends, and the order a set needs is made by
+# _sort_set when the set is read.
+local _set_append(name: string, sx: number, sy: number, sz: number) {
+    at: number = me.append_saved_list_record(name)
+    me.set_saved_list_number(name, at, "x", sx)
+    me.set_saved_list_number(name, at, "y", sy)
+    me.set_saved_list_number(name, at, "z", sz)
+}
+
+local _record_sorts_after(name: string, at: number, sx: number, sy: number, sz: number) bool {
+    ox: number = me.get_saved_list_number(name, at, "x")
+    if ox != sx {
+        return ox > sx
+    }
+    oz: number = me.get_saved_list_number(name, at, "z")
+    if oz != sz {
+        return oz > sz
+    }
+    return me.get_saved_list_number(name, at, "y") > sy
+}
+
+local _swap_records(name: string, first: number, second: number) {
+    ax: number = me.get_saved_list_number(name, first, "x")
+    ay: number = me.get_saved_list_number(name, first, "y")
+    az: number = me.get_saved_list_number(name, first, "z")
+    bx: number = me.get_saved_list_number(name, second, "x")
+    by: number = me.get_saved_list_number(name, second, "y")
+    bz: number = me.get_saved_list_number(name, second, "z")
+    me.set_saved_list_number(name, first, "x", bx)
+    me.set_saved_list_number(name, first, "y", by)
+    me.set_saved_list_number(name, first, "z", bz)
+    me.set_saved_list_number(name, second, "x", ax)
+    me.set_saved_list_number(name, second, "y", ay)
+    me.set_saved_list_number(name, second, "z", az)
+}
+
+local _set_contains(name: string, sx: number, sy: number, sz: number) bool {
+    count: number = me.get_saved_list_size(name)
+    i: number = 0
+    while i < count {
+        if me.get_saved_list_number(name, i, "x") == sx {
+            if me.get_saved_list_number(name, i, "y") == sy {
+                if me.get_saved_list_number(name, i, "z") == sz {
+                    return true
+                }
+            }
+        }
+        i = i + 1
+    }
+    return false
+}
+
+# A list a saved number cannot hold has to be dropped a record at a time, from its end.
+local _clear_list(name: string) {
+    size: number = me.get_saved_list_size(name)
+    while size > 0 {
+        me.remove_saved_list_record(name, size - 1)
+        size = size - 1
+    }
+}

@@ -1,0 +1,62 @@
+# Covers the pump's power provider: configure(20, 10, 10, 10, 100) stores at most 100, one energy is
+# lost every 100 ticks of the world's clock and never goes below 0, and a take of 10 is what a block
+# of liquid costs (pump_refill-Test). PowerProvider.update also runs TilePump.doWork once per latency
+# when at least the minimum activation energy is stored, but that method is empty, so nothing here
+# can see it. The loss tracker is SafeTimeTracker's: a clock behind the mark moves the mark and does
+# not fire, and the mark then counts from the new time.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y()) + 20
+    z: number = Math.floor(origin.z())
+
+    level.place_block(x, y, z, "grug:pump")
+    pump: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    ctx.assert(pump.is_power_receiver(), "The pump should be an energy receiver.")
+
+    # configure(..., maxStoredEnergy = 100): 1000 offered stores 100, and a full pump takes nothing.
+    ctx.assert(pump.receive_energy(1000) == 100, "The pump should store at most 100 of the 1000 offered.")
+    ctx.assert(pump.get_energy_stored() == 100, "The pump should hold the 100 it took.")
+    ctx.assert(pump.receive_energy(1) == 0, "A full pump should take no more energy.")
+
+    # useEnergy(40, 40, true) takes the 40 it has, leaving 60.
+    ctx.assert(pump.extract_energy(40) == 40, "Taking 40 of 100 should take 40.")
+    ctx.assert(pump.get_energy_stored() == 60, "The pump should hold 60 after taking 40.")
+
+    # The first tick marks the loss tracker without losing anything, as the mark starts at 0 and the
+    # clock is at 0. Then nothing is lost until the mark is 100 ticks old.
+    level.set_time(0)
+    ctx.tick_block_entity(pump, 1)
+    ctx.assert(pump.get_energy_stored() == 60, "No energy should be lost at the clock the tracker was marked on.")
+    level.set_time(99)
+    ctx.tick_block_entity(pump, 1)
+    ctx.assert(pump.get_energy_stored() == 60, "No energy should be lost before 100 ticks have passed.")
+    level.set_time(100)
+    ctx.tick_block_entity(pump, 1)
+    ctx.assert(pump.get_energy_stored() == 59, "One energy should be lost once 100 ticks have passed.")
+    level.set_time(199)
+    ctx.tick_block_entity(pump, 1)
+    ctx.assert(pump.get_energy_stored() == 59, "The loss should count from the tick it last fired on.")
+    level.set_time(200)
+    ctx.tick_block_entity(pump, 1)
+    ctx.assert(pump.get_energy_stored() == 58, "A second 100 ticks should lose a second energy.")
+
+    # A clock that went backwards moves the mark, which is SafeTimeTracker's future-mark rule, and
+    # then the loss waits a full 100 ticks from there.
+    level.set_time(100)
+    ctx.tick_block_entity(pump, 1)
+    ctx.assert(pump.get_energy_stored() == 58, "A clock that went backwards should not fire the loss.")
+    level.set_time(199)
+    ctx.tick_block_entity(pump, 1)
+    ctx.assert(pump.get_energy_stored() == 58, "The moved mark should still need its 100 ticks.")
+    level.set_time(200)
+    ctx.tick_block_entity(pump, 1)
+    ctx.assert(pump.get_energy_stored() == 57, "The moved mark should fire after its own 100 ticks.")
+
+    # useEnergy(10, 10, true) with less than 10 stored takes nothing, and a take of more than is
+    # stored takes only what is there, floored at 0 rather than below it.
+    ctx.assert(pump.extract_energy(1000) == 57, "Taking more than is stored should take what is there.")
+    ctx.assert(pump.get_energy_stored() == 0, "The pump should hold nothing after taking it all.")
+    ctx.assert(pump.extract_energy(1) == 0, "Taking from an empty pump should take nothing.")
+}

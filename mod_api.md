@@ -221,6 +221,7 @@ File.open(root: resource) File
 .has_neighbor_signal(x: number, y: number, z: number) bool
 .is_air(x: number, y: number, z: number) bool
 .is_hostile_spawn_space(x: number, y: number, z: number) bool
+.is_liquid_source(x: number, y: number, z: number) bool
 .name() string
 .place_block(x: number, y: number, z: number, block_name: string)
 .random_float() number
@@ -365,6 +366,7 @@ Random.new_seeded(seed: number) Random
 
 ## RenderFrameContext
 .camera_yaw() number
+.draw_box(texture: resource, x1: number, y1: number, z1: number, x2: number, y2: number, z2: number)
 .draw_item(item: Item, damage: number, count: number, x: number, y: number, z: number)
 .draw_liquid(liquid: string, x1: number, y1: number, z1: number, x2: number, y2: number, z2: number)
 .draw_model(model: resource, x: number, y: number, z: number, dx: number, dy: number, dz: number)

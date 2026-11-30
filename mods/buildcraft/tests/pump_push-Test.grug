@@ -1,0 +1,53 @@
+# Covers TilePump.n_'s push: the whole buffer is offered to the liquid containers beside the pump in
+# Orientations order, which is down, up, north, south, west and east, each with the side that faces
+# the pump, and the walk stops as soon as the buffer is empty. A tank takes what it has room for, so
+# a nearly full first tank passes the rest on to the next one.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y()) + 20
+    z: number = Math.floor(origin.z())
+
+    # Four tanks, one on each horizontal side: north (z - 1) is the first in the walk, so it takes the
+    # whole buffer and the south, west and east tanks get nothing.
+    level.place_block(x, y, z, "grug:pump")
+    level.place_block(x, y, z - 1, "grug:tank")
+    level.place_block(x, y, z + 1, "grug:tank")
+    level.place_block(x - 1, y, z, "grug:tank")
+    level.place_block(x + 1, y, z, "grug:tank")
+    pump: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    north: BlockEntity = level.get_block_entity(x, y, z - 1).unwrap()
+    south: BlockEntity = level.get_block_entity(x, y, z + 1).unwrap()
+    west: BlockEntity = level.get_block_entity(x - 1, y, z).unwrap()
+    east: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
+
+    level.set_time(0)
+    pump.set_saved_number("internal_liquid", 1000)
+    pump.set_saved_string("liquid", "minecraft:water")
+    ctx.tick_block_entity(pump, 1)
+    ctx.assert(north.get_liquid_amount() == 1000, "The north tank is the first container the walk reaches and should take the whole buffer.")
+    ctx.assert(south.get_liquid_amount() == 0, "The walk should stop once the buffer is empty, so the south tank should get nothing.")
+    ctx.assert(west.get_liquid_amount() == 0, "The west tank should get nothing once the buffer is empty.")
+    ctx.assert(east.get_liquid_amount() == 0, "The east tank should get nothing once the buffer is empty.")
+    ctx.assert(pump.get_saved_number("internal_liquid") == 0, "The pump should hold nothing after the push.")
+    ctx.assert(north.get_liquid().unwrap() == "minecraft:water", "The tank should name the liquid the pump offered.")
+
+    # A nearly full north tank has room for only 500, so it takes half the buffer and the next
+    # container in the walk takes the other half.
+    x2: number = x + 6
+    level.place_block(x2, y, z, "grug:pump")
+    level.place_block(x2, y, z - 1, "grug:tank")
+    level.place_block(x2, y, z + 1, "grug:tank")
+    half: BlockEntity = level.get_block_entity(x2, y, z).unwrap()
+    first: BlockEntity = level.get_block_entity(x2, y, z - 1).unwrap()
+    second: BlockEntity = level.get_block_entity(x2, y, z + 1).unwrap()
+    ctx.assert(first.offer_liquid("minecraft:water", 15500, 0, true) == 15500, "The first tank should take the 15500 the test puts in it.")
+    level.set_time(0)
+    half.set_saved_number("internal_liquid", 1000)
+    half.set_saved_string("liquid", "minecraft:water")
+    ctx.tick_block_entity(half, 1)
+    ctx.assert(first.get_liquid_amount() == 16000, "The first tank should take the 500 it had room for.")
+    ctx.assert(second.get_liquid_amount() == 500, "The rest of the buffer should go to the next container in the walk.")
+    ctx.assert(half.get_saved_number("internal_liquid") == 0, "The pump should hold nothing after the push.")
+}

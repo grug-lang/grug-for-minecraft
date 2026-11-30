@@ -1,0 +1,65 @@
+# Covers the pump's raw-block rule for a pool (#2035): Utils.liquidId names the raw block, so a
+# still liquid and the flowing block beside it are different pool cells, and only a cell that is a
+# source is ever pumped. Two consequences from BuildCraft 2.2.14:
+# - A pool seeded on flowing water lists only flowing cells and pumps nothing, because
+#   isPumpableLiquid refuses the flowing block, so the pump stays stuck over it.
+# - A still pool never grows through a flowing neighbour, because addToPumpIfLiquid compares the raw
+#   block id before anything else, so the flowing cell is not even marked.
+# Level.get_liquid names both as water, so the test uses Level.is_liquid_source to tell them apart,
+# which is the question the reference's raw id answered.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y()) + 20
+    z: number = Math.floor(origin.z())
+    a: number = y - 3
+
+    # A pool seeded on flowing water: the liquid is water to get_liquid, but not a source, so the
+    # flood fills no layer and the pump never takes the block.
+    level.place_block(x, y, z, "grug:pump")
+    level.place_block(x, a, z, "minecraft:flowing_water")
+    flowing: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    ctx.assert(level.get_liquid(x, a, z).has(), "The flowing block should still be a liquid.")
+    ctx.assert(level.get_liquid(x, a, z).unwrap() == "minecraft:water", "A flowing block should be named as its still liquid.")
+    ctx.assert(not level.is_liquid_source(x, a, z), "A flowing block should not be a source.")
+    ctx.assert(level.is_liquid_source(x, a, z - 1) == false, "A cell with no liquid should not be a source.")
+
+    level.set_time(0)
+    flowing.set_saved_number("aim_y", a)
+    flowing.set_saved_number("tube_y", a + 0.005)
+    ctx.assert(flowing.receive_energy(100) == 100, "The pump should take the 100 energy it is offered.")
+    ctx.tick_block_entity(flowing, 1)
+    ctx.tick_block_entity(flowing, 1)
+    ctx.tick_block_entity(flowing, 1)
+    ctx.assert(level.get_block(x, a, z) == "minecraft:flowing_water", "A pump seeded on flowing water should leave it alone.")
+    ctx.assert(flowing.get_saved_number("internal_liquid") == 0, "A pump seeded on flowing water should hold no liquid.")
+    ctx.assert(flowing.get_energy_stored() == 100, "A pump that pumps nothing should spend no energy.")
+
+    # A still seed with a flowing neighbour: the still cell is a pool of its own, the flowing cell is
+    # not part of it, and the pump takes only the still cell.
+    x2: number = x + 6
+    level.place_block(x2, y, z, "grug:pump")
+    level.place_block(x2 + 1, y, z, "grug:tank")
+    level.place_block(x2, a, z, "minecraft:water")
+    level.place_block(x2 + 1, a, z, "minecraft:flowing_water")
+    mixed: BlockEntity = level.get_block_entity(x2, y, z).unwrap()
+    mixed_tank: BlockEntity = level.get_block_entity(x2 + 1, y, z).unwrap()
+    level.set_time(0)
+    mixed.set_saved_number("aim_y", a)
+    mixed.set_saved_number("tube_y", a + 0.005)
+    ctx.assert(mixed.receive_energy(100) == 100, "The second pump should take the 100 energy it is offered.")
+
+    ctx.tick_block_entity(mixed, 1)
+    ctx.tick_block_entity(mixed, 1)
+    ctx.assert(level.get_block(x2, a, z) == "minecraft:air", "The still cell should be pumped.")
+    ctx.assert(level.get_block(x2 + 1, a, z) == "minecraft:flowing_water", "The flowing neighbour should not be part of the still pool.")
+    ctx.assert(mixed_tank.get_liquid_amount() == 1000, "The tank should take the one cell of the still pool.")
+
+    # The pool is empty, so the next scan finds the pump's column air and never reaches the flowing
+    # water below it: the seed has to be a liquid for the flood to start at all.
+    ctx.tick_block_entity(mixed, 1)
+    ctx.assert(level.get_block(x2 + 1, a, z) == "minecraft:flowing_water", "A later scan should not pick up the flowing neighbour.")
+    ctx.assert(mixed.get_saved_number("internal_liquid") == 0, "The pump should hold nothing after the pool is gone.")
+    ctx.assert(mixed.get_energy_stored() == 90, "Only the one still cell should have cost energy.")
+}

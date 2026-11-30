@@ -941,6 +941,17 @@ static union grug_value Level_get_liquid(ARGS) {
     return id(o);
 }
 REGISTER("Level", "get_liquid", Level_get_liquid);
+// Whether that liquid is a source rather than flowing (#2035). The toy world stores a liquid under
+// the name it was placed as, flowing_water included, so a still water or lava block is the source
+// and the flowing one beside it is not, which is the distinction Level.get_liquid deliberately loses.
+static union grug_value Level_is_liquid_source(ARGS) {
+    UNUSED;
+    long p[3];
+    pos_arg(a, p);
+    struct block* b = find_block(p[0], p[1], p[2]);
+    return boolean(b && (!strcmp(b->name, "minecraft:water") || !strcmp(b->name, "minecraft:lava")));
+}
+REGISTER("Level", "is_liquid_source", Level_is_liquid_source);
 // The three light reads a scan's rule needs (#1255), from the toy model, and whether the game's
 // spawner accepts a space: the block below is solid, and the space and the one above are not.
 static union grug_value Level_get_block_light(ARGS) {
@@ -7655,6 +7666,32 @@ static int read_asset(const char* mod, const char* path, const char* who, const 
     // SMOKETEST_EXCL_STOP
     return read_regular(full, who, out);
 }
+// A frame draw still cannot model the frame pass, but RenderFrameContext.draw_box's arguments are
+// checked first, as the game checks them, so a texture the mod does not ship and a box whose corners
+// are the wrong way round are reported as the entry promises rather than as a missing pass. It lives
+// here because that check reads the mod's assets, and this is where the asset reader is.
+// SMOKETEST_EXCL_START: only a render_frame can call this, and the smoketest runs no frame pass
+static union grug_value RFC_draw_box(ARGS) {
+    UNUSED;
+    const char* resource = a[1]._string;
+    const char* assets = strstr(resource, "/assets/");
+    if (!assets || assets == resource) return fail("RenderFrameContext.draw_box: the texture %s is not a file under assets/", resource);
+    size_t mod_length = (size_t)(assets - resource);
+    char* mod_text = xmalloc(mod_length + 1);
+    memcpy(mod_text, resource, mod_length);
+    mod_text[mod_length] = 0;
+    const char* mod = keep(mod_text);
+    const char* bytes = NULL;
+    if (read_asset(mod, assets + 1, "RenderFrameContext.draw_box", &bytes) != TREE_FILE)
+        return fail("RenderFrameContext.draw_box: the texture %s is not a file the mod ships", resource);
+    static const char* const axes[3] = {"x", "y", "z"};
+    for (int i = 0; i < 3; i++)
+        if (a[2 + i]._number > a[5 + i]._number)
+            return fail("RenderFrameContext.draw_box: %s1 has to be at most %s2, and %g is past %g", axes[i], axes[i], a[2 + i]._number, a[5 + i]._number);
+    return fail("RenderFrameContext.draw_box: the smoketest models no frame pass");
+}
+// SMOKETEST_EXCL_STOP
+REGISTER("RenderFrameContext", "draw_box", RFC_draw_box);
 static union grug_value some_text(const char* text) {
     uint64_t v = new_obj(K_OPTION);
     objs[v - 1].has = true;

@@ -1,0 +1,49 @@
+# Covers TilePump.n_'s descent: while the tube is more than 0.01 above the liquid's y it moves down
+# 0.01 a tick and returns before it pumps anything, and it stops once it is within 0.01 of that y, so
+# the tube's bottom ends just above the liquid block's own bottom face. aimY is set here rather than
+# scanned, which pump_scan-Test covers; tubeY starts at 0 so the first tick sets it to the pump's y,
+# as initialize() does.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y()) + 20
+    z: number = Math.floor(origin.z())
+
+    level.place_block(x, y, z, "grug:pump")
+    pump: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    # A time that is not a multiple of 100 keeps the scan out of the way, so nothing pumps or
+    # re-floods during the descent, and no energy is lost before the clock reaches 100.
+    level.set_time(1)
+    pump.set_saved_number("aim_y", y - 2)
+
+    # The first tick creates the tube at the pump's block y and then lowers it one step.
+    ctx.tick_block_entity(pump, 1)
+    first: number = pump.get_saved_number("tube_y")
+    ctx.assert(Math.abs(first - (y - 0.01)) < 0.000000001, "The first descent should put the tube 0.01 below the pump's block y.")
+    ctx.assert(pump.get_saved_number("aim_y") == y - 2, "The descent should leave the liquid's y alone.")
+
+    before: number = first
+    ctx.tick_block_entity(pump, 1)
+    after: number = pump.get_saved_number("tube_y")
+    ctx.assert(Math.abs(before - after - 0.01) < 0.000000001, "Every descended tick should move the tube down by 0.01.")
+
+    # Step down until the tube reaches the liquid's y, with room to spare for the double's rounding.
+    steps: number = 0
+    while steps < 300 and pump.get_saved_number("tube_y") - pump.get_saved_number("aim_y") > 0.01 {
+        before = pump.get_saved_number("tube_y")
+        ctx.tick_block_entity(pump, 1)
+        after = pump.get_saved_number("tube_y")
+        ctx.assert(Math.abs(before - after - 0.01) < 0.000000001, "Every descending tick should move the tube down by 0.01.")
+        steps = steps + 1
+    }
+
+    settled: number = pump.get_saved_number("tube_y")
+    ctx.assert(settled - (y - 2) > 0.0, "The tube should stop above the liquid block's bottom face.")
+    ctx.assert(settled - (y - 2) <= 0.01 + 0.000000001, "The tube should stop within 0.01 of the liquid's y.")
+
+    # A settled tube stays where it is, and the tick that finds it settled pumps nothing.
+    ctx.tick_block_entity(pump, 1)
+    ctx.assert(pump.get_saved_number("tube_y") == settled, "A settled tube should not move again.")
+    ctx.assert(pump.get_saved_number("internal_liquid") == 0, "A settled tube with no pool should pump nothing.")
+}

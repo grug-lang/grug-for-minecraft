@@ -1,0 +1,68 @@
+# Covers the flood fill and the order the pump takes its cells in, as TilePump.initializePumpFromPosition,
+# addToPumpIfLiquid and getNextIndexToPump do in BuildCraft 2.2.14. The seed is the pump's own column
+# at aimY, so the pool here contains that cell. A pool is found on a tick whose world time is a
+# multiple of 100, and the tick after it takes one cell: the highest layer key first, and within a
+# layer the cell pushed last, although the peek that decided a cell was a source is the cell pushed
+# first. That mismatch is the reference's LinkedList push/getLast/pop quirk, and the order below is
+# what it makes.
+# The pool is a plus at layer a with one cell above its seed:
+#   Above (x, a+1, z)
+#   N (x, a, z-1)   S2 (x, a, z+1)   W (x-1, a, z)   E (x+1, a, z)   seed (x, a, z)
+# The flood visits the seed, finds E, W, S2, N and Above, then visits them in BlockIndex order (x,
+# then z, then y) and finds nothing new. Layer a+1 holds Above and layer a holds seed, E, W, S2, N in
+# that push order, so the pump takes Above, then N, S2, W, E and seed. A tank east of the pump takes
+# each 1000 mB, which lets the next tick pump the next cell.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y()) + 20
+    z: number = Math.floor(origin.z())
+    a: number = y - 3
+
+    level.place_block(x, y, z, "grug:pump")
+    level.place_block(x + 1, y, z, "grug:tank")
+    level.place_block(x, a, z, "minecraft:water")
+    level.place_block(x, a + 1, z, "minecraft:water")
+    level.place_block(x - 1, a, z, "minecraft:water")
+    level.place_block(x + 1, a, z, "minecraft:water")
+    level.place_block(x, a, z - 1, "minecraft:water")
+    level.place_block(x, a, z + 1, "minecraft:water")
+
+    pump: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    tank: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
+    level.set_time(0)
+    pump.set_saved_number("aim_y", a)
+    pump.set_saved_number("tube_y", a + 0.005)
+    ctx.assert(pump.receive_energy(100) == 100, "The pump should take the 100 energy it is offered.")
+
+    # The tick that finds the pool fills its lists and pumps nothing.
+    ctx.tick_block_entity(pump, 1)
+    ctx.assert(level.get_block(x, a + 1, z) == "minecraft:water", "The flood should not pump on the tick it finds the pool.")
+    ctx.assert(tank.get_liquid_amount() == 0, "Nothing should be in the tank before the first cell is taken.")
+
+    # The highest layer key comes first.
+    ctx.tick_block_entity(pump, 1)
+    ctx.assert(level.get_block(x, a + 1, z) == "minecraft:air", "The cell above the seed should be pumped first, as its layer key is the highest.")
+    ctx.assert(tank.get_liquid_amount() == 1000, "The first cell should put 1000 mB in the tank.")
+
+    # Within the seed's layer, the cell pushed last is popped, while the cell pushed first was peeked.
+    ctx.tick_block_entity(pump, 1)
+    ctx.assert(level.get_block(x, a, z - 1) == "minecraft:air", "The cell pushed last in the seed's layer should be pumped next.")
+    ctx.assert(level.get_block(x, a, z) == "minecraft:water", "The seed was peeked but should not have been the cell popped.")
+    ctx.assert(level.get_block(x, a, z + 1) == "minecraft:water", "The other cells of the layer should still be there.")
+    ctx.tick_block_entity(pump, 1)
+    ctx.assert(level.get_block(x, a, z + 1) == "minecraft:air", "The next newest cell of the layer should be pumped.")
+    ctx.tick_block_entity(pump, 1)
+    ctx.assert(level.get_block(x - 1, a, z) == "minecraft:air", "The next newest cell of the layer should be pumped.")
+    ctx.tick_block_entity(pump, 1)
+    ctx.assert(level.get_block(x + 1, a, z) == "minecraft:air", "The next newest cell of the layer should be pumped.")
+    ctx.tick_block_entity(pump, 1)
+    ctx.assert(level.get_block(x, a, z) == "minecraft:air", "The seed is the oldest cell, so it should be pumped last.")
+
+    ctx.assert(tank.get_liquid_amount() == 6000, "The tank should hold all six cells the flood found.")
+    ctx.assert(tank.get_liquid().has(), "The tank should name the liquid it took.")
+    ctx.assert(tank.get_liquid().unwrap() == "minecraft:water", "The tank should hold water.")
+    ctx.assert(pump.get_saved_number("internal_liquid") == 0, "The pump should have pushed every cell it took.")
+    ctx.assert(pump.get_energy_stored() == 40, "Six cells should cost 60 of the 100 energy.")
+}
