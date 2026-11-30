@@ -139,13 +139,15 @@ local _route_drop(item: Item, damage: number, count: number) {
 }
 
 # StackUtil.addToRandomInventory from the tile at (bx, by, bz), with Orientations.Unknown as `from`,
-# so every side is a candidate. Each side whose inventory would take at least one item is counted,
-# one is picked with the level's own random, and the stack is offered to it. What it does not take is
-# offered again from that inventory's own position, exactly as the reference recurses from the tile
-# it just filled, and the answer is how many items the whole search placed.
-# The reference tests a tile with both an ISpecialInventory and an io twice, once per role; no block
-# the port has is both, and the pipe transport's own check asks the first that answers, so this asks
-# the add_item export first and only falls back to the inventory slots when there is none.
+# so every side is a candidate. Each candidate entry a side adds is counted, one is picked with the
+# level's own random, and the stack is offered to that side. What it does not take is offered again
+# from that inventory's own position, exactly as the reference recurses from the tile it just filled,
+# and the answer is how many items the whole search placed.
+# The reference tests a neighbour twice, once as an ISpecialInventory and once as an io, and
+# ISpecialInventory extends io, so a tile that is both contributes two entries: the autocrafting
+# table exports add_item and has slots, so with it and a chest beside the well the reference picks
+# the table two times in three. Both entries do the same thing once picked, because checkAvailableSlot
+# dispatches to addItem for a special tile, which is the insertion path below.
 local _add_to_random_inventory(bx: number, by: number, bz: number, item: Item, damage: number, count: number) number {
     if count <= 0 {
         return 0
@@ -154,9 +156,7 @@ local _add_to_random_inventory(bx: number, by: number, bz: number, item: Item, d
     candidates: number = 0
     side: number = 0
     while side < 6 {
-        if _inventory_accepts(bx, by, bz, side, item, damage, count) {
-            candidates = candidates + 1
-        }
+        candidates = candidates + _inventory_contribution(bx, by, bz, side, item, damage, count)
         side = side + 1
     }
     if candidates == 0 {
@@ -167,12 +167,11 @@ local _add_to_random_inventory(bx: number, by: number, bz: number, item: Item, d
     chosen: number = -1
     side = 0
     while side < 6 {
-        if _inventory_accepts(bx, by, bz, side, item, damage, count) {
-            if choice == 0 {
-                chosen = side
-            }
-            choice = choice - 1
+        contribution: number = _inventory_contribution(bx, by, bz, side, item, damage, count)
+        if chosen < 0 and choice < contribution {
+            chosen = side
         }
+        choice = choice - contribution
         side = side + 1
     }
 
@@ -198,22 +197,32 @@ local _add_to_random_inventory(bx: number, by: number, bz: number, item: Item, d
     return inserted + _add_to_random_inventory(nx, ny, nz, item, damage, count - inserted)
 }
 
-# StackUtil.checkAvailableSlot(stack, false, side): whether the neighbour on a side would take at
-# least one of the item, which is the dry run the pipes make before choosing an exit. The reference
-# tests one item for a plain inventory and the whole stack for an ISpecialInventory, and a dry run of
-# the whole stack answers both, since it is above zero exactly when one item fits.
-local _inventory_accepts(bx: number, by: number, bz: number, side: number, item: Item, damage: number, count: number) bool {
+# StackUtil.addToRandomInventory's two candidate tests for one side, as the number of entries the side
+# adds: 2 for a tile that is both an ISpecialInventory and an io, 1 for one role, 0 for neither.
+# checkAvailableSlot dispatches to addItem for a special tile, so a special tile's io entry asks the
+# same question as its special entry, and a special tile that refuses contributes nothing. The
+# special test comes first, as the reference orders them. The reference passes its own `from` to it,
+# which is Unknown at the well, while a host from_side is one of the six sides, so the port asks it
+# with the side the neighbour faces the well; the ported special blocks read only the item and their
+# slots, so this changes nothing today.
+local _inventory_contribution(bx: number, by: number, bz: number, side: number, item: Item, damage: number, count: number) number {
     neighbor_opt: Option[BlockEntity] = level.get_block_entity(bx + _dir_x(side), by + _dir_y(side), bz + _dir_z(side))
     if not neighbor_opt.has() {
-        return false
+        return 0
     }
 
     neighbor: BlockEntity = neighbor_opt.unwrap()
     offered: number = neighbor.add_item(item, damage, count, _reverse(side), false)
-    if offered >= 0 {
-        return offered > 0
+    if offered > 0 {
+        return 2
     }
-    return neighbor.insert_item_into_inventory(item, damage, count, false) > 0
+    if offered == 0 {
+        return 0
+    }
+    if neighbor.insert_item_into_inventory(item, damage, count, false) > 0 {
+        return 1
+    }
+    return 0
 }
 
 # Utils.addToRandomPipeEntry from the well, with Orientations.Unknown as `from`, so every side is a
