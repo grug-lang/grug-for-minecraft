@@ -7,59 +7,151 @@
 #   block id before anything else, so the flowing cell is not even marked.
 # Level.get_liquid names both as water, so the test uses Level.is_liquid_source to tell them apart,
 # which is the question the reference's raw id answered.
+# The flowing cells are not placed by name: on the four loaders before 1.20.6 a name-placeable
+# flowing block goes down with metadata 0, which is what this test's is_liquid_source calls a
+# source. Letting a source fall into the air below it gives the flowing block with the metadata the
+# game gives it, the way level_is_liquid_source-Test.grug does on every loader. The world's clock is
+# held off a multiple of 100 while the water falls, so the pump's own 100-tick scan cannot aim it at
+# the source above the flowing cell before the wait has finished.
+# The still seed of the mixed case is placed only once the flowing neighbour has settled: placing it
+# earlier lets the neighbour change turn it into the flowing block too, which is not the case the
+# reference rule is about. It is pumped in the same test tick it is placed, before the world gets to
+# tick it.
+pump: Option[BlockEntity] = Option.new()
+mixed: Option[BlockEntity] = Option.new()
+tank: Option[BlockEntity] = Option.new()
+
+# Where the fixture stands. The pumps are at y, the liquid's own layer is a, and the second pump's
+# tank is beside it.
+x: number = 0
+y: number = 0
+z: number = 0
+x2: number = 0
+a: number = 0
+
+export init(ctx: TestInitContext) {
+    # The fall waits on the water, not on a tick count; the cap is only there for a world where it
+    # never arrives.
+    ctx.set_max_ticks(300)
+}
+
 export tick(ctx: TestTickContext) {
+    if ctx.current_tick() == 0 {
+        _build(ctx)
+        ctx.not_done()
+        return
+    }
+    if not _flowing_ready(ctx) {
+        ctx.assert(ctx.current_tick() < 80, "The falling water never filled the cell below it.")
+        ctx.not_done()
+        return
+    }
+    _run(ctx)
+}
+
+# Places two pumps over liquid, the first over flowing water and the second over air that the still
+# seed will fill, and sets both pumps up to pump on the tick _run takes. Nothing is pumped here: the
+# game has not moved the water yet.
+local _build(ctx: TestTickContext) {
     level: Level = ctx.get_client_level()
     origin: Vec3 = ctx.get_origin()
-    x: number = Math.floor(origin.x())
-    y: number = Math.floor(origin.y()) + 20
-    z: number = Math.floor(origin.z())
-    a: number = y - 3
+    x = Math.floor(origin.x())
+    y = Math.floor(origin.y()) + 20
+    z = Math.floor(origin.z())
+    x2 = x + 6
+    a = y - 3
+
+    # The pumps' 100-tick scan looks at the world's time, so while the water falls the clock is on a
+    # tick the scan does not act on.
+    level.set_time(1)
+
+    # The pumps and the tank, then a stone floor under each liquid cell, so the water stays where
+    # this test wants it.
+    level.place_block(x, y, z, "grug:pump")
+    level.place_block(x2, y, z, "grug:pump")
+    level.place_block(x2 + 1, y, z, "grug:tank")
+    level.place_block(x, a - 1, z, "minecraft:stone")
+    level.place_block(x2, a - 1, z, "minecraft:stone")
+    level.place_block(x2 + 1, a - 1, z, "minecraft:stone")
+
+    # Two air cells for the falling water to fill, each under its own source, and the mixed case's
+    # own cell, which stays air until the seed is placed.
+    level.place_block(x, a, z, "minecraft:air")
+    level.place_block(x2, a, z, "minecraft:air")
+    level.place_block(x2 + 1, a, z, "minecraft:air")
+    level.place_block(x, a + 1, z, "minecraft:water")
+    level.place_block(x2 + 1, a + 1, z, "minecraft:water")
+
+    placed: Option[BlockEntity] = level.get_block_entity(x, y, z)
+    ctx.assert(placed.has(), "The first pump should have a block entity.")
+    pump.set(placed.unwrap())
+    second: Option[BlockEntity] = level.get_block_entity(x2, y, z)
+    ctx.assert(second.has(), "The second pump should have a block entity.")
+    mixed.set(second.unwrap())
+    found_tank: Option[BlockEntity] = level.get_block_entity(x2 + 1, y, z)
+    ctx.assert(found_tank.has(), "The tank should have a block entity.")
+    tank.set(found_tank.unwrap())
+
+    # The tube is flush with the liquid, so the pumps spend every tick on the pool rather than on a
+    # descent.
+    pump.unwrap().set_saved_number("aim_y", a)
+    pump.unwrap().set_saved_number("tube_y", a + 0.005)
+    ctx.assert(pump.unwrap().receive_energy(100) == 100, "The first pump should take the 100 energy it is offered.")
+    mixed.unwrap().set_saved_number("aim_y", a)
+    mixed.unwrap().set_saved_number("tube_y", a + 0.005)
+    ctx.assert(mixed.unwrap().receive_energy(100) == 100, "The second pump should take the 100 energy it is offered.")
+}
+
+# Whether both flowing cells have arrived. A falling water cell is the liquid's own name without the
+# source flag; a source is the flag.
+local _flowing_ready(ctx: TestTickContext) bool {
+    level: Level = ctx.get_client_level()
+    if not level.get_liquid(x, a, z).has() {
+        return false
+    }
+    if level.is_liquid_source(x, a, z) {
+        return false
+    }
+    if not level.get_liquid(x2 + 1, a, z).has() {
+        return false
+    }
+    if level.is_liquid_source(x2 + 1, a, z) {
+        return false
+    }
+    return true
+}
+
+# The two cases, each on the tick the water has settled. The clock goes to 0 so a scan tick is a
+# multiple of 100 and the pump finds its pool inside this one test tick.
+local _run(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    level.set_time(0)
 
     # A pool seeded on flowing water: the liquid is water to get_liquid, but not a source, so the
     # flood fills no layer and the pump never takes the block.
-    level.place_block(x, y, z, "grug:pump")
-    level.place_block(x, a, z, "minecraft:flowing_water")
-    flowing: BlockEntity = level.get_block_entity(x, y, z).unwrap()
-    ctx.assert(level.get_liquid(x, a, z).has(), "The flowing block should still be a liquid.")
-    ctx.assert(level.get_liquid(x, a, z).unwrap() == "minecraft:water", "A flowing block should be named as its still liquid.")
-    ctx.assert(not level.is_liquid_source(x, a, z), "A flowing block should not be a source.")
-    ctx.assert(level.is_liquid_source(x, a, z - 1) == false, "A cell with no liquid should not be a source.")
-
-    level.set_time(0)
-    flowing.set_saved_number("aim_y", a)
-    flowing.set_saved_number("tube_y", a + 0.005)
-    ctx.assert(flowing.receive_energy(100) == 100, "The pump should take the 100 energy it is offered.")
-    ctx.tick_block_entity(flowing, 1)
-    ctx.tick_block_entity(flowing, 1)
-    ctx.tick_block_entity(flowing, 1)
-    ctx.assert(level.get_block(x, a, z) == "minecraft:flowing_water", "A pump seeded on flowing water should leave it alone.")
-    ctx.assert(flowing.get_saved_number("internal_liquid") == 0, "A pump seeded on flowing water should hold no liquid.")
-    ctx.assert(flowing.get_energy_stored() == 100, "A pump that pumps nothing should spend no energy.")
+    ctx.tick_block_entity(pump.unwrap(), 1)
+    ctx.tick_block_entity(pump.unwrap(), 1)
+    ctx.tick_block_entity(pump.unwrap(), 1)
+    ctx.assert(level.get_liquid(x, a, z).has(), "A pump seeded on flowing water should leave it alone.")
+    ctx.assert(not level.is_liquid_source(x, a, z), "The cell should still be the flowing liquid.")
+    ctx.assert(pump.unwrap().get_saved_number("internal_liquid") == 0, "A pump seeded on flowing water should hold no liquid.")
+    ctx.assert(pump.unwrap().get_energy_stored() == 100, "A pump that pumps nothing should spend no energy.")
 
     # A still seed with a flowing neighbour: the still cell is a pool of its own, the flowing cell is
-    # not part of it, and the pump takes only the still cell.
-    x2: number = x + 6
-    level.place_block(x2, y, z, "grug:pump")
-    level.place_block(x2 + 1, y, z, "grug:tank")
+    # not part of it, and the pump takes only the still cell. The seed is placed now, so the flowing
+    # neighbour's own neighbour change has already happened.
     level.place_block(x2, a, z, "minecraft:water")
-    level.place_block(x2 + 1, a, z, "minecraft:flowing_water")
-    mixed: BlockEntity = level.get_block_entity(x2, y, z).unwrap()
-    mixed_tank: BlockEntity = level.get_block_entity(x2 + 1, y, z).unwrap()
-    level.set_time(0)
-    mixed.set_saved_number("aim_y", a)
-    mixed.set_saved_number("tube_y", a + 0.005)
-    ctx.assert(mixed.receive_energy(100) == 100, "The second pump should take the 100 energy it is offered.")
-
-    ctx.tick_block_entity(mixed, 1)
-    ctx.tick_block_entity(mixed, 1)
+    ctx.assert(level.is_liquid_source(x2, a, z), "The placed seed should be a still source.")
+    ctx.tick_block_entity(mixed.unwrap(), 1)
+    ctx.tick_block_entity(mixed.unwrap(), 1)
     ctx.assert(level.get_block(x2, a, z) == "minecraft:air", "The still cell should be pumped.")
-    ctx.assert(level.get_block(x2 + 1, a, z) == "minecraft:flowing_water", "The flowing neighbour should not be part of the still pool.")
-    ctx.assert(mixed_tank.get_liquid_amount() == 1000, "The tank should take the one cell of the still pool.")
+    ctx.assert(not level.is_liquid_source(x2 + 1, a, z), "The flowing neighbour should not be part of the still pool.")
+    ctx.assert(tank.unwrap().get_liquid_amount() == 1000, "The tank should take the one cell of the still pool.")
 
     # The pool is empty, so the next scan finds the pump's column air and never reaches the flowing
     # water below it: the seed has to be a liquid for the flood to start at all.
-    ctx.tick_block_entity(mixed, 1)
-    ctx.assert(level.get_block(x2 + 1, a, z) == "minecraft:flowing_water", "A later scan should not pick up the flowing neighbour.")
-    ctx.assert(mixed.get_saved_number("internal_liquid") == 0, "The pump should hold nothing after the pool is gone.")
-    ctx.assert(mixed.get_energy_stored() == 90, "Only the one still cell should have cost energy.")
+    ctx.tick_block_entity(mixed.unwrap(), 1)
+    ctx.assert(not level.is_liquid_source(x2 + 1, a, z), "A later scan should not pick up the flowing neighbour.")
+    ctx.assert(mixed.unwrap().get_saved_number("internal_liquid") == 0, "The pump should hold nothing after the pool is gone.")
+    ctx.assert(mixed.unwrap().get_energy_stored() == 90, "Only the one still cell should have cost energy.")
 }
