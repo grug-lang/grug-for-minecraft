@@ -1135,12 +1135,29 @@ public class HostFunctions {
             "asks the adapter to press a key on the game's own screen: a unit test has no game")
     public static boolean TestTickContext_press_screen_key_altgr(long contextId, double key) {
         if (!requireTickContext("TestTickContext.press_screen_key_altgr", contextId)) return false;
-        String problem = screenKeyProblem("TestTickContext.press_screen_key_altgr", key);
+        String problem = screenAltGrProblem(key);
         if (problem != null) {
             Grug.hostFunctionErrorHappened(Grug.statePtr, problem);
             return false;
         }
         return GrugCore.getAdapter().pressScreenKeyAltgr((int) key);
+    }
+
+    /**
+     * Why TestTickContext.press_screen_key_altgr refuses this key, or null when the press types a
+     * character. An AltGr press is a character press, so a number that types none, such as 8 or
+     * 256, is a press that presses nothing; the loaders make the same comparison on the character
+     * their AltGr state produces (#2026).
+     */
+    static String screenAltGrProblem(double key) {
+        String problem = screenKeyProblem("TestTickContext.press_screen_key_altgr", key);
+        if (problem != null) return problem;
+        if (GrugOverlay.typedCharacterFor((int) key) == 0) {
+            return "TestTickContext.press_screen_key_altgr: The number "
+                    + (int) key
+                    + " types no character.";
+        }
+        return null;
     }
 
     /**

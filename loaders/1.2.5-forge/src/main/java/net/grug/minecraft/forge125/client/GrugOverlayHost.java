@@ -589,14 +589,24 @@ public final class GrugOverlayHost {
             boolean shift,
             boolean alt,
             boolean release) {
+        return pressKey(
+                "TestTickContext.press_screen_key", screen, charCode, ctrl, shift, alt, release);
+    }
+
+    private static boolean pressKey(
+            String call,
+            GuiScreen screen,
+            int charCode,
+            boolean ctrl,
+            boolean shift,
+            boolean alt,
+            boolean release) {
         int key = keyIndex(charCode);
         int typed = ctrl && !alt ? 0 : GrugOverlay.typedCharacterFor(charCode, shift);
         if (key == Keyboard.KEY_NONE && typed == 0) {
             Grug.hostFunctionErrorHappened(
                     Grug.statePtr,
-                    "TestTickContext.press_screen_key: The game has no key for character code "
-                            + charCode
-                            + ".");
+                    call + ": The game has no key for character code " + charCode + ".");
             return false;
         }
         boolean repeat = charCode == testHeld;
@@ -620,7 +630,14 @@ public final class GrugOverlayHost {
      * (#1906).
      */
     public static boolean pressKeyAltgr(GuiScreen screen, int charCode) {
-        return pressKey(screen, charCode, true, false, true, false);
+        return pressKey(
+                "TestTickContext.press_screen_key_altgr",
+                screen,
+                charCode,
+                true,
+                false,
+                true,
+                false);
     }
 
     /**

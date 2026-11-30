@@ -382,7 +382,8 @@ public final class GrugOverlayHost {
      */
     public static boolean pressKey(
             Object screen, int charCode, boolean ctrl, boolean shift, boolean release) {
-        return pressKey(screen, charCode, ctrl, shift, false, release);
+        return pressKey(
+                "TestTickContext.press_screen_key", screen, charCode, ctrl, shift, false, release);
     }
 
     /**
@@ -392,10 +393,18 @@ public final class GrugOverlayHost {
      * chord is still left to the screen (#1906).
      */
     public static boolean pressKeyAltgr(Object screen, int charCode) {
-        return pressKey(screen, charCode, true, false, true, false);
+        return pressKey(
+                "TestTickContext.press_screen_key_altgr",
+                screen,
+                charCode,
+                true,
+                false,
+                true,
+                false);
     }
 
     private static boolean pressKey(
+            String call,
             Object screen,
             int charCode,
             boolean ctrl,
@@ -408,9 +417,7 @@ public final class GrugOverlayHost {
         if (key == Keyboard.KEY_NONE && typed == 0) {
             Grug.hostFunctionErrorHappened(
                     Grug.statePtr,
-                    "TestTickContext.press_screen_key: The game has no key for character code "
-                            + charCode
-                            + ".");
+                    call + ": The game has no key for character code " + charCode + ".");
             return false;
         }
         testPress = true;

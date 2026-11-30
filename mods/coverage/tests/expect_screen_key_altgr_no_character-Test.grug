@@ -1,0 +1,8 @@
+# An AltGr press types a character, so a number that types none is refused before the screen is
+# asked, as the call documents (#2026). A press of 8, backspace, is a key with no character of its
+# own: press_screen_key presses it, and an AltGr press of it presses nothing, so it is a host
+# function error rather than a key press the game would never report as AltGr text.
+export tick(ctx: TestTickContext) {
+    ctx.expect_error("types no character")
+    ctx.press_screen_key_altgr(8)
+}
