@@ -190,7 +190,7 @@ public final class GrugItemSearch {
             List<String> lines, String name, String modId, String modName, String registryName) {
         String excludeModId = lower(modId);
         String excludeModName = lower(modName);
-        String excludeName = lower(name);
+        String excludeName = lower(stripFormatting(name));
         String excludePath = lower(pathOf(registryName));
         StringBuilder text = new StringBuilder();
         for (String line : lines) {
