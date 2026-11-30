@@ -1002,8 +1002,10 @@ public abstract class Grug125Adapter implements ModLoaderAdapter {
      * <p>A room built over untouched terrain changes tens of thousands of cells, and 1.2.5's
      * per-position relight floods the neighbourhood of every one of them, which is the minutes this
      * batch exists to remove (#1956). A sweep reaches the one field the blocks define, since each
-     * cell is recomputed from neighbours the sweep has already settled. The sections and the
-     * rebuild {@link #relightRoom} records are what the client needs for that field too.
+     * cell is recomputed from neighbours the sweep has already settled, and every cell it writes
+     * goes through the version's {@code setLightValue}, which marks that cell's section and the
+     * sections beside it for a rebuild itself. The rebuild record {@link #relightRoom} keeps is
+     * what the client needs for that field too.
      *
      * <p>The flag goes down before anything else runs, because the sweep relights through the write
      * path a still-open batch would defer. A batch that changed nothing settles nothing, which is
@@ -1031,24 +1033,6 @@ public abstract class Grug125Adapter implements ModLoaderAdapter {
         World world = (World) levelObj;
         relitSections.record(minX, minY, minZ, maxX, maxY, maxZ);
         relightSweep(world, minX, minY, minZ, maxX, maxY, maxZ);
-        markSweptSections(world, minX, minY, minZ, maxX, maxY, maxZ);
-    }
-
-    /**
-     * Marks the sections a sweep changed for a rebuild.
-     *
-     * <p>This version's light engine writes the field with {@code setLightValue}, which notifies no
-     * renderer at all, so a section whose light the sweep changed keeps the mesh it was baked with
-     * until something else happens to mark it: the wall of a room then draws at the brightness it
-     * had before the sweep, which is the scatter a capture reads (#1580). The range request is the
-     * game's own, and it grows the box by one block, so every section the box touches and the
-     * sections beside it are rebuilt. It is asked unconditionally, and a dedicated server owes
-     * nothing: its world holds no renderer listeners, so the request reaches none, while its joined
-     * client sweeps its own copy through {@code relightClientRoom}, which marks there too.
-     */
-    static void markSweptSections(
-            World world, int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
-        world.markBlocksDirty(minX, minY, minZ, maxX, maxY, maxZ);
     }
 
     /**
@@ -1076,8 +1060,9 @@ public abstract class Grug125Adapter implements ModLoaderAdapter {
      * the engine converges to, only without its queue.
      *
      * <p>A cell outside the world has no blocks, and this version's reads answer for it: the sky is
-     * 15 above the top and 0 below it, and the block field is 0. The sweep never writes outside the
-     * box it is given, which is inside the world.
+     * 15 above the top and 0 below it, and the block field is 0. The sweep writes only the cells
+     * inside the box it is given, grown by the fifteen blocks a change can move light through,
+     * clipped to the world's own height.
      */
     static final class WorldLight implements GrugLightSweep.Field {
         private final World world;
