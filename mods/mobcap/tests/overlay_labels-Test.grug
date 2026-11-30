@@ -9,10 +9,14 @@
 # The fill waits until the world's own counts and caps have held unchanged for 20 ticks. A chunk that
 # finishes loading after the fill brings the mobs its entity storage holds, which no earlier sweep could
 # remove (#1819), and such a load changes a count or the cap of a chunk entering a player's set, so it
-# resets the wait instead. From the fill on, every tick asserts each count is exactly the target and
-# nothing repairs a category: a mob that died, despawned, was removed or arrived after the wait fails
-# the test instead of reaching the golden (#1849). The tick-0 case below pins that rule against the
-# review's example, one death and two arrivals, which is cap + 2 and must fail.
+# resets the wait instead. From the fill on, every tick asserts each count is exactly the target. A mob
+# that died, despawned or was removed still fails the test, because that is the direction that can move
+# the golden (#1849). A mob that arrived instead is removed on the tick the hold sees it, with one line
+# naming the category, the count it was seen at and how many the sweep removed, so a capture never holds
+# the arrival and a real spawner defect still leaves a witness in the log (#2004). The sweep takes the
+# whole category because remove_entities takes a category, so the line's removed number is the count it
+# was seen at. The tick-0 case below pins the count rule itself: only cap + 1 is the target, so the
+# removal is what turns an arrival into a pass and a loss cannot be tolerated.
 # The spawned mobs stand behind the camera, which looks along +z from the room's middle, so they
 # are never in the capture: mobs jostling in view put a different picture behind the text in
 # every run. They are removed when the next room is built. Alpha 1.1.2_01 has flat caps of 200 and 15,
@@ -37,6 +41,10 @@ quiet_ticks: number = 0
 waited: number = 0
 filled_at: number = 0
 captured: bool = false
+arrival_spawned: bool = false
+arrival_checked: bool = false
+arrivals_removed: number = 0
+hidden: bool = false
 last_hostile: number = -1
 last_hostile_cap: number = -1
 last_passive: number = -1
@@ -60,10 +68,10 @@ export tick(ctx: TestTickContext) {
         if not me.world_overlay_supported() {
             return
         }
-        # The hold's rule has no tolerance: the review's example, one death and two arrivals, is
-        # cap + 2 and must fail rather than be repaired (#1849). This pins the count rule itself.
-        # Whether a repair call exists is not something a committed test can observe, because a
-        # failing ctx.assert is the run's failure and a repair would run before it; the wait's own
+        # The count rule has no tolerance: only cap + 1 is the target, so cap + 2 (the review's one
+        # death and two arrivals) is not, and neither is cap - 1 (#1849). The hold turns an arrival
+        # into a pass by removing it, never by widening _at_target, and these assertions pin that
+        # the rule it removes down to is still the single count the golden holds. The wait's own
         # condition is pinned by _world_ready's doc.
         cap: number = ctx.get_client_level().get_mob_cap("hostile")
         ctx.assert(not _at_target(cap + 2, cap), "A count above the target must fail, so a death followed by arrivals cannot pass.")
@@ -81,7 +89,25 @@ export tick(ctx: TestTickContext) {
     waited = waited + 1
     ctx.assert(waited < 1500, "The mob cap overlay test should finish.")
     if filled {
-        _check_counts(ctx)
+        removed: number = _check_counts(ctx)
+        # The arrival arm: the extra passive mob the fill spawned makes the world hold cap + 2, and
+        # no host entry lets a test read the witness line, so the line's own removed count is the
+        # strongest observable. A repair that ran shows a passive removal of at least cap + 2, and a
+        # mob that merely died back to the target leaves 0 and fails here.
+        if arrival_spawned and not arrival_checked {
+            arrival_checked = true
+            level: Level = ctx.get_client_level()
+            ctx.assert(arrivals_removed >= level.get_mob_cap("passive") + 2, "The hold must remove a passive mob that arrived after the fill.")
+            ctx.assert(level.count_mobs("passive") == level.get_mob_cap("passive") + 1, "The passive count must be back at the target after an arrival.")
+        }
+        # A repair's packets leave at the end of this tick, so the press and the capture wait a tick
+        # for the client's mirror to hold the repaired count, as the press already waits for the
+        # fill's own packets. Otherwise a frame drawn between the arrival and the repair could pin
+        # the arrival in the golden (#1819, #2004).
+        if removed > 0 {
+            ctx.not_done()
+            return
+        }
     }
 
     if not ctx.world_settled() {
@@ -118,12 +144,17 @@ export tick(ctx: TestTickContext) {
         }
         print3("passive count right after the fill, tick", ctx.get_client_level().count_mobs("passive"), waited)
         print3("hostile count and cap right after the fill, tick", ctx.get_client_level().count_mobs("hostile"), waited)
+        # One more passive mob than the fill left is what an arrival after the fill looks like to the
+        # hold, so the next tick proves the hold removes it rather than failing (#2004).
+        _spawn_arrival(ctx)
+        arrival_spawned = true
         ctx.not_done()
         return
     }
-    # K is pressed a tick after the fill. On 1.20.6 the test's level is the integrated server's and
-    # the overlay reads the client's mirror of it, which learns of the mobs from the packets the fill's
-    # tick sent, so the press, which waits for the client thread, comes after them.
+    # K is pressed a tick after the fill and a tick after any repair. On 1.20.6 the test's level is the
+    # integrated server's and the overlay reads the client's mirror of it, which learns of the mobs
+    # from the packets the fill's and the repair's ticks sent, so the press, which waits for the client
+    # thread, comes after them.
     if not pressed {
         pressed = true
         ctx.press_world_key(75, false)
@@ -151,8 +182,25 @@ export tick(ctx: TestTickContext) {
     }
 
     # The overlay is one entity for the whole run: K hides the lines again, or they would sit in
-    # every later test's captures.
-    ctx.press_world_key(75, false)
+    # every later test's captures. The hide clears the drawn mark the capture wait above reads, so
+    # the loss arm runs in this same tick: a tick in between would wait for an overlay the test just
+    # hid, and the test would never finish.
+    # The loss arm: one under the target must still fail with the count message the test has today.
+    # The only removal the API offers takes a whole category, so the sweep takes the passive mobs
+    # away and the fill puts back one fewer, which is the count a death or a despawn leaves. The
+    # hold is asked here in the same tick rather than on a later one, because Beta's spawner adds a
+    # mob while a count is at most its cap, so a count left one under could reach the target before
+    # another tick's check and the loss would pass unnoticed; nothing ticks between the removal and
+    # this call. The expectation makes the assertion the pass, and a loss that stopped failing ends
+    # the test here with the expectation outstanding, which fails it.
+    if not hidden {
+        hidden = true
+        ctx.press_world_key(75, false)
+        _fill_to(ctx, passive_id, "passive", ctx.get_client_level().get_mob_cap("passive"))
+        ctx.expect_error("The passive count should stay one over its cap.")
+        _check_counts(ctx)
+        return
+    }
 }
 
 # Whether the world's own counts and caps have held unchanged for 20 ticks. A chunk that finishes
@@ -206,9 +254,14 @@ local _world_ready(level: Level) bool {
 # Removes the category's mobs, then spawns them spread over the room until the world holds one more
 # than the cap.
 local _fill(ctx: TestTickContext, id: string, category: string) {
+    _fill_to(ctx, id, category, ctx.get_client_level().get_mob_cap(category) + 1)
+}
+
+# Removes the category's mobs and fills the room to target. The fill asks for one more than the cap,
+# the arrival arm asks for one more than that, and the loss arm asks for the cap itself.
+local _fill_to(ctx: TestTickContext, id: string, category: string, target: number) {
     level: Level = ctx.get_client_level()
     origin: Vec3 = ctx.get_origin()
-    target: number = level.get_mob_cap(category) + 1
     ctx.remove_entities(level, category)
     # The room's torch floor is 3 blocks below the player's feet and the player's feet are 4.62
     # below the origin (the 3.0 lift and the 1.62 eye), so the floor's surface is 7.62 below the
@@ -216,19 +269,30 @@ local _fill(ctx: TestTickContext, id: string, category: string) {
     # from the player, past the 16 the test area clears, so the room's inside there still holds the
     # world's terrain over the floor. The cells each mob's body fills are cleared here, so a hostile
     # stands on the floor rather than on a ledge it can walk off.
-    floor_y: number = origin.y() - 7.62 + 0.01
     alpha: bool = me.loader_name() == "a1.1.2_01-ornithe"
     if alpha and category == "hostile" {
         _clear_terrain(level, origin)
     }
-    # Beta and 1.20.6 fit their cap in a room 6 blocks wide: one row 5 blocks behind the player, 11
-    # cells wide, so a cell holds several mobs and their boxes overlap, which their Entity.move
-    # resolves sideways. Alpha's resolves only in y, so mobs spawned on one spot become a tower in
-    # the air, and the one that drops from it takes the fall as damage. Alpha therefore stands one
-    # mob to a cell: its 201 hostiles in the five rows from 20 blocks behind the player to 16, which
-    # is the 41 cells the room's floor is wide by the five rows outside the test area's 16, the band
-    # _clear_terrain empties, and its 16 passive mobs in one row 12 blocks behind it, inside the
-    # cleared area.
+    i: number = 0
+    while level.count_mobs(category) < target {
+        _spawn_cell(ctx, origin, id, category, i)
+        i = i + 1
+        ctx.assert(i < 300, "Spawning should reach the target.")
+    }
+}
+
+# Spawns one mob on the room's floor at the cell the fill's index names. Beta and 1.20.6 fit their cap
+# in a room 6 blocks wide: one row 5 blocks behind the player, 11 cells wide, so a cell holds several
+# mobs and their boxes overlap, which their Entity.move resolves sideways. Alpha's resolves only in y,
+# so mobs spawned on one spot become a tower in the air, and the one that drops from it takes the fall
+# as damage. Alpha therefore stands one mob to a cell: its 201 hostiles in the five rows from 20 blocks
+# behind the player to 16, which is the 41 cells the room's floor is wide by the five rows outside the
+# test area's 16, the band _clear_terrain empties, and its 16 passive mobs in one row 12 blocks behind
+# it, inside the cleared area.
+local _spawn_cell(ctx: TestTickContext, origin: Vec3, id: string, category: string, index: number) {
+    level: Level = ctx.get_client_level()
+    floor_y: number = origin.y() - 7.62 + 0.01
+    alpha: bool = me.loader_name() == "a1.1.2_01-ornithe"
     z: number = origin.z() - 5
     if alpha {
         z = origin.z() - 12
@@ -236,27 +300,39 @@ local _fill(ctx: TestTickContext, id: string, category: string) {
             z = origin.z() - 20
         }
     }
-    i: number = 0
-    while level.count_mobs(category) < target {
-        x: number = origin.x() - 5 + Math.remainder(i, 11)
-        row: number = z
-        if alpha and category == "hostile" {
-            x = origin.x() - 20 + (i - Math.floor(i / 41) * 41)
-            row = z + Math.floor(i / 41)
-        } else if alpha {
-            x = origin.x() - 7 + i
-        }
-        ctx.spawn_mob(level, id, x, floor_y, row)
-        i = i + 1
-        ctx.assert(i < 300, "Spawning should reach the target.")
+    x: number = origin.x() - 5 + Math.remainder(index, 11)
+    row: number = z
+    if alpha and category == "hostile" {
+        x = origin.x() - 20 + (index - Math.floor(index / 41) * 41)
+        row = z + Math.floor(index / 41)
+    } else if alpha {
+        x = origin.x() - 7 + index
     }
+    ctx.spawn_mob(level, id, x, floor_y, row)
 }
 
-# Asserts every category still holds exactly one more than its cap, and prints what it found when a
-# count moved. There is no repair: refilling an over-count could hide a death that arrivals masked,
-# so any change fails the test (#1849).
-local _check_counts(ctx: TestTickContext) {
+# Spawns one passive mob at the cell the fill's own spawn loop would use next, which makes the world
+# hold one more than the target: what a mob arriving after the fill looks like to the hold.
+local _spawn_arrival(ctx: TestTickContext) {
+    origin: Vec3 = ctx.get_origin()
+    index: number = ctx.get_client_level().count_mobs("passive")
+    _spawn_cell(ctx, origin, passive_id, "passive", index)
+}
+
+# Asserts every category still holds exactly one more than its cap, and removes a category the world
+# added a mob to. Prints what it found when a count is still off afterwards. Answers how many mobs the
+# removals swept, 0 when none did, which is also how the caller knows a capture would see a count the
+# client's mirror does not hold yet. Sets arrivals_removed to the passive removal alone, which is the
+# number the passive witness line carried and what the arrival arm asserts, since no host entry lets a
+# test read a printed line (#2004).
+local _check_counts(ctx: TestTickContext) number {
     level: Level = ctx.get_client_level()
+    removed: number = _hold_category(ctx, hostile_id, "hostile")
+    arrivals_removed = _hold_category(ctx, passive_id, "passive")
+    removed = removed + arrivals_removed
+    if level.has_mob_category("water") {
+        removed = removed + _hold_category(ctx, water_id, "water")
+    }
     if not _at_target(level.count_mobs("hostile"), level.get_mob_cap("hostile")) {
         print3("hostile count and cap", level.count_mobs("hostile"), level.get_mob_cap("hostile"))
     }
@@ -274,6 +350,26 @@ local _check_counts(ctx: TestTickContext) {
     if level.has_mob_category("water") {
         ctx.assert(_at_target(level.count_mobs("water"), level.get_mob_cap("water")), "The water count should stay one over its cap.")
     }
+    return removed
+}
+
+# Removes a category the world added a mob to, fills it again to one more than its cap, and prints one
+# witness line naming the category, the count it was seen at and how many the sweep removed. The sweep
+# takes the whole category because remove_entities takes a category and there is no per-mob removal, so
+# the removed number is the count it was seen at. A count under the target is left alone, because a
+# death, a despawn or a removal is the direction that can move the golden and still fails the test
+# (#1849, #2004). Answers how many it removed, 0 when it left the category alone.
+local _hold_category(ctx: TestTickContext, id: string, category: string) number {
+    level: Level = ctx.get_client_level()
+    found: number = level.count_mobs(category)
+    if found <= level.get_mob_cap(category) + 1 {
+        return 0
+    }
+    ctx.remove_entities(level, category)
+    removed: number = found - level.count_mobs(category)
+    print3(String.concat(category, " count arrived at and removed"), found, removed)
+    _fill(ctx, id, category)
+    return removed
 }
 
 # The one count the golden holds: one more than the cap. The tick-0 case above checks the rule on the
