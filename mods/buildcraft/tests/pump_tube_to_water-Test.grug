@@ -78,8 +78,10 @@ export tick(ctx: TestTickContext) {
 
     ctx.assert(pump.has(), "The pump should have a block entity.")
     # The pump, its tube and the water it reaches. Pixel-exact: the two block textures and the tube's
-    # own are what this test exists to compare with the reference's live capture.
-    ctx.screenshot().equals(r"screenshots/pump_tube_to_water", 500, 380, 780, 625)
+    # own are what this test exists to compare with the reference's live capture. The frame ends at
+    # 600, above the row 606 the hearts start on: the HUD is drawn into a capture, and this crop
+    # leaves the tube's whole length and the water surface inside it.
+    ctx.screenshot().equals(r"screenshots/pump_tube_to_water", 500, 380, 780, 600)
 }
 
 # Sets the level's clock to noon. It is set on the first tick, and the scene is built only after the
