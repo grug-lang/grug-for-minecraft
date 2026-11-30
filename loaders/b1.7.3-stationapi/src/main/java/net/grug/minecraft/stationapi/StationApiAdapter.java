@@ -24,6 +24,7 @@ import net.grug.minecraft.core.GrugTestScreens;
 import net.grug.minecraft.core.GrugUseBlockFace;
 import net.grug.minecraft.core.GrugWorldReady;
 import net.grug.minecraft.core.ModLoaderAdapter;
+import net.grug.minecraft.grug.BlockDrop;
 import net.grug.minecraft.grug.BlockPos;
 import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugBlockEntityNbt;
@@ -46,6 +47,7 @@ import net.grug.minecraft.stationapi.events.init.InitListener;
 import net.grug.minecraft.stationapi.grug.DummyCraftingInventory;
 import net.grug.minecraft.stationapi.gui.GrugScreenHandler;
 import net.grug.minecraft.stationapi.gui.StationGuiHelper;
+import net.grug.minecraft.stationapi.mixin.BlockDropInvoker;
 import net.grug.minecraft.stationapi.mixin.HeldItemRendererAccess;
 import net.grug.minecraft.stationapi.mixin.SoundManagerAccess;
 import net.grug.minecraft.stationapi.mixin.WorldRendererAccess;
@@ -1460,6 +1462,43 @@ public class StationApiAdapter implements ModLoaderAdapter {
         }
 
         return blockName(id);
+    }
+
+    @Override
+    public BlockDrop getBlockDrop(Object levelObj, double x, double y, double z) {
+        World world = (World) levelObj;
+        int posX = (int) Math.floor(x);
+        int posY = (int) Math.floor(y);
+        int posZ = (int) Math.floor(z);
+        Block block = blockAt(world, posX, posY, posZ);
+        if (block == null) {
+            return null;
+        }
+        int metadata = world.getBlockMeta(posX, posY, posZ);
+
+        // BuildCraftBlockUtil.getItemStackFromBlock's order: the item id first and the quantity
+        // second, each drawing the world's random where the block's own drop does, then the
+        // damage. dropStacks draws the quantity first and one item id per unit, which is neither
+        // the reference's order nor its one stack, so it is not used.
+        int itemId = block.getDroppedItemId(metadata, world.random);
+        int count = block.getDroppedItemCount(world.random);
+        int damage = ((BlockDropInvoker) (Object) block).grug$getDroppedItemMeta(metadata);
+        return dropOrNothing(itemId, count, damage);
+    }
+
+    /**
+     * The reference's guards and its item lookup: an id of 0 or a count of 0 leaves nothing, and
+     * the item table always holds an id the drop path named.
+     */
+    @GrugGenerated(
+            "the item-table lookup: a drop path always names an id the item table holds, so the"
+                + " null arm cannot be forced, and the reference's two guards are answered here")
+    private static BlockDrop dropOrNothing(int itemId, int count, int damage) {
+        if (itemId <= 0 || count <= 0) {
+            return null;
+        }
+        Item item = GrugLinkArms.tableEntry(Item.ITEMS, itemId);
+        return item == null ? null : new BlockDrop(item, count, damage);
     }
 
     @Override

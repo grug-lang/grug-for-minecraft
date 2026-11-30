@@ -2237,6 +2237,33 @@ public class HostFunctions {
                 response -> ((LiquidResponse) response).answerNone());
     }
 
+    public static long BlockDrop_item(long blockDropId) {
+        return withEntity(
+                "BlockDrop.item",
+                "block drop",
+                blockDropId,
+                drop -> GrugEntities.addEntity(GrugEntityType.Item, ((BlockDrop) drop).item()),
+                0L);
+    }
+
+    public static double BlockDrop_count(long blockDropId) {
+        return withEntity(
+                "BlockDrop.count",
+                "block drop",
+                blockDropId,
+                drop -> (double) ((BlockDrop) drop).count(),
+                0.0);
+    }
+
+    public static double BlockDrop_damage(long blockDropId) {
+        return withEntity(
+                "BlockDrop.damage",
+                "block drop",
+                blockDropId,
+                drop -> (double) ((BlockDrop) drop).damage(),
+                0.0);
+    }
+
     public static long BlockPos_above_n(long blockPosId, double n) {
         return withEntity(
                 "BlockPos.above_n",
@@ -2685,6 +2712,22 @@ public class HostFunctions {
                 levelId,
                 level -> GrugCore.getAdapter().getBlock(level, x, y, z),
                 "");
+    }
+
+    public static long Level_get_block_drop(long levelId, double x, double y, double z) {
+        return withEntity(
+                "Level.get_block_drop",
+                "level",
+                levelId,
+                level -> {
+                    BlockDrop drop = GrugCore.getAdapter().getBlockDrop(level, x, y, z);
+                    Object handle =
+                            drop != null
+                                    ? GrugEntities.addEntity(GrugEntityType.BlockDrop, drop)
+                                    : null;
+                    return GrugEntities.addEntity(GrugEntityType.Option, new GrugOption(handle));
+                },
+                0L);
     }
 
     public static long Level_get_liquid(long levelId, double x, double y, double z) {
