@@ -1190,6 +1190,57 @@ class GrugOwnedScreensTest {
     }
 
     @Test
+    void aSelectionKeyMovesTheSelectionAndAsksOncePerMove() {
+        GrugOwnedScreen screen = openScreen();
+        GrugWidget[] list = new GrugWidget[1];
+        recorder.onInit =
+                () -> {
+                    list[0] = declareList(screen, "list");
+                    list[0].applyRows(3);
+                };
+        init(screen, 320, 240);
+
+        GrugOwnedScreens.listRowChanged(screen, list[0], 0);
+        assertEquals(0, list[0].selected());
+        assertEquals(1, recorder.count(script.screenWidgetChangedFnId));
+        GrugOwnedScreens.listRowChanged(screen, list[0], 1);
+        assertEquals(1, list[0].selected());
+        assertEquals(2, recorder.count(script.screenWidgetChangedFnId));
+        // A key on the row already selected moves nothing, so the mod is not asked again, which a
+        // repeated Down at the list's end reaches (#1922).
+        GrugOwnedScreens.listRowChanged(screen, list[0], 1);
+        assertEquals(1, list[0].selected());
+        assertEquals(2, recorder.count(script.screenWidgetChangedFnId));
+        // An index that is not a row of the list changes nothing either.
+        GrugOwnedScreens.listRowChanged(screen, list[0], 9);
+        assertEquals(1, list[0].selected());
+        assertEquals(2, recorder.count(script.screenWidgetChangedFnId));
+    }
+
+    @Test
+    void aSelectionKeyScrollsTheMovedRowIntoTheViewport() {
+        GrugOwnedScreen screen = openScreen();
+        GrugWidget[] list = new GrugWidget[1];
+        recorder.onInit =
+                () -> {
+                    // Five ten-pixel rows fill the declared fifty-pixel height, so the tenth row
+                    // is below the viewport and moves the scroll.
+                    list[0] = declareList(screen, "list");
+                    list[0].applyRows(10);
+                };
+        init(screen, 320, 240);
+
+        GrugOwnedScreens.listRowChanged(screen, list[0], 9);
+        assertEquals(9, list[0].selected());
+        assertEquals(50.0, list[0].scroll());
+        // A key back to the first row scrolls it into view again, and neither move asks twice.
+        GrugOwnedScreens.listRowChanged(screen, list[0], 0);
+        assertEquals(0, list[0].selected());
+        assertEquals(0.0, list[0].scroll());
+        assertEquals(2, recorder.count(script.screenWidgetChangedFnId));
+    }
+
+    @Test
     void editingATextFieldAsksWidgetChangedOnlyWhenTheTextMoved() {
         GrugOwnedScreen screen = openScreen();
         GrugWidget[] field = new GrugWidget[1];
@@ -2129,6 +2180,7 @@ class GrugOwnedScreensTest {
         GrugOwnedScreens.checkboxChanged(screen, widgets[0], true);
         GrugOwnedScreens.sliderMoved(screen, widgets[1], 1.0);
         GrugOwnedScreens.listRowClicked(screen, widgets[2], 1);
+        GrugOwnedScreens.listRowChanged(screen, widgets[2], 1);
         GrugOwnedScreens.textEdited(screen, widgets[3], "b");
         assertFalse(GrugOwnedScreens.scrollList(screen, widgets[2], -1.0));
 
@@ -2152,6 +2204,8 @@ class GrugOwnedScreensTest {
 
         GrugOwnedScreens.listRowClicked(screen, list[0], -1);
         GrugOwnedScreens.listRowClicked(screen, list[0], 2);
+        GrugOwnedScreens.listRowChanged(screen, list[0], -1);
+        GrugOwnedScreens.listRowChanged(screen, list[0], 2);
         assertFalse(list[0].select(-1));
         assertFalse(list[0].select(2));
         assertEquals(-1, list[0].selected());

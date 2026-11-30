@@ -135,4 +135,53 @@ public final class GrugListMath {
         if (selected < 0) return -1;
         return selected < rows ? selected : -1;
     }
+
+    /**
+     * Whether {@code key} is one of the four that move a list's selection: the two arrows that walk
+     * the rows and the two that jump to an end.
+     */
+    public static boolean isSelectionKey(int key) {
+        return key == GrugOverlay.KEY_UP
+                || key == GrugOverlay.KEY_DOWN
+                || key == GrugOverlay.KEY_HOME
+                || key == GrugOverlay.KEY_END;
+    }
+
+    /**
+     * The selection {@code key} moves to, clamped to the rows: Down at the last row stays there and
+     * Up at the first stays there, Home is the first row and End the last, and a list with no
+     * selection starts at its first row whichever arrow it is given.
+     */
+    public static int selectionAfterKey(int selected, int rows, int key) {
+        if (rows <= 0) return -1;
+        if (key == GrugOverlay.KEY_HOME) return 0;
+        if (key == GrugOverlay.KEY_END) return rows - 1;
+        // A key the list does not take leaves the selection alone, and an unknown selection has
+        // nothing to move from, so the first row is the one a player starting with the keyboard
+        // lands on.
+        if (key != GrugOverlay.KEY_UP && key != GrugOverlay.KEY_DOWN) return selected;
+        if (selected < 0) return 0;
+        if (key == GrugOverlay.KEY_DOWN) {
+            return selected < rows - 1 ? selected + 1 : rows - 1;
+        }
+        return selected > 0 ? selected - 1 : 0;
+    }
+
+    /**
+     * The scroll that shows row {@code index} inside the viewport, moved only as far as that row
+     * needs: a row above the viewport scrolls it to the row's top edge and a row below scrolls it
+     * to the row's bottom edge. A row taller than the viewport shows its top, because its bottom
+     * edge would otherwise hide the start of the text the player is moving to. The answer is
+     * clamped to the scroll the list has, so the last row never scrolls past the end.
+     */
+    public static double scrollToShow(
+            int index, double scroll, int rows, double rowHeight, double height) {
+        double clamped = clampScroll(scroll, rows, rowHeight, height);
+        if (index < 0 || rows <= 0 || rowHeight <= 0.0 || height <= 0.0) return clamped;
+        double top = index * rowHeight;
+        double bottom = top + rowHeight;
+        if (top < clamped || rowHeight >= height) return clampScroll(top, rows, rowHeight, height);
+        if (bottom > clamped + height) return clampScroll(bottom - height, rows, rowHeight, height);
+        return clamped;
+    }
 }

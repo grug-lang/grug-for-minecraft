@@ -39,7 +39,9 @@ import java.util.Map;
  * <p>The press reaches {@code screen_click} before the widget under the mouse, and {@code take()}
  * keeps it from the widget, as the frozen API says. The wheel reaches {@code screen_scroll} before
  * the list. The keyboard reaches the focused text field and is never asked of {@code screen_key}
- * while a field has it, so typing cannot be taken from the field by the mod.
+ * while a field has it, so typing cannot be taken from the field by the mod. A list the player gave
+ * the focus takes the arrow keys, Home and End after the mod's {@code screen_key} declined them, so
+ * a keyboard-only player can move its selection (#1922).
  *
  * <p>The screen never pauses the game: a mod builds in the world it draws over. A screen the game
  * takes away, on Escape or because another screen replaced it, tells core in {@link #removed()}, on
@@ -458,6 +460,15 @@ public final class GrugOwnedScreenHost extends Screen {
             }
             if (taken) return true;
         }
+        // A list the player gave the focus moves its selection with the keys it takes, after the
+        // mod's screen_key declined them, so a keyboard-only player reaches a list's rows (#1922).
+        // A screen_key answer may have closed or reopened the screen, and the list the press was
+        // for belongs to the open time before it (#1885).
+        if (!GrugOwnedScreens.stillOpen(screen, generation)) return true;
+        if (this.getFocused() instanceof GrugListWidget list
+                && list.keyPressed(keyCode, scanCode, modifiers)) {
+            return true;
+        }
         return super.keyPressed(keyCode, scanCode, modifiers);
     }
 
@@ -706,6 +717,22 @@ public final class GrugOwnedScreenHost extends Screen {
         @Override
         public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
             return GrugOwnedScreens.scrollList(screen, widget, scrollY);
+        }
+
+        /**
+         * Moves the selection with the arrow keys, Home and End, and asks the mod through {@link
+         * GrugOwnedScreens#listRowChanged} as a click on a row does (#1922). The press is taken
+         * even when the selection cannot move, so an arrow at the list's edge does not hand the
+         * keyboard back to the game's own focus navigation.
+         */
+        @Override
+        public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+            if (!GrugListMath.isSelectionKey(keyCode)) return false;
+            GrugOwnedScreens.listRowChanged(
+                    screen,
+                    widget,
+                    GrugListMath.selectionAfterKey(widget.selected(), widget.rows(), keyCode));
+            return true;
         }
 
         @Override

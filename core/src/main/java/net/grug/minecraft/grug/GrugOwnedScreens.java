@@ -828,6 +828,19 @@ public final class GrugOwnedScreens {
         }
     }
 
+    /**
+     * The player moved a list's selection with the keyboard to {@code index}, which asks {@code
+     * screen_widget_changed} the way a click on a row does, and only when the selection changed.
+     * The row is scrolled into the view silently, so a key that repeats on the row already selected
+     * still shows it.
+     */
+    public static void listRowChanged(GrugOwnedScreen screen, GrugWidget widget, int index) {
+        if (!usable(screen, widget)) return;
+        if (widget.applyListSelection(index)) {
+            askWidgetChanged(screen, widget);
+        }
+    }
+
     /** The player edited a text field. */
     public static void textEdited(GrugOwnedScreen screen, GrugWidget widget, String text) {
         if (!usable(screen, widget)) return;
