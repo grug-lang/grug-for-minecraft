@@ -83,6 +83,34 @@ class GrugVanillaIdsTest {
     }
 
     @Test
+    void theOldMaterialWordsAreFoldedSoAModernNameMatchesTheOlderField() {
+        // The table holds names the build already keyed, so these lines are the generated form:
+        // pickaxeSteel, pickaxeGold and swordWood were keyed to ironpickaxe, goldpickaxe and
+        // swordwood. A lookup keys the name a mod wrote, which is where the old words are folded.
+        GrugVanillaIds ids =
+                GrugVanillaIds.read(
+                        TABLE,
+                        table(
+                                "B blockiron 42\nI ironpickaxe 257\nI ingotiron 265\n"
+                                        + "I goldpickaxe 285\nI swordwood 268\n"));
+
+        assertEquals(42, ids.blockId("iron_block"));
+        assertEquals(257, ids.itemId("iron_pickaxe"));
+        assertEquals(265, ids.itemId("iron_ingot"));
+        assertEquals(285, ids.itemId("golden_pickaxe"));
+        assertEquals(268, ids.itemId("wooden_sword"));
+
+        assertEquals(GrugVanillaIds.key("pickaxeSteel"), GrugVanillaIds.key("iron_pickaxe"));
+        assertEquals(GrugVanillaIds.key("pickaxeIron"), GrugVanillaIds.key("iron_pickaxe"));
+        assertEquals(GrugVanillaIds.key("pickaxeGold"), GrugVanillaIds.key("golden_pickaxe"));
+        assertEquals(GrugVanillaIds.key("applegold"), GrugVanillaIds.key("golden_apple"));
+        assertEquals(GrugVanillaIds.key("swordWood"), GrugVanillaIds.key("wooden_sword"));
+        assertEquals(GrugVanillaIds.key("pickaxeWood"), GrugVanillaIds.key("wooden_pickaxe"));
+        // A modern name that already says gold is not changed by the fold.
+        assertEquals("goldpickaxe", GrugVanillaIds.key("gold_pickaxe"));
+    }
+
+    @Test
     void aJarWithoutTheTableIsFatal() {
         IllegalStateException error =
                 assertThrows(IllegalStateException.class, () -> GrugVanillaIds.read(TABLE, null));
