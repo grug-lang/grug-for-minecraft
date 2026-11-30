@@ -580,6 +580,19 @@ public interface ModLoaderAdapter {
      */
     String getLiquid(Object levelObj, double x, double y, double z);
 
+    /**
+     * Whether the space at the position holds the still form of the liquid it holds, a source
+     * rather than a flowing block: the question {@link #getLiquid} cannot answer, because it names
+     * a flowing liquid by its still name too (#1626).
+     *
+     * <p>The four loaders before 1.20.6 have a separate flowing block and each answers this from
+     * its own block. 1.20.6 keeps one block per liquid and answers it from the fluid state's source
+     * flag. A loader that has not implemented it answers false rather than guessing.
+     */
+    default boolean isLiquidSource(Object levelObj, double x, double y, double z) {
+        return false;
+    }
+
     boolean isAir(Object levelObj, double x, double y, double z);
 
     /**

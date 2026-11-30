@@ -2865,6 +2865,24 @@ public class HostFunctions {
                 0L);
     }
 
+    /**
+     * Whether the space holds the still form of the liquid it holds, so the caller can tell a
+     * source from a flowing liquid that {@link #Level_get_liquid} names alike.
+     *
+     * <p>What a source is differs per version: the four loaders before 1.20.6 have a separate
+     * flowing block, and 1.20.6 has one block per liquid and reads its fluid state's source flag.
+     * The adapter answers each version's own question, and a loader that has not implemented it
+     * answers false rather than guessing.
+     */
+    public static boolean Level_is_liquid_source(long levelId, double x, double y, double z) {
+        return withEntity(
+                "Level.is_liquid_source",
+                "level",
+                levelId,
+                level -> GrugCore.getAdapter().isLiquidSource(level, x, y, z),
+                false);
+    }
+
     public static boolean Level_is_air(long levelId, double x, double y, double z) {
         return withEntity(
                 "Level.is_air",
@@ -4635,6 +4653,55 @@ public class HostFunctions {
                 "item",
                 itemId,
                 item -> GrugRenderPass.recordItem(item, (int) damage, (int) count, x, y, z));
+    }
+
+    /**
+     * Draws a box with one of the mod's own textures, on top of the chunk geometry, for this frame,
+     * the way the reference's {@code RenderEntityBlock} draws a block entity's boxes.
+     *
+     * <p>The texture is resolved here rather than in the loader, so a texture no mod ships is
+     * reported at the call that named it instead of at a frame that quietly left it out. What the
+     * loader draws is the box split into unit cubes with the game's own brightness, which the
+     * {@code mod_api.json} description says.
+     */
+    public static void RenderFrameContext_draw_box(
+            long contextId,
+            String texture,
+            double x1,
+            double y1,
+            double z1,
+            double x2,
+            double y2,
+            double z2) {
+        if (!requireContext("RenderFrameContext.draw_box", contextId)) return;
+
+        String problem = boxTextureProblem(texture);
+        if (problem == null) {
+            problem = GrugRenderPass.recordBox(texture, x1, y1, z1, x2, y2, z2);
+        }
+        if (problem != null) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr, "RenderFrameContext.draw_box: " + problem);
+        }
+    }
+
+    /**
+     * What is wrong with a {@code draw_box} texture, or null when a mod ships it.
+     *
+     * <p>The compiler rewrites {@code r"assets/..."} to {@code <mod>/assets/...}, so the resource
+     * names its mod first and joining it onto the mods directory finds the file. The assets tree is
+     * the one a client reads as pictures, so a path outside it is refused rather than opened.
+     */
+    private static String boxTextureProblem(String texture) {
+        String path = texture.replace('\\', '/');
+        if (path.indexOf("/assets/") <= 0) {
+            return "The texture " + texture + " is not a file under assets/.";
+        }
+        File file = new File(GrugCore.getAdapter().getGrugModsDirectory(), path);
+        if (!file.isFile()) {
+            return "The texture " + texture + " is not a file the mod ships.";
+        }
+        return null;
     }
 
     /**

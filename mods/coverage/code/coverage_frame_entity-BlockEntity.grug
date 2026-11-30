@@ -26,6 +26,10 @@ refused_empty_model: bool = false
 # returning an empty Option, and the golden has no list at all.
 has_list_item: bool = false
 
+# Whether the frame has already made its two refused draws, so each happens once per block entity.
+# A draw_box with an inverted pair is reported and not drawn, like the two above.
+refused_box: bool = false
+
 # The list and energy tests save through the packet and the frame pass reads them, so this block
 # has to be a receiver. The number test does not need it, and the golden has an empty store.
 export init(ctx: BlockEntityInitContext) {
@@ -47,6 +51,14 @@ export render_frame(ctx: RenderFrameContext) {
     # change has to stay inside the frame when the box is shifted by that much.
     if me.get_saved_number("fluid") > 0 {
         ctx.draw_liquid("minecraft:water", -0.5, 0.0, -0.5, 1.5, 1.5, 1.5)
+    }
+
+    # A box drawn with the mod's own texture, which is the path a reference's EntityBlock takes
+    # through RenderEntityBlock. It is two blocks across and one and a half high, so the loader's
+    # cube loop runs more than once on an axis, and it reaches past the block on every side for the
+    # same reason the liquid does. coverage_frame_box saves the number and compares two captures.
+    if me.get_saved_number("box") > 0 {
+        ctx.draw_box(r"assets/grug/textures/block/coverage_block.png", -0.5, 0.0, -0.5, 1.5, 1.5, 1.5)
     }
 
     # A log is a block item, so it is a cube a quarter of a block across, lifted a quarter. The
@@ -99,5 +111,9 @@ export render_frame(ctx: RenderFrameContext) {
     } else if not refused_empty_model {
         refused_empty_model = true
         ctx.draw_model(r"assets/grug/models/block/coverage_model_empty.json", 0, 0, 0, 0, 0, 0)
+    } else if not refused_box {
+        # An inverted pair is reported and nothing of the box is drawn, like the two above.
+        refused_box = true
+        ctx.draw_box(r"assets/grug/textures/block/coverage_block.png", 1.0, 0.0, 0.0, 0.0, 1.0, 1.0)
     }
 }

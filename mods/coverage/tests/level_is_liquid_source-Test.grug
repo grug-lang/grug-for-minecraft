@@ -1,0 +1,59 @@
+# Covers Level.is_liquid_source, the read a pump makes to tell a source from a liquid that only
+# flows (#2035): Level.get_liquid names both alike, so a pump cannot key its flood on it. A stone
+# block and air are not liquids and are never a source. The four loaders before 1.20.6 have a
+# separate flowing block, and letting a source fall into the air beside it gives one whose metadata
+# is not zero, while 1.20.6's fluid state says the falling water is not the source either. The
+# source itself stays a source, and lava is one too.
+export init(ctx: TestInitContext) {
+    # Four hundred ticks is far more than falling water needs, and covers the frames the wait costs.
+    ctx.set_max_ticks(400)
+}
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y()) + 20
+    z: number = Math.floor(origin.z())
+
+    if ctx.current_tick() == 0 {
+        # Terrain can reach 20 blocks above the origin, so climb until the spot is air instead of
+        # trusting the offset, as level_get_liquid-Test does.
+        steps: number = 0
+        while not level.is_air(x, y, z) and steps < 64 {
+            y = y + 1
+            steps = steps + 1
+        }
+        ctx.assert(level.is_air(x, y, z), "The test spot should start as air.")
+
+        # A non-liquid is never a source, and neither is the empty space above it.
+        level.place_block(x, y, z, "minecraft:stone")
+        ctx.assert(not level.is_liquid_source(x, y, z), "Stone should not be a liquid source.")
+        ctx.assert(not level.is_liquid_source(x, y + 1, z), "Air should not be a liquid source.")
+
+        # The water is placed so it falls into the air below, which is not a source on any loader.
+        level.place_block(x, y - 1, z, "minecraft:air")
+        level.place_block(x, y, z, "minecraft:water")
+        ctx.assert(level.is_liquid_source(x, y, z), "A placed water block should be a source.")
+        ctx.not_done()
+    } else if ctx.current_tick() < 80 {
+        falling: Option[string] = level.get_liquid(x, y - 1, z)
+        if not falling.has() {
+            ctx.not_done()
+        } else {
+            ctx.assert(falling.unwrap() == "minecraft:water", "Falling water is still named minecraft:water.")
+            ctx.assert(not level.is_liquid_source(x, y - 1, z), "Falling water should not be a source.")
+            ctx.assert(level.is_liquid_source(x, y, z), "The source above should still be a source.")
+
+            # Lava is the other liquid the reference pumps, and its still block is a source too.
+            level.place_block(x, y + 1, z, "minecraft:lava")
+            ctx.assert(level.is_liquid_source(x, y + 1, z), "A placed lava block should be a source.")
+
+            level.place_block(x, y, z, "minecraft:air")
+            level.place_block(x, y + 1, z, "minecraft:air")
+            ctx.assert(not level.is_liquid_source(x, y, z), "The cleared cell should not be a source.")
+        }
+    } else {
+        ctx.assert(false, "The water never fell into the cell below the source.")
+    }
+}
