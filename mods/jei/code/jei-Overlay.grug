@@ -15,17 +15,24 @@
 # all, which is also what the reference does.
 
 # The search field is the 20 pixel bar at the bottom of that area, as wide as the grid. A left press
-# on it focuses it and every other press unfocuses it, the page buttons and the items included,
-# which is what the reference does: CombinedInputHandler.handleClickInternal calls
-# TextFieldInputHandler.handleMouseClickedOut on the field's handler for every press its
-# handleUserInput did not take, and that unfocuses (TextFieldInputHandler.java:75-77). The
-# reference's other unfocus paths, Enter and Escape (:24-26), are keys the host does not deliver. It
-# unfocuses on a screen change too. While it is focused the letters, the digits and the
-# space are typed into it and backspace deletes the last character, and the list shows only the
-# items the text matches, the reference's own search syntax (see search_item_count): a word matches
-# the item's name and its tooltip, an @ word its mod names and ids, a # word its tooltip and a $
-# word its tags, a minus removes, a bar separates alternatives. A change of the text goes back to
-# the first page. See #865.
+# on it focuses it and puts the caret at the end, and every other press unfocuses it, the page
+# buttons and the items included, which is what the reference does:
+# CombinedInputHandler.handleClickInternal calls TextFieldInputHandler.handleMouseClickedOut on the
+# field's handler for every press its handleUserInput did not take, and that unfocuses
+# (TextFieldInputHandler.java:75-77). Enter and Escape give the keyboard back to the screen, the
+# reference's other unfocus paths (:24-26), and so does a screen change. While it is focused the
+# letters, the digits and the space are typed into it, backspace and delete remove the character
+# before and after the caret, the left and right arrows move it by one, Home and End take it to
+# either end, and up and down show the previous and the next search from the field's history, which
+# is the reference's TextHistory: at most 100 searches, the latest at the end, a search the field
+# shows again moved to the end, an up that reaches past the oldest search leaving the field alone,
+# and a down past the newest search emptying it. The
+# list shows only the items the text matches, the reference's own search syntax (see
+# search_item_count): a word matches the item's name and its tooltip, an @ word its mod names and
+# ids, a # word its tooltip and a $ word its tags, a minus removes, a bar separates alternatives. A
+# change of the text goes back to the first page. The field has no selection, clipboard or blinking
+# caret, and a press inside it puts the caret at the end rather than where the pointer is (#1748).
+# See #865 and #1748.
 
 slot: number = 18
 max_columns: number = 9
@@ -55,9 +62,18 @@ shown: bool = true
 toggle_key: number = 79
 
 # The search field's text, whether it has the keyboard, and the serial of the screen last drawn,
-# which says when the screen changed.
+# which says when the screen changed. The caret is the index of the character it is before, from 0
+# to the text's length.
 query: string = ""
 focused: bool = false
+caret: number = 0
+
+# The searches the field has shown, oldest first and one per line: the reference's TextHistory,
+# which keeps at most 100, has none for the empty text, and moves a search it is given again to the
+# end. A line is never empty, so a newline separates them.
+history: string = ""
+history_count: number = 0
+max_history: number = 100
 
 # Whether the last frame drew the field, which it does not when the grid does not fit: a field that
 # is not on the screen takes no key.
@@ -72,12 +88,21 @@ max_query: number = 128
 # The key codes of the keys that edit the field, which the host gives the same on every loader.
 key_space: number = 32
 key_backspace: number = 8
+key_escape: number = 256
+key_enter: number = 257
+key_delete: number = 261
+key_right: number = 262
+key_left: number = 263
+key_down: number = 264
+key_up: number = 265
+key_home: number = 268
+key_end: number = 269
 
 export render(ctx: OverlayRenderContext) {
     # A new screen unfocuses the field before anything can return early, so a screen where the grid
     # does not fit cannot leave an invisible field holding the keyboard.
     if ctx.screen_serial() != seen_screen {
-        focused = false
+        _set_focused(false)
         seen_screen = ctx.screen_serial()
     }
     field_visible = false
@@ -173,7 +198,7 @@ export click(ctx: OverlayClickContext) {
     columns: number = _columns(screen_width, ctx.gui_left(), ctx.gui_width())
     rows: number = _rows(ctx.screen_height())
     if columns < min_columns or rows < min_rows {
-        focused = false
+        _set_focused(false)
         return
     }
 
@@ -181,19 +206,24 @@ export click(ctx: OverlayClickContext) {
     per_page: number = columns * rows
     _fit_page(per_page, count)
     if button == 1 and _on_search(ctx.mouse_x(), ctx.mouse_y(), screen_width, ctx.gui_left(), ctx.gui_width(), columns, ctx.screen_height()) {
-        # A right click on the field clears it and focuses it, the reference's text field.
+        # A right click on the field clears it and focuses it, the reference's text field, whose
+        # value is emptied before it takes the keyboard.
         query = ""
+        caret = 0
         page = 0
-        focused = true
+        _set_focused(true)
         ctx.take()
         return
     }
     # Every press the field does not take unfocuses it, the page buttons and the items included, and
     # a press on the field itself focuses it again below.
-    focused = false
+    _set_focused(false)
     if button == 0 {
         if _on_search(ctx.mouse_x(), ctx.mouse_y(), screen_width, ctx.gui_left(), ctx.gui_width(), columns, ctx.screen_height()) {
-            focused = true
+            # A press on the field takes the keyboard and puts the caret at the end, which is
+            # where the reference puts it for a click past the text.
+            caret = String.length(query)
+            _set_focused(true)
             ctx.take()
             return
         }
@@ -260,29 +290,75 @@ export key(ctx: OverlayKeyContext) {
         return
     }
 
-    # The field's text is the character the press typed, with shift and the keyboard layout already
-    # applied, which is how a quote, a minus, a bar or an @ gets in at all: those keys have no key
-    # number of their own (#1741). On a loader that sends the character as its own event, the key
-    # press of the same letter arrives first with no character, and the field takes it so the
-    # screen's own handler cannot close the inventory on it; the character event appends the letter.
-    character: number = ctx.character()
-    if character > 0 {
-        if String.length(query) < max_query {
-            query = String.concat(query, String.from_character(character))
-            page = 0
-        }
+    # Enter and Escape give the keyboard back to the screen, the reference's other unfocus paths
+    # (TextFieldInputHandler.java:24-26), so the screen does not receive them while the field holds
+    # it.
+    key: number = ctx.key()
+    if key == key_enter or key == key_escape {
+        _set_focused(false)
         ctx.take()
         return
     }
 
-    key: number = ctx.key()
+    # The field's text is the character the press typed, with shift and the keyboard layout already
+    # applied, which is how a quote, a minus, a bar or an @ gets in at all: those keys have no key
+    # number of their own (#1741). On a loader that sends the character as its own event, the key
+    # press of the same letter arrives first with no character, and the field takes it so the
+    # screen's own handler cannot close the inventory on it; the character event types the letter
+    # at the caret.
+    character: number = ctx.character()
+    if character > 0 {
+        _insert(character)
+        ctx.take()
+        return
+    }
+
     if key == key_backspace {
-        length: number = String.length(query)
-        if length > 0 {
-            query = String.substring(query, 0, length - 1)
-            page = 0
+        _backspace()
+        ctx.take()
+        return
+    }
+    if key == key_delete {
+        _delete_at_caret()
+        ctx.take()
+        return
+    }
+    if key == key_left {
+        if caret > 0 {
+            caret = caret - 1
         }
         ctx.take()
+        return
+    }
+    if key == key_right {
+        if caret < String.length(query) {
+            caret = caret + 1
+        }
+        ctx.take()
+        return
+    }
+    if key == key_home {
+        caret = 0
+        ctx.take()
+        return
+    }
+    if key == key_end {
+        caret = String.length(query)
+        ctx.take()
+        return
+    }
+    # Up and down show the previous and the next search, and a press that changes nothing is left to
+    # the screen, which is what the reference's handler does when its history has nothing to answer.
+    if key == key_up {
+        if _history_previous() {
+            ctx.take()
+        }
+        return
+    }
+    if key == key_down {
+        if _history_next() {
+            ctx.take()
+        }
         return
     }
     # A letter, a digit or the space bar with no character of its own is the first event of a press
@@ -326,7 +402,7 @@ export scroll(ctx: OverlayScrollContext) {
 }
 
 # The search field: an outline that is drawn white while it has the keyboard, with the text and,
-# while focused, an underscore cursor after it. The field's text is white, the reference's own
+# while focused, an underscore cursor at the caret. The field's text is white, the reference's own
 # colour, and red when nothing matches, which is its filter-empty colour.
 local _draw_search(ctx: OverlayRenderContext, left: number, width: number, screen_height: number) {
     top: number = screen_height - border_margin - search_height
@@ -339,20 +415,184 @@ local _draw_search(ctx: OverlayRenderContext, left: number, width: number, scree
         ctx.draw_box(right - 1, top + 1, right, bottom - 1)
     }
     text: string = query
+    cursor: number = caret
     if focused {
-        text = String.concat(query, "_")
+        # The cursor is the underscore at its place in the text, which is the character the field
+        # shows there rather than a second drawing call.
+        text = String.concat(String.substring(query, 0, caret), String.concat("_", String.substring(query, caret, String.length(query))))
     }
-    # The text is cut to its last characters when it is wider than the field, which the typed end of
-    # it stays visible in; a character is at most 6 pixels wide with its spacing.
+    # The text is cut to its last characters when it is wider than the field, which the caret stays
+    # visible in; a character is at most 6 pixels wide with its spacing.
     fit: number = Math.floor((width - 10) / 6)
     if String.length(text) > fit {
-        text = String.substring(text, String.length(text) - fit, String.length(text))
+        first: number = 0
+        if cursor + 1 > fit {
+            first = cursor + 1 - fit
+        }
+        text = String.substring(text, first, first + fit)
     }
     color: Color = Color.rgb(255, 255, 255)
     if search_item_count(query) == 0 {
         color = Color.rgb(255, 85, 85)
     }
     ctx.draw_text(text, left + 4, top + 6, color)
+}
+
+# Puts the caret at index, which is where a character typed now goes.
+local _insert(character: number) {
+    if String.length(query) >= max_query {
+        return
+    }
+    prefix: string = String.substring(query, 0, caret)
+    suffix: string = String.substring(query, caret, String.length(query))
+    query = String.concat(prefix, String.concat(String.from_character(character), suffix))
+    caret = caret + 1
+    page = 0
+}
+
+# Removes the character before the caret, which is the reference's backspace.
+local _backspace() {
+    if caret <= 0 {
+        return
+    }
+    prefix: string = String.substring(query, 0, caret - 1)
+    suffix: string = String.substring(query, caret, String.length(query))
+    query = String.concat(prefix, suffix)
+    caret = caret - 1
+    page = 0
+}
+
+# Removes the character after the caret, which is the reference's delete key.
+local _delete_at_caret() {
+    length: number = String.length(query)
+    if caret >= length {
+        return
+    }
+    prefix: string = String.substring(query, 0, caret)
+    suffix: string = String.substring(query, caret + 1, length)
+    query = String.concat(prefix, suffix)
+    page = 0
+}
+
+# Takes or gives the keyboard, and gives the text the field showed to the history, which is what the
+# reference's setFocused does on every change of it.
+local _set_focused(value: bool) {
+    if focused == value {
+        return
+    }
+    focused = value
+    _history_add(query)
+}
+
+# Adds a non-empty search to the end of the history, taking an earlier copy out first, and drops the
+# oldest search past the limit: the reference's TextHistory.add.
+local _history_add(text: string) bool {
+    if String.length(text) == 0 {
+        return false
+    }
+    earlier: number = _history_index_of(text)
+    if earlier >= 0 {
+        _history_remove_at(earlier)
+    }
+    if history_count == 0 {
+        history = text
+    } else {
+        history = String.concat(history, String.concat(String.from_character(10), text))
+    }
+    history_count = history_count + 1
+    if history_count > max_history {
+        _history_remove_at(0)
+    }
+    return true
+}
+
+# Where a search sits in the history, or -1 when it is not there.
+local _history_index_of(text: string) number {
+    index: number = 0
+    while index < history_count {
+        if _history_line(index) == text {
+            return index
+        }
+        index = index + 1
+    }
+    return -1
+}
+
+# The search at one position of the history, counted from the oldest.
+local _history_line(index: number) string {
+    start: number = 0
+    current: number = 0
+    while current < index {
+        rest: string = String.substring(history, start, String.length(history))
+        found: number = String.index_of(rest, String.from_character(10))
+        if found < 0 {
+            return ""
+        }
+        start = start + found + 1
+        current = current + 1
+    }
+    rest: string = String.substring(history, start, String.length(history))
+    found: number = String.index_of(rest, String.from_character(10))
+    if found < 0 {
+        return rest
+    }
+    return String.substring(rest, 0, found)
+}
+
+# Takes one search out of the history, which keeps every other search in order.
+local _history_remove_at(remove: number) {
+    rebuilt: string = ""
+    index: number = 0
+    while index < history_count {
+        if index != remove {
+            if String.length(rebuilt) == 0 {
+                rebuilt = _history_line(index)
+            } else {
+                rebuilt = String.concat(rebuilt, String.concat(String.from_character(10), _history_line(index)))
+            }
+        }
+        index = index + 1
+    }
+    history = rebuilt
+    history_count = history_count - 1
+}
+
+# Shows the search before the one the field has, adding the field's own search to the history first
+# when it is a new one: the reference's TextHistory.getPrevious. A press that finds nothing before
+# the current search changes nothing and is not taken.
+local _history_previous() bool {
+    index: number = _history_index_of(query)
+    if index < 0 {
+        if _history_add(query) {
+            index = history_count - 1
+        } else {
+            index = history_count
+        }
+    }
+    if index <= 0 {
+        return false
+    }
+    query = _history_line(index - 1)
+    caret = String.length(query)
+    page = 0
+    return true
+}
+
+# Shows the search after the one the field has, and empties the field after the newest search: the
+# reference's TextHistory.getNext. A search the history does not have has nothing after it.
+local _history_next() bool {
+    index: number = _history_index_of(query)
+    if index < 0 {
+        return false
+    }
+    if index + 1 < history_count {
+        query = _history_line(index + 1)
+    } else {
+        query = ""
+    }
+    caret = String.length(query)
+    page = 0
+    return true
 }
 
 # Whether a point is on the search field.
