@@ -2,9 +2,11 @@
 # dollar word in the paths of its tags, and a caret or an ampersand stays part of the word, because
 # the reference's colour and resource location searches are off in its default configuration. A
 # lone prefix is no word, and a prefix word is never matched against the item's name alone. The
-# smoketest's toy items are the one host whose tooltip lines and tags this test can name: apple's
-# tooltip says food, a bucket's holds fluid, and the ingots carry the ingots tag. A loader's own
-# tooltips and tags differ by version, so those are read through the search's own answers.
+# smoketest's toy items are the one host whose tooltip lines and tags this test can name exactly:
+# apple's tooltip says food, a bucket's holds fluid, and the ingots carry the ingots tag. A loader's
+# own tooltips and tags differ by version, so those are read through the search's own answers; on
+# 1.20.6 the vanilla item and block tags are named, and this version's block items answer the tags
+# of the block they place.
 export tick(ctx: TestTickContext) {
     if ctx.current_tick() != 0 {
         return
@@ -22,6 +24,13 @@ export tick(ctx: TestTickContext) {
     ctx.assert(search_item_count("$zzzzqqqq|@minecraft") == search_item_count("@minecraft"), "A tag alternative that lists nothing should add nothing.")
     ctx.assert(search_item_count("@minecraft -#zzzzqqqq") == search_item_count("@minecraft"), "A minus tooltip word no item has should remove nothing.")
     ctx.assert(search_item_count("@minecraft -$zzzzqqqq") == search_item_count("@minecraft"), "A minus tag path no item has should remove nothing.")
+
+    if me.loader_name() == "1.20.6-forge" {
+        ctx.assert(search_item_count("$planks") > 0, "An item tag path should list the items in it.")
+        ctx.assert(search_item_count("$planks") < total, "An item tag should list only its own items.")
+        ctx.assert(search_item_count("$mineable/axe") > 0, "A block item should answer the tags of the block it places.")
+        ctx.assert(search_item_count("$minecraft") == 0, "A tag's namespace should not be searched, only its path.")
+    }
 
     if me.loader_name() == "smoketest" {
         ctx.assert(search_item_count("#food") == 1, "A hash word should be searched in the tooltip only.")

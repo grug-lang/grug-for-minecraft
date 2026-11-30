@@ -1,0 +1,346 @@
+# The search field's caret and history (#1748). The caret moves with the left and right arrows,
+# Home and End, backspace removes the character before it and delete the one after it, and a typed
+# character goes in at the caret; each round edits a search and then presses the first cell, so a
+# key that moved the caret differently would leave a different search and, usually, no first item at
+# all. The history is read the same way: Enter and Escape give the keyboard back to the screen, up
+# shows the previous search and down the next one, and a down past the newest search empties the
+# field. The history outlives a search and a test file, so each history round adds its own searches
+# to its end first and reads back only those. Alpha has no item names, so its list has nothing to
+# search by and the test is not run there. See #865 and #1748.
+
+started: bool = false
+opened: bool = false
+waited: number = 0
+step: number = 0
+round: number = 0
+# The item the round's press should give, which it reads from the search the test expects its edits
+# to leave.
+expected: Option[Item] = Option.new()
+
+export tick(ctx: TestTickContext) {
+    if not started {
+        started = true
+        if not me.overlay_supported() or me.loader_name() == "a1.1.2_01-ornithe" {
+            return
+        }
+        ctx.close_screen()
+        ctx.not_done()
+        return
+    }
+
+    # A world frame has to be drawn before a screen that shows the player opens (#1287); the failure
+    # bound is what says it never came, not a wait.
+    if not opened {
+        waited = waited + 1
+        ctx.assert(waited < 1000, "The world should settle before the inventory opens.")
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        ctx.open_inventory(ctx.get_player())
+        opened = true
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    if not ctx.screen_open() {
+        waited = waited + 1
+        ctx.assert(waited < 100, "The player's inventory screen should open.")
+        ctx.not_done()
+        return
+    }
+
+    if not ctx.overlay_drawn() {
+        waited = waited + 1
+        ctx.assert(waited < 200, "A frame with the overlay should be drawn on the open screen.")
+        ctx.not_done()
+        return
+    }
+
+    if step == 0 {
+        waited = 0
+        # Rounds 0 to 5 edit a search with the caret keys, round 6 is the unfocus keys, and rounds 7
+        # to 10 read the history.
+        if round == 6 {
+            _focus_keys(ctx)
+            round = 7
+            ctx.not_done()
+            return
+        }
+        _start_round(ctx)
+        step = 1
+        ctx.not_done()
+        return
+    }
+
+    if step == 1 {
+        if not _arrived(ctx) {
+            ctx.not_done()
+            return
+        }
+        ctx.clear_held_item(ctx.get_player())
+        step = 2
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    # The hand has to be empty before the next press gives an item, or the give merges into what it
+    # still holds.
+    if ctx.get_player().get_held_item().has() {
+        waited = waited + 1
+        ctx.assert(waited < 200, "The hand should be empty after it is cleared.")
+        ctx.not_done()
+        return
+    }
+
+    if round == 10 {
+        # The search text outlives the screen, so the field is emptied before the screen closes.
+        ctx.assert(ctx.click_screen(_field_x(ctx), _field_y(ctx), 1), "A right click on the field should empty the search before the screen closes.")
+        ctx.close_screen()
+        return
+    }
+
+    round = round + 1
+    step = 0
+    ctx.not_done()
+}
+
+# One round's search: the field is emptied and focused, the round's text is typed and edited, and
+# the first cell is pressed, which gives the item the edited text names.
+local _start_round(ctx: TestTickContext) {
+    # A right click on the field empties it and focuses it. The focus change also adds the search the
+    # field showed to the history, which the history rounds read back.
+    ctx.assert(ctx.click_screen(_field_x(ctx), _field_y(ctx), 1), "A right click on the field should clear it and focus it.")
+    if round == 0 {
+        # Left three times from the end of "ironore" puts the caret before its last three
+        # characters, so the space typed there makes "iron ore".
+        _type(ctx, "ironore")
+        _key(ctx, 263, "The left arrow should be taken while the field is focused.")
+        _key(ctx, 263, "The left arrow should be taken while the field is focused.")
+        _key(ctx, 263, "The left arrow should be taken while the field is focused.")
+        _key(ctx, 32, "The space bar should be taken while the field is focused.")
+    } else if round == 1 {
+        _type(ctx, "ron")
+        _key(ctx, 268, "Home should be taken while the field is focused.")
+        _type(ctx, "i")
+    } else if round == 2 {
+        _type(ctx, "iro")
+        _key(ctx, 268, "Home should be taken while the field is focused.")
+        _key(ctx, 269, "End should be taken while the field is focused.")
+        _type(ctx, "n")
+    } else if round == 3 {
+        _type(ctx, "ion")
+        _key(ctx, 268, "Home should be taken while the field is focused.")
+        _key(ctx, 262, "The right arrow should be taken while the field is focused.")
+        _type(ctx, "r")
+    } else if round == 4 {
+        # Left one and delete removes the character after the caret, the x; a delete that removed
+        # the last character would leave "ironx" unchanged and list nothing.
+        _type(ctx, "ironx")
+        _key(ctx, 263, "The left arrow should be taken while the field is focused.")
+        _key(ctx, 261, "Delete should be taken while the field is focused.")
+    } else if round == 5 {
+        # "irron" with the caret after "ir" and a backspace leaves "iron"; a backspace that removed
+        # the last character instead would leave "irro".
+        _type(ctx, "irron")
+        _key(ctx, 268, "Home should be taken while the field is focused.")
+        _key(ctx, 262, "The right arrow should be taken while the field is focused.")
+        _key(ctx, 262, "The right arrow should be taken while the field is focused.")
+        _key(ctx, 8, "Backspace should be taken while the field is focused.")
+    } else if round == 7 {
+        # The first search the history rounds read: the press on the cell unfocuses the field, which
+        # adds it.
+        _type(ctx, "iron")
+    } else if round == 8 {
+        # The focus change adds the search the field showed, "iron", to the history before "gold".
+        _type(ctx, "gold")
+    } else if round == 9 {
+        # Up twice walks back over "gold" and "iron", and down twice walks forward again, so the
+        # field shows "coal" when the first cell is pressed.
+        _type(ctx, "coal")
+        _key(ctx, 265, "Up should show the previous search.")
+        _key(ctx, 265, "Up should show the previous search.")
+        _key(ctx, 264, "Down should show the next search.")
+        _key(ctx, 264, "Down should show the next search.")
+    } else {
+        # A down past the newest search empties the field, so the whole list is shown again.
+        _type(ctx, "coal")
+        _key(ctx, 264, "Down past the newest search should be taken and empty the field.")
+    }
+    expected.set(_round_item(round))
+    ctx.assert(ctx.click_screen(_cell_x(ctx), _cell_y(), 1), "The overlay should take a press on its first cell.")
+}
+
+# The item a round's edited search lists first.
+local _round_item(which: number) Item {
+    if which == 0 {
+        return search_item_at("iron ore", 0)
+    }
+    if which == 7 {
+        return search_item_at("iron", 0)
+    }
+    if which == 8 {
+        return search_item_at("gold", 0)
+    }
+    if which == 9 {
+        return search_item_at("coal", 0)
+    }
+    if which == 10 {
+        return search_item_at("", 0)
+    }
+    return search_item_at("iron", 0)
+}
+
+# Enter and Escape give the keyboard back to the screen while the field holds it, and a letter
+# reaches the field again only once a press on it takes the keyboard back.
+local _focus_keys(ctx: TestTickContext) {
+    ctx.assert(ctx.click_screen(_field_x(ctx), _field_y(ctx), 1), "A right click on the field should clear it and focus it.")
+    _type(ctx, "iron")
+    _key(ctx, 257, "Enter should be taken while the field is focused.")
+    ctx.assert(not ctx.press_screen_key(73, false, false, true), "A letter should not be taken after Enter.")
+    ctx.assert(ctx.screen_open(), "Enter should give the keyboard back without closing the screen.")
+    ctx.assert(ctx.click_screen(_field_x(ctx), _field_y(ctx), 0), "A left click on the field should focus it again.")
+    _key(ctx, 256, "Escape should be taken while the field is focused.")
+    ctx.assert(not ctx.press_screen_key(73, false, false, true), "A letter should not be taken after Escape.")
+    ctx.assert(ctx.screen_open(), "Escape should give the keyboard back without closing the screen.")
+}
+
+# Types the text, which the overlay should take every character of.
+local _type(ctx: TestTickContext, text: string) {
+    index: number = 0
+    while index < String.length(text) {
+        letter: string = String.substring(text, index, index + 1)
+        _key(ctx, _letter_code(letter), "A character should be taken while the field is focused.")
+        index = index + 1
+    }
+}
+
+local _key(ctx: TestTickContext, key: number, message: string) {
+    ctx.assert(ctx.press_screen_key(key, false, false, true), message)
+}
+
+# Whether the item the round's press gave has reached the player's hand, and is the expected one.
+local _arrived(ctx: TestTickContext) bool {
+    waited = waited + 1
+    held: Option[Item] = ctx.get_player().get_held_item()
+    if not held.has() {
+        ctx.assert(waited < 200, "The item a press on the list gives should reach the player's hand.")
+        return false
+    }
+    ctx.assert(equals(held.unwrap(), expected.unwrap()), "The press should give the item the edited search names.")
+    return true
+}
+
+# The code a press of the lower case letter answers, which is the upper case letter's character code.
+local _letter_code(letter: string) number {
+    if letter == "a" {
+        return 65
+    }
+    if letter == "b" {
+        return 66
+    }
+    if letter == "c" {
+        return 67
+    }
+    if letter == "d" {
+        return 68
+    }
+    if letter == "e" {
+        return 69
+    }
+    if letter == "f" {
+        return 70
+    }
+    if letter == "g" {
+        return 71
+    }
+    if letter == "h" {
+        return 72
+    }
+    if letter == "i" {
+        return 73
+    }
+    if letter == "j" {
+        return 74
+    }
+    if letter == "k" {
+        return 75
+    }
+    if letter == "l" {
+        return 76
+    }
+    if letter == "m" {
+        return 77
+    }
+    if letter == "n" {
+        return 78
+    }
+    if letter == "o" {
+        return 79
+    }
+    if letter == "p" {
+        return 80
+    }
+    if letter == "q" {
+        return 81
+    }
+    if letter == "r" {
+        return 82
+    }
+    if letter == "s" {
+        return 83
+    }
+    if letter == "t" {
+        return 84
+    }
+    if letter == "u" {
+        return 85
+    }
+    if letter == "v" {
+        return 86
+    }
+    if letter == "w" {
+        return 87
+    }
+    if letter == "x" {
+        return 88
+    }
+    if letter == "y" {
+        return 89
+    }
+    return 90
+}
+
+# The field is the 20 pixel bar 6 pixels above the bottom of the screen, as wide as the grid.
+local _field_x(ctx: TestTickContext) number {
+    return _grid_x(ctx) + 10
+}
+
+local _field_y(ctx: TestTickContext) number {
+    return ctx.gui_top() * 2 + ctx.gui_height() - 6 - 10
+}
+
+local _cell_x(ctx: TestTickContext) number {
+    return _grid_x(ctx) + 9
+}
+
+local _cell_y() number {
+    return 28 + 9
+}
+
+local _grid_x(ctx: TestTickContext) number {
+    display_left: number = ctx.gui_left() + ctx.gui_width()
+    available_width: number = ctx.screen_width() - display_left - 12
+    return display_left + 6 + (available_width - _columns(ctx) * 18)
+}
+
+local _columns(ctx: TestTickContext) number {
+    available_width: number = ctx.screen_width() - ctx.gui_left() - ctx.gui_width() - 12
+    columns: number = Math.floor(available_width / 18)
+    if columns > 9 {
+        columns = 9
+    }
+    return columns
+}
