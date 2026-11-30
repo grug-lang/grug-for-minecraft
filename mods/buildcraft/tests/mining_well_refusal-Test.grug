@@ -17,9 +17,14 @@ export tick(ctx: TestTickContext) {
     level.place_block(x + 4, y, z, "grug:mining_well")
     level.place_block(x + 4, y - 1, z, "minecraft:lava")
     level.place_block(x + 8, y, z, "grug:mining_well")
-    level.place_block(x + 8, y - 1, z, "minecraft:flowing_lava")
+    level.place_block(x + 8, y - 1, z, "minecraft:lava")
     level.place_block(x + 12, y, z, "grug:mining_well")
     level.place_block(x + 12, y - 1, z, "minecraft:water")
+
+    # A neighbour change turns the still lava into the flowing one on the four older loaders, as
+    # quarry_liquid-Test does; 1.20.6 keeps one liquid block however it flows. A flowing liquid has
+    # no canonical name on the older loaders, so the refusal below is read through get_liquid.
+    ctx.notify_neighbors(level, x + 8, y, z)
 
     original_time: number = level.get_time()
     level.set_time(50)
@@ -39,7 +44,8 @@ export tick(ctx: TestTickContext) {
     flowing_well: BlockEntity = level.get_block_entity(x + 8, y, z).unwrap()
     flowing_well.receive_energy(25)
     ctx.tick_block_entity(flowing_well, 1)
-    ctx.assert(level.get_block(x + 8, y - 1, z) == "minecraft:flowing_lava", "The well should not dig flowing lava either.")
+    ctx.assert(level.get_block(x + 8, y - 1, z) != "grug:mining_pipe", "The well should not dig flowing lava either.")
+    ctx.assert(level.get_liquid(x + 8, y - 1, z).has(), "The flowing lava should still be a liquid.")
 
     water_well: BlockEntity = level.get_block_entity(x + 12, y, z).unwrap()
     water_well.receive_energy(25)
