@@ -1,0 +1,18 @@
+{
+    "type": "minecraft:crafting_shaped",
+    "pattern": [
+        "T ",
+        "W "
+    ],
+    "key": {
+        "T": {
+            "item": "grug:tank"
+        },
+        "W": {
+            "item": "grug:mining_well"
+        }
+    },
+    "result": {
+        "id": "grug:pump"
+    }
+}
