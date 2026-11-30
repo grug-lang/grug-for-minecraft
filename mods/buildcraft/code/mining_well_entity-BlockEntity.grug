@@ -198,7 +198,8 @@ local _add_to_random_inventory(bx: number, by: number, bz: number, item: Item, d
 }
 
 # StackUtil.addToRandomInventory's two candidate tests for one side, as the number of entries the side
-# adds: 2 for a tile that is both an ISpecialInventory and an io, 1 for one role, 0 for neither.
+# adds: 2 for a tile that is both an ISpecialInventory and an io, 1 for one role, 0 for neither. The
+# special test is ungated and asks addItem; the io test needs Utils.checkPipesConnections as well.
 # checkAvailableSlot dispatches to addItem for a special tile, so a special tile's io entry asks the
 # same question as its special entry, and a special tile that refuses contributes nothing. The
 # special test comes first, as the reference orders them. The reference passes its own `from` to it,
@@ -206,7 +207,10 @@ local _add_to_random_inventory(bx: number, by: number, bz: number, item: Item, d
 # with the side the neighbour faces the well; the ported special blocks read only the item and their
 # slots, so this changes nothing today.
 local _inventory_contribution(bx: number, by: number, bz: number, side: number, item: Item, damage: number, count: number) number {
-    neighbor_opt: Option[BlockEntity] = level.get_block_entity(bx + _dir_x(side), by + _dir_y(side), bz + _dir_z(side))
+    nx: number = bx + _dir_x(side)
+    ny: number = by + _dir_y(side)
+    nz: number = bz + _dir_z(side)
+    neighbor_opt: Option[BlockEntity] = level.get_block_entity(nx, ny, nz)
     if not neighbor_opt.has() {
         return 0
     }
@@ -214,15 +218,72 @@ local _inventory_contribution(bx: number, by: number, bz: number, side: number, 
     neighbor: BlockEntity = neighbor_opt.unwrap()
     offered: number = neighbor.add_item(item, damage, count, _reverse(side), false)
     if offered > 0 {
-        return 2
+        if _pipes_connect(bx, by, bz, nx, ny, nz) {
+            return 2
+        }
+        return 1
     }
     if offered == 0 {
+        return 0
+    }
+    if not _pipes_connect(bx, by, bz, nx, ny, nz) {
         return 0
     }
     if neighbor.insert_item_into_inventory(item, damage, count, false) > 0 {
         return 1
     }
     return 0
+}
+
+# Utils.checkPipesConnections for the tile a search is at and one neighbour: a candidate needs at
+# least one of the two to be one of the mod's pipes, and every side that is a pipe has to accept the
+# other. The well's own block is an IPipeConnection whose isPipeConnected answers true
+# (BlockMiningWell.isPipeConnected), so the search's first call accepts every side; a chest the search
+# recursed into is not a pipe and neither is the chest behind it, so that second chest is never a
+# candidate and the remainder leaves the first one.
+local _pipes_connect(ax: number, ay: number, az: number, bx: number, by: number, bz: number) bool {
+    if ax == x and ay == y and az == z {
+        return true
+    }
+    a_kind: number = _pipe_kind(ax, ay, az)
+    b_kind: number = _pipe_kind(bx, by, bz)
+    if a_kind == 0 and b_kind == 0 {
+        return false
+    }
+    return _pipe_connects(a_kind, b_kind) and _pipe_connects(b_kind, a_kind)
+}
+
+# Pipe.isPipeConnected from one side: the pipe's logic and its transport both have to accept the tile,
+# and BlockGenericPipe refuses two pipes whose transports are different classes, so a power pipe never
+# meets an item pipe. A non-pipe (kind 0) does not object. Among the item pipes, PipeLogicCobblestone
+# and PipeLogicStone refuse each other, PipeLogicWood refuses another wooden pipe and PipeItemsGold
+# refuses another golden one; the iron and the other kinds accept every tile.
+local _pipe_connects(kind: number, other: number) bool {
+    if kind == 0 {
+        return true
+    }
+    if kind >= 6 {
+        return other >= 6
+    }
+    if other >= 6 {
+        return false
+    }
+    if other == 0 {
+        return true
+    }
+    if kind == 2 and other == 3 {
+        return false
+    }
+    if kind == 3 and other == 2 {
+        return false
+    }
+    if kind == 1 and other == 1 {
+        return false
+    }
+    if kind == 4 and other == 4 {
+        return false
+    }
+    return true
 }
 
 # Utils.addToRandomPipeEntry from the well, with Orientations.Unknown as `from`, so every side is a
