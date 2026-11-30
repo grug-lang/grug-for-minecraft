@@ -127,7 +127,10 @@ export tick(ctx: TestTickContext) {
 
     if step == 1 {
         # The page number follows the page: the row is the same but for the number, so a capture of
-        # it that still matches the first page's is a frame drawn before the page changed.
+        # it that still matches the first page's is a frame drawn before the page changed. This
+        # comparison is what proves the number, because no golden holds the number: the delete
+        # captures start below it, since the number of items a session lists depends on which tests
+        # ran before (see delete_look-Test.grug).
         if captures {
             second: Screenshot = ctx.screenshot().capture(_nav_left(ctx), _nav_top(), _nav_right(ctx), _nav_bottom())
             if second.change_from(page_one.unwrap()) < 1 {

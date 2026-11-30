@@ -223,19 +223,24 @@ local _gap_x(ctx: TestTickContext) number {
 }
 
 # Low enough that the message's panel is inside the rectangle on every version, which reaches from
-# 20 scaled pixels above the grid's first row to 32 below it.
+# 8 scaled pixels above the grid's first row to 32 below it.
 local _gap_y() number {
     return 44
 }
 
 # The capture's rectangle in window pixels, the same one the delete look's capture uses: 225 scaled
-# pixels across to the window's right edge, and from above the grid's first row to below it.
+# pixels across to the window's right edge, and from below the page number to below the grid's first
+# row, so the number is not in it. Alpha makes a block's item the first time something asks for it,
+# so the number of items a session lists, and with it the page number drawn in the buttons' row,
+# depends on which tests ran before; that number is proved by paging-Test.grug's comparison of the
+# row between two pages instead. The crop cannot start below the whole row, because the delete look's
+# message panel is drawn above the cursor in the grid's first row (see delete_look-Test.grug).
 local _left(ctx: TestTickContext) number {
     return _right(ctx) - 225 * frame_scale
 }
 
 local _top() number {
-    return (_grid_y() - 20) * frame_scale
+    return (_grid_y() - 8) * frame_scale
 }
 
 local _right(ctx: TestTickContext) number {
