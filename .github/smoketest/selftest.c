@@ -493,6 +493,79 @@ static void test_file_charge(void) {
     CHECK(access(root, F_OK) != 0, "the charge tree is removed");
 }
 
+// The data rows and helpers the host answers hang on: the boolean union must be zeroed around
+// _bool, the recipes and blast resistances are the game's own, and a redstone torch powers from
+// below and the sides but not from above (RedstoneTorchBlock.getSignal).
+static void test_host_rows(void) {
+    // grug-rs compares a bool by all eight bytes of the union, so a dirty union answers true as
+    // unequal to true. A true bool is one 1 byte and seven 0 bytes, a false one is eight 0 bytes.
+    unsigned char raw[sizeof(union grug_value)];
+    union grug_value v;
+    memset(&v, 0xAB, sizeof v);
+    v = boolean(true);
+    memcpy(raw, &v, sizeof v);
+    size_t ones = 0, other = 0;
+    for (size_t i = 0; i < sizeof raw; i++) {
+        if (raw[i] == 1) ones++;
+        else if (raw[i] != 0) other++;
+    }
+    CHECK(ones == 1 && other == 0, "a true bool is one 1 byte and seven 0 bytes, got %zu ones and %zu others", ones, other);
+    memset(&v, 0xAB, sizeof v);
+    v = boolean(false);
+    memcpy(raw, &v, sizeof v);
+    size_t nonzero = 0;
+    for (size_t i = 0; i < sizeof raw; i++) nonzero += raw[i] != 0;
+    CHECK(nonzero == 0, "a false bool is eight 0 bytes, got %zu set", nonzero);
+
+    CHECK(explosion_resistance("minecraft:stone") == 6.0, "stone's blast resistance is 6");
+    CHECK(explosion_resistance("minecraft:glass") == 0.3, "glass's blast resistance is 0.3");
+    CHECK(explosion_resistance("minecraft:redstone_torch") == 0.0, "a redstone torch's blast resistance is 0");
+    CHECK(explosion_resistance("minecraft:bookshelf") == 1.5, "a bookshelf's blast resistance is 1.5");
+
+    CHECK(canonical_liquid("minecraft:water") && !strcmp(canonical_liquid("minecraft:water"), "minecraft:water") &&
+          !strcmp(canonical_liquid("minecraft:flowing_water"), "minecraft:water"), "both water blocks name water");
+    CHECK(!strcmp(canonical_liquid("minecraft:lava"), "minecraft:lava") &&
+          !strcmp(canonical_liquid("minecraft:flowing_lava"), "minecraft:lava"), "both lava blocks name lava");
+    CHECK(canonical_liquid("minecraft:stone") == NULL, "stone is not a liquid");
+    CHECK(!strcmp(flowing_liquid("minecraft:water"), "minecraft:flowing_water"), "still water flows");
+    CHECK(!strcmp(flowing_liquid("minecraft:lava"), "minecraft:flowing_lava"), "still lava flows");
+    CHECK(flowing_liquid("minecraft:flowing_water") == NULL, "flowing water is already flowing");
+
+    // The three vanilla rows a committed test builds a grid for.
+    const size_t nv = sizeof vanilla_recipes / sizeof *vanilla_recipes;
+    static const char* const diamonds[9] = {
+        "minecraft:diamond", "minecraft:diamond", "minecraft:diamond",
+        "minecraft:diamond", "minecraft:diamond", "minecraft:diamond",
+        "minecraft:diamond", "minecraft:diamond", "minecraft:diamond",
+    };
+    const struct recipe* r = match_recipe(vanilla_recipes, nv, diamonds);
+    CHECK(r && !strcmp(r->result, "minecraft:diamond_block") && r->count == 1, "nine diamonds make a diamond block");
+    const char* log[9] = {"minecraft:oak_log"};
+    r = match_recipe(vanilla_recipes, nv, log);
+    CHECK(r && !strcmp(r->result, "minecraft:oak_planks") && r->count == 4, "a log makes four planks");
+    const char* planks[9] = {"minecraft:oak_planks", NULL, NULL, "minecraft:oak_planks"};
+    r = match_recipe(vanilla_recipes, nv, planks);
+    CHECK(r && !strcmp(r->result, "minecraft:stick") && r->count == 4, "two planks stacked make four sticks");
+
+    // has_neighbor_signal, queried at (0, 64, 0): a torch below or on a side powers it, and one
+    // above (the block under the torch is its attachment) does not.
+    union grug_value a[4] = {none(), num(0), num(64), num(0)};
+    clear_world();
+    CHECK(!Level_has_neighbor_signal(NULL, a, NULL)._bool, "no torch means no signal");
+    set_block(0, 63, 0, "minecraft:redstone_torch");
+    CHECK(Level_has_neighbor_signal(NULL, a, NULL)._bool, "a torch below powers the block above it");
+    clear_world();
+    set_block(1, 64, 0, "minecraft:redstone_torch");
+    CHECK(Level_has_neighbor_signal(NULL, a, NULL)._bool, "a torch on a side powers the block");
+    clear_world();
+    set_block(0, 65, 0, "minecraft:redstone_torch");
+    CHECK(!Level_has_neighbor_signal(NULL, a, NULL)._bool, "a torch above does not power the block under it");
+    clear_world();
+    set_block(0, 63, 0, "grug:redstone_engine");
+    CHECK(!Level_has_neighbor_signal(NULL, a, NULL)._bool, "a grug block emits no redstone power");
+    clear_world();
+}
+
 int main(void) {
     test_random();
     test_strict_log();
@@ -510,6 +583,7 @@ int main(void) {
     test_nbt_helpers();
     test_file_charge();
     test_argument_checks();
+    test_host_rows();
     printf("selftest: %d checks, %d failed\n", checks, failures);
     return failures ? 1 : 0;
 }

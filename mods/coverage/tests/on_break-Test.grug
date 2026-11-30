@@ -1,0 +1,33 @@
+# Covers Block.on_break from both paths that remove a placed block: replacing it (Level.place_block)
+# and breaking it (TestTickContext.break_block). The fixture writes glass above itself while its own
+# block entity is still there, so a loader that removes the block entity before calling the export
+# leaves the second glass unwritten.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y()) + 20
+    z: number = Math.floor(origin.z())
+
+    # Replacing the block runs its on_break before the new block and its block entity are in place.
+    level.place_block(x, y, z, "minecraft:air")
+    level.place_block(x, y + 2, z, "minecraft:air")
+    level.place_block(x, y + 3, z, "minecraft:air")
+    level.place_block(x, y, z, "grug:coverage_on_break")
+    ctx.assert(level.get_block(x, y + 2, z) == "minecraft:air", "Placing the block should not have run its on_break.")
+    level.place_block(x, y, z, "minecraft:stone")
+    ctx.assert(level.get_block(x, y + 2, z) == "minecraft:glass", "Replacing the block should have run its on_break.")
+    ctx.assert(level.get_block(x, y + 3, z) == "minecraft:glass", "on_break should run while its block entity is still there.")
+
+    # break_block runs the same export, again before the block entity goes.
+    level.place_block(x, y, z, "minecraft:air")
+    level.place_block(x, y + 2, z, "minecraft:air")
+    level.place_block(x, y + 3, z, "minecraft:air")
+    level.place_block(x, y, z, "grug:coverage_on_break")
+    ctx.break_block(level, x, y, z)
+    ctx.assert(level.get_block(x, y + 2, z) == "minecraft:glass", "Breaking the block should have run its on_break.")
+    ctx.assert(level.get_block(x, y + 3, z) == "minecraft:glass", "Breaking should run on_break while its block entity is still there.")
+
+    level.place_block(x, y + 2, z, "minecraft:air")
+    level.place_block(x, y + 3, z, "minecraft:air")
+}

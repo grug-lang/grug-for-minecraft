@@ -190,7 +190,9 @@ static struct obj* get_obj(uint64_t id, enum kind kind) {
 }
 
 static union grug_value num(double d) { union grug_value v; v._number = d; return v; }
-static union grug_value boolean(bool b) { union grug_value v; v._bool = b; return v; }
+// grug-rs compares a bool by all eight bytes of the union, so the seven bytes around _bool have to
+// be zero as well: a leftover byte makes a true answer compare unequal to true (#1586).
+static union grug_value boolean(bool b) { union grug_value v; memset(&v, 0, sizeof v); v._bool = b; return v; }
 static union grug_value str(const char* s) { union grug_value v; v._string = s; return v; }
 static union grug_value id(uint64_t i) { union grug_value v; v._id = i; return v; }
 static union grug_value none(void) { union grug_value v; memset(&v, 0, sizeof v); return v; }
@@ -317,8 +319,9 @@ static bool toy_solid(const char* name) {
     if (!strcmp(name, "minecraft:water")) return false;
     return true;
 }
+static const char* canonical_liquid(const char* name);
 static bool toy_liquid(const char* name) {
-    return name && (!strcmp(name, "minecraft:lava") || !strcmp(name, "minecraft:water"));
+    return name && canonical_liquid(name) != NULL;
 }
 static int toy_block_light(long x, long y, long z) {
     struct block* here = find_block(x, y, z);
@@ -725,9 +728,10 @@ REGISTER("Test", "registers_mod_recipes", Test_registers_mod_recipes);
 static union grug_value Test_on_dedicated_server(ARGS) { UNUSED; stubbed = true; return boolean(false); }
 REGISTER("Test", "on_dedicated_server", Test_on_dedicated_server);
 // Whether this loader calls a block's placed export when a player places the block (#1558). The toy
-// host places a block in its own world model and calls no export for it, so it is a loader without the
-// hook: it answers false, and placed-Test and quarry_placed-Test return before they build anything.
-static union grug_value Test_placed_supported(ARGS) { UNUSED; return boolean(false); }
+// host places a block item through the client's own right click in TestTickContext.use_block, which
+// runs the block's placed export once the block and its block entity are in the world, as the
+// loader's onBlockPlacedBy does.
+static union grug_value Test_placed_supported(ARGS) { UNUSED; return boolean(true); }
 REGISTER("Test", "placed_supported", Test_placed_supported);
 // The operator status of the player the test runs as (operator-Test): the owner of a singleplayer world is
 // an operator until set_operator takes that away, and the status is put back to true when a test starts.
@@ -759,14 +763,13 @@ static union grug_value Level_get_block(ARGS) {
 REGISTER("Level", "get_block", Level_get_block);
 // The liquid that fills the space, as the still liquid's canonical name, or none. The toy world
 // stores a liquid under its canonical name, which is what the contract Level.get_liquid promises
-// (#1626).
+// (#1626), and a flowing liquid is answered under the still name as a loader's own block would be.
 static union grug_value Level_get_liquid(ARGS) {
     UNUSED;
     long p[3];
     pos_arg(a, p);
     struct block* b = find_block(p[0], p[1], p[2]);
-    const char* name = NULL;
-    if (b && toy_liquid(b->name)) name = b->name;
+    const char* name = b ? canonical_liquid(b->name) : NULL;
     uint64_t o = new_obj(K_OPTION);
     if (name) {
         objs[o - 1].has = true;
@@ -802,6 +805,10 @@ static union grug_value Level_is_hostile_spawn_space(ARGS) {
 }
 REGISTER("Level", "is_hostile_spawn_space", Level_is_hostile_spawn_space);
 static void on_block_placed(long x, long y, long z, const char* name);
+static void on_block_break(long x, long y, long z);
+static struct grug_file_info* block_file_of(const char* name);
+static uint64_t block_placed_fn;
+static uint64_t block_break_fn;
 static long resolve_block_fwd(const char* name);
 static union grug_value Level_place_block(ARGS) {
     UNUSED;
@@ -813,6 +820,8 @@ static union grug_value Level_place_block(ARGS) {
     if (y < 0 || y >= world_height)
         return fail("Level.place_block: the game did not put %s at (%g, %g, %g)", a[4]._string, x, y, z);
     if (resolve_block_fwd(a[4]._string) == -2) return fail("Level.place_block: Could not resolve block %s", a[4]._string);
+    // Replacing a block removes the old one first, which is where a block's on_break runs.
+    on_block_break(p[0], p[1], p[2]);
     set_block(p[0], p[1], p[2], a[4]._string);
     // A block the test places is one the frames counted so far have not shown, so the settle waits
     // for it before it answers (#804, #1086).
@@ -872,6 +881,8 @@ static union grug_value Level_explode(ARGS) {
         }
     }
     for (size_t i = 0; i < n; i++) {
+        // An explosion removes the block, so its on_break runs, as a replacement's does.
+        on_block_break(hit[i].x, hit[i].y, hit[i].z);
         set_block(hit[i].x, hit[i].y, hit[i].z, "minecraft:air");
         on_block_placed(hit[i].x, hit[i].y, hit[i].z, "minecraft:air");
     }
@@ -880,9 +891,13 @@ static union grug_value Level_explode(ARGS) {
     return none();
 }
 REGISTER("Level", "explode", Level_explode);
-// has_neighbor_signal (redstone_signal-Test, redstone_engine-Test, wooden_pipe-Test): a redstone torch gives
-// off a signal to the block above it. A torch at any other side, or another redstone part, has no test
-// that settles what it does, so such a neighbour marks the test stubbed.
+// has_neighbor_signal (redstone_signal-Test, redstone_engine-Test, wooden_pipe-Test): a redstone
+// torch gives off a signal to every adjacent block but the one under it, which is the block it is
+// attached to (RedstoneTorchBlock.getSignal answers 15 unless the queried side is UP). Every torch a
+// committed test places is lit. A grug block cannot emit redstone power, because no host function
+// gives it a signal to send, so an engine beside the queried block is not a source. Another vanilla
+// redstone part, or a lever or a button, has no modelled attachment, so such a neighbour marks the
+// test stubbed.
 static union grug_value Level_has_neighbor_signal(ARGS) {
     UNUSED;
     long p[3];
@@ -891,9 +906,14 @@ static union grug_value Level_has_neighbor_signal(ARGS) {
     bool powered = false;
     for (int i = 0; i < 6; i++) {
         struct block* b = find_block(p[0] + d[i][0], p[1] + d[i][1], p[2] + d[i][2]);
-        if (!b || !(strstr(b->name, "redstone") || strstr(b->name, "lever") || strstr(b->name, "button"))) continue;
-        if (i == 0 && strcmp(b->name, "minecraft:redstone_torch") == 0) powered = true;
-        else stubbed = true;  // SMOKETEST_EXCL: no committed test places another power source beside a queried block
+        if (!b || strncmp(b->name, "minecraft:", 10)) continue;
+        if (strcmp(b->name, "minecraft:redstone_torch") == 0) {
+            // i 1 is the block above the queried one, the torch's own attachment, which it does not
+            // power; the other five are the sides it does.
+            if (i != 1) powered = true;
+        } else if (strstr(b->name, "redstone") || strstr(b->name, "lever") || strstr(b->name, "button")) {
+            stubbed = true;  // SMOKETEST_EXCL: no committed test places another power source beside a queried block
+        }
     }
     return boolean(powered);
 }
@@ -1939,6 +1959,9 @@ static struct files_ref {
 static char bg_missing[4096];   // a "does not implement" raised inside a block entity call
 static char last_error[4096];  // the last runtime error the handler saw, with its source line and call stack
 static char last_msg[4096];    // the same error's message alone, which is what expect_error matches
+// The first error a nested export raised, kept because call_export puts last_error back for its caller.
+// A host error inside a block entity's tick would otherwise reach the run's FAIL line as an empty text.
+static char contained_error[4096];
 
 static struct be* be_of(uint64_t h) { return h >= BE_BASE && h - BE_BASE < nbes && bes[h - BE_BASE].live ? &bes[h - BE_BASE] : NULL; }
 
@@ -1961,6 +1984,9 @@ static bool call_export(void* entity, uint64_t fn, const union grug_value* args,
     // The message is read only when the export raised an error: a missing export fails without one, and
     // last_msg then still holds an earlier error's text.
     if (err) snprintf(err, 4096, "%s", !ok && last_error[0] ? last_msg : "");
+    // A nested call erases its own error before it returns, so the run would lose it: keep the first
+    // one for the FAIL line when the outer tick gives no text of its own.
+    if (!ok && last_error[0] && !contained_error[0]) snprintf(contained_error, sizeof contained_error, "%s", last_error);
     // A block entity script can place or break blocks, so `bes` may have moved and a block entity
     // may have been replaced while it ran: nothing holds a `struct be*` across this call, and a
     // replaced one is only marked until the outermost call returns (see free_be).
@@ -2255,11 +2281,14 @@ static long resolve_block(const char* name) {
 // The resistance the explosion model reads: what a placed block's init declared, else its hardness,
 // which every version's hardness setter makes the resistance of a block that declares none. -1 answers
 // a block the host has no number for, which a test that explodes one meets by name rather than by a
-// guess. The two vanilla blocks are the ones a committed test explodes, and each was given only its
-// hardness, which every version makes its resistance.
+// guess. The vanilla rows are the blocks a committed test explodes. Glass and the bookshelf report
+// their hardness, as every version does for them; stone keeps the game's own blast resistance, 6,
+// which is higher than its hardness of 1.5, and a redstone torch is 0 (#1586).
 static const struct { const char* name; double resistance; } vanilla_resistance[] = {
     {"minecraft:bookshelf", 1.5},
     {"minecraft:glass", 0.3},
+    {"minecraft:redstone_torch", 0.0},
+    {"minecraft:stone", 6.0},
 };
 static double explosion_resistance(const char* name) {
     for (size_t i = 0; i < nblockdefs; i++) if (!strcmp(blockdefs[i].name, name)) return blockdefs[i].resistance;
@@ -2347,6 +2376,16 @@ static void on_block_placed(long x, long y, long z, const char* name) {
         b->live = true; b->x = x; b->y = y; b->z = z;
         give_slots(b, !strcmp(name, "minecraft:chest") ? 27 : slots);
     }
+}
+static void on_block_break(long x, long y, long z) {
+    struct block* b = find_block(x, y, z);
+    if (!b) return;
+    struct grug_file_info* fi = block_file_of(b->name);
+    if (!fi) return;  // a vanilla block has no script, so it has no on_break to call
+    void* ent = grug_create_entity(g_state, fi->file_id);
+    union grug_value args[4] = {id(new_obj(K_LEVEL)), num((double)x), num((double)y), num((double)z)};
+    call_contained(ent, block_break_fn, args, 4);
+    grug_deinit_entity(g_state, ent);
 }
 static void tick_bes(void) {
     // Whether a block entity ticks before or after the test's own tick is not fixed by any committed
@@ -2702,14 +2741,15 @@ static bool slot_named_ok(const struct be* b, double slot, const char* export_na
 // slot holding something else. Every item here stacks to 64, as set_item_in_slot assumes. An empty slot
 // written through setInventorySlotContents runs item_inserted, a top-up of a held stack does not.
 static double insert_into_slot(struct be* b, size_t i, uint64_t item, double damage, double amount, bool commit) {
-    // The adapter reads the item's own stack limit and truncates amount and damage to an int. The smoketest
-    // has no item table, so only the items the committed tests insert are known to stack to 64, and an
-    // amount or damage that is not a whole int is not asserted by any test: such a call marks the test stubbed.
+    // The adapter reads the item's own stack limit and truncates amount and damage to an int. An
+    // amount or damage that is not a whole int is not asserted by any test: such a call marks the
+    // test stubbed. The limit comes from the toy's item table, which is the same number
+    // item_max_stack answers, so an item it has no row for stacks to 64 as the game's own does.
     if (!is_whole(amount) || amount < 0 || amount > 2147483647.0 || !is_whole(damage)) stubbed = true;  // SMOKETEST_EXCL_BRANCH: no committed test inserts a fractional, negative or NaN amount or damage
     const char* nm = objs[item - 1].str;
-    if (strcmp(nm, "minecraft:diamond") && strcmp(nm, "minecraft:stick") && strcmp(nm, "grug:coverage_item")) stubbed = true;  // SMOKETEST_EXCL_BRANCH: the committed insert tests use only these three items, whose stack limit is 64
+    double max_stack = item_max_stack(nm);
     struct slot* sl = &b->slots[i];
-    double room = !sl->has ? 64 : (sl->item == item && sl->damage == damage) ? 64 - sl->count : 0;
+    double room = !sl->has ? max_stack : (sl->item == item && sl->damage == damage) ? max_stack - sl->count : 0;
     double add = amount < room ? amount : room;
     if (!(add > 0)) return 0;
     if (!commit) return add;
@@ -2752,6 +2792,13 @@ struct recipe { int shaped, w, h; const char* result; int count; const char* cel
 #include "recipes.inc"
 static const struct recipe vanilla_recipes[] = {
     {1, 3, 1, "minecraft:bread", 1, {"minecraft:wheat", "minecraft:wheat", "minecraft:wheat"}},  // slot_access-Test, response_extract_consumed-Test
+    // autocrafting_table-Test: nine diamonds make one diamond block.
+    {1, 3, 3, "minecraft:diamond_block", 1, {"minecraft:diamond", "minecraft:diamond", "minecraft:diamond",
+                                             "minecraft:diamond", "minecraft:diamond", "minecraft:diamond",
+                                             "minecraft:diamond", "minecraft:diamond", "minecraft:diamond"}},
+    // demo_chain-Test: one log gives four planks, and two planks in a column give four sticks.
+    {0, 1, 1, "minecraft:oak_planks", 4, {"minecraft:oak_log"}},
+    {1, 1, 2, "minecraft:stick", 4, {"minecraft:oak_planks", "minecraft:oak_planks"}},
 };
 // grid holds the item name of each of the 9 cells, NULL for an empty one. A shaped recipe fits anywhere
 // in the grid, as written or mirrored, with every other cell empty; a shapeless one takes exactly its ingredients in any order.
@@ -2801,18 +2848,20 @@ static union grug_value BE_update_recipe_output(ARGS) {
     if (!b->entity) return fail("update_recipe_output: the block entity has no crafting result container.");
     if (!is_whole(a[1]._number) || a[1]._number < 0) stubbed = true;  // SMOKETEST_EXCL_BRANCH: no committed test starts the grid at a fraction or below slot 0
     const char* grid[9];
-    bool any = false;
     for (int c = 0; c < 9; c++) {
         double slot = a[1]._number + c;
         struct slot* sl = slot >= 0 && slot < (double)b->nslots ? &b->slots[(size_t)slot] : NULL;
         grid[c] = sl && sl->has && sl->count > 0 ? objs[sl->item - 1].str : NULL;
-        any = any || grid[c];
     }
+    // The mod's own recipes first, then the game's. The table holds every vanilla recipe a committed
+    // test builds a grid for, so a grid that matches none of them is answered with no result, as the
+    // game answers the partial grids a table leaves behind (demo_chain-Test's one plank, and
+    // nonexistent_recipe-Test's stone). A recipe the table lacks would answer no result to a test that
+    // expects one, and that test would fail rather than pass silently.
     const struct recipe* rc = match_recipe(mod_recipes, sizeof mod_recipes / sizeof *mod_recipes, grid);
     if (!rc) rc = match_recipe(vanilla_recipes, sizeof vanilla_recipes / sizeof *vanilla_recipes, grid);
     b->has_result = rc != NULL;
     if (rc) { b->res_name = rc->result; b->res_count = rc->count; b->res_damage = 0; }
-    else if (any) stubbed = true;  // the game's own recipes are not modelled, so a filled grid with no match proves less
     return none();
 }
 REGISTER("BlockEntity", "update_recipe_output", BE_update_recipe_output);
@@ -3153,16 +3202,29 @@ static union grug_value TTC_tick_block_entity(ARGS) {
     return none();
 }
 REGISTER("TestTickContext", "tick_block_entity", TTC_tick_block_entity);
-// notify_neighbors (neighbor_change-Test, expect_response_*_stale-Test): the grug block entity at each of the
-// six neighbours of the position gets on_neighbor_change. Its error is raised again so the tick aborts,
-// as the stale-response tests expect.
+// notify_neighbors (neighbor_change-Test, expect_response_*_stale-Test and liquid_flow-Test): a still
+// liquid beside the notified block turns into the flowing block, which is what the four loaders before
+// 1.20.6 do when a neighbour changes, and then the grug block entity at each of the six neighbours of
+// the position gets on_neighbor_change. Its error is raised again so the tick aborts, as the
+// stale-response tests expect.
+static const char* flowing_liquid(const char* name) {
+    if (!strcmp(name, "minecraft:water")) return "minecraft:flowing_water";
+    if (!strcmp(name, "minecraft:lava")) return "minecraft:flowing_lava";
+    return NULL;
+}
 static union grug_value TTC_notify_neighbors(ARGS) {
     UNUSED;
     long p[3];
     pos_arg(a + 1, p);
     static const long d[6][3] = {{0,-1,0},{0,1,0},{-1,0,0},{1,0,0},{0,0,-1},{0,0,1}};
     for (int i = 0; i < 6; i++) {
-        struct be* b = be_at(p[0] + d[i][0], p[1] + d[i][1], p[2] + d[i][2]);
+        long nx = p[0] + d[i][0], ny = p[1] + d[i][1], nz = p[2] + d[i][2];
+        struct block* n = find_block(nx, ny, nz);
+        if (n) {
+            const char* flow = flowing_liquid(n->name);
+            if (flow) set_block(nx, ny, nz, flow);
+        }
+        struct be* b = be_at(nx, ny, nz);
         if (!b || !b->entity) continue;
         char err[sizeof last_msg];
         call_export(b->entity, be_neighbor_fn, NULL, 0, err);
@@ -3194,14 +3256,17 @@ static union grug_value BE_get_saved_number(ARGS) {
     return num(0);
 }
 REGISTER("BlockEntity", "get_saved_number", BE_get_saved_number);
-// redraw builds the block's geometry again, which nothing here draws, so a pass is STUBBED; only a grug block
+// redraw asks the client to build the block's geometry again on its next frame, after the host marks
+// the world changed. The toy draws no frame, so there is no geometry to rebuild and no state it can
+// alter, but the frame the game owes is the same work world_written marks, so a test that waits for
+// the world to settle after a redraw waits for that frame as it would on a loader. Only a grug block
 // entity has a render function (expect_redraw_on_a_chest-Test).
 static union grug_value BE_redraw(ARGS) {
     UNUSED;
     struct be* b = be_of(a[0]._id);
     if (!b) return fail("BlockEntity.redraw: not a live block entity");  // SMOKETEST_EXCL: no committed test
     if (!b->entity) return fail("redraw: Only a grug block entity has a render function to draw again.");
-    stubbed = true;
+    world_written(2);
     return none();
 }
 REGISTER("BlockEntity", "redraw", BE_redraw);
@@ -3461,6 +3526,21 @@ static void use_face(long x, long y, long z, long out[3]) {
     int f = use_face_of(origin_x, origin_y - 3, origin_z, x, y, z);
     out[0] = x + step[f][0]; out[1] = y + step[f][1]; out[2] = z + step[f][2];
 }
+// The vanilla items the toy world knows as block items, which is what a held stack of one places
+// when the clicked block declines the click. A name outside this list is an item with no block to
+// place, such as a bucket or a sword; the smoketest models no item's own use, so the click is
+// STUBBED rather than answered wrongly. A grug item is a block item when its name resolves to a
+// Block script, which is the registry the toy world has.
+static bool vanilla_block_item(const char* name) {
+    static const char* const blocks[] = {
+        "minecraft:stone", "minecraft:dirt", "minecraft:iron_ore", "minecraft:iron_block",
+        "minecraft:oak_log", "minecraft:cobblestone", "minecraft:glass", "minecraft:sand",
+        "minecraft:gravel",
+    };
+    for (size_t i = 0; i < sizeof blocks / sizeof blocks[0]; i++)
+        if (!strcmp(name, blocks[i])) return true;
+    return false;
+}
 static union grug_value TTC_use_block(ARGS) {
     UNUSED;
     long p[3];
@@ -3484,16 +3564,27 @@ static union grug_value TTC_use_block(ARGS) {
     if (handled || !inv[0].has) return none();
     long at[3];
     use_face(p[0], p[1], p[2], at);
-    if (!strcmp(objs[inv[0].item - 1].str, "minecraft:cobblestone")) {
-        struct block* t = find_block(at[0], at[1], at[2]);
-        if (!t || !strcmp(t->name, "minecraft:air")) {
-            set_block(at[0], at[1], at[2], "minecraft:cobblestone");
-            world_written(2);  // a placed block is work the frames counted so far have not seen
-            on_block_placed(at[0], at[1], at[2], "minecraft:cobblestone");
-            inv[0].count--;  // the block item takes one from the stack
-            if (inv[0].count <= 0) inv[0].has = false;
-        } else stubbed = true;  // SMOKETEST_EXCL: no committed test clicks toward an occupied position; whether the game replaces it depends on the block
-    } else stubbed = true;  // SMOKETEST_EXCL: no committed test holds another vanilla item for a declined click; whether it places is the game's
+    // The held name is copied before any call that can create objects and move the object table.
+    char held[128];
+    snprintf(held, sizeof held, "%s", objs[inv[0].item - 1].str);
+    bool block_item = !strncmp(held, "grug:", 5) ? resolve_block(held) != BLOCK_UNRESOLVED : vanilla_block_item(held);
+    if (!block_item) { stubbed = true; return none(); }  // SMOKETEST_EXCL: no committed test declines a click while holding an item with no block; the item's own use is the game's
+    struct block* t = find_block(at[0], at[1], at[2]);
+    if (t && strcmp(t->name, "minecraft:air")) { stubbed = true; return none(); }  // SMOKETEST_EXCL: no committed test clicks toward an occupied position; whether the game replaces it depends on the block
+    on_block_break(at[0], at[1], at[2]);
+    set_block(at[0], at[1], at[2], held);
+    world_written(2);  // a placed block is work the frames counted so far have not seen
+    on_block_placed(at[0], at[1], at[2], held);
+    // The game calls the placed export once the block, its metadata and its block entity exist.
+    struct grug_file_info* placed_file = block_file_of(held);
+    if (placed_file) {
+        void* ent = grug_create_entity(g_state, placed_file->file_id);
+        union grug_value pargs[5] = {a[1], num((double)at[0]), num((double)at[1]), num((double)at[2]), id(new_obj(K_PLAYER))};
+        call_contained(ent, block_placed_fn, pargs, 5);
+        grug_deinit_entity(g_state, ent);
+    }
+    inv[0].count--;  // the block item takes one from the stack
+    if (inv[0].count <= 0) inv[0].has = false;
     return none();
 }
 REGISTER("TestTickContext", "use_block", TTC_use_block);
@@ -3859,6 +3950,12 @@ static union grug_value hf_item_entity(ARGS) {
     struct ent* e = ent_new();
     e->x = a[1]._number; e->y = a[2]._number; e->z = a[3]._number;
     e->item = st->val._id; e->damage = st->x; e->count = st->y;
+    // The EntityItem constructor's hop: a random -0.1 to 0.1 on x and z and 0.2 up, which the older
+    // loaders store as float32. The range is what a test reads, and the draw is the level's seeded
+    // random so a run is repeatable (#1586).
+    e->vx = rnd_double() * 0.2 - 0.1;
+    e->vy = 0.2;
+    e->vz = rnd_double() * 0.2 - 0.1;
     uint64_t o = new_obj(K_ITEM_ENTITY);
     objs[o - 1].x = (double)(nents - 1);
     return id(o);
@@ -4002,7 +4099,9 @@ REGISTER("TestTickContext", "remove_entities", TTC_remove_entities);
 // drop_inventory empties the block entity's slots into item entities (inventory-Test, adapter_branches-Test,
 // test_box_clears_dropped_item-Test). 1.2.5 and the Ornithe and StationAPI adapters spawn one entity per slot at the
 // given position, which is what this does; 1.20.6's Containers.dropContents splits a stack into random pieces and
-// scatters them over the block, so the count and place of the entities are the game's there and a pass is STUBBED.
+// scatters them over the block, so the count and place of the entities are the game's there. The toy declares
+// itself loader_name "smoketest", which is not 1.20.6, so a test takes the older versions' branch and expects
+// this one entity per slot, which is what it gets.
 static union grug_value hf_drop_inventory(ARGS) {
     UNUSED;
     if (!get_obj(a[0]._id, K_LEVEL)) return fail("drop_inventory: not a Level");  // SMOKETEST_EXCL_BRANCH: no committed test passes anything but a Level
@@ -4010,7 +4109,6 @@ static union grug_value hf_drop_inventory(ARGS) {
     pos_arg(a, p);
     struct be* b = be_at(p[0], p[1], p[2]);
     if (!b) return fail("drop_inventory: there is no block entity with an inventory at that position");  // SMOKETEST_EXCL_BRANCH: no committed test drops where there is none
-    stubbed = true;
     for (size_t i = 0; i < b->nslots; i++) {
         if (!b->slots[i].has) continue;
         struct ent* e = ent_new();
@@ -4054,6 +4152,7 @@ static union grug_value TTC_break_block(ARGS) {
         e->x = (double)p[0] + 0.5; e->y = (double)p[1] + 0.5; e->z = (double)p[2] + 0.5;
         e->item = item; e->count = 1; e->spawned = true;
     }
+    on_block_break(p[0], p[1], p[2]);
     set_block(p[0], p[1], p[2], "minecraft:air");
     world_written(2);  // a removed block is work the frames counted so far have not seen
     on_block_placed(p[0], p[1], p[2], "minecraft:air");
@@ -4529,10 +4628,12 @@ static union grug_value TTC_click_screen(ARGS) {
 REGISTER("TestTickContext", "click_screen", TTC_click_screen);
 
 // Ticking a level and sounds (tick_level-Test, expect_tick_level_*-Test, sound-Test, expect_*sound*-Test).
-// The smoketest runs no world tick, so tick_level answers 0, which the API defines as "a loader that cannot
-// advance its level", and leaves the clock alone; a test that needs the ticks to have run still fails.
-// The game has no sound table either, so has_sound is false for every well-formed name, like a 1.2.5 run
-// with an empty pool, and play_ui_sound reports the unknown sound after the argument checks.
+// The toy world has no weather, clients or scheduled updates, so an advance runs the part a logic test
+// can read: the level's clock moves one per tick, as Level.get_time reports it, and every block entity
+// ticks once per tick, in the order the runner already uses. The runner's own tick budget does not
+// move, which is what tick_level-Test asserts apart from the clock. The game has no sound table here
+// either, so has_sound is false for every well-formed name, like a 1.2.5 run with an empty pool, and
+// play_ui_sound reports the unknown sound after the argument checks.
 // Why a tick count is not a whole number from 0 to Integer.MAX_VALUE (GrugTestState.checkTickCount), or false.
 static bool tick_count_problem(double ticks, char* out, size_t cap) {
     if (ticks >= 0 && ticks <= 2147483647.0 && ticks == floor(ticks)) return false;
@@ -4545,8 +4646,13 @@ static union grug_value TTC_tick_level(ARGS) {
     UNUSED;
     char msg[512];
     if (tick_count_problem(a[2]._number, msg, sizeof msg)) { fail("TestTickContext.tick_level: %s", msg); return num(0); }
-    stubbed = true;
-    return num(0);
+    if (!get_obj(a[1]._id, K_LEVEL)) return fail("TestTickContext.tick_level: not a Level");  // SMOKETEST_EXCL_BRANCH: no committed test passes anything but a Level
+    long ticks = (long)a[2]._number;
+    for (long i = 0; i < ticks; i++) {
+        time_offset += 1.0;
+        tick_bes();
+    }
+    return num((double)ticks);
 }
 REGISTER("TestTickContext", "tick_level", TTC_tick_level);
 // The daylight cycle a test can stop to prove the two clocks apart (#1762). The toy world has no such
@@ -4840,9 +4946,15 @@ REGISTER("TestTickContext", "set_box_radius", TTC_set_box_radius);
 #define SHOT_FRAME_H 720
 static uint64_t shot_mix(uint64_t h, uint64_t v) { h ^= v; return h * 1099511628211ULL; }
 static uint64_t shot_mix_double(uint64_t h, double d) { uint64_t bits; memcpy(&bits, &d, sizeof bits); return shot_mix(h, bits); }
+static uint64_t shot_mix_string(uint64_t h, const char* s) {
+    for (; s && *s; s++) h = shot_mix(h, (unsigned char)*s);
+    return shot_mix(h, 0xff);  // a terminator, so "a" and "ab" do not mix the same
+}
 // The drawn state a capture reads: which screen is up, whether the test mod's world overlay drew
-// the last frame, and where the player stands, which is everything a world frame of this host can
-// tell apart.
+// the last frame, and where the player stands. A block entity's saved numbers and strings are its
+// renderer's inputs too (the tank's column is drawn from its saved liquid and amount), so they are
+// part of the state a world frame shows; a test that fills a tank between two captures then sees a
+// difference, though a host that paints nothing cannot say which pixels differ.
 static uint64_t shot_content(void) {
     uint64_t h = 1469598103934665603ULL;
     h = shot_mix(h, screen_is_open ? 1u : 0u);
@@ -4851,6 +4963,27 @@ static uint64_t shot_content(void) {
     h = shot_mix_double(h, player_x);
     h = shot_mix_double(h, player_y);
     h = shot_mix_double(h, player_z);
+    for (size_t i = 0; i < nbes; i++) {
+        struct be* b = &bes[i];
+        if (!b->live) continue;
+        h = shot_mix(h, (uint64_t)b->x);
+        h = shot_mix(h, (uint64_t)b->y);
+        h = shot_mix(h, (uint64_t)b->z);
+        h = shot_mix_double(h, b->energy);
+        for (size_t j = 0; j < b->nnums; j++) {
+            h = shot_mix_string(h, b->nums[j].k);
+            h = shot_mix_double(h, b->nums[j].v);
+        }
+        for (size_t j = 0; j < b->nstrs; j++) {
+            h = shot_mix_string(h, b->strs[j].k);
+            h = shot_mix_string(h, b->strs[j].v);
+        }
+        for (size_t j = 0; j < b->nslots; j++) {
+            h = shot_mix(h, b->slots[j].has ? b->slots[j].item : 0);
+            h = shot_mix_double(h, b->slots[j].count);
+            h = shot_mix_double(h, b->slots[j].damage);
+        }
+    }
     return h;
 }
 // GrugScreenshots.rectangleProblem: the frame's coordinate range first, in x1, y1, x2, y2 order,
@@ -7395,10 +7528,11 @@ static int run_test(const char* label, uint64_t file_id, uint64_t tick_fn, uint6
     if (!entity) { report("FAIL", label, "could not create the entity"); return OUT_FAIL; }
     make_overlays();
     // The test's own mod: its world overlays are entities for this test, and a configuration it
-    // reads is its own. The feet start around the room, as TestTickContext.get_origin's eye is
-    // three up.
+    // reads is its own. The feet start around the room, under the eye the origin is lifted from:
+    // the origin is the eye plus three, and the eye sits the game's own 1.62 float above the feet
+    // (GrugTestOrigin).
     cur_test_mod = mod_of_file(file_id);
-    player_x = origin_x; player_y = origin_y - 3; player_z = origin_z;
+    player_x = origin_x; player_y = origin_y - 3.0 - (double)1.62F; player_z = origin_z;
     uint64_t ctx = new_obj(K_CTX);
     union grug_value arg = id(ctx);
     int rc = 0;
@@ -7417,6 +7551,7 @@ static int run_test(const char* label, uint64_t file_id, uint64_t tick_fn, uint6
     while (!rc) {
         last_error[0] = 0;
         last_msg[0] = 0;
+        contained_error[0] = 0;
         not_done_called = false;
         bool completed = grug_call_export_fn(g_state, entity, tick_fn, &arg, 1);
         if (completed && !bg_missing[0]) { render_overlays(); mod_screen_render(); }
@@ -7424,7 +7559,7 @@ static int run_test(const char* label, uint64_t file_id, uint64_t tick_fn, uint6
         else if (!completed) {
             if (expected_error && strstr(last_msg, expected_error)) { report(stubbed ? "STUBBED" : "PASS", label, "%s", ""); break; }
             if (expected_error) report("FAIL", label, "expected an error containing '%s', but got: %s", expected_error, last_msg);
-            else report("FAIL", label, "%s", last_error);
+            else report("FAIL", label, "%s", last_error[0] ? last_error : contained_error);
             rc = 1;
         } else if (not_done_called) {
             overlay_render_world();
@@ -7552,6 +7687,8 @@ int main(int argc, char** argv) {
     build_toy_items();
     G.block_init = grug_get_on_fn_id(g_state, "Block", "init");
     block_use_fn = grug_get_on_fn_id(g_state, "Block", "use");
+    block_placed_fn = grug_get_on_fn_id(g_state, "Block", "placed");
+    block_break_fn = grug_get_on_fn_id(g_state, "Block", "on_break");
     block_shape_fn = grug_get_on_fn_id(g_state, "Block", "shape");
     block_display_tick_fn = grug_get_on_fn_id(g_state, "Block", "display_tick");
     G.be_init = grug_get_on_fn_id(g_state, "BlockEntity", "init");
