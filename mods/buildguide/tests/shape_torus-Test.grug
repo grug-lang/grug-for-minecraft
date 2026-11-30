@@ -10,9 +10,6 @@ step: number = 0
 # world settles, and asking for the room again rebuilds it, which schedules its light again, so the
 # settle answer would never be true.
 room: bool = false
-# Whether the noon pin has been asked for. It is asked once, and the 40-tick wait that follows
-# lets the client learn it before the room is built, so the room's mesh is lit by noon.
-timed: bool = false
 waited: number = 0
 shifts: number = 0
 ox: number = 0
@@ -34,22 +31,6 @@ export tick(ctx: TestTickContext) {
         if not me.owned_screens_supported() or not me.world_overlay_supported() or me.on_dedicated_server() {
             return
         }
-        # The capture is lit by the sky, and the suite's clock reaches the capture at whatever hour
-        # the frames land on: the same code captured day in one run and night in the next
-        # (run 46496080372). Noon is 6000, whose darkness stays 0 for about 5000 ticks either
-        # side, which covers the whole test budget. A joined client learns the time from the
-        # server's packet, so the room is built only after the 40 ticks.
-        if not timed {
-            level: Level = ctx.get_client_level()
-            level.set_time(6000)
-            timed = true
-        }
-        if waited < 40 {
-            waited = waited + 1
-            ctx.not_done()
-            return
-        }
-        waited = 0
         if not room {
             ctx.set_gui_scale(1)
             ctx.set_box_radius(13)

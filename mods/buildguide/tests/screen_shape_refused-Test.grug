@@ -5,9 +5,6 @@ step: number = 0
 # Whether the GUI scale is already set. Step 0 repeats every tick until the world settles, and a
 # setting is not something the settle wait itself should apply again.
 scaled: bool = false
-# Whether the noon pin has been asked for. It is asked once, and the 40-tick wait that follows
-# lets the client learn it before the panel's world is drawn.
-timed: bool = false
 # How many of the 40 ticks that settle the panel after the last click have passed. The set list's
 # name fades from green to white over 20 ticks, and a set's block count is final only after the
 # next world pass, so a capture taken sooner can catch either.
@@ -30,21 +27,6 @@ export tick(ctx: TestTickContext) {
         if not me.owned_screens_supported() or not me.world_overlay_supported() or me.on_dedicated_server() {
             return
         }
-        # The panel's blurred world is lit by the sky, and the suite's clock reaches the capture at
-        # whatever hour the frames land on (run 46496080372). Noon is 6000, whose darkness stays 0
-        # for about 5000 ticks either side, and a joined client learns the time from the server's
-        # packet, so the settle wait below starts only after the 40 ticks.
-        if not timed {
-            level: Level = ctx.get_client_level()
-            level.set_time(6000)
-            timed = true
-        }
-        if waited < 40 {
-            waited = waited + 1
-            ctx.not_done()
-            return
-        }
-        waited = 0
         if not scaled {
             ctx.set_gui_scale(2)
             scaled = true
