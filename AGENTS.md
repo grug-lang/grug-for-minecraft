@@ -400,8 +400,9 @@ with `NoClassDefFoundError` (#1246).
   the tests of those mods, in the usual path order; an unknown name fails before the game starts. A
   selection without `coverage` leaves the coverage gate short, so use it to try a mod, not to merge.
   A diagnostic dispatch whose branch cannot satisfy the gate sets that job to `if: false` on its
-  throwaway branch, because `cancel red` otherwise kills the legs the dispatch exists to measure:
-  three such dispatches on 2026-11-29 spent 553.6 job minutes, 18.2 % of that window.
+  throwaway branch, because a proof dispatch cancels at its first failed job and that otherwise
+  kills the legs the dispatch exists to measure: three such dispatches on 2026-11-29 spent 553.6 job
+  minutes, 18.2 % of that window.
   A pull request's selection is chosen by `.github/scripts/affected-mods.py` from its diff (its CI log
   says why): a change confined to some mods' `grug` namespace runs those mods, the mods that name
   their files, and `coverage`; anything else, or a doubt, runs every mod. A dispatch (`mods` empty)

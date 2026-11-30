@@ -1,65 +1,37 @@
 #!/usr/bin/env python3
-"""Cancel a proof dispatch of build.yml as soon as one of its jobs has failed (#1343).
+"""Cancel a proof dispatch of build.yml from the job that failed (#1343, #2052).
 
-    cancel-red.py <run-id> --own-job <name> [--repo-slug <owner/repo>] [--interval <seconds>]
-                  [--exempt <regex>]...
+    cancel-red.py --own-job <job-id> [--run-id <id>] [--repo-slug <owner/repo>]
 
 A dispatch with `base` or `mods` is a proof: one red leg already decides the answer, and the legs
-that go green afterwards cost most of a red dispatch's runner minutes. The workflow starts this in
-a job of its own for such a dispatch only, never for a no-input dispatch, the four-hourly check,
-the release, a push or a pull request, which want every job's result.
-
-It polls the run's jobs. The first job whose conclusion is `failure` and whose name matches no
-`--exempt` regex (a known flake) cancels the run through the API; it then exits 0. When every job
-other than its own has completed without such a failure it exits 0 as well. A job list that cannot
-be read is retried and never cancels anything.
+that go green after it cost most of a red dispatch's runner minutes. The workflow runs this as the
+last step of every job whose failure should cancel, under `if: failure()` and only for such a
+dispatch whose ref is not `main`, so the cancel comes from the runner that failed and holds no
+runner of its own. A job that the cancel itself cancels never reaches its `if: failure()` steps, so
+a cancelled sibling never triggers a cancel and only a genuine failure does.
 """
 
 from __future__ import annotations
 
 import argparse
-import json
-import re
+import os
 import subprocess
 import sys
-import time
+
+# The exemptions of #1343, by job id. A smoke or a layer job is not a test of what a proof changes,
+# and a NeoForge smoke hang (#1335) cancelled the #1068 proof 43766892846 before its dedicated legs
+# reported. The Windows boot jobs (the `windows` and `windows-installed` jobs, which show as
+# `<loader> (Windows)` and `<loader> installed (Windows)`) fetch the Forge userdev and Maven Central
+# on a runner that often answers 429 or fails to resolve it (#1385, runs 43929769694 and
+# 43918504625), and one such flake discarded the other legs. They stay red in the run when they
+# fail, they only do not cancel it; `native-windows` (`adapter.dll (Windows)`) is a compile of this
+# repository's code and still cancels.
+EXEMPT_JOBS = frozenset({"layer", "smoketest", "smoke", "windows", "windows-installed"})
 
 
-def failing_job(jobs: list[dict], own_job: str, exempt: list[str]) -> dict | None:
-    """The earliest-completed failed job that is neither this watcher nor exempt, or None."""
-    patterns = [re.compile(p) for p in exempt]
-    failed = [
-        j
-        for j in jobs
-        if j.get("conclusion") == "failure"
-        and j.get("name") != own_job
-        and not any(p.search(j.get("name", "")) for p in patterns)
-    ]
-    if not failed:
-        return None
-    return min(failed, key=lambda j: j.get("completed_at") or "9999")
-
-
-def all_done(jobs: list[dict], own_job: str) -> bool:
-    """Whether every job but the watcher has completed; a run still creating jobs is not done."""
-    others = [j for j in jobs if j.get("name") != own_job]
-    return bool(others) and all(j.get("status") == "completed" for j in others)
-
-
-def fetch_jobs(slug: str, run_id: str) -> list[dict]:
-    out = subprocess.run(
-        [
-            "gh",
-            "api",
-            "--paginate",
-            "--slurp",
-            f"repos/{slug}/actions/runs/{run_id}/jobs?per_page=100",
-        ],
-        check=True,
-        capture_output=True,
-        text=True,
-    ).stdout
-    return [j for page in json.loads(out) for j in page["jobs"]]
+def cancels(job_id: str) -> bool:
+    """Whether a failure of this job cancels the run: every job the exemptions do not name."""
+    return job_id not in EXEMPT_JOBS
 
 
 def cancel(slug: str, run_id: str) -> None:
@@ -73,30 +45,24 @@ def cancel(slug: str, run_id: str) -> None:
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("run_id")
-    ap.add_argument("--own-job", required=True)
-    ap.add_argument("--repo-slug", default="grug-lang/grug-for-minecraft")
-    ap.add_argument("--interval", type=float, default=30)
-    ap.add_argument("--exempt", action="append", default=[])
+    ap.add_argument("--own-job", required=True, help="the job id whose step failed")
+    ap.add_argument("--run-id", default=os.environ.get("GITHUB_RUN_ID", ""))
+    ap.add_argument(
+        "--repo-slug",
+        default=os.environ.get("GITHUB_REPOSITORY", "grug-lang/grug-for-minecraft"),
+    )
     args = ap.parse_args()
-    while True:
-        try:
-            jobs = fetch_jobs(args.repo_slug, args.run_id)
-        except Exception as e:  # noqa: BLE001 - an unreadable list must not cancel; try again
-            print(f"cancel-red: could not read the jobs ({type(e).__name__}), retrying")
-            time.sleep(args.interval)
-            continue
-        bad = failing_job(jobs, args.own_job, args.exempt)
-        if bad:
-            print(
-                f"cancel-red: '{bad['name']}' failed, so this proof dispatch is cancelled: {bad.get('html_url')}"
-            )
-            cancel(args.repo_slug, args.run_id)
-            return 0
-        if all_done(jobs, args.own_job):
-            print("cancel-red: every job finished and none failed")
-            return 0
-        time.sleep(args.interval)
+    if not cancels(args.own_job):
+        print(f"cancel-red: '{args.own_job}' is exempt, so this run is left to finish")
+        return 0
+    print(f"cancel-red: '{args.own_job}' failed, so this proof dispatch is cancelled")
+    try:
+        cancel(args.repo_slug, args.run_id)
+    except subprocess.CalledProcessError as e:
+        # A run that another failing job is already cancelling refuses the second request, which is
+        # the expected race and not an error of this step.
+        print(f"cancel-red: the API did not accept the cancel: {(e.stderr or '').strip()}")
+    return 0
 
 
 if __name__ == "__main__":
