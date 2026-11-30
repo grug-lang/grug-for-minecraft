@@ -173,7 +173,15 @@ export tick(ctx: TestTickContext) {
     # hovered cell, so a highlight left there fails the comparison. It ends at the right edge and
     # is that wide rather than starting at a fixed column, because Alpha's window is one scaled
     # pixel narrower: every reference in one directory has to have the same size, and both widths
-    # give the same column count, so the cells sit at the same place from the right edge.
+    # give the same column count, so the cells sit at the same place from the right edge. It starts
+    # below the page number, which is drawn in the buttons' row: Alpha makes a block's item the
+    # first time something asks for it, so the number of items a session lists, and with it the
+    # number drawn, depends on which tests ran before, and a capture holding the number would
+    # differ between a run of this mod alone and a run of every mod. It cannot start below the whole
+    # row, because the message's panel is drawn above the cursor in the grid's first row: the
+    # number and its shadow fill scaled rows 12 to 19, and 1.2.5's panel starts at scaled 21, so the
+    # crop starts at scaled 20, between the two. The number is proved by paging-Test.grug's
+    # comparison of the row between two pages instead.
     ctx.screenshot().equals(r"screenshots/jei_delete_hover", _left(ctx), _top(), _right(ctx), _bottom())
     ctx.clear_carried_item()
     ctx.close_screen()
@@ -217,15 +225,15 @@ local _rows(ctx: TestTickContext) number {
 }
 
 # The capture's rectangle in window pixels: 225 scaled pixels across to the window's right edge,
-# and from above the grid's first row to below it, so the message and the hovered cell are in it.
-# The width is fixed so every loader's reference image has the same size, whatever its window's
-# scaled width is.
+# and from below the page number to below the grid's first row, so the message and the hovered cell
+# are in it and the number is not. The width is fixed so every loader's reference image has the same
+# size, whatever its window's scaled width is.
 local _left(ctx: TestTickContext) number {
     return _right(ctx) - 225 * frame_scale
 }
 
 local _top() number {
-    return (_grid_y() - 20) * frame_scale
+    return (_grid_y() - 8) * frame_scale
 }
 
 local _right(ctx: TestTickContext) number {

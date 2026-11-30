@@ -2,10 +2,10 @@
 # with JEI's mod name line after it (IngredientGrid.drawTooltips, :146-153,
 # IngredientGridTooltipHelper.getTooltip, and ModIdHelper.addModNameToIngredientTooltip). The
 # capture is of a cell below the grid's first row, so the tooltip sits below the page buttons' row
-# and that row, with the page number this wave adds to it, stays out of this golden:
-# jei_delete_hover is the capture that proves the page number, and this one proves the tooltip. The
-# cell is picked short, so the panel fits inside the crop on every version. The crop reaches one
-# grid row above and below the hovered cell, so the cell is also kept two rows or more away from
+# and that row stays out of this golden: this capture proves the tooltip. paging-Test.grug proves the
+# page number, by comparing that row between two pages. The cell is picked short, so the panel fits
+# inside the crop on every version. The crop reaches one grid row above and below the hovered cell,
+# so the cell is also kept two rows or more away from
 # the fire item: fire is the one texture the harness cannot pin (GrugFrozenTextures leaves it alone
 # because it draws from Math.random), and a capture holding it could never settle. Every other icon
 # is static, so the settled frame is stable for that reason and the golden shows the tooltip, not
