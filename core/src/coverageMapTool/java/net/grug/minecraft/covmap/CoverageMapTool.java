@@ -51,6 +51,13 @@ import java.util.stream.Stream;
  * core or a loader and the selection should have run those tests, so the tool fails the run rather
  * than carry over coverage that may not hold.
  *
+ * <p>A loader the map holds but this run did not measure gets the named tests' coverage too, with
+ * this run's core classes alone (#2062): a selection that runs one representative per loader family
+ * leaves the other loaders' client legs unrun, and a core line only one of them reached would
+ * otherwise read as missed. Such a loader has no report of its own this run, so core is the only
+ * report it can count in, and the classes it compiled itself are skipped rather than applied: a
+ * recorded class with no bytes here, or with a different id, is dropped and the rest is carried.
+ *
  * <p>The exec format and the class analysis are the JaCoCo core library's own, so nothing here
  * reinterprets the data the gate itself will read.
  */
@@ -701,6 +708,10 @@ public final class CoverageMapTool {
         Files.createDirectories(outDir);
         Files.createDirectories(otherModsDir);
         List<String> tests = Files.readAllLines(testsPath);
+        Set<String> measured = new TreeSet<>();
+        for (LoaderClasses loader : loaders) {
+            measured.add(loader.name());
+        }
         int written = 0;
         int otherModsWritten = 0;
         for (LoaderClasses loader : loaders) {
@@ -812,6 +823,61 @@ public final class CoverageMapTool {
                                     + exec);
                 }
             }
+        }
+        // A loader in the map that this run did not measure still contributes the named tests'
+        // core coverage, and only that: its own classes have no bytes here, so storeOf resolves
+        // against this run's core classes with no loader maps and drops what it cannot apply
+        // (#2062). Writing the execs under the same layout lets the workflow's existing
+        // coverage/carry-over/*/ glob hand them to combine-coverage.py, where core is the only
+        // report they can count in.
+        for (Map.Entry<String, Map<String, Object>> mapLoader : mapLoaders.entrySet()) {
+            String name = mapLoader.getKey();
+            if (measured.contains(name)) {
+                continue;
+            }
+            @SuppressWarnings("unchecked")
+            Map<String, Map<String, Map<String, Object>>> recorded =
+                    (Map<String, Map<String, Map<String, Object>>>)
+                            mapLoader.getValue().get("tests");
+            Map<String, Map<String, Map<String, Object>>> recordedOrEmpty =
+                    recorded == null ? Map.of() : recorded;
+            Path loaderOut = outDir.resolve(name);
+            Files.createDirectories(loaderOut);
+            int testCount = 0;
+            int classCount = 0;
+            for (String test : tests) {
+                if (test.isBlank()) {
+                    continue;
+                }
+                // A test the map holds nothing of on this loader writes an empty exec, which
+                // counts nothing: the layout stays one exec per named test and loader, and the
+                // combine step logs no missing file for a test that never ran there.
+                ExecutionDataStore store =
+                        storeOf(
+                                recordedOrEmpty.getOrDefault(test, Map.of()),
+                                Map.of(),
+                                Map.of(),
+                                Map.of(),
+                                coreClasses,
+                                coreClassInfo,
+                                coreIds,
+                                "coverage of " + test,
+                                "this run's core classes differ from the map's",
+                                false);
+                writeExec(loaderOut.resolve(flattenedOf(test) + ".exec"), store);
+                testCount++;
+                classCount += store.getContents().size();
+                written++;
+            }
+            System.out.println(
+                    "coverage-map-tool: carried over the core coverage of "
+                            + testCount
+                            + " test(s) of "
+                            + name
+                            + " without that loader's own classes, which this run did not"
+                            + " measure ("
+                            + classCount
+                            + " class(es))");
         }
         if (written == 0) {
             throw new ToolError(1, "no test named to carry over, so nothing was carried over");

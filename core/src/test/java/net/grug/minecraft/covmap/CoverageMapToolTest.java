@@ -1114,6 +1114,169 @@ class CoverageMapToolTest {
     }
 
     @Test
+    void reconstructCarriesASkippedLoadersCoreCoverageWithoutItsOwnClasses(@TempDir Path tmp)
+            throws Exception {
+        // #2062: a selection that runs one representative per loader family leaves the other
+        // loaders' client legs unrun, and a core line only a skipped loader reached would read as
+        // missed. The map holds that loader's tests, so its core probes are still this run's core
+        // coverage, while its own classes have no bytes here to be counted against.
+        byte[] classBytes = sampleClass();
+        long id = CoverageMapTool.classId(classBytes);
+        int probeCount = probeCountOf(SAMPLE, classBytes);
+        Path coreClasses = classesDir(tmp, classBytes);
+
+        String adapter = "net/grug/covmaptest/SkippedAdapter";
+        byte[] adapterBytes = classNamed(adapter);
+        long adapterId = CoverageMapTool.classId(adapterBytes);
+        int adapterProbes = probeCountOf(adapter, adapterBytes);
+        Path classesA = quietLoaderClasses(tmp, "loader-a/classes");
+        Path classesB = loaderClassesDir(tmp, "loader-b/classes", adapter, adapterBytes);
+
+        Path execA = tmp.resolve("exec-a");
+        Path execB = tmp.resolve("exec-b");
+        writeExec(execA, "000-coverage.tests.a-Test.grug.exec", SAMPLE, id, probes(probeCount, 0));
+        writeExec(
+                execB,
+                "000-coverage.tests.a-Test.grug.exec",
+                SAMPLE,
+                id,
+                probes(probeCount, probeCount - 1));
+        writeExec(
+                execB,
+                "001-coverage.tests.a-Test.grug.exec",
+                adapter,
+                adapterId,
+                probes(adapterProbes, 0));
+
+        Path map = tmp.resolve("map.json");
+        assertEquals(
+                0,
+                CoverageMapTool.run(
+                        buildArgs(
+                                coreClasses,
+                                map,
+                                "loader-a",
+                                classesA.toString(),
+                                execA.toString(),
+                                "loader-b",
+                                classesB.toString(),
+                                execB.toString())));
+
+        // This run measured loader-a alone, as one representative per family does.
+        Path out = tmp.resolve("carry-over");
+        Path tests = tmp.resolve("tests.txt");
+        Files.writeString(tests, "coverage/tests/a-Test.grug\n");
+        assertEquals(
+                0,
+                CoverageMapTool.run(
+                        reconstructArgs(
+                                map, coreClasses, tests, out, "loader-a", classesA.toString())));
+
+        Path exec = out.resolve("loader-b").resolve("coverage.tests.a-Test.grug.exec");
+        assertTrue(Files.isRegularFile(exec), "the skipped loader's test was carried for core");
+        ExecutionDataStore store = readExec(exec);
+        // Exactly its core-class probes: the loader class it compiled itself has no bytes in this
+        // run, so it is dropped rather than counted.
+        assertEquals(
+                1,
+                store.getContents().size(),
+                "the skipped loader carries core alone: " + store.getContents());
+        ExecutionData data = dataNamed(store, SAMPLE);
+        assertEquals(id, data.getId());
+        assertEquals(probeCount, data.getProbes().length);
+        assertTrue(data.getProbes()[probeCount - 1]);
+        for (int p = 0; p < probeCount - 1; p++) {
+            assertFalse(data.getProbes()[p], "only the skipped loader's recorded probe is set");
+        }
+        // The named loader keeps its own both sections, which the skipped path does not change.
+        ExecutionDataStore measured =
+                readExec(out.resolve("loader-a").resolve("coverage.tests.a-Test.grug.exec"));
+        assertEquals(1, measured.getContents().size());
+        assertTrue(dataNamed(measured, SAMPLE).getProbes()[0]);
+    }
+
+    @Test
+    void reconstructDropsAChangedCoreClassOfASkippedLoader(@TempDir Path tmp) throws Exception {
+        // The carried class must still be this run's own class: a recorded core class the build
+        // changed is dropped rather than counted, exactly as the other mods' replay does, while a
+        // class this run still holds unchanged is carried.
+        String changed = "net/grug/covmaptest/SkippedChanged";
+        byte[] changedAtMapTime = classNamed(changed);
+        long changedId = CoverageMapTool.classId(changedAtMapTime);
+        int changedProbes = probeCountOf(changed, changedAtMapTime);
+        byte[] sampleBytes = sampleClass();
+        long sampleId = CoverageMapTool.classId(sampleBytes);
+        int sampleProbes = probeCountOf(SAMPLE, sampleBytes);
+        Path coreAtMapTime = classesDir(tmp, sampleBytes);
+        classesDir(tmp, changed, changedAtMapTime);
+
+        Path classesA = quietLoaderClasses(tmp, "loader-a/classes");
+        Path classesB = quietLoaderClasses(tmp, "loader-b/classes");
+        Path execA = tmp.resolve("exec-a");
+        Path execB = tmp.resolve("exec-b");
+        writeExec(
+                execA,
+                "000-coverage.tests.a-Test.grug.exec",
+                SAMPLE,
+                sampleId,
+                probes(sampleProbes, 0));
+        writeExec(
+                execB,
+                "000-coverage.tests.a-Test.grug.exec",
+                SAMPLE,
+                sampleId,
+                probes(sampleProbes, 1));
+        writeExec(
+                execB,
+                "001-coverage.tests.a-Test.grug.exec",
+                changed,
+                changedId,
+                probes(changedProbes, 0));
+
+        Path map = tmp.resolve("map.json");
+        assertEquals(
+                0,
+                CoverageMapTool.run(
+                        buildArgs(
+                                coreAtMapTime,
+                                map,
+                                "loader-a",
+                                classesA.toString(),
+                                execA.toString(),
+                                "loader-b",
+                                classesB.toString(),
+                                execB.toString())));
+
+        // This run's build changed that core class, so its recorded probes say nothing about the
+        // class this run compiled.
+        Path coreAtRunTime = tmp.resolve("at-run-time");
+        underDir(coreAtRunTime, SAMPLE, sampleBytes);
+        underDir(coreAtRunTime, changed, classChangedNamed(changed));
+
+        Path out = tmp.resolve("carry-over");
+        Path tests = tmp.resolve("tests.txt");
+        Files.writeString(tests, "coverage/tests/a-Test.grug\n");
+        assertEquals(
+                0,
+                CoverageMapTool.run(
+                        reconstructArgs(
+                                map, coreAtRunTime, tests, out, "loader-a", classesA.toString())));
+
+        ExecutionDataStore store =
+                readExec(out.resolve("loader-b").resolve("coverage.tests.a-Test.grug.exec"));
+        assertEquals(
+                1,
+                store.getContents().size(),
+                "the changed class is dropped: " + store.getContents());
+        ExecutionData data = dataNamed(store, SAMPLE);
+        assertEquals(sampleId, data.getId());
+        assertTrue(data.getProbes()[1]);
+        for (ExecutionData other : store.getContents()) {
+            assertNotEquals(changed, other.getName(), "the changed class is not counted");
+        }
+    }
+
+    @Test
     void buildRecordsAMapWithoutTestsWhenEveryTestWasCarriedOver(@TempDir Path tmp)
             throws Exception {
         // A selection that carries every coverage test over leaves no per-test exec data, and a
