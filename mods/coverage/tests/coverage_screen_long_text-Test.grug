@@ -10,6 +10,7 @@
 started: bool = false
 step: number = 0
 waited: number = 0
+closed_wait: bool = false
 long: string = ""
 expected: string = ""
 
@@ -46,7 +47,12 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
-        waited = 0
+        if not closed_wait {
+            # The bound below has to count the ticks this wait lasts, so the counter starts once
+            # when the test enters the wait, not on every tick that checks the screen.
+            closed_wait = true
+            waited = 0
+        }
         if ctx.screen_open() {
             waited = waited + 1
             ctx.assert(waited < 200, "No screen should be open before the test opens its own.")
