@@ -5,6 +5,9 @@
 step: number = 0
 waited: number = 0
 shifts: number = 0
+# The empty list's first row before the Add, so the wait below proves a frame drawn after it rather
+# than one already drawn for the reset.
+before: Option[Screenshot] = Option.new()
 
 export init(ctx: TestInitContext) {
     # The settle wait and the reset's clicks can take more ticks than the default 200 on the older
@@ -123,7 +126,10 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 8 {
-        # Add at (5, 90), 160 wide, appends iShapeNew at the player's feet and selects it.
+        # Add at (5, 90), 160 wide, appends iShapeNew at the player's feet and selects it. The
+        # list's first row is captured empty before the click, so the frame the wait reads has to
+        # be one drawn after it.
+        before.set(ctx.screenshot().capture(360, 140, 650, 184))
         ctx.click_screen(85, 100, 0)
         step = 9
         ctx.not_done()
@@ -131,10 +137,12 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 9 {
-        # S5: the last change has to be drawn before the capture reads the window.
-        if not ctx.overlay_drawn() {
+        # S5: the new set's row and its selection fill have to be drawn before the capture reads
+        # the window.
+        after: Screenshot = ctx.screenshot().capture(360, 140, 650, 184)
+        if after.change_from(before.unwrap()) < 3 {
             waited = waited + 1
-            ctx.assert(waited < 200, "The capture's screen should draw a frame.")
+            ctx.assert(waited < 200, "The list never drew the row the Add appended.")
             ctx.not_done()
             return
         }
