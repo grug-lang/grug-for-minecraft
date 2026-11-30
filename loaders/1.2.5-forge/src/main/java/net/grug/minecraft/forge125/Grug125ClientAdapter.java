@@ -45,7 +45,6 @@ import net.minecraft.src.Timer;
 import net.minecraft.src.Vec3D;
 import net.minecraft.src.World;
 import net.minecraft.src.WorldRenderer;
-import net.minecraft.src.forge.oredict.OreDictionary;
 
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.opengl.GL11;
@@ -56,9 +55,7 @@ import java.lang.reflect.Field;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
 /**
  * The Forge 1.2.5 adapter of a running client: everything that names a client-only class.
@@ -95,57 +92,6 @@ public class Grug125ClientAdapter extends Grug125Adapter {
                             + (line == null ? "" : line.toString()));
         }
         return lines;
-    }
-
-    /**
-     * The ore dictionary's names by item id, which {@link #itemTagIds} builds once: the dictionary
-     * has no reverse lookup, and a search asks about every item once per screen.
-     */
-    private Map<Integer, List<String>> oreTagsCache = null;
-
-    /**
-     * The ore dictionary names the item answers, for the search's {@code $} words (#865): this
-     * version has no tags, and Forge's ore dictionary is its way of grouping the same items under
-     * names such as {@code ingotIron}. The reference's {@code $} search reads the grouping of the
-     * version it runs on, and its tag paths are bare names here because these names have no
-     * namespace. The reverse map is built once, on the first search, because the dictionary answers
-     * only a name's entries and not an item's names; mods register their entries while they load,
-     * before the item list is first opened. The lookup lives in this client adapter rather than in
-     * the shared one because the dedicated server's jar cannot load the dictionary (#166).
-     */
-    @Override
-    @GrugGenerated("reads the game's ore dictionary: a unit test has no game")
-    public List<String> itemTagIds(Object itemObj) {
-        List<String> names = oreTagsByItem().get(((Item) itemObj).shiftedIndex);
-        return names == null ? Collections.emptyList() : names;
-    }
-
-    /**
-     * Every ore dictionary name by the item id that answers it. The ids are handed out from 0 up
-     * ({@code OreDictionary.getOreID}), so the first id with no name is the end of the list.
-     */
-    private Map<Integer, List<String>> oreTagsByItem() {
-        if (oreTagsCache == null) {
-            Map<Integer, List<String>> byItem = new HashMap<>();
-            int id = 0;
-            while (true) {
-                String name = OreDictionary.getOreName(id);
-                if ("Unknown".equals(name)) {
-                    break;
-                }
-                for (ItemStack stack : OreDictionary.getOres(id)) {
-                    List<String> names = byItem.get(stack.itemID);
-                    if (names == null) {
-                        names = new ArrayList<>();
-                        byItem.put(stack.itemID, names);
-                    }
-                    names.add(name);
-                }
-                id = id + 1;
-            }
-            oreTagsCache = byItem;
-        }
-        return oreTagsCache;
     }
 
     /**
