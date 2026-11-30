@@ -37,9 +37,14 @@ export tick(ctx: TestTickContext) {
     found: ItemEntity = found_opt.unwrap()
     ctx.assert(found.count() == 1, "The drop should hold the one coal.")
     ctx.assert(found.damage() == 0, "Coal carries no damage.")
+    # The motion is the spawn packet's, which only a client observes. A dedicated server sends it
+    # nowhere, and Alpha's ItemEntity.tick damps the vertical speed by -0.5 once the item is on the
+    # ground, so a read the runner takes after those ticks sees a settled value (#1146); the client
+    # legs read it before the entity can tick.
     velocity: Vec3 = found.entity().get_delta_movement()
-    print2("mining_well_drop velocity y", velocity.y())
-    ctx.assert(velocity.y() > 0, "The reference gives the drop a small upward velocity, so it should not be left still.")
+    if not me.on_dedicated_server() {
+        ctx.assert(velocity.y() > 0, "The reference gives the drop a small upward velocity, so it should not be left still.")
+    }
 
     level.set_time(original_time)
 }
