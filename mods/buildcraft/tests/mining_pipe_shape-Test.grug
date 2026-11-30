@@ -1,0 +1,35 @@
+# Covers BlockPlainPipe's shape: a fixed quarter column, 0.25 to 0.75 in x and z and the whole block
+# in y, from the constructor's bV, bW, bX, bY, bZ and ca fields. It does not depend on a neighbour and
+# the pipe has no arms, because BlockPlainPipe.isPipeConnected answers false for every neighbour, so
+# two pipes beside each other keep the same column and never reach the shared face.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    # Band 13, clear of the bands the other tests use.
+    y: number = Math.floor(origin.y()) + 13
+    z: number = Math.floor(origin.z())
+
+    if ctx.current_tick() == 0 {
+        level.place_block(x, y, z, "grug:mining_pipe")
+        level.place_block(x + 4, y, z, "grug:mining_pipe")
+        level.place_block(x + 5, y, z, "grug:mining_pipe")
+        ctx.not_done()
+        return
+    }
+
+    # The client has to hold the blocks before the game's own collision can be asked of them.
+    if not ctx.world_settled() {
+        ctx.not_done()
+        return
+    }
+
+    ctx.assert(ctx.block_collision(level, x, y, z, 0.3, 0.4, 0.6, 0.7, 0.9, 0.7), "A lone pipe should collide in its quarter column.")
+    ctx.assert(not ctx.block_collision(level, x, y, z, 0.05, 0.4, 0.4, 0.2, 0.6, 0.6), "A lone pipe should have no arm.")
+    ctx.assert(not ctx.block_collision(level, x, y, z, 0.3, 0.4, 0.05, 0.7, 0.6, 0.2), "A lone pipe should have no arm on z either.")
+    ctx.assert(not ctx.block_collision(level, x + 4, y, z, 0.85, 0.4, 0.4, 0.95, 0.6, 0.6), "A pipe with a pipe to its east should still have no east arm.")
+    ctx.assert(not ctx.block_collision(level, x + 5, y, z, 0.05, 0.4, 0.4, 0.2, 0.6, 0.6), "A pipe with a pipe to its west should still have no west arm.")
+
+    ctx.assert(ctx.block_selection(level, x, y, z, 0.5, 0.5, 0.5), "The pipe's selection box should hold its centre.")
+    ctx.assert(not ctx.block_selection(level, x, y, z, 0.1, 0.5, 0.5), "The pipe's selection box should not reach its face.")
+}

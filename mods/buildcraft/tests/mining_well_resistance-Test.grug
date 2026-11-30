@@ -1,0 +1,22 @@
+# The mining well's explosion resistance, which BlockMiningWell's b(10.0F) reports as 6 from
+# getExplosionResistance (Block stores three times the argument and reports a fifth of it). A
+# bookshelf has the well's hardness, 1.5, but the resistance its hardness gives it, 1.5, so a blast
+# at the same distance and power that breaks the bookshelf leaves the well standing. Each blast is
+# 0.2 outside its block's west face, so the first sample inside the block is one 0.3 step away.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    # Band 11, clear of the bands the other tests use.
+    y: number = Math.floor(origin.y()) + 11
+    z: number = Math.floor(origin.z())
+
+    level.place_block(x, y, z, "grug:mining_well")
+    level.place_block(x + 5, y, z, "minecraft:bookshelf")
+
+    level.explode(x - 0.2, y + 0.5, z + 0.5, 1.35)
+    level.explode(x + 4.8, y + 0.5, z + 0.5, 1.35)
+
+    ctx.assert(not level.is_air(x, y, z), "The well should survive the blast that breaks the control.")
+    ctx.assert(level.is_air(x + 5, y, z), "The bookshelf of the same hardness should be destroyed.")
+}
