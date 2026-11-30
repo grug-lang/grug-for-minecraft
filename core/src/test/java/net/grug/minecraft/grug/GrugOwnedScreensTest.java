@@ -494,9 +494,20 @@ class GrugOwnedScreensTest {
 
         assertNotNull(recorder.last(other.screenKeyFnId), "the open screen's own script hears it");
         assertNull(recorder.last(script.screenKeyFnId), "the covered screen hears no press");
+        // The whole stack ends, so the covered screen's script hears its close too: its state must
+        // not stay tied to a screen the player can no longer see (#1939).
         assertEquals(1, recorder.count(other.screenClosedFnId));
-        assertEquals(
-                0, recorder.count(script.screenClosedFnId), "the covered script hears nothing");
+        assertEquals(1, recorder.count(script.screenClosedFnId));
+        int closed = 0;
+        for (Asked call : recorder.asked) {
+            if (call.exportFnId == other.screenClosedFnId
+                    || call.exportFnId == script.screenClosedFnId) {
+                long wanted = closed == 0 ? other.screenClosedFnId : script.screenClosedFnId;
+                assertEquals(wanted, call.exportFnId, "the pressed script hears first");
+                closed++;
+            }
+        }
+        assertEquals(2, closed);
         assertSame(top, loader.hidden.get(0));
     }
 
@@ -554,12 +565,13 @@ class GrugOwnedScreensTest {
         GrugOwnedScreens.escape(0.0, false, false, false, loader.adapter());
 
         // The child closed itself, so the parent came back and the stack end then dropped it. The
-        // child heard the press, so it is the one screen_closed runs on.
+        // child heard the press, so its script hears the close first; the parent's script hears
+        // too, because the stack end ended its screen as well (#1939).
         assertFalse(top.open());
         assertFalse(bottom.open());
         assertNull(GrugOwnedScreens.openScreen());
         assertEquals(1, recorder.count(other.screenClosedFnId));
-        assertEquals(0, recorder.count(script.screenClosedFnId));
+        assertEquals(1, recorder.count(script.screenClosedFnId));
         assertSame(bottom, loader.hidden.get(loader.hidden.size() - 1));
     }
 
@@ -854,6 +866,89 @@ class GrugOwnedScreensTest {
         assertSame(reopened, GrugOwnedScreens.openScreen());
         assertEquals(1, recorder.count(script.screenClosedFnId));
         assertTrue(loader.hidden.isEmpty());
+    }
+
+    @Test
+    void aClosedHandlerThatReopensItsOwnScreenThroughADropIsRefused() {
+        GrugOwnedScreen screen = openScreen();
+        String[] reopened = {null};
+        String[] reopenedOver = {null};
+        recorder.onClosed =
+                () -> {
+                    recorder.onClosed = null;
+                    reopened[0] = GrugOwnedScreens.open(loader.adapter(), screen);
+                    reopenedOver[0] = GrugOwnedScreens.openOver(loader.adapter(), screen);
+                };
+
+        GrugOwnedScreens.scriptDropped(script);
+
+        // The drop deletes the screen's entity before screen_closed runs, so opening it again would
+        // leave openScreen naming a screen whose exports can never be asked (#1879's first case).
+        assertNotNull(reopened[0]);
+        assertTrue(reopened[0].contains("dropped"), reopened[0]);
+        assertNotNull(reopenedOver[0]);
+        assertTrue(reopenedOver[0].contains("dropped"), reopenedOver[0]);
+        assertFalse(screen.open());
+        assertNull(GrugOwnedScreens.openScreen());
+        assertNull(GrugEntities.entityData.get(screen.entityId()));
+        assertEquals(1, recorder.count(script.screenClosedFnId));
+    }
+
+    @Test
+    void replacingAScreenWithOpenNeverAsksTheReplacedScreensCloseSoItCannotReopen() {
+        GrugOwnedScreen first = openScreen();
+        recorder.onInit = () -> declareButton(first, "button");
+        init(first, 320, 240);
+        GrugOwnedScreen second = createScreen();
+        boolean[] asked = {false};
+        recorder.onClosed =
+                () -> {
+                    asked[0] = true;
+                    GrugOwnedScreens.open(loader.adapter(), first);
+                };
+
+        assertNull(GrugOwnedScreens.open(loader.adapter(), second));
+
+        // open() replaces the whole stack in one pass and asks no screen_closed, so the replaced
+        // screen never gets a chance to reopen itself and the new screen is the one that stays
+        // (#1879's second case, which this code no longer has a path for).
+        assertFalse(asked[0]);
+        assertFalse(first.open());
+        assertNull(first.widget("button"));
+        assertTrue(second.open());
+        assertSame(second, GrugOwnedScreens.openScreen());
+        assertEquals(0, recorder.count(script.screenClosedFnId));
+    }
+
+    @Test
+    void aNestedInitKeepsTheWidgetsTheNestedCallDeclared() {
+        GrugOwnedScreen screen = openScreen();
+        GrugWidget[] inner = new GrugWidget[1];
+        boolean[] nested = {false};
+        recorder.onInit =
+                () -> {
+                    if (nested[0]) {
+                        inner[0] = declareButton(screen, "inner");
+                        return;
+                    }
+                    nested[0] = true;
+                    declareButton(screen, "outer");
+                    // screen_init closes and reopens its own screen, and the loader asks it again
+                    // before the outer call returns.
+                    assertNull(GrugOwnedScreens.close(loader.adapter(), screen));
+                    assertNull(GrugOwnedScreens.open(loader.adapter(), screen));
+                    init(screen, 320, 240);
+                };
+        init(screen, 320, 240);
+
+        // The close dropped the outer declaration with its open time, and the nested call's widget
+        // has to survive the outer endInit, which is the pass that knows the whole widget set
+        // (#1879's third case).
+        assertNull(screen.widget("outer"));
+        assertSame(inner[0], screen.widget("inner"));
+        assertEquals(1, screen.widgets().size());
+        assertNotNull(GrugEntities.entityData.get(inner[0].entityId()));
+        assertEquals(2, loader.shown.size());
     }
 
     // --- Declaring the widgets ----------------------------------------------------------------

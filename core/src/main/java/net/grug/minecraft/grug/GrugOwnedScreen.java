@@ -58,6 +58,22 @@ public final class GrugOwnedScreen {
     private boolean open;
 
     /**
+     * How many {@code screen_init} calls are running for this screen, nested ones included. A
+     * {@code screen_init} that closes and reopens its own screen makes the loader ask it again
+     * before the outer call returns, so the declarations are cleared only when the outermost call
+     * starts and pruned only when it ends; a nested call's declarations belong to the same widget
+     * set and are kept (#1879).
+     */
+    private int initDepth;
+
+    /**
+     * Whether the overlay script that owns this screen was dropped. The screen's entity is removed
+     * with the script, so it can never be shown again: a {@code screen_closed} that tries to reopen
+     * it is an err rather than an open screen whose export cannot be asked (#1879).
+     */
+    private boolean scriptDropped;
+
+    /**
      * How many open times this screen has started. A loader's screen host records it when it is
      * made, so a host the game removed after the mod reopened the screen can tell that its removal
      * is stale: the game's removal of the previous host must not end the open time that came after
@@ -98,6 +114,16 @@ public final class GrugOwnedScreen {
         open = nowOpen;
     }
 
+    /** Whether the script that made this screen was dropped, which makes the screen unusable. */
+    boolean scriptDropped() {
+        return scriptDropped;
+    }
+
+    /** Marks this screen as gone with its dropped script, so it can never be opened again. */
+    void markScriptDropped() {
+        scriptDropped = true;
+    }
+
     /** The widgets in the latest declaration order, which is the order the frame draws them. */
     public List<GrugWidget> widgets() {
         return new ArrayList<>(widgets.values());
@@ -109,8 +135,14 @@ public final class GrugOwnedScreen {
     }
 
     void beginInit() {
-        declaredThisInit.clear();
-        declaredOrder.clear();
+        initDepth++;
+        // A nested init is the same open time's layout, asked by a loader that showed the screen
+        // again before the outer call returned. Clearing here would make the outer end prune the
+        // nested call's widgets, so only the outermost call starts a fresh declaration set.
+        if (initDepth == 1) {
+            declaredThisInit.clear();
+            declaredOrder.clear();
+        }
     }
 
     /**
@@ -121,6 +153,11 @@ public final class GrugOwnedScreen {
      * said they were gone.
      */
     void endInit(boolean asked) {
+        initDepth--;
+        // A nested init's end only returns to its caller: the outermost end is the one that knows
+        // the whole widget set the open time declared, the nested declarations included, so it is
+        // the only one that prunes or reorders.
+        if (initDepth > 0) return;
         if (asked) {
             Iterator<Map.Entry<String, GrugWidget>> iterator = widgets.entrySet().iterator();
             while (iterator.hasNext()) {
@@ -134,10 +171,13 @@ public final class GrugOwnedScreen {
             // The latest declaration order is the order the frame draws, so the survivors are put
             // back in it. Rebuilding the map keeps every widget object and its state, and a widget
             // this init did not declare was just dropped. An init that was not asked leaves the
-            // order alone, as it leaves the widgets alone.
+            // order alone, as it leaves the widgets alone. A name the order holds whose widget a
+            // close inside the init already dropped is skipped rather than written back as null.
             Map<String, GrugWidget> ordered = new LinkedHashMap<>();
             for (String name : declaredOrder) {
-                ordered.put(name, widgets.get(name));
+                GrugWidget widget = widgets.get(name);
+                if (widget == null) continue;
+                ordered.put(name, widget);
             }
             widgets.clear();
             widgets.putAll(ordered);

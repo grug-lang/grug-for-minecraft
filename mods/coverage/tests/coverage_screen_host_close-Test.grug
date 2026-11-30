@@ -1,0 +1,104 @@
+# A screen the game takes away, which is the path ctx.close_screen() takes on a client: the loader
+# notes the removal when the screen it showed goes, and ends the stack on its next client tick, which
+# asks screen_closed once on the screen that was on top. A close the mod asks for never asks it, which
+# coverage_screen_close proves; this is the other half, and a screen_closed the host never asked would
+# leave the marker file empty (#1957). The world unload and the hot reload reach the same export, and
+# coverage_screen_hot_reload proves the reload.
+# A loader without a screen host answers an err to Screen.open, so the test returns early there, and
+# it ends early on the dedicated server, whose joined client owns the screen.
+started: bool = false
+step: number = 0
+waited: number = 0
+screen_waited: number = 0
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(2000)
+}
+
+export tick(ctx: TestTickContext) {
+    if not started {
+        started = true
+        if not me.owned_screens_supported() or not me.world_overlay_supported() or me.on_dedicated_server() {
+            return
+        }
+        ctx.not_done()
+        return
+    }
+
+    if step == 0 {
+        if not ctx.world_settled() {
+            waited = waited + 1
+            ctx.assert(waited < 1000, "The world should settle before the screen opens.")
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        if ctx.screen_open() {
+            screen_waited = screen_waited + 1
+            ctx.assert(screen_waited < 200, "No screen should be open before the test opens its own.")
+            ctx.not_done()
+            return
+        }
+        # The screen wait counts from the tick the world settled, so this reset only runs once the
+        # guard has passed and cannot restart a wait that is already running (#1964).
+        screen_waited = 0
+        # Z clears the stack markers and the counters, so the file this test reads is its own.
+        ctx.press_world_key(90, false)
+        # H is the overlay's open key.
+        ctx.press_world_key(72, false)
+        step = 1
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    if step == 1 {
+        if not ctx.screen_open() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "H should open the coverage screen.")
+            ctx.not_done()
+            return
+        }
+        files: File = File.open(r"files")
+        if files.read_text("screen_stack/frame.txt").unwrap() != "screen" {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The coverage screen should draw a frame before the host takes it away.")
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        step = 2
+        ctx.not_done()
+        return
+    }
+
+    if step == 2 {
+        # The game takes the screen away rather than the mod closing it, so the removal reaches the
+        # loader's note and not the mod's own close.
+        ctx.close_screen()
+        step = 3
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    if step == 3 {
+        if ctx.screen_open() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The host close should take the screen away.")
+            ctx.not_done()
+            return
+        }
+        files: File = File.open(r"files")
+        closed: string = files.read_text("screen_stack/closed.txt").unwrap()
+        # The loader ends a noted removal on its next client tick, so the file can still be empty on
+        # the tick the close landed in.
+        if String.length(closed) == 0 {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The game's own removal should reach screen_closed on the loader's next tick.")
+            ctx.not_done()
+            return
+        }
+        ctx.assert(closed == "1:screen", String.concat("The host close should ask screen_closed once, on the screen that was on top, and the marker holds: ", closed))
+    }
+}

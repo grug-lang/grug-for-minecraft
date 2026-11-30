@@ -6,8 +6,10 @@ import net.grug.minecraft.core.ModLoaderAdapter;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * The screens the overlay scripts created, which one of them is open, and the export calls that
@@ -227,6 +229,10 @@ public final class GrugOwnedScreens {
         for (Iterator<GrugOwnedScreen> iterator = screens.iterator(); iterator.hasNext(); ) {
             GrugOwnedScreen screen = iterator.next();
             if (screen.script() != script) continue;
+            // The screen's entity goes with the script and is never re-created, so a screen_closed
+            // that tries to open it again later in this drop is refused rather than made the open
+            // screen (#1879).
+            screen.markScriptDropped();
             dropped.add(screen);
             GrugEntities.removeEntity(screen.entityId(), script.owner);
             iterator.remove();
@@ -269,6 +275,11 @@ public final class GrugOwnedScreens {
         if (adapter == null || !adapter.ownedScreensSupported()) {
             return "Screen.open: This loader has no mod-owned screens, so a mod cannot open one.";
         }
+        if (screen.scriptDropped()) {
+            return "Screen.open: This screen's script was dropped or reloaded, so its entity is"
+                    + " gone and the screen cannot be opened again; the script's new file makes a"
+                    + " new one.";
+        }
         if (unloadingWorld) {
             return "Screen.open: The world is being unloaded, so a screen cannot be opened; a"
                     + " screen_closed cannot keep a screen up over a world that is going away.";
@@ -300,6 +311,11 @@ public final class GrugOwnedScreens {
         if (adapter == null || !adapter.ownedScreensSupported()) {
             return "Screen.open_over: This loader has no mod-owned screens, so a mod cannot open"
                     + " one.";
+        }
+        if (screen.scriptDropped()) {
+            return "Screen.open_over: This screen's script was dropped or reloaded, so its entity"
+                    + " is gone and the screen cannot be opened again; the script's new file makes"
+                    + " a new one.";
         }
         if (unloadingWorld) {
             return "Screen.open_over: The world is being unloaded, so a screen cannot be opened"
@@ -405,12 +421,15 @@ public final class GrugOwnedScreens {
     }
 
     /**
-     * Ends every screen in the stack and asks {@code screen_closed} once on {@code recipient},
-     * which Escape captured before its export ran and which may no longer be in the stack. A screen
-     * the export opened is ended without hearing a close, as a screen that is covered and then
-     * replaced does.
+     * Ends every screen in the stack and asks {@code screen_closed} once on each script that owned
+     * one, so a script whose screen was covered and ended by the stack end still hears its close
+     * (#1939). The script of {@code recipient} hears first, because Escape captured that screen
+     * before its export ran and the export may have closed it, and then the other scripts follow
+     * from the top of the stack down. The stack is captured before the first close runs, so a
+     * handler's own changes to it neither add a script to this pass nor take one away.
      */
     private static void endStack(GrugOwnedScreen recipient) {
+        List<GrugOwnedScreen> ended = new ArrayList<>(stack);
         for (int index = stack.size() - 1; index >= 0; index--) {
             GrugOwnedScreen screen = stack.get(index);
             screen.setOpen(false);
@@ -418,7 +437,15 @@ public final class GrugOwnedScreens {
         }
         stack.clear();
         openScreen = null;
+        Set<GrugOverlayScripts.Script> told = new LinkedHashSet<>();
+        told.add(recipient.script());
         askClosed(recipient.script());
+        for (int index = ended.size() - 1; index >= 0; index--) {
+            GrugOverlayScripts.Script script = ended.get(index).script();
+            if (told.add(script)) {
+                askClosed(script);
+            }
+        }
     }
 
     /**

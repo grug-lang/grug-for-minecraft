@@ -1,0 +1,269 @@
+# The chrome's two block counts on a screen the host took away and B opened again, which the screens
+# pull request left unproven (#1957). render_world counts every set's cells only while `active_screen`
+# is set, in the world frame that precedes a screen frame, and `screen_closed` clears it when the game
+# takes a screen away. A closed screen draws nothing of the counts, so this run gives the state one set
+# whose circle has generated, closes the screen through the host, reopens it with B, and pins the frame
+# that follows: the counts the chrome shows are the cells that count pass found on the frame the screen
+# came back. Escape at the end closes the screen for the next test.
+step: number = 0
+waited: number = 0
+shifts: number = 0
+before_add: Option[Screenshot] = Option.new()
+with_screen: Option[Screenshot] = Option.new()
+without_screen: Option[Screenshot] = Option.new()
+
+export init(ctx: TestInitContext) {
+    # The settle wait and the reset's clicks can take more ticks than the default 200 on the older
+    # loaders; every wait below ends on its own condition, so this only bounds the test.
+    ctx.set_max_ticks(2400)
+}
+
+export tick(ctx: TestTickContext) {
+    if step == 0 {
+        # A screen capture runs at GUI scale 2, where the whole panel fits the 640-pixel GUI area
+        # and the window is 1280 by 720 pixels.
+        if not me.owned_screens_supported() or not me.world_overlay_supported() or me.on_dedicated_server() {
+            return
+        }
+        ctx.set_gui_scale(2)
+        if not ctx.world_settled() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The world should settle before the screen opens.")
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        step = 1
+        ctx.not_done()
+        return
+    }
+
+    if step == 1 {
+        # The port's about.json declares its open on B, so its run presses the world key, while
+        # the reference's opener is a Forge KeyMapping that only the game's own key handling reaches.
+        if me.is_reference() {
+            ctx.press_game_key(66)
+        } else {
+            ctx.press_world_key(66, false)
+        }
+        step = 2
+        ctx.not_done()
+        return
+    }
+
+    if step == 2 {
+        if not ctx.screen_open() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The B binding should open Build Guide's screen.")
+            ctx.not_done()
+            return
+        }
+        if not ctx.overlay_drawn() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The screen should draw a frame.")
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        ctx.assert(ctx.screen_width() == 640, "GUI scale 2 should give a 640-pixel GUI area.")
+        step = 3
+        ctx.not_done()
+        return
+    }
+
+    if step == 3 {
+        # The Shape list tab holds the reset's Delete and Add.
+        ctx.click_screen(315, 40, 0)
+        step = 4
+        ctx.not_done()
+        return
+    }
+
+    if step == 4 {
+        if not ctx.overlay_drawn() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The Shape list tab should draw a frame.")
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        step = 5
+        ctx.not_done()
+        return
+    }
+
+    if step == 5 {
+        # Delete at (5, 155) sixteen times removes every set this world had, so the Add below
+        # makes the one set the counts are taken from.
+        ctx.click_screen(85, 165, 0)
+        shifts = shifts + 1
+        if shifts < 16 {
+            ctx.not_done()
+            return
+        }
+        shifts = 0
+        step = 6
+        ctx.not_done()
+        return
+    }
+
+    if step == 6 {
+        if not ctx.overlay_drawn() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The empty Shape list should draw a frame.")
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        # The list before the Add, so the wait below reads a frame drawn after that click rather than
+        # one already drawn for the reset.
+        before_add.set(ctx.screenshot().capture(360, 140, 650, 184))
+        step = 7
+        ctx.not_done()
+        return
+    }
+
+    if step == 7 {
+        # Add at (5, 90), 160 wide, appends iShapeNew at the player's feet and selects it, so the
+        # counts have one set's cells to show once its circle has generated.
+        ctx.click_screen(85, 100, 0)
+        step = 8
+        ctx.not_done()
+        return
+    }
+
+    if step == 8 {
+        after: Screenshot = ctx.screenshot().capture(360, 140, 650, 184)
+        if after.change_from(before_add.unwrap()) < 3 {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The list never drew the row the Add appended.")
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        # The added set's circle is generated by the world pass after the frame the Add was clicked
+        # on, and the reopen later counts it again, so the golden's counts do not depend on this
+        # capture. It is the frame the host close is compared against.
+        with_screen.set(ctx.screenshot().capture(0, 0, 1280, 720))
+        step = 9
+        ctx.not_done()
+        return
+    }
+
+    if step == 9 {
+        # The host close, which the loader notes as a game removal and answers with
+        # screen_closed on its next client tick. The mod never routes it through _close_active.
+        ctx.close_screen()
+        step = 10
+        ctx.not_done()
+        return
+    }
+
+    if step == 10 {
+        if ctx.screen_open() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The host close should take the screen away.")
+            ctx.not_done()
+            return
+        }
+        if not ctx.world_settled() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The world should settle again after the screen is gone.")
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        step = 11
+        ctx.not_done()
+        return
+    }
+
+    if step == 11 {
+        # The world frame after the close, which must have lost the screen and the background it
+        # drew. A frame already rendered before the close differs by fewer pixels, so this waits for
+        # the changed one instead of failing on it.
+        closed: Screenshot = ctx.screenshot().capture(0, 0, 1280, 720)
+        if closed.change_from(with_screen.unwrap()) < 5 {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The frame after the host close should no longer show the screen.")
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        without_screen.set(closed)
+        step = 12
+        ctx.not_done()
+        return
+    }
+
+    if step == 12 {
+        # B opens the tab the state left current, which is the one that was closed.
+        if me.is_reference() {
+            ctx.press_game_key(66)
+        } else {
+            ctx.press_world_key(66, false)
+        }
+        step = 13
+        ctx.not_done()
+        return
+    }
+
+    if step == 13 {
+        if not ctx.screen_open() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The B binding should open the screen again.")
+            ctx.not_done()
+            return
+        }
+        if not ctx.overlay_drawn() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The reopened screen should draw a frame.")
+            ctx.not_done()
+            return
+        }
+        if not ctx.world_settled() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The world should be settled on the frame the capture reads.")
+            ctx.not_done()
+            return
+        }
+        reopened_frame: Screenshot = ctx.screenshot().capture(0, 0, 1280, 720)
+        if reopened_frame.change_from(without_screen.unwrap()) < 5 {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The reopened screen should draw over the frame the close left.")
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        step = 14
+        ctx.not_done()
+        return
+    }
+
+    if step == 14 {
+        # The whole window, so the golden pins the chrome and the two counts drawn on the first
+        # frame after the reopen together with the background the screen drew over the world. The
+        # count pass runs in the world frame that precedes this screen frame, so a count of zero
+        # here would mean the reopened screen never counted.
+        ctx.screenshot().equals(r"screenshots/screen_closed_counts", 0, 0, 1280, 720)
+        step = 15
+        ctx.not_done()
+        return
+    }
+
+    if step == 15 {
+        # Escape closes the screen, so the next test's press reaches the world.
+        ctx.press_screen_key(256, false, false, true)
+        step = 16
+        ctx.not_done()
+        return
+    }
+
+    if step == 16 {
+        if ctx.screen_open() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "Escape should close the screen after the capture.")
+            ctx.not_done()
+        }
+    }
+}
