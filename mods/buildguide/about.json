@@ -96,14 +96,8 @@
 				},
 				{
 					"rule": "mod-errors-are-contained",
-					"what": "A state file whose number does not parse lets the reference's NumberFormatException escape State.getState() out of State.loadPersistence, and the client fails the tick. Nothing the load already applied is undone, so the partial load is the state the reference keeps until the world is left.",
-					"why": "A grug mod's error is printed and cleared and the game keeps running, so the port cannot let a bad file end the client tick. There is no exception to raise, and turning a stopped load into a fresh state is the overlay's to decide, so the port reports the file once, stops the load where it is and keeps what it already applied, exactly as the reference applies it before it throws. #1816 tracks the file format's behaviour.",
-					"tracking_issue": 1752
-				},
-				{
-					"rule": "mod-errors-are-contained",
-					"what": "A state whose load stopped before the reference's clamps, as #1816 records, can hold an iShapeSet or an iShapeNew past the end. The reference's getShapeSet and its first toggle press then throw an index error on such a value, which fails the client tick.",
-					"why": "A grug mod's error is printed and cleared and the game keeps running, so the port cannot end the tick on such a value and there is no exception to raise. The port clamps both into range when it reads the current set and when it starts the next set, with the same Math.max and Math.min the reference runs after a whole load, so a file the reference reads in full loads identically here and a stopped load still draws something rather than ending the tick.",
+					"what": "A state file whose number does not parse lets the reference's NumberFormatException escape State.getState() out of State.loadPersistence, and the client fails the tick. The State was put in the map before its load, and nothing the load already applied is undone, so the next tick returns the partial state and the game carries on with half a load.",
+					"why": "A grug mod's error is printed and cleared and the game keeps running, so the port cannot let a bad file end the client tick. There is no exception to raise, so the port reports the file once and starts the world from a fresh state: the partial state the load built, its clamps and its error markers are discarded whole, so a truncated file is never half applied and the player sees the same empty guide a new world starts with. #1816 tracks the file format's behaviour.",
 					"tracking_issue": 1752
 				},
 				{

@@ -819,6 +819,13 @@ public class OrnitheAdapter implements ModLoaderAdapter {
                     + " server, and the server that applies its give, so a run the coverage"
                     + " gate counts never names an item and gives it to its own player")
     public String itemName(Object itemObj) {
+        if (itemObj instanceof Block) {
+            // getItemFromRegistry answers the block itself when no vanilla item matches, so a
+            // block is named as its own item would be: a grug block by its declared id, a vanilla
+            // one by the id the game fixes for it.
+            int blockId = ((Block) itemObj).id;
+            return itemObj instanceof GrugBlock ? blockName(blockId) : "vanilla:" + blockId;
+        }
         Item item = (Item) itemObj;
         if (item instanceof GrugItem) {
             net.grug.minecraft.grug.GrugItemData data =
@@ -830,6 +837,27 @@ public class OrnitheAdapter implements ModLoaderAdapter {
             return blockName(item.id);
         }
         return "vanilla:" + item.id;
+    }
+
+    /**
+     * The mod the item belongs to, which the hover tooltip's mod line names (#870): a grug item, or
+     * the item of a grug block, is the grug mod's, and a vanilla item answers null so the name's
+     * namespace, which is {@code vanilla}, stands in for the game's own mod.
+     */
+    @Override
+    @GrugGenerated("asks the game which item is a grug mod's: a unit test has no game")
+    public String itemModId(Object itemObj) {
+        if (itemObj instanceof Block) {
+            // The block getItemFromRegistry answers where no vanilla item matches belongs to the
+            // grug mod when grug declared it, and to the game otherwise.
+            return itemObj instanceof GrugBlock ? "grug" : null;
+        }
+        Item item = (Item) itemObj;
+        if (item instanceof GrugItem) {
+            return "grug";
+        }
+        Block block = item.id < Block.BY_ID.length ? Block.BY_ID[item.id] : null;
+        return block instanceof GrugBlock ? "grug" : null;
     }
 
     @Override

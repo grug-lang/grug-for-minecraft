@@ -75,7 +75,9 @@ on:
 permissions:
   contents: read
   # The pull request's coverage job reads the base commit's coverage-map-<attempt> artifact off the
-  # run of the base commit's push to main, which is an artifact of another run (#786).
+  # run of the base commit's push to main, which is an artifact of another run (#786). Each job that
+  # cancels a proof dispatch at its own failed step grants itself `actions: write` (#2052), because
+  # a job-level permissions block replaces this one.
   actions: read
 
 concurrency:
@@ -89,6 +91,9 @@ concurrency:
 jobs:
   # Emits one matrix entry per loaders/* directory, and what this run selects from it (#637, #909).
   discover:
+    permissions:
+      contents: read
+      actions: write
     runs-on: ubuntu-24.04
     outputs:
       matrix: ${{ steps.discover.outputs.matrix }}
@@ -455,6 +460,13 @@ jobs:
           echo "dedicated=$needed" >> "$GITHUB_OUTPUT"
           echo "loaders=$loaders" >> "$GITHUB_OUTPUT"
           echo "layer=$(python3 .github/scripts/layer-selection.py "$EVENT" "$MATRIX" "$loaders")" >> "$GITHUB_OUTPUT"
+      - name: Cancel this proof dispatch at its first failed job
+        if: >-
+          failure() && github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
+          && (inputs.base != '' || inputs.mods != '')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} .github/scripts/cancel-red.py --own-job "${{ github.job }}"
 
   # grug-rs builds once per run and the loader jobs link the very same libgruggers.a. It depends on
   # nothing in this repository except the revision core/build.gradle.kts pins, so before this job each
@@ -470,6 +482,9 @@ jobs:
       (needs.discover.outputs.no-tests != 'true' || needs.discover.outputs.smoketest == 'true')
       && needs.discover.outputs.tier != 'docs'
     needs: discover
+    permissions:
+      contents: read
+      actions: write
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -536,6 +551,13 @@ jobs:
           path: core/build/grug-rs/target/release/libgruggers.a
           if-no-files-found: error
           retention-days: 7
+      - name: Cancel this proof dispatch at its first failed job
+        if: >-
+          failure() && github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
+          && (inputs.base != '' || inputs.mods != '')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} .github/scripts/cancel-red.py --own-job "${{ github.job }}"
 
   # The adapter as a Windows DLL (#528). Built on its own runner, with grug-rs compiled there for the
   # MSVC target (Rust's default on Windows, and the one grug-rs's own CI uses), because a static
@@ -548,6 +570,9 @@ jobs:
     name: adapter.dll (Windows)
     if: needs.discover.outputs.windows != '[]'
     needs: [discover]
+    permissions:
+      contents: read
+      actions: write
     runs-on: windows-2025
     timeout-minutes: 30
     steps:
@@ -588,6 +613,13 @@ jobs:
           path: core/build/generated/resources/natives/adapter.dll
           if-no-files-found: error
           retention-days: 7
+      - name: Cancel this proof dispatch at its first failed job
+        if: >-
+          failure() && github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
+          && (inputs.base != '' || inputs.mods != '')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} .github/scripts/cancel-red.py --own-job "${{ github.job }}"
 
   core:
     name: core tests
@@ -598,6 +630,9 @@ jobs:
       needs.discover.outputs.no-tests != 'true'
       && needs.discover.outputs.tier != 'docs'
     needs: [discover, grug-rs]
+    permissions:
+      contents: read
+      actions: write
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -743,6 +778,13 @@ jobs:
           path: coverage/tools/jacoco-cli.jar
           if-no-files-found: error
           retention-days: 7
+      - name: Cancel this proof dispatch at its first failed job
+        if: >-
+          failure() && github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
+          && (inputs.base != '' || inputs.mods != '')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} .github/scripts/cancel-red.py --own-job "${{ github.job }}"
 
   # Core's release jar, with gson relocated, which the universal job puts at the root of the
   # universal jar once for every loader. A job of its own, not a step of the core job after its tests:
@@ -752,6 +794,9 @@ jobs:
     name: core release jar
     if: github.event_name != 'pull_request' && needs.discover.outputs.no-tests != 'true'
     needs: [discover, grug-rs]
+    permissions:
+      contents: read
+      actions: write
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -798,6 +843,13 @@ jobs:
           path: core/build/libs/*-release.jar
           if-no-files-found: error
           retention-days: 7
+      - name: Cancel this proof dispatch at its first failed job
+        if: >-
+          failure() && github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
+          && (inputs.base != '' || inputs.mods != '')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} .github/scripts/cancel-red.py --own-job "${{ github.job }}"
 
   # This loader's layer of the universal jar: it compiles the loader and uploads the layer, and
   # nothing waits for a game to run. The universal job needs this matrix and not the build matrix
@@ -854,6 +906,9 @@ jobs:
     # (see the discover job).
     if: needs.discover.outputs.no-tests != 'true' && needs.discover.outputs.build != '[]'
     needs: [discover, grug-rs]
+    permissions:
+      contents: read
+      actions: write
     runs-on: ubuntu-24.04
     timeout-minutes: ${{ (inputs.repeats || vars.GRUG_CI_REPEATS || '1') == '1' && 15 || 90 }}
     strategy:
@@ -1066,15 +1121,23 @@ jobs:
           path: mods/*/screenshots
           if-no-files-found: ignore
           retention-days: 7
+      - name: Cancel this proof dispatch at its first failed job
+        if: >-
+          failure() && github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
+          && (inputs.base != '' || inputs.mods != '')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} .github/scripts/cancel-red.py --own-job "${{ github.job }}"
 
   # The suite on a dedicated server with a real client connected to it (#167, umbrella #36): the
   # loader's runServer drives the tests from the server's tick and a runClient joins it through quick
   # play, so a regression in the client and server split fails the build. Stage one of #167: it runs
-  # on a dispatch only and on the four loaders that have a dedicated server (1.20.6-forge,
-  # a1.1.2_01-ornithe on Ornithe's Alpha server a0.2.1, #1021, b1.7.3-ornithe, #163, and
-  # b1.7.3-stationapi, #165), with every test (#1040); it joins the pull request and push gating
-  # once it has been stable. It is one job of about 4 to 5 minutes, and a dispatch runs 15 to 20 jobs, so it fits the 20 slots the plan allows. save is off so it never writes the loader's caches beside the
-  # build job, whose entries it shares.
+  # on a dispatch and on the weekly schedule, which is a full run too, on the four loaders that have
+  # a dedicated server (1.20.6-forge, a1.1.2_01-ornithe on Ornithe's Alpha server a0.2.1, #1021,
+  # b1.7.3-ornithe, #163, and b1.7.3-stationapi, #165), with every test (#1040); it joins the pull
+  # request and push gating once it has been stable. It is one job of about 4 to 5 minutes, and a
+  # dispatch runs 15 to 20 jobs, so it fits the 20 slots the plan allows. save is off so it never
+  # writes the loader's caches beside the build job, whose entries it shares.
   multiplayer:
     name: ${{ matrix.loader }} on a dedicated server
     # A base dispatch whose diff cannot reach server code skips the legs (#1342); coverage
@@ -1084,8 +1147,13 @@ jobs:
     # own whenever its bytes changed, and a diff that touches no loader runs none, as before. They
     # also run the leg of a loader whose carried-over server exec data is older than its class
     # bytes (server-exec-needed.py, #1739), which the gate would otherwise drop and count missed.
-    if: (github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request' || github.event_name == 'push') && needs.discover.outputs.no-tests != 'true' && needs.discover.outputs.dedicated != 'false'
+    # A schedule runs every leg, because the gate counts the classes only a dedicated server owns
+    # and a scheduled run has no earlier exec data of its own to carry (#2048).
+    if: (github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request' || github.event_name == 'push' || github.event_name == 'schedule') && needs.discover.outputs.no-tests != 'true' && needs.discover.outputs.dedicated != 'false'
     needs: [discover, grug-rs]
+    permissions:
+      contents: read
+      actions: write
     runs-on: ubuntu-24.04
     # The run cap below keeps 10 minutes of slack under this wall, so the two move together: a leg
     # that reaches the cap still has time to print its thread dump and upload its exec data.
@@ -1271,6 +1339,13 @@ jobs:
           path: loaders/${{ matrix.loader }}/run-server/grug_mods/*/screenshots
           if-no-files-found: ignore
           retention-days: 7
+      - name: Cancel this proof dispatch at its first failed job
+        if: >-
+          failure() && github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
+          && (inputs.base != '' || inputs.mods != '')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} .github/scripts/cancel-red.py --own-job "${{ github.job }}"
 
   # The multiplayer path from the universal jar alone, on both sides (#1065): a dedicated server a
   # player would set up with the jar in its mods folder, and a client installed the way the
@@ -1287,6 +1362,9 @@ jobs:
       && (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule')
       && needs.discover.outputs.no-tests != 'true'
     needs: [discover, universal]
+    permissions:
+      contents: read
+      actions: write
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
@@ -1357,6 +1435,13 @@ jobs:
             loaders/${{ matrix.loader }}/build/installed-multiplayer/client/crash-reports
           if-no-files-found: ignore
           retention-days: 7
+      - name: Cancel this proof dispatch at its first failed job
+        if: >-
+          failure() && github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
+          && (inputs.base != '' || inputs.mods != '')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} .github/scripts/cancel-red.py --own-job "${{ github.job }}"
 
   # The smoketest (#1589, part of #1548): the C host under .github/smoketest/ runs the mods/coverage/
   # logic tests on grug-rs's C API in about a second, so a porting agent gets a hint before the real
@@ -1426,6 +1511,9 @@ jobs:
       needs.discover.outputs.no-tests != 'true'
       && needs.discover.outputs.reference != 'false'
     needs: [discover, grug-rs]
+    permissions:
+      contents: read
+      actions: write
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -1596,6 +1684,13 @@ jobs:
           path: loaders/${{ steps.select.outputs.loader }}/run/grug-screenshot-artifacts
           if-no-files-found: ignore
           retention-days: 7
+      - name: Cancel this proof dispatch at its first failed job
+        if: >-
+          failure() && github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
+          && (inputs.base != '' || inputs.mods != '')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} .github/scripts/cancel-red.py --own-job "${{ github.job }}"
 
   # Loaders on Windows (#530, #531): a1.1.2_01-ornithe, whose Windows setup is least like the others,
   # and the other four, so the DLL, JNI, and core's Windows paths are exercised by a game that really
@@ -1922,6 +2017,9 @@ jobs:
       && github.event_name != 'pull_request'
       && needs.discover.outputs.no-tests != 'true'
     needs: [discover, core-release, layer, native-windows]
+    permissions:
+      contents: read
+      actions: write
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -1976,6 +2074,13 @@ jobs:
           if-no-files-found: error
           # release.yml attaches this artifact to a release, so it has to outlive the week the others keep.
           retention-days: 90
+      - name: Cancel this proof dispatch at its first failed job
+        if: >-
+          failure() && github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
+          && (inputs.base != '' || inputs.mods != '')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} .github/scripts/cancel-red.py --own-job "${{ github.job }}"
 
   # The suite again, in a game installed the way a player installs one, with the universal jar as its
   # only grug: no repository mods, no GRUG_MODS_DIR and no development classpath. Every loader runs
@@ -1998,6 +2103,9 @@ jobs:
       && needs.discover.outputs.no-tests != 'true'
       && needs.discover.outputs.installed != '[]'
     needs: [discover, universal]
+    permissions:
+      contents: read
+      actions: write
     runs-on: ubuntu-24.04
     # Both script limits can run in full now that the install has its own: up to 600 s of install
     # (GRUG_CI_INSTALL_TIMEOUT) and then the game's 480 s (#725), plus the job's setup.
@@ -2166,6 +2274,13 @@ jobs:
           path: loaders/${{ matrix.dir }}/build/production-game/grug_mods/*/screenshots
           if-no-files-found: ignore
           retention-days: 7
+      - name: Cancel this proof dispatch at its first failed job
+        if: >-
+          failure() && github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
+          && (inputs.base != '' || inputs.mods != '')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} .github/scripts/cancel-red.py --own-job "${{ github.job }}"
 
   # The suite again in an installed 1.20.6 Forge, with JEI beside the universal jar: grug next to a
   # non-grug mod that reads and renders every registered item, grug's included, and draws over the
@@ -2184,6 +2299,9 @@ jobs:
       && github.event_name != 'pull_request'
       && needs.discover.outputs.no-tests != 'true'
     needs: [discover, universal]
+    permissions:
+      contents: read
+      actions: write
     runs-on: ubuntu-24.04
     # Both script limits can run in full now that the install has its own: up to 600 s of install
     # (GRUG_CI_INSTALL_TIMEOUT) and then the game's 480 s (#725), plus the job's setup.
@@ -2292,6 +2410,13 @@ jobs:
           path: loaders/1.20.6-forge/build/production-game/grug_mods/*/screenshots
           if-no-files-found: ignore
           retention-days: 7
+      - name: Cancel this proof dispatch at its first failed job
+        if: >-
+          failure() && github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
+          && (inputs.base != '' || inputs.mods != '')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} .github/scripts/cancel-red.py --own-job "${{ github.job }}"
 
   # Boots one game per mechanism a mod loader reads the jar by, among the games grug has no layer for,
   # with the universal jar as its only mod. Where grug's code runs, the game has to stop with grug's
@@ -2407,6 +2532,9 @@ jobs:
     # line that says so is in the discover job's log. A skipped need counts as satisfied in `pr gate`,
     # which still fails a red one.
     needs: [discover, core, build, multiplayer, layer]
+    permissions:
+      contents: read
+      actions: write
     runs-on: ubuntu-24.04
     # Its own steps only: a job's timeout does not count the time it waits for the jobs it needs.
     timeout-minutes: 5
@@ -2639,6 +2767,13 @@ jobs:
           name: coverage-report
           path: coverage/report
           retention-days: 7
+      - name: Cancel this proof dispatch at its first failed job
+        if: >-
+          failure() && github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
+          && (inputs.base != '' || inputs.mods != '')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} .github/scripts/cancel-red.py --own-job "${{ github.job }}"
 
   # The one check the ruleset requires of a pull request's Build (#638). The loader jobs are a
   # matrix whose members `discover` picks, so a loader a diff does not reach has no job and no
@@ -2653,32 +2788,6 @@ jobs:
   # the four-hourly check and the release (all full runs on main or without inputs), a push, the
   # schedule or a pull request, which want every job's result. Its token is the only one in the
   # workflow with actions: write, and it runs code from the dispatched ref only for this one call.
-  cancel-red:
-    name: cancel red
-    if: >-
-      github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
-      && (inputs.base != '' || inputs.mods != '')
-    runs-on: ubuntu-24.04
-    timeout-minutes: 120
-    permissions:
-      contents: read
-      actions: write
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Cancel the run at the first failed job
-        env:
-          GH_TOKEN: ${{ github.token }}
-        # A smoke or layer job is not a test of what a proof changes, and a NeoForge smoke hang
-        # (#1335) cancelled the #1068 proof 43766892846 before its dedicated legs reported. The
-        # Windows boot jobs (`<loader> (Windows)` and `<loader> installed (Windows)`) fetch the Forge
-        # userdev and Maven Central on a runner that often answers 429 or fails to resolve it (#1385,
-        # runs 43929769694 and 43918504625), and one such flake discarded the other legs. They stay
-        # red in the run when they fail, they only do not cancel it; `adapter.dll (Windows)` is a
-        # compile of this repository's code and still cancels.
-        run: python3 .github/scripts/cancel-red.py "$GITHUB_RUN_ID" --own-job 'cancel red' --repo-slug "$GITHUB_REPOSITORY" --exempt '\blayer\b' --exempt '^smoketest$' --exempt '^(?!adapter\.dll)[^ ]+ (installed )?\(Windows\)$'
-
   pr-gate:
     name: pr gate
     if: always() && github.event_name == 'pull_request'

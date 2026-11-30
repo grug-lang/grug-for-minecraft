@@ -2093,10 +2093,11 @@ local _cube_size(set: string, key: string, fallback: number) number {
 # writes under the game directory. The formats themselves are the reference's, byte for byte.
 # A number the reference reads with Integer.parseInt, Float.parseFloat or Double.parseDouble throws
 # when the text is not a number, and nothing in State.loadPersistence or ShapeSet.restorePersistence
-# catches it: the load stops where the throwing entry is, keeping what it already applied, and the
-# clamps after the loop never run. grug turns no error into an exception, so the same stop is a flag,
-# and the entries before the bad one are applied while the ones after it and the later lines are not
-# (#1816).
+# catches it: the exception leaves getState() and fails the client tick, and the partial state it
+# put in the map before the load is returned by the next tick, so the game carries on with half a
+# load. grug turns no error into an exception, so the same stop is a flag, and a load that stops
+# applies nothing: _state_open discards the partial state, its clamps and its `!` markers and starts
+# from a fresh one, reporting the file once (#1816).
 # A shape's property values are re-read and re-printed on every load, because the reference's
 # setValueFromString parses each piece and getStringValue prints it: a float is Float.toString of the
 # float32 it parsed, a double is Double.toString, an int is Integer.toString, and a boolean and an
@@ -2341,7 +2342,9 @@ local _store_state_width(at: number) number {
 # set a fresh state gets, and the origin a set without one gets, wait for initCheck, which the toggle
 # key runs, so nothing here takes the player's position except the load's own defaults for a set the
 # file left an origin out of. A file that exists but cannot be read sends the reference's load-failed
-# line to the player's chat, with this port's path where the reference has the exception's message.
+# line to the player's chat, with this port's path where the reference has the exception's message,
+# and so does a file whose load stops on a number that is not one: either way the world starts from
+# a fresh state, because a load that did not read the whole file applies nothing (#1816).
 
 local _state_open(files: File, name: string, dimension: string, persistence: bool, x: number, y: number, z: number) string {
     loaded: string = _state_new()
@@ -2353,6 +2356,13 @@ local _state_open(files: File, name: string, dimension: string, persistence: boo
             text: Option[string] = files.read_text(path)
             if text.has() {
                 loaded = _state_load(text.unwrap(), x, y, z)
+                if load_failed {
+                    # A load that stopped applies nothing. The partial state, its clamps and its `!`
+                    # markers are discarded whole, and the player is told the file failed exactly as
+                    # for a file that cannot be read, which is one line and never one per frame.
+                    loaded = _state_new()
+                    Chat.send(String.concat("Build Guide persistence failed to load: ", path))
+                }
             } else {
                 Chat.send(String.concat("Build Guide persistence failed to load: ", path))
             }
@@ -2362,12 +2372,13 @@ local _state_open(files: File, name: string, dimension: string, persistence: boo
 }
 
 # The clamps after State.loadPersistence's loop live in _state_load, where the reference has them,
-# and run only when the whole file was read: a load that stopped keeps the values it applied, as
-# #1816 records.
+# and run only when the whole file was read. A load that stopped still answers the partial state it
+# built, and _state_open reads load_failed and throws that answer away.
 
 # State.loadPersistence: one line per entry, the five known keys, and a hard stop where a number is
 # not one. The clamps after the loop run only when the whole file was read, as they do in the
-# reference; the partial state is returned instead of raising, which is #1816's deviation.
+# reference. A stopped load answers the partial state it built and leaves load_failed set, which is
+# the report _state_open acts on by starting fresh (#1816).
 
 local _state_load(text: string, x: number, y: number, z: number) string {
     load_failed = false
@@ -2413,8 +2424,8 @@ local _state_load(text: string, x: number, y: number, z: number) string {
         # State.loadPersistence calls updateShape() right after restorePersistence, and every
         # Shape.update clears `error` inside its task and regenerates from the property values in
         # place, which are the defaults for a refused piece. So a refused saved value is not a
-        # permanent error: the shape draws from its default (#1888). The marker survives only in a
-        # stopped load's partial state, which #1816 records as a deviation.
+        # permanent error: the shape draws from its default (#1888). Only a whole load reaches this
+        # loop, so the state that is kept never carries the marker.
         sets = _replace_all(sets, "!", "")
     }
     return _state_text(enabled, depth, sets, i_set, i_new)
@@ -2477,8 +2488,9 @@ local _state_set_count() number {
     return count
 }
 
-# State.getCurrentShapeSet: the set iShapeSet names, whose index a whole load clamps into range. A
-# partial load can leave it past the last set, so it is clamped again here.
+# State.getCurrentShapeSet: the set iShapeSet names, whose index a whole load clamps into range and
+# whose stopped load never reaches the state. The clamp here is a guard on a state this port built,
+# so the answer can only be a set that is there.
 
 local _state_current_set() string {
     wanted: number = _clamp(_int_or(_state_field(state, "iShapeSet", ""), 0), 0, _state_set_count() - 1)
@@ -2794,8 +2806,9 @@ local _set_int(set: string, key: string, fallback: number) number {
     return _int_or(_set_field_value(set, key), fallback)
 }
 
-# A set's origin as three whole blocks. A file the load stopped in can hold a non-number, which draws
-# at the block the reference would have kept, so a refused piece answers 0.
+# A set's origin as three whole blocks. A whole load stores only numbers and a stopped load's state
+# is discarded, so the fallback is a guard on a state this port built rather than a case a file
+# reaches.
 
 local _origin_piece(set: string, index: number) number {
     return _int_or(_piece(_set_field_value(set, "origin"), ",", index), 0)
@@ -2897,8 +2910,8 @@ local _set_put_shape(set: string, id: number, values: string, refused: bool) str
 }
 
 # Whether the shape of this id is in error. A refused saved value's marker is dropped by a load that
-# read the whole file, so this is true only for a shape left in error by a stopped load (#1816) or a
-# live generation error. The shape is still there, because the reference keeps it.
+# read the whole file, and a stopped load's state is discarded, so this is true only for a live
+# generation error. The shape is still there, because the reference keeps it.
 
 local _set_shape_error(set: string, id: number) bool {
     entry: string = _shape_entry(_set_shapes(set), id)
@@ -2980,8 +2993,9 @@ local _shape_key(key: string) string {
 
 # Shape.restorePersistence: the pieces the file holds, up to the class's property count, every one
 # applied whether or not an earlier one failed, and the shape in error when any failed. That error is
-# cleared by the load's own updateShape() when the whole file was read, so it marks only a stopped
-# load's partial state (#1888).
+# cleared by the load's own updateShape() when the whole file was read, and a stopped load's partial
+# state is discarded instead (#1816), so a marker that is still here is a live generation error
+# (#1888).
 
 local _values_apply(kinds: string, values: string, raw: string) string {
     pieces: number = _split_count(raw, ",")
@@ -4348,7 +4362,8 @@ local _any_generating() bool {
 # "never" and stay white.
 
 local _generate_shape(ctx: OverlayWorldContext, set: string, id: number) string {
-    # A shape the stopped load left in its error arm is ready with no cells, and its row stays red.
+    # A shape in its error arm, which only a live generation sets, is ready with no cells, and its
+    # row stays red.
     if _set_shape_error(set, id) {
         return _set_gen_put(set, id, "r", world_time + 1, 0)
     }
@@ -4458,8 +4473,8 @@ local _set_gen_pending(set: string, id: number) bool {
 # away. A file cannot put a record there either: _set_new writes none, and _set_restore ignores
 # every key that is not a registry class name, so a `gen<id>` key the file holds is dropped rather
 # than restored. The current shape's key search carries the `=`, because `gen1=` is not inside
-# `gen10=`. An integer a stopped load left outside the registry names no shape, so no record of it
-# is the pending one.
+# `gen10=`. A set's index is clamped at load and by every live setter, so the range check below is a
+# guard rather than a case a file can reach.
 
 local _set_any_gen_pending(set: string) bool {
     fields: string = _set_fields(set)
@@ -5831,8 +5846,8 @@ local _prop_show_text(row: number, text: string) {
 }
 
 # The registry index of the current set's shape, or -1 with no set to hold one. A set's index is
-# clamped into the registry at load, so a value outside it is a stopped load (#1816) and is refused
-# here as well.
+# clamped into the registry at load and by every live setter, and a stopped load's state is
+# discarded, so the range check is a guard and a value outside it is refused here as well.
 
 local _shape_current_id() number {
     if _state_set_count() == 0 {

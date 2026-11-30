@@ -1,7 +1,12 @@
 # Covers TestTickContext.notify_neighbors turning a still liquid into the flowing one, which the four
 # loaders before 1.20.6 do when a neighbour changes, and Level.get_liquid naming a flowing liquid by
-# the still liquid's canonical name (#1626). 1.20.6 keeps one liquid block per liquid, so the water
-# it placed stays water there.
+# the still liquid's canonical name (#1626). 1.20.6 keeps one liquid block per liquid, so the water and
+# lava it placed stay themselves there.
+# The flowing block is also read through the two toy-world answers a port relies on: a liquid is not
+# solid ground under a spawn space, and a flowing lava still lights its neighbours (#2039).
+state: number = 0
+waited: number = 0
+
 export tick(ctx: TestTickContext) {
     level: Level = ctx.get_client_level()
     origin: Vec3 = ctx.get_origin()
@@ -9,17 +14,51 @@ export tick(ctx: TestTickContext) {
     y: number = Math.floor(origin.y()) + 20
     z: number = Math.floor(origin.z())
 
-    level.place_block(x, y, z, "minecraft:water")
-    ctx.notify_neighbors(level, x, y + 1, z)
+    if state == 0 {
+        # The space over the water and the one above that are air, so a spawn space there is decided
+        # by the liquid alone: a solid block above would end the space on every host, and the test
+        # would pass whatever the liquid answered.
+        level.place_block(x, y + 1, z, "minecraft:air")
+        level.place_block(x, y + 2, z, "minecraft:air")
+        level.place_block(x, y, z, "minecraft:water")
+        ctx.notify_neighbors(level, x, y + 1, z)
 
-    if me.loader_name() == "1.20.6-forge" {
-        ctx.assert(level.get_block(x, y, z) == "minecraft:water", "1.20.6 should keep the water as its one water block.")
-    } else {
-        ctx.assert(level.get_block(x, y, z) != "minecraft:water", "A notified still liquid should be the flowing block.")
+        if me.loader_name() == "1.20.6-forge" {
+            ctx.assert(level.get_block(x, y, z) == "minecraft:water", "1.20.6 should keep the water as its one water block.")
+        } else {
+            ctx.assert(level.get_block(x, y, z) != "minecraft:water", "A notified still liquid should be the flowing block.")
+        }
+        liquid: Option[string] = level.get_liquid(x, y, z)
+        ctx.assert(liquid.has(), "The notified water should still be a liquid.")
+        ctx.assert(liquid.unwrap() == "minecraft:water", "get_liquid should name the flowing water minecraft:water.")
+        # A liquid is not solid, so the air over it, even over the flowing block, is no hostile spawn
+        # space: a host that takes the flowing name as ground permits a spawn there (#2039).
+        ctx.assert(not level.is_hostile_spawn_space(x, y + 1, z), "The air over a liquid should not be a hostile spawn space, because a liquid is not solid ground.")
+        level.place_block(x, y, z, "minecraft:air")
+
+        # A flowing lava keeps the light of the still block it came from, so the cell beside it is
+        # 14. The adjacent cell is cleared first so a solid block there cannot hide the light.
+        level.place_block(x + 1, y, z, "minecraft:air")
+        level.place_block(x, y, z, "minecraft:lava")
+        ctx.notify_neighbors(level, x, y + 1, z)
+        if me.loader_name() != "1.20.6-forge" {
+            ctx.assert(level.get_block(x, y, z) != "minecraft:lava", "A notified still lava should be the flowing block.")
+        }
+        state = 1
+        waited = 0
+        ctx.not_done()
+        return
     }
-    liquid: Option[string] = level.get_liquid(x, y, z)
-    ctx.assert(liquid.has(), "The notified water should still be a liquid.")
-    ctx.assert(liquid.unwrap() == "minecraft:water", "get_liquid should name the flowing water minecraft:water.")
+
+    # A loader may compute the light a write changed on a later tick, so the read waits for it, as
+    # level_light-Test does for a placed torch.
+    if level.get_block_light(x + 1, y, z) != 14 {
+        waited = waited + 1
+        ctx.assert(waited < 100, "The cell beside a flowing lava should have a block light of 14.")
+        ctx.not_done()
+        return
+    }
 
     level.place_block(x, y, z, "minecraft:air")
+    level.place_block(x + 1, y, z, "minecraft:air")
 }

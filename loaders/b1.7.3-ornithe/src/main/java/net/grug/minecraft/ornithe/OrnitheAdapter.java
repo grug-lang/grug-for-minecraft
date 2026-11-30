@@ -794,12 +794,32 @@ public class OrnitheAdapter implements ModLoaderAdapter {
                     + " server, and the server that applies its give, so a run the coverage"
                     + " gate counts never names an item and gives it to its own player")
     public String itemName(Object itemObj) {
+        if (itemObj instanceof Block) {
+            // getItemFromRegistry answers the block itself when no item carries its name, so a
+            // block is named through the item the game keeps for it, as any other item is.
+            Item blockItem = itemForBlock((Block) itemObj);
+            return blockItem == null ? null : blockItem.getTranslationKey();
+        }
         return ((Item) itemObj).getTranslationKey();
+    }
+
+    /** The item the game keeps for a block at {@code block.id}, or null where the game has none. */
+    @GrugGenerated(
+            "the out-of-range guard: the game keeps every block id inside Item.BY_ID, so a run"
+                    + " only ever reaches the array's own null entry")
+    private static Item itemForBlock(Block block) {
+        int blockId = block.id;
+        return blockId >= 0 && blockId < Item.BY_ID.length ? Item.BY_ID[blockId] : null;
     }
 
     @Override
     @GrugGenerated("asks the game which item is a grug mod's: a unit test has no game")
     public String itemModId(Object itemObj) {
+        if (itemObj instanceof Block) {
+            // The block getItemFromRegistry answers where no item carries its name belongs to the
+            // grug mod when grug declared it, and to the game otherwise.
+            return itemObj instanceof GrugBlock ? "grug" : null;
+        }
         Item item = (Item) itemObj;
         if (item instanceof GrugItem) {
             return "grug";
@@ -814,6 +834,12 @@ public class OrnitheAdapter implements ModLoaderAdapter {
     @Override
     @GrugGenerated("asks the game for an item's own name: a unit test has no game")
     public String itemDisplayName(Object itemObj) {
+        if (itemObj instanceof Block) {
+            // The default tooltip answers this name, and a block handle reaches it here, so it is
+            // named through the item the game keeps for it.
+            Item blockItem = itemForBlock((Block) itemObj);
+            return blockItem == null ? null : blockItem.getDisplayName();
+        }
         return ((Item) itemObj).getDisplayName();
     }
 

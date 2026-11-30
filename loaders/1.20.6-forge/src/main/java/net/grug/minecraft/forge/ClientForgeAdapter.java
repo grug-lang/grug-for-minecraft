@@ -29,6 +29,7 @@ import net.grug.minecraft.grug.GrugLevelKey;
 import net.grug.minecraft.grug.GrugOverlay;
 import net.grug.minecraft.grug.GrugOwnedScreen;
 import net.grug.minecraft.grug.GrugScreenshots;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.screens.Screen;
@@ -41,12 +42,16 @@ import net.minecraft.client.renderer.block.model.BakedQuad;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.Style;
+import net.minecraft.network.chat.TextColor;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.level.ThreadedLevelLightEngine;
 import net.minecraft.sounds.SoundEvent;
+import net.minecraft.util.FormattedCharSink;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
@@ -54,6 +59,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
@@ -67,7 +73,9 @@ import net.minecraftforge.fml.loading.FMLEnvironment;
 import net.minecraftforge.server.ServerLifecycleHooks;
 
 import java.awt.image.BufferedImage;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
@@ -107,6 +115,110 @@ public class ClientForgeAdapter extends ForgeAdapter {
     @Override
     public String languageCode() {
         return Minecraft.getInstance().getLanguageManager().getSelected();
+    }
+
+    /**
+     * The game's own item tooltip for a stack built from the item, the same lines its hover draws
+     * for one: the name with the rarity's colour, then the item's own default lines, such as a
+     * diamond sword's attack damage and a goat horn's instrument, and, with the game's advanced
+     * tooltips on, the registry key. A stack built here carries no lore, enchantment or custom
+     * name, so those never appear. Each line is written back as the legacy {@code §} text the older
+     * loaders' tooltip already uses, so every version draws the lines through one string.
+     */
+    @Override
+    @GrugGenerated("reads the client's own tooltip: a unit test has no game")
+    public List<String> itemTooltipLines(Object itemObj) {
+        Minecraft minecraft = Minecraft.getInstance();
+        TooltipFlag flag =
+                minecraft.options.advancedItemTooltips
+                        ? TooltipFlag.Default.ADVANCED
+                        : TooltipFlag.Default.NORMAL;
+        List<Component> tooltip =
+                new ItemStack((Item) itemObj)
+                        .getTooltipLines(Item.TooltipContext.EMPTY, minecraft.player, flag);
+        List<String> lines = new java.util.ArrayList<>(tooltip.size());
+        for (Component line : tooltip) {
+            lines.add(legacyText(line));
+        }
+        return lines;
+    }
+
+    /** One tooltip line as the legacy {@code §} text, its colour runs and all. */
+    private static String legacyText(Component line) {
+        LegacyStyleSink sink = new LegacyStyleSink();
+        // The characters are read in logical order, the order a script's string holds them in; the
+        // visual order getVisualOrderText() gives is already reordered for a right-to-left run, and
+        // renderTooltip reorders what it draws, so passing that order on would draw a Hebrew or
+        // Arabic name backwards.
+        line.visit(
+                (style, text) -> {
+                    text.codePoints().forEach(codePoint -> sink.accept(0, style, codePoint));
+                    return java.util.Optional.empty();
+                },
+                Style.EMPTY);
+        return sink.text.toString();
+    }
+
+    /**
+     * Writes a tooltip line as the legacy text the game's older font renderers read, emitting a
+     * colour code whenever the colour changes and a reset when the colour returns to none, so the
+     * rest of the line is not left in the colour of an earlier run. A line from a stack built from
+     * an item alone moves from no colour to the line's own one, and a colour code replaces the one
+     * before it, so the sink keeps no format state: the game turns a format on only for a custom
+     * name, and such a stack carries none. A line whose style is no colour, such as the space
+     * before a smithing template's blue description, writes no code at its start.
+     */
+    private static final class LegacyStyleSink implements FormattedCharSink {
+        /** The legacy code each of the game's colours writes, and the reset for no colour. */
+        private static final Map<ChatFormatting, String> CODES = codes();
+
+        /** Each colour the game names, by its RGB value. */
+        private static final Map<Integer, ChatFormatting> COLORS = colors();
+
+        private final StringBuilder text = new StringBuilder();
+        private ChatFormatting color;
+
+        @Override
+        public boolean accept(int position, Style style, int codePoint) {
+            ChatFormatting wantedColor = styleColor(style);
+            if (wantedColor != color) {
+                color = wantedColor;
+                text.append(CODES.get(wantedColor));
+            }
+            text.appendCodePoint(codePoint);
+            return true;
+        }
+
+        private static Map<ChatFormatting, String> codes() {
+            Map<ChatFormatting, String> codes = new HashMap<>();
+            // The first run's no colour writes nothing, because it follows no colour; the map's
+            // entry is read only when a coloured run ends and the rest of the line is default.
+            codes.put(null, "\u00a7r");
+            for (ChatFormatting formatting : ChatFormatting.values()) {
+                codes.put(formatting, "\u00a7" + formatting.getChar());
+            }
+            return codes;
+        }
+
+        private static Map<Integer, ChatFormatting> colors() {
+            Map<Integer, ChatFormatting> colors = new HashMap<>();
+            for (ChatFormatting formatting : ChatFormatting.values()) {
+                Integer rgb = formatting.getColor();
+                if (rgb != null) {
+                    colors.put(rgb, formatting);
+                }
+            }
+            return colors;
+        }
+
+        /**
+         * The style's colour as one of the game's sixteen colour codes, or null for a style with
+         * none or a colour those codes cannot name, which the older font draws in its default.
+         */
+        private static ChatFormatting styleColor(Style style) {
+            TextColor textColor = style.getColor();
+            return textColor == null ? null : COLORS.get(textColor.getValue());
+        }
     }
 
     /**

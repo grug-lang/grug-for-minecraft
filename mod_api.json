@@ -3529,7 +3529,7 @@
 					]
 				},
 				"draw_text": {
-					"description": "Draws a text over the screen with the game's own font and a shadow, with its top-left corner at the position in screen pixels from the top-left of the window, in the color given. It is drawn after the overlay's items and before its boxes. The color's alpha is ignored and the text is always drawn opaque, and the text is not clipped or wrapped: it runs on past the screen's edge, so a mod cuts it to the width it has. The position has to be finite, or it is reported and the text is not drawn. Only legal on the context render() was passed, while that call is running: a context saved for later is refused.",
+					"description": "Draws a text over the screen with the game's own font and a shadow, with its top-left corner at the position in screen pixels from the top-left of the window, in the color given. It is drawn after the overlay's items and before its boxes. The color's alpha is ignored and the text is always drawn opaque, and the text is not clipped or wrapped: it runs on past the screen's edge, so a mod cuts it to the width it has. The text may carry the game's legacy `§` formatting codes, as item_name and item_tooltip answer them; a code whose style the running version's font cannot express is dropped rather than drawn as another colour, so a line that sets a style an old font lacks keeps the colour before it, and a reset code stays because such a font draws it as the white a reset means. The position has to be finite, or it is reported and the text is not drawn. Only legal on the context render() was passed, while that call is running: a context saved for later is refused.",
 					"parameters": [
 						{
 							"name": "text",
@@ -3558,7 +3558,7 @@
 					]
 				},
 				"draw_tooltip": {
-					"description": "Draws the game's own tooltip with the text given, anchored at the position in screen pixels from the top-left of the window, which is where the reference passes the mouse. The panel and the text are the loader's own version's tooltip, drawn after everything else the overlay drew. The text is not wrapped: a version whose own positioner would run it off the window, such as 1.20.6's, moves the whole tooltip to the other side of the anchor, and the older versions draw it past the window's edge, so a mod keeps the text short enough to fit. The position has to be finite, or it is reported and the tooltip is not drawn. Only legal on the context render() was passed, while that call is running: a context saved for later is refused.",
+					"description": "Draws the game's own tooltip with the text given, anchored at the position in screen pixels from the top-left of the window, which is where the reference passes the mouse. A text may hold more than one line, separated by a line feed (\\n), and the loader draws one panel around all of them, as the game's own tooltip does; a text with no line feed is one line. The panel and the text are the loader's own version's tooltip, drawn after everything else the overlay drew. The text is not wrapped: a version whose own positioner would run it off the window, such as 1.20.6's, moves the whole tooltip to the other side of the anchor, and the older versions draw it past the window's edge, so a mod keeps the lines short enough to fit. The text may carry the game's legacy `§` formatting codes, as item_name and item_tooltip answer them; a code whose style the running version's font cannot express is dropped rather than drawn as another colour, so the mod name line's italic leaves the blue before it on a version whose font has no italic, and a reset code stays because such a font draws it as the white a reset means. The position has to be finite, or it is reported and the tooltip is not drawn. Only legal on the context render() was passed, while that call is running: a context saved for later is refused.",
 					"parameters": [
 						{
 							"name": "text",
@@ -6694,6 +6694,34 @@
 				"name": "number"
 			}
 		},
+		"item_mod_name": {
+			"description": "The name the game shows for the item's mod, without formatting, which the reference JEI draws as the last line of an item's hover tooltip. 1.20.6 reads the game's mod list, which names the mod, such as 'Minecraft' for a vanilla item or 'grug mod loader' for a grug item, and falls back to the mod id with its first letter upper-cased where the list does not hold it, the reference's own fallback (ModIdHelper), so a mod id 'thermal_expansion' answers 'Thermal_expansion'. Every other loader attributes only the grug mod's own items, which answer 'Grug'; any other item answers the namespace of its game name, or 'Minecraft' when that name has none or names the game itself (vanilla), with the first letter upper-cased. A third-party Java mod's item therefore answers 'Minecraft' on 1.2.5 and both Beta loaders, 1.2.5's FML mod list included, because the item call on those versions carries no mod attribution. The mod's own name is not the item's name and is not searched by search_item.",
+			"parameters": [
+				{
+					"name": "item",
+					"type": {
+						"name": "Item"
+					}
+				}
+			],
+			"return_type": {
+				"name": "string"
+			}
+		},
+		"item_name": {
+			"description": "The item's name as the game's own item tooltip draws its first line for the item itself, with the game's legacy formatting codes (§) where the version styles it, such as the rarity's colour. A custom name is not among it, because the call takes an Item and not a stack, and a stack's own name would be the only place it could come from. It is exactly that tooltip's first line, and the further lines are item_tooltip's answer, so a mod that draws the game's whole tooltip asks for both and draws the name first. A version that has no item name at all, such as Alpha, answers the empty string, so a mod that draws the name draws nothing there.",
+			"parameters": [
+				{
+					"name": "item",
+					"type": {
+						"name": "Item"
+					}
+				}
+			],
+			"return_type": {
+				"name": "string"
+			}
+		},
 		"item_stack": {
 			"description": "Creates a new ItemStack with the given damage and count. The count is the number of items the stack holds, a whole number from 1 to the largest count this loader's save keeps: 2147483647 on 1.20.6, which saves the count as an int, and 127 on 1.2.5, Alpha and both b1.7.3 loaders, which save it as one byte. A count outside that range, a fraction included, is reported. Keep in mind that when two ItemStacks get close enough to each other, they merge, turning the original ItemStacks and entities into 'Air'. So if you call spawn_entity() to spawn an ItemStack, make sure that the ItemStack isn't reused later on to spawn more entities.",
 			"return_type": {
@@ -6719,6 +6747,20 @@
 					}
 				}
 			]
+		},
+		"item_tooltip": {
+			"description": "The lines the game's own item tooltip draws for the item itself, below its name, one per line and joined with a line feed (\\n), with the game's legacy formatting codes (§) where the version styles them: the item's own default lines, such as a diamond sword's attack damage or a goat horn's instrument on 1.20.6. A stack's own lore, enchantments and custom name are not among them, because the call takes an Item and not a stack. The name is not among them either, because item_name answers that first line; an item whose tooltip is only a name, which most items have, answers the empty string. grug has no call that splits a text, so the lines are drawn by one draw_tooltip call, which splits the text at each line feed. The game's own tooltip draws no stack count line, so a count is never among the lines. On a version whose tooltip is the plain name, the answer is the empty string.",
+			"parameters": [
+				{
+					"name": "item",
+					"type": {
+						"name": "Item"
+					}
+				}
+			],
+			"return_type": {
+				"name": "string"
+			}
 		},
 		"play_ui_sound": {
 			"description": "Plays one of the game's sounds to the player as a sound of the interface, the way a button plays its click: it has no position, so it is heard at the same loudness wherever the player stands. The sound is a name such as \"minecraft:ui.button.click\" (see has_sound for what a name is and for the names a version has), and a name the game does not have is reported, not played as silence. The volume is from 0 to 1 and the pitch from 0.5 to 2, and a value outside them is reported. The sound plays on the client that owns the sound engine, whichever thread the call came from.",

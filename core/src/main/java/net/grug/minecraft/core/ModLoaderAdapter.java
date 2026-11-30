@@ -13,6 +13,8 @@ import net.grug.minecraft.grug.Vec3;
 
 import java.awt.image.BufferedImage;
 import java.io.File;
+import java.util.Collections;
+import java.util.List;
 
 public interface ModLoaderAdapter {
     // --- TODO: Give this section a title, like the other sections below
@@ -255,6 +257,49 @@ public interface ModLoaderAdapter {
     @GrugGenerated("no namespace to add: only a version with no registry key answers")
     default String itemModId(Object itemObj) {
         return null;
+    }
+
+    /**
+     * The lines the game's own item tooltip shows, the first being the item's name, each with the
+     * game's legacy formatting codes ({@code §}) where the version has them. A loader with no item
+     * names, or no tooltip of its own, answers the one plain name {@link #itemDisplayName} gives,
+     * or nothing when that is null (#870). A version whose tooltip carries more for the item
+     * itself, such as 1.20.6's attack damage and a goat horn's instrument, answers those lines too,
+     * as its own tooltip does, and the advanced details while the game's advanced tooltips are on.
+     * A stack built from the item carries no lore or enchantment, so a loader never adds those. The
+     * list is never null and holds no null line; a version with nothing to answer returns an empty
+     * list.
+     */
+    default List<String> itemTooltipLines(Object itemObj) {
+        String name = itemDisplayName(itemObj);
+        if (name == null || name.isEmpty()) {
+            return Collections.emptyList();
+        }
+        return Collections.singletonList(name);
+    }
+
+    /**
+     * The name the game shows for the item's mod, which the hover tooltip's mod line reads (#870):
+     * the loader's own mod list names it where the version has one, and the mod id with its first
+     * letter upper-cased stands in where it has none, which is the reference's fallback ({@code
+     * ModIdHelper.getFormattedModNameForModId}).
+     */
+    default String itemModName(Object itemObj) {
+        String modId = itemModId(itemObj);
+        if (modId == null) {
+            modId = GrugItemSearch.modIdOf(itemName(itemObj));
+        }
+        return capitalizeModId(modId);
+    }
+
+    /**
+     * The reference's {@code StringUtils.capitalize} fallback for a mod id with no display name.
+     */
+    static String capitalizeModId(String modId) {
+        if (modId == null || modId.isEmpty()) {
+            return "";
+        }
+        return Character.toUpperCase(modId.charAt(0)) + modId.substring(1);
     }
 
     /**

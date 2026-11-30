@@ -1,0 +1,330 @@
+# The reference's hover tooltip (#870): the hovered ingredient's own tooltip, which is the game's,
+# with JEI's mod name line after it (IngredientGrid.drawTooltips, :146-153,
+# IngredientGridTooltipHelper.getTooltip, and ModIdHelper.addModNameToIngredientTooltip). The
+# capture is of a cell below the grid's first row, so the tooltip sits below the page buttons' row
+# and that row stays out of this golden: this capture proves the tooltip. paging-Test.grug proves the
+# page number, by comparing that row between two pages. The cell is picked short, so the panel fits
+# inside the crop on every version. The crop reaches one grid row above and below the hovered cell,
+# so the cell is also kept two rows or more away from
+# the fire item: fire is the one texture the harness cannot pin (GrugFrozenTextures leaves it alone
+# because it draws from Math.random), and a capture holding it could never settle. Every other icon
+# is static, so the settled frame is stable for that reason and the golden shows the tooltip, not
+# an animation. The cursor is parked over the cell, which only a client can do, so a dedicated
+# server skips the test. Alpha names no item, so no tooltip is drawn there: the golden then shows
+# the highlighted cell alone, which is the platform difference about.json records.
+started: bool = false
+opened: bool = false
+waited: number = 0
+step: number = 0
+attempts: number = 0
+retry_at: number = 0
+before: Option[Screenshot] = Option.new()
+before_panel: Option[Screenshot] = Option.new()
+shown: Option[Screenshot] = Option.new()
+expects_tooltip: bool = false
+settles: number = 0
+settle_attempts: number = 0
+hover_index: number = 0
+
+# The grid row holding the item named Fire, or -1 when the list holds none, no name was found, or
+# this version names no items at all. Its icon is the one texture the harness cannot pin, so the
+# capture's rectangle is kept clear of this row, as the top comment explains.
+fire_row: number = -1
+
+# The window is 1280 by 720 at a GUI scale of 3, which the crop below assumes; a scaled width of
+# 426 or 427 is that scale, as the item list's own capture test explains.
+frame_scale: number = 3
+
+export init(ctx: TestInitContext) {
+    # A loader that reads the back buffer can serve a capture a frame drawn several ticks ago, so
+    # the tooltip is waited for in captures taken 30 ticks apart, and the settled frame is compared
+    # 60 ticks after it first appeared.
+    ctx.set_max_ticks(1500)
+}
+
+export tick(ctx: TestTickContext) {
+    if not started {
+        started = true
+        if not me.overlay_supported() {
+            # This loader draws no overlays; the deviation is in about.json.
+            return
+        }
+        if me.on_dedicated_server() {
+            # The hovered cell is the client's own pointer, and the server's test cannot move it.
+            return
+        }
+        if not me.screenshots_supported() {
+            # The logic smoketest paints nothing, so every capture is blank and none can differ;
+            # the contract asks this before a test asserts on a capture.
+            return
+        }
+        ctx.close_screen()
+        ctx.not_done()
+        return
+    }
+
+    # A world frame has to be drawn before a screen that shows the player opens (#1287).
+    if not opened {
+        waited = waited + 1
+        ctx.assert(waited < 1000, "The world should settle before the inventory opens.")
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        ctx.open_inventory(ctx.get_player())
+        opened = true
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    if not ctx.screen_open() {
+        waited = waited + 1
+        ctx.assert(waited < 100, "The player's inventory screen should open.")
+        ctx.not_done()
+        return
+    }
+
+    if not ctx.overlay_drawn() {
+        waited = waited + 1
+        ctx.assert(waited < 200, "A frame with the overlay should be drawn on the open screen.")
+        ctx.not_done()
+        return
+    }
+
+    if step == 0 {
+        ctx.assert(ctx.screen_width() == 426 or ctx.screen_width() == 427, "The CI window should be 1280x720 at a GUI scale of 3.")
+        ctx.assert(_columns(ctx) >= 4, "The grid should be at least four columns wide.")
+        ctx.assert(_rows(ctx) >= 2, "The display area should hold at least two rows.")
+        # The search text and the page outlive the screen, as the reference's field does, so the
+        # test empties the field, which also shows the list's first page, before it reads a cell.
+        # A right click on the field is the reference's own clear (TextFieldInputHandler's
+        # clear-on-right-click, which the port's field has), and the cursor is emptied so no delete
+        # look is drawn over the cell either.
+        ctx.clear_carried_item()
+        ctx.assert(ctx.click_screen(_field_x(ctx), _field_y(ctx), 1), "The overlay should take a right click that empties the search field.")
+        columns: number = _columns(ctx)
+        page_items: number = columns * _rows(ctx)
+        count: number = item_count()
+        ctx.assert(count > columns, "The list's first page should hold a cell below the first row.")
+        # The one texture the harness cannot pin is fire's, because it draws from Math.random, and
+        # it moves between frames, so the capture's rectangle must not hold it. The rectangle
+        # reaches one row above and below the hovered cell, so the row holding the fire item is
+        # looked up first, over the visible page, and every cell in that row or beside it is
+        # rejected below. A version whose list holds no fire item, or names none, has no such row.
+        index: number = 0
+        while index < count and index < page_items {
+            if _names_fire(item_name(item_at(index))) {
+                fire_row = Math.floor(index / columns)
+            }
+            index = index + 1
+        }
+        # The cell's own name decides how wide the panel is, and a wide one is flipped to the
+        # cursor's left by 1.20.6's own positioner, which is outside the crop. Only the grid's
+        # first column is hovered, because the crop has to stay inside the window and the panel
+        # starts 12 pixels right of the cursor. The shortest name on the first page below the
+        # buttons and clear of the fire row is therefore the hovered one, and it is looked up
+        # rather than fixed because the item order differs by version.
+        best_length: number = 1000
+        index = columns
+        while index < page_items and index < count {
+            column: number = index - Math.floor(index / columns) * columns
+            row: number = Math.floor(index / columns)
+            name: string = item_name(item_at(index))
+            length: number = String.length(name)
+            if column == 0 and length > 0 and length < best_length and _clear_of_fire(row) {
+                best_length = length
+                hover_index = index
+            }
+            index = index + 1
+        }
+        # Alpha names no item at all, so its tooltip is the platform difference and the cell below
+        # the buttons is the one to capture.
+        expects_tooltip = best_length != 1000
+        if best_length == 1000 {
+            hover_index = _columns(ctx)
+        }
+        step = 1
+        ctx.not_done()
+        return
+    }
+
+    if step == 1 {
+        # The frames before the cursor moves, so the assert below can tell the tooltip's panel
+        # from a frame drawn before the cursor moved. The cell's own highlight lies inside the
+        # full capture, so a changed frame alone does not prove the tooltip: the panel's own
+        # rectangle starts one scaled pixel right of the cell and proves it on its own.
+        before.set(ctx.screenshot().capture(_left(ctx), _top(ctx), _right(ctx), _bottom(ctx)))
+        if expects_tooltip {
+            before_panel.set(ctx.screenshot().capture(_panel_left(ctx), _top(ctx), _right(ctx), _bottom(ctx)))
+        }
+        column: number = hover_index - Math.floor(hover_index / _columns(ctx)) * _columns(ctx)
+        row: number = Math.floor(hover_index / _columns(ctx))
+        ctx.set_mouse_position(_cell_x(ctx, column) * frame_scale, _cell_y(row) * frame_scale)
+        retry_at = ctx.current_tick()
+        step = 2
+        ctx.not_done()
+        return
+    }
+
+    if step == 2 {
+        if ctx.current_tick() < retry_at + 30 {
+            ctx.not_done()
+            return
+        }
+        drawn: Screenshot = ctx.screenshot().capture(_left(ctx), _top(ctx), _right(ctx), _bottom(ctx))
+        panel_changed: number = 0
+        if expects_tooltip {
+            panel_frame: Screenshot = ctx.screenshot().capture(_panel_left(ctx), _top(ctx), _right(ctx), _bottom(ctx))
+            panel_changed = panel_frame.change_from(before_panel.unwrap())
+        }
+        if drawn.change_from(before.unwrap()) < 1 or (expects_tooltip and panel_changed < 1) {
+            attempts = attempts + 1
+            ctx.assert(attempts < 8, "The hover tooltip never reached the frame.")
+            retry_at = ctx.current_tick()
+            ctx.not_done()
+            return
+        }
+        shown.set(drawn)
+        retry_at = ctx.current_tick() + 60
+        step = 3
+        ctx.not_done()
+        return
+    }
+
+    if ctx.current_tick() < retry_at {
+        ctx.not_done()
+        return
+    }
+    settled: Screenshot = ctx.screenshot().capture(_left(ctx), _top(ctx), _right(ctx), _bottom(ctx))
+    if settled.change_from(shown.unwrap()) >= 1 {
+        # The grid's icons settle rather than being drawn at once, as the delete look's capture
+        # explains (#1834), so the crop is compared only once three captures in a row agree. A
+        # capture that changed starts that count again, and the retries are bounded on their own.
+        settles = 0
+        settle_attempts = settle_attempts + 1
+        ctx.assert(settle_attempts < 8, "The hover tooltip never stopped changing between frames.")
+        shown.set(settled)
+        retry_at = ctx.current_tick() + 60
+        ctx.not_done()
+        return
+    }
+    # The comparison captures one more frame of its own, so two equal captures in a row are not
+    # enough to know that frame is among them: three are.
+    settles = settles + 1
+    if settles < 3 {
+        shown.set(settled)
+        retry_at = ctx.current_tick() + 60
+        ctx.not_done()
+        return
+    }
+    ctx.screenshot().equals(r"screenshots/jei_hover_tooltip", _left(ctx), _top(ctx), _right(ctx), _bottom(ctx))
+    ctx.close_screen()
+}
+
+# The list's layout, as the overlay computes it, so the test works the same grid out.
+local _cell_x(ctx: TestTickContext, column: number) number {
+    return _grid_x(ctx) + column * 18 + 9
+}
+
+local _cell_y(row: number) number {
+    return _grid_y() + row * 18 + 9
+}
+
+local _grid_x(ctx: TestTickContext) number {
+    display_left: number = ctx.gui_left() + ctx.gui_width()
+    available_width: number = ctx.screen_width() - display_left - 12
+    return display_left + 6 + (available_width - _columns(ctx) * 18)
+}
+
+local _grid_y() number {
+    return 28
+}
+
+local _columns(ctx: TestTickContext) number {
+    available_width: number = ctx.screen_width() - ctx.gui_left() - ctx.gui_width() - 12
+    columns: number = Math.floor(available_width / 18)
+    if columns > 9 {
+        columns = 9
+    }
+    return columns
+}
+
+local _rows(ctx: TestTickContext) number {
+    screen_height: number = ctx.gui_top() * 2 + ctx.gui_height()
+    rows: number = Math.floor((screen_height - 22 - 22 - 12) / 18)
+    if rows > 16 {
+        rows = 16
+    }
+    return rows
+}
+
+# Whether an item tooltip's first line names the fire item. 1.2.5 prefixes that line with the
+# rarity's colour, so it answers §fFire rather than Fire, and matching the last four characters
+# accepts both forms while still rejecting a longer name such as Fire Charge.
+local _names_fire(name: string) bool {
+    length: number = String.length(name)
+    if length < 4 {
+        return false
+    }
+    return String.substring(name, length - 4, length) == "Fire"
+}
+
+# Whether a cell in this row has a rectangle clear of the fire item's row. The rectangle reaches
+# from 24 pixels above the cell's middle to 26 below, so it holds the row above and the row below,
+# and the fire row has to be at least two away to stay out of it entirely.
+local _clear_of_fire(row: number) bool {
+    if fire_row < 0 {
+        return true
+    }
+    return row < fire_row - 1 or row > fire_row + 1
+}
+
+# The search field is the 20 pixel bar 6 pixels above the bottom of the screen, as wide as the grid.
+local _field_x(ctx: TestTickContext) number {
+    return _grid_x(ctx) + 10
+}
+
+local _field_y(ctx: TestTickContext) number {
+    return ctx.gui_top() * 2 + ctx.gui_height() - 6 - 10
+}
+
+# The capture's rectangle in window pixels: 96 scaled pixels wide, from 4 scaled pixels right of
+# the hovered cell's middle, and from 24 above the middle to 26 below, which holds the panel of a
+# tooltip of up to three lines on every version. The width is fixed rather than one that reaches
+# the window's edge, because Alpha's window is one scaled pixel narrower and every reference in one
+# directory has to have the same size. On a version whose grid starts near the window's right edge,
+# such as 1.20.6 with its five columns, the origin moves left just enough that the right edge stays
+# inside the last pixel, which keeps the panel to the cursor's right and still in the capture. It
+# starts below the page buttons' row, so the page number and the buttons stay out of it.
+local _left(ctx: TestTickContext) number {
+    column: number = hover_index - Math.floor(hover_index / _columns(ctx)) * _columns(ctx)
+    left: number = _cell_x(ctx, column) + 4
+    limit: number = ctx.screen_width() - 1 - 96
+    if left > limit {
+        left = limit
+    }
+    return left * frame_scale
+}
+
+local _top(ctx: TestTickContext) number {
+    row: number = Math.floor(hover_index / _columns(ctx))
+    return (_cell_y(row) - 24) * frame_scale
+}
+
+# The tooltip panel's own rectangle: from 10 scaled pixels right of the hovered cell's middle, so
+# the cell's 18 pixel highlight, which ends 9 pixels right of the middle, is outside it, and the
+# panel's left border at 12 is inside. A frame the tooltip never drew leaves it unchanged.
+local _panel_left(ctx: TestTickContext) number {
+    column: number = hover_index - Math.floor(hover_index / _columns(ctx)) * _columns(ctx)
+    return (_cell_x(ctx, column) + 10) * frame_scale
+}
+
+local _right(ctx: TestTickContext) number {
+    return _left(ctx) + 96 * frame_scale
+}
+
+local _bottom(ctx: TestTickContext) number {
+    row: number = Math.floor(hover_index / _columns(ctx))
+    return (_cell_y(row) + 26) * frame_scale
+}

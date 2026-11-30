@@ -1,0 +1,119 @@
+# A press inside a list's own rectangle but past its last painted row belongs to no row (#2039): the
+# list paints three ten pixel rows at y 130, so its rows cover that point through y 159 while the
+# widget itself reaches y 210. This test presses y 190, inside the rectangle and below the last row,
+# then presses the checkbox as a control that proves the same press path ran. The list's
+# `screen_widget/list.txt` has to stay empty, because a hit test that clamps the point to the last
+# row would select it. The test then presses the last row itself, which must still select row 2.
+# A loader without a screen host or a world overlay cannot open the screen, and a dedicated server's
+# joined client owns it, so the test returns early on those.
+started: bool = false
+step: number = 0
+waited: number = 0
+screen_waited: number = 0
+width: number = 0
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(2000)
+}
+
+export tick(ctx: TestTickContext) {
+    if not started {
+        started = true
+        if not me.owned_screens_supported() or not me.world_overlay_supported() or me.on_dedicated_server() {
+            return
+        }
+        files: File = File.open(r"files")
+        files.write_text("screen_widget/list.txt", "")
+        files.write_text("screen_stack/tick.txt", "")
+        ctx.not_done()
+        return
+    }
+
+    if step == 0 {
+        if not ctx.world_settled() {
+            waited = waited + 1
+            ctx.assert(waited < 1000, "The world should settle before the screen opens.")
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        if ctx.screen_open() {
+            screen_waited = screen_waited + 1
+            ctx.assert(screen_waited < 200, "No screen should be open before the test opens its own.")
+            ctx.not_done()
+            return
+        }
+        screen_waited = 0
+        ctx.press_world_key(72, false)
+        step = 1
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    if step == 1 {
+        if not ctx.screen_open() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "H should open the coverage screen.")
+            ctx.not_done()
+            return
+        }
+        if not ctx.overlay_drawn() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The coverage screen should draw a frame before it is pressed.")
+            ctx.not_done()
+            return
+        }
+        width = ctx.screen_width()
+        # The list occupies (width - 150, 130) by 140 by 80. The press at y 190 is inside it and
+        # below its last painted row, which ends at y 159.
+        ctx.click_screen(width - 145, 190, 0)
+        step = 2
+        ctx.not_done()
+        return
+    }
+
+    if step == 2 {
+        # A control press on the checkbox at (10, 40): its write proves the press path that ran is
+        # the one the list press went through too.
+        ctx.click_screen(20, 45, 0)
+        step = 3
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    if step == 3 {
+        files: File = File.open(r"files")
+        if files.read_text("screen_stack/tick.txt").unwrap() == "" {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The control press on the checkbox should be reported.")
+            ctx.not_done()
+            return
+        }
+        ctx.assert(files.read_text("screen_widget/list.txt").unwrap() == "", String.concat("A press inside a list but below its last painted row should select no row, and the file holds ", files.read_text("screen_widget/list.txt").unwrap()))
+        # The press on the last painted row is the one that has to select row 2.
+        ctx.click_screen(width - 145, 155, 0)
+        step = 4
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    if step == 4 {
+        files: File = File.open(r"files")
+        selected: Option[string] = files.read_text("screen_widget/list.txt")
+        if not selected.has() or selected.unwrap() == "" {
+            waited = waited + 1
+            ctx.assert(waited < 200, "A press on the last painted row of the list should select it.")
+            ctx.not_done()
+            return
+        }
+        ctx.assert(selected.unwrap() == "2", String.concat("The press on the last painted row should select row 2, and the file holds ", selected.unwrap()))
+        ctx.close_screen()
+        ctx.assert(not ctx.screen_open(), "The test's own close should leave no screen open.")
+        return
+    }
+
+    ctx.not_done()
+}

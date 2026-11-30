@@ -63,8 +63,8 @@
 					"tracking_issue": 872
 				},
 				{
-					"what": "The list is paged with the back and next buttons, which are drawn as plain highlight boxes without the reference's arrows or page number.",
-					"why": "The buttons' look is part of the chrome the first version does not draw.",
+					"what": "The list is paged with the back and next buttons, which are drawn as plain highlight boxes without the reference's arrows; the page number the reference centres between them is drawn. The reference's PageNavigation.draw also fills the 20 pixel row between the buttons with a translucent 0x30000000 strip behind the number, which the port does not draw, so the number sits on the bare screen.",
+					"why": "The buttons' arrows are part of the chrome the first version does not draw, where the number is text the overlay can draw. The strip needs a rectangle of an arbitrary colour, and the overlay's draw_box has one fixed highlight colour and takes no colour, so the strip is recorded here with the rest of the chrome.",
 					"tracking_issue": 870
 				},
 				{
@@ -74,7 +74,7 @@
 				},
 				{
 					"what": "A search matches the item's name, and a word that starts with @ matches the mod id. The reference's tooltip search (its # prefix, on by default), tag search ($) and the other modes are not there: a # or $ is searched as part of the name. A mod's name is not searched, only its id, and Alpha has no item names, so its words match the registry name.",
-					"why": "The host exposes no tooltip lines or tags for an item and no mod display name.",
+					"why": "The search is the host's search_item_count, which matches an item's name and its mod id; the host now has the item's tooltip lines and mod display name, but it has no tag call, and reading every item's tooltip lines in grug for a # word would mean reimplementing the whole search outside it.",
 					"tracking_issue": 865
 				},
 				{
@@ -113,8 +113,8 @@
 					"tracking_issue": 1737
 				},
 				{
-					"what": "Hovering an item draws the reference's highlight but not its ingredient tooltip, item count or mod name; the only tooltip the port draws is the delete message. The grid draws no page number or config button.",
-					"why": "The overlay API offers a tooltip call but no item-name source for the hovered ingredient, so only the message, whose text is fixed, is drawn; the first version draws no chrome beyond the icons and the highlight.",
+					"what": "Hovering an item draws the reference's highlight and its tooltip: the game's own tooltip for the item, and after it JEI's mod name line in the reference's default format, blue with the italics the running font has (ModIdFormatConfig's default BLUE then ITALIC; Alpha's and both Beta 1.7.3 fonts have no style code, so the line is blue alone where it is drawn). What the tooltip does not draw is the item's own font and tooltip image, which the reference takes from the hovered stack and which show a bundle's or a shulker box's contents, and a line whose colour is a custom RGB value, which falls back to the tooltip's default white. The grid draws no config button, and Alpha has no item names, so its hover draws no tooltip (about.json's platform_differences).",
+					"why": "The host gives the tooltip as text lines with the game's legacy colour codes, which the game's own tooltip font draws; the item's own font and its tooltip image are the item's Java objects, which a text line cannot carry, and a custom RGB colour has no legacy code, so it is the one colour the sixteen codes cannot express.",
 					"tracking_issue": 870
 				},
 				{
@@ -126,6 +126,14 @@
 					"what": "The item on the cursor is deleted where the reference deletes it, but on a client of a remote server the delete clears only that client's copy of the cursor, while the reference's packet removes the stack the server holds. The give is the half that does reach the server: a client joined to one names the item to it, which puts it in the player's inventory there (#1099).",
 					"why": "The cursor a click reads and the delete it makes are calls of the overlay host on the client that draws it, and that client sends the server no cursor write, where the reference's delete packet does. The give had the same gap and now names the item to the server over the test-control channel.",
 					"tracking_issue": 882
+				}
+			],
+			"platform_differences": [
+				{
+					"rule": "item-details-come-from-the-game",
+					"what": "The reference's hover tooltip starts with the item's own name, which is the game's tooltip line and carries the game's rarity colour. Alpha's items have no name at all: its Item class has no method that answers one, so on a1.1.2_01 the port's item_name and item_tooltip answer nothing and the hover draws no tooltip, where 1.20.6, 1.2.5 and both b1.7.3 loaders name the item. The mod line follows the same rule: the port reads an item's mod only through the running version's item call, and 1.20.6's mod list is the only one it reads, so on 1.2.5 and both Beta loaders a third-party Java mod's item answers Minecraft, 1.2.5's FML mod list included, where 1.20.6's mod list names such a mod.",
+					"why": "A grug mod reads an item's name, tooltip and mod only through the host's item calls, which answer what the running game version's items carry. Alpha's items carry no name, and inventing one from a texture path or a numeric id would not be the game's own name, so no grug mod can draw the reference's name line there. The older versions' item calls carry no mod attribution either, 1.2.5's FML list included, so the game's own name stands in rather than a second lookup the version's item call does not make.",
+					"tracking_issue": 870
 				}
 			]
 		}

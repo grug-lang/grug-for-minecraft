@@ -91,6 +91,23 @@ click_close_once: bool = false
 render_reopen_once: bool = false
 scroll_reopen_once: bool = false
 
+# Whether the next `screen_init` leaves the button out, which is a narrower layout after a resize:
+# a widget the init does not declare is taken off the screen and its saved handle stops resolving
+# (#2039). The Z key arms it while the screen is open.
+drop_button_once: bool = false
+
+# The order the button and the checkbox are declared in while a test presses the point they share
+# (#2039). The host lays a screen's widgets out in declaration order, and the first one whose
+# rectangle holds the press answers it, so this order decides which widget hears one click. 0 is the
+# normal layout, 1 declares the button at (10, 10) and the checkbox over it, and 2 declares the
+# checkbox there first. A screen key arms it for the next init, which is the rebuild a test asks for.
+overlap_mode: number = 0
+
+# Where the next init declares the button, which the click-rounding tests press (#2039): 0 is the
+# normal 10, 1 is the double below a half (which Math.round puts at 0 where the naive sum puts it at
+# 1), and 2 is -0.5 (which Math.round puts at 0 where llround puts it at -1). A screen key arms it.
+button_x_mode: number = 0
+
 # How many rows the list has. P sets ten, which is more than its viewport shows, so a wheel over it
 # moves the first row a test reads. Every other test leaves the default, which fits the viewport.
 list_rows: number = 3
@@ -208,6 +225,8 @@ export world_key(ctx: OverlayWorldKeyContext) {
         field_text = "text"
         screen_renders = 0
         stack_op = 0
+        overlap_mode = 0
+        button_x_mode = 0
         # The widths the last frame wrote are a cache, not a value the test reads: without this a
         # later test in the same run clears the file and the unchanged pair is never written again.
         widths_written = ""
@@ -280,12 +299,34 @@ export screen_init(ctx: ScreenInitContext) {
     }
     # The button's and the slider's labels are read back through Widget.text by the screen test that
     # presses Y, which is how String.translate's text reaches a widget a player sees. The button is
-    # one plain key, the slider one filled with an axis letter.
-    button.set(screen.add_button("press", String.translate("translate.known"), 10, 10, 70, 20))
+    # one plain key, the slider one filled with an axis letter. The Z arm leaves the button out of
+    # the next init, so the host has to drop it and a click where it was must reach nothing.
+    # The order test's two widgets are declared around it: mode 2 declares the checkbox over the
+    # button first, and the host has to lay them out in that order again after a rebuild (#2039).
+    if overlap_mode == 2 {
+        checkbox.set(screen.add_checkbox("tick", "Tick", tick_checked, 10, 10, 70, 20))
+    }
+    if not drop_button_once {
+        if button_x_mode == 0 {
+            button.set(screen.add_button("press", String.translate("translate.known"), 10, 10, 70, 20))
+        } else {
+            # A ten pixel wide button puts the rounding tests' press at the widget's own edge.
+            button.set(screen.add_button("press", String.translate("translate.known"), _button_x(), 10, 10, 20))
+        }
+    }
+    drop_button_once = false
     # The tick comes from this mod's own state, which is how a screen keeps a value the player left
     # while another screen covers it: the host asks for the widgets again and the mod declares the
     # value it kept.
-    checkbox.set(screen.add_checkbox("tick", "Tick", tick_checked, 10, 40, 70, 20))
+    if overlap_mode != 2 {
+        if overlap_mode == 1 {
+            checkbox.set(screen.add_checkbox("tick", "Tick", tick_checked, 10, 10, 70, 20))
+        } else {
+            checkbox.set(screen.add_checkbox("tick", "Tick", tick_checked, 10, 40, 70, 20))
+        }
+    }
+    overlap_mode = 0
+    button_x_mode = 0
     if narrow_slider {
         slider.set(screen.add_slider("slide", String.translate_with("translate.delta", "X"), 0, 10, 5, 10, 70, 8, 20))
     } else {
@@ -448,6 +489,13 @@ export screen_click(ctx: OverlayClickContext) {
 # mod's own file, so a test can tell that the field lost the keyboard (#1884).
 export screen_key(ctx: OverlayKeyContext) {
     key: number = ctx.key()
+    # The at sign is the AltGr character the typing test presses, and it writes the control flag the
+    # press is reported with: control and alt together are not a chord, so the answer is false
+    # (#1906, #2039).
+    if ctx.character() == 64 {
+        File.open(r"files").write_text("screen_altgr/ctrl.txt", _bool_text(ctx.ctrl()))
+        return
+    }
     if key == 66 {
         ctx.take()
         stack_op = 1
@@ -467,6 +515,28 @@ export screen_key(ctx: OverlayKeyContext) {
         ctx.take()
         _stack_write("screen_typing/left.txt", field.unwrap().text())
         field_mode = 0
+        return
+    }
+    # Z arms the next init to leave the button out, so a rebuild proves the widget it no longer
+    # declares is dropped and a click where it was reaches no widget (#2039).
+    if key == 90 {
+        drop_button_once = true
+        return
+    }
+    # W arms the next init to declare the checkbox over the button first, so a rebuild proves the
+    # host lays the survivors out in the order the init declared them (#2039).
+    if key == 87 {
+        overlap_mode = 2
+        return
+    }
+    # I and U move the button's left edge to the two doubles whose rounding a click test separates:
+    # the double below a half, and -0.5 (#2039).
+    if key == 73 {
+        button_x_mode = 1
+        return
+    }
+    if key == 85 {
+        button_x_mode = 2
         return
     }
     if key == 256 {
@@ -630,4 +700,18 @@ local _bool_text(value: bool) string {
         return "true"
     }
     return "false"
+}
+
+# The x the next init declares the button at, which the click-rounding tests arm with a screen key
+# (#2039). 0.49999999999999994 is the double below a half: adding a half and flooring it rounds up
+# to 1, so the special case Math.round keeps for it is what puts the widget at 0. -0.5 is a half at
+# a negative coordinate, where Math.round floors the sum to 0 and llround rounds away to -1.
+local _button_x() number {
+    if button_x_mode == 1 {
+        return 0.49999999999999994
+    }
+    if button_x_mode == 2 {
+        return -0.5
+    }
+    return 10
 }

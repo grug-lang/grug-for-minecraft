@@ -10,6 +10,25 @@ waited: number = 0
 step: number = 0
 expected_index: number = 0
 
+# Whether a capture can be taken at all: a dedicated server's test drives the page from the server
+# and the joined client draws it, and the page number is part of that frame.
+captures: bool = false
+changed_attempts: number = 0
+back_attempts: number = 0
+nav_settles: number = 0
+nav_at: number = 0
+page_one: Option[Screenshot] = Option.new()
+
+# The window is 1280 by 720 at a GUI scale of 3, which the crop below assumes; a scaled width of
+# 426 or 427 is that scale, as the item list's own capture test explains.
+frame_scale: number = 3
+
+export init(ctx: TestInitContext) {
+    # The captures below may be served a frame drawn before the page changed, so a change is waited
+    # for in captures taken one tick apart, with the test's own budget above the default 200.
+    ctx.set_max_ticks(600)
+}
+
 export tick(ctx: TestTickContext) {
     if not started {
         started = true
@@ -17,6 +36,7 @@ export tick(ctx: TestTickContext) {
             # This loader draws no overlays; the deviation is in about.json.
             return
         }
+        captures = not me.on_dedicated_server() and me.screenshots_supported()
         ctx.close_screen()
         ctx.not_done()
         return
@@ -64,13 +84,39 @@ export tick(ctx: TestTickContext) {
         ctx.assert(pages >= 2, "The item list should hold more than one page of items.")
         ctx.assert(_columns(ctx) >= 4, "The grid should be at least four columns wide.")
         ctx.clear_carried_item()
-        # The next button shows the second page, whose first cell is the item after the first page.
-        expected_index = per_page
-        _press(ctx, _next_x(ctx), _button_y(), 0)
-        _press(ctx, _cell_x(ctx, 0), _cell_y(0), 1)
-        step = 1
-        waited = 0
-        ctx.not_done()
+        if captures {
+            nav_at = ctx.current_tick()
+            step = 10
+            ctx.not_done()
+            return
+        }
+        _turn_to_the_second_page(ctx, per_page)
+        return
+    }
+
+    if step == 10 {
+        # The first page's buttons' row is captured only once two frames of it agree, because a
+        # loader can serve a capture a frame drawn before the overlay was drawn at all.
+        if ctx.current_tick() < nav_at + 30 {
+            ctx.not_done()
+            return
+        }
+        nav: Screenshot = ctx.screenshot().capture(_nav_left(ctx), _nav_top(), _nav_right(ctx), _nav_bottom())
+        if not page_one.has() {
+            page_one.set(nav)
+            nav_at = ctx.current_tick()
+            ctx.not_done()
+            return
+        }
+        if nav.change_from(page_one.unwrap()) >= 1 {
+            page_one.set(nav)
+            nav_settles = nav_settles + 1
+            ctx.assert(nav_settles < 8, "The first page's buttons' row never settled.")
+            nav_at = ctx.current_tick()
+            ctx.not_done()
+            return
+        }
+        _turn_to_the_second_page(ctx, per_page)
         return
     }
 
@@ -80,6 +126,20 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 1 {
+        # The page number follows the page: the row is the same but for the number, so a capture of
+        # it that still matches the first page's is a frame drawn before the page changed. This
+        # comparison is what proves the number, because no golden holds the number: the delete
+        # captures start below it, since the number of items a session lists depends on which tests
+        # ran before (see delete_look-Test.grug).
+        if captures {
+            second: Screenshot = ctx.screenshot().capture(_nav_left(ctx), _nav_top(), _nav_right(ctx), _nav_bottom())
+            if second.change_from(page_one.unwrap()) < 1 {
+                changed_attempts = changed_attempts + 1
+                ctx.assert(changed_attempts < 40, "The page number should change with the page.")
+                ctx.not_done()
+                return
+            }
+        }
         # The back button returns to the first page.
         ctx.clear_held_item(ctx.get_player())
         expected_index = 0
@@ -92,6 +152,17 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 2 {
+        # The number the first page showed is back with the first page, to the pixel, which proves
+        # the drawn number reads the page the list is on and is not a number of some other state.
+        if captures {
+            back: Screenshot = ctx.screenshot().capture(_nav_left(ctx), _nav_top(), _nav_right(ctx), _nav_bottom())
+            if back.change_from(page_one.unwrap()) >= 1 {
+                back_attempts = back_attempts + 1
+                ctx.assert(back_attempts < 80, "The page number should come back with the first page.")
+                ctx.not_done()
+                return
+            }
+        }
         # The back button on the first page wraps around to the last page.
         ctx.clear_held_item(ctx.get_player())
         expected_index = (pages - 1) * per_page
@@ -120,6 +191,16 @@ export tick(ctx: TestTickContext) {
         return
     }
     ctx.close_screen()
+}
+
+# The next button shows the second page, whose first cell is the item after the first page.
+local _turn_to_the_second_page(ctx: TestTickContext, per_page: number) {
+    expected_index = per_page
+    _press(ctx, _next_x(ctx), _button_y(), 0)
+    _press(ctx, _cell_x(ctx, 0), _cell_y(0), 1)
+    step = 1
+    waited = 0
+    ctx.not_done()
 }
 
 # Whether the item the last press gave has reached the player's hand, and is the expected one.
@@ -159,6 +240,25 @@ local _cell_x(ctx: TestTickContext, column: number) number {
 
 local _cell_y(row: number) number {
     return 28 + row * 18 + 9
+}
+
+# The page number is drawn in the 20 pixel row the buttons sit in, centred between them
+# (PageNavigation.draw), so a crop of that row from inside the back button to inside the next one
+# holds the number and nothing else that changes with the page.
+local _nav_left(ctx: TestTickContext) number {
+    return (_grid_x(ctx) + 20) * frame_scale
+}
+
+local _nav_top() number {
+    return 6 * frame_scale
+}
+
+local _nav_right(ctx: TestTickContext) number {
+    return (_grid_x(ctx) + _columns(ctx) * 18 - 20) * frame_scale
+}
+
+local _nav_bottom() number {
+    return (6 + 20) * frame_scale
 }
 
 local _grid_x(ctx: TestTickContext) number {

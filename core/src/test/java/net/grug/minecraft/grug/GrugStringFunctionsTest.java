@@ -51,4 +51,13 @@ class GrugStringFunctionsTest {
         assertTrue(HostFunctions.substringProblem("abc", 0, 2.5).contains("whole numbers"));
         assertTrue(HostFunctions.substringProblem("abc", Double.NaN, 2).contains("whole"));
     }
+
+    @Test
+    void aLegacyFormattingCodeIsDroppedWithTheCharacterAfterIt() {
+        assertEquals("Red", HostFunctions.stripLegacyFormatting("\u00a7cRed"));
+        assertEquals("Blue", HostFunctions.stripLegacyFormatting("\u00a7l\u00a79Blue"));
+        assertEquals("plain", HostFunctions.stripLegacyFormatting("plain"));
+        assertEquals("", HostFunctions.stripLegacyFormatting(""));
+        assertEquals("tail", HostFunctions.stripLegacyFormatting("tail\u00a7"));
+    }
 }

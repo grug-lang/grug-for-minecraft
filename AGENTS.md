@@ -200,7 +200,9 @@ single 1.20.6 client with 2 GB free rebooted the laptop); give the JVMs an `-Xmx
 lightest loader that shows the defect (a dedicated server beats a client); and the evidence goes
 into the issue, because a local run is a diagnosis and never a verification: the fix is proved in
 CI. Light jobs stay local: Gradle builds,
-`javap`, the JaCoCo CLI, the Python and script tests, `pre-commit`.
+`javap`, the JaCoCo CLI, the Python and script tests, `pre-commit`. A loader build leaves its Gradle
+daemon resident for its three-hour idle window, holding about 1.6 GB on this laptop, so end a local
+build batch with `./gradlew --stop` in that loader's directory.
 
 - A pull request whose diff can change a class runs 7 to 10 jobs of `build.yml`, or `discover` alone
   when no test can read the diff: `.github/scripts/affected-loaders.py` narrows the loader jobs to
@@ -354,7 +356,9 @@ not left in the tree to be rerun again.
   request: rerun the failed jobs once to tell a flake from a real failure, then fix forward or
   revert, and do not pause the work in flight. Keeping `main` green still matters, because a red
   `main` blocks the next release and makes the next pull request's comparisons noisy, but only the
-  Sunday release has to be green.
+  Sunday release has to be green. A later push that goes green does not close a flake: a rerun that
+  passes is not a fix, and the flake is still in the tree, so its occurrence goes in the tracking
+  issue and its fix lands in its own pull request even when `main` is green again.
 - A proof is dispatched only on a pull request head whose own run is green, and a failed proof arm is
   rerun only after its failing leg's log has been read and the cause named. On 2026-11-13 five of the
   ten red dispatches were the branch's own new code before it measured, and the rule that a subagent
@@ -396,8 +400,9 @@ with `NoClassDefFoundError` (#1246).
   the tests of those mods, in the usual path order; an unknown name fails before the game starts. A
   selection without `coverage` leaves the coverage gate short, so use it to try a mod, not to merge.
   A diagnostic dispatch whose branch cannot satisfy the gate sets that job to `if: false` on its
-  throwaway branch, because `cancel red` otherwise kills the legs the dispatch exists to measure:
-  three such dispatches on 2026-11-29 spent 553.6 job minutes, 18.2 % of that window.
+  throwaway branch, because a proof dispatch cancels at its first failed job and that otherwise
+  kills the legs the dispatch exists to measure: three such dispatches on 2026-11-29 spent 553.6 job
+  minutes, 18.2 % of that window.
   A pull request's selection is chosen by `.github/scripts/affected-mods.py` from its diff (its CI log
   says why): a change confined to some mods' `grug` namespace runs those mods, the mods that name
   their files, and `coverage`; anything else, or a doubt, runs every mod. A dispatch (`mods` empty)

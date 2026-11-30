@@ -40,6 +40,9 @@ import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.network.chat.Style;
+import net.minecraft.util.StringDecomposer;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
@@ -190,12 +193,52 @@ public final class GrugOverlayHost {
         // This version's own tooltip is the look: its default positioner flips one that would run
         // off the window, as vanilla's does.
         for (GrugScreenTooltip tooltip : geometry.tooltips()) {
+            List<Component> lines = new ArrayList<>();
+            for (String line : tooltip.lines()) {
+                lines.add(legacyComponent(line));
+            }
             graphics.renderTooltip(
                     Minecraft.getInstance().font,
-                    Component.literal(tooltip.text()),
+                    lines,
+                    java.util.Optional.empty(),
+                    ItemStack.EMPTY,
                     (int) tooltip.x(),
                     (int) tooltip.y());
         }
+    }
+
+    /**
+     * One tooltip line as a component, read from the legacy {@code §} codes the script gave: this
+     * version's own tooltip draws a component's styles rather than the codes (a literal would draw
+     * each {@code §} as a missing glyph), so the line is split with the same parser the game's own
+     * String drawing uses, and each run keeps the style it carries.
+     */
+    private static Component legacyComponent(String text) {
+        MutableComponent line = Component.empty();
+        StringBuilder run = new StringBuilder();
+        Style[] style = {Style.EMPTY};
+        StringDecomposer.iterateFormatted(
+                text,
+                Style.EMPTY,
+                (position, at, codePoint) -> {
+                    if (!at.equals(style[0])) {
+                        appendRun(line, run, style[0]);
+                        style[0] = at;
+                    }
+                    run.appendCodePoint(codePoint);
+                    return true;
+                });
+        appendRun(line, run, style[0]);
+        return line;
+    }
+
+    /** Appends the characters {@code run} holds in {@code style}, then empties it. */
+    private static void appendRun(MutableComponent line, StringBuilder run, Style style) {
+        if (run.length() == 0) {
+            return;
+        }
+        line.append(Component.literal(run.toString()).withStyle(style));
+        run.setLength(0);
     }
 
     /**

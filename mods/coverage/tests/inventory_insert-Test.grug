@@ -11,6 +11,13 @@ export tick(ctx: TestTickContext) {
     ctx.assert(block_opt.has(), "The coverage block should have a block entity.")
     be: BlockEntity = block_opt.unwrap()
 
+    # A filled bucket stacks to one, so the nine empty slots hold nine of 200 and a dry run says so.
+    # A host that answers a generic 64 to item_max_stack would say the whole 200 fits (#2039).
+    water_bucket: Item = item(resource_location("minecraft:water_bucket"))
+    buckets_fit: number = be.insert_item_into_inventory(water_bucket, 0, 200, false)
+    ctx.assert(buckets_fit == 9, "A dry run of 200 water buckets should say nine fit, one per slot.")
+    ctx.assert(be.get_item_count_in_slot(0) == 0, "The water bucket dry run should insert nothing.")
+
     diamond: Item = item(resource_location("minecraft:diamond"))
 
     # A dry run answers what would fit and changes nothing, which is how the pipe asks whether a
