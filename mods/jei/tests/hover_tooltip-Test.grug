@@ -4,11 +4,14 @@
 # capture is of a cell below the grid's first row, so the tooltip sits below the page buttons' row
 # and that row, with the page number this wave adds to it, stays out of this golden:
 # jei_delete_hover is the capture that proves the page number, and this one proves the tooltip. The
-# cell is picked short, so the panel fits inside the crop on every version, and it is the first of
-# the grid's rows below the buttons, so the panel cannot reach the page number above it. The cursor
-# is parked over the cell, which only a client can do, so a dedicated server skips the test. Alpha
-# names no item, so no tooltip is drawn there: the golden then shows the highlighted cell alone,
-# which is the platform difference about.json records.
+# cell is picked short, so the panel fits inside the crop on every version. The crop reaches one
+# grid row above and below the hovered cell, so the cell is also kept two rows or more away from
+# the fire item: fire is the one texture the harness cannot pin (GrugFrozenTextures leaves it alone
+# because it draws from Math.random), and a capture holding it could never settle. Every other icon
+# is static, so the settled frame is stable for that reason and the golden shows the tooltip, not
+# an animation. The cursor is parked over the cell, which only a client can do, so a dedicated
+# server skips the test. Alpha names no item, so no tooltip is drawn there: the golden then shows
+# the highlighted cell alone, which is the platform difference about.json records.
 started: bool = false
 opened: bool = false
 waited: number = 0
@@ -20,6 +23,11 @@ shown: Option[Screenshot] = Option.new()
 settles: number = 0
 settle_attempts: number = 0
 hover_index: number = 0
+
+# The grid row holding the item named Fire, or -1 when the list holds none, no name was found, or
+# this version names no items at all. Its icon is the one texture the harness cannot pin, so the
+# capture's rectangle is kept clear of this row, as the top comment explains.
+fire_row: number = -1
 
 # The window is 1280 by 720 at a GUI scale of 3, which the crop below assumes; a scaled width of
 # 426 or 427 is that scale, as the item list's own capture test explains.
@@ -97,19 +105,32 @@ export tick(ctx: TestTickContext) {
         page_items: number = columns * _rows(ctx)
         count: number = item_count()
         ctx.assert(count > columns, "The list's first page should hold a cell below the first row.")
+        # The one texture the harness cannot pin is fire's, because it draws from Math.random, and
+        # it moves between frames, so the capture's rectangle must not hold it. The rectangle
+        # reaches one row above and below the hovered cell, so the row holding the fire item is
+        # looked up first, over the visible page, and every cell in that row or beside it is
+        # rejected below. A version whose list holds no fire item, or names none, has no such row.
+        index: number = 0
+        while index < count and index < page_items {
+            if _names_fire(item_name(item_at(index))) {
+                fire_row = Math.floor(index / columns)
+            }
+            index = index + 1
+        }
         # The cell's own name decides how wide the panel is, and a wide one is flipped to the
         # cursor's left by 1.20.6's own positioner, which is outside the crop. Only the grid's
         # first column is hovered, because the crop has to stay inside the window and the panel
         # starts 12 pixels right of the cursor. The shortest name on the first page below the
-        # buttons is therefore the hovered one, and it is looked up rather than fixed because the
-        # item order differs by version.
+        # buttons and clear of the fire row is therefore the hovered one, and it is looked up
+        # rather than fixed because the item order differs by version.
         best_length: number = 1000
-        index: number = columns
+        index = columns
         while index < page_items and index < count {
             column: number = index - Math.floor(index / columns) * columns
+            row: number = Math.floor(index / columns)
             name: string = item_name(item_at(index))
             length: number = String.length(name)
-            if column == 0 and length > 0 and length < best_length {
+            if column == 0 and length > 0 and length < best_length and _clear_of_fire(row) {
                 best_length = length
                 hover_index = index
             }
@@ -223,6 +244,27 @@ local _rows(ctx: TestTickContext) number {
         rows = 16
     }
     return rows
+}
+
+# Whether an item tooltip's first line names the fire item. 1.2.5 prefixes that line with the
+# rarity's colour, so it answers §fFire rather than Fire, and matching the last four characters
+# accepts both forms while still rejecting a longer name such as Fire Charge.
+local _names_fire(name: string) bool {
+    length: number = String.length(name)
+    if length < 4 {
+        return false
+    }
+    return String.substring(name, length - 4, length) == "Fire"
+}
+
+# Whether a cell in this row has a rectangle clear of the fire item's row. The rectangle reaches
+# from 24 pixels above the cell's middle to 26 below, so it holds the row above and the row below,
+# and the fire row has to be at least two away to stay out of it entirely.
+local _clear_of_fire(row: number) bool {
+    if fire_row < 0 {
+        return true
+    }
+    return row < fire_row - 1 or row > fire_row + 1
 }
 
 # The search field is the 20 pixel bar 6 pixels above the bottom of the screen, as wide as the grid.
