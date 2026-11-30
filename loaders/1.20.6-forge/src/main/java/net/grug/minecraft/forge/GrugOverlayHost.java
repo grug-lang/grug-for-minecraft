@@ -1,5 +1,6 @@
 package net.grug.minecraft.forge;
 
+import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.platform.Window;
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -11,6 +12,7 @@ import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
 
+import net.grug.minecraft.core.GrugBoundTarget;
 import net.grug.minecraft.core.GrugHeldKeys;
 import net.grug.minecraft.core.GrugRunWindow;
 import net.grug.minecraft.forge.gui.GrugOwnedScreenHost;
@@ -49,6 +51,7 @@ import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 
 import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL30;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -622,6 +625,12 @@ public final class GrugOverlayHost {
             if (overlay.mod.equals(testMod)) {
                 GrugWorldOverlay.noteDrawn();
             }
+            // The draws bind targets of their own: in Fabulous, RenderType.lines() binds the item
+            // entity target while its buffer is flushed and binds the main target once it is done,
+            // and vanilla keeps drawing into the target it bound around this stage after it (the
+            // world border), so the target and viewport the pass found are put back around the
+            // draws (#1894).
+            GrugBoundTarget boundTarget = GrugBoundTarget.save(BOUND_TARGET_GL);
             // The export's own depth test wraps the whole of its geometry, as the reference toggles
             // GL_DEPTH_TEST around a shape set's buffer, and the game's value comes back after the
             // draw. RenderSystem has no getter for it, so the state is read off the GL context.
@@ -683,6 +692,7 @@ public final class GrugOverlayHost {
                 }
                 drawTriangles(pose, triangles, position);
             } finally {
+                boundTarget.restore();
                 if (depthTest) {
                     RenderSystem.enableDepthTest();
                 } else {
@@ -692,6 +702,39 @@ public final class GrugOverlayHost {
         }
         RenderSystem.depthMask(depthMask);
     }
+
+    /**
+     * The GL calls the world pass's target guard makes, on this loader's GL.
+     *
+     * <p>The target is read and written as GL's own framebuffer binding rather than as a {@code
+     * RenderTarget} object, because a render type's output shard binds through the game's state
+     * manager without telling the pass which target it chose. The write goes through {@code
+     * GlStateManager}, which is the same call the game's own {@code bindWrite} makes.
+     */
+    private static final GrugBoundTarget.Gl BOUND_TARGET_GL =
+            new GrugBoundTarget.Gl() {
+                @Override
+                public int boundFramebuffer() {
+                    return GL11.glGetInteger(GL30.GL_FRAMEBUFFER_BINDING);
+                }
+
+                @Override
+                public int[] viewport() {
+                    int[] viewport = new int[4];
+                    GL11.glGetIntegerv(GL11.GL_VIEWPORT, viewport);
+                    return viewport;
+                }
+
+                @Override
+                public void bindFramebuffer(int framebuffer) {
+                    GlStateManager._glBindFramebuffer(GL30.GL_FRAMEBUFFER, framebuffer);
+                }
+
+                @Override
+                public void setViewport(int x, int y, int width, int height) {
+                    GlStateManager._viewport(x, y, width, height);
+                }
+            };
 
     /**
      * Draws the world pass's translucent triangles after its lines with the position-color shader,
