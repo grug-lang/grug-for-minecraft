@@ -49,8 +49,12 @@ export tick(ctx: TestTickContext) {
     # Within the seed's layer, the cell pushed last is popped, while the cell pushed first was peeked.
     ctx.tick_block_entity(pump, 1)
     ctx.assert(level.get_block(x, a, z - 1) == "minecraft:air", "The cell pushed last in the seed's layer should be pumped next.")
-    ctx.assert(level.get_block(x, a, z) == "minecraft:water", "The seed was peeked but should not have been the cell popped.")
-    ctx.assert(level.get_block(x, a, z + 1) == "minecraft:water", "The other cells of the layer should still be there.")
+    # The pump's rule is the liquid's source metadata, not the block id: a neighbour change turns a
+    # still water block into this version's flowing one with the same metadata, so 1.2.5-forge and
+    # b1.7.3-stationapi name the seed's block as flowing by now while it is still a source. Asking
+    # is_liquid_source is what the pump itself asks before it takes the next cell.
+    ctx.assert(level.is_liquid_source(x, a, z), "The seed was peeked but should not have been the cell popped.")
+    ctx.assert(level.get_liquid(x, a, z + 1).has(), "The other cells of the layer should still be there.")
     ctx.tick_block_entity(pump, 1)
     ctx.assert(level.get_block(x, a, z + 1) == "minecraft:air", "The next newest cell of the layer should be pumped.")
     ctx.tick_block_entity(pump, 1)
