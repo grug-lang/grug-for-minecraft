@@ -116,11 +116,12 @@ public class ClientForgeAdapter extends ForgeAdapter {
     }
 
     /**
-     * The game's own item tooltip, the same lines its hover draws: the name with the rarity's
-     * colour and the custom name's italic, then the lore, the enchantments, the attributes and,
-     * with the game's advanced tooltips on, the registry key and the component count. Each line is
-     * written back as the legacy {@code §} text the older loaders' tooltip already uses, so every
-     * version draws the lines through one string.
+     * The game's own item tooltip for a stack built from the item, the same lines its hover draws
+     * for one: the name with the rarity's colour, then the item's own default lines, such as a
+     * diamond sword's attack damage and a goat horn's instrument, and, with the game's advanced
+     * tooltips on, the registry key. A stack built here carries no lore, enchantment or custom
+     * name, so those never appear. Each line is written back as the legacy {@code §} text the older
+     * loaders' tooltip already uses, so every version draws the lines through one string.
      */
     @Override
     @GrugGenerated("reads the client's own tooltip: a unit test has no game")
