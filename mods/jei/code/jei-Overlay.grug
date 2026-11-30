@@ -215,18 +215,21 @@ export click(ctx: OverlayClickContext) {
         ctx.take()
         return
     }
-    # Every press the field does not take unfocuses it, the page buttons and the items included, and
-    # a press on the field itself focuses it again below.
+    # Every press the field does not take unfocuses it, the page buttons and the items included.
+    # The inside-click check comes first: a press that lands on the field keeps the keyboard, and
+    # only a focus change writes the search to the history, so clicking a field that already has
+    # the keyboard adds nothing, as the reference's handler does when its already focused field
+    # takes the click.
+    if button == 0 and _on_search(ctx.mouse_x(), ctx.mouse_y(), screen_width, ctx.gui_left(), ctx.gui_width(), columns, ctx.screen_height()) {
+        # A press on the field takes the keyboard and puts the caret at the end, which is where the
+        # reference puts it for a click past the text.
+        caret = String.length(query)
+        _set_focused(true)
+        ctx.take()
+        return
+    }
     _set_focused(false)
     if button == 0 {
-        if _on_search(ctx.mouse_x(), ctx.mouse_y(), screen_width, ctx.gui_left(), ctx.gui_width(), columns, ctx.screen_height()) {
-            # A press on the field takes the keyboard and puts the caret at the end, which is
-            # where the reference puts it for a click past the text.
-            caret = String.length(query)
-            _set_focused(true)
-            ctx.take()
-            return
-        }
         step: number = _button_step(ctx.mouse_x(), ctx.mouse_y(), screen_width, ctx.gui_left(), ctx.gui_width(), columns)
         if step != 0 {
             pages: number = _page_count(per_page, count)
@@ -428,6 +431,12 @@ local _draw_search(ctx: OverlayRenderContext, left: number, width: number, scree
         first: number = 0
         if cursor + 1 > fit {
             first = cursor + 1 - fit
+        }
+        # An unfocused field draws no underscore, so its caret sits one past the text's last
+        # character and the window above can end one past it, which no substring has. The window
+        # then starts early enough to end at the text.
+        if first + fit > String.length(text) {
+            first = String.length(text) - fit
         }
         text = String.substring(text, first, first + fit)
     }

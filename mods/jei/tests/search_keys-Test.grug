@@ -4,9 +4,11 @@
 # key that moved the caret differently would leave a different search and, usually, no first item at
 # all. The history is read the same way: Enter and Escape give the keyboard back to the screen, up
 # shows the previous search and down the next one, and a down past the newest search empties the
-# field. The history outlives a search and a test file, so each history round adds its own searches
-# to its end first and reads back only those. Alpha has no item names, so its list has nothing to
-# search by and the test is not run there. See #865 and #1748.
+# field. A left press inside a field that already has the keyboard keeps the search where it sits in
+# the history, as the reference's already focused field writes nothing, so the press is followed by
+# the search before the one it shows. The history outlives a search and a test file, so each history
+# round adds its own searches to its end first and reads back only those. Alpha has no item names,
+# so its list has nothing to search by and the test is not run there. See #865 and #1748.
 
 started: bool = false
 opened: bool = false
@@ -60,8 +62,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 0 {
         waited = 0
-        # Rounds 0 to 5 edit a search with the caret keys, round 6 is the unfocus keys, and rounds 7
-        # to 10 read the history.
+        # Rounds 0 to 5 edit a search with the caret keys, round 6 is the unfocus keys, rounds 7 to
+        # 10 read the history, rounds 11 to 13 add the three searches round 14 reads back, and
+        # round 14 checks that a press inside the field does not move its search.
         if round == 6 {
             _focus_keys(ctx)
             round = 7
@@ -95,7 +98,7 @@ export tick(ctx: TestTickContext) {
         return
     }
 
-    if round == 10 {
+    if round == 14 {
         # The search text outlives the screen, so the field is emptied before the screen closes.
         ctx.assert(ctx.click_screen(_field_x(ctx), _field_y(ctx), 1), "A right click on the field should empty the search before the screen closes.")
         ctx.close_screen()
@@ -164,10 +167,25 @@ local _start_round(ctx: TestTickContext) {
         _key(ctx, 265, "Up should show the previous search.")
         _key(ctx, 264, "Down should show the next search.")
         _key(ctx, 264, "Down should show the next search.")
-    } else {
+    } else if round == 10 {
         # A down past the newest search empties the field, so the whole list is shown again.
         _type(ctx, "coal")
         _key(ctx, 264, "Down past the newest search should be taken and empty the field.")
+    } else if round == 11 {
+        # The oldest of the three searches round 14 reads back; the press on the cell adds it.
+        _type(ctx, "stone")
+    } else if round == 12 {
+        _type(ctx, "iron")
+    } else if round == 13 {
+        _type(ctx, "gold")
+    } else {
+        # Up twice shows "gold" and then "iron". A left press inside the field must keep "iron" where
+        # it is in the history, so the next Up shows the search before it, "stone"; a press that
+        # unfocused the field first would add "iron" again and the next Up would show "gold".
+        _key(ctx, 265, "Up should show the newest search.")
+        _key(ctx, 265, "Up should show the previous search.")
+        ctx.assert(ctx.click_screen(_field_x(ctx), _field_y(ctx), 0), "A left click on the focused field should be taken.")
+        _key(ctx, 265, "Up after a click in the field should show the search before it.")
     }
     expected.set(_round_item(round))
     ctx.assert(ctx.click_screen(_cell_x(ctx), _cell_y(), 1), "The overlay should take a press on its first cell.")
@@ -189,6 +207,18 @@ local _round_item(which: number) Item {
     }
     if which == 10 {
         return search_item_at("", 0)
+    }
+    if which == 11 {
+        return search_item_at("stone", 0)
+    }
+    if which == 12 {
+        return search_item_at("iron", 0)
+    }
+    if which == 13 {
+        return search_item_at("gold", 0)
+    }
+    if which == 14 {
+        return search_item_at("stone", 0)
     }
     return search_item_at("iron", 0)
 }

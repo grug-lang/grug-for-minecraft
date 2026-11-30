@@ -48,6 +48,38 @@ class GrugItemSearchTest {
                 });
     }
 
+    /** The search over one item, for a case the shared fixture cannot state. */
+    private static List<Integer> searchOne(String text, String name, String tooltip) {
+        return GrugItemSearch.search(
+                text,
+                new GrugItemSearch.Fields() {
+                    @Override
+                    public int count() {
+                        return 1;
+                    }
+
+                    @Override
+                    public String name(int index) {
+                        return name;
+                    }
+
+                    @Override
+                    public String tooltip(int index) {
+                        return tooltip;
+                    }
+
+                    @Override
+                    public String tags(int index) {
+                        return "";
+                    }
+
+                    @Override
+                    public String mods(int index) {
+                        return "minecraft";
+                    }
+                });
+    }
+
     @Test
     void aWordIsASubstringOfTheNameInAnyCase() {
         assertEquals(List.of(0, 3, 4), search("StOnE"));
@@ -154,6 +186,19 @@ class GrugItemSearchTest {
                 GrugItemSearch.tooltipText(
                         List.of(), "stone", "minecraft", "Minecraft", "minecraft:stone"));
         assertEquals("", GrugItemSearch.tooltipText(List.of("Stone"), "stone", null, null, null));
+    }
+
+    @Test
+    void aFormattedNameIsCleanedOffItsOwnTooltipLine() {
+        // An older version's item name carries the game's formatting codes while every tooltip
+        // line is stripped, so the name has to be stripped as well or it never removes its own
+        // line and a # word finds an item whose tooltip says only its name.
+        String name = "§bDiamond Sword";
+        String tooltip =
+                GrugItemSearch.tooltipText(
+                        List.of(name), name, "minecraft", "Minecraft", "minecraft:diamond_sword");
+        assertEquals("", tooltip);
+        assertEquals(List.of(), searchOne("#diamond", name, tooltip));
     }
 
     @Test
