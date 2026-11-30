@@ -1141,9 +1141,20 @@ public class StationApiAdapter implements ModLoaderAdapter {
             this.world.setLight(LightType.BLOCK, x, y, z, value);
         }
 
+        /**
+         * The world's own highest block y, which the sweep must not walk past.
+         *
+         * <p>127 is only the top of this version's default 128-high world. The flattening module
+         * takes a world's height from its dimension ({@code World.getHeight()} answers {@code
+         * Dimension.getHeight()}, and a mod may override that), so a taller dimension has valid
+         * cells above 127. The constant clamped the sweep to 127 there, leaving every cell above it
+         * on the light it happened to hold, while {@link StationApiAdapter#isOutOfHeightLimit}
+         * happily accepted those cells for a write. {@link HeightLimitView#getTopY()} is the first
+         * y outside the world, so the top block is one below it, whatever the dimension declares.
+         */
         @Override
         public int topY() {
-            return 127;
+            return ((HeightLimitView) this.world).getTopY() - 1;
         }
     }
 
