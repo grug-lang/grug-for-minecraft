@@ -7,7 +7,7 @@
     "PacketRegisterMixin"
   ],
   "client": [
-    "SelectedSlotReportMixin"
+    "InventoryReportMixin"
   ],
   "injectors": {
     "defaultRequire": 1
