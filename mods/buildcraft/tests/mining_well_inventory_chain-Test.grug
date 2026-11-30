@@ -1,0 +1,64 @@
+# Covers the pipe-connection gate of StackUtil.addToRandomInventory's io candidate test. A chest
+# behind the chest the well just filled is not a candidate, because Utils.checkPipesConnections
+# answers false when neither tile is a pipe, so the rest of the stack leaves the first chest and is
+# dropped above the well instead of flowing into the second. A chest beside the well is still a
+# candidate, because the well's own block is an IPipeConnection whose isPipeConnected answers true
+# (BlockMiningWell.isPipeConnected), so the normal case fills it.
+# The first chest is full except for one slot holding 63 redstone, so it can take exactly one of the
+# ore's four or five; if the second chest were a candidate the rest would go there instead.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    # Band 48, clear of the bands the other tests use.
+    y: number = Math.floor(origin.y()) + 48
+    z: number = Math.floor(origin.z())
+
+    redstone: Item = item(resource_location("minecraft:redstone"))
+    stone: Item = item(resource_location("minecraft:stone"))
+
+    level.place_block(x, y, z, "grug:mining_well")
+    level.place_block(x, y - 1, z, "minecraft:redstone_ore")
+    level.place_block(x, y, z - 1, "minecraft:chest")
+    level.place_block(x, y, z - 2, "minecraft:chest")
+
+    well: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    near: BlockEntity = level.get_block_entity(x, y, z - 1).unwrap()
+    behind: BlockEntity = level.get_block_entity(x, y, z - 2).unwrap()
+    near.set_item_in_slot(0, redstone, 63)
+    slot: number = 1
+    while slot < 27 {
+        near.set_item_in_slot(slot, stone, 64)
+        slot = slot + 1
+    }
+    original_time: number = level.get_time()
+
+    level.set_time(50)
+    well.receive_energy(25)
+    ctx.tick_block_entity(well, 1)
+
+    ctx.assert(near.count_item_in_inventory(redstone, 0) == 64, "The chest beside the well should take one more redstone and be full.")
+    ctx.assert(behind.count_item_in_inventory(redstone, 0) == 0, "The chest behind the first should not be a candidate, so it should stay empty.")
+    ctx.assert(level.count_item_entities_of(x + 0.5, y + 1.0, z + 0.5, 0.71, redstone) == 1, "The rest of the drop should leave as one item entity above the well.")
+    left_opt: Option[ItemEntity] = level.find_item_entity(x + 0.5, y + 1.0, z + 0.5, 0.71)
+    ctx.assert(left_opt.has(), "The remainder should be an item entity above the well.")
+    left: ItemEntity = left_opt.unwrap()
+    ctx.assert(left.count() == 3 or left.count() == 4, "The item entity should hold what the full chest did not take.")
+
+    # A chest with room beside the well still takes the whole drop, the case the gate must not
+    # regress.
+    level.place_block(x + 4, y, z, "grug:mining_well")
+    level.place_block(x + 4, y - 1, z, "minecraft:redstone_ore")
+    level.place_block(x + 4, y, z - 1, "minecraft:chest")
+
+    other: BlockEntity = level.get_block_entity(x + 4, y, z).unwrap()
+    open: BlockEntity = level.get_block_entity(x + 4, y, z - 1).unwrap()
+    other.receive_energy(25)
+    ctx.tick_block_entity(other, 1)
+
+    taken: number = open.count_item_in_inventory(redstone, 0)
+    ctx.assert(taken == 4 or taken == 5, "A chest with room beside the well should take the whole redstone drop.")
+    ctx.assert(level.count_item_entities_of(x + 4.5, y + 1.0, z + 0.5, 0.71, redstone) == 0, "A chest with room should leave nothing in the world.")
+
+    level.set_time(original_time)
+}
