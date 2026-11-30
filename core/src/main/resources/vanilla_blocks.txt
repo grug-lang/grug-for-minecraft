@@ -26,7 +26,9 @@
 # at run time, so the loader has no named fields to reflect over and looks its blocks up in a table
 # the build dumps from the decompiled dev classes, keyed by a name's words sorted and rejoined (see
 # VanillaNames). This column holds those keys, so oreRedstone and redstone_ore are both oreredstone
-# here.
+# here. The key also folds the game's old material words, so `blockSteel` and `doorSteel` (the iron
+# block and the iron door) are blockiron and dooriron, and a mod's `golden_apple` keys with
+# `appleGold`; see GrugVanillaIds.key, which has to use the same rule as the build tool.
 #
 # Columns, in order: the canonical name, then one per loader under loaders/ in sorted order.
 #
@@ -74,8 +76,8 @@ minecraft:gravel gravel gravel gravel gravel gravel
 minecraft:ice ice ice ice ice ice
 minecraft:infested_stone silverfish infested_stone - - -
 minecraft:iron_bars fenceiron iron_bars - - -
-minecraft:iron_block blocksteel iron_block iron_block iron_block iron_block
-minecraft:iron_door doorsteel iron_door iron_door iron_door iron_door
+minecraft:iron_block blockiron iron_block iron_block iron_block iron_block
+minecraft:iron_door dooriron iron_door iron_door iron_door iron_door
 minecraft:iron_ore ironore iron_ore iron_ore iron_ore iron_ore
 minecraft:jack_o_lantern lanternpumpkin jack_o_lantern - lit_pumpkin jack_o_lantern
 minecraft:jukebox jukebox jukebox jukebox jukebox jukebox

@@ -95,11 +95,29 @@ public final class GrugVanillaIds {
 
     /**
      * A canonical key that ignores word order: lower case, split on camel case and underscores,
-     * sorted and rejoined. {@code iron_ingot} and {@code ingotIron} both key to {@code ingotiron}.
+     * with the old material words folded, sorted and rejoined. {@code iron_ingot} and {@code
+     * ingotIron} both key to {@code ingotiron}.
+     *
+     * <p>A pre-registry version's MCP names call the iron tier steel, the golden tier gold and the
+     * wooden family wood, so {@code pickaxeSteel} is the iron pickaxe, {@code pickaxeGold} the
+     * golden one and {@code swordWood} the wooden sword. Folding the words before sorting makes a
+     * modern name match the old one: {@code iron_pickaxe} keys with {@code pickaxeSteel}, {@code
+     * golden_apple} with {@code appleGold}, and {@code wooden_sword} with {@code swordWood}. The
+     * build tool that writes such a loader's table keys its field names with this same rule, so the
+     * two have to agree; see {@code GenerateVanillaNames} in the 1.2.5 loader.
      */
     public static String key(String name) {
         String spaced = name.replaceAll("([a-z0-9])([A-Z])", "$1 $2");
         String[] tokens = spaced.toLowerCase().split("[\\s_]+");
+        for (int i = 0; i < tokens.length; i++) {
+            if (tokens[i].equals("steel")) {
+                tokens[i] = "iron";
+            } else if (tokens[i].equals("golden")) {
+                tokens[i] = "gold";
+            } else if (tokens[i].equals("wooden")) {
+                tokens[i] = "wood";
+            }
+        }
         Arrays.sort(tokens);
         return String.join("", tokens);
     }

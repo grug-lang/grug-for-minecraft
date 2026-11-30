@@ -35,6 +35,7 @@ import net.grug.minecraft.grug.GrugMobCap;
 import net.grug.minecraft.grug.GrugScreenshots;
 import net.grug.minecraft.grug.GrugSlotAccess;
 import net.grug.minecraft.grug.GrugVanillaBlocks;
+import net.grug.minecraft.grug.GrugVanillaIds;
 import net.grug.minecraft.grug.Vec3;
 import net.grug.minecraft.gui.GrugGuiBuilder;
 import net.grug.minecraft.ornithe.block.GrugBlock;
@@ -1551,8 +1552,7 @@ public class OrnitheAdapter implements ModLoaderAdapter {
             if (Modifier.isStatic(field.getModifiers())
                     && Item.class.isAssignableFrom(field.getType())) {
                 String fieldName = GrugVanillaNames.of(field);
-                if (fieldName.equalsIgnoreCase(path)
-                        || fieldName.replace("_", "").equalsIgnoreCase(path.replace("_", ""))) {
+                if (GrugVanillaIds.key(fieldName).equals(GrugVanillaIds.key(path))) {
                     try {
                         return field.get(null);
                     } catch (Exception ignored) {
