@@ -19,6 +19,13 @@ export tick(ctx: TestTickContext) {
         steps = steps + 1
     }
 
+    # The coverage save's origin is about y 64, so origin+20 is inside the writable height on the
+    # 128 block loaders and the band stays where it is. This guard names that constraint when the
+    # climb runs out of steps without finding air, which the air assertion alone would not: the
+    # fixture band must stay inside the writable height, and a save whose origin is near the ceiling
+    # needs a lower band.
+    ctx.assert(steps < 64 or level.is_air(x, y, z), "The fixture band reached the top of the world: keep it inside the writable height on the 128 block loaders, so a save whose origin is near the ceiling needs a lower band.")
+
     # Air leaves nothing, and so does a position below every version's world.
     ctx.assert(not level.get_block_drop(x, y, z).has(), "Air should leave no drop.")
     low: Option[BlockDrop] = level.get_block_drop(x, -100, z)
