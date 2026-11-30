@@ -227,6 +227,10 @@ public final class GrugOwnedScreens {
         for (Iterator<GrugOwnedScreen> iterator = screens.iterator(); iterator.hasNext(); ) {
             GrugOwnedScreen screen = iterator.next();
             if (screen.script() != script) continue;
+            // The screen's entity goes with the script and is never re-created, so a screen_closed
+            // that tries to open it again later in this drop is refused rather than made the open
+            // screen (#1879).
+            screen.markScriptDropped();
             dropped.add(screen);
             GrugEntities.removeEntity(screen.entityId(), script.owner);
             iterator.remove();
@@ -269,6 +273,11 @@ public final class GrugOwnedScreens {
         if (adapter == null || !adapter.ownedScreensSupported()) {
             return "Screen.open: This loader has no mod-owned screens, so a mod cannot open one.";
         }
+        if (screen.scriptDropped()) {
+            return "Screen.open: This screen's script was dropped or reloaded, so its entity is"
+                    + " gone and the screen cannot be opened again; the script's new file makes a"
+                    + " new one.";
+        }
         if (unloadingWorld) {
             return "Screen.open: The world is being unloaded, so a screen cannot be opened; a"
                     + " screen_closed cannot keep a screen up over a world that is going away.";
@@ -300,6 +309,11 @@ public final class GrugOwnedScreens {
         if (adapter == null || !adapter.ownedScreensSupported()) {
             return "Screen.open_over: This loader has no mod-owned screens, so a mod cannot open"
                     + " one.";
+        }
+        if (screen.scriptDropped()) {
+            return "Screen.open_over: This screen's script was dropped or reloaded, so its entity"
+                    + " is gone and the screen cannot be opened again; the script's new file makes"
+                    + " a new one.";
         }
         if (unloadingWorld) {
             return "Screen.open_over: The world is being unloaded, so a screen cannot be opened"

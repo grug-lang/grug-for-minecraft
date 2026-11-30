@@ -856,6 +856,93 @@ class GrugOwnedScreensTest {
         assertTrue(loader.hidden.isEmpty());
     }
 
+    @Test
+    void aClosedHandlerThatReopensItsOwnScreenThroughADropIsRefused() {
+        GrugOwnedScreen screen = openScreen();
+        String[] reopened = {null};
+        String[] reopenedOver = {null};
+        recorder.onClosed =
+                () -> {
+                    recorder.onClosed = null;
+                    reopened[0] = GrugOwnedScreens.open(loader.adapter(), screen);
+                    reopenedOver[0] = GrugOwnedScreens.openOver(loader.adapter(), screen);
+                };
+
+        GrugOwnedScreens.scriptDropped(script);
+
+        // The drop deletes the screen's entity before screen_closed runs, so a reopen that went
+        // through would leave openScreen naming a screen whose exports can never be asked
+        // (#1879's first case). No grug path reaches this refusal: Screen.open resolves the id
+        // first and reports the collector's message once the entity is gone. The handler here
+        // calls the class's own API, which is the only caller that can arrive before that lookup.
+        // This pins that the refusal keeps openScreen consistent rather than relying on luck.
+        assertNotNull(reopened[0]);
+        assertTrue(reopened[0].contains("dropped"), reopened[0]);
+        assertNotNull(reopenedOver[0]);
+        assertTrue(reopenedOver[0].contains("dropped"), reopenedOver[0]);
+        assertFalse(screen.open());
+        assertNull(GrugOwnedScreens.openScreen());
+        assertNull(GrugEntities.entityData.get(screen.entityId()));
+        assertEquals(1, recorder.count(script.screenClosedFnId));
+    }
+
+    @Test
+    void replacingAScreenWithOpenNeverAsksTheReplacedScreensCloseSoItCannotReopen() {
+        GrugOwnedScreen first = openScreen();
+        recorder.onInit = () -> declareButton(first, "button");
+        init(first, 320, 240);
+        GrugOwnedScreen second = createScreen();
+        boolean[] asked = {false};
+        recorder.onClosed =
+                () -> {
+                    asked[0] = true;
+                    GrugOwnedScreens.open(loader.adapter(), first);
+                };
+
+        assertNull(GrugOwnedScreens.open(loader.adapter(), second));
+
+        // open() replaces the whole stack in one pass and asks no screen_closed, so the replaced
+        // screen never gets a chance to reopen itself and the new screen is the one that stays
+        // (#1879's second case, which this code no longer has a path for).
+        assertFalse(asked[0]);
+        assertFalse(first.open());
+        assertNull(first.widget("button"));
+        assertTrue(second.open());
+        assertSame(second, GrugOwnedScreens.openScreen());
+        assertEquals(0, recorder.count(script.screenClosedFnId));
+    }
+
+    @Test
+    void aNestedInitKeepsTheWidgetsTheNestedCallDeclared() {
+        GrugOwnedScreen screen = openScreen();
+        GrugWidget[] inner = new GrugWidget[1];
+        boolean[] nested = {false};
+        recorder.onInit =
+                () -> {
+                    if (nested[0]) {
+                        inner[0] = declareButton(screen, "inner");
+                        return;
+                    }
+                    nested[0] = true;
+                    declareButton(screen, "outer");
+                    // screen_init closes and reopens its own screen, and the loader asks it again
+                    // before the outer call returns.
+                    assertNull(GrugOwnedScreens.close(loader.adapter(), screen));
+                    assertNull(GrugOwnedScreens.open(loader.adapter(), screen));
+                    init(screen, 320, 240);
+                };
+        init(screen, 320, 240);
+
+        // The close dropped the outer declaration with its open time, and the nested call's widget
+        // has to survive the outer endInit, which is the pass that knows the whole widget set
+        // (#1879's third case).
+        assertNull(screen.widget("outer"));
+        assertSame(inner[0], screen.widget("inner"));
+        assertEquals(1, screen.widgets().size());
+        assertNotNull(GrugEntities.entityData.get(inner[0].entityId()));
+        assertEquals(2, loader.shown.size());
+    }
+
     // --- Declaring the widgets ----------------------------------------------------------------
 
     @Test
