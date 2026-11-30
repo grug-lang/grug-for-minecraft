@@ -12,9 +12,11 @@
 # A block and its block entity are separate grug entities and grug has no shared code, so the
 # transport below is the wooden pipe's, copied: keep the two in step.
 
-# PipeLogicIron does not override isPipeConnected, so an iron pipe connects to every pipe this mod
-# has, another iron pipe included, and to an inventory when PipeTransportItems.isPipeConnected sees
-# an io tile.
+# PipeLogicIron inherits PipeLogic.isPipeConnected, which accepts every tile, but
+# BlockGenericPipe.isPipeConnected refuses two pipes whose transport classes are not assignable one
+# from the other (BlockGenericPipe.java:230-243): an iron pipe connects to every item pipe this mod
+# has, another iron pipe included, to none of the power pipes, and to an inventory when
+# PipeTransportItems.isPipeConnected sees an io tile.
 level: Level = me.level()
 pos: BlockPos = me.block_pos()
 center: Vec3 = pos.center()
@@ -173,16 +175,18 @@ local _set_meta(meta: number) {
 
 # PipeLogicIron.switchPosition's test for one candidate side: the reference refuses a
 # TileGenericPipe whose logic is PipeLogicWood and accepts every other pipe, any IInventory and any
-# ILiquidContainer. An iron pipe can therefore point at another iron pipe, and at a tank, which it
-# does not connect to: a liquid container is not an item inventory, so the pipe grows no arm
-# towards one and hands it no items.
+# ILiquidContainer (PipeLogicIron.java:29-37). A wooden power pipe runs PipeLogicWood, so it is
+# refused, while the stone and golden power pipes run PipeLogicStone and PipeLogicGold and are
+# accepted. An iron pipe can therefore point at another iron pipe, and at a tank, which it does not
+# connect to: a liquid container is not an item inventory, so the pipe grows no arm towards one and
+# hands it no items.
 local _can_face(side: number) bool {
     nx: number = _neighbor_x(side)
     ny: number = _neighbor_y(side)
     nz: number = _neighbor_z(side)
     kind: number = _pipe_kind(nx, ny, nz)
     if kind != 0 {
-        return kind != 1
+        return kind != 1 and kind != 6
     }
     neighbor_opt: Option[BlockEntity] = level.get_block_entity(nx, ny, nz)
     if not neighbor_opt.has() {
@@ -424,8 +428,8 @@ local _save_number(index: number, key: string, value: number) {
 }
 
 # Which kind of pipe stands at a position: 0 for none, 1 for a wooden pipe, 2 for a cobblestone pipe,
-# 3 for a stone pipe, 4 for a golden pipe and 5 for an iron pipe. Every pipe's copy of this has to
-# agree.
+# 3 for a stone pipe, 4 for a golden pipe, 5 for an iron pipe, and 6, 7 and 8 for the wooden, stone
+# and golden power pipes. Every pipe's copy of this has to agree.
 local _pipe_kind(nx: number, ny: number, nz: number) number {
     name: string = level.get_block(nx, ny, nz)
     if name == "grug:wooden_pipe" {
@@ -443,12 +447,26 @@ local _pipe_kind(nx: number, ny: number, nz: number) number {
     if name == "grug:iron_pipe" {
         return 5
     }
+    if name == "grug:wooden_power_pipe" {
+        return 6
+    }
+    if name == "grug:stone_power_pipe" {
+        return 7
+    }
+    if name == "grug:golden_power_pipe" {
+        return 8
+    }
     return 0
 }
 
-# PipeLogicIron does not override isPipeConnected, so an iron pipe refuses no pipe at all, unlike
-# the other four kinds, which each refuse one.
+# BlockGenericPipe.isPipeConnected refuses two pipes whose transport classes are not assignable one
+# from the other (BlockGenericPipe.java:230-243), and PipeLogicIron inherits PipeLogic.isPipeConnected,
+# which accepts every tile, so an iron pipe takes every item pipe, another iron pipe included, and
+# none of the power pipes.
 local _pipe_connects(kind: number) bool {
+    if kind >= 6 {
+        return false
+    }
     return true
 }
 
