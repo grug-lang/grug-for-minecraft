@@ -29,6 +29,8 @@ class HostFunctionsTestTickContextTest {
         GrugTestState.testNotDone = false;
         GrugTestState.testExpectedError = null;
         GrugTestState.currentTestTick = 0;
+        GrugTestState.testClock = System::nanoTime;
+        GrugTestState.testStartNanos = -1;
         GrugEntities.entityData.clear();
         drain();
     }
@@ -59,6 +61,36 @@ class HostFunctionsTestTickContextTest {
         assertTrue(GrugTestState.testNotDone);
         assertEquals("boom", GrugTestState.testExpectedError);
         assertTrue(drain().isEmpty(), "A legal call reports nothing.");
+    }
+
+    @Test
+    void theWallClockStartsWhenTheTestStartsAndAnswersMilliseconds() {
+        GrugTestState.testClock = () -> 5_000_000_000L;
+        GrugTestState.testStartNanos = 4_750_000_000L;
+        long context = contextId();
+
+        assertEquals(250.0, HostFunctions.TestTickContext_elapsed_millis(context));
+        assertTrue(drain().isEmpty(), "A legal call reports nothing.");
+    }
+
+    @Test
+    void theWallClockAnswersZeroBeforeATestStarts() {
+        GrugTestState.testStartNanos = -1;
+        long context = contextId();
+
+        assertEquals(0.0, HostFunctions.TestTickContext_elapsed_millis(context));
+    }
+
+    @Test
+    void aSavedElapsedMillisContextIsRefused() {
+        long context = contextId();
+        GrugTestState.closeTickContext();
+
+        assertEquals(0.0, HostFunctions.TestTickContext_elapsed_millis(context));
+        List<String> reports = drain();
+        assertEquals(1, reports.size());
+        assertTrue(reports.get(0).contains("TestTickContext.elapsed_millis"), reports.get(0));
+        assertTrue(reports.get(0).contains("saved in a member variable"), reports.get(0));
     }
 
     @Test

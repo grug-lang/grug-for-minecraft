@@ -434,6 +434,7 @@ String.trim(text: string) string
 .close_screen()
 .current_tick() number
 .display_tick(level: Level, x: number, y: number, z: number, seed: number) number
+.elapsed_millis() number
 .expect_error(message: string)
 .force_gc()
 .get_carried_item() Option[Item]

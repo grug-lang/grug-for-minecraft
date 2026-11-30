@@ -1,0 +1,24 @@
+# TestTickContext.elapsed_millis answers wall-clock milliseconds since the test started, which is
+# not the same count as TestTickContext.current_tick: a starved 1.20.6 integrated server delivers
+# thousands of game ticks in a second, so a wait bounded in game ticks shrinks to a fraction of a
+# second of wall time there. Its occurrences in #2053 show both: a run 12122 ms or 24245 ticks
+# behind, a run 8955 ms or 17910 ticks behind, and the same test passing with a 4347 ms or 8695
+# ticks backlog, so the wait is reachable and only its unit was wrong.
+
+# What elapsed_millis answered at the first tick, or -1 before it.
+start: number = -1
+
+export tick(ctx: TestTickContext) {
+    if start < 0 {
+        start = ctx.elapsed_millis()
+        # A test's first tick follows its start closely even on a starved runner: the runner records
+        # the start in the same call that creates the test, runs its init and then this tick.
+        ctx.assert(start < 10000, "The first tick of a test should be under ten seconds after its start.")
+        before: number = ctx.elapsed_millis()
+        ctx.stall(50)
+        after: number = ctx.elapsed_millis()
+        # A 50 ms stall cannot return more than a little early, and the wall clock the runner reads
+        # includes it because the stall blocks the thread the test runs on.
+        ctx.assert(after - before >= 40, "A 50 ms stall should have advanced the wall clock by at least 40 ms.")
+    }
+}

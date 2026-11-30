@@ -5,6 +5,22 @@
 # own budget ran out. The placement is air because every loader accepts it: a loader whose client
 # drops the write of a real block there reports the read-back error expect_place_block_out_of_range
 # covers, and the wait is what this test is about. See #804.
+
+# The wait is bounded by wall time, not by the test's tick budget: the budget counts game ticks, and
+# a starved 1.20.6 integrated server runs thousands of ticks behind, so a bound in ticks shrinks to
+# about ten frames, or a second, of real time. #2053 records the occurrences: a run logged "Running
+# 12122ms or 24245 ticks behind" before the test failed, another logged "Running 8955ms or 17910
+# ticks behind", and the same test passed with its largest nearby stall at "Running 4347ms or 8695
+# ticks behind". That last run is what shows the answer is reachable and only the bound was too
+# tight. 60 s is over six times the 9 s backlog and well under the smallest loader run timeout of
+# 360 s, so a real regression still fails visibly before the run is killed.
+export init(ctx: TestInitContext) {
+    # The tick budget stays a net, but one a starved runner cannot reach before the 60 s wall bound:
+    # 2000 game ticks of real time is 100 s at the loaders' 10x clock even when the runner keeps up,
+    # and longer when it does not.
+    ctx.set_max_ticks(2000)
+}
+
 export tick(ctx: TestTickContext) {
     if ctx.current_tick() == 0 {
         level: Level = ctx.get_client_level()
@@ -18,8 +34,9 @@ export tick(ctx: TestTickContext) {
         ctx.not_done()
     } else if not ctx.world_settled() {
         # The client cannot answer for a chunk it does not have, so nothing it shows can satisfy the
-        # placement, and the wait has to be satisfied without the client's copy of it.
-        ctx.assert(ctx.current_tick() < 100, "A placement in a chunk the client has not received must not keep the world unsettled.")
+        # placement, and the wait has to be satisfied without the client's copy of it. The world
+        # must still settle within the wall-time bound.
+        ctx.assert(ctx.elapsed_millis() < 60000, "A placement 200 blocks from the player, outside the client's render distance, kept the world unsettled for 60 seconds.")
         ctx.not_done()
     }
 }
