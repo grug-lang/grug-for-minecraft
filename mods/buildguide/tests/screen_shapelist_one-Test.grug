@@ -175,5 +175,15 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
+        step = 13
+        ctx.not_done()
+        return
+    }
+
+    if step == 13 {
+        # Put the client's GUI scale back to the one its own automatic setting picks for the
+        # runner's 1280 by 720 window, so a later test that sets no scale finds the layout this
+        # one did. The capture above ran at the scale this test set.
+        ctx.set_gui_scale(3)
     }
 }
