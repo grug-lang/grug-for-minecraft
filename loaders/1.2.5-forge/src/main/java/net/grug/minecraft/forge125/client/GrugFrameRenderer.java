@@ -338,11 +338,13 @@ public class GrugFrameRenderer extends TileEntitySpecialRenderer {
                     tessellator.addVertexWithUV(lx, ly, lz, ux, vy);
 
                     tessellator.setNormal(0.0F, 0.0F, 1.0F);
+                    // The reference's west face runs the image the other way along x, so the
+                    // same tile reads from the same side of the box.
                     shade(tessellator, GrugModelRenderer.SHADE[3], brightness);
-                    tessellator.addVertexWithUV(lx, hy, hz, u0, v0);
-                    tessellator.addVertexWithUV(lx, ly, hz, u0, vy);
-                    tessellator.addVertexWithUV(hx, ly, hz, ux, vy);
-                    tessellator.addVertexWithUV(hx, hy, hz, ux, v0);
+                    tessellator.addVertexWithUV(lx, hy, hz, ux, v0);
+                    tessellator.addVertexWithUV(lx, ly, hz, ux, vy);
+                    tessellator.addVertexWithUV(hx, ly, hz, u0, vy);
+                    tessellator.addVertexWithUV(hx, hy, hz, u0, v0);
 
                     tessellator.setNormal(-1.0F, 0.0F, 0.0F);
                     shade(tessellator, GrugModelRenderer.SHADE[4], brightness);
