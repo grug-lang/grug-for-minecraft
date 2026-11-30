@@ -35,9 +35,23 @@ class GrugLightResendTest {
         List<int[]> regions = resend.due();
 
         assertEquals(1, regions.size());
-        assertArrayEquals(new int[] {4, 63, 4, 3, 3, 3}, regions.get(0));
+        assertArrayEquals(new int[] {0, 48, 0, 16, 32, 16}, regions.get(0));
         assertFalse(resend.pending());
         assertTrue(resend.due().isEmpty(), "what was sent is not owed again");
+    }
+
+    @Test
+    void aRegionCoversTheWholeSectionTheChangeFallsIn() {
+        GrugLightResend resend = new GrugLightResend();
+        // One block at the bottom of a section: the client keeps its light per section, so the
+        // whole section is sent and not the three-cell box the change touched (#1956).
+        resend.noteBlock(17, 70, 33);
+        resend.due();
+
+        List<int[]> regions = resend.due();
+
+        assertEquals(1, regions.size());
+        assertArrayEquals(new int[] {16, 64, 32, 16, 16, 16}, regions.get(0));
     }
 
     @Test
@@ -48,7 +62,7 @@ class GrugLightResendTest {
         resend.noteBlock(6, 64, 5);
 
         assertTrue(resend.due().isEmpty(), "the second change's tick has not ended");
-        assertArrayEquals(new int[] {4, 63, 4, 4, 3, 3}, resend.due().get(0));
+        assertArrayEquals(new int[] {0, 48, 0, 16, 32, 16}, resend.due().get(0));
     }
 
     @Test
@@ -59,7 +73,7 @@ class GrugLightResendTest {
         resend.noteBlock(8, 60, 1);
         resend.due();
 
-        assertArrayEquals(new int[] {1, 59, 0, 9, 13, 11}, resend.due().get(0));
+        assertArrayEquals(new int[] {0, 48, 0, 16, 32, 16}, resend.due().get(0));
     }
 
     @Test
@@ -72,10 +86,10 @@ class GrugLightResendTest {
         List<int[]> regions = resend.due();
 
         assertEquals(4, regions.size());
-        assertArrayEquals(new int[] {14, 9, 14, 2, 3, 2}, regions.get(0));
-        assertArrayEquals(new int[] {14, 9, 16, 2, 3, 2}, regions.get(1));
-        assertArrayEquals(new int[] {16, 9, 14, 1, 3, 2}, regions.get(2));
-        assertArrayEquals(new int[] {16, 9, 16, 1, 3, 2}, regions.get(3));
+        assertArrayEquals(new int[] {0, 0, 0, 16, 16, 16}, regions.get(0));
+        assertArrayEquals(new int[] {0, 0, 16, 16, 16, 16}, regions.get(1));
+        assertArrayEquals(new int[] {16, 0, 0, 16, 16, 16}, regions.get(2));
+        assertArrayEquals(new int[] {16, 0, 16, 16, 16, 16}, regions.get(3));
     }
 
     @Test
@@ -83,12 +97,23 @@ class GrugLightResendTest {
         GrugLightResend low = new GrugLightResend();
         low.noteBlock(0, 0, 0);
         low.due();
-        assertArrayEquals(new int[] {-1, 0, -1, 1, 2, 1}, low.due().get(0));
+        List<int[]> atTheBottom = low.due();
+        assertEquals(4, atTheBottom.size());
+        for (int[] region : atTheBottom) {
+            assertEquals(0, region[1], "the section below the world is not sent");
+            assertEquals(16, region[4], "the world's first section is whole");
+        }
+        assertArrayEquals(new int[] {-16, 0, -16, 16, 16, 16}, atTheBottom.get(0));
 
         GrugLightResend high = new GrugLightResend();
         high.noteBlock(0, 127, 0);
         high.due();
-        assertArrayEquals(new int[] {-1, 126, -1, 1, 2, 1}, high.due().get(0));
+        List<int[]> atTheTop = high.due();
+        assertEquals(4, atTheTop.size());
+        for (int[] region : atTheTop) {
+            assertEquals(112, region[1], "the world's last section is whole");
+            assertEquals(16, region[4], "no cell above the world is sent");
+        }
     }
 
     @Test
