@@ -82,6 +82,26 @@ class GrugListMathTest {
     }
 
     @Test
+    void theLastRowAtAPaintedLineIsTheOneThePixelsShow() {
+        // At half a row per pixel, rows 0 and 1 share the top line, and row 1 is drawn over row 0,
+        // so the frame asks row 1 for that line and row 2 for the next.
+        assertEquals(0, GrugListMath.lastPaintedRowAtOrAbove(0.0, 0.0, 100, 0.5));
+        assertEquals(2, GrugListMath.lastPaintedRowAtOrAbove(1.0, 0.0, 100, 0.5));
+        assertEquals(58, GrugListMath.lastPaintedRowAtOrAbove(29.0, 0.0, 100, 0.5));
+        assertEquals(1, GrugListMath.lastPaintedRowAtOrAbove(0.0, 0.3, 100, 0.5));
+        assertEquals(3, GrugListMath.lastPaintedRowAtOrAbove(1.0, 0.3, 100, 0.5));
+        // Every row of a list shorter than a pixel shares the same line, so the last one answers.
+        assertEquals(9_999, GrugListMath.lastPaintedRowAtOrAbove(0.0, 0.0, 10_000, 1e-9));
+        // A whole-pixel list has one row per line, so the line names its own row.
+        assertEquals(4, GrugListMath.lastPaintedRowAtOrAbove(40.0, 0.0, 10, 10.0));
+        assertEquals(9, GrugListMath.lastPaintedRowAtOrAbove(90.0, 0.0, 10, 10.0));
+        // A point below the first painted top names no row, as does a list that paints nothing.
+        assertEquals(-1, GrugListMath.lastPaintedRowAtOrAbove(-10.0, 5.0, 10, 10.0));
+        assertEquals(-1, GrugListMath.lastPaintedRowAtOrAbove(0.0, 0.0, 0, 10.0));
+        assertEquals(-1, GrugListMath.lastPaintedRowAtOrAbove(0.0, 0.0, 10, 0.0));
+    }
+
+    @Test
     void aRowIsPaintedAtAWholePixelItsTopAndHeight() {
         assertEquals(0, GrugListMath.paintedRowTop(0, 0.0, 10.0));
         assertEquals(20, GrugListMath.paintedRowTop(2, 0.0, 10.0));
@@ -95,6 +115,16 @@ class GrugListMathTest {
         assertEquals(10, GrugListMath.paintedRowHeight(10.4));
         assertEquals(11, GrugListMath.paintedRowHeight(10.5));
         assertEquals(1, GrugListMath.paintedRowHeight(0.4));
+    }
+
+    @Test
+    void aClickOnAVeryLongListSelectsAVisibleRow() {
+        // Index 430M times ten pixels wraps the int the painted top rounds to, so the hit test must
+        // search only the rows the viewport shows.
+        assertEquals(0, GrugListMath.rowAtPainted(5.0, 30.0, 0.0, 430_000_000, 10.0));
+        assertEquals(1, GrugListMath.rowAtPainted(15.0, 30.0, 0.0, 430_000_000, 10.0));
+        assertEquals(2, GrugListMath.rowAtPainted(25.0, 30.0, 0.0, 430_000_000, 10.0));
+        assertEquals(-1, GrugListMath.rowAtPainted(30.0, 30.0, 0.0, 430_000_000, 10.0));
     }
 
     @Test
@@ -145,6 +175,7 @@ class GrugListMathTest {
         assertEquals(-1, GrugListMath.rowAtPainted(0.0, 50.0, 0.0, 0, 10.0));
         assertEquals(-1, GrugListMath.rowAtPainted(0.0, 50.0, 0.0, 10, 0.0));
         assertEquals(-1, GrugListMath.rowAtPainted(Double.NaN, 50.0, 0.0, 10, 10.0));
+        assertEquals(-1, GrugListMath.rowAtPainted(0.0, 50.0, Double.NaN, 10, 10.0));
         assertEquals(-1, GrugListMath.rowAtPainted(45.0, 50.0, 100.0, 10, 10.0));
         assertEquals(-1, GrugListMath.rowAtPainted(0.0, 0.0, 0.0, 10, 10.0), "no height");
         assertEquals(-1, GrugListMath.rowAtPainted(0.0, -5.0, 0.0, 10, 10.0), "above the top");

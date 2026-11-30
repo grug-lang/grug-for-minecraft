@@ -731,6 +731,13 @@ public final class GrugOwnedScreens {
      * before it left it: a callback that hides the list, or shrinks it past the row being asked,
      * ends that list's rows for the frame rather than asking for rows the widget no longer shows or
      * has (#1912).
+     *
+     * <p>A frame asks one row for each painted line of the list's height. At a row height of one
+     * pixel or more no two rows share a painted top, so it asks exactly the rows a full pass asks.
+     * Below one pixel later rows can share a line, and the later one is drawn over the earlier one,
+     * so the frame asks the later row and every painted line of the viewport stays covered. The
+     * earlier row's text, which the host draws above its band, is the one difference; that is what
+     * keeps a list of a million rows finite, because a full pass would ask every row (#2028).
      */
     public static void prepareFrame(GrugOwnedScreen screen) {
         if (screen != openScreen) return;
@@ -760,15 +767,28 @@ public final class GrugOwnedScreens {
                                     widget.rowHeight(),
                                     widget.height());
                     if (index > last) break;
+                    int top =
+                            GrugListMath.paintedRowTop(index, widget.scroll(), widget.rowHeight());
+                    // At a row height of one pixel or more no two rows share this painted top, so
+                    // the pass asks exactly the rows a full pass asks. Below one pixel a later row
+                    // can share it and is drawn over this one, so the pass asks that later row and
+                    // the painted line stays covered; this earlier row's text, drawn above its
+                    // band by the host, is left out. The small search range keeps index times a
+                    // huge row height from wrapping the pixel it rounds to.
+                    int row =
+                            GrugListMath.lastPaintedRowAtOrAbove(
+                                    top, widget.scroll(), last + 1, widget.rowHeight());
                     if (!askedFirst) {
                         GrugListRowResponse.clearLastDefect();
                         askedFirst = true;
                     }
-                    askRow(screen, widget, index);
+                    askRow(screen, widget, row);
                     // screen_list_row may close or reopen the screen, which ends this pass: the
                     // rows after it would answer for widgets the new open time dropped.
                     if (openScreen != screen || screen.generation() != generation) return;
-                    index++;
+                    // The next unpainted line follows the row just asked, and row is at most rows
+                    // - 1, so adding one cannot overflow even when the list has every int row.
+                    index = row + 1;
                 }
             }
         } finally {
