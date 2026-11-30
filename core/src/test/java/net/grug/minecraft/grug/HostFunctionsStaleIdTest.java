@@ -466,6 +466,10 @@ class HostFunctionsStaleIdTest {
         assertEquals(List.of(staleMessage("Level.get_block_entity", "level", level)), reports);
 
         reports.clear();
+        assertEquals(0L, HostFunctions.Level_get_block_drop(level, 0, 0, 0));
+        assertEquals(List.of(staleMessage("Level.get_block_drop", "level", level)), reports);
+
+        reports.clear();
         assertEquals(0L, HostFunctions.Level_find_item_entity(level, 0, 0, 0, 1));
         assertEquals(List.of(staleMessage("Level.find_item_entity", "level", level)), reports);
 
@@ -505,6 +509,34 @@ class HostFunctionsStaleIdTest {
         reports.clear();
         HostFunctions.Entity_spawn(entity, live(GrugEntityType.Level, "the level"));
         assertEquals(List.of(staleMessage("Entity.spawn", "entity", entity)), reports);
+    }
+
+    @Test
+    void aStaleBlockDropIsReportedAndEachGetterAnswersItsDefault() {
+        long drop = stale(GrugEntityType.BlockDrop);
+
+        assertEquals(0L, HostFunctions.BlockDrop_item(drop));
+        assertEquals(List.of(staleMessage("BlockDrop.item", "block drop", drop)), reports);
+
+        reports.clear();
+        assertEquals(0.0, HostFunctions.BlockDrop_count(drop));
+        assertEquals(List.of(staleMessage("BlockDrop.count", "block drop", drop)), reports);
+
+        reports.clear();
+        assertEquals(0.0, HostFunctions.BlockDrop_damage(drop));
+        assertEquals(List.of(staleMessage("BlockDrop.damage", "block drop", drop)), reports);
+    }
+
+    @Test
+    void aLiveBlockDropAnswersItsItemCountAndDamage() {
+        Object item = new Object();
+        long drop = live(GrugEntityType.BlockDrop, new BlockDrop(item, 3, 7));
+
+        long itemId = HostFunctions.BlockDrop_item(drop);
+        assertTrue(itemId != 0, "the item should be a host entity");
+        assertEquals(item, GrugEntities.entityData.get(itemId).object);
+        assertEquals(3.0, HostFunctions.BlockDrop_count(drop));
+        assertEquals(7.0, HostFunctions.BlockDrop_damage(drop));
     }
 
     @Test

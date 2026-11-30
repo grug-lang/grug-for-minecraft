@@ -21,6 +21,7 @@ import net.grug.minecraft.forge.block.entity.GrugBlockEntity;
 import net.grug.minecraft.forge.gui.GrugMenu;
 import net.grug.minecraft.forge.mixin.LayerLightSectionStorageAccessor;
 import net.grug.minecraft.forge.mixin.LightEngineStorageAccessor;
+import net.grug.minecraft.grug.BlockDrop;
 import net.grug.minecraft.grug.BlockPos;
 import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugBlockEntityNbt;
@@ -1423,6 +1424,42 @@ public abstract class ForgeAdapter implements ModLoaderAdapter {
                 new net.minecraft.core.BlockPos(
                         (int) Math.floor(x), (int) Math.floor(y), (int) Math.floor(z));
         return blockNameAt(world, pos);
+    }
+
+    @GrugGenerated(
+            "the client-level arm: a test's level is the server's overworld whenever a server runs,"
+                + " which every run does, and a client's own level otherwise, which no test reaches"
+                + " because nothing here runs a client against another server")
+    @Override
+    public BlockDrop getBlockDrop(Object levelObj, double x, double y, double z) {
+        Level world = (Level) levelObj;
+        if (!(world instanceof ServerLevel serverLevel)) {
+            // The loot table lives in the server's data pack, so only a server level can answer.
+            // A dedicated server and a singleplayer client both hand a mod the server's own level
+            // (see getLevel), so this is a client joined to a remote server.
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr,
+                    "Level.get_block_drop: this level is not a server level, and only a server"
+                            + " level holds the loot table a block's drop comes from.");
+            return null;
+        }
+        net.minecraft.core.BlockPos pos = blockPosOf(x, y, z);
+        // Block.getDrops(BlockState, ServerLevel, BlockPos, BlockEntity) is the static helper that
+        // puts an empty tool in the loot context and no entity or block entity, the same no-tool,
+        // no-player drop BuildCraftBlockUtil.getItemStackFromBlock reads. The null block entity is
+        // what keeps a container's contents out: a chest answers only the chest item, and a
+        // shulker box's own getDrops sees no entity and answers only the box, so this reads the
+        // version's single block drop and never the stack a block entity would add to it. A table
+        // that answers several stacks answers the first non-empty one, which is the one-stack
+        // answer the reference's well routes. The loot table's rolls and chances draw the server's
+        // random in table order, where the four loaders before 1.20.6 draw the item id and then the
+        // quantity.
+        for (ItemStack stack : Block.getDrops(world.getBlockState(pos), serverLevel, pos, null)) {
+            if (!stack.isEmpty()) {
+                return new BlockDrop(stack.getItem(), stack.getCount(), stack.getDamageValue());
+            }
+        }
+        return null;
     }
 
     @Override
