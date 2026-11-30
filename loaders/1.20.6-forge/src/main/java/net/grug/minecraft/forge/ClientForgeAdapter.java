@@ -143,7 +143,16 @@ public class ClientForgeAdapter extends ForgeAdapter {
     /** One tooltip line as the legacy {@code §} text, style runs and all. */
     private static String legacyText(Component line) {
         LegacyStyleSink sink = new LegacyStyleSink();
-        line.getVisualOrderText().accept(sink);
+        // The characters are read in logical order, the order a script's string holds them in; the
+        // visual order getVisualOrderText() gives is already reordered for a right-to-left run, and
+        // renderTooltip reorders what it draws, so passing that order on would draw a Hebrew or
+        // Arabic name backwards.
+        line.visit(
+                (style, text) -> {
+                    text.codePoints().forEach(codePoint -> sink.accept(0, style, codePoint));
+                    return java.util.Optional.empty();
+                },
+                Style.EMPTY);
         return sink.text.toString();
     }
 

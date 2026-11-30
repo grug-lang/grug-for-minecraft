@@ -9,6 +9,10 @@ export tick(ctx: TestTickContext) {
         ctx.assert(vanilla == "Minecraft", "A vanilla item's mod should be the game's own, Minecraft.")
         outside: string = item_mod_name(item(resource_location("minecraft:diamond_sword")))
         ctx.assert(outside == "Minecraft", "An item outside the loader's list should name the game's own mod from its namespace.")
+        # Alpha's item() answers the block where no vanilla item matches, so this also asks about a
+        # block handle, which has to name its mod as the block's own item does.
+        block: string = item_mod_name(item(resource_location("minecraft:cobblestone")))
+        ctx.assert(block == "Minecraft", "A block's mod should be the game's own, Minecraft.")
         grug: string = item_mod_name(item(resource_location("grug:coverage_item")))
         if me.loader_name() == "1.20.6-forge" {
             ctx.assert(grug == "grug mod loader", "The mod list should name the loader's own mod, as its metadata does.")
