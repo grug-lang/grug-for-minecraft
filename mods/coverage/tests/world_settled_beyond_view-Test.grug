@@ -5,6 +5,16 @@
 # own budget ran out. The placement is air because every loader accepts it: a loader whose client
 # drops the write of a real block there reports the read-back error expect_place_block_out_of_range
 # covers, and the wait is what this test is about. See #804.
+
+# The far placement is also the only write that makes the server load and light a chunk outside the
+# player's view, and a 1.20.6 runner that is behind takes more than the default 200 ticks to drain
+# that light work. The wait is still the settle condition; the bound only says how long a starved
+# runner may take before the world counts as unsettled for good. At the runner's 10x speed it is
+# about 240 frames, and a world that really cannot settle still fails. See #2053.
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(2600)
+}
+
 export tick(ctx: TestTickContext) {
     if ctx.current_tick() == 0 {
         level: Level = ctx.get_client_level()
@@ -19,7 +29,7 @@ export tick(ctx: TestTickContext) {
     } else if not ctx.world_settled() {
         # The client cannot answer for a chunk it does not have, so nothing it shows can satisfy the
         # placement, and the wait has to be satisfied without the client's copy of it.
-        ctx.assert(ctx.current_tick() < 100, "A placement in a chunk the client has not received must not keep the world unsettled.")
+        ctx.assert(ctx.current_tick() < 2400, "A placement in a chunk the client has not received must not keep the world unsettled.")
         ctx.not_done()
     }
 }

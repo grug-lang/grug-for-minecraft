@@ -22,6 +22,15 @@ LOADER="$1"
 GAME_DIR="$2"
 JAR="$3"
 
+# The name the installed game signs in as. A capture that includes the hand must draw the same
+# player in an installed game and on the development client the same golden was accepted from, and
+# 1.20.6's default skin is chosen from the name's offline UUID: ForgeGradle's dev client is Dev, and
+# the other loaders' dev runs are Player, which is the launcher's default. A different name draws a
+# different arm (classic against slim), so the leg with the other name could never match the golden.
+case "$LOADER" in
+  1.20.6-forge) GRUG_LAUNCH_USERNAME=Dev ;;
+esac
+
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 LOADER_DIR="${REPO_ROOT}/loaders/${LOADER}"
 
