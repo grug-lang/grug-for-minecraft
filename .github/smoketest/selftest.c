@@ -313,6 +313,35 @@ static void test_toy_light(void) {
     clear_world();
 }
 
+// Java's Math.round, which the widget rectangle and the list hit test draw through, and
+// GrugOverlay.characterEventIsChord, the control flag a key pass reports to an overlay or a screen
+// (#1741, #2039). The rounding rows are Math.round's own answers on a real JDK:
+//   $ java -version
+//   openjdk version "21.0.13.1" 2026-11-17
+static void test_java_helpers(void) {
+    static const struct { double value; long want; } rows[] = {
+        // A half rounds up, so a widget declared at -0.5 draws from pixel 0, where C's llround
+        // would put it at -1 and a click at 7 would be refused.
+        {0.5, 1}, {-0.5, 0}, {1.5, 2}, {-1.5, -1}, {2.5, 3}, {-2.5, -2},
+        {7.4, 7}, {-0.4, 0}, {0.0, 0}, {-0.0, 0},
+        // The double just below a half is the one value where adding 0.5 and flooring it would
+        // answer 1, so java_round keeps the JDK's special case and answers 0; the double just
+        // below -0.5 adds and floors to -1, where -0.5 itself rounds up to 0.
+        {0.49999999999999994, 0}, {-0.5000000000000001, -1},
+        // Out of range saturates as Java's long does, and NaN narrows to 0.
+        {1e300, INT64_MAX}, {-1e300, INT64_MIN}, {NAN, 0},
+        {INFINITY, INT64_MAX}, {-INFINITY, INT64_MIN},
+    };
+    for (size_t i = 0; i < sizeof rows / sizeof *rows; i++) {
+        long got = java_round(rows[i].value);
+        CHECK(got == rows[i].want, "java_round(%g) is %ld, want %ld", rows[i].value, got, rows[i].want);
+    }
+    CHECK(!character_event_is_chord(false, false), "no control and no alt is not a chord");
+    CHECK(character_event_is_chord(true, false), "control without alt is a chord");
+    CHECK(!character_event_is_chord(false, true), "alt alone is not a chord");
+    CHECK(!character_event_is_chord(true, true), "an AltGr press, control with alt, is not a chord");
+}
+
 // The room's layout is GrugTestBox's, and these rows are that class's blockAt for a feet anchor at
 // (8, 67, 8), which is the smoketest's own (player_y 67.5 floors to 67). The radii are the default
 // 3, BuildCraft's 6, and 0, where the room has no floor tile but the player's own column and so no
@@ -577,6 +606,7 @@ int main(void) {
     test_double_text();
     test_float_text();
     test_pos_arg();
+    test_java_helpers();
     test_toy_light();
     test_test_box_layout();
     test_test_box_build();

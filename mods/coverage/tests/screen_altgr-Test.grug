@@ -5,7 +5,8 @@
 # The character is 64, the at sign, which a German layout types with AltGr and a French one with
 # AltGr on the 0. The coverage screen's own screen_key takes none of the characters this test sends,
 # so a press no field has focused comes back false on every host, which is what the first step
-# proves before the field is clicked.
+# proves before the field is clicked. That screen_key also writes the control flag it read for the
+# at sign to `screen_altgr/ctrl.txt`, which has to be false: the press is not a chord (#2039).
 # The game's own text field belongs to the loader and the logic smoketest has no field at all, so
 # the test asks text_field_typing_supported after that first press and returns early where it is
 # false. It also returns early on a loader without a screen host. A dedicated server has no screen
@@ -37,6 +38,9 @@ export tick(ctx: TestTickContext) {
         }
         files: File = File.open(r"files")
         files.write_text("screen_typing/edit.txt", "")
+        # The control flag the overlay reports starts empty, so a stale value from an earlier test
+        # cannot make this one pass or fail.
+        files.write_text("screen_altgr/ctrl.txt", "")
         ctx.not_done()
         return
     }
@@ -118,6 +122,9 @@ export tick(ctx: TestTickContext) {
         }
         # No field has the keyboard, so the character goes to screen_key, which takes none of it.
         ctx.assert(not ctx.press_screen_key_altgr(64), "A character no field has focused should be left to the screen's screen_key, which does not take it.")
+        # Control and alt together are an AltGr character, not a chord, so the press reports no
+        # control chord to the screen's own export.
+        ctx.assert(_ctrl(ctx) == "false", String.concat("An AltGr press should report the control flag as false, and screen_key read ", _ctrl(ctx)))
         if not me.text_field_typing_supported() {
             ctx.close_screen()
             ctx.assert(not ctx.screen_open(), "The test's own close should leave no screen open.")
@@ -164,4 +171,10 @@ export tick(ctx: TestTickContext) {
 local _text(ctx: TestTickContext) string {
     files: File = File.open(r"files")
     return files.read_text("screen_typing/edit.txt").unwrap()
+}
+
+# The control flag screen_key read for the at sign, as `_bool_text` wrote it.
+local _ctrl(ctx: TestTickContext) string {
+    files: File = File.open(r"files")
+    return files.read_text("screen_altgr/ctrl.txt").unwrap()
 }

@@ -306,17 +306,21 @@ static int toy_emission(const char* name) {
     if (!strcmp(name, "minecraft:redstone_torch")) return 7;
     if (!strcmp(name, "minecraft:glowstone")) return 15;
     if (!strcmp(name, "minecraft:lava")) return 15;
+    if (!strcmp(name, "minecraft:flowing_lava")) return 15;
     if (!strcmp(name, "minecraft:jack_o_lantern")) return 15;
     return 0;
 }
 // Whether a block is one a mob cannot stand in or on: everything but air, the torches and the
-// liquids. Leaves count as solid, as they do before 1.20.6.
+// liquids. Leaves count as solid, as they do before 1.20.6. A flowing liquid is the same liquid as
+// the still one, so a notified block that became the flowing name is not solid either (#2039).
 static bool toy_solid(const char* name) {
     if (!name || !strcmp(name, "minecraft:air")) return false;
     if (!strcmp(name, "minecraft:torch")) return false;
     if (!strcmp(name, "minecraft:redstone_torch")) return false;
     if (!strcmp(name, "minecraft:lava")) return false;
+    if (!strcmp(name, "minecraft:flowing_lava")) return false;
     if (!strcmp(name, "minecraft:water")) return false;
+    if (!strcmp(name, "minecraft:flowing_water")) return false;
     return true;
 }
 static const char* canonical_liquid(const char* name);
@@ -610,6 +614,21 @@ static int64_t java_long(double d) {
     if (d <= -9223372036854775808.0) return INT64_MIN;
     return (int64_t)d;
 }
+// Java's Math.round(double): the floor of the value plus a half, narrowed to a long, so a half
+// rounds up and a negative half rounds toward zero. C's llround rounds a half away from zero, which
+// puts a widget at -0.5 one pixel left of the rectangle every loader draws (#2039).
+//
+// The one value where the sum is wrong is the double below a half: 0.49999999999999994 plus 0.5
+// rounds up to 1.0, which floors to 1, and the JDK answers 0 there, so Math.round has a special
+// case for it that every loader therefore keeps (JDK-8010430).
+static long java_round(double d) {
+    if (d == 0.49999999999999994) return 0;
+    return java_long(floor(d + 0.5));
+}
+// GrugOverlay.characterEventIsChord: whether a typed character is a control chord, which a text
+// field leaves to the screen instead of inserting. On Windows an AltGr press reports control and
+// alt together and its character belongs to the layout, so it is not a chord (#1741, #2039).
+static bool character_event_is_chord(bool ctrl, bool alt) { return ctrl && !alt; }
 static bool is_whole(double d) { return isfinite(d) && d == floor(d); }
 
 // =============================================================================================
@@ -1715,15 +1734,18 @@ static void build_toy_items(void) {
     }
 }
 
-// The largest stack a vanilla item comes in, as the game's own items answer it: a bucket and a
-// diamond sword arrive on their own and every block and ingredient item in the fixture list stacks
-// to 64, which are the values the committed tests ask about (overlay-Test asks item_at(0), a bucket,
-// give_item_stack-Test asks item_at(1), a block, and item_max_stack-Test asks a diamond sword). A
-// name outside the table stacks to 64, and adding a 16-stack item later is a row here rather than
-// another branch at each caller (#865).
+// The largest stack a vanilla item comes in, as the game's own items answer it: a bucket, a filled
+// bucket and a diamond sword arrive on their own and every block and ingredient item in the fixture
+// list stacks to 64, which are the values the committed tests ask about (overlay-Test asks
+// item_at(0), a bucket, give_item_stack-Test asks item_at(1), a block, item_max_stack-Test asks a
+// diamond sword and the two filled buckets, and inventory_insert-Test asks a water bucket through
+// insert_item_into_inventory). A name outside the table stacks to 64, and adding a 16-stack item
+// later is a row here rather than another branch at each caller (#865, #2039).
 static double item_max_stack(const char* name) {
     static const struct { const char* name; double size; } sizes[] = {
         {"minecraft:bucket", 1},
+        {"minecraft:water_bucket", 1},
+        {"minecraft:lava_bucket", 1},
         {"minecraft:diamond_sword", 1},
     };
     for (size_t i = 0; i < sizeof sizes / sizeof sizes[0]; i++)
@@ -5561,7 +5583,7 @@ static union grug_value press_screen_key_call(
     bool letter = (unsigned) (key - 'A') <= 25;
     bool named = key == 256 || key == 257 || (key >= 260 && key <= 269);
     bool has_key = key == 8 || key == 32 || digit || letter || named;
-    bool chord = ctrl && !alt;
+    bool chord = character_event_is_chord(ctrl, alt);
     bool types = !chord && key >= 32 && key <= 126;
     if (!has_key && !types)
         return fail("%s: The game has no key for character code %d.", call, key);
@@ -5574,13 +5596,17 @@ static union grug_value press_screen_key_call(
     // The character that number produces, with the shift the test asked for, as a real press types
     // it, and none for a chord or for a key with no character of its own.
     overlay_key_character = chord ? 0 : typed_character(key, shift);
-    overlay_key_ctrl = ctrl;
+    // The press carries its character beside the key, as a loader before 1.20.6 reports them in one
+    // event, and both the overlay's and the screen's key path are given the chord flag for it: an
+    // AltGr character reports control false, so a mod that asks sees what the game's own event says
+    // (#1741, #2039).
+    overlay_key_ctrl = chord;
     overlay_key_shift = shift;
     overlay_key_repeat = repeat;
     // A mod's own screen is the client's screen, so it gets the key through its own export and has
     // no overlay pass: the screen under the overlay is the mod screen itself.
     if (mod_screen_open()) {
-        bool taken = mod_screen_key(key, overlay_key_character, ctrl, shift, repeat);
+        bool taken = mod_screen_key(key, overlay_key_character, chord, shift, repeat);
         if (release) overlay_key_held = false;
         return boolean(taken);
     }
@@ -5617,8 +5643,9 @@ REGISTER("TestTickContext", "press_screen_key", TTC_press_screen_key);
 // TestTickContext.press_screen_key_altgr: one character with control and alt held, as Windows
 // reports an AltGr press. The character is typed even though control is held, which is the whole
 // difference from press_screen_key, so a field inserts it instead of the press reading as a chord
-// (#1906). No committed logic test presses one here: the test that types it returns early where
-// text_field_typing_supported is false, which is what the host answers because it models no field.
+// (#1906). screen_altgr-Test presses one and reads the control flag the screen's screen_key was
+// given, and the field half of that test returns early where text_field_typing_supported is false,
+// which is what this host answers because it models no field.
 static union grug_value TTC_press_screen_key_altgr(ARGS) {
     UNUSED;
     double k = a[1]._number;
@@ -5634,7 +5661,7 @@ static union grug_value TTC_press_screen_key_altgr(ARGS) {
     if (typed_character((int) k, false) == 0)
         return fail("TestTickContext.press_screen_key_altgr: The number %d types no character.", (int) k);
     if (!screen_is_open && !mod_screen_open()) return fail("TestTickContext.press_screen_key_altgr: There is no screen open to press.");  // SMOKETEST_EXCL: every committed press has a screen open
-    return press_screen_key_call("TestTickContext.press_screen_key_altgr", (int) k, true, false, true, false);  // SMOKETEST_EXCL: the AltGr test returns early where the host has no text field
+    return press_screen_key_call("TestTickContext.press_screen_key_altgr", (int) k, true, false, true, false);
 }
 REGISTER("TestTickContext", "press_screen_key_altgr", TTC_press_screen_key_altgr);
 
@@ -5708,6 +5735,10 @@ struct owned_widget {
     bool active, visible;
     bool checked;
     bool declared_this_init;
+    // Where this widget's latest declaration fell in the open time's declarations, counted from 1:
+    // the end of an init puts the survivors back in this order, as GrugOwnedScreen.declaredOrder
+    // does, because that is the order a loader adds and hit-tests its own copies in (#2039).
+    int declared_seq;
     double min, max, value;
     int rows, selected;
     double row_height, scroll;
@@ -5720,6 +5751,12 @@ struct owned_screen {
     struct owned_widget** widgets;
     size_t nwidgets, capwidgets;
     bool open;
+    // How many screen_init calls of this screen are running, so a nested init's declarations are
+    // kept by the outer end, as GrugOwnedScreen.initDepth keeps them (#1879).
+    int init_depth;
+    // How many widgets this open time has declared so far, reset when the outermost init starts. A
+    // nested init adds to it, because it declares into the same layout (#1879, #2039).
+    int init_seq;
     // Which open time this is, as GrugOwnedScreen.generation counts them: a row answer that
     // reopens the same screen ends the frame pass, because the widgets the pass copied were the
     // dropped open time's.
@@ -5896,11 +5933,42 @@ static int list_last_visible(double scroll, int rows, double row_height, double 
     if (last < first - 1) last = first - 1;
     return last > rows - 1 ? rows - 1 : last;
 }
+// GrugListMath.paintedRowTop: the pixel top edge of a row as a distance from the list's own top,
+// rounded the way the frame rounds it.
+static int list_painted_row_top(int index, double scroll, double row_height) {
+    return (int) java_round((double) index * row_height - scroll);
+}
+// GrugListMath.paintedRowHeight: the pixel height every row is painted at, at least one. The
+// narrowing to an int happens before the max, as it does there, so a height that does not fit an
+// int wraps the same way on both.
+static int list_painted_row_height(double row_height) {
+    int h = (int) java_round(row_height);
+    return h < 1 ? 1 : h;
+}
+// GrugListMath.rowAtPainted: the row a point inside the list is painted as belonging to, or -1 when
+// it belongs to none. The point answers with the row whose painted top edge is the last at or above
+// it, so a click on a row's first painted pixel is that row's even when the unrounded position
+// would put it in the row before (#1965, coverage_screen_row_boundary-Test).
 static int list_row_at(double y, double height, double scroll, int rows, double row_height) {
     if (rows <= 0 || !(row_height > 0.0) || !(height > 0.0)) return -1;
     if (!(y >= 0.0) || y >= height) return -1;
-    int index = java_int(floor((scroll + y) / row_height));
-    if (index < 0 || index >= rows) return -1;
+    if (y < (double) list_painted_row_top(0, scroll, row_height)) return -1;  // SMOKETEST_EXCL_BRANCH: the API clamps a list's scroll at 0, so no committed test paints row 0 below the list's own top
+    int below_last = list_painted_row_top(rows - 1, scroll, row_height) + list_painted_row_height(row_height);
+    if (y >= (double) below_last) return -1;
+    // The painted tops only rise as the index does, so a binary search finds the last one at or
+    // above the point, as GrugListMath.rowAtPainted does.
+    int low = 0;
+    int high = rows - 1;
+    int index = 0;
+    while (low <= high) {
+        int middle = low + (high - low) / 2;
+        if (list_painted_row_top(middle, scroll, row_height) <= y) {
+            index = middle;
+            low = middle + 1;
+        } else {
+            high = middle - 1;
+        }
+    }
     return index;
 }
 static int list_selection_after_rows_change(int selected, int rows) {
@@ -5911,8 +5979,17 @@ static int list_selection_after_rows_change(int selected, int rows) {
 // The screen's open time: screen_init when it opens, screen_closed when it goes away, and the
 // widgets dropped when that time ends. A screen_closed may open or close another screen, which the
 // while loops below are what allow.
+// The widgets a screen has are the ones its screen_init declared this time, so an init that does
+// not declare a widget drops it and its saved handle stops resolving, which is what a narrower
+// layout after a resize does (GrugOwnedScreen.endInit). A nested init is the same open time's
+// layout, so only the outermost end prunes, and an init that could not be asked at all keeps what
+// the screen already had.
 static void run_screen_init(struct owned_screen* s) {
-    for (size_t i = 0; i < s->nwidgets; i++) s->widgets[i]->declared_this_init = false;
+    s->init_depth++;
+    if (s->init_depth == 1) {  // SMOKETEST_EXCL_BRANCH: no committed test opens a screen from inside screen_init, so the nested arm is never taken (GrugOwnedScreen.initDepth keeps it)
+        for (size_t i = 0; i < s->nwidgets; i++) s->widgets[i]->declared_this_init = false;
+        s->init_seq = 0;
+    }
     uint64_t ctx = new_obj(K_SCREEN_INIT_CTX);
     struct obj* c = &objs[ctx - 1];
     c->x = WINDOW_W;
@@ -5923,11 +6000,46 @@ static void run_screen_init(struct owned_screen* s) {
     init_ctx_running = ctx;
     init_screen_running = s;
     union grug_value arg = id(ctx);
+    bool asked = s->entity != NULL && screen_init_fn != UINT64_MAX;  // SMOKETEST_EXCL_BRANCH: every committed screen is bound to a script with a screen_init export, so the init can always be asked
     call_screen_export(s, screen_init_fn, &arg, 1);
     init_ctx_running = saved_ctx;
     init_screen_running = saved_screen;
     c = &objs[ctx - 1];
     c->open = false;
+    if (--s->init_depth > 0) return;  // SMOKETEST_EXCL_BRANCH: the same nested init no committed test opens
+    if (asked) {  // SMOKETEST_EXCL_BRANCH: the same bound script and export every committed screen has
+        size_t kept = 0;
+        for (size_t i = 0; i < s->nwidgets; i++) {
+            struct owned_widget* w = s->widgets[i];
+            if (w->declared_this_init) {
+                s->widgets[kept++] = w;
+                continue;
+            }
+            // The handle of a widget this init did not declare stops resolving, as the host's
+            // GrugOwnedScreens.widgetDropped makes it, and its name and text go with it.
+            if (w->handle >= 1 && w->handle <= nobjs) {  // SMOKETEST_EXCL_BRANCH: every widget in the list was given a live handle here, so the out-of-range arm cannot be taken
+                objs[w->handle - 1].kind = K_NONE;
+                objs[w->handle - 1].priv = NULL;
+            }
+            free(w->name);
+            free(w->text);
+            free(w);
+        }
+        s->nwidgets = kept;
+        // The latest declaration order is the order a loader adds its own copies in and lets its
+        // hit test take the first of, so the survivors are put back in it: a widget that kept its
+        // old array position would take a press its new declaration no longer puts first. The
+        // sequence numbers are unique, so the sort is stable enough either way.
+        for (size_t i = 1; i < s->nwidgets; i++) {
+            struct owned_widget* w = s->widgets[i];
+            size_t j = i;
+            while (j > 0 && s->widgets[j - 1]->declared_seq > w->declared_seq) {
+                s->widgets[j] = s->widgets[j - 1];
+                j--;
+            }
+            s->widgets[j] = w;
+        }
+    }
     for (size_t i = 0; i < s->nwidgets; i++) s->widgets[i]->declared_this_init = false;
 }
 static void end_open_time(struct owned_screen* s) {
@@ -6160,6 +6272,7 @@ static struct owned_widget* declare_widget(struct owned_screen* s, enum widget_k
         objs[handle - 1].priv = w;
     }
     w->declared_this_init = true;
+    w->declared_seq = ++s->init_seq;
     return w;
 }
 static union grug_value declared_widget(const char* method, struct owned_screen* s, enum widget_kind kind, const char* name, const char* problem, double x, double y, double width, double height, struct owned_widget** out) {
@@ -6496,8 +6609,8 @@ REGISTER("OverlayRenderContext", "text_width", ORC_text_width);
 // of at least one, so a press on the first pixel a fractional declaration draws lands on the widget
 // (#1908). Every loader draws and hit-tests through this same rectangle.
 static bool widget_contains(const struct owned_widget* w, double x, double y) {
-    long left = (long) llround(w->x), top = (long) llround(w->y);
-    long side_w = (long) llround(w->width), side_h = (long) llround(w->height);
+    long left = java_round(w->x), top = java_round(w->y);
+    long side_w = java_round(w->width), side_h = java_round(w->height);
     if (side_w < 1) side_w = 1;
     if (side_h < 1) side_h = 1;
     return x >= (double) left && x < (double) (left + side_w)
@@ -6539,8 +6652,8 @@ static bool mod_screen_click(double x, double y, double button) {
         case WK_LIST: {
             // The rows are hit-tested against the rectangle the frame draws, whose top is the
             // declared one rounded and whose height is at least a pixel (#1908).
-            long top = (long) llround(w->y);
-            long tall = (long) llround(w->height);
+            long top = java_round(w->y);
+            long tall = java_round(w->height);
             if (tall < 1) tall = 1;
             int row = list_row_at(y - (double) top, (double) tall, w->scroll, w->rows, w->row_height);
             // A click on the row that is already selected is still a click the mod hears: the

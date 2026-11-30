@@ -1,0 +1,141 @@
+# A rebuild of a mod's screen keeps only the widgets its screen_init declares this time (#2039): a
+# widget the init leaves out is taken off the screen and the handle the mod saved stops resolving,
+# which is what a narrower layout after a resize relies on. The test clicks the coverage screen's
+# button, which writes its text to `screen_reopen/click.txt` from screen_widget_changed, so the
+# press proves the button works before the rebuild. It then presses Z, which arms the next
+# screen_init to leave the button out, rebuilds the screen the way a resize does, and clicks the
+# same point. The checkbox click that follows is the control: its own write in
+# `screen_stack/tick.txt` proves the click path ran, so the button's file staying empty says that
+# press reached no widget, and not that no press reached the screen at all.
+# A loader without a screen host or a world overlay cannot open the screen, and a dedicated server's
+# joined client owns it, so the test returns early on those.
+started: bool = false
+step: number = 0
+waited: number = 0
+screen_waited: number = 0
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(2000)
+}
+
+export tick(ctx: TestTickContext) {
+    if not started {
+        started = true
+        if not me.owned_screens_supported() or not me.world_overlay_supported() or me.on_dedicated_server() {
+            return
+        }
+        # The markers start empty, because the mod's own entity outlives a test and an earlier test
+        # in the same run may have clicked the same widgets.
+        files: File = File.open(r"files")
+        files.write_text("screen_reopen/click.txt", "")
+        files.write_text("screen_stack/tick.txt", "")
+        ctx.not_done()
+        return
+    }
+
+    if step == 0 {
+        if not ctx.world_settled() {
+            waited = waited + 1
+            ctx.assert(waited < 1000, "The world should settle before the screen opens.")
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        if ctx.screen_open() {
+            screen_waited = screen_waited + 1
+            ctx.assert(screen_waited < 200, "No screen should be open before the test opens its own.")
+            ctx.not_done()
+            return
+        }
+        screen_waited = 0
+        # H is the overlay's open key.
+        ctx.press_world_key(72, false)
+        step = 1
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    if step == 1 {
+        if not ctx.screen_open() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "H should open the coverage screen.")
+            ctx.not_done()
+            return
+        }
+        if not ctx.overlay_drawn() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The coverage screen should draw a frame before it is clicked.")
+            ctx.not_done()
+            return
+        }
+        # The button is at (10, 10) and 70 by 20, so this press lands inside it and the widget
+        # callback writes its text to the file.
+        ctx.click_screen(20, 15, 0)
+        step = 2
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    if step == 2 {
+        if _clicked(ctx) == "" {
+            waited = waited + 1
+            ctx.assert(waited < 200, "A press on the button should reach it and write its text.")
+            ctx.not_done()
+            return
+        }
+        # The next press must leave the file alone, so it starts empty again.
+        File.open(r"files").write_text("screen_reopen/click.txt", "")
+        # Z arms the next init to leave the button out.
+        ctx.press_screen_key(90, false, false, true)
+        step = 3
+        ctx.not_done()
+        return
+    }
+
+    if step == 3 {
+        # The rebuild the game runs on a resize: screen_init runs again and declares four widgets
+        # instead of five.
+        ctx.rebuild_screen()
+        step = 4
+        ctx.not_done()
+        return
+    }
+
+    if step == 4 {
+        # The rebuild's own screen_init wrote the checkbox's state to this marker, so it is cleared
+        # here and only the click below can fill it.
+        File.open(r"files").write_text("screen_stack/tick.txt", "")
+        # The same point has no widget now, so nothing may write the button's file. The checkbox at
+        # (10, 40) and 70 by 20 is still declared, and its click is what proves the press path ran.
+        ctx.click_screen(20, 15, 0)
+        ctx.click_screen(20, 45, 0)
+        step = 5
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    if step == 5 {
+        files: File = File.open(r"files")
+        if files.read_text("screen_stack/tick.txt").unwrap() == "" {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The checkbox click after the rebuild should be reported.")
+            ctx.not_done()
+            return
+        }
+        ctx.assert(_clicked(ctx) == "", String.concat("A click where a rebuild no longer declares the button should reach no widget, and the file holds ", _clicked(ctx)))
+        ctx.close_screen()
+        ctx.assert(not ctx.screen_open(), "The test's own close should leave no screen open.")
+        return
+    }
+
+    ctx.not_done()
+}
+
+# The button text the mod last wrote, or an empty string while no click reached it.
+local _clicked(ctx: TestTickContext) string {
+    files: File = File.open(r"files")
+    return files.read_text("screen_reopen/click.txt").unwrap()
+}
