@@ -583,6 +583,11 @@ REGISTER("Test", "registers_mod_recipes", Test_registers_mod_recipes);
 // a joined client's copy, or drive a server-held list) return early here: a pass that asked is STUBBED.
 static union grug_value Test_on_dedicated_server(ARGS) { UNUSED; stubbed = true; return boolean(false); }
 REGISTER("Test", "on_dedicated_server", Test_on_dedicated_server);
+// Whether this loader calls a block's placed export when a player places the block (#1558). The toy
+// host places a block in its own world model and calls no export for it, so it is a loader without the
+// hook: it answers false, and placed-Test and quarry_placed-Test return before they build anything.
+static union grug_value Test_placed_supported(ARGS) { UNUSED; return boolean(false); }
+REGISTER("Test", "placed_supported", Test_placed_supported);
 // The operator status of the player the test runs as (operator-Test): the owner of a singleplayer world is
 // an operator until set_operator takes that away, and the status is put back to true when a test starts.
 static bool operator_status = true;
@@ -3418,16 +3423,35 @@ static union grug_value TTC_camera(ARGS) {
 }
 REGISTER("TestTickContext", "camera", TTC_camera);
 
-// Block shapes (expect_shape_box_unordered-Test, block_shape-Test's collision reads). A block that called
-// set_shape is asked for its boxes by running its shape() export on a fresh entity, as GrugShapes.call does; any
-// other grug block is the full cube. Only collision is modelled: a selection box is recorded and never read, and
-// block_selection and block_ray_trace have no implementation, so a test that asks them fails by name.
+// Block shapes (expect_shape_box_unordered-Test, block_shape-Test's collision and selection reads). A
+// block that called set_shape is asked for its boxes by running its shape() export on a fresh entity,
+// as GrugShapes.call does; any other grug block is the full cube. block_collision reads the collision
+// boxes and block_selection the selection ones, or the collision ones when the shape declared none,
+// which is the rule GrugShapes.Context.selection states. block_ray_trace has no implementation yet, so
+// a test that asks it fails by name.
 #define SHAPE_BOXES_MAX 16
 static struct { double v[6]; bool collision; } shape_boxes[SHAPE_BOXES_MAX];
 static size_t nshape_boxes;
 static uint64_t block_shape_fn;
 // GrugRenderPass.isOrdered: no corner of a pair is past the other, and a NaN is not ordered.
 static bool box_ordered(const double v[6]) { return v[0] <= v[3] && v[1] <= v[4] && v[2] <= v[5]; }
+// The boxes a block's shape() export records at one position, and false when the export raised, which
+// the caller reports from err. A block without set_shape is never asked; the loaders ask only a block
+// that declared the export, and the full cube is its answer.
+static bool ask_shape_boxes(uint64_t file, union grug_value level, long x, long y, long z, char* err) {
+    nshape_boxes = 0;
+    void* ent = grug_create_entity(g_state, file);
+    union grug_value args[5] = {id(new_obj(K_SHAPE_CTX)), level, num((double)x), num((double)y), num((double)z)};
+    call_export(ent, block_shape_fn, args, 5, err);
+    grug_deinit_entity(g_state, ent);
+    return !err[0];
+}
+// Whether a block-local point is inside the box, as the loaders' outline check asks it: the point is
+// compared with both corners, and 1.2.5, Alpha, Beta and StationAPI use >= and <= on each axis (1.20.6's
+// AABB.contains is the exception, with a strict upper bound, and no committed test asks a point on a face).
+static bool box_contains(const double v[6], double x, double y, double z) {
+    return x >= v[0] && x <= v[3] && y >= v[1] && y <= v[4] && z >= v[2] && z <= v[5];
+}
 static union grug_value shape_add_box(const union grug_value a[], bool collision) {
     double v[6] = {a[1]._number, a[2]._number, a[3]._number, a[4]._number, a[5]._number, a[6]._number};
     if (!box_ordered(v))
@@ -3440,7 +3464,7 @@ static union grug_value shape_add_box(const union grug_value a[], bool collision
 }
 static union grug_value SC_add_collision_box(ARGS) { UNUSED; return shape_add_box(a, true); }
 REGISTER("ShapeContext", "add_collision_box", SC_add_collision_box);
-static union grug_value SC_add_selection_box(ARGS) { UNUSED; return shape_add_box(a, false); }  // SMOKETEST_EXCL: the only committed test that reaches a selection box (block_shape-Test) fails first on block_selection, which has no implementation yet
+static union grug_value SC_add_selection_box(ARGS) { UNUSED; return shape_add_box(a, false); }  // SMOKETEST_EXCL: no committed test reaches a declared selection box yet, because block_shape-Test asks block_ray_trace first, which this host does not implement
 REGISTER("ShapeContext", "add_selection_box", SC_add_selection_box);
 // Whether the box overlaps the other with a positive volume, which is what AxisAlignedBB.intersectsWith and
 // Shapes.joinIsNotEmpty both ask of two boxes.
@@ -3464,24 +3488,53 @@ static union grug_value TTC_block_collision(ARGS) {
     struct grug_file_info* fi = block_file_of(b->name);
     if (!fi) { stubbed = true; return boolean(boxes_overlap(cube, area)); }  // SMOKETEST_EXCL_BRANCH: no committed test asks about a vanilla block, whose real shape (a torch has none) is the game's
     if (!block_declares_shape(b->name)) return boolean(boxes_overlap(cube, area));
-    void* ent = grug_create_entity(g_state, fi->file_id);
-    nshape_boxes = 0;
-    union grug_value args[5] = {id(new_obj(K_SHAPE_CTX)), a[1], num((double)p[0]), num((double)p[1]), num((double)p[2])};
     char err[4096];
-    call_export(ent, block_shape_fn, args, 5, err);
-    grug_deinit_entity(g_state, ent);
-    if (err[0]) return fail("%s", err);
+    if (!ask_shape_boxes(fi->file_id, a[1], p[0], p[1], p[2], err)) return fail("%s", err);
     bool any = false, hit = false;
     for (size_t i = 0; i < nshape_boxes; i++) {
         any = true;
         if (shape_boxes[i].collision && boxes_overlap(shape_boxes[i].v, area)) hit = true;
     }
-    for (size_t i = 0; i < nshape_boxes; i++)
-        if (!shape_boxes[i].collision) stubbed = true;  // SMOKETEST_EXCL_BRANCH: a selection box is recorded and never read here, so a selection-only shape answering no collision is the model's guess, which no committed test asserts
     if (!any) { stubbed = true; return boolean(boxes_overlap(cube, area)); }  // SMOKETEST_EXCL_BRANCH: no committed shape() adds nothing; the game then keeps the full cube and reports the block
     return boolean(hit);
 }
 REGISTER("TestTickContext", "block_collision", TTC_block_collision);
+// The block's own selection box (block_shape-Test, wooden_pipe_boxes-Test): whether the box the game
+// targets and outlines contains a block-local point. The boxes are the shape's selection boxes, or its
+// collision boxes when it declared none (GrugShapes.Context.selection). A grug block that never called
+// set_shape, and a shape that adds nothing, keep the game's full cube. A vanilla block's own box is not
+// kept here, so it answers the full cube and marks the test STUBBED, since a torch's box is no cube.
+static union grug_value TTC_block_selection(ARGS) {
+    UNUSED;
+    if (!get_obj(a[1]._id, K_LEVEL)) return fail("TestTickContext.block_selection: not a Level");  // SMOKETEST_EXCL_BRANCH: no committed test passes anything but a Level
+    long p[3];
+    pos_arg(a + 1, p);
+    double px = a[5]._number, py = a[6]._number, pz = a[7]._number;
+    static const double cube[6] = {0, 0, 0, 1, 1, 1};
+    struct block* b = find_block(p[0], p[1], p[2]);
+    if (!b || !strcmp(b->name, "minecraft:air")) return boolean(false);  // SMOKETEST_EXCL_BRANCH: no committed test asks about air, which the game draws no outline around
+    struct grug_file_info* fi = block_file_of(b->name);
+    if (!fi) {
+        stubbed = true;  // SMOKETEST_EXCL_BRANCH: no committed test asks about a vanilla block, whose real box (a torch's is not a cube) this host does not keep
+        return boolean(box_contains(cube, px, py, pz));
+    }
+    if (!block_declares_shape(b->name)) return boolean(box_contains(cube, px, py, pz));
+    char err[4096];
+    if (!ask_shape_boxes(fi->file_id, a[1], p[0], p[1], p[2], err)) return fail("%s", err);
+    bool has_selection = false;
+    for (size_t i = 0; i < nshape_boxes; i++)
+        if (!shape_boxes[i].collision) has_selection = true;  // SMOKETEST_EXCL_BRANCH: no committed test reaches a declared selection box yet, see SC_add_selection_box
+    bool hit = false;
+    for (size_t i = 0; i < nshape_boxes; i++) {
+        bool selected_box = !shape_boxes[i].collision;
+        // The game targets the declared selection boxes, or the collision boxes when it declared none.
+        if (selected_box != has_selection) continue;  // SMOKETEST_EXCL_BRANCH: no committed test reaches a declared selection box yet, see SC_add_selection_box
+        if (box_contains(shape_boxes[i].v, px, py, pz)) hit = true;
+    }
+    if (nshape_boxes == 0) { stubbed = true; return boolean(box_contains(cube, px, py, pz)); }  // SMOKETEST_EXCL_BRANCH: no committed shape() adds nothing; the game then keeps the full cube and reports the block
+    return boolean(hit);
+}
+REGISTER("TestTickContext", "block_selection", TTC_block_selection);
 
 // =============================================================================================
 // SECTION: Item entities
@@ -3496,6 +3549,12 @@ struct ent { double x, y, z; uint64_t item; double damage, count, delay, vx, vy,
 static struct ent* ents;
 static size_t nents, capents;
 static void clear_entities(void) { nents = 0; }
+// Takes every item entity out of the world without a drop: the room build's sweep and
+// TestTickContext.remove_entities(level, "item") both answer with it. The toy world has no chunks, so
+// neither of them has a box to stop at and both clear the whole table.
+static void remove_item_entities(void) {
+    for (size_t i = 0; i < nents; i++) ents[i].spawned = false;
+}
 static struct ent* ent_of(uint64_t id, enum kind kind) {
     struct obj* o = get_obj(id, kind);
     return o ? &ents[(size_t)o->x] : NULL;
@@ -3647,6 +3706,30 @@ static union grug_value Level_find_item_entity(ARGS) {
     return id(o);
 }
 REGISTER("Level", "find_item_entity", Level_find_item_entity);
+
+// TestTickContext.remove_entities (#1252): takes every entity of one kind out of the whole level, so
+// a test starts from a world with none of them, and Level.count_mobs (or Level.count_item_entities)
+// answers 0 afterwards. "item" goes through the same removal the room build's sweep uses, so the
+// items are gone without a drop. The three mob categories name a store this host does not have:
+// spawn_mob and count_mobs are not implemented yet, so no mob is ever spawned and a category can only
+// ever remove nothing. Answering that as a pass would hide what the removal is for, so it is STUBBED.
+// The toy host has no client half either, so the joined client the contract mentions is not modelled.
+static union grug_value TTC_remove_entities(ARGS) {
+    UNUSED;
+    if (!get_obj(a[1]._id, K_LEVEL)) return fail("TestTickContext.remove_entities: not a Level");  // SMOKETEST_EXCL_BRANCH: no committed test passes anything but a Level
+    const char* kind = a[2]._string;
+    if (!strcmp(kind, "item")) {
+        remove_item_entities();
+        return none();
+    }
+    // SMOKETEST_EXCL_BRANCH: no mob store exists, so no committed test can reach a category that would clear one
+    if (!strcmp(kind, "hostile") || !strcmp(kind, "passive") || !strcmp(kind, "water")) {
+        stubbed = true;
+        return none();
+    }
+    return fail("TestTickContext.remove_entities: The category has to be one of hostile, passive, water, and was \"%s\".", kind);
+}
+REGISTER("TestTickContext", "remove_entities", TTC_remove_entities);
 // drop_inventory empties the block entity's slots into item entities (inventory-Test, adapter_branches-Test,
 // test_box_clears_dropped_item-Test). 1.2.5 and the Ornithe and StationAPI adapters spawn one entity per slot at the
 // given position, which is what this does; 1.20.6's Containers.dropContents splits a stack into random pieces and
@@ -4462,7 +4545,7 @@ static union grug_value TTC_set_box_radius(ARGS) {
     stubbed = true;
     // The room build's sweep removes the item entities in the test area (test_box_sweep-Test); the room
     // itself is not built, so every spawned item entity is taken out of the world.
-    for (size_t i = 0; i < nents; i++) ents[i].spawned = false;
+    remove_item_entities();
     if (a[1]._number > 30) return fail("The radius has to be at most 30: a wider room would reach chunks the client never receives");
     return none();
 }
