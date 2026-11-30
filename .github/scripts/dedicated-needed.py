@@ -43,8 +43,9 @@ server leg executes), ``mod_api.json``, ``mods/coverage/``, the root build files
 A mod test that calls a joined-client host function or ``Test`` method runs every loader's leg too,
 for the reason the dispatch answer above gives. A path under ``shared/`` that no build declares,
 and every doubt (no base commit, an empty diff, a diff that cannot be computed, any error) run
-every loader's leg, which only runs more. The schedule never runs the legs (the job's own condition
-excludes it), so it answers every loader and nothing reads it.
+every loader's leg, which only runs more. The schedule runs every loader's leg as well, because the
+gate counts the classes only a dedicated server owns and a scheduled run carries no earlier exec
+data (#2048), so it answers every loader and the job reads that answer.
 
 That answer is the diff's alone. The workflow unions it with server-exec-needed.py's (#1739), which
 runs a loader's leg when the carried-over server exec data was recorded before that loader's class

@@ -1070,11 +1070,12 @@ jobs:
   # The suite on a dedicated server with a real client connected to it (#167, umbrella #36): the
   # loader's runServer drives the tests from the server's tick and a runClient joins it through quick
   # play, so a regression in the client and server split fails the build. Stage one of #167: it runs
-  # on a dispatch only and on the four loaders that have a dedicated server (1.20.6-forge,
-  # a1.1.2_01-ornithe on Ornithe's Alpha server a0.2.1, #1021, b1.7.3-ornithe, #163, and
-  # b1.7.3-stationapi, #165), with every test (#1040); it joins the pull request and push gating
-  # once it has been stable. It is one job of about 4 to 5 minutes, and a dispatch runs 15 to 20 jobs, so it fits the 20 slots the plan allows. save is off so it never writes the loader's caches beside the
-  # build job, whose entries it shares.
+  # on a dispatch and on the weekly schedule, which is a full run too, on the four loaders that have
+  # a dedicated server (1.20.6-forge, a1.1.2_01-ornithe on Ornithe's Alpha server a0.2.1, #1021,
+  # b1.7.3-ornithe, #163, and b1.7.3-stationapi, #165), with every test (#1040); it joins the pull
+  # request and push gating once it has been stable. It is one job of about 4 to 5 minutes, and a
+  # dispatch runs 15 to 20 jobs, so it fits the 20 slots the plan allows. save is off so it never
+  # writes the loader's caches beside the build job, whose entries it shares.
   multiplayer:
     name: ${{ matrix.loader }} on a dedicated server
     # A base dispatch whose diff cannot reach server code skips the legs (#1342); coverage
@@ -1084,7 +1085,9 @@ jobs:
     # own whenever its bytes changed, and a diff that touches no loader runs none, as before. They
     # also run the leg of a loader whose carried-over server exec data is older than its class
     # bytes (server-exec-needed.py, #1739), which the gate would otherwise drop and count missed.
-    if: (github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request' || github.event_name == 'push') && needs.discover.outputs.no-tests != 'true' && needs.discover.outputs.dedicated != 'false'
+    # A schedule runs every leg, because the gate counts the classes only a dedicated server owns
+    # and a scheduled run has no earlier exec data of its own to carry (#2048).
+    if: (github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request' || github.event_name == 'push' || github.event_name == 'schedule') && needs.discover.outputs.no-tests != 'true' && needs.discover.outputs.dedicated != 'false'
     needs: [discover, grug-rs]
     runs-on: ubuntu-24.04
     # The run cap below keeps 10 minutes of slack under this wall, so the two move together: a leg
