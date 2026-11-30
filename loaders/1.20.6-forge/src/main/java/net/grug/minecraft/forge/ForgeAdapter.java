@@ -7,6 +7,7 @@ import net.grug.minecraft.core.GrugBlockSync;
 import net.grug.minecraft.core.GrugClientLight;
 import net.grug.minecraft.core.GrugGiveCalls;
 import net.grug.minecraft.core.GrugItemList;
+import net.grug.minecraft.core.GrugItemSearch;
 import net.grug.minecraft.core.GrugLightSync;
 import net.grug.minecraft.core.GrugOperatorStatus;
 import net.grug.minecraft.core.GrugRenderSettle;
@@ -80,8 +81,11 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.fml.ModContainer;
+import net.minecraftforge.fml.ModList;
 import net.minecraftforge.fml.loading.FMLEnvironment;
 import net.minecraftforge.fml.loading.FMLPaths;
+import net.minecraftforge.forgespi.language.IModInfo;
 import net.minecraftforge.registries.ForgeRegistries;
 import net.minecraftforge.server.ServerLifecycleHooks;
 
@@ -747,6 +751,26 @@ public abstract class ForgeAdapter implements ModLoaderAdapter {
     @GrugGenerated("asks the game for an item's own name: a unit test has no game")
     public String itemDisplayName(Object itemObj) {
         return new ItemStack((Item) itemObj).getHoverName().getString();
+    }
+
+    /**
+     * The name the game shows for the item's mod: Forge's mod list names it, and the mod id with
+     * its first letter upper-cased stands in for a namespace the list does not hold, which is the
+     * reference's own fallback ({@code ModHelper.getModNameForModId}).
+     */
+    @Override
+    @GrugGenerated("reads the game's mod list: a unit test has no game")
+    public String itemModName(Object itemObj) {
+        String modId = itemModId(itemObj);
+        if (modId == null) {
+            modId = GrugItemSearch.modIdOf(itemName(itemObj));
+        }
+        ModContainer container = ModList.get().getModContainerById(modId).orElse(null);
+        IModInfo info = container == null ? null : container.getModInfo();
+        String display = info == null ? null : info.getDisplayName();
+        return display == null || display.isEmpty()
+                ? ModLoaderAdapter.capitalizeModId(modId)
+                : display;
     }
 
     @Override

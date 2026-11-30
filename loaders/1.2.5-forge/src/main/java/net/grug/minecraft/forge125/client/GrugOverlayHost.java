@@ -274,20 +274,36 @@ public final class GrugOverlayHost {
     private static void drawTooltip(Minecraft minecraft, GrugScreenTooltip tooltip) {
         int x = (int) tooltip.x() + 12;
         int y = (int) tooltip.y() - 12;
-        int width = minecraft.fontRenderer.getStringWidth(tooltip.text());
+        List<String> lines = tooltip.lines();
+        int width = 0;
+        for (String line : lines) {
+            width = Math.max(width, minecraft.fontRenderer.getStringWidth(line));
+        }
+        // GuiContainer.drawScreen: eight pixels for the first line, then two for the gap and ten
+        // for each further line.
+        int height = 8;
+        if (lines.size() > 1) {
+            height += 2 + (lines.size() - 1) * 10;
+        }
         int border = 0xF0100010;
         int innerTop = 0x505000FF;
         int innerBottom = (innerTop & 0xFEFEFE) >> 1 | innerTop & 0xFF000000;
         gradientRect(x - 3, y - 4, x + width + 3, y - 3, border, border);
-        gradientRect(x - 3, y + 8 + 3, x + width + 3, y + 8 + 4, border, border);
-        gradientRect(x - 3, y - 3, x + width + 3, y + 8 + 3, border, border);
-        gradientRect(x - 4, y - 3, x - 3, y + 8 + 3, border, border);
-        gradientRect(x + width + 3, y - 3, x + width + 4, y + 8 + 3, border, border);
-        gradientRect(x - 3, y - 2, x - 2, y + 8 + 2, innerTop, innerBottom);
-        gradientRect(x + width + 2, y - 2, x + width + 3, y + 8 + 2, innerTop, innerBottom);
+        gradientRect(x - 3, y + height + 3, x + width + 3, y + height + 4, border, border);
+        gradientRect(x - 3, y - 3, x + width + 3, y + height + 3, border, border);
+        gradientRect(x - 4, y - 3, x - 3, y + height + 3, border, border);
+        gradientRect(x + width + 3, y - 3, x + width + 4, y + height + 3, border, border);
+        gradientRect(x - 3, y - 2, x - 2, y + height + 2, innerTop, innerBottom);
+        gradientRect(x + width + 2, y - 2, x + width + 3, y + height + 2, innerTop, innerBottom);
         gradientRect(x - 3, y - 3, x + width + 3, y - 2, innerTop, innerTop);
-        gradientRect(x - 3, y + 8 + 2, x + width + 3, y + 8 + 3, innerBottom, innerBottom);
-        minecraft.fontRenderer.drawStringWithShadow(tooltip.text(), x, y, -1);
+        gradientRect(
+                x - 3, y + height + 2, x + width + 3, y + height + 3, innerBottom, innerBottom);
+        int lineY = y;
+        for (int index = 0; index < lines.size(); index++) {
+            minecraft.fontRenderer.drawStringWithShadow(lines.get(index), x, lineY, -1);
+            // GuiContainer.drawScreen: two pixels of gap after the first line, ten per line after.
+            lineY += index == 0 ? 12 : 10;
+        }
     }
 
     /**

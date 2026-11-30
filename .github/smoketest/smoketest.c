@@ -1761,6 +1761,54 @@ static union grug_value hf_item_max_stack(ARGS) {
 }
 REGISTER(NULL, "item_max_stack", hf_item_max_stack);
 
+// item_name, item_tooltip and item_mod_name (item_name-Test, item_tooltip-Test,
+// item_mod_name-Test): the item list's own display name and mod, which the JEI port's hover tooltip
+// draws. A toy item carries no lore, enchantments or attributes, so its tooltip is the name alone and
+// item_tooltip answers nothing, matching the game's own tooltip for a plain item.
+static struct toy_item* toy_item_find(const char* name) {
+    for (size_t i = 0; i < ntoy_items; i++)
+        if (!strcmp(toy_items[i].name, name)) return &toy_items[i];
+    return NULL;
+}
+static union grug_value hf_item_name(ARGS) {
+    UNUSED;
+    struct obj* item = get_obj(a[0]._id, K_ITEM);
+    if (!item) return fail("item_name: not an Item");  // SMOKETEST_EXCL_BRANCH: no committed test asks for the name of anything but an item
+    struct toy_item* toy = toy_item_find(item->str);
+    if (toy) return str(toy->display);
+    char display[128];
+    toy_display(item->str, display, sizeof display);
+    return str(keep(xstrdup(display)));
+}
+REGISTER(NULL, "item_name", hf_item_name);
+static union grug_value hf_item_tooltip(ARGS) {
+    UNUSED;
+    if (!get_obj(a[0]._id, K_ITEM)) return fail("item_tooltip: not an Item");  // SMOKETEST_EXCL_BRANCH: no committed test asks for the tooltip of anything but an item
+    return str("");
+}
+REGISTER(NULL, "item_tooltip", hf_item_tooltip);
+static union grug_value hf_item_mod_name(ARGS) {
+    UNUSED;
+    struct obj* item = get_obj(a[0]._id, K_ITEM);
+    if (!item) return fail("item_mod_name: not an Item");  // SMOKETEST_EXCL_BRANCH: no committed test asks for the mod of anything but an item
+    const char* mod = NULL;
+    struct toy_item* toy = toy_item_find(item->str);
+    if (toy) mod = toy->mod;
+    char name[32];
+    if (!mod) {
+        const char* colon = strchr(item->str, ':');  // SMOKETEST_EXCL_BRANCH: every name a committed test asks about outside the toy list has its namespace
+        size_t n = colon ? (size_t)(colon - item->str) : strlen(item->str);
+        if (n >= sizeof name) n = sizeof name - 1;
+        memcpy(name, item->str, n);
+        name[n] = 0;
+        mod = name;
+    }
+    char upper[32];
+    snprintf(upper, sizeof upper, "%c%s", mod[0] >= 'a' && mod[0] <= 'z' ? mod[0] - 32 : mod[0], mod + 1);
+    return str(keep(xstrdup(upper)));
+}
+REGISTER(NULL, "item_mod_name", hf_item_mod_name);
+
 // GrugItemSearch's tokenizer: the text is lower cased and split on `|`, and an alternative is a run
 // of tokens of which the ones with a leading minus remove. A token is a quoted run or a run of
 // non-space characters, a lone prefix or a lone minus is no token, and an alternative with nothing

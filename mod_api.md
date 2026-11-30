@@ -530,7 +530,10 @@ item_at(index: number) Item
 item_count() number
 item_entity(level: Level, x: number, y: number, z: number, item_stack: ItemStack) ItemEntity
 item_max_stack(item: Item) number
+item_mod_name(item: Item) string
+item_name(item: Item) string
 item_stack(item: Item, damage: number, count: number) ItemStack
+item_tooltip(item: Item) string
 play_ui_sound(sound: string, volume: number, pitch: number)
 print(value: $Value)
 print2(a: $Value1, b: $Value2)
