@@ -9,7 +9,9 @@
 # which is the question the reference's raw id answered.
 # The flowing cells are made the way level_is_liquid_source-Test.grug makes one: a source with air
 # under it is left to fall into the cell below, which is a liquid that is not a source on every
-# loader. Only after the fall has arrived is a pump placed, and the source above the falling cell is
+# loader. The four older loaders only start that fall when a neighbour of the source changes, so the
+# cell above each source is notified, as notify_liquid-Test.grug does. Only after the fall has
+# arrived is a pump placed, and the source above the falling cell is
 # then swapped for the pump; a pump standing there during the wait would find the source in its
 # column, aim at it and pump it away, which is the reference's own column walk rather than what this
 # test shows. Everything below runs inside the one test tick in which the falls are seen, so the
@@ -62,6 +64,7 @@ local _build(ctx: TestTickContext) {
     level.place_block(x, a - 1, z, "minecraft:stone")
     level.place_block(x, a, z, "minecraft:air")
     level.place_block(x, y, z, "minecraft:water")
+    ctx.notify_neighbors(level, x, y + 1, z)
 
     # The mixed case: the falling cell is beside the seed's cell, which stays air until _run places
     # the still seed, and the source above the falling cell becomes the tank's space.
@@ -69,6 +72,7 @@ local _build(ctx: TestTickContext) {
     level.place_block(x2 + 1, a - 1, z, "minecraft:stone")
     level.place_block(x2 + 1, a, z, "minecraft:air")
     level.place_block(x2 + 1, y, z, "minecraft:water")
+    ctx.notify_neighbors(level, x2 + 1, y + 1, z)
 }
 
 # Whether both falling cells hold a liquid that is not a source. A falling cell is the liquid's own

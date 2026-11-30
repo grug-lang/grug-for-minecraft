@@ -32,8 +32,12 @@ export tick(ctx: TestTickContext) {
         ctx.assert(not level.is_liquid_source(x, y + 1, z), "Air should not be a liquid source.")
 
         # The water is placed so it falls into the air below, which is not a source on any loader.
+        # The four older loaders only start that fall when a neighbour of the still block changes,
+        # so the air over the water is notified, as notify_liquid-Test does; 1.20.6 falls on its own.
         level.place_block(x, y - 1, z, "minecraft:air")
+        level.place_block(x, y + 1, z, "minecraft:air")
         level.place_block(x, y, z, "minecraft:water")
+        ctx.notify_neighbors(level, x, y + 1, z)
         ctx.assert(level.is_liquid_source(x, y, z), "A placed water block should be a source.")
         ctx.not_done()
     } else if ctx.current_tick() < 80 {
