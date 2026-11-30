@@ -6,9 +6,9 @@ waited: number = 0
 export tick(ctx: TestTickContext) {
     level: Level = ctx.get_client_level()
     origin: Vec3 = ctx.get_origin()
-    x: number = origin.x()
-    y: number = origin.y()
-    z: number = origin.z()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
     player: Player = ctx.get_player()
 
     if waited == 0 {
