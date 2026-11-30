@@ -5629,6 +5629,10 @@ static union grug_value TTC_press_screen_key_altgr(ARGS) {
         return fail("TestTickContext.press_screen_key_altgr: The key has to be a whole number from 0 up, and was %s.", t);
     }
     // SMOKETEST_EXCL_STOP
+    // An AltGr press types a character, so a number that types none is refused before the screen is
+    // asked, where press_screen_key presses the keys with no character of their own (#2026).
+    if (typed_character((int) k, false) == 0)
+        return fail("TestTickContext.press_screen_key_altgr: The number %d types no character.", (int) k);
     if (!screen_is_open && !mod_screen_open()) return fail("TestTickContext.press_screen_key_altgr: There is no screen open to press.");  // SMOKETEST_EXCL: every committed press has a screen open
     return press_screen_key_call("TestTickContext.press_screen_key_altgr", (int) k, true, false, true, false);  // SMOKETEST_EXCL: the AltGr test returns early where the host has no text field
 }

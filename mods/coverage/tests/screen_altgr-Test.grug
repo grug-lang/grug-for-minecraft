@@ -46,8 +46,15 @@ export tick(ctx: TestTickContext) {
             # A chest the joined client can open is a screen the coverage overlay is asked on, and
             # this server's call reaches the client's own key path (#1094). A server that did not
             # forward the AltGr call took the adapter's default arm, which reports a host function
-            # error and fails this test before the screen opens.
-            ctx.close_screen()
+            # error and fails this test before the screen opens. A screen another test leaked is
+            # not this test's to close, so the wait below fails the test when it stays open.
+            if ctx.screen_open() {
+                screen_waited = screen_waited + 1
+                ctx.assert(screen_waited < 200, "No screen should be open before the test opens its chest.")
+                ctx.not_done()
+                return
+            }
+            screen_waited = 0
             level: Level = ctx.get_client_level()
             origin: Vec3 = ctx.get_origin()
             level.place_block(origin.x(), origin.y(), origin.z(), "minecraft:chest")

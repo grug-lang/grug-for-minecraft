@@ -704,6 +704,19 @@ class HostFunctionsOverlayContextTest {
         assertTrue(HostFunctions.screenKeyProblem(79.5).contains("whole number"));
     }
 
+    @Test
+    void anAltgrPressRefusesANumberThatTypesNoCharacter() {
+        assertEquals(null, HostFunctions.screenAltGrProblem(64));
+        assertEquals(null, HostFunctions.screenAltGrProblem('A'));
+        assertEquals(null, HostFunctions.screenAltGrProblem(32));
+        // A key with no character of its own is a key press for press_screen_key, and an AltGr
+        // press of it types nothing, so the AltGr entry refuses it (#2026).
+        assertTrue(HostFunctions.screenAltGrProblem(8).contains("types no character"));
+        assertTrue(HostFunctions.screenAltGrProblem(256).contains("types no character"));
+        assertTrue(HostFunctions.screenAltGrProblem(0).contains("types no character"));
+        assertTrue(HostFunctions.screenAltGrProblem(Double.NaN).contains("whole number"));
+    }
+
     private static void openScroll(double delta) {
         GrugOverlay.openScroll(426, 240, 125, 37, 176, 166, 310, 12, delta);
     }
