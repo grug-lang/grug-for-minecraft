@@ -28,6 +28,20 @@
 # a game that exited, with its own [ ERRO ] lines, the launch's exit status and a log whose progress
 # lines are not replayed once per update; an install that failed fetching what it needs is retried
 # once, because it repeats nothing the game did (#1431, #1149).
+#
+# An install can also stall without reporting anything (#2059): one Forge 1.6.4 install spent the
+# whole 480-second window on a progress bar stuck at "100.0% (5/6)", the log still growing by a few
+# hundred bytes every heartbeat, while a healthy boot of that game reached its loader's end 16.2
+# seconds after the script started and the slowest of the nine games took 44.9 seconds. Silence is
+# therefore not the signal; the install gets its own budget. GRUG_SMOKE_INSTALL (120 seconds) is how
+# long one attempt may install before `Launched`, and past it the attempt's process group is ended,
+# its log kept as launch.log.attempt-<n>, its last progress line printed and one retry started with
+# the rest of the window. Twice the slowest measured game is 90 seconds, and 120 leaves the retry
+# 360 of the 480 seconds, well over the third it needs. The retry is bounded by the window rather
+# than by the first attempt's budget, so a healthy retry that installs longer than that budget still
+# finishes. `deadline` is still `SECONDS` plus GRUG_SMOKE_TIMEOUT once, before either attempt, so a
+# retry never moves it and the smoke job's 10-minute timeout in build.yml still holds. After
+# `Launched` no budget applies, because a quiet game is what the game's own deadline reports.
 
 set -euo pipefail
 
@@ -182,6 +196,9 @@ MAX_LAUNCH_ATTEMPTS=2
 # The launched process's own exit status, kept because `wait` reports it only once; cleared when an
 # attempt starts, so a retry never reports the attempt before it.
 launch_status=
+# Whether an attempt has ended on its install budget, so a deadline that expires during the retry
+# names the install budget rather than reporting a slow install.
+budget_used=
 # portablemc and the game move the cursor back over a progress line with carriage returns, so one
 # log line can hold hundreds of updates. A CI log splits them into as many lines, which buries the
 # error that follows them (#1431).
@@ -196,8 +213,10 @@ attempt=1
 # launcher and the game together and a retry starts from an empty log.
 start_launch() {
   : >"$LOG"
-  # A previous attempt's status must not be reported for this one.
+  # A previous attempt's status must not be reported for this one, and the install budget measures
+  # from this attempt's start rather than from the launch's.
   launch_status=
+  attempt_started=$SECONDS
   setsid "$0" --launch "$RECIPE" "$GAME_DIR" >"$LOG" 2>&1 &
   GAME_PID=$!
 }
@@ -271,15 +290,17 @@ fail() {
   exit 1
 }
 
-# One more launch when the launcher stopped fetching what the install needs before it spawned the
-# game. Returns 0 when it restarted the launch and 1 when this failure is final.
+# One more launch when the attempt never reached `Launched` and $1 says why it repeats nothing the
+# game did: a fetch the launcher gave up on, or an install that outlived its budget, whose report $2
+# prints. Returns 0 when it restarted the launch and 1 when this attempt is final, which includes
+# any log that holds `Launched`: a game that ran is never repeated.
 retry_launch() {
+  local reason="$1" report="${2:-}"
   [ "$attempt" -lt "$MAX_LAUNCH_ATTEMPTS" ] || return 1
   if grep -aq -E -e "$LAUNCHED" "$LOG"; then return 1; fi
-  if ! grep -aq -E -e "$LAUNCHER_FETCH_FAILED" "$LOG"; then return 1; fi
   cp "$LOG" "${LOG}.attempt-${attempt}"
-  echo "==> ${RECIPE}: the launcher failed fetching what it needs, not on the game:" >&2
-  launcher_errors >&2
+  echo "==> ${RECIPE}: ${reason}, not on the game:" >&2
+  if [ -n "$report" ]; then "$report" >&2; fi
   echo "==> Retrying the launch, attempt $((attempt + 1)) of ${MAX_LAUNCH_ATTEMPTS}." >&2
   echo "==> The failed attempt's log is ${LOG}.attempt-${attempt}." >&2
   attempt=$((attempt + 1))
@@ -287,14 +308,82 @@ retry_launch() {
   return 0
 }
 
+# The launcher's last progress update as the terminal drew it. portablemc rewrites one line with
+# carriage returns and often ends the log right after one, so the last segment `log_lines` prints is
+# empty while the segment before it holds "Downloading ... (5/6)", the position #2059 found stuck.
+# Splits the log on a carriage return, drops the empty segments and keeps the last, which is the
+# install's last visible progress rather than its byte count.
+last_progress_line() {
+  tr '\r' '\n' <"$LOG" | grep -a -v -e '^$' | tail -n 1 | cut -c 1-200 || true
+}
+
+# What the install was doing when its budget ran out, printed by retry_launch and by the failures
+# below, so a reader sees the stuck progress position and not only a timeout.
+install_report() {
+  echo "==> The launcher was still installing; its last progress line was:"
+  last_progress_line | sed 's/^/    /'
+}
+
+# Prints where each attempt's log is, oldest first, so a failure after a retry points a reader at the
+# first attempt's install as well as the live one.
+attempt_log_paths() {
+  local n
+  for ((n = 1; n < attempt; n++)); do printf '%s ' "${LOG}.attempt-${n}"; done
+  printf '%s\n' "$LOG"
+}
+
+# Fails an install that used its budget, naming the reason, every attempt's log and the live log's
+# tail that fail() prints.
+fail_install() {
+  echo "==> The attempt logs are: $(attempt_log_paths)" >&2
+  fail "$1"
+}
+
+# Called on every pass of a wait loop while the launched process is alive. The first attempt may
+# install for GRUG_SMOKE_INSTALL seconds; an attempt that outlives it has its process group ended,
+# its log kept, its last progress line printed and one retry started with the rest of the window,
+# which is that retry's budget, so a healthy retry that installs longer than the first budget still
+# finishes. Returns 0 when it restarted the launch and 1 when there is nothing to do. A log that
+# holds `Launched` is never checked: a quiet game is normal there, and the game's own deadline
+# reports it. With no time left for a retry, the failure names the install budget and both logs
+# rather than reporting a slow install.
+install_budget_exceeded() {
+  if grep -aq -E -e "$LAUNCHED" "$LOG"; then return 1; fi
+  [ "$attempt" -eq 1 ] || return 1
+  if [ $((SECONDS - attempt_started)) -lt "$INSTALL_TIMEOUT" ]; then return 1; fi
+  budget_used=1
+  stop_game
+  # Waits for the ended group, so the retry's log cannot be written to by the attempt it replaces.
+  wait "$GAME_PID" 2>/dev/null || true
+  # Checked before starting a retry: a launch started into an expiring window would truncate the log
+  # this failure prints and leave the retry no time to reach `Launched` (#2059 review).
+  if [ "$SECONDS" -ge "$deadline" ]; then
+    install_report >&2
+    fail_install "the install used its ${INSTALL_TIMEOUT}s budget and the ${SMOKE_TIMEOUT}s window had no time left for a retry"
+  fi
+  if ! retry_launch "the install used its ${INSTALL_TIMEOUT}s budget" install_report; then
+    if grep -aq -E -e "$LAUNCHED" "$LOG"; then
+      fail "the launcher started the game as its install budget expired"
+    fi
+    install_report >&2
+    fail_install "the install used its ${INSTALL_TIMEOUT}s budget and was still installing, not on the game"
+  fi
+  return 0
+}
+
 # Called once the launched process is gone: names what stopped it and its exit status, retries a
 # launcher install that failed fetching what it needs, and otherwise fails with $1 and the status.
+# The fetch-failure line is the evidence that this attempt may be repeated, as the install budget
+# is for its own retry; either way retry_launch refuses once `Launched` is in the log.
 process_stopped() {
   local summary="$1" status
   take_launch_status
   status=$launch_status
   if ! grep -aq -E -e "$LAUNCHED" "$LOG"; then
-    if retry_launch; then return 0; fi
+    if grep -aq -E -e "$LAUNCHER_FETCH_FAILED" "$LOG" \
+      && retry_launch "the launcher failed fetching what it needs" launcher_errors; then
+      return 0
+    fi
     fail "the launcher exited with status ${status} before it started the game"
   fi
   fail "${summary} (status ${status})"
@@ -303,11 +392,17 @@ process_stopped() {
 # Called when the deadline expires: names the phase it caught. Without `Launched` the launcher was
 # still installing or starting the game, so the game's own window never began and reporting the game
 # as the one that failed to decide would send the next reader to the wrong place (#1431).
-# run-loader.sh separates the two the same way, by starting the game's window at `Launched`.
+# run-loader.sh separates the two the same way, by starting the game's window at `Launched`. A retry
+# that began after an attempt used its install budget keeps that fact, so its quiet install is named
+# as the install budget rather than reported as a slow install (#2059).
 deadline_fail() {
   if grep -aq -E -e "$LAUNCHED" "$LOG"; then
     fail "$1 within the timeout"
     return
+  fi
+  if [ -n "$budget_used" ]; then
+    install_report >&2
+    fail_install "the launcher was still installing when the ${SMOKE_TIMEOUT}s window ended, after an attempt used its ${INSTALL_TIMEOUT}s install budget"
   fi
   fail "the launcher had not started the game when the ${SMOKE_TIMEOUT}s window ended: no Launched line, so it was still installing"
 }
@@ -316,6 +411,13 @@ deadline_fail() {
 # launch that never decides is reported here rather than cancelled with nothing printed (#1335).
 SMOKE_TIMEOUT=${GRUG_SMOKE_TIMEOUT:-480}
 deadline=$((SECONDS + SMOKE_TIMEOUT))
+
+# The install budget of one attempt, measured from that attempt's start: the first attempt may spend
+# this long installing before `Launched` (#2059). Twice the slowest of the nine `without a layer`
+# games in run 46521750298 is 89.8 seconds (NeoForge 21.1, 44.9 seconds from the script's start to
+# grug's error, which bounds its install from above), so 120 is at least twice the worst measured
+# game and leaves the retry 360 of the 480 seconds, well over the third it needs.
+INSTALL_TIMEOUT=${GRUG_SMOKE_INSTALL:-120}
 
 # Prints a line every GRUG_SMOKE_HEARTBEAT seconds with the elapsed time and the log's size, so a
 # launch that stalls is attributable to the phase its log reached from the job log alone.
@@ -381,6 +483,7 @@ if [ "$EXPECT" = error ]; then
       process_stopped "the game exited without grug's error"
       continue
     fi
+    if install_budget_exceeded; then continue; fi
     if [ "$SECONDS" -ge "$deadline" ]; then deadline_fail "grug's error did not appear"; fi
     heartbeat
     sleep 2
@@ -402,6 +505,7 @@ while true; do
     process_stopped "the game exited before loading ended"
     continue
   fi
+  if install_budget_exceeded; then continue; fi
   if [ "$SECONDS" -ge "$deadline" ]; then deadline_fail "loading did not end"; fi
   heartbeat
   sleep 2
