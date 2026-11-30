@@ -1,0 +1,100 @@
+# A widget declared at the double below a half draws from pixel 0, because Math.round keeps a
+# special case for 0.49999999999999994: adding a half to it rounds up to 1, which leaves the naive
+# sum one pixel to the right (#2039). The smoketest's java_round carries that case, and no other
+# committed test declares a widget at that value, so this one presses the first pixel of a button
+# whose x is exactly it. The press has to reach the button and write its text to
+# `screen_reopen/click.txt`; a host whose rounding put the button at pixel 1 would answer nothing.
+# The value agrees with llround, so this test pins the branch rather than a difference from an
+# older host.
+# A loader without a screen host or a world overlay cannot open the screen, and a dedicated server's
+# joined client owns it, so the test returns early on those.
+started: bool = false
+step: number = 0
+waited: number = 0
+screen_waited: number = 0
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(2000)
+}
+
+export tick(ctx: TestTickContext) {
+    if not started {
+        started = true
+        if not me.owned_screens_supported() or not me.world_overlay_supported() or me.on_dedicated_server() {
+            return
+        }
+        File.open(r"files").write_text("screen_reopen/click.txt", "")
+        ctx.not_done()
+        return
+    }
+
+    if step == 0 {
+        if not ctx.world_settled() {
+            waited = waited + 1
+            ctx.assert(waited < 1000, "The world should settle before the screen opens.")
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        if ctx.screen_open() {
+            screen_waited = screen_waited + 1
+            ctx.assert(screen_waited < 200, "No screen should be open before the test opens its own.")
+            ctx.not_done()
+            return
+        }
+        screen_waited = 0
+        ctx.press_world_key(72, false)
+        step = 1
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    if step == 1 {
+        if not ctx.screen_open() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "H should open the coverage screen.")
+            ctx.not_done()
+            return
+        }
+        if not ctx.overlay_drawn() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The coverage screen should draw a frame before it is rebuilt.")
+            ctx.not_done()
+            return
+        }
+        # I arms the next init to declare the button's x at 0.49999999999999994.
+        ctx.press_screen_key(73, false, false, true)
+        step = 2
+        ctx.not_done()
+        return
+    }
+
+    if step == 2 {
+        ctx.rebuild_screen()
+        File.open(r"files").write_text("screen_reopen/click.txt", "")
+        # The frame rounds the special value to 0, so pixel 0 is the button's first drawn pixel.
+        ctx.click_screen(0, 15, 0)
+        step = 3
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    if step == 3 {
+        files: File = File.open(r"files")
+        text: string = files.read_text("screen_reopen/click.txt").unwrap()
+        if text == "" {
+            waited = waited + 1
+            ctx.assert(waited < 200, "A press on pixel 0 should reach a button declared at the double below a half.")
+            ctx.not_done()
+            return
+        }
+        ctx.assert(text != "", "The press on the button's first drawn pixel should write the button's text.")
+        ctx.close_screen()
+        ctx.assert(not ctx.screen_open(), "The test's own close should leave no screen open.")
+        return
+    }
+
+    ctx.not_done()
+}

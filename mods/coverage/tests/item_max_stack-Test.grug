@@ -5,5 +5,9 @@ export tick(ctx: TestTickContext) {
     if ctx.current_tick() == 0 {
         ctx.assert(item_max_stack(item(resource_location("minecraft:diamond"))) == 64, "A diamond should stack to 64.")
         ctx.assert(item_max_stack(item(resource_location("minecraft:diamond_sword"))) == 1, "A diamond sword should not stack.")
+        # A filled bucket stacks to one, which insert_item_into_inventory reads to decide how much
+        # room a slot has (#2039).
+        ctx.assert(item_max_stack(item(resource_location("minecraft:water_bucket"))) == 1, "A water bucket should not stack.")
+        ctx.assert(item_max_stack(item(resource_location("minecraft:lava_bucket"))) == 1, "A lava bucket should not stack.")
     }
 }

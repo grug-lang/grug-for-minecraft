@@ -1,0 +1,118 @@
+# A rebuild lays a screen's widgets out in the order its screen_init declares them this time, and
+# that order decides which of two overlapping widgets hears a press (#2039). The coverage screen
+# first declares its button at (10, 10) and its checkbox lower down. This test presses W, which arms
+# the next init to declare the checkbox over the button first, rebuilds the screen the way a resize
+# does, and presses the point both cover: the checkbox toggles and writes its state to
+# `screen_stack/tick.txt`, while the button's own `screen_reopen/click.txt` stays empty. The state's
+# value is not compared, because the checkbox keeps the value an earlier test left and only its
+# write proves it answered. A host that kept the survivors in the old array order would still lay
+# the button out first and answer with it.
+# A loader without a screen host or a world overlay cannot open the screen, and a dedicated server's
+# joined client owns it, so the test returns early on those.
+started: bool = false
+step: number = 0
+waited: number = 0
+screen_waited: number = 0
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(2000)
+}
+
+export tick(ctx: TestTickContext) {
+    if not started {
+        started = true
+        if not me.owned_screens_supported() or not me.world_overlay_supported() or me.on_dedicated_server() {
+            return
+        }
+        # The markers start empty, because the mod's own entity outlives a test and an earlier test
+        # in the same run may have clicked the same widgets.
+        files: File = File.open(r"files")
+        files.write_text("screen_reopen/click.txt", "")
+        files.write_text("screen_stack/tick.txt", "")
+        ctx.not_done()
+        return
+    }
+
+    if step == 0 {
+        if not ctx.world_settled() {
+            waited = waited + 1
+            ctx.assert(waited < 1000, "The world should settle before the screen opens.")
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        if ctx.screen_open() {
+            screen_waited = screen_waited + 1
+            ctx.assert(screen_waited < 200, "No screen should be open before the test opens its own.")
+            ctx.not_done()
+            return
+        }
+        screen_waited = 0
+        # H is the overlay's open key.
+        ctx.press_world_key(72, false)
+        step = 1
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    if step == 1 {
+        if not ctx.screen_open() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "H should open the coverage screen.")
+            ctx.not_done()
+            return
+        }
+        if not ctx.overlay_drawn() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The coverage screen should draw a frame before it is rebuilt.")
+            ctx.not_done()
+            return
+        }
+        # W arms the next init to declare the checkbox over the button first.
+        ctx.press_screen_key(87, false, false, true)
+        step = 2
+        ctx.not_done()
+        return
+    }
+
+    if step == 2 {
+        # The rebuild the game runs on a resize: screen_init runs again, and its declaration order
+        # is the one the host has to lay the widgets out in.
+        ctx.rebuild_screen()
+        step = 3
+        ctx.not_done()
+        return
+    }
+
+    if step == 3 {
+        # The rebuild's own screen_init wrote the checkbox's state to this marker, so both markers
+        # are cleared here and only the press below can fill one of them.
+        files: File = File.open(r"files")
+        files.write_text("screen_reopen/click.txt", "")
+        files.write_text("screen_stack/tick.txt", "")
+        # The point both widgets cover: the checkbox is declared first this time, so it is the one
+        # that answers.
+        ctx.click_screen(20, 15, 0)
+        step = 4
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    if step == 4 {
+        files: File = File.open(r"files")
+        if files.read_text("screen_stack/tick.txt").unwrap() == "" {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The press on the shared point should reach the checkbox the init declared first.")
+            ctx.not_done()
+            return
+        }
+        ctx.assert(files.read_text("screen_reopen/click.txt").unwrap() == "", "A rebuild's declaration order should be the order the press is routed in, so the button declared second must not hear the press.")
+        ctx.close_screen()
+        ctx.assert(not ctx.screen_open(), "The test's own close should leave no screen open.")
+        return
+    }
+
+    ctx.not_done()
+}

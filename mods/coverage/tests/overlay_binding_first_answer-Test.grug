@@ -27,7 +27,6 @@ turned_off: bool = false
 swapped: bool = false
 step: number = 0
 waited: number = 0
-cleared_at: number = 0
 reloads: number = 0
 reported: bool = false
 path: string = "coverage/code/coverage_overlay-Overlay.grug"
@@ -78,19 +77,28 @@ export tick(ctx: TestTickContext) {
         ctx.assert(files.read_text("binding_second/pressed.txt").unwrap() == "", "The second overlay must not receive a binding press the first one answers.")
         turned_off = true
         waited = 0
-        # The second press turns the mark off. The press clears the mark, so the absence is read
-        # after a frame's worth of ticks rather than on the next tick, at the game's maximum speed.
+        # The second press turns the mark off. The absence is read on a frame the client drew after
+        # the press, which the next step makes happen by placing a block it owes.
         ctx.press_world_key(66, false)
-        cleared_at = ctx.current_tick()
         ctx.not_done()
         return
     }
 
     if not swapped {
-        if ctx.current_tick() - cleared_at < 12 {
-            # Asking also asks the client for a frame, which a test that never captures does not get
-            # otherwise.
-            ctx.world_overlay_drawn()
+        if waited == 0 {
+            # A block the client has not shown yet gives it work, so world_settled below answers
+            # only after two frames it drew after the press. A mark a press failed to clear is drawn
+            # again in one of them, where a fixed tick count could pass without any frame.
+            level: Level = ctx.get_client_level()
+            origin: Vec3 = ctx.get_origin()
+            level.place_block(origin.x(), origin.y() + 20, origin.z(), "minecraft:stone")
+            waited = 1
+            ctx.not_done()
+            return
+        }
+        if not ctx.world_settled() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The world should settle after the second binding press.")
             ctx.not_done()
             return
         }
@@ -226,16 +234,28 @@ export tick(ctx: TestTickContext) {
             files: File = File.open(r"files")
             ctx.assert(files.read_text("binding_second/pressed.txt").unwrap() == "", "The restored first overlay should keep the binding press from the second overlay.")
         }
-        # The second press leaves the restored overlay with its mark off, as the test found it.
+        # The second press leaves the restored overlay with its mark off, as the test found it. The
+        # block placed in the next step is what makes the client draw a frame after this press.
         ctx.press_world_key(66, false)
-        cleared_at = ctx.current_tick()
+        waited = 0
         step = 5
         ctx.not_done()
         return
     }
 
-    if ctx.current_tick() - cleared_at < 12 {
-        ctx.world_overlay_drawn()
+    if waited == 0 {
+        # A block edit the client owes, as above: it makes the settle below two frames drawn after
+        # the press, so a mark the press failed to clear is drawn again and fails the assertion.
+        level: Level = ctx.get_client_level()
+        origin: Vec3 = ctx.get_origin()
+        level.place_block(origin.x(), origin.y() + 20, origin.z(), "minecraft:dirt")
+        waited = 1
+        ctx.not_done()
+        return
+    }
+    if not ctx.world_settled() {
+        waited = waited + 1
+        ctx.assert(waited < 200, "The world should settle after the restored overlay's second press.")
         ctx.not_done()
         return
     }

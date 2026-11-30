@@ -1,0 +1,99 @@
+# A widget declared at x = -0.5 draws from pixel 0, because Math.round floors the value plus a half,
+# so a press on pixel 9 is inside a ten pixel wide button whose raw left edge is -0.5 (#2039). C's
+# llround would put the left edge at -1, which makes pixel 9 the exclusive right edge and leaves the
+# press unanswered; every loader's own button uses Math.round, so the smoketest has to as well. The
+# press writes the button's text to `screen_reopen/click.txt`, and this test fails on a host that
+# rounds the left edge away from zero.
+# A loader without a screen host or a world overlay cannot open the screen, and a dedicated server's
+# joined client owns it, so the test returns early on those.
+started: bool = false
+step: number = 0
+waited: number = 0
+screen_waited: number = 0
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(2000)
+}
+
+export tick(ctx: TestTickContext) {
+    if not started {
+        started = true
+        if not me.owned_screens_supported() or not me.world_overlay_supported() or me.on_dedicated_server() {
+            return
+        }
+        File.open(r"files").write_text("screen_reopen/click.txt", "")
+        ctx.not_done()
+        return
+    }
+
+    if step == 0 {
+        if not ctx.world_settled() {
+            waited = waited + 1
+            ctx.assert(waited < 1000, "The world should settle before the screen opens.")
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        if ctx.screen_open() {
+            screen_waited = screen_waited + 1
+            ctx.assert(screen_waited < 200, "No screen should be open before the test opens its own.")
+            ctx.not_done()
+            return
+        }
+        screen_waited = 0
+        ctx.press_world_key(72, false)
+        step = 1
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    if step == 1 {
+        if not ctx.screen_open() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "H should open the coverage screen.")
+            ctx.not_done()
+            return
+        }
+        if not ctx.overlay_drawn() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The coverage screen should draw a frame before it is rebuilt.")
+            ctx.not_done()
+            return
+        }
+        # U arms the next init to declare the button's x at -0.5.
+        ctx.press_screen_key(85, false, false, true)
+        step = 2
+        ctx.not_done()
+        return
+    }
+
+    if step == 2 {
+        ctx.rebuild_screen()
+        File.open(r"files").write_text("screen_reopen/click.txt", "")
+        # The frame rounds -0.5 to 0, so the ten pixel button covers pixels 0 to 9, and pixel 9 is
+        # still inside it.
+        ctx.click_screen(9, 15, 0)
+        step = 3
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    if step == 3 {
+        files: File = File.open(r"files")
+        text: string = files.read_text("screen_reopen/click.txt").unwrap()
+        if text == "" {
+            waited = waited + 1
+            ctx.assert(waited < 200, "A press on pixel 9 should reach a button declared at -0.5 and ten wide.")
+            ctx.not_done()
+            return
+        }
+        ctx.assert(text != "", "The press on the button's last drawn pixel should write the button's text.")
+        ctx.close_screen()
+        ctx.assert(not ctx.screen_open(), "The test's own close should leave no screen open.")
+        return
+    }
+
+    ctx.not_done()
+}
