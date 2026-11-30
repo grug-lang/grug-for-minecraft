@@ -200,7 +200,9 @@ single 1.20.6 client with 2 GB free rebooted the laptop); give the JVMs an `-Xmx
 lightest loader that shows the defect (a dedicated server beats a client); and the evidence goes
 into the issue, because a local run is a diagnosis and never a verification: the fix is proved in
 CI. Light jobs stay local: Gradle builds,
-`javap`, the JaCoCo CLI, the Python and script tests, `pre-commit`.
+`javap`, the JaCoCo CLI, the Python and script tests, `pre-commit`. A loader build leaves its Gradle
+daemon resident for its three-hour idle window, holding about 1.6 GB on this laptop, so end a local
+build batch with `./gradlew --stop` in that loader's directory.
 
 - A pull request whose diff can change a class runs 7 to 10 jobs of `build.yml`, or `discover` alone
   when no test can read the diff: `.github/scripts/affected-loaders.py` narrows the loader jobs to
