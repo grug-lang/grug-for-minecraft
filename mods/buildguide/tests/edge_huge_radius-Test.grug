@@ -1,11 +1,15 @@
-# A Circle of radius 12 along Z, captured in the world: the room is rebuilt at radius 30, the set's
-# origin is shifted twenty blocks ahead instead of twelve, and a typed radius plus one enum click
-# put the circle far outside the room through its long side. The wider crop lets the parts that
-# leave the room show. A loop bound that stops at the room, or a clamp the reference lacks, fails
-# here.
+# A Circle of radius 12 along Z, captured in the world: the room is rebuilt at radius 27 and the
+# set's origin is shifted twenty blocks ahead instead of twelve, with a typed radius 12 and one
+# enum click that turns the circle from the X plane to the Z one. The 800 by 720 crop is wider than
+# the default, so the circle and the room behind it are both in frame. Radius 27 keeps the ceiling
+# at y 125 in b1.7.3, whose save puts the feet at y 70 in a 128-high world; radius 30 placed it at
+# 131, outside the world. The clearing digs far below the ground a later room leaves, so the test
+# fills the area back before it ends; a later test that steps off its own room would otherwise fall
+# to its death.
 step: number = 0
 waited: number = 0
 shifts: number = 0
+fill_z: number = 0
 ox: number = 0
 oy: number = 0
 oz: number = 0
@@ -26,9 +30,9 @@ export tick(ctx: TestTickContext) {
             return
         }
         ctx.set_gui_scale(1)
-        ctx.set_box_radius(30)
+        ctx.set_box_radius(27)
         if not ctx.world_settled() {
-            # The room's 27x27x27 shell and its 33x33x60 clearing need more frames to reach the
+            # The room's 57 by 57 shell and its 33-wide clearing need more frames to reach the
             # client than a fixed count allowed on the older loaders, so the wait ends on the
             # condition and the test's own tick budget bounds it. See coverage_render-Test.grug.
             ctx.not_done()
@@ -367,6 +371,52 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 31 {
+        # The radius-27 room clears the test area down to oy - 29, far below the ground a later
+        # radius-3 room leaves (it clears only to oy - 5, and its floor at oy - 4 covers just its
+        # own seven blocks). Put the ground back at oy - 16, the top a radius-13 room's own clearing
+        # leaves, so a later test that steps off its room falls as far as it would after any of the
+        # other world captures instead of into this room's shaft. The later buildguide rooms use
+        # radius 13 or the default 3, whose clears stop at oy - 15 and oy - 5, so this layer
+        # survives them.
+        fill_z = oz - 16
+        step = 32
+        ctx.not_done()
+        return
+    }
+
+    if step == 32 {
+        # One 33-wide row per tick: 1.2.5 relights the neighbourhood after every placement outside a
+        # batch, and the whole layer at once is a long stall there.
+        level: Level = ctx.get_client_level()
+        x: number = ox - 16
+        while x <= ox + 16 {
+            level.place_block(x, oy - 16, fill_z, "minecraft:stone")
+            x = x + 1
+        }
+        fill_z = fill_z + 1
+        if fill_z <= oz + 16 {
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        step = 33
+        ctx.not_done()
+        return
+    }
+
+    if step == 33 {
+        if not ctx.world_settled() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The restored ground should reach the client.")
+            ctx.not_done()
+            return
+        }
+        step = 34
+        ctx.not_done()
+        return
+    }
+
+    if step == 34 {
         # Put the client's GUI scale back to the one its own automatic setting picks for the
         # runner's 1280 by 720 window, so a later test that sets no scale finds the layout this
         # one did. The capture above ran at the scale this test set.
