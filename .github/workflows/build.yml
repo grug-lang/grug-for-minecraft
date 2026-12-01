@@ -63,11 +63,14 @@ on:
         # An accept dispatch writes or compares goldens, and nothing else it can do needs the
         # dedicated legs, the installs, the jar and smoke jobs or the coverage and pr gates. They
         # cannot write a golden, so they skip, and the run is the loader legs plus what tells them
-        # whether a capture changed. The mods input must name what it accepts: an accept
-        # writes a loader's PNG only where a capture matches none of the directory's references,
-        # so a run with no mods filter would accept every other mod's mismatches too, and
-        # accept-mods.py refuses that dispatch before any loader job starts.
-        description: 'Accept goldens: run only the jobs that can write or compare one; the mods input must name the mod'
+        # whether a capture changed. An accept never cancels the run: its reference job is red by
+        # design while a newly accepted golden differs from the port's own rendering, and cancelling
+        # at that first failure would take the other loader legs' uploads with it, so every cancel
+        # step is off too. The mods input must name what it accepts: an accept writes a loader's PNG
+        # only where a capture matches none of the directory's references, so a run with no mods
+        # filter would accept every other mod's mismatches too, and accept-mods.py refuses that
+        # dispatch before any loader job starts.
+        description: 'Accept goldens: run only the jobs that can write or compare one, and never cancel the run on a red one; the mods input must name the mod'
         type: boolean
         default: false
       base:
@@ -485,7 +488,7 @@ jobs:
       - name: Cancel this proof dispatch at its first failed job
         if: >-
           failure() && github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
-          && (inputs.base != '' || inputs.mods != '')
+          && (inputs.base != '' || inputs.mods != '') && inputs.accept != true
         env:
           GH_TOKEN: ${{ github.token }}
         run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} .github/scripts/cancel-red.py --own-job "${{ github.job }}"
@@ -576,7 +579,7 @@ jobs:
       - name: Cancel this proof dispatch at its first failed job
         if: >-
           failure() && github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
-          && (inputs.base != '' || inputs.mods != '')
+          && (inputs.base != '' || inputs.mods != '') && inputs.accept != true
         env:
           GH_TOKEN: ${{ github.token }}
         run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} .github/scripts/cancel-red.py --own-job "${{ github.job }}"
@@ -638,7 +641,7 @@ jobs:
       - name: Cancel this proof dispatch at its first failed job
         if: >-
           failure() && github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
-          && (inputs.base != '' || inputs.mods != '')
+          && (inputs.base != '' || inputs.mods != '') && inputs.accept != true
         env:
           GH_TOKEN: ${{ github.token }}
         run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} .github/scripts/cancel-red.py --own-job "${{ github.job }}"
@@ -803,7 +806,7 @@ jobs:
       - name: Cancel this proof dispatch at its first failed job
         if: >-
           failure() && github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
-          && (inputs.base != '' || inputs.mods != '')
+          && (inputs.base != '' || inputs.mods != '') && inputs.accept != true
         env:
           GH_TOKEN: ${{ github.token }}
         run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} .github/scripts/cancel-red.py --own-job "${{ github.job }}"
@@ -868,7 +871,7 @@ jobs:
       - name: Cancel this proof dispatch at its first failed job
         if: >-
           failure() && github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
-          && (inputs.base != '' || inputs.mods != '')
+          && (inputs.base != '' || inputs.mods != '') && inputs.accept != true
         env:
           GH_TOKEN: ${{ github.token }}
         run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} .github/scripts/cancel-red.py --own-job "${{ github.job }}"
@@ -1146,7 +1149,7 @@ jobs:
       - name: Cancel this proof dispatch at its first failed job
         if: >-
           failure() && github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
-          && (inputs.base != '' || inputs.mods != '')
+          && (inputs.base != '' || inputs.mods != '') && inputs.accept != true
         env:
           GH_TOKEN: ${{ github.token }}
         run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} .github/scripts/cancel-red.py --own-job "${{ github.job }}"
@@ -1369,7 +1372,7 @@ jobs:
       - name: Cancel this proof dispatch at its first failed job
         if: >-
           failure() && github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
-          && (inputs.base != '' || inputs.mods != '')
+          && (inputs.base != '' || inputs.mods != '') && inputs.accept != true
         env:
           GH_TOKEN: ${{ github.token }}
         run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} .github/scripts/cancel-red.py --own-job "${{ github.job }}"
@@ -1466,7 +1469,7 @@ jobs:
       - name: Cancel this proof dispatch at its first failed job
         if: >-
           failure() && github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
-          && (inputs.base != '' || inputs.mods != '')
+          && (inputs.base != '' || inputs.mods != '') && inputs.accept != true
         env:
           GH_TOKEN: ${{ github.token }}
         run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} .github/scripts/cancel-red.py --own-job "${{ github.job }}"
@@ -1716,7 +1719,7 @@ jobs:
       - name: Cancel this proof dispatch at its first failed job
         if: >-
           failure() && github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
-          && (inputs.base != '' || inputs.mods != '')
+          && (inputs.base != '' || inputs.mods != '') && inputs.accept != true
         env:
           GH_TOKEN: ${{ github.token }}
         run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} .github/scripts/cancel-red.py --own-job "${{ github.job }}"
@@ -2108,7 +2111,7 @@ jobs:
       - name: Cancel this proof dispatch at its first failed job
         if: >-
           failure() && github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
-          && (inputs.base != '' || inputs.mods != '')
+          && (inputs.base != '' || inputs.mods != '') && inputs.accept != true
         env:
           GH_TOKEN: ${{ github.token }}
         run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} .github/scripts/cancel-red.py --own-job "${{ github.job }}"
@@ -2309,7 +2312,7 @@ jobs:
       - name: Cancel this proof dispatch at its first failed job
         if: >-
           failure() && github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
-          && (inputs.base != '' || inputs.mods != '')
+          && (inputs.base != '' || inputs.mods != '') && inputs.accept != true
         env:
           GH_TOKEN: ${{ github.token }}
         run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} .github/scripts/cancel-red.py --own-job "${{ github.job }}"
@@ -2446,7 +2449,7 @@ jobs:
       - name: Cancel this proof dispatch at its first failed job
         if: >-
           failure() && github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
-          && (inputs.base != '' || inputs.mods != '')
+          && (inputs.base != '' || inputs.mods != '') && inputs.accept != true
         env:
           GH_TOKEN: ${{ github.token }}
         run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} .github/scripts/cancel-red.py --own-job "${{ github.job }}"
@@ -2804,7 +2807,7 @@ jobs:
       - name: Cancel this proof dispatch at its first failed job
         if: >-
           failure() && github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
-          && (inputs.base != '' || inputs.mods != '')
+          && (inputs.base != '' || inputs.mods != '') && inputs.accept != true
         env:
           GH_TOKEN: ${{ github.token }}
         run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} .github/scripts/cancel-red.py --own-job "${{ github.job }}"
