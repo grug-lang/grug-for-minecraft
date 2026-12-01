@@ -297,7 +297,8 @@ Option.new() Option[$Value]
 ## OverlayRenderContext
 .carried_item() Option[Item]
 .draw_box(x1: number, y1: number, x2: number, y2: number)
-.draw_item(item: Item, x: number, y: number)
+.draw_fill(x1: number, y1: number, x2: number, y2: number, color: Color)
+.draw_item(item: Item, count: number, x: number, y: number)
 .draw_nine_slice(texture: resource, x: number, y: number, width: number, height: number, left: number, right: number, top: number, bottom: number)
 .draw_text(text: string, x: number, y: number, color: Color)
 .draw_texture(texture: resource, x: number, y: number, width: number, height: number)
@@ -553,6 +554,7 @@ item(resource_location: ResourceLocation) Item
 item_at(index: number) Item
 item_count() number
 item_entity(level: Level, x: number, y: number, z: number, item_stack: ItemStack) ItemEntity
+item_list_index(item: Item) number
 item_max_stack(item: Item) number
 item_mod_name(item: Item) string
 item_name(item: Item) string
@@ -562,6 +564,17 @@ play_ui_sound(sound: string, volume: number, pitch: number)
 print(value: $Value)
 print2(a: $Value1, b: $Value2)
 print3(a: $Value1, b: $Value2, c: $Value3)
+recipe_category_count() number
+recipe_category_kind(category: number) string
+recipe_category_name(category: number) string
+recipe_count(category: number) number
+recipe_count_for(category: number, item: Item, uses: bool) number
+recipe_index_for(category: number, item: Item, index: number, uses: bool) number
+recipe_slot_amount(category: number, recipe: number, slot: number) number
+recipe_slot_count(category: number, recipe: number) number
+recipe_slot_item(category: number, recipe: number, slot: number, alternative: number) Item
+recipe_slot_item_count(category: number, recipe: number, slot: number) number
+recipe_value(category: number, recipe: number, name: string) number
 resource_location(resource_location_string: string) ResourceLocation
 search_item_at(text: string, index: number) Item
 search_item_count(text: string) number

@@ -3503,13 +3503,54 @@
 						}
 					]
 				},
+				"draw_fill": {
+					"description": "Fills a rectangle with one flat colour, from one screen pixel to the other, the reference's way of dimming the whole window behind the recipe screen. The colour is the fill's own, alpha included: at 255 it hides what is under it and a lower alpha shades it. It is drawn before everything else the pass records, whatever order it was recorded in, so a texture, an item, a text or a highlight box lies over it, and it is not clipped to the gui area: a fill from the window's top-left corner to its bottom-right dims the whole window. The corners have to be the right way round, the first of each pair no greater than the second, like a box. Only legal on the context render() was passed, while that call is running: a context saved for later is refused.",
+					"parameters": [
+						{
+							"name": "x1",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "y1",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "x2",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "y2",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "color",
+							"type": {
+								"name": "Color"
+							}
+						}
+					]
+				},
 				"draw_item": {
-					"description": "Draws one item's 16 by 16 icon at the screen pixel given, the way the game draws it in an inventory slot: a block as its own inventory shape, anything else as its flat icon, unlit and full brightness. The position is the slot's top-left corner plus the slot's inner padding, which is where the reference draws the icon. Only legal on the context render() was passed, while that call is running: a context saved for later is refused.",
+					"description": "Draws one item's 16 by 16 icon at the screen pixel given, the way the game draws it in an inventory slot: a block as its own inventory shape, anything else as its flat icon, unlit and full brightness. The count is the stack size the icon shows, drawn the way the game draws it in a slot: its own number in the icon's bottom right corner while it is above 1, and a durability bar under a damaged stack. The position is the slot's top-left corner plus the slot's inner padding, which is where the reference draws the icon, and the count has to be a whole number from 0 to 2147483647, or the call is refused. Only legal on the context render() was passed, while that call is running: a context saved for later is refused.",
 					"parameters": [
 						{
 							"name": "item",
 							"type": {
 								"name": "Item"
+							}
+						},
+						{
+							"name": "count",
+							"type": {
+								"name": "number"
 							}
 						},
 						{
@@ -7024,6 +7065,20 @@
 				}
 			]
 		},
+		"item_list_index": {
+			"description": "The index of the item in the list item_at enumerates, from 0 up to item_count minus 1, or -1 when that list does not hold it. An item a host call answers with is rooted for the call that made it and dropped when it returns, so a mod that keeps an item to ask about again later keeps this index instead and resolves it with item_at. -1 is a normal answer rather than a report: air is not listed, and on 1.20.6 neither are the operator items a player who may not use them cannot see.",
+			"return_type": {
+				"name": "number"
+			},
+			"parameters": [
+				{
+					"name": "item",
+					"type": {
+						"name": "Item"
+					}
+				}
+			]
+		},
 		"item_max_stack": {
 			"description": "The largest stack the item can come in, as the item itself answers it: for example 64 for most blocks and ingredients, 16 for a snowball, and one for a cake, a tool, a piece of armour, a potion or a filled bucket. It is what a rule that asks whether two stacks merge needs, since two items that each stack to one never do.",
 			"parameters": [
@@ -7200,6 +7255,242 @@
 					"name": "c",
 					"type": {
 						"name": "$Value3"
+					}
+				}
+			]
+		},
+		"recipe_category_count": {
+			"description": "How many recipe categories the host names, for the recipe screen's tabs. They are the categories the running game version has: 1.20.6 answers crafting, stonecutting, smelting, smoking, blasting, campfire cooking, smithing, composting, fuel and the internal information category, and a loader with no recipe manager answers 0. The order is the host's and stays the same for the run.",
+			"return_type": {
+				"name": "number"
+			}
+		},
+		"recipe_category_kind": {
+			"description": "Which layout the category's recipes are drawn with, as the name the port knows: `crafting` for the 3 by 3 grid and its output, `stonecutting` for one input beside one output, `cooking` for a furnace's input, fuel and output with its experience and time, `campfire` for the same without the experience, `smithing` for the template, base and addition into the output, `composting` for one input with its chance, `fuel` for one input with the number of items it smelts, and `information` for the internal category's one item and its text. A category whose kind the port has no layout for cannot be drawn, which is why the host names only the categories it can lay out.",
+			"return_type": {
+				"name": "string"
+			},
+			"parameters": [
+				{
+					"name": "category",
+					"type": {
+						"name": "number"
+					}
+				}
+			]
+		},
+		"recipe_category_name": {
+			"description": "The category's title in the language the game runs in: the block's own name for a category the game names after one, such as Smelting's Furnace or Smithing's Smithing Table, and the reference's own text for the categories it names itself, such as Crafting, Campfire Cooking, Composting, Fuel and Information.",
+			"return_type": {
+				"name": "string"
+			},
+			"parameters": [
+				{
+					"name": "category",
+					"type": {
+						"name": "number"
+					}
+				}
+			]
+		},
+		"recipe_count": {
+			"description": "How many recipes the category has, which recipe and recipe_slot_count index into.",
+			"return_type": {
+				"name": "number"
+			},
+			"parameters": [
+				{
+					"name": "category",
+					"type": {
+						"name": "number"
+					}
+				}
+			]
+		},
+		"recipe_count_for": {
+			"description": "How many of the category's recipes the item is part of, for the recipe screen's focus: with `uses` false, the recipes that produce it, and with `uses` true, the recipes that take it, as an input or as one of a brewing recipe's potion slots. A recipe counts once however many of its slots hold the item, as the reference counts it. The count is over the category's whole list, and recipe_index_for turns a position among these into the index recipe_count counts.",
+			"return_type": {
+				"name": "number"
+			},
+			"parameters": [
+				{
+					"name": "category",
+					"type": {
+						"name": "number"
+					}
+				},
+				{
+					"name": "item",
+					"type": {
+						"name": "Item"
+					}
+				},
+				{
+					"name": "uses",
+					"type": {
+						"name": "bool"
+					}
+				}
+			]
+		},
+		"recipe_index_for": {
+			"description": "The index, among the recipes recipe_count counts, of the position-th recipe in the category that the item is part of, where `uses` picks whether the recipe produces the item or takes it. Position runs from 0 up to recipe_count_for minus 1. The reference's focus is a list of such recipes, and the screen shows a page of them by their recipe index.",
+			"return_type": {
+				"name": "number"
+			},
+			"parameters": [
+				{
+					"name": "category",
+					"type": {
+						"name": "number"
+					}
+				},
+				{
+					"name": "item",
+					"type": {
+						"name": "Item"
+					}
+				},
+				{
+					"name": "index",
+					"type": {
+						"name": "number"
+					}
+				},
+				{
+					"name": "uses",
+					"type": {
+						"name": "bool"
+					}
+				}
+			]
+		},
+		"recipe_slot_amount": {
+			"description": "How many of the recipe's slot item one icon shows, which is the stack size the reference draws at the slot: 4 for the planks a log's shaped recipe yields, 3 for a brewing step's potions, and 1 for an ingredient. It answers 1 for a slot with no items in it, so a caller can draw the slot without first asking recipe_slot_item_count. Only a slot's output carries a count other than 1 in the reference; an input's is the stack the recipe accepts, and the reference draws it at 1.",
+			"return_type": {
+				"name": "number"
+			},
+			"parameters": [
+				{
+					"name": "category",
+					"type": {
+						"name": "number"
+					}
+				},
+				{
+					"name": "recipe",
+					"type": {
+						"name": "number"
+					}
+				},
+				{
+					"name": "slot",
+					"type": {
+						"name": "number"
+					}
+				}
+			]
+		},
+		"recipe_slot_count": {
+			"description": "How many ingredient slots the recipe has, in the order the layout draws them: the inputs first and then the outputs, in the category's own layout order. An empty cell of a crafting grid is one of these slots with no items in it, which is how a 2 by 2 recipe still draws the 3 by 3 grid.",
+			"return_type": {
+				"name": "number"
+			},
+			"parameters": [
+				{
+					"name": "category",
+					"type": {
+						"name": "number"
+					}
+				},
+				{
+					"name": "recipe",
+					"type": {
+						"name": "number"
+					}
+				}
+			]
+		},
+		"recipe_slot_item": {
+			"description": "The item at alternative among the items the recipe's slot accepts, where alternative runs from 0 up to recipe_slot_item_count minus 1. The reference cycles a slot through them, and the port draws the first, which is why they are indexed rather than answered as one item.",
+			"return_type": {
+				"name": "Item"
+			},
+			"parameters": [
+				{
+					"name": "category",
+					"type": {
+						"name": "number"
+					}
+				},
+				{
+					"name": "recipe",
+					"type": {
+						"name": "number"
+					}
+				},
+				{
+					"name": "slot",
+					"type": {
+						"name": "number"
+					}
+				},
+				{
+					"name": "alternative",
+					"type": {
+						"name": "number"
+					}
+				}
+			]
+		},
+		"recipe_slot_item_count": {
+			"description": "How many items fit the recipe's slot: the items the slot's ingredient accepts, which the reference cycles through a slot at a time, and one for an output. A slot with no items in it, such as an empty cell of a crafting grid, answers 0.",
+			"return_type": {
+				"name": "number"
+			},
+			"parameters": [
+				{
+					"name": "category",
+					"type": {
+						"name": "number"
+					}
+				},
+				{
+					"name": "recipe",
+					"type": {
+						"name": "number"
+					}
+				},
+				{
+					"name": "slot",
+					"type": {
+						"name": "number"
+					}
+				}
+			]
+		},
+		"recipe_value": {
+			"description": "A number that describes the recipe, named by what it is: `experience` for a cooking recipe's experience, which the category draws at its top right; `cooking_time` for its time in ticks, which it draws at the bottom right in whole seconds; `burn_time` for a fuel's burn time in ticks, which the category divides by 200 to say how many items it smelts; `chance` for a composting recipe's chance from 0 to 1, which the category draws as a whole percentage; and `shapeless` as 1 when a crafting recipe has no shaped pattern and 0 when it has one, which draws the reference's shapeless icon. A known name the category has no value for answers 0, so a caller may ask without first knowing the kind, and a name none of them has is reported.",
+			"return_type": {
+				"name": "number"
+			},
+			"parameters": [
+				{
+					"name": "category",
+					"type": {
+						"name": "number"
+					}
+				},
+				{
+					"name": "recipe",
+					"type": {
+						"name": "number"
+					}
+				},
+				{
+					"name": "name",
+					"type": {
+						"name": "string"
 					}
 				}
 			]
