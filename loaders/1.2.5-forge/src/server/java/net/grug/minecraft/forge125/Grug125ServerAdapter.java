@@ -43,6 +43,7 @@ import net.minecraft.src.EnumSkyBlock;
 import net.minecraft.src.IInventory;
 import net.minecraft.src.Item;
 import net.minecraft.src.ItemStack;
+import net.minecraft.src.Packet4UpdateTime;
 import net.minecraft.src.Packet51MapChunk;
 import net.minecraft.src.StringTranslate;
 import net.minecraft.src.TileEntity;
@@ -347,6 +348,27 @@ public class Grug125ServerAdapter extends Grug125Adapter {
     @Override
     public Object getLevel() {
         return GrugServerRun.world();
+    }
+
+    /**
+     * Sets the level's time and tells the joined client at once, rather than leave it to the game's
+     * own time packet, which the server sends every 20 of its ticks: a test at the maximum game
+     * speed runs 10 ticks for each of those, so the packet is 200 of a test's ticks away and a
+     * capture taken in the test that set the time would be drawn at the hour the run happened to be
+     * at instead of the one the test set (#1161). The client applies the packet on its own thread,
+     * so the 40 ticks a test waits before it builds what it captures are enough for the hour it
+     * chose.
+     */
+    @Override
+    public void setWorldTime(Object levelObj, long time) {
+        super.setWorldTime(levelObj, time);
+        // The field is set rather than the packet constructed with the time: the server's game
+        // classes have that constructor and the client's do not, and a call the client's classes
+        // lack is a NoSuchMethodError at runtime, the way a client-only method on the server was
+        // (#1956).
+        Packet4UpdateTime packet = new Packet4UpdateTime();
+        packet.time = time;
+        GrugServerRun.sendToWorld((World) levelObj, packet);
     }
 
     /**

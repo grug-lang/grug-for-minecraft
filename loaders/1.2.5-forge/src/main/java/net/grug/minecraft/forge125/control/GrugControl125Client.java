@@ -228,10 +228,15 @@ public final class GrugControl125Client implements GrugControlRouter {
             failed.accept(bad);
             return;
         }
+        // The hour the capture is drawn at is what a sky-lit scene's brightness follows, and a
+        // capture that comes out darker than its golden is usually a different hour, so the line
+        // that describes a capture names it (#1161).
         System.out.println(
                 "[GRUG CONTROL] capturing after "
                         + waited
-                        + " client ticks (world settled: "
+                        + " client ticks at level time "
+                        + GrugCore.getAdapter().getWorldTime(mc.theWorld)
+                        + " (world settled: "
                         + settled
                         + ", camera at the room's eye: "
                         + cameraHere
