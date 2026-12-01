@@ -532,7 +532,6 @@ public class GrugClientHooks implements ITickHandler {
      * and the player are set only once a world is loaded, which a run waits for, so the guard is
      * for the frame the two are set in.
      */
-    @GrugGenerated("dev-only: a run forces every chunk in view before its frame")
     private static void forceChunkCompiles(Minecraft minecraft) {
         EntityPlayer player = minecraft.thePlayer;
         RenderGlobal renderGlobal = minecraft.renderGlobal;
