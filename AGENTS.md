@@ -251,7 +251,13 @@ build batch with `./gradlew --stop` in that loader's directory.
   about 180 runner minutes, where three jobs a session would have answered the same question. A
   branch verification dispatch whose question is one mod's test passes `-f mods=<mod>` instead,
   because a dispatch with no `mods` runs every mod on every loader: 187.9 runner minutes for one test
-  on #1980's dispatch against 3.6 to 9.1 for the window's narrowed probes.
+  on #1980's dispatch against 3.6 to 9.1 for the window's narrowed probes. An accept dispatch passes
+  `-f accept=true` with `-f update-goldens=true`: that input skips every job a golden cannot come from
+  (the dedicated legs, the installs and production runs, the jar, universal jar and smoke and
+  smoketest jobs, the Windows native and boot jobs, and the coverage and `pr gate` checks), never
+  cancels the run at a red job, so one dispatch writes every `loader-<loader>-goldens` artifact, and
+  refuses a dispatch that names no mod, which would accept every other mod's mismatches too; it
+  proves the goldens and not the pipeline, because a skipped job has no verdict (#2089).
 - A release takes its jar from a dispatch of `build.yml` on main, not from the push that merged the
   commit, so `release.yml` requires that dispatch and refuses a jar without the Windows native. A
   docs-only push to `main` now runs only `discover` (#822), so the four-hourly check below is what
@@ -428,7 +434,9 @@ with `NoClassDefFoundError` (#1246).
   passes on a match with any of them, so a loader whose capture matched another loader's PNG writes
   nothing and keeps its older PNG through the retake. Review every PNG, and count them: a loader the
   test runs on with no PNG of its own fails every later run of that leg (#1797), so the list must
-  hold one per loader, not only the ones the dispatch reached. Reading them means opening them: no
+  hold one per loader, not only the ones the dispatch reached. A directory must not hold two
+  pixel-identical PNGs: one reference covers every loader whose capture matches it, and the boot gate
+  refuses the tree otherwise. Reading them means opening them: no
   test compares two loaders' goldens, so a loader that draws a face missing or a shape hollow keeps
   passing. Compare the whole accepted tree against git: each loader's PNG of the same capture beside
   the others', a replaced one beside its own previous PNG, and, for a port with a reference, beside
