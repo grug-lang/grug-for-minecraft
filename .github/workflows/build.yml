@@ -1156,8 +1156,9 @@ jobs:
       actions: write
     runs-on: ubuntu-24.04
     # The run cap below keeps 10 minutes of slack under this wall, so the two move together: a leg
-    # that reaches the cap still has time to print its thread dump and upload its exec data.
-    timeout-minutes: 35
+    # that reaches the cap still has time to print its thread dump and upload its exec data. The cap
+    # is 2100 s since #2074, so the wall is 45 minutes.
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -1228,10 +1229,14 @@ jobs:
           # 139213002668), and the push that merged the stone and golden pipes was cut at 1200 s
           # with 431 tests passed, nothing failed, and mobcap's overlay_labels still drawing (run
           # 45655827539, job 139386723565). That leg runs every mod, and a shared runner stretches
-          # the three tests that wait on travel and settling by about a third, so 1500 s leaves 44%
-          # over the quiet runner's time. It still catches a hang, which the server's own 30 s bound
-          # on each call names long before.
-          GRUG_CI_RUN_TIMEOUT: '1500'
+          # the three tests that wait on travel and settling by about a third, so 1500 s left 44%
+          # over the quiet runner's time while the suite was smaller. The b1.7.3-stationapi leg has
+          # grown past that: its 603 tests took 1441 s on run 46551508904, 19 s under the cap, and
+          # run 46567123075 was cut nine seconds before its last PASS line on a runner 1 to 2%
+          # slower, with nothing failed (#2074). 2100 s leaves about 40% over the slowest run seen.
+          # It still catches a hang, which the server's own 30 s bound on each call names long
+          # before.
+          GRUG_CI_RUN_TIMEOUT: '2100'
           # An update-goldens dispatch accepts each unmatched capture into its own side's reference
           # directory, which is the only way the server goldens are generated (#1092). core reads
           # this, and run-multiplayer.sh prints which mode the leg is in.
