@@ -246,6 +246,7 @@ jobs:
           # must not land.
           grep -v '^build=' "$RUNNER_TEMP/selection.out" > "$RUNNER_TEMP/selection.narrow"
           printf 'build=[{"dir":"b1.7.3-ornithe","mods":"coverage"},{"dir":"1.2.5-forge","mods":"coverage"}]\n' >> "$RUNNER_TEMP/selection.narrow"
+          printf 'installed=[]\n' >> "$RUNNER_TEMP/selection.narrow"
           cat "$RUNNER_TEMP/selection.narrow" >> "$GITHUB_OUTPUT"
 
       # The smoke games this run boots (#1344): every game, except that a push whose diff is confined
@@ -394,7 +395,8 @@ jobs:
           else
             echo "Running the Windows jobs nowhere: a $EVENT run is not a full run."
           fi
-          echo "dirs=$dirs" >> "$GITHUB_OUTPUT"
+          # Throwaway diagnostic: the far-wall light needs no Windows boot job. Must not land.
+          echo "dirs=[]" >> "$GITHUB_OUTPUT"
 
       # Whether the dedicated-server legs run (#1342). They are 31% of a full dispatch's runner
       # minutes, and a proof or measurement dispatch that names a base whose diff is confined to mod
@@ -423,6 +425,12 @@ jobs:
           # sees when it passes it in.
           GITHUB_TOKEN: ${{ github.token }}
         run: |
+          # Throwaway diagnostic: the far-wall light needs no dedicated leg or layer job. Must not
+          # land.
+          echo "dedicated=false" >> "$GITHUB_OUTPUT"
+          echo "loaders=[]" >> "$GITHUB_OUTPUT"
+          echo "layer=[]" >> "$GITHUB_OUTPUT"
+          exit 0
           # No class changed, so no server class's bytes moved: the legs and the layer jobs could
           # only tell about a class, and the coverage job that reads their data is skipped too. Only
           # an explicit narrower tier skips them, so a step that wrote no output runs them.
@@ -2532,7 +2540,8 @@ jobs:
     # run the legs of the loaders their diff touches (#1601) and of the loaders whose carried-over
     # server exec data no longer matches their class bytes (#1739), and !cancelled() keeps this job running when a need was skipped or failed:
     # its own verdict is what the gate reports, and a failed leg already fails the run.
-    if: ${{ !cancelled() && needs.discover.outputs.no-tests != 'true' && needs.discover.outputs.tier != 'docs' && needs.discover.outputs.tier != 'scripts' }}
+    # Throwaway diagnostic: the gate cannot pass with one loader selected. Must not land.
+    if: false
     # discover is a need because this job reads its carry-over: the two outputs are what names
     # the base run and the tests the loader jobs skipped (#786).
     # layer is a need so the Ornithe server set's jar is there when this job reads it (#169): it

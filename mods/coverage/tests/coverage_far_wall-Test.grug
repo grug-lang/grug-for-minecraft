@@ -1,11 +1,12 @@
-# Throwaway diagnostic: print the client's block light at the far wall and capture the frame before
-# and after a torch is placed on the wall face. Must not land.
+# Throwaway diagnostic: print the client's block light at the far wall, then try two ways of lighting
+# it, capturing the frame after each. Must not land.
 started: bool = false
 room: bool = false
 settled: number = 0
 step: number = 0
-torch_settled: number = 0
-torch_tick: number = 0
+naive_ticks: number = 0
+ring_settled: number = 0
+i: number = 0
 px: number = 0
 py: number = 0
 pz: number = 0
@@ -52,19 +53,20 @@ export tick(ctx: TestTickContext) {
         py = Math.floor(origin.y())
         pz = Math.floor(origin.z())
         print3("origin", origin.x(), origin.y())
-        print3("origin z", origin.z(), "block")
-        print3("block", px, py)
-        print3("pz", pz, "eye block above feet")
+        print3("origin z", origin.z(), "eye block")
+        print3("eye", py, "px")
+        print3("px", px, "pz")
+        print3("pz", pz, "")
         _probe(ctx, "near floor", px, py - 4, pz - 5)
         _probe(ctx, "base torch", px, py - 4, pz - 27)
         _probe(ctx, "wall base", px, py - 3, pz - 27)
         _probe(ctx, "wall eye", px, py, pz - 27)
-        _probe(ctx, "wall far eye", px, py, pz - 28)
-        _probe(ctx, "wall high", px + 3, py + 6, pz - 27)
+        _probe(ctx, "wall in eye", px, py, pz - 28)
+        _probe(ctx, "wall high", px + 3, py + 4, pz - 27)
         _probe(ctx, "east eye", px + 27, py, pz)
         _probe(ctx, "south eye", px, py, pz + 27)
         _probe(ctx, "west eye", px - 27, py, pz)
-        ctx.screenshot().equals(r"screenshots/diag_far_crop", 700, 260, 860, 380)
+        ctx.screenshot().equals(r"screenshots/diag_far_full_before", 0, 0, 1280, 720)
         step = 2
         ctx.not_done()
         return
@@ -73,25 +75,17 @@ export tick(ctx: TestTickContext) {
     if step == 2 {
         level: Level = ctx.get_client_level()
         level.place_block(px, py, pz - 27, "minecraft:torch")
-        level.place_block(px, py + 2, pz - 27, "minecraft:torch")
-        level.place_block(px, py - 2, pz - 27, "minecraft:torch")
         level.place_block(px + 27, py, pz, "minecraft:torch")
         level.place_block(px, py, pz + 27, "minecraft:torch")
         level.place_block(px - 27, py, pz, "minecraft:torch")
-        torch_tick = ctx.current_tick()
+        naive_ticks = ctx.current_tick()
         step = 3
         ctx.not_done()
         return
     }
 
     if step == 3 {
-        if not ctx.world_settled() {
-            torch_settled = 0
-            ctx.not_done()
-            return
-        }
-        if torch_settled < 5 {
-            torch_settled = torch_settled + 1
+        if ctx.current_tick() < naive_ticks + 20 {
             ctx.not_done()
             return
         }
@@ -101,23 +95,65 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 4 {
-        print3("torch tick", torch_tick, "now")
-        print3("now", ctx.current_tick(), "ticks")
-        _probe(ctx, "torch n", px, py, pz - 27)
-        _probe(ctx, "torch n low", px, py - 2, pz - 27)
-        _probe(ctx, "torch n high", px, py + 2, pz - 27)
-        _probe(ctx, "torch e", px + 27, py, pz)
-        _probe(ctx, "torch s", px, py, pz + 27)
-        _probe(ctx, "torch w", px - 27, py, pz)
-        ctx.screenshot().equals(r"screenshots/diag_far_torch_full", 0, 0, 1280, 720)
+        _probe(ctx, "naive n", px, py, pz - 27)
+        _probe(ctx, "naive e", px + 27, py, pz)
+        _probe(ctx, "naive s", px, py, pz + 27)
+        _probe(ctx, "naive w", px - 27, py, pz)
+        level: Level = ctx.get_client_level()
+        i = -24
+        while i <= 24 {
+            _niche(level, px + i, py + 1, pz - 28, px + i, py + 1, pz - 29)
+            _niche(level, px + i, py + 4, pz - 28, px + i, py + 4, pz - 29)
+            _niche(level, px + i, py + 1, pz + 28, px + i, py + 1, pz + 29)
+            _niche(level, px + i, py + 4, pz + 28, px + i, py + 4, pz + 29)
+            _niche(level, px - 28, py + 1, pz + i, px - 29, py + 1, pz + i)
+            _niche(level, px - 28, py + 4, pz + i, px - 29, py + 4, pz + i)
+            _niche(level, px + 28, py + 1, pz + i, px + 29, py + 1, pz + i)
+            _niche(level, px + 28, py + 4, pz + i, px + 29, py + 4, pz + i)
+            i = i + 6
+        }
         step = 5
         ctx.not_done()
         return
     }
 
     if step == 5 {
-        ctx.screenshot().equals(r"screenshots/diag_far_torch_crop", 700, 260, 860, 380)
+        if not ctx.world_settled() {
+            ring_settled = 0
+            ctx.not_done()
+            return
+        }
+        if ring_settled < 5 {
+            ring_settled = ring_settled + 1
+            ctx.not_done()
+            return
+        }
+        step = 6
+        ctx.not_done()
+        return
     }
+
+    if step == 6 {
+        _probe(ctx, "ring n", px + 6, py + 1, pz - 28)
+        _probe(ctx, "ring n gap", px + 7, py + 1, pz - 27)
+        _probe(ctx, "ring n high", px + 6, py + 5, pz - 27)
+        _probe(ctx, "ring e", px + 28, py + 1, pz + 6)
+        _probe(ctx, "ring s", px + 6, py + 1, pz + 28)
+        _probe(ctx, "ring w", px - 28, py + 1, pz + 6)
+        ctx.screenshot().equals(r"screenshots/diag_far_full_ring", 0, 0, 1280, 720)
+        step = 7
+        ctx.not_done()
+        return
+    }
+
+    if step == 7 {
+        ctx.screenshot().equals(r"screenshots/diag_far_crop_ring", 700, 260, 860, 380)
+    }
+}
+
+local _niche(level: Level, x: number, y: number, z: number, bx: number, by: number, bz: number) {
+    level.place_block(bx, by, bz, "minecraft:stone")
+    level.place_block(x, y, z, "minecraft:torch")
 }
 
 local _probe(ctx: TestTickContext, label: string, x: number, y: number, z: number) {
