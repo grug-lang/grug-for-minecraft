@@ -323,6 +323,47 @@ class HostFunctionsOverlayContextTest {
     }
 
     @Test
+    void aTextureNameWithACharacterAResourcePathRefusesIsAnErrNotAnException() throws IOException {
+        // 1.20.6 builds a ResourceLocation from the part after /assets/, and an upper case letter
+        // throws that construction on the render thread (#2097). The name is refused when the draw
+        // is recorded, so the call is the err a test can read, and a lower case name still draws.
+        String upper = writeTexture("Crafting.png", 20, 20);
+        String accepted = writeTexture("crafting_lower.png", 20, 20);
+        openRender();
+        long context = renderContext();
+
+        HostFunctions.OverlayRenderContext_draw_texture(context, upper, 0, 0, 20, 20);
+        HostFunctions.OverlayRenderContext_draw_nine_slice(
+                context, upper, 0, 0, 20, 20, 6, 6, 6, 6);
+        HostFunctions.OverlayRenderContext_draw_texture(context, accepted, 0, 0, 20, 20);
+
+        List<String> reports = drain();
+        assertEquals(2, reports.size());
+        assertTrue(reports.get(0).contains(upper), reports.get(0));
+        assertTrue(reports.get(0).contains("has the character 'C'"), reports.get(0));
+        assertTrue(reports.get(1).contains(upper), reports.get(1));
+        assertTrue(reports.get(1).contains("has the character 'C'"), reports.get(1));
+        assertEquals(
+                1,
+                GrugOverlay.closeRender().textures().size(),
+                "The lower case name is the only one that draws.");
+    }
+
+    @Test
+    void aTexturePathWithNoAssetsDirectoryIsNotCheckedAsAResourcePath() throws IOException {
+        // 1.20.6 builds no ResourceLocation for a path with no assets directory in it, so the name
+        // it holds is not refused there, and the drawing is recorded as it was before #2097.
+        String noAssets = writeTextureAt("coverage/textures/gui/plain.png", 20, 20);
+        openRender();
+        long context = renderContext();
+
+        HostFunctions.OverlayRenderContext_draw_texture(context, noAssets, 0, 0, 20, 20);
+
+        assertTrue(drain().isEmpty(), "A path with no assets directory is not refused.");
+        assertEquals(1, GrugOverlay.closeRender().textures().size());
+    }
+
+    @Test
     void aTextureNeedsAFinitePositionAndAPositiveSize() throws IOException {
         String texture = writeTexture("search_background.png", 20, 20);
         openRender();
@@ -401,8 +442,14 @@ class HostFunctionsOverlayContextTest {
      * can read its header.
      */
     private String writeTexture(String name, int width, int height) throws IOException {
-        String path = "coverage/assets/grug/textures/gui/" + name;
-        File file = new File(modsDirectory, path);
+        return writeTextureAt("coverage/assets/grug/textures/gui/" + name, width, height);
+    }
+
+    /**
+     * Writes a PNG at {@code relativePath} under the mods directory, which need not be an asset.
+     */
+    private String writeTextureAt(String relativePath, int width, int height) throws IOException {
+        File file = new File(modsDirectory, relativePath);
         File parent = file.getParentFile();
         if (!parent.isDirectory() && !parent.mkdirs()) {
             throw new IOException("could not create " + parent);
@@ -411,7 +458,7 @@ class HostFunctionsOverlayContextTest {
         if (!ImageIO.write(image, "png", file)) {
             throw new IOException("no PNG writer");
         }
-        return path;
+        return relativePath;
     }
 
     /**
