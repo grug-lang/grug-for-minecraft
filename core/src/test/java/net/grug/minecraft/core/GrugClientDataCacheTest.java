@@ -27,6 +27,21 @@ class GrugClientDataCacheTest {
     }
 
     @Test
+    void forgettingAPositionDropsTheEntryEvenForTheSameBlock() {
+        GrugClientDataCache<String> cache = new GrugClientDataCache<>(4);
+        Object world = new Object();
+        cache.put(world, 4, 5, 6, 299, "data");
+        cache.put(world, 4, 5, 7, 299, "other");
+
+        cache.remove(world, 4, 5, 6);
+
+        // A block placed there again has the same id and must still start from nothing (#2086).
+        assertNull(cache.get(world, 4, 5, 6, 299));
+        assertEquals("other", cache.get(world, 4, 5, 7, 299), "another position must stay");
+        cache.remove(new Object(), 4, 5, 6);
+    }
+
+    @Test
     void keepsEachWorldApartAndClearsOne() {
         GrugClientDataCache<String> cache = new GrugClientDataCache<>(4);
         Object a = new Object();

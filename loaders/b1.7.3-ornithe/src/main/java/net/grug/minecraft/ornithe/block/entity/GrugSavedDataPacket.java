@@ -163,6 +163,19 @@ public class GrugSavedDataPacket extends Packet {
     }
 
     /**
+     * Forgets what this client received at a position, so a block placed there later starts with no
+     * data even when it is the same block id (#2086). The loader calls this when the block at the
+     * position goes, which is what tells a block made again for the same block from a different
+     * block that uses the same id.
+     */
+    public static synchronized void forget(World world, int x, int y, int z) {
+        java.util.Map<Long, java.util.Map.Entry<Integer, NbtCompound>> held = RECEIVED.get(world);
+        if (held != null) {
+            held.remove(key(x, y, z));
+        }
+    }
+
+    /**
      * The size the game's network queue counts this packet as. It is worked out from what is
      * written, because the data is a variable amount of NBT and the queue's limit decides when the
      * server sends the next chunk.

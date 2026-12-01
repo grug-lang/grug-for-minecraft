@@ -24,6 +24,7 @@ import net.minecraft.inventory.Inventory;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtList;
+import net.minecraft.world.World;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -222,6 +223,14 @@ public class GrugBlockEntity extends BlockEntity
         GrugSavedDataSync.clientCopyCreated(this, world != null && world.isMultiplayer);
         initGrug();
     }
+
+    /**
+     * Forgets the saved data this process last received for a position. Alpha sends a block
+     * entity's NBT in its own update packet after the change, so it keeps no copy of the data for a
+     * position to forget; the call exists because the chunk code shared with b1.7.3 forgets
+     * b1.7.3's copy there (#2086).
+     */
+    public static void forgetReceivedData(World world, int x, int y, int z) {}
 
     /**
      * The game's {@code markDirty} sends a joined client's copy to the server, which reads its

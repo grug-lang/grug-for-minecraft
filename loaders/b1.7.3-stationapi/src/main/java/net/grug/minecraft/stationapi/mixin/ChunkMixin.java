@@ -5,9 +5,11 @@ import net.grug.minecraft.stationapi.block.GrugBlock;
 import net.grug.minecraft.stationapi.block.entity.GrugBlockEntity;
 import net.minecraft.block.Block;
 import net.minecraft.block.entity.BlockEntity;
+import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.World;
 import net.minecraft.world.chunk.Chunk;
 
+import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
@@ -39,6 +41,38 @@ public abstract class ChunkMixin {
     @Shadow public Map<?, ?> blockEntities;
 
     @Shadow public World world;
+
+    @Shadow @Final public int x;
+
+    @Shadow @Final public int z;
+
+    /**
+     * Drops the tile of a block a joined client's world replaced, together with the data this
+     * client last received for the position (#2086). A remote world skips the gone block's own
+     * removal, so the tile outlives its block and the game hands it, its grug entity and the data
+     * that entity holds to whatever is placed there next: a later test's pipe inherited an earlier
+     * pipe's travelling item that way and drew it. A change of the block's metadata alone keeps the
+     * tile, because it is still the same block.
+     */
+    @Inject(method = "setBlock(IIIII)Z", at = @At("HEAD"))
+    private void grug$forgetTheBlockThatWent(
+            int localX,
+            int y,
+            int localZ,
+            int block,
+            int metadata,
+            CallbackInfoReturnable<Boolean> cir) {
+        if (world == null || !world.isRemote) return;
+        Chunk self = (Chunk) (Object) this;
+        int went = self.getBlockId(localX, y, localZ);
+        if (went == 0 || went == block || !(Block.BLOCKS[went] instanceof GrugBlock)) return;
+        GrugBlockEntity.forgetReceivedData(world, this.x * 16 + localX, y, this.z * 16 + localZ);
+        BlockEntity tile = (BlockEntity) blockEntities.get(new BlockPos(localX, y, localZ));
+        if (tile instanceof GrugBlockEntity grugBlockEntity) {
+            grugBlockEntity.destroyGrugEntity();
+        }
+        self.removeBlockEntityAt(localX, y, localZ);
+    }
 
     @Inject(method = "setBlockEntity", at = @At("RETURN"))
     private void grug$initOnPlacement(

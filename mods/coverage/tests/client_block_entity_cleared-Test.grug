@@ -1,0 +1,89 @@
+# A block another test clears takes the joined client's copy of its block entity, and the saved data
+# that copy holds, with it (#2086). The room build clears the test area's blocks before every test,
+# and a client joined to a server is told only that a block changed: this version's chunk skips the
+# gone block's own removal for a remote world, so the tile outlived its block and the game handed
+# it, its grug entity and the data that entity kept to whatever was placed at the position next. A
+# later test's pipe at an earlier test's pipe position inherited its travelling item and drew it.
+# The block goes in, the test waits for the joined client to hold the number it saved, then the
+# block is cleared and the same block is placed at the position again. The fresh copy has to start
+# from no saved data: a read of 7 is the gone block's copy, or the client's cache of the data it
+# received for the position. The test saved 7 under a name of its own so a read of 0 cannot be the
+# number, and 0 is what it asserts.
+# In singleplayer the copy is this process's own, and clearing the block removes its tile there, so
+# the server legs are the ones that prove the fix. The waits are the ones client_saved_number-Test
+# uses: the settle wait says the client has drawn a frame from the world the change made, and the
+# extra ticks are the packet's own flight.
+mesh_block: Option[BlockEntity] = Option.new()
+placed_tick: number = 0
+saved: bool = false
+copy_tick: number = 0
+misses: number = 0
+cleared: bool = false
+cleared_tick: number = 0
+replaced: bool = false
+replaced_tick: number = 0
+
+export init(ctx: TestInitContext) {
+    # A read of the joined client's copy is one round trip, and forty of them at ten ticks apart
+    # are more than a send that works has ever needed.
+    ctx.set_max_ticks(900)
+}
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y() - 1.88
+    z: number = origin.z() + 4
+
+    if ctx.current_tick() == 0 {
+        level.place_block(x, y, z, "grug:coverage_mesh_saved")
+        be_opt: Option[BlockEntity] = level.get_block_entity(x, y, z)
+        ctx.assert(be_opt.has(), "The chunk-mesh block should have a block entity.")
+        mesh_block.set(be_opt.unwrap())
+        placed_tick = ctx.current_tick()
+        ctx.not_done()
+    } else if not ctx.world_settled() {
+        ctx.not_done()
+    } else if ctx.current_tick() < placed_tick + 30 {
+        ctx.not_done()
+    } else if not saved {
+        mesh_block.unwrap().set_saved_number("cleared_marker", 7)
+        saved = true
+        copy_tick = ctx.current_tick()
+        ctx.not_done()
+    } else if not cleared and ctx.current_tick() >= copy_tick + 10 {
+        copy: number = ctx.client_saved_number(mesh_block.unwrap(), "cleared_marker")
+        if copy != 7 {
+            misses = misses + 1
+            ctx.assert(misses < 40, "The saved number never reached the joined client's copy.")
+            copy_tick = ctx.current_tick()
+            ctx.not_done()
+        }
+        level.place_block(x, y, z, "minecraft:air")
+        cleared = true
+        cleared_tick = ctx.current_tick()
+        ctx.not_done()
+    } else if not cleared {
+        ctx.not_done()
+    } else if not ctx.world_settled() {
+        ctx.not_done()
+    } else if ctx.current_tick() < cleared_tick + 30 {
+        ctx.not_done()
+    } else if not replaced {
+        level.place_block(x, y, z, "grug:coverage_mesh_saved")
+        be_opt: Option[BlockEntity] = level.get_block_entity(x, y, z)
+        ctx.assert(be_opt.has(), "The chunk-mesh block should have a block entity again.")
+        mesh_block.set(be_opt.unwrap())
+        replaced = true
+        replaced_tick = ctx.current_tick()
+        ctx.not_done()
+    } else if not ctx.world_settled() {
+        ctx.not_done()
+    } else if ctx.current_tick() < replaced_tick + 30 {
+        ctx.not_done()
+    } else {
+        copy: number = ctx.client_saved_number(mesh_block.unwrap(), "cleared_marker")
+        ctx.assert(copy == 0, "A block placed where a cleared one stood started from its saved data.")
+    }
+}
