@@ -288,14 +288,14 @@ build batch with `./gradlew --stop` in that loader's directory.
   missed release, not a routine Sunday.
 - Build's concurrency cancels an older run of the same ref, except on `main`. To run several
   variants at once, push the same commit to throwaway branches and dispatch each; delete them when
-  done. A dispatch waits for that ref's run to finish: check `gh run list --branch <ref> --limit 1
-  --json status` and dispatch nothing while it is queued or in progress, because the concurrency
-  cancels one of the two and neither produces a verdict. On 2026-11-28 six of ten dispatches were
-  cancelled, 1,060.6 of 1,503.9 dispatch minutes, and five dispatches of one branch spent 689.5
-  between them for nothing. A push cancels the same way: three push supersessions on 2026-11-29
-  spent 219.7 job minutes, 7.2 % of that window, so a subagent batches a fix into its next push
-  instead of pushing while its own run is in flight and unread. An experiment that changes only
-  `.github/scripts/` keeps the caches warm. Editing
+  done. A dispatch waits for that ref's run to finish: `.github/scripts/dispatch-build.py <ref>
+  [args]` refuses while the ref's newest `Build` run is queued or in progress and names the run to
+  watch, because the concurrency cancels one of the two and neither produces a verdict. On
+  2026-11-28 six of ten dispatches were cancelled, 1,060.6 of 1,503.9 dispatch minutes, and five
+  dispatches of one branch spent 689.5 between them for nothing. A push cancels the same way: three
+  push supersessions on 2026-11-29 spent 219.7 job minutes, 7.2 % of that window, so a subagent
+  batches a fix into its next push instead of pushing while its own run is in flight and unread.
+  An experiment that changes only `.github/scripts/` keeps the caches warm. Editing
   `.github/actions/setup-loader-build/action.yml`, a loader's `gradle.properties` or
   a build file misses the exact cache keys; editing `build.yml` does not. The Gradle dependencies
   fall back to the loader's previous entry (`restore-keys`), but the Minecraft toolchain has no
@@ -422,14 +422,16 @@ with `NoClassDefFoundError` (#1246).
   `GRUG_UPDATE_GOLDENS=1` on every loader job, dedicated leg and installed run, and an unmatched
   capture there is accepted under the running loader's own name instead of failing, so the run
   continues and writes the whole set. Each job uploads what it accepted as
-  `loader-<loader>-goldens`, red or not; merge the loaders' `mods/*/screenshots` trees. It replaces a
-  loader's existing reference when the rendering moved too, so review every PNG, and count them: a
-  loader the test runs on with no PNG of its own fails every later run of that leg (#1797), so the
-  list must hold one per loader, not only the ones the dispatch reached. Reading them means opening
-  them: no test compares two loaders' goldens, so a loader that draws a face missing or a shape
-  hollow keeps passing. The comparison is each loader's PNG of the same capture beside the others', a
-  replaced one beside its own previous PNG in git, and, for a port with a reference, beside the
-  reference job's live capture.
+  `loader-<loader>-goldens`, red or not; merge the loaders' `mods/*/screenshots` trees. A capture is
+  accepted only when it matches none of the directory's references, since `GrugScreenshots.verify`
+  passes on a match with any of them, so a loader whose capture matched another loader's PNG writes
+  nothing and keeps its older PNG through the retake. Review every PNG, and count them: a loader the
+  test runs on with no PNG of its own fails every later run of that leg (#1797), so the list must
+  hold one per loader, not only the ones the dispatch reached. Reading them means opening them: no
+  test compares two loaders' goldens, so a loader that draws a face missing or a shape hollow keeps
+  passing. Compare the whole accepted tree against git: each loader's PNG of the same capture beside
+  the others', a replaced one beside its own previous PNG, and, for a port with a reference, beside
+  the reference job's live capture.
 - Coverage stays at 100% on `core`, and comes from `mods/coverage/` alone: cover a host function
   with a grug test there first, then a Java test, and `@GrugGenerated` only as a last resort.
   The gate counts only the unit tests, each game run's boot and `mods/coverage/`'s tests, so
