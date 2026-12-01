@@ -4375,9 +4375,11 @@ local _any_generating() bool {
     if generating_valid and generating_state == state {
         return generating_answer
     }
-    generating_valid = true
-    generating_state = state
-    generating_answer = false
+    # The cache goes invalid first and is published only with a real answer: the 100 ms budget this
+    # frame shares with the draw above can end it inside the walk, and a frame that cached false for
+    # this state would never re-read it, because only a generation pass or an action writes the
+    # text, so the set would spin until the player touched a control. This is _count_all's pattern.
+    generating_valid = false
     length: number = String.length(state)
     newline: string = _newline()
     carriage: string = String.from_character(13)
@@ -4396,10 +4398,15 @@ local _any_generating() bool {
         }
         if _has_prefix(line, "shapeSet=") and _set_any_gen_pending(String.substring(line, 9, width)) {
             generating_answer = true
+            generating_state = state
+            generating_valid = true
             return true
         }
         start = end + 1
     }
+    generating_answer = false
+    generating_state = state
+    generating_valid = true
     return false
 }
 
