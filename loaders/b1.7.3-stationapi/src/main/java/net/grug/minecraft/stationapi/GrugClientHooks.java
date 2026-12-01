@@ -321,7 +321,7 @@ public class GrugClientHooks {
 
     /** The static form of {@link #isTestRunActive()}, for {@code InGameHudMixin}. */
     public static boolean isRunActive() {
-        return instance.isTestRunActive();
+        return instance != null && instance.isTestRunActive();
     }
 
     /**
