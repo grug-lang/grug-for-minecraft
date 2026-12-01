@@ -417,13 +417,13 @@ public class GrugFrameRenderer extends BlockEntityRenderer {
                     tessellator.vertex(lx, ly, lz, ux, vy);
 
                     tessellator.normal(0.0F, 0.0F, 1.0F);
-                    // The reference's west face runs the image the other way along x, so
-                    // the same tile reads from the same side of the box.
+                    // The reference's west face reads the image along +x where the east face
+                    // reads it along -x, so this tile is not mirrored.
                     shade(tessellator, GrugModelRenderer.SHADE[3], brightness);
-                    tessellator.vertex(lx, hy, hz, ux, 0.0);
-                    tessellator.vertex(lx, ly, hz, ux, vy);
-                    tessellator.vertex(hx, ly, hz, 0.0, vy);
-                    tessellator.vertex(hx, hy, hz, 0.0, 0.0);
+                    tessellator.vertex(lx, hy, hz, 0.0, 0.0);
+                    tessellator.vertex(lx, ly, hz, 0.0, vy);
+                    tessellator.vertex(hx, ly, hz, ux, vy);
+                    tessellator.vertex(hx, hy, hz, ux, 0.0);
 
                     tessellator.normal(-1.0F, 0.0F, 0.0F);
                     shade(tessellator, GrugModelRenderer.SHADE[4], brightness);
