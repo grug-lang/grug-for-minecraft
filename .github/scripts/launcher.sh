@@ -43,10 +43,13 @@ portablemc() {
 }
 
 # Starts a version in GAME_DIR, installing it first if needed, and replaces this shell so the
-# watcher's process group is the game's.
+# watcher's process group is the game's. The name decides the offline player's UUID, and 1.20.6's
+# default skin follows that UUID, so a capture that includes the hand draws a different arm for a
+# different name. GRUG_LAUNCH_USERNAME lets a caller use the name its development client signs in as
+# (launch-production.sh sets it per loader); everything else keeps the name the launcher always used.
 start() {
   install_portablemc
-  exec "${VENV_BIN}/portablemc${EXE}" --main-dir "$MAIN_DIR" start --mc-dir "$GAME_DIR" -u Player "$@"
+  exec "${VENV_BIN}/portablemc${EXE}" --main-dir "$MAIN_DIR" start --mc-dir "$GAME_DIR" -u "${GRUG_LAUNCH_USERNAME:-Player}" "$@"
 }
 
 # Writes a launcher profile under versions/, as an installer would.
