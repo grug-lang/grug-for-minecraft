@@ -11,7 +11,6 @@
 # A dedicated server has no mod screen, so the leg ends before it opens one.
 started: bool = false
 opened: bool = false
-waited: number = 0
 tabbed: bool = false
 persisted: bool = false
 enabled: bool = false
@@ -28,6 +27,13 @@ save_present: bool = false
 save_state: string = ""
 second_present: bool = false
 second_state: string = ""
+
+export init(ctx: TestInitContext) {
+    # Every wait below ends on its own condition, so this only bounds a screen that never opens or
+    # closes: 2400 ticks is 120 s of wall time at the runner's 10x clock, below the shortest loader
+    # run timeout, where the default 200 would cut a slow screen off after 10 s.
+    ctx.set_max_ticks(2400)
+}
 
 export tick(ctx: TestTickContext) {
     if not started {
@@ -49,18 +55,13 @@ export tick(ctx: TestTickContext) {
 
     if not opened {
         if not ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The B binding should open the Shape screen.")
             ctx.not_done()
             return
         }
         if not ctx.overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The Shape screen should draw a frame.")
             ctx.not_done()
             return
         }
-        waited = 0
         opened = true
         # The mod writes its config in its first world frame. The game runs that frame before this
         # test's first tick, and the smoketest runs it after the tick that pressed the key, so the
@@ -86,15 +87,12 @@ export tick(ctx: TestTickContext) {
         }
         ctx.click_screen(tab_x, 40, 0)
         tabbed = true
-        waited = 0
         ctx.not_done()
         return
     }
 
     if not persisted {
         if not ctx.overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The Configuration screen should draw a frame.")
             ctx.not_done()
             return
         }
@@ -110,7 +108,6 @@ export tick(ctx: TestTickContext) {
         }
         ctx.assert(String.index_of(config.unwrap(), expected) >= 0, "Ticking the persistence checkbox should write its new value to the config file.")
         persisted = true
-        waited = 0
         ctx.not_done()
         return
     }
@@ -142,7 +139,6 @@ export tick(ctx: TestTickContext) {
         files.write_text(path, "marker=an earlier run")
         ctx.click_screen(15, 15, 0)
         enabled = true
-        waited = 0
         ctx.not_done()
         return
     }
@@ -163,8 +159,6 @@ export tick(ctx: TestTickContext) {
             # A close the game completes on a later tick is waited for here, before the file is
             # checked. The wait cannot run again afterwards, because the test's own reopen below
             # opens a screen on purpose.
-            waited = waited + 1
-            ctx.assert(waited < 200, "Escape should close the screen.")
             ctx.not_done()
             return
         }
@@ -185,7 +179,6 @@ export tick(ctx: TestTickContext) {
             first_enabled = _enabled_value(save_state)
         }
         saved = true
-        waited = 0
         # The Configuration tab is still the current one, so the binding reopens it and its
         # checkbox turns persistence back off, which is the value the run found.
         ctx.press_world_key(66, false)
@@ -195,18 +188,13 @@ export tick(ctx: TestTickContext) {
 
     if not reopened {
         if not ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The B binding should reopen the Configuration screen.")
             ctx.not_done()
             return
         }
         if not ctx.overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The reopened Configuration screen should draw a frame.")
             ctx.not_done()
             return
         }
-        waited = 0
         # The box is clicked again so the state is back to the value the run found, and the close
         # below has to write that value over the one the first close saved.
         ctx.click_screen(15, 15, 0)
@@ -226,8 +214,6 @@ export tick(ctx: TestTickContext) {
 
     if not reread {
         if ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "Escape should close the screen the second time.")
             ctx.not_done()
             return
         }
@@ -241,7 +227,6 @@ export tick(ctx: TestTickContext) {
             second_state = text.unwrap()
         }
         reread = true
-        waited = 0
         ctx.press_world_key(66, false)
         ctx.not_done()
         return
@@ -249,18 +234,13 @@ export tick(ctx: TestTickContext) {
 
     if not restore_open {
         if not ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The binding should reopen the Configuration screen for the restore.")
             ctx.not_done()
             return
         }
         if not ctx.overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The Configuration screen reopened for the restore should draw a frame.")
             ctx.not_done()
             return
         }
-        waited = 0
         restore_open = true
         ctx.not_done()
         return

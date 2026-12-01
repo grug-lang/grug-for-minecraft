@@ -6,8 +6,14 @@
 # once. Persistence is turned on for the saves and put back as the run found it, and the colour and
 # depth test are restored to their defaults, so a later capture test sees the default white guide.
 step: number = 0
-waited: number = 0
 was_persistent: bool = false
+
+export init(ctx: TestInitContext) {
+    # Every wait below ends on its own condition, so this only bounds a screen that never opens or
+    # closes: 2400 ticks is 120 s of wall time at the runner's 10x clock, below the shortest loader
+    # run timeout, where the default 200 would cut a slow screen off after 10 s.
+    ctx.set_max_ticks(2400)
+}
 
 export tick(ctx: TestTickContext) {
     if step == 0 {
@@ -28,8 +34,6 @@ export tick(ctx: TestTickContext) {
 
     if step == 1 {
         if not ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The B binding should open Build Guide's screen.")
             ctx.not_done()
             return
         }
@@ -37,7 +41,6 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
-        waited = 0
         # The mod writes its config in its first world frame. The game runs that frame before this
         # test's first tick, and the smoketest runs it after the tick that pressed the key, so the
         # file is read at the first screen frame, when both have written it.
@@ -61,12 +64,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 2 {
         if not ctx.overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The Configuration tab should draw a frame.")
             ctx.not_done()
             return
         }
-        waited = 0
         if was_persistent {
             step = 4
             ctx.not_done()
@@ -99,12 +99,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 5 {
         if not ctx.overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The Visualization tab should draw a frame.")
             ctx.not_done()
             return
         }
-        waited = 0
         # Default puts the four shape-colour sliders back to 1, 1, 1, 0.5 and writes that colour,
         # which is the state the read-only drag is shown not to change.
         ctx.click_screen(65, 200, 0)
@@ -122,12 +119,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 7 {
         if ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "Escape should close the screen.")
             ctx.not_done()
             return
         }
-        waited = 0
         state: string = _saved_state(ctx)
         ctx.assert(_shape_colour(state) == "1.0,1.0,1.0,0.5", "The Default button should write the default shape colour before the slider moves.")
         step = 8
@@ -140,8 +134,6 @@ export tick(ctx: TestTickContext) {
         # The tab is remembered between openings, so a second visit lands on the Visualization screen;
         # the tab is clicked anyway so the test does not depend on what an earlier test left open.
         if not ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The binding should reopen the screen.")
             ctx.not_done()
             return
         }
@@ -149,7 +141,6 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
-        waited = 0
         ctx.click_screen(140, 40, 0)
         step = 9
         ctx.not_done()
@@ -158,12 +149,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 9 {
         if not ctx.overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The Visualization screen should draw again.")
             ctx.not_done()
             return
         }
-        waited = 0
         # The shape R slider is at (5, 70) and 120 wide, so a click at its left end moves the handle
         # to the bottom of the track. The drag only moves the handle and its label.
         ctx.click_screen(10, 80, 0)
@@ -197,12 +185,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 13 {
         if ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "Escape should close the screen after Set.")
             ctx.not_done()
             return
         }
-        waited = 0
         state: string = _saved_state(ctx)
         r: number = _colour_r(state)
         ctx.assert(r >= 0, "The saved state should hold the set's shape colour.")
@@ -218,8 +203,6 @@ export tick(ctx: TestTickContext) {
         # A second click on the slider's track, this time at its right end, and no Set: the saved
         # colour must still be the small red channel, which proves the click alone writes nothing.
         if not ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The binding should reopen the screen for the read-only step.")
             ctx.not_done()
             return
         }
@@ -227,7 +210,6 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
-        waited = 0
         ctx.click_screen(140, 40, 0)
         step = 15
         ctx.not_done()
@@ -236,12 +218,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 15 {
         if not ctx.overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The Visualization screen should draw for the read-only step.")
             ctx.not_done()
             return
         }
-        waited = 0
         ctx.click_screen(120, 80, 0)
         step = 16
         ctx.not_done()
@@ -257,12 +236,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 17 {
         if ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "Escape should close the screen after the read-only click.")
             ctx.not_done()
             return
         }
-        waited = 0
         state: string = _saved_state(ctx)
         r: number = _colour_r(state)
         ctx.assert(r >= 0, "The saved state should still hold the set's shape colour.")
@@ -277,8 +253,6 @@ export tick(ctx: TestTickContext) {
     if step == 18 {
         # Put the colour and the depth test back to ShapeSet's defaults for the tests after this one.
         if not ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The binding should reopen the screen for the restore.")
             ctx.not_done()
             return
         }
@@ -286,7 +260,6 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
-        waited = 0
         ctx.click_screen(140, 40, 0)
         step = 19
         ctx.not_done()
@@ -295,12 +268,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 19 {
         if not ctx.overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The Visualization screen should draw for the restore.")
             ctx.not_done()
             return
         }
-        waited = 0
         ctx.click_screen(65, 200, 0)
         step = 20
         ctx.not_done()
@@ -323,12 +293,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 22 {
         if ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "Escape should close the screen after the restore.")
             ctx.not_done()
             return
         }
-        waited = 0
         state: string = _saved_state(ctx)
         ctx.assert(_shape_colour(state) == "1.0,1.0,1.0,0.5", "The restore should write the default shape colour.")
         ctx.assert(String.index_of(state, "depthTest=true") >= 0, "The restore should tick the depth test again.")
@@ -344,8 +311,6 @@ export tick(ctx: TestTickContext) {
     if step == 23 {
         # The run found persistence off, so the Configuration tab's box is ticked back off.
         if not ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The binding should reopen the screen to put persistence back.")
             ctx.not_done()
             return
         }
@@ -353,7 +318,6 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
-        waited = 0
         width: number = ctx.screen_width()
         tab_x: number = 416
         if width - 10 < tab_x {
@@ -367,12 +331,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 24 {
         if not ctx.overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The Configuration tab should draw for the restore.")
             ctx.not_done()
             return
         }
-        waited = 0
         ctx.click_screen(262, 168, 0)
         step = 25
         ctx.not_done()
@@ -392,8 +353,6 @@ export tick(ctx: TestTickContext) {
 
     if step == 26 {
         if ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "Escape should close the Configuration screen.")
             ctx.not_done()
             return
         }

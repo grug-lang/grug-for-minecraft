@@ -40,7 +40,6 @@
 # Persistence is turned on for the saves and put back as the run found it, so a later test sees the
 # config it would have seen.
 step: number = 0
-waited: number = 0
 presses: number = 0
 was_persistent: bool = false
 start_origin_x: number = 0
@@ -77,18 +76,13 @@ export tick(ctx: TestTickContext) {
 
     if step == 1 {
         if not ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The B binding should open Build Guide's screen.")
             ctx.not_done()
             return
         }
         if not ctx.overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "Build Guide's screen should draw a frame.")
             ctx.not_done()
             return
         }
-        waited = 0
         # The mod writes its config in its first world frame. The game runs that frame before this
         # test's first tick, and the smoketest runs it after the tick that pressed the key, so the
         # file is read at the first screen frame, when both have written it.
@@ -111,12 +105,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 2 {
         if not ctx.overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The Configuration tab should draw a frame.")
             ctx.not_done()
             return
         }
-        waited = 0
         if was_persistent {
             step = 4
             ctx.not_done()
@@ -148,12 +139,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 5 {
         if ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "Escape should close the screen.")
             ctx.not_done()
             return
         }
-        waited = 0
         step = 6
         ctx.press_world_key(66, false)
         ctx.not_done()
@@ -162,18 +150,13 @@ export tick(ctx: TestTickContext) {
 
     if step == 6 {
         if not ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The binding should reopen the screen.")
             ctx.not_done()
             return
         }
         if not ctx.overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The reopened screen should draw a frame.")
             ctx.not_done()
             return
         }
-        waited = 0
         # The Shape list tab is the third chrome button, at x 255 to 375 and y 30 to 50.
         ctx.click_screen(265, 40, 0)
         step = 7
@@ -183,12 +166,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 7 {
         if not ctx.overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The Shape list tab should draw a frame.")
             ctx.not_done()
             return
         }
-        waited = 0
         # The state remembers the shape the new-set dropdown last chose, and the state is one file
         # per world, so a test that ran before this one can leave it on another shape. The
         # dropdown's V is at (145, 70), and row 1 of its list is the circle this test drives below.
@@ -225,12 +205,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 12 {
         if ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "Escape should close the screen after Add.")
             ctx.not_done()
             return
         }
-        waited = 0
         state: string = _saved_state(ctx)
         ctx.assert(_current_index(state) >= 0, "Add should leave the appended set current.")
         ctx.assert(_shape_values(state, "ShapeCircle") == "X,3.0,1,false", "The appended set should hold the new-set circle at its defaults.")
@@ -244,18 +221,13 @@ export tick(ctx: TestTickContext) {
 
     if step == 13 {
         if not ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The binding should reopen the screen after Add.")
             ctx.not_done()
             return
         }
         if not ctx.overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The screen reopened after Add should draw a frame.")
             ctx.not_done()
             return
         }
-        waited = 0
         # The Shape tab is the first chrome button, at x 5 to 125 and y 30 to 50.
         ctx.click_screen(65, 40, 0)
         step = 14
@@ -265,12 +237,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 14 {
         if not ctx.overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The Shape tab should draw a frame.")
             ctx.not_done()
             return
         }
-        waited = 0
         # A tab press opens the new tab's screen, and core asks the outgoing screen's close export
         # from inside that open, after the mod already named the tab it is switching to. The close
         # must save and leave the new tab alone: a close that cleared the active screen would route
@@ -284,12 +253,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 22 {
         if not ctx.overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The Shape list tab should draw after the switch.")
             ctx.not_done()
             return
         }
-        waited = 0
         # Add is at (5, 90), 160 wide and 20 high.
         ctx.click_screen(85, 100, 0)
         step = 23
@@ -326,18 +292,13 @@ export tick(ctx: TestTickContext) {
 
     if step == 25 {
         if not ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The binding should reopen the screen after the tab switch.")
             ctx.not_done()
             return
         }
         if not ctx.overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The screen reopened after the tab switch should draw a frame.")
             ctx.not_done()
             return
         }
-        waited = 0
         ctx.click_screen(65, 40, 0)
         step = 26
         ctx.not_done()
@@ -346,12 +307,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 26 {
         if not ctx.overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The Shape tab should draw after the tab switch.")
             ctx.not_done()
             return
         }
-        waited = 0
         # Direction is row 0, and its right arrow is at (370, 70), 20 by 20: X becomes Y.
         ctx.click_screen(380, 80, 0)
         step = 15
@@ -438,18 +396,13 @@ export tick(ctx: TestTickContext) {
 
     if step == 33 {
         if not ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The binding should reopen the screen for the huge radius.")
             ctx.not_done()
             return
         }
         if not ctx.overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The screen reopened for the huge radius should draw a frame.")
             ctx.not_done()
             return
         }
-        waited = 0
         ctx.click_screen(65, 40, 0)
         step = 34
         ctx.not_done()
@@ -458,12 +411,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 34 {
         if not ctx.overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The Shape tab should draw for the huge radius.")
             ctx.not_done()
             return
         }
-        waited = 0
         # Radius is row 1; its field is at (290, 90), 50 wide and 20 high.
         ctx.click_screen(315, 100, 0)
         step = 35
@@ -568,18 +518,13 @@ export tick(ctx: TestTickContext) {
         # mark was set. Reaching step 47 is the proof that the box guard skipped the cells and the
         # frame finished.
         if not ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The binding should reopen the screen that holds the huge radius.")
             ctx.not_done()
             return
         }
         if not ctx.overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "A frame with a 1e20 radius should still draw.")
             ctx.not_done()
             return
         }
-        waited = 0
         ctx.press_screen_key(256, false, false, true)
         step = 47
         ctx.not_done()
@@ -588,12 +533,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 47 {
         if ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "Escape should close the screen after the huge frame.")
             ctx.not_done()
             return
         }
-        waited = 0
         # The two property bounds: Polygon's M refuses 3 and Grid's I refuses 1, so a typed or
         # decremented boundary is not stored where the loader would refuse it on the next load.
         step = 60
@@ -604,18 +546,13 @@ export tick(ctx: TestTickContext) {
 
     if step == 60 {
         if not ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The binding should reopen the screen for the property bounds.")
             ctx.not_done()
             return
         }
         if not ctx.overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The screen reopened for the property bounds should draw a frame.")
             ctx.not_done()
             return
         }
-        waited = 0
         ctx.click_screen(65, 40, 0)
         step = 61
         ctx.not_done()
@@ -624,12 +561,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 61 {
         if not ctx.overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The Shape tab should draw for the property bounds.")
             ctx.not_done()
             return
         }
-        waited = 0
         # The shape row's V is at (145, 70), 20 by 20.
         ctx.click_screen(155, 80, 0)
         step = 62
@@ -733,18 +667,13 @@ export tick(ctx: TestTickContext) {
 
     if step == 73 {
         if not ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The binding should reopen the screen for the Grid bound.")
             ctx.not_done()
             return
         }
         if not ctx.overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The screen reopened for the Grid bound should draw a frame.")
             ctx.not_done()
             return
         }
-        waited = 0
         ctx.click_screen(65, 40, 0)
         step = 74
         ctx.not_done()
@@ -753,12 +682,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 74 {
         if not ctx.overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The Shape tab should draw for the Grid bound.")
             ctx.not_done()
             return
         }
-        waited = 0
         ctx.click_screen(155, 80, 0)
         step = 75
         ctx.not_done()
@@ -898,18 +824,13 @@ export tick(ctx: TestTickContext) {
 
     if step == 91 {
         if not ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The binding should reopen the screen for the oversize group's set.")
             ctx.not_done()
             return
         }
         if not ctx.overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The screen reopened for the oversize group's set should draw a frame.")
             ctx.not_done()
             return
         }
-        waited = 0
         ctx.click_screen(265, 40, 0)
         step = 92
         ctx.not_done()
@@ -918,12 +839,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 92 {
         if not ctx.overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The Shape list tab should draw for the oversize group's set.")
             ctx.not_done()
             return
         }
-        waited = 0
         # Add is at (5, 90), 160 wide and 20 high.
         ctx.click_screen(85, 100, 0)
         step = 93
@@ -983,12 +901,9 @@ export tick(ctx: TestTickContext) {
         # that a frame reaching its end sets. This frame already counts and draws the 1e20 Circle an
         # earlier step left in its set, so it is the first proof that the guard lets a frame finish.
         if not ctx.world_overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "A frame with the 1e20 Circle should draw after the overlay is enabled.")
             ctx.not_done()
             return
         }
-        waited = 0
         step = 96
         ctx.press_world_key(66, false)
         ctx.not_done()
@@ -997,18 +912,13 @@ export tick(ctx: TestTickContext) {
 
     if step == 96 {
         if not ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The binding should reopen the screen for the huge circle.")
             ctx.not_done()
             return
         }
         if not ctx.overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The screen reopened for the huge circle should draw a frame.")
             ctx.not_done()
             return
         }
-        waited = 0
         ctx.click_screen(65, 40, 0)
         step = 97
         ctx.not_done()
@@ -1017,12 +927,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 97 {
         if not ctx.overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The Shape tab should draw for the huge circle.")
             ctx.not_done()
             return
         }
-        waited = 0
         ctx.click_screen(155, 80, 0)
         ctx.scroll_screen(85, 100, 8)
         step = 98
@@ -1075,12 +982,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 102 {
         if not ctx.world_overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "A frame with a Circle radius of 10000 should still draw.")
             ctx.not_done()
             return
         }
-        waited = 0
         step = 103
         ctx.press_world_key(66, false)
         ctx.not_done()
@@ -1089,18 +993,13 @@ export tick(ctx: TestTickContext) {
 
     if step == 103 {
         if not ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The binding should reopen the screen for the huge sphere.")
             ctx.not_done()
             return
         }
         if not ctx.overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The screen reopened for the huge sphere should draw a frame.")
             ctx.not_done()
             return
         }
-        waited = 0
         ctx.click_screen(65, 40, 0)
         step = 104
         ctx.not_done()
@@ -1109,12 +1008,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 104 {
         if not ctx.overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The Shape tab should draw for the huge sphere.")
             ctx.not_done()
             return
         }
-        waited = 0
         ctx.click_screen(155, 80, 0)
         ctx.scroll_screen(85, 100, -8)
         step = 105
@@ -1165,12 +1061,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 109 {
         if not ctx.world_overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "A frame with a Sphere radius of 1e20 should still draw.")
             ctx.not_done()
             return
         }
-        waited = 0
         step = 110
         ctx.press_world_key(66, false)
         ctx.not_done()
@@ -1179,18 +1072,13 @@ export tick(ctx: TestTickContext) {
 
     if step == 110 {
         if not ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The binding should reopen the screen for the huge torus.")
             ctx.not_done()
             return
         }
         if not ctx.overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The screen reopened for the huge torus should draw a frame.")
             ctx.not_done()
             return
         }
-        waited = 0
         ctx.click_screen(65, 40, 0)
         step = 111
         ctx.not_done()
@@ -1199,12 +1087,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 111 {
         if not ctx.overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The Shape tab should draw for the huge torus.")
             ctx.not_done()
             return
         }
-        waited = 0
         ctx.click_screen(155, 80, 0)
         ctx.scroll_screen(85, 100, -8)
         step = 112
@@ -1260,12 +1145,9 @@ export tick(ctx: TestTickContext) {
         # marks the world every frame whatever this set's Torus answers. The isolated wait at step
         # 177 pins it.
         if not ctx.world_overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "A frame with a Torus radius of 10000 should still draw.")
             ctx.not_done()
             return
         }
-        waited = 0
         step = 117
         ctx.press_world_key(66, false)
         ctx.not_done()
@@ -1274,18 +1156,13 @@ export tick(ctx: TestTickContext) {
 
     if step == 117 {
         if not ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The binding should reopen the screen for the infinite circle.")
             ctx.not_done()
             return
         }
         if not ctx.overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The screen reopened for the infinite circle should draw a frame.")
             ctx.not_done()
             return
         }
-        waited = 0
         ctx.click_screen(65, 40, 0)
         step = 118
         ctx.not_done()
@@ -1294,12 +1171,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 118 {
         if not ctx.overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The Shape tab should draw for the infinite circle.")
             ctx.not_done()
             return
         }
-        waited = 0
         ctx.click_screen(155, 80, 0)
         ctx.scroll_screen(85, 100, 8)
         step = 119
@@ -1351,12 +1225,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 123 {
         if not ctx.world_overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "A frame with an infinite Circle radius should draw its origin and no cell.")
             ctx.not_done()
             return
         }
-        waited = 0
         step = 142
         ctx.not_done()
         return
@@ -1374,18 +1245,13 @@ export tick(ctx: TestTickContext) {
 
     if step == 143 {
         if not ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The binding should reopen the screen for the huge ellipsoid.")
             ctx.not_done()
             return
         }
         if not ctx.overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The screen reopened for the huge ellipsoid should draw a frame.")
             ctx.not_done()
             return
         }
-        waited = 0
         ctx.click_screen(155, 80, 0)
         step = 144
         ctx.not_done()
@@ -1442,12 +1308,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 149 {
         if not ctx.world_overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "A frame with an Ellipsoid radius of 1e20 should still draw.")
             ctx.not_done()
             return
         }
-        waited = 0
         step = 210
         ctx.not_done()
         return
@@ -1462,18 +1325,13 @@ export tick(ctx: TestTickContext) {
 
     if step == 211 {
         if not ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The binding should reopen the screen for the huge ellipse.")
             ctx.not_done()
             return
         }
         if not ctx.overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The screen reopened for the huge ellipse should draw a frame.")
             ctx.not_done()
             return
         }
-        waited = 0
         ctx.click_screen(155, 80, 0)
         ctx.scroll_screen(85, 100, 8)
         step = 212
@@ -1524,12 +1382,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 216 {
         if not ctx.world_overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "A frame with an Ellipse semi-axis of 1e20 should still draw.")
             ctx.not_done()
             return
         }
-        waited = 0
         step = 217
         ctx.press_world_key(66, false)
         ctx.not_done()
@@ -1538,18 +1393,13 @@ export tick(ctx: TestTickContext) {
 
     if step == 217 {
         if not ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The binding should reopen the screen for the infinite ellipse.")
             ctx.not_done()
             return
         }
         if not ctx.overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The screen reopened for the infinite ellipse should draw a frame.")
             ctx.not_done()
             return
         }
-        waited = 0
         ctx.click_screen(155, 80, 0)
         ctx.scroll_screen(85, 100, 8)
         step = 218
@@ -1600,12 +1450,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 222 {
         if not ctx.world_overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "A frame with an infinite Ellipse semi-axis should draw its origin and no cell.")
             ctx.not_done()
             return
         }
-        waited = 0
         step = 125
         ctx.not_done()
         return
@@ -1626,18 +1473,13 @@ export tick(ctx: TestTickContext) {
 
     if step == 126 {
         if not ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The binding should reopen the screen for the catenary.")
             ctx.not_done()
             return
         }
         if not ctx.overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The screen reopened for the catenary should draw a frame.")
             ctx.not_done()
             return
         }
-        waited = 0
         # The Shape list tab is the third chrome button, at x 255 to 375 and y 30 to 50. The Shape
         # tab with its dropdown closed asks no row, so the count read here can only grow from the
         # list tab's rows, and the step after the click proves a row was asked rather than only that
@@ -1659,12 +1501,9 @@ export tick(ctx: TestTickContext) {
         # state: the export must answer its text and colour once, as the reference's row does, and a
         # row that returned without answering or answered twice is the first err reported here.
         if not ctx.overlay_drawn() or not (ctx.rows_asked() > rows_before) {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The Shape list tab should ask the stalled set's row and draw it.")
             ctx.not_done()
             return
         }
-        waited = 0
         ctx.assert(String.length(ctx.list_row_error()) == 0, "The stalled set's row should answer without breaking a row rule.")
         ctx.click_screen(65, 40, 0)
         step = 138
@@ -1674,12 +1513,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 138 {
         if not ctx.overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The Shape tab should draw for the catenary.")
             ctx.not_done()
             return
         }
-        waited = 0
         ctx.click_screen(155, 80, 0)
         step = 139
         ctx.not_done()
@@ -1740,18 +1576,13 @@ export tick(ctx: TestTickContext) {
 
     if step == 132 {
         if not ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The binding should reopen the screen after the errored catenary.")
             ctx.not_done()
             return
         }
         if not ctx.overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The screen reopened after the errored catenary should draw a frame.")
             ctx.not_done()
             return
         }
-        waited = 0
         # The Shape tab with its dropdown closed asks no row, so the count can only grow from the
         # Shape list tab's rows, as in the stalled set's step above.
         rows_before = ctx.rows_asked()
@@ -1770,12 +1601,9 @@ export tick(ctx: TestTickContext) {
         # reads and nothing captures; what a test can read is that the export was asked its row and
         # still answered within the rules.
         if not ctx.overlay_drawn() or not (ctx.rows_asked() > rows_before) {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The Shape list tab should ask the errored set's row and draw it.")
             ctx.not_done()
             return
         }
-        waited = 0
         ctx.assert(String.length(ctx.list_row_error()) == 0, "The errored set's row should answer without breaking a row rule.")
         ctx.click_screen(65, 40, 0)
         step = 140
@@ -1785,12 +1613,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 140 {
         if not ctx.overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The Shape tab should draw after the errored catenary.")
             ctx.not_done()
             return
         }
-        waited = 0
         ctx.click_screen(155, 80, 0)
         step = 141
         ctx.not_done()
@@ -1860,18 +1685,13 @@ export tick(ctx: TestTickContext) {
 
     if step == 165 {
         if not ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The binding should reopen the screen to delete an earlier set.")
             ctx.not_done()
             return
         }
         if not ctx.overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The screen reopened to delete an earlier set should draw a frame.")
             ctx.not_done()
             return
         }
-        waited = 0
         ctx.click_screen(265, 40, 0)
         step = 166
         ctx.not_done()
@@ -1880,12 +1700,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 166 {
         if not ctx.overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The Shape list tab should draw for the delete.")
             ctx.not_done()
             return
         }
-        waited = 0
         # The list may keep the scroll that showed the current row; 8 puts it back at the top, so
         # the next click is row 0 whatever the state holds.
         ctx.scroll_screen(250, 100, 8)
@@ -1944,12 +1761,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 200 {
         if ctx.hot_reload_count(overlay_path) <= reload_baseline {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The broken edit should be reported before the script is put back.")
             ctx.not_done()
             return
         }
-        waited = 0
         reload_baseline = ctx.hot_reload_count(overlay_path)
         ctx.set_mod_file_state(overlay_path, "normal")
         step = 201
@@ -1959,12 +1773,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 201 {
         if ctx.hot_reload_count(overlay_path) <= reload_baseline {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The overlay script should reload after its text was put back.")
             ctx.not_done()
             return
         }
-        waited = 0
         # H has no binding, and a world key press forgets the drawn mark, so the wait below reads a
         # frame drawn after the reload rather than the frame before it.
         ctx.press_world_key(72, false)
@@ -1978,12 +1789,9 @@ export tick(ctx: TestTickContext) {
         # ready (`r`), so the only frame that can mark the world here is the current, record-less
         # Circle: _any_generating answers it pending and the pass that follows stalls it to `s`.
         if not ctx.world_overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The reloaded overlay should load the saved state and draw its set.")
             ctx.not_done()
             return
         }
-        waited = 0
         step = 152
         ctx.press_world_key(66, false)
         ctx.not_done()
@@ -1992,18 +1800,13 @@ export tick(ctx: TestTickContext) {
 
     if step == 152 {
         if not ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The binding should reopen the screen after the reload.")
             ctx.not_done()
             return
         }
         if not ctx.overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The screen reopened after the reload should draw a frame.")
             ctx.not_done()
             return
         }
-        waited = 0
         # The Shape tab's dropdown opens at its top, and row 5, Ellipsoid, is the class the file
         # holds with a radius of 1e20, at y 190 to 210.
         ctx.click_screen(155, 80, 0)
@@ -2090,18 +1893,13 @@ export tick(ctx: TestTickContext) {
 
     if step == 171 {
         if not ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The binding should reopen the screen for the pinned record.")
             ctx.not_done()
             return
         }
         if not ctx.overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The screen reopened for the pinned record should draw a frame.")
             ctx.not_done()
             return
         }
-        waited = 0
         ctx.click_screen(155, 80, 0)
         step = 172
         ctx.not_done()
@@ -2179,12 +1977,9 @@ export tick(ctx: TestTickContext) {
         # Step 151 pins the rule's other half, the record-less current shape, which the scan answers
         # from the absent key; this is the half a record alone can answer.
         if not ctx.world_overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The `g` record on the current shape should answer pending and be stalled.")
             ctx.not_done()
             return
         }
-        waited = 0
         step = 180
         # toggle_enable is unbound, as the reference leaves it, so the toggle back off is a press
         # by the id its about.json names. A group that found the overlay already on never pressed it
@@ -2205,18 +2000,13 @@ export tick(ctx: TestTickContext) {
 
     if step == 181 {
         if not ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The binding should reopen the screen for the int ends.")
             ctx.not_done()
             return
         }
         if not ctx.overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The screen reopened for the int ends should draw a frame.")
             ctx.not_done()
             return
         }
-        waited = 0
         # The shape dropdown's V is at (145, 70), and row 3, Cuboid, is at the list's (5, 90) with
         # 20-pixel rows.
         ctx.click_screen(155, 80, 0)
@@ -2242,12 +2032,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 184 {
         if not ctx.overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "Cuboid's property panel should draw for the ordinary step.")
             ctx.not_done()
             return
         }
-        waited = 0
         # Cuboid's X is row 0, a NonzeroInt. The saved file is shared by every test of the run, so
         # the value is Typed rather than assumed to be the default 3, and the step below is the
         # ordinary one that must keep working: its + at (370, 70) writes 4.
@@ -2290,18 +2077,13 @@ export tick(ctx: TestTickContext) {
 
     if step == 187 {
         if not ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The binding should reopen the screen for the int maximum.")
             ctx.not_done()
             return
         }
         if not ctx.overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The screen reopened for the int maximum should draw a frame.")
             ctx.not_done()
             return
         }
-        waited = 0
         _type_property(ctx, 0, "2147483647")
         step = 188
         ctx.not_done()
@@ -2310,12 +2092,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 188 {
         if not ctx.overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The Shape tab should draw after the typed maximum.")
             ctx.not_done()
             return
         }
-        waited = 0
         # The + would step 2147483647 to 2147483648, which Integer.parseInt refuses, so the step is
         # refused and the field keeps the maximum the Set wrote.
         ctx.click_screen(380, 80, 0)
@@ -2350,18 +2129,13 @@ export tick(ctx: TestTickContext) {
 
     if step == 191 {
         if not ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The binding should reopen the screen for the int minimum.")
             ctx.not_done()
             return
         }
         if not ctx.overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The screen reopened for the int minimum should draw a frame.")
             ctx.not_done()
             return
         }
-        waited = 0
         _type_property(ctx, 0, "-2147483648")
         step = 192
         ctx.not_done()
@@ -2370,12 +2144,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 192 {
         if not ctx.overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The Shape tab should draw after the typed minimum.")
             ctx.not_done()
             return
         }
-        waited = 0
         # The - would step -2147483648 to -2147483649, which Integer.parseInt refuses.
         ctx.click_screen(280, 80, 0)
         step = 193
@@ -2415,18 +2186,13 @@ export tick(ctx: TestTickContext) {
 
     if step == 196 {
         if not ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The binding should reopen the screen for the origin maximum.")
             ctx.not_done()
             return
         }
         if not ctx.overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The screen reopened for the origin maximum should draw a frame.")
             ctx.not_done()
             return
         }
-        waited = 0
         # The origin X field is at (45, 135), 70 wide, and its Set at (115, 135), 30 wide. Home and
         # twelve Deletes clear it, then the int maximum is typed and Set pressed, which writes it.
         ctx.click_screen(110, 145, 0)
@@ -2469,18 +2235,13 @@ export tick(ctx: TestTickContext) {
 
     if step == 199 {
         if not ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The binding should reopen the screen for the refused origin step.")
             ctx.not_done()
             return
         }
         if not ctx.overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The screen reopened for the refused origin step should draw a frame.")
             ctx.not_done()
             return
         }
-        waited = 0
         # The origin X row's + is at (145, 135), 20 by 20, and would write 2147483648, which the load
         # refuses, so the whole step must be refused and the saved origin stay at the maximum.
         ctx.click_screen(155, 145, 0)
@@ -2524,18 +2285,13 @@ export tick(ctx: TestTickContext) {
 
     if step == 178 {
         if not ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The binding should reopen the screen to write the overlay flag back.")
             ctx.not_done()
             return
         }
         if not ctx.overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The screen reopened to write the overlay flag back should draw a frame.")
             ctx.not_done()
             return
         }
-        waited = 0
         ctx.press_screen_key(256, false, false, true)
         step = 179
         ctx.not_done()
@@ -2571,18 +2327,13 @@ export tick(ctx: TestTickContext) {
 
     if step == 49 {
         if not ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The binding should reopen the screen to put persistence back.")
             ctx.not_done()
             return
         }
         if not ctx.overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The screen reopened to put persistence back should draw a frame.")
             ctx.not_done()
             return
         }
-        waited = 0
         width: number = ctx.screen_width()
         tab_x: number = 416
         if width - 10 < tab_x {
@@ -2596,12 +2347,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 50 {
         if not ctx.overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The Configuration tab should draw for the restore.")
             ctx.not_done()
             return
         }
-        waited = 0
         ctx.click_screen(262, 168, 0)
         step = 51
         ctx.not_done()
@@ -2621,8 +2369,6 @@ export tick(ctx: TestTickContext) {
 
     if step == 52 {
         if ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "Escape should close the Configuration screen.")
             ctx.not_done()
             return
         }

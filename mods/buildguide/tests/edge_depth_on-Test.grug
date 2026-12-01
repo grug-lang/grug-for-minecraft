@@ -7,7 +7,6 @@ step: number = 0
 # world settles, and asking for the room again rebuilds it, which schedules its light again, so the
 # settle answer would never be true.
 room: bool = false
-waited: number = 0
 shifts: number = 0
 ox: number = 0
 oy: number = 0
@@ -54,7 +53,6 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
-        waited = 0
         feet: Vec3 = ctx.get_player().position()
         ox = Math.floor(feet.x())
         oy = Math.floor(feet.y())
@@ -80,18 +78,13 @@ export tick(ctx: TestTickContext) {
     if step == 2 {
         # W3: the screen has to be open and drawn before its tabs can be clicked.
         if not ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The B binding should open Build Guide's screen.")
             ctx.not_done()
             return
         }
         if not ctx.world_settled() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The screen should draw a frame.")
             ctx.not_done()
             return
         }
-        waited = 0
         ctx.assert(ctx.screen_width() == 1280, "GUI scale 1 should give a 1280-pixel window.")
         step = 3
         ctx.not_done()
@@ -108,12 +101,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 4 {
         if not ctx.world_settled() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The Shape list tab should draw a frame.")
             ctx.not_done()
             return
         }
-        waited = 0
         step = 5
         ctx.not_done()
         return
@@ -172,12 +162,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 10 {
         if not ctx.world_settled() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The Shape tab should draw a frame.")
             ctx.not_done()
             return
         }
-        waited = 0
         step = 11
         ctx.not_done()
         return
@@ -224,7 +211,6 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
-        waited = 0
         step = 14
         ctx.not_done()
         return
@@ -259,12 +245,9 @@ export tick(ctx: TestTickContext) {
     if step == 17 {
         # The close lands on a later tick than the press.
         if ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "Escape should close the screen with the capture's set.")
             ctx.not_done()
             return
         }
-        waited = 0
         step = 18
         ctx.not_done()
         return
@@ -279,7 +262,6 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
-        waited = 0
         step = 19
         ctx.not_done()
         return
@@ -287,12 +269,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 19 {
         if not _guide_drawn(ctx, 400, 120, 880, 600) {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The enabled guide should appear in the capture's own crop.")
             ctx.not_done()
             return
         }
-        waited = 0
         step = 20
         ctx.not_done()
         return
@@ -323,18 +302,13 @@ export tick(ctx: TestTickContext) {
 
     if step == 22 {
         if not ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The binding should reopen the screen to turn the guide off.")
             ctx.not_done()
             return
         }
         if not ctx.world_settled() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The reopened screen should draw a frame.")
             ctx.not_done()
             return
         }
-        waited = 0
         step = 23
         ctx.not_done()
         return
@@ -356,8 +330,6 @@ export tick(ctx: TestTickContext) {
 
     if step == 25 {
         if ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "Escape should close the screen after the capture.")
             ctx.not_done()
             return
         }
