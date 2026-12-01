@@ -466,10 +466,6 @@ local _click_item_list(ctx: OverlayClickContext) bool {
     return true
 }
 
-# Loads the bookmarks of the world this frame is drawn in, once, and again when the world's name
-# changes. render_world runs every frame, with or without a screen, so the file is read before a
-# screen that shows the list opens. The reference reads its file once at startup for the world the
-# client is in; a client that stays in one world therefore reads it once.
 local _scroll_item_list(ctx: OverlayScrollContext) bool {
     if not shown {
         return false
@@ -1329,6 +1325,11 @@ local _bookmark_line(position: number) string {
     }
     return String.substring(rest, 0, found)
 }
+
+# Loads the bookmarks of the world this frame is drawn in, once, and again when the world's name
+# changes. render_world runs every frame, with or without a screen, so the file is read before a
+# screen that shows the list opens. The reference reads its file once at startup for the world the
+# client is in; a client that stays in one world therefore reads it once.
 
 # BookmarkConfig.loadBookmarks: lines in file order, appended at the end, and a line the port cannot
 # read is skipped. The reference warns for an unknown or missing ingredient; the port has no log,
