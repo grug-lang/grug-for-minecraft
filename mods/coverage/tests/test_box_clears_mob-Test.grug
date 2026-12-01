@@ -3,10 +3,15 @@
 # on a later tick, and its loot then lies on the room's floor after the sweep that ran while it was
 # still alive. A bone from a skeleton that way was drawn into the Build Guide's sphere capture
 # (#1752). This spawns one mob inside the area and one in the first column outside it, rebuilds the
-# room and checks the sweep took the inside one and kept the outside one, then rebuilds twice more:
-# once with an empty area, and once with a mob while the room is already whole, because the build
-# sweeps on both of its paths. Everything happens in the one tick, so the game's own spawner cannot
-# add a mob the counts would see.
+# room and checks that neither is left and that no drop fell, then rebuilds twice more: once with an
+# empty area, and once with a mob while the room is already whole, because the build sweeps on both
+# of its paths.
+
+# The mob outside the area goes too, because the build sweeps the mobs the test itself spawned
+# wherever they stand, so a mob never outlives its test. That means this checks the room is left
+# clean and lootless, while the area sweep's own bounds are the core test's, which reads the box the
+# build hands the loader. Everything happens in the one tick, so the game's own spawner cannot add a
+# mob the counts would see.
 export tick(ctx: TestTickContext) {
     if ctx.current_tick() == 0 {
         level: Level = ctx.get_client_level()
@@ -32,23 +37,20 @@ export tick(ctx: TestTickContext) {
         # A different radius, so the room is rebuilt in full and its area cleared, which is the
         # sweep that has to take the mob standing in it.
         ctx.set_box_radius(4)
-        ctx.assert(level.count_mobs("hostile") == 1, "The room build should have removed the mob inside its area and kept the one outside it.")
+        ctx.assert(level.count_mobs("hostile") == 0, "The rebuild should leave no mob of the two behind.")
+        ctx.assert(level.count_item_entities(px + 0.5, origin.y(), pz + 0.5, 20) == 0, "Removing a mob should leave no drop on the room's floor.")
 
         # Nothing is in the area now, which is the empty box the sweep walks through on every
         # rebuild of a room a test has already built.
         ctx.set_box_radius(5)
-        ctx.assert(level.count_mobs("hostile") == 1, "A rebuild with nothing in its area should keep the mob outside it.")
+        ctx.assert(level.count_mobs("hostile") == 0, "A rebuild with nothing in its area should leave no mob behind.")
 
         # The same radius again, so a loader that can read its blocks finds the room whole and takes
         # the path that leaves it in place: a mob that got into a whole room has to go from that
         # path too, or it outlives the sweep.
         ctx.spawn_mob(level, mob_id, px + 3.5, origin.y(), pz + 0.5)
-        ctx.assert(level.count_mobs("hostile") == 2, "The mob spawned in the whole room should exist before its rebuild.")
+        ctx.assert(level.count_mobs("hostile") == 1, "The mob spawned in the whole room should exist before its rebuild.")
         ctx.set_box_radius(5)
-        ctx.assert(level.count_mobs("hostile") == 1, "The build's sweep should also remove the mob from a room it found whole.")
-
-        # The mob outside the area stands in no later test's area either, so it goes before this one
-        # ends rather than outliving it.
-        ctx.remove_entities(level, "hostile")
+        ctx.assert(level.count_mobs("hostile") == 0, "The build's sweep should also remove the mob from a room it found whole.")
     }
 }
