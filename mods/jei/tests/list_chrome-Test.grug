@@ -13,9 +13,9 @@
 # between that border and the search field: the gap and the margins beside the field are
 # transparent, so a crop that reached into them would pin the 3D scene behind the panel instead of
 # chrome, and an installed launch renders that scene differently from a loader launch of the same
-# commit (#2088, #2098). The second crop is the field's corner on its own, from the field's left
-# edge to the same 36 pixels in and from its top border to its bottom border, which is chrome on
-# every launch for the same reason.
+# commit (#2088, #2098). The second crop is the field's corner on its own, one window pixel in from
+# the field's left edge for the same reason, to the same 36 pixels in and from its top border to its
+# bottom border, which is chrome on every launch.
 
 # No other capture holds these: the delete look's crop starts below the arrows, and the item list's
 # is a row of slots. The slot background and the two grid columns beside the button are in the first
@@ -25,10 +25,9 @@
 # The pointer is a client's own, so a dedicated server skips the test as the delete look's does.
 
 # The window is 1280 by 720 at a GUI scale of 3, which the crops below assume; both a 426 and a 427
-# scaled width are that scale, as the item list's own capture test explains, and the second crop is a
-# fixed 36 scaled pixels from the field's left edge, so it gives the same image size at either width.
-# The first crop is 113 window pixels at either width: 38 scaled pixels less the one window pixel the
-# scene occupies at the left when the scaled width is 426 (#2098).
+# scaled width are that scale, as the item list's own capture test explains. The first crop is 113
+# window pixels at either width and the second 107: from 38 and 36 scaled pixels in, less the one
+# window pixel the scene occupies left of them when the scaled width is 426 (#2098, #2101).
 frame_scale: number = 3
 
 started: bool = false
@@ -202,10 +201,11 @@ local _grid_bottom(ctx: TestTickContext) number {
     return (grid_y + rows * 18 + 2) * frame_scale
 }
 
-# The search field's left edge, which is the grid's own left edge: the field starts there, and the
-# two pixels left of the panel hold the scene below the slot backdrop (#2088).
+# The search field's own first column: the field starts at the grid's left edge, one window pixel
+# right of that coordinate when the scaled width is 426, where the column at it is the scene seen
+# through the transparent gap beside the field (#2088, #2101).
 local _field_left(ctx: TestTickContext) number {
-    return _grid_x(ctx) * frame_scale
+    return _grid_x(ctx) * frame_scale + 1
 }
 
 # The search field's top and bottom edges: a 20 pixel field whose strip leaves the panel's 6 pixel
