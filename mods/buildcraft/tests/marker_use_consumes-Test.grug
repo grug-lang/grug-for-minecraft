@@ -18,9 +18,11 @@ export tick(ctx: TestTickContext) {
         step = 1
         ctx.not_done()
     } else if not ctx.world_settled() {
-        # A wrongly placed marker reaches the client as a block update, and the settle answer
-        # compares the client's copy with the world's, so a click that fell through is only
-        # proved absent once the client holds every block the click placed.
+        # Wait for the world to settle before the assertions read it: the click's own block changes
+        # are applied when use_block returns, but a block update from a click that fell through
+        # would arrive from the server later, so the reads below have to see the state the click
+        # left behind. Settling does not prove the click placed nothing, because the harness's
+        # block-region bookkeeping counts only place_block calls, not a placement the game made.
         ctx.not_done()
     } else {
         ctx.assert(level.get_block(x, y, z + 2) == "grug:marker", "The clicked marker should stay.")

@@ -381,6 +381,23 @@ public final class GrugModelRenderer {
     }
 
     /**
+     * The render type {@code block}'s item form asks the game to draw it with: the block's own,
+     * unless its item model is a flat sprite, which this version has to draw as the icon it is.
+     *
+     * <p>Every item path of this version asks {@code Block.getRenderType()} whether the item is a
+     * shape ({@code BlockRenderer.isItem3d}) and draws the block's cube if it is, or the item's own
+     * flat icon if it is not. A sprite model has no shape to draw, so the flat branch is the one
+     * BuildCraft 2.2.14's item takes: its icon is the block item's own sprite. Put through the
+     * block item's item transform, the plane comes out a sheared parallelogram instead. -1 is not a
+     * render type {@code isItem3d} accepts, so the item takes the flat branch. A model that is not
+     * a sprite keeps the block's own answer and is drawn by {@link #drawItemForm(Block)}.
+     */
+    public static int itemRenderType(Block block) {
+        if (GrugModels.isSprite(itemQuads(block))) return -1;
+        return block.getRenderType();
+    }
+
+    /**
      * Draws a custom-rendered grug block's item form from its item model, and answers whether it
      * did. A block that does not draw its own geometry is drawn by the game as its cube, and so is
      * one whose item model cannot be drawn, which core has reported.
