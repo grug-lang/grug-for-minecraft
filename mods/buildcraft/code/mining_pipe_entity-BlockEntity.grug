@@ -1,0 +1,14 @@
+# BlockPlainPipe's drawing in the world. It does not override getRenderType(), so it keeps Block's
+# 0, and the game's default renderer draws it from the constructor bounds
+# (BlockPlainPipe.java:10-19): 0.25 to 0.75 in x and z and the whole block in y. The pipe model's
+# RenderPipe.renderWorldBlock reaches legacyPipeRender (mod_BuildCraftCore.java:136) only for a
+# block whose getRenderType answers BuildCraftCore.pipeModel, which BlockGenericPipe does
+# (BlockGenericPipe.java:27) and BlockPlainPipe does not, so legacyPipeRender's half cube (line 140)
+# is not this block's drawing. The reference run's capture in mining_pipe_placed-Test.grug shows the
+# full-height column.
+# renderInvBlock draws the pipe's item in a hand or an inventory (mod_BuildCraftCore.java:182, the
+# box on line 190) with the same full-height column, so the world box and the item icon are the same
+# shape. There is no arm, because BlockPlainPipe.isPipeConnected answers false for every neighbour.
+export render(ctx: RenderContext) {
+    ctx.draw_box(0.25, 0.0, 0.25, 0.75, 1.0, 0.75)
+}

@@ -1,0 +1,62 @@
+# Covers TileMiningWell.doWork's shaft: the first work tick digs the block directly below the well,
+# every work tick digs exactly one block, and the shaft continues past the pipe the previous tick
+# left, so a well that has dug resumes instead of digging its own pipe again. A block that leaves no
+# item still becomes pipe, which is what a well drilling through glass does. The world's clock is set
+# by hand so that only the ticks the test gives pass the provider's latency of 50 ticks; each work
+# step spends 25 energy, which is the energy test's subject.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    # Band 41, clear of the bands the other tests use.
+    y: number = Math.floor(origin.y()) + 41
+    z: number = Math.floor(origin.z())
+
+    level.place_block(x, y, z, "grug:mining_well")
+    level.place_block(x, y - 1, z, "minecraft:stone")
+    level.place_block(x, y - 2, z, "minecraft:stone")
+    level.place_block(x, y - 3, z, "minecraft:stone")
+    level.place_block(x, y - 4, z, "minecraft:glass")
+
+    well: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    original_time: number = level.get_time()
+
+    # The first work tick: only the block directly below the well.
+    level.set_time(50)
+    well.receive_energy(25)
+    ctx.tick_block_entity(well, 1)
+    ctx.assert(level.get_block(x, y - 1, z) == "grug:mining_pipe", "The block directly below the well should become a mining pipe.")
+    ctx.assert(level.get_block(x, y - 2, z) == "minecraft:stone", "A work tick should dig one block only.")
+    ctx.assert(level.get_block(x, y - 3, z) == "minecraft:stone", "The third block should still be stone.")
+
+    # The next work tick needs the provider's 50 ticks of the world's clock since the last one.
+    level.set_time(51)
+    well.receive_energy(25)
+    ctx.tick_block_entity(well, 1)
+    ctx.assert(level.get_block(x, y - 2, z) == "minecraft:stone", "The well should not dig again before 50 ticks of the clock.")
+
+    # At 50 ticks the shaft walks past the pipe and digs the second block.
+    level.set_time(100)
+    ctx.tick_block_entity(well, 1)
+    ctx.assert(level.get_block(x, y - 2, z) == "grug:mining_pipe", "The shaft should walk past the first pipe and dig the second block.")
+    ctx.assert(level.get_block(x, y - 3, z) == "minecraft:stone", "A work tick should dig one block only.")
+
+    # The third block, and then the glass: a block that drops nothing still becomes pipe. The three
+    # stone digs each left their drop above the well, because the well drops every block there and
+    # not where the block was, so the glass is shown to add none by counting the same volume before
+    # and after its tick.
+    level.set_time(150)
+    well.receive_energy(25)
+    ctx.tick_block_entity(well, 1)
+    ctx.assert(level.get_block(x, y - 3, z) == "grug:mining_pipe", "The third block should become a mining pipe.")
+    above: number = level.count_item_entities(x + 0.5, y + 1.0, z + 0.5, 0.71)
+
+    level.set_time(200)
+    well.receive_energy(25)
+    ctx.tick_block_entity(well, 1)
+    ctx.assert(level.get_block(x, y - 4, z) == "grug:mining_pipe", "The glass should become a mining pipe although it leaves nothing.")
+    ctx.assert(level.count_item_entities(x + 0.5, y + 1.0, z + 0.5, 0.71) == above, "The glass should spawn no item entity.")
+
+    # The clock goes back where it was, so a later test's sky and light are not this test's.
+    level.set_time(original_time)
+}

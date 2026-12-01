@@ -1,0 +1,475 @@
+# BuildCraft 2.2.14's TileMiningWell, with BlockMiningWell's facing: a machine that drills a 1x1
+# shaft straight down while it receives power, replacing every block it digs with a mining pipe and
+# routing what the block leaves into a neighbouring inventory, then a neighbouring pipe, then an item
+# entity above itself. The facing is saved as "meta" by the block's placed export, 2 to 5 as
+# Orientations numbers the side the front faces, and 0 for a well nothing placed, which
+# BlockMiningWell.a(side, meta) draws like a 3.
+
+# The time of the last work step: PowerProvider.timeTracker's lastMark, which is not saved, so it
+# starts again at 0 whenever the well's chunk is loaded.
+work_mark: number = 0
+# The time of the last energy loss: PowerProvider.energyLossTracker's lastMark, not saved either.
+loss_mark: number = 0
+level: Level = me.level()
+pos: BlockPos = me.block_pos()
+center: Vec3 = pos.center()
+x: number = Math.floor(center.x())
+y: number = Math.floor(center.y())
+z: number = Math.floor(center.z())
+
+# The provider the constructor configures holds at most 1000, and the reference saves it with the
+# tile, which the energy host functions do too.
+export init(ctx: BlockEntityInitContext) {
+    ctx.set_power_receiver(1000)
+}
+
+# BlockMiningWell.a(side, meta): the front on the side the metadata names, the top texture on the top
+# and the back texture on the bottom, with the side texture on the two faces neither names. A well of
+# metadata 0 shows its front on the south.
+export render(ctx: RenderContext) {
+    meta: number = me.get_saved_number("meta")
+    if meta == 2 {
+        ctx.draw_model(r"assets/grug/models/block/mining_well_north.json", 0, 0, 0, 0, 0, 0)
+    } else if meta == 3 {
+        ctx.draw_model(r"assets/grug/models/block/mining_well_south.json", 0, 0, 0, 0, 0, 0)
+    } else if meta == 4 {
+        ctx.draw_model(r"assets/grug/models/block/mining_well_west.json", 0, 0, 0, 0, 0, 0)
+    } else if meta == 5 {
+        ctx.draw_model(r"assets/grug/models/block/mining_well_east.json", 0, 0, 0, 0, 0, 0)
+    } else {
+        # Metadata 0: BlockMiningWell.a draws its front on the south and its north face as a side,
+        # because reverse(0) is the top. A well placed by placed() is never 0, but one set down by a
+        # command or a structure is, and the item is the same cube.
+        ctx.draw_model(r"assets/grug/models/block/mining_well.json", 0, 0, 0, 0, 0, 0)
+    }
+}
+
+export tick() {
+    # PowerProvider.update, which TileBuildCraft.n_ runs before the well's own tick: with at least the
+    # minimum activation energy of 25, and once every latency of 50 ticks of the world's clock, the
+    # receptor's doWork runs. SafeTimeTracker.markTimeIfDelay: a clock that went backwards moves the
+    # mark and does not fire.
+    if me.get_energy_stored() >= 25 {
+        now: number = level.get_time()
+        if now < work_mark {
+            work_mark = now
+        } else if work_mark + 50 <= now {
+            work_mark = now
+            _do_work()
+        }
+    }
+
+    # PowerProvider.update: the energy loss, which TileMiningWell never configures away, so the
+    # default of 1 energy every 100 ticks stays. SafeTimeTracker.markTimeIfDelay: a clock that went
+    # backwards moves the mark and does not fire.
+    time: number = level.get_time()
+    if time < loss_mark {
+        loss_mark = time
+    } else if loss_mark + 100 <= time {
+        loss_mark = time
+        me.extract_energy(1)
+    }
+}
+
+# TileMiningWell.doWork. useEnergy(25, 25, true) already succeeded, because the provider's minimum
+# activation energy is the same 25 and the tick above is the provider's own update, and the reference
+# spends the 25 before it looks at the world, so a refused block still costs the step.
+# The reference's isDigging only feeds powerRequest() and isActive(), and no ported power pipe asks
+# either, so this keeps no copy of it; BlockMiningWell.e's light is #1543's gap, as it is for the
+# quarry.
+local _do_work() {
+    me.extract_energy(25)
+
+    # The shaft starts one block below the well, and it walks down while the block there is already
+    # the mining pipe, so a well that has dug continues where it stopped.
+    depth: number = y - 1
+    while depth >= 0 and level.get_block(x, depth, z) == "grug:mining_pipe" {
+        depth = depth - 1
+    }
+    if depth < 0 {
+        return
+    }
+
+    block: string = level.get_block(x, depth, z)
+    liquid: Option[string] = level.get_liquid(x, depth, z)
+    if _is_refused(block, liquid) {
+        return
+    }
+
+    # BuildCraftBlockUtil.getItemStackFromBlock reads the drop while the block is still there, and
+    # the reference writes the pipe afterwards. A block that leaves nothing still becomes pipe.
+    drop_opt: Option[BlockDrop] = level.get_block_drop(x, depth, z)
+    level.place_block(x, depth, z, "grug:mining_pipe")
+    if block == "minecraft:air" {
+        return
+    }
+    if not drop_opt.has() {
+        return
+    }
+    drop: BlockDrop = drop_opt.unwrap()
+    _route_drop(drop.item(), drop.damage(), drop.count())
+}
+
+# The API.unbreakableBlock set TileMiningWell names as block ids: bedrock, and lava whether it flows
+# or stands still. The liquid is what tells a flowing liquid from any other block get_block cannot
+# name, so it is read as well as the block (#1626).
+local _is_refused(block: string, liquid: Option[string]) bool {
+    if block == "minecraft:bedrock" {
+        return true
+    }
+    if not liquid.has() {
+        return false
+    }
+    return liquid.unwrap() == "minecraft:lava"
+}
+
+# TileMiningWell.doWork's routing of the stack: StackUtil.addToRandomInventory first, then
+# Utils.addToRandomPipeEntry, and otherwise an item entity. Both searches are tried with the stack
+# that is left, so a chest that takes part of a stack sends the rest on.
+local _route_drop(item: Item, damage: number, count: number) {
+    inserted: number = _add_to_random_inventory(x, y, z, item, damage, count)
+    remaining: number = count - inserted
+    if remaining <= 0 {
+        return
+    }
+    if _add_to_random_pipe_entry(item, damage, remaining) {
+        return
+    }
+    _drop_at(item, damage, remaining)
+}
+
+# StackUtil.addToRandomInventory from the tile at (bx, by, bz), with Orientations.Unknown as `from`,
+# so every side is a candidate. Each candidate entry a side adds is counted, one is picked with the
+# level's own random, and the stack is offered to that side. What it does not take is offered again
+# from that inventory's own position, exactly as the reference recurses from the tile it just filled,
+# and the answer is how many items the whole search placed.
+# The reference tests a neighbour twice, once as an ISpecialInventory and once as an io, and
+# ISpecialInventory extends io, so a tile that is both contributes two entries: the autocrafting
+# table exports add_item and has slots, so with it and a chest beside the well the reference picks
+# the table two times in three. Both entries do the same thing once picked, because checkAvailableSlot
+# dispatches to addItem for a special tile, which is the insertion path below.
+local _add_to_random_inventory(bx: number, by: number, bz: number, item: Item, damage: number, count: number) number {
+    if count <= 0 {
+        return 0
+    }
+
+    candidates: number = 0
+    side: number = 0
+    while side < 6 {
+        candidates = candidates + _inventory_contribution(bx, by, bz, side, item, damage, count)
+        side = side + 1
+    }
+    if candidates == 0 {
+        return 0
+    }
+
+    choice: number = level.random_int(candidates)
+    chosen: number = -1
+    side = 0
+    while side < 6 {
+        contribution: number = _inventory_contribution(bx, by, bz, side, item, damage, count)
+        if chosen < 0 and choice < contribution {
+            chosen = side
+        }
+        choice = choice - contribution
+        side = side + 1
+    }
+
+    nx: number = bx + _dir_x(chosen)
+    ny: number = by + _dir_y(chosen)
+    nz: number = bz + _dir_z(chosen)
+    neighbor_opt: Option[BlockEntity] = level.get_block_entity(nx, ny, nz)
+    if not neighbor_opt.has() {
+        return 0
+    }
+
+    neighbor: BlockEntity = neighbor_opt.unwrap()
+    inserted: number = neighbor.add_item(item, damage, count, _reverse(chosen), true)
+    if inserted < 0 {
+        inserted = neighbor.insert_item_into_inventory(item, damage, count, true)
+    }
+    if inserted <= 0 {
+        return 0
+    }
+    if inserted >= count {
+        return inserted
+    }
+    return inserted + _add_to_random_inventory(nx, ny, nz, item, damage, count - inserted)
+}
+
+# StackUtil.addToRandomInventory's two candidate tests for one side, as the number of entries the side
+# adds: 2 for a tile that is both an ISpecialInventory and an io, 1 for one role, 0 for neither. The
+# special test is ungated and asks addItem; the io test needs Utils.checkPipesConnections as well.
+# checkAvailableSlot dispatches to addItem for a special tile, so a special tile's io entry asks the
+# same question as its special entry, and a special tile that refuses contributes nothing. The
+# special test comes first, as the reference orders them. The reference passes its own `from` to it,
+# which is Unknown at the well, while a host from_side is one of the six sides, so the port asks it
+# with the side the neighbour faces the well; the ported special blocks read only the item and their
+# slots, so this changes nothing today.
+# A pipe contributes nothing, whichever side it is on. TileGenericPipe is an ISpecialInventory whose
+# addItem answers 0 through PipeLogic.addItem, and it is no io, so neither test counts it; the
+# reference could never hand a pipe a stack this way. The port's pipes declare one slot, the
+# extraction inbox a machine hands over through extract_item_into, and only a pull empties it, so an
+# item inserted there would sit for ever while the stack the well meant to send was lost.
+local _inventory_contribution(bx: number, by: number, bz: number, side: number, item: Item, damage: number, count: number) number {
+    nx: number = bx + _dir_x(side)
+    ny: number = by + _dir_y(side)
+    nz: number = bz + _dir_z(side)
+    if _pipe_kind(nx, ny, nz) != 0 {
+        return 0
+    }
+    neighbor_opt: Option[BlockEntity] = level.get_block_entity(nx, ny, nz)
+    if not neighbor_opt.has() {
+        return 0
+    }
+
+    neighbor: BlockEntity = neighbor_opt.unwrap()
+    offered: number = neighbor.add_item(item, damage, count, _reverse(side), false)
+    if offered > 0 {
+        if _pipes_connect(bx, by, bz, nx, ny, nz) {
+            return 2
+        }
+        return 1
+    }
+    if offered == 0 {
+        return 0
+    }
+    if not _pipes_connect(bx, by, bz, nx, ny, nz) {
+        return 0
+    }
+    if neighbor.insert_item_into_inventory(item, damage, count, false) > 0 {
+        return 1
+    }
+    return 0
+}
+
+# Utils.checkPipesConnections for the tile a search is at and one neighbour: a candidate needs at
+# least one of the two to be one of the mod's pipes, and every side that is a pipe has to accept the
+# other. The port asks the two pipe kinds only, where the reference also asks a neighbour that is
+# itself an IPipeConnection for its own isPipeConnected (Utils.checkPipesConnections,
+# core/Utils.java:319-321); the well's own tile is the one place the port answers without asking the
+# other side, and it answers true, as BlockMiningWell.isPipeConnected does, so the search's first
+# call accepts every side. That unasked answer cannot change a count, because no other
+# IPipeConnection of the mod's holds an item here: the frame and the mining pipe declare no
+# inventory, matching BlockFrame and BlockPlainPipe, which override no u_() and so have no tile
+# entity to hold one, the quarry is no io (TileMachine is not one), and the redstone engine's single
+# slot stays undeclared, as redstone_engine_entity-BlockEntity.grug says, which is how the port keeps
+# an EngineWood's refusal. A chest the search recursed into is not a pipe and neither is the chest
+# behind it, so that second chest is never a candidate and the remainder leaves the first one.
+local _pipes_connect(ax: number, ay: number, az: number, bx: number, by: number, bz: number) bool {
+    if ax == x and ay == y and az == z {
+        return true
+    }
+    a_kind: number = _pipe_kind(ax, ay, az)
+    b_kind: number = _pipe_kind(bx, by, bz)
+    if a_kind == 0 and b_kind == 0 {
+        return false
+    }
+    return _pipe_connects(a_kind, b_kind) and _pipe_connects(b_kind, a_kind)
+}
+
+# Pipe.isPipeConnected from one side: the pipe's logic and its transport both have to accept the tile,
+# and BlockGenericPipe refuses two pipes whose transports are different classes, so a power pipe never
+# meets an item pipe. A non-pipe (kind 0) does not object. Among the item pipes, PipeLogicCobblestone
+# and PipeLogicStone refuse each other, PipeLogicWood refuses another wooden pipe and PipeItemsGold
+# refuses another golden one; the iron and the other kinds accept every tile.
+local _pipe_connects(kind: number, other: number) bool {
+    if kind == 0 {
+        return true
+    }
+    if kind >= 6 {
+        return other >= 6
+    }
+    if other >= 6 {
+        return false
+    }
+    if other == 0 {
+        return true
+    }
+    if kind == 2 and other == 3 {
+        return false
+    }
+    if kind == 3 and other == 2 {
+        return false
+    }
+    if kind == 1 and other == 1 {
+        return false
+    }
+    if kind == 4 and other == 4 {
+        return false
+    }
+    return true
+}
+
+# Utils.addToRandomPipeEntry from the well, with Orientations.Unknown as `from`, so every side is a
+# candidate. Only an item pipe takes the stack, because PipeTransport.acceptItems answers false and
+# PipeTransportItems overrides it to true; the power pipes and the mining pipe itself answer false,
+# and an inventory is not an IPipeEntry at all. The entity enters at the well's corner plus half a
+# block on x and z and a quarter on y, moved half a block towards the chosen pipe, and the receiving
+# pipe reads the rest as PipeTransportItems.entityEntering does. The stack is always taken whole.
+local _add_to_random_pipe_entry(item: Item, damage: number, count: number) bool {
+    candidates: number = 0
+    side: number = 0
+    while side < 6 {
+        if _item_pipe_at(side) {
+            candidates = candidates + 1
+        }
+        side = side + 1
+    }
+    if candidates == 0 {
+        return false
+    }
+
+    choice: number = level.random_int(candidates)
+    chosen: number = -1
+    side = 0
+    while side < 6 {
+        if _item_pipe_at(side) {
+            if choice == 0 {
+                chosen = side
+            }
+            choice = choice - 1
+        }
+        side = side + 1
+    }
+
+    px: number = x + 0.5 + _dir_x(chosen) * 0.5
+    py: number = y + 0.25 + _dir_y(chosen) * 0.5
+    pz: number = z + 0.5 + _dir_z(chosen) * 0.5
+    # The receiving pipe's centre, which floors to its block for the block entity and its signal.
+    nx: number = x + 0.5 + _dir_x(chosen)
+    ny: number = y + 0.5 + _dir_y(chosen)
+    nz: number = z + 0.5 + _dir_z(chosen)
+    neighbor_opt: Option[BlockEntity] = level.get_block_entity(nx, ny, nz)
+    if not neighbor_opt.has() {
+        return false
+    }
+
+    # PipeTransportItems.entityEntering's readjustSpeed: the entity is made at Utils.pipeNormalSpeed,
+    # 0.01, which is already normal. PipeItemsGold.entityEntered then makes a powered golden pipe
+    # twenty times as fast, after the readjust and before the item starts moving again.
+    entering: number = 0.01
+    if _pipe_kind_at(chosen) == 4 and level.has_neighbor_signal(nx, ny, nz) {
+        entering = 0.2
+    }
+    # A horizontal entry puts the item at the receiving pipe's floor, a quarter above its block.
+    entry_y: number = py
+    if chosen != 0 and chosen != 1 {
+        entry_y = ny - 0.25
+    }
+
+    neighbor: BlockEntity = neighbor_opt.unwrap()
+    index: number = neighbor.append_saved_list_record("traveling")
+    neighbor.set_saved_list_number("traveling", index, "x", px)
+    neighbor.set_saved_list_number("traveling", index, "y", entry_y)
+    neighbor.set_saved_list_number("traveling", index, "z", pz)
+    neighbor.set_saved_list_number("traveling", index, "speed", entering)
+    neighbor.set_saved_list_number("traveling", index, "direction", chosen)
+    neighbor.set_saved_list_number("traveling", index, "to_center", 1)
+    neighbor.set_saved_list_number("traveling", index, "count", count)
+    neighbor.set_saved_list_number("traveling", index, "damage", damage)
+    neighbor.set_saved_list_item("traveling", index, item)
+    return true
+}
+
+# TileMiningWell.doWork's item entity: the well's own block coordinates, each offset by a random 0.1
+# to 0.9, with the y a further half block up, and the reference's small velocity, drawn after the
+# position's three floats. The EntityItem constructor's own hop comes from Math.random and is then
+# overwritten by these three draws, so it does not move the world's random.
+local _drop_at(item: Item, damage: number, count: number) {
+    fx: number = level.random_float() * 0.8 + 0.1
+    fy: number = level.random_float() * 0.8 + 0.1
+    fz: number = level.random_float() * 0.8 + 0.1
+    stack: ItemStack = item_stack(item, damage, count)
+    dropped: ItemEntity = item_entity(level, x + fx, y + fy + 0.5, z + fz, stack)
+    vx: number = level.random_gaussian() * 0.05
+    vy: number = level.random_gaussian() * 0.05 + 1.0
+    vz: number = level.random_gaussian() * 0.05
+    dropped.entity().set_delta_movement(Vec3.new(vx, vy, vz))
+    dropped.entity().spawn(level)
+}
+
+# The kind of pipe on one side of the well, whether that kind takes an item: 1 wooden, 2 cobblestone,
+# 3 stone, 4 golden and 5 iron. See _pipe_kind.
+local _item_pipe_at(side: number) bool {
+    kind: number = _pipe_kind_at(side)
+    return kind >= 1 and kind <= 5
+}
+
+local _pipe_kind_at(side: number) number {
+    return _pipe_kind(x + _dir_x(side), y + _dir_y(side), z + _dir_z(side))
+}
+
+# Which kind of pipe stands at a position: 0 for none, 1 for a wooden pipe, 2 for a cobblestone pipe,
+# 3 for a stone pipe, 4 for a golden pipe, 5 for an iron pipe, 6 for a wooden power pipe, 7 for a
+# stone power pipe and 8 for a golden power pipe, as the pipes' own copies of this say. Every pipe's
+# copy of this has to agree.
+local _pipe_kind(nx: number, ny: number, nz: number) number {
+    name: string = level.get_block(nx, ny, nz)
+    if name == "grug:wooden_pipe" {
+        return 1
+    }
+    if name == "grug:cobblestone_pipe" {
+        return 2
+    }
+    if name == "grug:stone_pipe" {
+        return 3
+    }
+    if name == "grug:golden_pipe" {
+        return 4
+    }
+    if name == "grug:iron_pipe" {
+        return 5
+    }
+    if name == "grug:wooden_power_pipe" {
+        return 6
+    }
+    if name == "grug:stone_power_pipe" {
+        return 7
+    }
+    if name == "grug:golden_power_pipe" {
+        return 8
+    }
+    return 0
+}
+
+# The side of a neighbour that faces the tile a search started from, given the side the neighbour is
+# on. The sides pair up as 0 and 1, 2 and 3, 4 and 5, like Orientations.reverse.
+local _reverse(side: number) number {
+    if Math.remainder(side, 2) == 0 {
+        return side + 1
+    }
+    return side - 1
+}
+
+# A side's move on one axis, which is Position.moveForwards: 0 down, 1 up, 2 north, 3 south, 4 west
+# and 5 east, as BuildCraft's Orientations numbers them.
+local _dir_x(direction: number) number {
+    if direction == 4 {
+        return -1
+    }
+    if direction == 5 {
+        return 1
+    }
+    return 0
+}
+
+local _dir_y(direction: number) number {
+    if direction == 0 {
+        return -1
+    }
+    if direction == 1 {
+        return 1
+    }
+    return 0
+}
+
+local _dir_z(direction: number) number {
+    if direction == 2 {
+        return -1
+    }
+    if direction == 3 {
+        return 1
+    }
+    return 0
+}

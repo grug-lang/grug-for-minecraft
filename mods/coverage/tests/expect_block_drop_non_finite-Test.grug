@@ -1,0 +1,20 @@
+# Level.get_block_drop must report a position that is not finite rather than answer the drop of
+# whichever block the floor or the cast lands on: 1.20.6 floors NaN to 0, 0, 0 and reads an
+# unrelated block, and the four older loaders floor it to the integer the cast names, so the answer
+# would be a wrong item that nothing can tell from a real one. The call refuses any of the three
+# coordinates; this test drives the x case, which is the same check for each. Squaring 10000000000.0
+# five times overflows a double to infinity, and infinity minus infinity is NaN.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+
+    infinity: number = 10000000000.0
+    infinity = infinity * infinity
+    infinity = infinity * infinity
+    infinity = infinity * infinity
+    infinity = infinity * infinity
+    infinity = infinity * infinity
+    nan: number = infinity - infinity
+
+    ctx.expect_error("Level.get_block_drop: The position has to be finite")
+    level.get_block_drop(nan, 0, 0)
+}

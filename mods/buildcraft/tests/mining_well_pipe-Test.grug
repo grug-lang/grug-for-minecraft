@@ -1,0 +1,41 @@
+# Covers TileMiningWell.doWork's second choice: Utils.addToRandomPipeEntry, from Orientations.Unknown,
+# so any neighbouring item pipe is a candidate. With no inventory beside it, the well hands the whole
+# stack to the pipe, which receives it at the well's corner plus half a block on x and z and a quarter
+# on y, moved half a block towards the pipe. Only PipeTransportItems accepts an item, so the power
+# pipes and the mining pipe itself are not candidates; the cobblestone pipe here is the only one.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    # Band 49, clear of the bands the other tests use.
+    y: number = Math.floor(origin.y()) + 49
+    z: number = Math.floor(origin.z())
+
+    level.place_block(x, y, z, "grug:mining_well")
+    level.place_block(x, y - 1, z, "minecraft:coal_ore")
+    level.place_block(x + 1, y, z, "grug:cobblestone_pipe")
+
+    well: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    pipe: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
+    original_time: number = level.get_time()
+
+    level.set_time(50)
+    well.receive_energy(25)
+    ctx.tick_block_entity(well, 1)
+
+    ctx.assert(level.get_block(x, y - 1, z) == "grug:mining_pipe", "The ore below the well should become a mining pipe.")
+    ctx.assert(pipe.get_saved_list_size("traveling") == 1, "The pipe should hold the one record the well handed it.")
+    ctx.assert(pipe.get_saved_list_number("traveling", 0, "direction") == 5, "The item should head east, into the pipe's west face.")
+    ctx.assert(pipe.get_saved_list_number("traveling", 0, "x") == x + 1.0, "The entry should be half a block up the pipe from the well's corner.")
+    ctx.assert(pipe.get_saved_list_number("traveling", 0, "y") == y + 0.25, "A horizontal entry sits at the pipe's floor.")
+    ctx.assert(pipe.get_saved_list_number("traveling", 0, "z") == z + 0.5, "The entry should keep the well's z centre.")
+    ctx.assert(pipe.get_saved_list_number("traveling", 0, "speed") == 0.01, "An unpowered pipe entry keeps the normal speed.")
+    ctx.assert(pipe.get_saved_list_number("traveling", 0, "count") == 1, "The record should hold the one coal.")
+    ctx.assert(pipe.get_saved_list_item("traveling", 0).has(), "The record should name the item it holds.")
+    # Coal is an item on all five loaders, unlike cobblestone, which item() answers with a block
+    # on Alpha and Beta.
+    ctx.assert(equals(pipe.get_saved_list_item("traveling", 0).unwrap(), item(resource_location("minecraft:coal"))), "The record should hold the ore's coal.")
+    ctx.assert(level.count_item_entities(x + 0.5, y + 0.5, z + 0.5, 2.0) == 0, "Nothing should be dropped into the world.")
+
+    level.set_time(original_time)
+}

@@ -1674,6 +1674,29 @@
 				}
 			}
 		},
+		"BlockDrop": {
+			"description": "One item a block leaves when it is broken, how many of it, and the damage it carries.",
+			"methods": {
+				"count": {
+					"description": "How many of the item the block drops. Always at least 1.",
+					"return_type": {
+						"name": "number"
+					}
+				},
+				"damage": {
+					"description": "The damage the dropped item carries: the block's metadata as the drop damage on the versions before item components, and the item's own damage component on 1.20.6.",
+					"return_type": {
+						"name": "number"
+					}
+				},
+				"item": {
+					"description": "The item the block drops.",
+					"return_type": {
+						"name": "Item"
+					}
+				}
+			}
+		},
 		"BlockEntityInitContext": {
 			"description": "The context of a block entity's init(), passed to it. What a block entity declares about itself once, when it is created, goes through it: whether it receives energy, and which of its slots another block may use. A declaration is not saved, so init() makes it again whenever the block entity is created. A context is only valid while its init() call is running: saving it in a member variable and using it later is refused.",
 			"methods": {
@@ -2546,6 +2569,37 @@
 					"description": "The name of the block at the specified coordinates, e.g. \"minecraft:stone\" or \"grug:wooden_pipe\".",
 					"return_type": {
 						"name": "string"
+					},
+					"parameters": [
+						{
+							"name": "x",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "y",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "z",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
+				"get_block_drop": {
+					"description": "What breaking the block at these coordinates would leave, as if no tool and no player had broken it: the first item its drop path answers, how many, and the item's damage. Air, a position outside the world's height, and a block that leaves nothing all answer an empty Option. The call draws the level's random, so a block with a random quantity can answer a different count on a second call.",
+					"return_type": {
+						"name": "Option",
+						"generics": [
+							{
+								"name": "BlockDrop"
+							}
+						]
 					},
 					"parameters": [
 						{
@@ -5677,6 +5731,20 @@
 					],
 					"return_type": {
 						"name": "number"
+					}
+				},
+				"item_entity_position": {
+					"description": "Test only: where an item entity's own origin is in the world. The level's item queries take the entity's bounding box, so a query of a point as little as 0.09 from the drop still finds it even when the drop's own position is a valid 0.1 away; this reads the position itself, which a drop test needs to show where the drop was placed. Only legal on the context tick() was passed, while that call is running: a context saved for later is refused.",
+					"parameters": [
+						{
+							"name": "item_entity",
+							"type": {
+								"name": "ItemEntity"
+							}
+						}
+					],
+					"return_type": {
+						"name": "Vec3"
 					}
 				},
 				"light_applied": {

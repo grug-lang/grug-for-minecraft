@@ -26,6 +26,7 @@ import net.grug.minecraft.forge125.block.entity.GrugBlockEntity;
 import net.grug.minecraft.forge125.grug.DummyCraftingInventory;
 import net.grug.minecraft.forge125.grug.VanillaNames;
 import net.grug.minecraft.forge125.item.GrugItem;
+import net.grug.minecraft.grug.BlockDrop;
 import net.grug.minecraft.grug.BlockPos;
 import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugBlockData;
@@ -52,6 +53,7 @@ import net.minecraft.src.EntityLiving;
 import net.minecraft.src.EntityPlayer;
 import net.minecraft.src.EnumCreatureType;
 import net.minecraft.src.EnumSkyBlock;
+import net.minecraft.src.GrugBlockDropAccess;
 import net.minecraft.src.IChunkLoader;
 import net.minecraft.src.IInventory;
 import net.minecraft.src.Item;
@@ -866,6 +868,12 @@ public abstract class Grug125Adapter implements ModLoaderAdapter {
     }
 
     @Override
+    public Vec3 getEntityPosition(Object entityObj) {
+        Entity entity = (Entity) entityObj;
+        return new Vec3(entity.posX, entity.posY, entity.posZ);
+    }
+
+    @Override
     public void spawnEntity(Object levelObj, Object entityObj) {
         ((World) levelObj).spawnEntityInWorld((Entity) entityObj);
     }
@@ -1494,6 +1502,69 @@ public abstract class Grug125Adapter implements ModLoaderAdapter {
         World world = (World) levelObj;
         return blockName(
                 world.getBlockId((int) Math.floor(x), (int) Math.floor(y), (int) Math.floor(z)));
+    }
+
+    @Override
+    public BlockDrop getBlockDrop(Object levelObj, double x, double y, double z) {
+        World world = (World) levelObj;
+        int posX = (int) Math.floor(x);
+        int posY = (int) Math.floor(y);
+        int posZ = (int) Math.floor(z);
+        // A block read loads the chunk it names, and this call must not change the world to answer.
+        // A position outside the world's height names no block without touching a chunk, so it
+        // keeps the empty answer every loader gives it, and only a position inside the world whose
+        // chunk is absent is refused.
+        if (!isOutOfHeightLimit(world, posY)
+                && !Grug125ChunkReceived.received(world.getChunkProvider(), posX >> 4, posZ >> 4)) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr, BlockDrop.notLoadedMessage(posX >> 4, posZ >> 4));
+            return null;
+        }
+        Block block = GrugLinkArms.tableEntry(Block.blocksList, world.getBlockId(posX, posY, posZ));
+        if (block == null) {
+            return null;
+        }
+        int metadata = world.getBlockMetadata(posX, posY, posZ);
+
+        // BuildCraftBlockUtil.getItemStackFromBlock's three calls, in its order: the item id first
+        // and the quantity second, each drawing the world's random where the block's own drop does,
+        // and the damage last. getBlockDropped draws the quantity first and one item id per unit,
+        // which is not the reference's order or its one stack, so it is not used.
+        //
+        // The reference's quantity call is Forge's quantityDropped(meta, fortune, random), which
+        // ignores the metadata and answers quantityDroppedWithBonus(fortune, random). That overload
+        // is added to the development classes by a Forge source patch and has no obfuscated name,
+        // so the dedicated runtime this loader builds from the vanilla server jar does not carry it
+        // and the literal call answered a NoSuchMethodError there. The vanilla method is the same
+        // call for every block whose drop path is vanilla's or a grug block's, and no block a grug
+        // run loads overrides the Forge overload alone.
+        int itemId = block.idDropped(metadata, world.rand, 0);
+        int count = block.quantityDroppedWithBonus(0, world.rand);
+        int damage = GrugBlockDropAccess.damageDropped(block, metadata);
+        return dropOrNothing(itemId, count, damage);
+    }
+
+    /**
+     * The reference's guards: an id of 0 or a count of 0 leaves nothing. Both are reachable, so
+     * neither is excluded; the item lookup they guard is {@link #newDrop}.
+     */
+    private static BlockDrop dropOrNothing(int itemId, int count, int damage) {
+        if (itemId <= 0 || count <= 0) {
+            return null;
+        }
+        return newDrop(itemId, count, damage);
+    }
+
+    /**
+     * The item-table lookup: a drop path always names an id the item table holds, so its null arm
+     * cannot be forced, and that is all this method is.
+     */
+    @GrugGenerated(
+            "the item-table lookup: a drop path always names an id the item table holds, so the"
+                    + " null arm cannot be forced")
+    private static BlockDrop newDrop(int itemId, int count, int damage) {
+        Object item = vanillaItemAt(itemId);
+        return item == null ? null : new BlockDrop(item, count, damage);
     }
 
     @Override

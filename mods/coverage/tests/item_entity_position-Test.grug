@@ -1,0 +1,33 @@
+# Covers TestTickContext.item_entity_position(), which the mining well's drop test needs because the
+# level's item queries take the entity's bounding box rather than its position. The EntityItem
+# constructor gives a new item a motion of -0.1 to 0.1 on x and z, so gravity is the only reason the
+# position moves and a read a tick later keeps x and z where they were; the test gives both items no
+# motion and asserts only those two axes, which holds on a leg that reads late. Two entities three
+# blocks apart also show that the accessor reads the entity it was given and not another one.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y() + 20
+    z: number = origin.z()
+
+    diamond: Item = item(resource_location("minecraft:diamond"))
+    stack: ItemStack = item_stack(diamond, 0, 1)
+    first: ItemEntity = item_entity(level, x, y, z, stack)
+    first.entity().set_delta_movement(Vec3.zero())
+    first.entity().spawn(level)
+    second: ItemEntity = item_entity(level, x + 3, y, z, stack)
+    second.entity().set_delta_movement(Vec3.zero())
+    second.entity().spawn(level)
+
+    first_at: Vec3 = ctx.item_entity_position(first)
+    second_at: Vec3 = ctx.item_entity_position(second)
+    # A position read from the entity's own field is the point the test created it at, so the bound
+    # is the eighth of a block that an entity's own box corner would be off by, not the half block a
+    # box-based query could drift: an item entity's width is 0.25, so its box corner is 0.125 from its
+    # centre, and the level's item queries would still find it there.
+    ctx.assert(Math.abs(first_at.x() - x) <= 0.05, "The first item's x should be where it was created.")
+    ctx.assert(Math.abs(first_at.z() - z) <= 0.05, "The first item's z should be where it was created.")
+    ctx.assert(Math.abs(second_at.x() - (x + 3)) <= 0.05, "The second item's x should be where it was created.")
+    ctx.assert(Math.abs(second_at.x() - first_at.x()) >= 2, "Items three blocks apart on x should answer positions that far apart.")
+}

@@ -1,0 +1,102 @@
+# Covers Level.get_block_drop and BlockDrop, the entry the mining well reads before it replaces a
+# block with a pipe. The call is the reference's no-tool, no-player drop: air, an out-of-height
+# position and a block that declares set_drops_nothing answer an empty Option, a grug block answers
+# its own item, and a vanilla block answers the item its own drop path names. A bookshelf answers
+# three books on 1.2.5 and 1.20.6 and nothing on Alpha and Beta, whose own drop path answers a
+# count of 0.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y() + 20
+    z: number = origin.z()
+
+    # Terrain can reach 20 blocks above the origin, so climb until the spot is air instead of
+    # trusting the offset.
+    steps: number = 0
+    while not level.is_air(x, y, z) and steps < 64 {
+        y = y + 1
+        steps = steps + 1
+    }
+
+    # The coverage save's origin is about y 64, so origin+20 is inside the writable height on the
+    # 128 block loaders and the band stays where it is. This guard names that constraint when the
+    # climb runs out of steps without finding air, which the air assertion alone would not: the
+    # fixture band must stay inside the writable height, and a save whose origin is near the ceiling
+    # needs a lower band.
+    ctx.assert(steps < 64 or level.is_air(x, y, z), "The fixture band reached the top of the world: keep it inside the writable height on the 128 block loaders, so a save whose origin is near the ceiling needs a lower band.")
+
+    # Air leaves nothing, and so does a position below every version's world.
+    ctx.assert(not level.get_block_drop(x, y, z).has(), "Air should leave no drop.")
+    low: Option[BlockDrop] = level.get_block_drop(x, -100, z)
+    ctx.assert(not low.has(), "A position below the world's height should leave no drop.")
+
+    # A grug block answers its own item, count 1 and no damage, and reading the drop leaves the
+    # block in the world.
+    level.place_block(x, y, z, "grug:coverage_drops_control")
+    control: Option[BlockDrop] = level.get_block_drop(x, y, z)
+    ctx.assert(control.has(), "A grug block should leave a drop.")
+    ctx.assert(equals(control.unwrap().item(), item(resource_location("grug:coverage_drops_control"))), "A grug block should drop its own item.")
+    ctx.assert(control.unwrap().count() == 1, "A grug block should drop one item.")
+    ctx.assert(level.get_block(x, y, z) == "grug:coverage_drops_control", "Reading a drop should leave the block in place.")
+
+    # A block that has a block entity answers its own item, not what the entity holds: the
+    # reference's well routes one stack and never touches the block entity, so a container's
+    # contents must not be what the drop answers.
+    level.place_block(x + 2, y, z, "grug:coverage_block")
+    be: BlockEntity = level.get_block_entity(x + 2, y, z).unwrap()
+    record: number = be.append_saved_list_record("contents")
+    be.set_saved_list_item("contents", record, item(resource_location("minecraft:diamond")))
+    held: BlockDrop = level.get_block_drop(x + 2, y, z).unwrap()
+    ctx.assert(equals(held.item(), item(resource_location("grug:coverage_block"))), "A block with a block entity should drop its own item.")
+    ctx.assert(held.count() == 1, "A block with a block entity should drop one of its own item.")
+    ctx.assert(held.damage() == 0, "A block with a block entity should drop its item undamaged.")
+
+    # A block that declares set_drops_nothing leaves nothing.
+    level.place_block(x + 4, y, z, "grug:coverage_drops")
+    ctx.assert(not level.get_block_drop(x + 4, y, z).has(), "A block that declares set_drops_nothing should leave no drop.")
+
+    # Stone answers a drop the game names, one of it and no damage.
+    level.place_block(x + 6, y, z, "minecraft:stone")
+    stone: BlockDrop = level.get_block_drop(x + 6, y, z).unwrap()
+    ctx.assert(stone.count() == 1, "Stone should drop one item.")
+    ctx.assert(stone.damage() == 0, "Stone's drop should carry no damage.")
+    ctx.assert(level.get_block(x + 6, y, z) == "minecraft:stone", "Reading stone's drop should leave the stone in place.")
+
+    # Clay drops four clay balls, a different item than the block: the differing-drop and fixed
+    # count case at once. The item registry spells the ball "clay" on 1.2.5 and Alpha and
+    # "clay_ball" on Beta, 1.20.6 and StationAPI. Beta also spells the clay block's own item
+    # "clay", and its translation key comes first in the registry's search, so the ball has no name
+    # a test can ask for there; only the block's name is reachable, so Beta asserts the drop is not
+    # the block.
+    level.place_block(x + 8, y, z, "minecraft:clay")
+    clay: BlockDrop = level.get_block_drop(x + 8, y, z).unwrap()
+    if me.loader_name() == "b1.7.3-ornithe" {
+        ctx.assert(not equals(clay.item(), item(resource_location("minecraft:clay"))), "Clay should not drop its own block.")
+    } else if me.loader_name() == "1.2.5-forge" or me.loader_name() == "a1.1.2_01-ornithe" {
+        ctx.assert(equals(clay.item(), item(resource_location("minecraft:clay"))), "Clay should drop a clay ball.")
+    } else {
+        ctx.assert(equals(clay.item(), item(resource_location("minecraft:clay_ball"))), "Clay should drop a clay ball.")
+    }
+    ctx.assert(clay.count() == 4, "Clay should drop four clay balls.")
+    ctx.assert(clay.damage() == 0, "Clay's drop should carry no damage.")
+
+    # Redstone ore's quantity is drawn, so a call answers four or five of them.
+    level.place_block(x + 10, y, z, "minecraft:redstone_ore")
+    redstone: BlockDrop = level.get_block_drop(x + 10, y, z).unwrap()
+    ctx.assert(equals(redstone.item(), item(resource_location("minecraft:redstone"))), "Redstone ore should drop redstone.")
+    ctx.assert(redstone.count() == 4 or redstone.count() == 5, "Redstone ore should drop four or five redstone.")
+    ctx.assert(redstone.damage() == 0, "Redstone ore's drop should carry no damage.")
+
+    # A bookshelf differs by version: 1.2.5 and 1.20.6 answer three books, while Alpha and Beta
+    # answer a count of 0, which the reference's own guard turns into nothing. Both arms are the
+    # version's own drop path, which is what the port reproduces.
+    level.place_block(x + 12, y, z, "minecraft:bookshelf")
+    shelf: Option[BlockDrop] = level.get_block_drop(x + 12, y, z)
+    if me.loader_name() == "1.2.5-forge" or me.loader_name() == "1.20.6-forge" {
+        ctx.assert(equals(shelf.unwrap().item(), item(resource_location("minecraft:book"))), "A bookshelf should drop books.")
+        ctx.assert(shelf.unwrap().count() == 3, "A bookshelf should drop three books.")
+    } else {
+        ctx.assert(not shelf.has(), "Alpha and Beta's bookshelf should leave no drop.")
+    }
+}

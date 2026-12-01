@@ -1,0 +1,20 @@
+# BlockPlainPipe, the pipe the mining well leaves behind: Material.glass (acn.q) and a fixed quarter
+# column, 0.25 to 0.75 in x and z and the whole block in y, so it is not a cube and not opaque. The
+# block's constructor never sets a hardness, so it keeps the base 0 and is broken at once. idDropped
+# is 0, so a broken pipe drops nothing, which set_drops_nothing declares so the game's own break
+# answers the same. isPipeConnected is false for every neighbour, so no pipe draws an arm to it and
+# no transport hands it an item.
+# The port's custom render draws that column from mining_pipe_entity, because a grug block that left it
+# to the game's model would be a full cube and would hide its neighbours.
+export init(ctx: BlockInitContext) {
+    ctx.set_material("glass")
+    ctx.set_block_entity(e"mining_pipe_entity")
+    ctx.set_custom_render()
+    ctx.set_shape()
+    ctx.set_drops_nothing()
+}
+
+# BlockPlainPipe's constructor bounds, which do not depend on a neighbour.
+export shape(ctx: ShapeContext, world: Level, x: number, y: number, z: number) {
+    ctx.add_collision_box(0.25, 0.0, 0.25, 0.75, 1.0, 0.75)
+}

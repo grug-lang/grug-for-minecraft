@@ -119,6 +119,11 @@ export tick(ctx: TestTickContext)
 .accept_into_slot(slot: number)
 .refuse()
 
+## BlockDrop
+.count() number
+.damage() number
+.item() Item
+
 ## BlockEntityInitContext
 .set_extractable_slots(first: number, last: number)
 .set_insertable_slots(first: number, last: number)
@@ -203,6 +208,7 @@ File.open(root: resource) File
 .explode(x: number, y: number, z: number, power: number)
 .find_item_entity(x: number, y: number, z: number, radius: number) Option[ItemEntity]
 .get_block(x: number, y: number, z: number) string
+.get_block_drop(x: number, y: number, z: number) Option[BlockDrop]
 .get_block_entity(x: number, y: number, z: number) Option[BlockEntity]
 .get_block_light(x: number, y: number, z: number) number
 .get_hostile_block_light_limit() number
@@ -453,6 +459,7 @@ String.trim(text: string) string
 .gui_width() number
 .high_block_round_trip() number
 .hot_reload_count(relative_path: string) number
+.item_entity_position(item_entity: ItemEntity) Vec3
 .light_applied(x: number, y: number, z: number) bool
 .list_row_error() string
 .load_nbt(block_entity: BlockEntity)

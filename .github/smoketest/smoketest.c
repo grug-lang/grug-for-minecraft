@@ -152,6 +152,7 @@ enum kind {
     K_SCREEN_WIDGET_CTX,
     K_LIST_ROW_RESPONSE,
     K_RANDOM,
+    K_BLOCKDROP,
 };
 // What a Screenshot's capture recorded, as GrugScreenshot holds it: the rectangle it read and a
 // token of the drawn state the frame had. Capturing replaces the entity in the game, so the fields
@@ -1599,6 +1600,21 @@ static union grug_value hf_item(ARGS) {
     return id(item_named(rl->str));
 }
 REGISTER(NULL, "item", hf_item);
+
+// BlockDrop (Level.get_block_drop): one item, a whole count of at least 1 and a whole damage of at
+// least 0. The item name is kept in the arena (made by Level_get_block_drop below), so item_named
+// can intern it as it interns any other item.
+static struct obj* block_drop_of(const union grug_value a[], const char* who) {
+    struct obj* d = get_obj(a[0]._id, K_BLOCKDROP);
+    if (!d) fail("%s: not a BlockDrop", who);
+    return d;
+}
+static union grug_value BlockDrop_item(ARGS) { UNUSED; struct obj* d = block_drop_of(a, "BlockDrop.item"); return id(item_named(d->str)); }
+REGISTER("BlockDrop", "item", BlockDrop_item);
+static union grug_value BlockDrop_count(ARGS) { UNUSED; return num(block_drop_of(a, "BlockDrop.count")->x); }
+REGISTER("BlockDrop", "count", BlockDrop_count);
+static union grug_value BlockDrop_damage(ARGS) { UNUSED; return num(block_drop_of(a, "BlockDrop.damage")->y); }
+REGISTER("BlockDrop", "damage", BlockDrop_damage);
 
 // item_stack (expect_item_stack_count*-Test, item_stack_save-Test): a stack of 1 to 127, the largest count the
 // byte-saving loaders keep, which is the limit the smoketest takes because its loader name is not 1.20.6-forge.
@@ -4156,6 +4172,20 @@ static union grug_value IE_entity(ARGS) {
     return id(n);
 }
 REGISTER("ItemEntity", "entity", IE_entity);
+// The item entity's own position (mining_well_drop-Test and item_entity_position-Test): the drop's
+// placement, which the level's item queries cannot answer because they take the entity's
+// quarter-block box. The EntityItem constructor keeps the position it was given and only sets the
+// item's motion, so the answer is that point until the game ticks the item.
+static union grug_value TTC_item_entity_position(ARGS) {
+    UNUSED;
+    struct ent* e = ent_of(a[1]._id, K_ITEM_ENTITY);
+    if (!e) return fail("TestTickContext.item_entity_position: not an ItemEntity");  // SMOKETEST_EXCL_BRANCH: no committed test passes anything but an ItemEntity
+    double x = e->x, y = e->y, z = e->z;  // before new_obj, which may move the table
+    uint64_t v = new_obj(K_VEC3);
+    objs[v - 1].x = x; objs[v - 1].y = y; objs[v - 1].z = z;
+    return id(v);
+}
+REGISTER("TestTickContext", "item_entity_position", TTC_item_entity_position);
 static union grug_value Entity_set_delta_movement(ARGS) {
     UNUSED;
     struct ent* e = ent_of(a[0]._id, K_ENTITY);
@@ -4315,6 +4345,92 @@ static union grug_value TTC_break_block(ARGS) {
     return none();
 }
 REGISTER("TestTickContext", "break_block", TTC_break_block);
+
+// Level.get_block_drop (#2031): what breaking the block would leave, as BuildCraftBlockUtil's
+// getItemStackFromBlock reads it. Air, a position outside the world, and a block that declares no
+// drop answer an empty Option. A position that is not finite, and a position in a chunk the toy level
+// does not hold, are reported instead: the real call refuses both, so no loader floors a NaN into an
+// unrelated block or loads a chunk to answer a query. A grug block answers its own item, count 1 and
+// damage 0, which is
+// what its init() and the game's own break yield. The vanilla table below is the drop path of the
+// blocks committed tests read, in the reference's order (item id first, then count): stone answers
+// cobblestone, coal ore one coal, clay four clay balls, redstone ore four or five redstone drawn
+// from the host's own random, and glass nothing. A bookshelf answers three books on 1.2.5 and
+// 1.20.6 and nothing on Alpha and Beta, whose own drop path answers a count of 0; the toy is not
+// either of the two later loaders, so it answers the count-0 arm a test's else branch expects. Any
+// other vanilla block is STUBBED, since the toy host keeps no loot table, exactly as break_block
+// does.
+struct vanilla_drop { const char* block; const char* item; int count; bool random_count; };
+static const struct vanilla_drop vanilla_drops[] = {
+    {"minecraft:stone", "minecraft:cobblestone", 1, false},
+    {"minecraft:coal_ore", "minecraft:coal", 1, false},
+    {"minecraft:clay", "minecraft:clay_ball", 4, false},
+    {"minecraft:redstone_ore", "minecraft:redstone", 4, true},  // 4 + nextInt(2) in 1.2.5
+    {"minecraft:glass", NULL, 0, false},
+    {"minecraft:bookshelf", NULL, 0, false},  // 3 books on 1.2.5 and 1.20.6, nothing on Alpha and Beta
+    {"minecraft:water", NULL, 0, false},  // a liquid has no drop; the well digs it, so the entry answers nothing
+    {"minecraft:flowing_water", NULL, 0, false},
+};
+static uint64_t make_block_drop(const char* item, int count, int damage) {
+    uint64_t d = new_obj(K_BLOCKDROP);
+    objs[d - 1].str = keep(xstrdup(item));
+    objs[d - 1].x = (double)count;
+    objs[d - 1].y = (double)damage;
+    return d;
+}
+static union grug_value option_of_drop(uint64_t drop) {
+    uint64_t o = new_obj(K_OPTION);
+    objs[o - 1].has = true;
+    objs[o - 1].val = id(drop);
+    return id(o);
+}
+// The chunks the toy level holds: within 128 of the origin's chunk in x and z together, which is
+// more than any fixture reaches and far less than the position a test asks about to see the
+// refusal. A real level answers the same question from its chunk store, where the answer is
+// whatever it has loaded (#2031).
+#define TOY_LOADED_CHUNKS 128
+static bool toy_chunk_loaded(long x, long z) {
+    long origin_chunk_x = (long)floor(origin_x) >> 4;
+    long origin_chunk_z = (long)floor(origin_z) >> 4;
+    long chunks_away = labs((x >> 4) - origin_chunk_x) + labs((z >> 4) - origin_chunk_z);
+    if (chunks_away > TOY_LOADED_CHUNKS) return false;
+    return true;
+}
+static union grug_value Level_get_block_drop(ARGS) {
+    UNUSED;
+    // The real call refuses a position that is not finite before any loader floors it, so the toy
+    // refuses it too and with the same message (blockDropProblem in HostFunctions). The toy has no
+    // height limit of its own: its blocks stand anywhere in the sparse list, so a position below a
+    // loader's world is simply air here, which is the empty answer the loaders give it as well.
+    for (int i = 0; i < 3; i++) {
+        if (!isfinite(a[1 + i]._number)) {
+            return fail("Level.get_block_drop: The position has to be finite, and was (%g, %g, %g).", a[1]._number, a[2]._number, a[3]._number);
+        }
+    }
+    long p[3];
+    pos_arg(a, p);
+    if (!toy_chunk_loaded(p[0], p[2])) {
+        return fail("Level.get_block_drop: the chunk at %ld, %ld is not loaded, so the block there is unknown.", p[0] >> 4, p[2] >> 4);
+    }
+    struct block* b = find_block(p[0], p[1], p[2]);
+    const char* name = b ? b->name : "minecraft:air";
+    if (!strcmp(name, "minecraft:air")) return id(new_obj(K_OPTION));
+    if (block_drops_nothing(name)) return id(new_obj(K_OPTION));
+    if (!strncmp(name, "grug:", 5)) return option_of_drop(make_block_drop(name, 1, 0));
+    for (size_t i = 0; i < sizeof vanilla_drops / sizeof vanilla_drops[0]; i++) {
+        if (strcmp(vanilla_drops[i].block, name)) continue;
+        if (!vanilla_drops[i].item) return id(new_obj(K_OPTION));
+        int count = vanilla_drops[i].count;
+        if (vanilla_drops[i].random_count) count += rnd_next_int(2);
+        return option_of_drop(make_block_drop(vanilla_drops[i].item, count, 0));
+    }
+    // SMOKETEST_EXCL_START: no committed test digs a vanilla block this table does not name, and
+    // this host models no loot table, so what the game leaves there is not known here.
+    stubbed = true;
+    return id(new_obj(K_OPTION));
+    // SMOKETEST_EXCL_STOP
+}
+REGISTER("Level", "get_block_drop", Level_get_block_drop);
 
 // Mod file states (the hot_reload*-Test files, expect_set_mod_file_state_*-Test). The real call rewrites the
 // file on disk and the engine's watcher reports the change; the smoketest rewrites nothing (a test must

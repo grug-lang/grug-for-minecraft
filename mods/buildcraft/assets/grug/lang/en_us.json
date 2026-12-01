@@ -17,5 +17,7 @@
     "item.grug.iron_gear": "Iron Gear",
     "item.grug.stone_gear": "Stone Gear",
     "item.grug.wooden_gear": "Wooden Gear",
-    "item.grug.wrench": "Wrench"
+    "item.grug.wrench": "Wrench",
+    "block.grug.mining_well": "Mining Well",
+    "block.grug.mining_pipe": "Mining Pipe"
 }

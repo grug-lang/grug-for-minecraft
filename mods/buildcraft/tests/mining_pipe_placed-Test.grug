@@ -1,0 +1,136 @@
+# Covers the mining pipe's placed drawing. BlockPlainPipe does not override getRenderType(), so it
+# keeps Block's 0 and the game's default renderer draws it from the constructor bounds
+# (BlockPlainPipe.java:10-19): 0.25 to 0.75 in x and z and the whole block in y. The pipe model's
+# legacyPipeRender (mod_BuildCraftCore.java:136) is reached only for a block whose getRenderType
+# answers pipeModel, which BlockGenericPipe does (BlockGenericPipe.java:27) and BlockPlainPipe does
+# not, so its half cube (line 140) is not this block's drawing. renderInvBlock (line 190) draws the
+# item icon with the same full-height column, so the scene holds no item in the player's hand. The
+# screenshot is the assertion.
+# The scene is the sibling pipes' stone wall with one pipe on the camera's line, and their crop: a
+# lone pipe there shows the column's top and front faces against the wall, which is what the
+# full-height drawing and its quarter width look like.
+# The test saves start just after dawn, where a few hundred ticks change the sky light a lot, so the
+# clock is pinned to noon before anything is placed and the capture does not depend on how many
+# ticks the run took. Noon holds the darkness at 0 for about 5000 ticks.
+
+# Whether the wall and the pipe's section have been meshed again from the settled light yet.
+remeshed: bool = false
+
+# How many runner ticks in a row the world has answered settled. See the hold in tick().
+settled_ticks: number = 0
+
+# Ticks waited after the clock jumped to noon, so the meshes already built are rebuilt from the new
+# hour's light before the scene is placed. A joined client and 1.20.6 learn the new time from a
+# packet every 20 ticks, so 40 outlasts one; see the safesquares overlay tests (#1550).
+clock_ticks: number = 0
+
+# Whether the scene has been placed.
+placed: bool = false
+
+# The origin _setup built from, which the later steps build from too.
+origin_x: number = 0
+origin_y: number = 0
+origin_z: number = 0
+
+# The 40 clock ticks come before the settle and the remesh, so the test states a 400 tick bound
+# rather than the runner's 200.
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(400)
+}
+
+export tick(ctx: TestTickContext) {
+    if ctx.current_tick() == 0 {
+        level: Level = ctx.get_client_level()
+        level.set_time(6000)
+        ctx.not_done()
+    } else if clock_ticks < 40 {
+        clock_ticks = clock_ticks + 1
+        ctx.not_done()
+    } else if not placed {
+        _setup(ctx)
+        placed = true
+        ctx.not_done()
+    } else if not ctx.world_settled() {
+        # The mesh below has to read the settled light, so the wait comes first. See coverage_render
+        # and #257 for why one settled answer is not enough.
+        settled_ticks = 0
+        ctx.not_done()
+    } else if settled_ticks < 5 {
+        settled_ticks = settled_ticks + 1
+        ctx.not_done()
+    } else if not remeshed {
+        _force_remesh(ctx)
+        remeshed = true
+        ctx.not_done()
+    } else if not ctx.world_settled() {
+        # Waiting for the pipe to reach the client and for the mesh it scheduled. The settle answer
+        # asks the client's own copy, so it is false until the pipe is there and a frame drawn after
+        # it has been made. See coverage_render, #259 and #804.
+        ctx.not_done()
+    } else {
+        if not me.is_reference() {
+            level: Level = ctx.get_client_level()
+            ctx.assert(level.get_block(origin_x, origin_y - 1.88, origin_z + 4) == "grug:mining_pipe", "The pipe should be in the world.")
+        }
+        ctx.screenshot().equals(r"screenshots/mining_pipe_placed", 400, 120, 880, 360)
+    }
+}
+
+local _setup(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+
+    # The default room is small and this fixture sits at its far edge, so ask for a room that holds
+    # the pipe and the wall behind it.
+    ctx.set_box_radius(6)
+
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y()
+    z: number = origin.z()
+    origin_x = x
+    origin_y = y
+    origin_z = z
+
+    _wall(level, x - 6, y - 9, z + 6)
+
+    _place_pipe(level, x, y - 1.88, z + 4)
+}
+
+# BlockPlainPipe is registered as plainPipeBlock in BuildCraftFactory, and 1.2.5 has no block
+# registry names, so that is the name the reference run places. Neither side can obtain the pipe in
+# the game: it has no recipe and idDropped is 0, so both place it directly rather than as a player.
+local _place_pipe(level: Level, x: number, y: number, z: number) {
+    if me.is_reference() {
+        level.place_block(x, y, z, "buildcraft:plainPipeBlock")
+        return
+    }
+    level.place_block(x, y, z, "grug:mining_pipe")
+}
+
+# Thirteen blocks square of minecraft:stone at (x0, y0, z), which covers the crop with room to
+# spare. Kept small on purpose: every block placed re-lights the columns around it for several ticks
+# afterwards.
+local _wall(level: Level, x0: number, y0: number, z: number) {
+    wy: number = y0
+    while wy < y0 + 13 {
+        wx: number = x0
+        while wx < x0 + 13 {
+            level.place_block(wx, wy, z, "minecraft:stone")
+            wx = wx + 1
+        }
+        wy = wy + 1
+    }
+}
+
+# Meshes the crop's section again from the settled light by changing a block state and putting it
+# back. The swapped block is outside the crop, and dirt and stone are both opaque and unlit, so the
+# swap changes no light and no compared pixel.
+local _force_remesh(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    x: number = origin_x
+    y: number = origin_y
+    z: number = origin_z
+    level.place_block(x - 6, y + 3, z + 6, "minecraft:dirt")
+    level.place_block(x - 6, y + 3, z + 6, "minecraft:stone")
+    ctx.assert(level.get_block(x - 6, y + 3, z + 6) == "minecraft:stone", "The remesh swap should have put the wall block back.")
+}

@@ -23,6 +23,7 @@ import net.grug.minecraft.core.GrugTestScreens;
 import net.grug.minecraft.core.GrugUseBlockFace;
 import net.grug.minecraft.core.GrugWorldReady;
 import net.grug.minecraft.core.ModLoaderAdapter;
+import net.grug.minecraft.grug.BlockDrop;
 import net.grug.minecraft.grug.BlockPos;
 import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugBlockEntityNbt;
@@ -34,6 +35,7 @@ import net.grug.minecraft.grug.GrugMobCap;
 import net.grug.minecraft.grug.GrugScreenshots;
 import net.grug.minecraft.grug.GrugSlotAccess;
 import net.grug.minecraft.grug.GrugVanillaBlocks;
+import net.grug.minecraft.grug.GrugVanillaIds;
 import net.grug.minecraft.grug.Vec3;
 import net.grug.minecraft.gui.GrugGuiBuilder;
 import net.grug.minecraft.ornithe.block.GrugBlock;
@@ -465,6 +467,12 @@ public class OrnitheAdapter implements ModLoaderAdapter {
     public Vec3 getEntityDeltaMovement(Object entityObj) {
         Entity entity = (Entity) entityObj;
         return new Vec3(entity.velocityX, entity.velocityY, entity.velocityZ);
+    }
+
+    @Override
+    public Vec3 getEntityPosition(Object entityObj) {
+        Entity entity = (Entity) entityObj;
+        return new Vec3(entity.x, entity.y, entity.z);
     }
 
     @Override
@@ -948,6 +956,60 @@ public class OrnitheAdapter implements ModLoaderAdapter {
         return blockName(
                 GrugWorldAccess.blockId(
                         world, (int) Math.floor(x), (int) Math.floor(y), (int) Math.floor(z)));
+    }
+
+    @Override
+    public BlockDrop getBlockDrop(Object levelObj, double x, double y, double z) {
+        World world = (World) levelObj;
+        int posX = (int) Math.floor(x);
+        int posY = (int) Math.floor(y);
+        int posZ = (int) Math.floor(z);
+        // A block read loads the chunk it names, and this call must not change the world to answer.
+        // A position outside this version's 128-high world names no block without touching a
+        // chunk, so it keeps the empty answer every loader gives it, and only a position inside the
+        // world whose chunk is absent is refused.
+        if (!isOutOfHeightLimit(world, posY) && !world.isChunkLoaded(posX, posY, posZ)) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr, BlockDrop.notLoadedMessage(posX >> 4, posZ >> 4));
+            return null;
+        }
+        Block block = blockAt(world, posX, posY, posZ);
+        if (block == null) {
+            return null;
+        }
+        int metadata = GrugWorldAccess.metadata(world, posX, posY, posZ);
+
+        // BuildCraftBlockUtil.getItemStackFromBlock's order: the item id first and the quantity
+        // second, each drawing the world's random where the block's own drop does. Alpha has no
+        // drop damage method (its remaining Block.a(int) is the texture index), so the drop carries
+        // no damage. dropItems draws the quantity first and one item id per unit, which is neither
+        // the reference's order nor its one stack, so it is not used.
+        int itemId = block.getDropItem(metadata, world.random);
+        int count = block.getBaseDropCount(world.random);
+        return dropOrNothing(itemId, count);
+    }
+
+    /**
+     * The reference's guards: an id of 0 or a count of 0 leaves nothing. Both are reachable, so
+     * neither is excluded; the item lookup they guard is {@link #newDrop}.
+     */
+    private static BlockDrop dropOrNothing(int itemId, int count) {
+        if (itemId <= 0 || count <= 0) {
+            return null;
+        }
+        return newDrop(itemId, count);
+    }
+
+    /**
+     * The item-table lookup: a drop path always names an id the item table holds, so its null arm
+     * cannot be forced, and that is all this method is.
+     */
+    @GrugGenerated(
+            "the item-table lookup: a drop path always names an id the item table holds, so the"
+                    + " null arm cannot be forced")
+    private static BlockDrop newDrop(int itemId, int count) {
+        Item item = GrugLinkArms.tableEntry(Item.BY_ID, itemId);
+        return item == null ? null : new BlockDrop(item, count, 0);
     }
 
     @Override
@@ -1513,8 +1575,7 @@ public class OrnitheAdapter implements ModLoaderAdapter {
             if (Modifier.isStatic(field.getModifiers())
                     && Item.class.isAssignableFrom(field.getType())) {
                 String fieldName = GrugVanillaNames.of(field);
-                if (fieldName.equalsIgnoreCase(path)
-                        || fieldName.replace("_", "").equalsIgnoreCase(path.replace("_", ""))) {
+                if (GrugVanillaIds.key(fieldName).equals(GrugVanillaIds.key(path))) {
                     try {
                         return field.get(null);
                     } catch (Exception ignored) {

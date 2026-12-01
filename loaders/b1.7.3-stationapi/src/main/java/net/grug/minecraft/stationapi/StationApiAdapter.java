@@ -24,6 +24,7 @@ import net.grug.minecraft.core.GrugTestScreens;
 import net.grug.minecraft.core.GrugUseBlockFace;
 import net.grug.minecraft.core.GrugWorldReady;
 import net.grug.minecraft.core.ModLoaderAdapter;
+import net.grug.minecraft.grug.BlockDrop;
 import net.grug.minecraft.grug.BlockPos;
 import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugBlockEntityNbt;
@@ -46,6 +47,7 @@ import net.grug.minecraft.stationapi.events.init.InitListener;
 import net.grug.minecraft.stationapi.grug.DummyCraftingInventory;
 import net.grug.minecraft.stationapi.gui.GrugScreenHandler;
 import net.grug.minecraft.stationapi.gui.StationGuiHelper;
+import net.grug.minecraft.stationapi.mixin.BlockDropInvoker;
 import net.grug.minecraft.stationapi.mixin.HeldItemRendererAccess;
 import net.grug.minecraft.stationapi.mixin.SoundManagerAccess;
 import net.grug.minecraft.stationapi.mixin.WorldRendererAccess;
@@ -207,6 +209,12 @@ public class StationApiAdapter implements ModLoaderAdapter {
     public Vec3 getEntityDeltaMovement(Object entityObj) {
         Entity entity = (Entity) entityObj;
         return new Vec3(entity.velocityX, entity.velocityY, entity.velocityZ);
+    }
+
+    @Override
+    public Vec3 getEntityPosition(Object entityObj) {
+        Entity entity = (Entity) entityObj;
+        return new Vec3(entity.x, entity.y, entity.z);
     }
 
     @Override
@@ -1471,6 +1479,61 @@ public class StationApiAdapter implements ModLoaderAdapter {
         }
 
         return blockName(id);
+    }
+
+    @Override
+    public BlockDrop getBlockDrop(Object levelObj, double x, double y, double z) {
+        World world = (World) levelObj;
+        int posX = (int) Math.floor(x);
+        int posY = (int) Math.floor(y);
+        int posZ = (int) Math.floor(z);
+        // A block read loads the chunk it names, and this call must not change the world to answer.
+        // A position outside the world's height names no block without touching a chunk, so it
+        // keeps the empty answer every loader gives it, and only a position inside the world whose
+        // chunk is absent is refused.
+        if (!isOutOfHeightLimit(world, posY)
+                && !world.getChunkSource().isChunkLoaded(posX >> 4, posZ >> 4)) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr, BlockDrop.notLoadedMessage(posX >> 4, posZ >> 4));
+            return null;
+        }
+        Block block = blockAt(world, posX, posY, posZ);
+        if (block == null) {
+            return null;
+        }
+        int metadata = world.getBlockMeta(posX, posY, posZ);
+
+        // BuildCraftBlockUtil.getItemStackFromBlock's order: the item id first and the quantity
+        // second, each drawing the world's random where the block's own drop does, then the
+        // damage. dropStacks draws the quantity first and one item id per unit, which is neither
+        // the reference's order nor its one stack, so it is not used.
+        int itemId = block.getDroppedItemId(metadata, world.random);
+        int count = block.getDroppedItemCount(world.random);
+        int damage = ((BlockDropInvoker) (Object) block).grug$getDroppedItemMeta(metadata);
+        return dropOrNothing(itemId, count, damage);
+    }
+
+    /**
+     * The reference's guards: an id of 0 or a count of 0 leaves nothing. Both are reachable, so
+     * neither is excluded; the item lookup they guard is {@link #newDrop}.
+     */
+    private static BlockDrop dropOrNothing(int itemId, int count, int damage) {
+        if (itemId <= 0 || count <= 0) {
+            return null;
+        }
+        return newDrop(itemId, count, damage);
+    }
+
+    /**
+     * The item-table lookup: a drop path always names an id the item table holds, so its null arm
+     * cannot be forced, and that is all this method is.
+     */
+    @GrugGenerated(
+            "the item-table lookup: a drop path always names an id the item table holds, so the"
+                    + " null arm cannot be forced")
+    private static BlockDrop newDrop(int itemId, int count, int damage) {
+        Item item = GrugLinkArms.tableEntry(Item.ITEMS, itemId);
+        return item == null ? null : new BlockDrop(item, count, damage);
     }
 
     @Override

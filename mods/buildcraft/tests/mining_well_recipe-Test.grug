@@ -1,0 +1,44 @@
+# The mining well's recipe, from BuildCraftFactory.loadRecipes: iron ingot, redstone, iron ingot on
+# the top row, iron ingot, iron gear, iron ingot in the middle, and iron ingot, iron pickaxe, iron
+# ingot at the bottom, making one mining well. Like quarry_recipe-Test.grug it asks a crafting grid
+# rather than the recipe tree, and it uses band 31, which the runner clears between tests.
+export tick(ctx: TestTickContext) {
+    # A loader that registers no mod recipe answers the grid with nothing, so the loader is asked
+    # rather than assumed.
+    if not me.registers_mod_recipes() {
+        return
+    }
+
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y() + 31
+    z: number = origin.z()
+
+    iron: Item = item(resource_location("minecraft:iron_ingot"))
+    redstone: Item = item(resource_location("minecraft:redstone"))
+    gear: Item = item(resource_location("grug:iron_gear"))
+    pickaxe: Item = item(resource_location("minecraft:iron_pickaxe"))
+    well: Item = item(resource_location("grug:mining_well"))
+
+    level.place_block(x, y, z, "grug:coverage_block")
+    found: Option[BlockEntity] = level.get_block_entity(x, y, z)
+    ctx.assert(found.has(), "The coverage block should have a block entity after being placed.")
+    grid: BlockEntity = found.unwrap()
+
+    grid.set_item_in_slot(0, iron, 1)
+    grid.set_item_in_slot(1, redstone, 1)
+    grid.set_item_in_slot(2, iron, 1)
+    grid.set_item_in_slot(3, iron, 1)
+    grid.set_item_in_slot(4, gear, 1)
+    grid.set_item_in_slot(5, iron, 1)
+    grid.set_item_in_slot(6, iron, 1)
+    grid.set_item_in_slot(7, pickaxe, 1)
+    grid.set_item_in_slot(8, iron, 1)
+    grid.update_recipe_output(0)
+
+    result: Option[Item] = grid.get_crafting_result_item()
+    ctx.assert(result.has(), "Iron ingots, redstone, an iron gear and an iron pickaxe should craft a mining well.")
+    ctx.assert(equals(result.unwrap(), well), "The mining well's recipe should answer a mining well.")
+    ctx.assert(grid.take_crafting_result(1) == 1, "The mining well's recipe should give one mining well.")
+}
