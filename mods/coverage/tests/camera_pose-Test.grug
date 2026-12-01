@@ -29,9 +29,16 @@ floor_z: number = 0
 floor_top: number = 0
 crowd: number = 0
 
+# The world settling is waited for as a condition and the runner's own budget is the only bound. The
+# runner runs the game clock at up to ten ticks per frame and multiplies this budget by that speed,
+# so 600 is about as many frames as 600 real-time ticks; a game-tick count written into the wait
+# would get a tenth of the frames it names and gave up while the settle was still pending (#2103).
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(600)
+}
+
 export tick(ctx: TestTickContext) {
     level: Level = ctx.get_client_level()
-    ctx.assert(ctx.current_tick() < 600, "Wait: the world should settle.")
     if state == 0 {
         origin: Vec3 = ctx.get_origin()
         # The stone's top, and the block under it. The origin is the eye plus 3 and the feet are 1.62

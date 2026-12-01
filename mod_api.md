@@ -386,6 +386,7 @@ Screen.new() Screen
 .change_from(other: Screenshot) number
 .differs_from(other: Screenshot, percent: number)
 .equals(reference: resource, x1: number, y1: number, x2: number, y2: number)
+.same_as(other: Screenshot) bool
 .tolerance(percent: number) Screenshot
 
 ## ShapeContext

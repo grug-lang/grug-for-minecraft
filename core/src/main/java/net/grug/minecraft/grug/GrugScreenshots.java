@@ -439,6 +439,23 @@ public final class GrugScreenshots {
     }
 
     /**
+     * Whether two captures are the same rendering: the same size, and no pixel whose red, green or
+     * blue channel differs. Alpha is ignored, exactly as in {@link #verify}, because a capture is
+     * judged on its RGB alone.
+     *
+     * <p>This is the comparison {@code Screenshot.same_as} answers, and it is deliberately the one
+     * an exact golden compare makes, with none of the floor {@link #changedPercent} allows: a test
+     * that settles on frames this accepts is settling on the frame the golden is compared with. The
+     * floor stays the right question for "did the game redraw anything". See #2085.
+     */
+    public static boolean sameRendering(BufferedImage a, BufferedImage b) {
+        if (a.getWidth() != b.getWidth() || a.getHeight() != b.getHeight()) {
+            return false;
+        }
+        return samePixels(pixelsOf(a), pixelsOf(b));
+    }
+
+    /**
      * Whether two references are the same rendering: the same size, and no pixel whose red, green
      * or blue channel differs. Alpha is ignored, exactly as in {@link #verify}, because a capture
      * matches a reference on its RGB alone; two files that would accept the same capture are one
@@ -448,7 +465,12 @@ public final class GrugScreenshots {
         if (a.width != b.width || a.height != b.height) {
             return false;
         }
-        return compare(a.pixels, b.pixels).maxChange == 0;
+        return samePixels(a.pixels, b.pixels);
+    }
+
+    /** Whether every pixel's red, green and blue channels are equal, in one pass over both. */
+    private static boolean samePixels(int[] a, int[] b) {
+        return compare(a, b).maxChange == 0;
     }
 
     /**
