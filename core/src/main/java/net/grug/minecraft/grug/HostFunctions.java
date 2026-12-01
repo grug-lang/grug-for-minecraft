@@ -4622,6 +4622,12 @@ public class HostFunctions {
      * {@code assets} directory, and the loader binds that image at its whole tile. A name no mod
      * ships would draw the game's missing-texture checkerboard, which is a mod-tree defect rather
      * than a look, so it is reported instead.
+     *
+     * <p>The name is checked here rather than when a loader binds it, because 1.20.6 builds a
+     * {@code ResourceLocation} from the part after {@code /assets/} during the overlay render
+     * event, and a character that location refuses throws on the render thread instead of failing
+     * the call. The older loaders would accept such a name, but the same API serves every mod, so a
+     * name the newest version cannot draw is refused on all five (#2097).
      */
     static String overlayTextureProblem(String path) {
         if (path == null || path.isEmpty()) {
@@ -4634,10 +4640,49 @@ public class HostFunctions {
         if (file == null) {
             return "No mod ships the texture " + path + ".";
         }
+        char refused = overlayTextureRefusedCharacter(path);
+        if (refused != 0) {
+            return "The texture "
+                    + path
+                    + " has the character '"
+                    + refused
+                    + "', which this game's resource paths refuse: a path may hold only lower"
+                    + " case letters, digits, '_', '-', '.' and '/'.";
+        }
         if (GrugPngSize.of(file) == null) {
             return "The texture " + path + " is not a PNG this game can read.";
         }
         return null;
+    }
+
+    /**
+     * The characters a 1.20.6 resource path allows: the text {@link
+     * #overlayTextureRefusedCharacter} looks a name's characters up in.
+     */
+    private static final String RESOURCE_PATH_CHARACTERS =
+            "abcdefghijklmnopqrstuvwxyz0123456789/._-";
+
+    /**
+     * The first character in the part of {@code path} a resource path is built from that 1.20.6
+     * refuses, or {@code 0} when it refuses none.
+     *
+     * <p>1.20.6 turns the part after {@code /assets/} into a {@code ResourceLocation}, whose
+     * namespace and path allow only lower case letters, digits, {@code _}, {@code -}, {@code .} and
+     * {@code /}. A path with no assets directory in it never reaches that constructor, and the
+     * compiler rewrites a resource literal to one that does.
+     */
+    private static char overlayTextureRefusedCharacter(String path) {
+        int assets = path.indexOf("/assets/");
+        if (assets < 0) {
+            return 0;
+        }
+        for (int i = assets + 8; i < path.length(); i++) {
+            char c = path.charAt(i);
+            if (RESOURCE_PATH_CHARACTERS.indexOf(c) < 0) {
+                return c;
+            }
+        }
+        return 0;
     }
 
     /**
@@ -4773,11 +4818,11 @@ public class HostFunctions {
             double bottom) {
         if (!requireOverlayRenderContext("OverlayRenderContext.draw_nine_slice", contextId)) return;
 
-        // The size is read first, and its absence is the same defect overlayTextureProblem names:
-        // a nine-slice needs the image to know its tile, and an image this game cannot read has no
-        // size to cut borders from.
-        int[] size = GrugPngSize.of(overlayTextureFile(texture));
-        String problem = size == null ? overlayTextureProblem(texture) : null;
+        // The whole problem check runs first, so the name's own refusal is the one reported rather
+        // than a size null that the name caused; a nine-slice needs the image to know its tile
+        // (#2097).
+        String problem = overlayTextureProblem(texture);
+        int[] size = problem == null ? GrugPngSize.of(overlayTextureFile(texture)) : null;
         if (problem == null) {
             problem = overlayRectangleProblem(x, y, width, height);
         }
