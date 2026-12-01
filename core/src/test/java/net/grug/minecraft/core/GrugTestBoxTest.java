@@ -62,6 +62,7 @@ class GrugTestBoxTest {
         int batchBegins = 0;
         int batchEnds = 0;
         final List<String> relights = new ArrayList<>();
+        final List<String> sweeps = new ArrayList<>();
         int placementsOutsideBatch = 0;
         int forgottenFrames = 0;
         boolean batchOpen = false;
@@ -101,6 +102,12 @@ class GrugTestBoxTest {
                                             case "relightRoom":
                                                 relights.add(java.util.Arrays.toString(args));
                                                 return null;
+                                            case "clearMobEntities":
+                                            case "clearItemEntities":
+                                                sweeps.add(
+                                                        method.getName()
+                                                                + java.util.Arrays.asList(args));
+                                                return null;
                                             case "forgetSettledFrames":
                                                 forgottenFrames++;
                                                 return null;
@@ -135,12 +142,29 @@ class GrugTestBoxTest {
 
         void build(int radius, boolean keepFeetBlock) {
             placements = 0;
+            sweeps.clear();
             GrugTestBox.build(adapter, "level", 10.5, 64.0, -20.5, radius, keepFeetBlock);
         }
 
         void put(int x, int y, int z, String block) {
             blocks.put(x + " " + y + " " + z, block);
         }
+    }
+
+    @Test
+    void theBuildSweepsTheAreasMobsBeforeItsItems() {
+        FakeWorld world = new FakeWorld(true);
+
+        world.build(3);
+
+        // The same area as the item sweep, whose last cleared block is the max corner (#1752): a
+        // mob standing in that block sits past its own coordinate, as an item does. The mobs go
+        // first, so a mob the clearing drops cannot leave a drop for the item sweep to miss.
+        assertEquals(
+                List.of(
+                        "clearMobEntities[level, -6.0, 59.0, -37.0, 27.0, 121.0, -4.0]",
+                        "clearItemEntities[level, -6.0, 59.0, -37.0, 27.0, 121.0, -4.0]"),
+                world.sweeps);
     }
 
     @Test

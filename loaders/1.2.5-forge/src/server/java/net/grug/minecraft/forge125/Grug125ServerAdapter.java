@@ -412,6 +412,24 @@ public class Grug125ServerAdapter extends Grug125Adapter {
     }
 
     /**
+     * Removes the mobs as the client-only game does, then tells the joined client they are gone:
+     * the removal takes them out of the world's lists itself, so the entity tracker would never
+     * send the destroy packet and the client would keep a ghost of every mob it swept, which a
+     * later capture would draw (#1752).
+     */
+    @Override
+    public void clearMobEntities(
+            Object levelObj, double x1, double y1, double z1, double x2, double y2, double z2) {
+        World world = (World) levelObj;
+        List<Entity> mobs = mobsInBox(world, x1, y1, z1, x2, y2, z2);
+        super.clearMobEntities(levelObj, x1, y1, z1, x2, y2, z2);
+        EntityTracker tracker = FMLServerHandler.instance().getServer().getEntityTracker(0);
+        for (Entity mob : mobs) {
+            tracker.untrackEntity(mob);
+        }
+    }
+
+    /**
      * Removes the entities as the client-only game does, then tells the joined client they are
      * gone: the removal takes them out of the world's lists itself, so the entity tracker would
      * never send the destroy packet and the client would keep a ghost of each.

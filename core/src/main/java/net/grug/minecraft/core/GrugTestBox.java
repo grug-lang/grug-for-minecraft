@@ -32,7 +32,9 @@ package net.grug.minecraft.core;
  * #AREA_TOP} above their feet, which covers the bands the tests build their fixtures in, and the
  * room's own box wherever that reaches past the area. That is what lets every test start from the
  * same empty world instead of from what an earlier test, or an earlier suite pass, left behind. See
- * #254.
+ * #254. The mobs standing in that area go with it, silently, because the clearing takes the ground
+ * out from under them: one that falls or suffocates on a later tick dies there and drops its loot
+ * onto the room's floor, long after the sweep that ran while it was still alive (#1752).
  *
  * <p>The one block a caller may ask to keep is the one at the player's feet, which is where a
  * non-full floor such as a slab sits. Only the b1.7.3-ornithe server asks, and only for a block
@@ -189,6 +191,8 @@ public final class GrugTestBox {
             adapter.endBatch(level);
         }
         if (roomIsWhole) {
+            clearMobs(
+                    adapter, level, areaMinX, wallBottomY, areaMinZ, areaMaxX, areaTopY, areaMaxZ);
             clearItems(
                     adapter,
                     level,
@@ -250,6 +254,12 @@ public final class GrugTestBox {
         } finally {
             adapter.endBatch(level);
         }
+
+        // The mobs go first, silently, before the items: the block clearing above took the ground
+        // out from under whatever stood in it, and a mob that falls or suffocates after the build
+        // dies on a later tick and drops its loot onto the room's floor, after this sweep. A bone
+        // landed in the Build Guide's sphere capture that way (#1752).
+        clearMobs(adapter, level, areaMinX, wallBottomY, areaMinZ, areaMaxX, areaTopY, areaMaxZ);
 
         // The items go last, once the room is sealed again: whatever the block clearing freed and
         // whatever else is in the area. The player picks up anything that lands near them, and an
@@ -325,6 +335,22 @@ public final class GrugTestBox {
     /** The area's half-size in blocks, for a caller that walks the chunks it covers. */
     public static int areaRadius() {
         return AREA_RADIUS;
+    }
+
+    /** Removes the mob entities from the area whose last cleared block is the max corner. */
+    private static void clearMobs(
+            ModLoaderAdapter adapter,
+            Object level,
+            int minX,
+            int minY,
+            int minZ,
+            int maxX,
+            int maxY,
+            int maxZ) {
+        // The same bounds as the item sweep, for the same reason: a block at maxX covers
+        // [maxX, maxX + 1), so a mob standing in that block has a position past its own
+        // coordinate.
+        adapter.clearMobEntities(level, minX, minY, minZ, maxX + 1, maxY + 1, maxZ + 1);
     }
 
     /** Removes the item entities from the area whose last cleared block is the max corner. */

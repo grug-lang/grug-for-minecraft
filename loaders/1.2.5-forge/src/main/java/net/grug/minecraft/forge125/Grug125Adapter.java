@@ -774,6 +774,33 @@ public abstract class Grug125Adapter implements ModLoaderAdapter {
         world.loadedEntityList.remove(entity);
     }
 
+    /**
+     * The mobs in the box, with the player left out: a player is the one living entity that is not
+     * a mob, and it stands in the very box the test builds its room around.
+     */
+    protected List<Entity> mobsInBox(
+            World world, double x1, double y1, double z1, double x2, double y2, double z2) {
+        List<Entity> mobs = new ArrayList<>();
+        for (Object entity :
+                world.getEntitiesWithinAABB(
+                        EntityLiving.class, AxisAlignedBB.getBoundingBox(x1, y1, z1, x2, y2, z2))) {
+            if (!(entity instanceof EntityPlayer)) {
+                mobs.add((Entity) entity);
+            }
+        }
+        return mobs;
+    }
+
+    @Override
+    public void clearMobEntities(
+            Object levelObj, double x1, double y1, double z1, double x2, double y2, double z2) {
+        World world = (World) levelObj;
+        for (Entity mob : mobsInBox(world, x1, y1, z1, x2, y2, z2)) {
+            removeEntity(world, mob);
+            spawnedMobs.remove(mob);
+        }
+    }
+
     @GrugGenerated(
             "spawn_entity_in_world adds the entity to its chunk at once, so a test cannot make one"
                     + " that is in the loaded list but not yet in a chunk")
