@@ -120,7 +120,13 @@ export tick(ctx: TestTickContext) {
         ctx.not_done()
         return
     }
+    # Throwaway diagnostic: the full frame at the capture's pose, so a crop that shows the world
+    # where the fixture wall should be says whether the wall is missing from the frame or the crop
+    # is looking past its ends. It must not land.
     ctx.screenshot().equals(r"screenshots/mining_well_facings", 400, 300, 870, 440)
+    ctx.screenshot().equals(r"screenshots/diag_facings_full", 0, 0, 1280, 720)
+    ctx.screenshot().equals(r"screenshots/diag_facings_wide", 0, 200, 1280, 520)
+    ctx.screenshot().equals(r"screenshots/diag_facings_left", 0, 260, 640, 480)
 }
 
 local _setup(ctx: TestTickContext) {
