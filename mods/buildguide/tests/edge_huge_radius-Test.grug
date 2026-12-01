@@ -17,6 +17,8 @@ timed: bool = false
 # Whether that wait is over. Step 0 repeats every tick until the world settles, so the wait has to
 # run once: re-arming it on every pass gave the settle poll 40 ticks of delay between two reads.
 delayed: bool = false
+# The 40-tick delay before the room is built: a joined client learns the server's time from its
+# packet, so the room waits for it. Every other wait in this test ends on its own condition.
 waited: number = 0
 shifts: number = 0
 fill_z: number = 0
@@ -80,7 +82,6 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
-        waited = 0
         feet: Vec3 = ctx.get_player().position()
         ox = Math.floor(feet.x())
         oy = Math.floor(feet.y())
@@ -103,18 +104,13 @@ export tick(ctx: TestTickContext) {
     if step == 2 {
         # W3: the screen has to be open and drawn before its tabs can be clicked.
         if not ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The B binding should open Build Guide's screen.")
             ctx.not_done()
             return
         }
         if not ctx.overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The screen should draw a frame.")
             ctx.not_done()
             return
         }
-        waited = 0
         ctx.assert(ctx.screen_width() == 1280, "GUI scale 1 should give a 1280-pixel window.")
         step = 3
         ctx.not_done()
@@ -131,12 +127,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 4 {
         if not ctx.overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The Shape list tab should draw a frame.")
             ctx.not_done()
             return
         }
-        waited = 0
         step = 5
         ctx.not_done()
         return
@@ -195,12 +188,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 10 {
         if not ctx.overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The Shape tab should draw a frame.")
             ctx.not_done()
             return
         }
-        waited = 0
         step = 11
         ctx.not_done()
         return
@@ -314,12 +304,9 @@ export tick(ctx: TestTickContext) {
     if step == 22 {
         # The close lands on a later tick than the press.
         if ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "Escape should close the screen with the capture's set.")
             ctx.not_done()
             return
         }
-        waited = 0
         step = 23
         ctx.not_done()
         return
@@ -334,7 +321,6 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
-        waited = 0
         step = 24
         ctx.not_done()
         return
@@ -342,12 +328,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 24 {
         if not ctx.world_overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The world should draw the enabled guide in a frame.")
             ctx.not_done()
             return
         }
-        waited = 0
         step = 25
         ctx.not_done()
         return
@@ -378,18 +361,13 @@ export tick(ctx: TestTickContext) {
 
     if step == 27 {
         if not ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The binding should reopen the screen to turn the guide off.")
             ctx.not_done()
             return
         }
         if not ctx.overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The reopened screen should draw a frame.")
             ctx.not_done()
             return
         }
-        waited = 0
         step = 28
         ctx.not_done()
         return
@@ -411,8 +389,6 @@ export tick(ctx: TestTickContext) {
 
     if step == 30 {
         if ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "Escape should close the screen after the capture.")
             ctx.not_done()
             return
         }
@@ -449,7 +425,6 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
-        waited = 0
         step = 33
         ctx.not_done()
         return
@@ -458,13 +433,10 @@ export tick(ctx: TestTickContext) {
     if step == 33 {
         if not ctx.world_settled() {
             # This layer is the largest edit any capture test makes, and on 1.20.6 the server
-            # computes its light. The runner's 10x speed makes 200 ticks under two seconds of wall
-            # time, which the layer's light and mesh outlast while the server catches up: run
-            # 46415669025 failed here at 200 ticks with the server 2401 ticks behind, while the
-            # radius-27 room's own settle took about that long. The bound is only a ceiling, and
-            # the test's own 24000-tick budget still bounds a world that never settles.
-            waited = waited + 1
-            ctx.assert(waited < 4000, "The restored ground should reach the client.")
+            # computes its light. Run 46415669025 failed here at a fixed 200-tick guard with the
+            # server 2401 ticks behind, while the radius-27 room's own settle took about that long,
+            # so the wait now ends on the condition and the test's own 2400-tick budget (24000
+            # game ticks at the runner's 10x speed) is the only bound. See coverage_render-Test.grug.
             ctx.not_done()
             return
         }

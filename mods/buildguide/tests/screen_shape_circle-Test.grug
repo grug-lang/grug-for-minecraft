@@ -6,7 +6,6 @@ step: number = 0
 # Whether the GUI scale is already set. Step 0 repeats every tick until the world settles, and a
 # setting is not something the settle wait itself should apply again.
 scaled: bool = false
-waited: number = 0
 shifts: number = 0
 
 # The pair of captures _settled reuses, how many captures in a row have matched, how many attempts
@@ -43,7 +42,6 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
-        waited = 0
         step = 1
         ctx.not_done()
         return
@@ -66,18 +64,13 @@ export tick(ctx: TestTickContext) {
     if step == 2 {
         # S1: open, drawn and at the scale the captures were planned at.
         if not ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The B binding should open Build Guide's screen.")
             ctx.not_done()
             return
         }
         if not ctx.world_settled() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The screen should draw a frame.")
             ctx.not_done()
             return
         }
-        waited = 0
         ctx.assert(ctx.screen_width() == 640, "GUI scale 2 should give a 640-pixel GUI area.")
         step = 3
         ctx.not_done()
@@ -95,12 +88,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 4 {
         if not ctx.world_settled() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The Shape list tab should draw a frame.")
             ctx.not_done()
             return
         }
-        waited = 0
         step = 5
         ctx.not_done()
         return
@@ -157,12 +147,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 10 {
         if not ctx.world_settled() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The capture's tab should draw a frame.")
             ctx.not_done()
             return
         }
-        waited = 0
         step = 11
         ctx.not_done()
         return
@@ -171,12 +158,9 @@ export tick(ctx: TestTickContext) {
     if step == 11 {
         # S5: the last change has to be drawn before the capture reads the window.
         if not ctx.world_settled() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The capture's screen should draw a frame.")
             ctx.not_done()
             return
         }
-        waited = 0
         step = 12
         ctx.not_done()
         return
@@ -207,8 +191,6 @@ export tick(ctx: TestTickContext) {
 
     if step == 14 {
         if ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "Escape should close the screen after the capture.")
             ctx.not_done()
             return
         }

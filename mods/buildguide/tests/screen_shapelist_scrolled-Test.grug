@@ -7,7 +7,6 @@ step: number = 0
 # Whether the GUI scale is already set. Step 0 repeats every tick until the world settles, and a
 # setting is not something the settle wait itself should apply again.
 scaled: bool = false
-waited: number = 0
 shifts: number = 0
 # The list's last visible row before the sixteenth Add, so the wait below proves a frame drawn after
 # it rather than one already drawn for the earlier Adds.
@@ -47,7 +46,6 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
-        waited = 0
         step = 1
         ctx.not_done()
         return
@@ -70,18 +68,13 @@ export tick(ctx: TestTickContext) {
     if step == 2 {
         # S1: open, drawn and at the scale the captures were planned at.
         if not ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The B binding should open Build Guide's screen.")
             ctx.not_done()
             return
         }
         if not ctx.world_settled() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The screen should draw a frame.")
             ctx.not_done()
             return
         }
-        waited = 0
         ctx.assert(ctx.screen_width() == 640, "GUI scale 2 should give a 640-pixel GUI area.")
         step = 3
         ctx.not_done()
@@ -99,12 +92,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 4 {
         if not ctx.world_settled() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The Shape list tab should draw a frame.")
             ctx.not_done()
             return
         }
-        waited = 0
         step = 5
         ctx.not_done()
         return
@@ -178,12 +168,9 @@ export tick(ctx: TestTickContext) {
         # the bottom strip has to differ from the frame captured before the last Add.
         after: Screenshot = ctx.screenshot().capture(360, 700, 650, 720)
         if after.change_from(before.unwrap()) < 5 {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The list never drew the sixteenth set, which clears the last visible row's selection.")
             ctx.not_done()
             return
         }
-        waited = 0
         step = 12
         ctx.not_done()
         return
@@ -229,8 +216,6 @@ export tick(ctx: TestTickContext) {
 
     if step == 15 {
         if ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "Escape should close the screen after the capture.")
             ctx.not_done()
             return
         }

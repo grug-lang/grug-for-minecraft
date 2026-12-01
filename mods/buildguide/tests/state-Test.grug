@@ -18,7 +18,6 @@
 # it off and save that: a later test's capture must not have this mod's shapes drawn over it. The
 # state file the test leaves says `enabled=false` too.
 step: number = 0
-waited: number = 0
 was_persistent: bool = false
 reload_baseline: number = -1
 overlay_path: string = "buildguide/code/buildguide-Overlay.grug"
@@ -46,8 +45,6 @@ export tick(ctx: TestTickContext) {
 
     if step == 1 {
         if not ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The B binding should open Build Guide's screen.")
             ctx.not_done()
             return
         }
@@ -55,7 +52,6 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
-        waited = 0
         files: File = File.open(r"files")
         config: Option[string] = files.read_text("config/buildguide.cfg")
         ctx.assert(config.has(), "The mod should have written its config file by the first screen frame.")
@@ -75,12 +71,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 2 {
         if not ctx.overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The Configuration tab should draw a frame.")
             ctx.not_done()
             return
         }
-        waited = 0
         if was_persistent {
             step = 4
             ctx.not_done()
@@ -112,12 +105,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 5 {
         if ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "Escape should close the screen and save the state.")
             ctx.not_done()
             return
         }
-        waited = 0
         # The truncated file goes at the path this world's state is kept at, over whatever an earlier
         # test saved. Two whole sets come first, so a half-applied load would keep them, and the
         # number the reference parses with Integer.parseInt is the line it stops on.
@@ -137,12 +127,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 6 {
         if ctx.hot_reload_count(overlay_path) <= reload_baseline {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The broken edit should be reported before the script is put back.")
             ctx.not_done()
             return
         }
-        waited = 0
         reload_baseline = ctx.hot_reload_count(overlay_path)
         ctx.set_mod_file_state(overlay_path, "normal")
         step = 7
@@ -152,12 +139,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 7 {
         if ctx.hot_reload_count(overlay_path) <= reload_baseline {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The overlay script should reload after its text was put back.")
             ctx.not_done()
             return
         }
-        waited = 0
         step = 8
         ctx.not_done()
         return
@@ -165,8 +149,6 @@ export tick(ctx: TestTickContext) {
 
     if step == 8 {
         if not ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The reloaded overlay's binding should open its screen.")
             # The count only says the edit was seen; the new module's bindings arrive when the
             # loader next asks for its overlay scripts, so the press is repeated until one is there.
             ctx.press_world_key(66, false)
@@ -177,7 +159,6 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
-        waited = 0
         # A drawn screen frame follows the world frame that loaded the file, so the state is loaded by
         # now. The chrome's X ends the screen without onScreenClosed, so it saves nothing and the
         # state keeps whatever the load produced.
@@ -190,12 +171,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 9 {
         if ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The chrome's X should close the screen.")
             ctx.not_done()
             return
         }
-        waited = 0
         ctx.press_world_key(66, false)
         step = 10
         ctx.not_done()
@@ -204,8 +182,6 @@ export tick(ctx: TestTickContext) {
 
     if step == 10 {
         if not ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The binding should reopen the screen after the X.")
             ctx.not_done()
             return
         }
@@ -213,7 +189,6 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
-        waited = 0
         # This open runs initCheck with the loaded state, so a fresh state gets its one set now,
         # whatever the first open saw. The chrome's enable box at (5, 5) is clicked at its centre,
         # (15, 15), which flips the state; the last save in this module did not see that flip, so
@@ -230,12 +205,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 11 {
         if ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "Escape should close the screen after the second open.")
             ctx.not_done()
             return
         }
-        waited = 0
         saved: string = _saved_state(ctx)
         ctx.assert(_state_field(saved, "enabled") == "true", "The click above flips the fresh state's enabled off to true, so a saved false means the truncated file's enabled=true was applied before the click.")
         ctx.assert(_state_field(saved, "depthTest") == "true", "A fresh state has the depth test on, as the file left it.")
@@ -256,8 +228,6 @@ export tick(ctx: TestTickContext) {
 
     if step == 12 {
         if not ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The binding should reopen the screen to turn the guide off.")
             ctx.not_done()
             return
         }
@@ -265,7 +235,6 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
-        waited = 0
         # The chrome's enable box again: the loaded state has enabled=true, so this flips it off.
         ctx.click_screen(15, 15, 0)
         step = 13
@@ -283,12 +252,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 14 {
         if ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "Escape should close the screen after the guide is turned off.")
             ctx.not_done()
             return
         }
-        waited = 0
         turned_off: string = _saved_state(ctx)
         ctx.assert(_state_field(turned_off, "enabled") == "false", "The guide must be saved off, so a later test's world frame does not draw it.")
         if was_persistent {
@@ -304,8 +270,6 @@ export tick(ctx: TestTickContext) {
 
     if step == 15 {
         if not ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The binding should reopen the screen for the config restore.")
             ctx.not_done()
             return
         }
@@ -313,7 +277,6 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
-        waited = 0
         width: number = ctx.screen_width()
         tab_x: number = 416
         if width - 10 < tab_x {
@@ -327,12 +290,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 16 {
         if not ctx.overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The Configuration tab should draw a frame for the restore.")
             ctx.not_done()
             return
         }
-        waited = 0
         # The persistence checkbox, which this test ticked to true above.
         ctx.click_screen(262, 168, 0)
         ctx.press_screen_key(256, false, false, true)
@@ -343,8 +303,6 @@ export tick(ctx: TestTickContext) {
 
     if step == 17 {
         if ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "Escape should close the screen after the config restore.")
             ctx.not_done()
             return
         }

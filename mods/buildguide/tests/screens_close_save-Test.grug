@@ -5,9 +5,15 @@
 # which writes it. Persistence is turned on for both closes and put back as the run found it, so a
 # later test sees the config it would have seen (#1752).
 step: number = 0
-waited: number = 0
 was_persistent: bool = false
 baseline: string = ""
+
+export init(ctx: TestInitContext) {
+    # Every wait below ends on its own condition, so this only bounds a screen that never opens or
+    # closes: 2400 ticks is 120 s of wall time at the runner's 10x clock, below the shortest loader
+    # run timeout, where the default 200 would cut a slow screen off after 10 s.
+    ctx.set_max_ticks(2400)
+}
 
 export tick(ctx: TestTickContext) {
     if step == 0 {
@@ -26,8 +32,6 @@ export tick(ctx: TestTickContext) {
 
     if step == 1 {
         if not ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The B binding should open Build Guide's screen.")
             ctx.not_done()
             return
         }
@@ -35,7 +39,6 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
-        waited = 0
         files: File = File.open(r"files")
         config: Option[string] = files.read_text("config/buildguide.cfg")
         ctx.assert(config.has(), "The mod should have written its config file by the first screen frame.")
@@ -55,12 +58,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 2 {
         if not ctx.overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The Configuration tab should draw a frame.")
             ctx.not_done()
             return
         }
-        waited = 0
         if was_persistent {
             step = 3
             ctx.not_done()
@@ -87,12 +87,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 4 {
         if ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "Escape should close the screen and save the state.")
             ctx.not_done()
             return
         }
-        waited = 0
         baseline = _saved_state(ctx)
         ctx.assert(_set_count(baseline) >= 1, "The first save should hold the set a fresh state gets.")
         step = 5
@@ -103,8 +100,6 @@ export tick(ctx: TestTickContext) {
 
     if step == 5 {
         if not ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The binding should reopen the screen.")
             ctx.not_done()
             return
         }
@@ -112,7 +107,6 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
-        waited = 0
         # The Shape list tab is the third chrome button, at x 255 to 375 and y 30 to 50.
         ctx.click_screen(265, 40, 0)
         step = 6
@@ -122,12 +116,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 6 {
         if not ctx.overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The Shape list tab should draw a frame.")
             ctx.not_done()
             return
         }
-        waited = 0
         # Add is at (5, 90), 160 wide and 20 high: it appends a set, which is a change the save would
         # write if it ran.
         ctx.click_screen(85, 100, 0)
@@ -148,12 +139,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 8 {
         if ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The chrome's X should close the screen.")
             ctx.not_done()
             return
         }
-        waited = 0
         ctx.assert(_saved_state(ctx) == baseline, "The X ends the screen without onScreenClosed, so the change it dropped must not be saved.")
         step = 9
         ctx.press_world_key(66, false)
@@ -163,8 +151,6 @@ export tick(ctx: TestTickContext) {
 
     if step == 9 {
         if not ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The binding should reopen the screen after the X.")
             ctx.not_done()
             return
         }
@@ -172,7 +158,6 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
-        waited = 0
         ctx.click_screen(265, 40, 0)
         step = 10
         ctx.not_done()
@@ -181,12 +166,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 10 {
         if not ctx.overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The Shape list tab should draw a frame after the reopen.")
             ctx.not_done()
             return
         }
-        waited = 0
         ctx.click_screen(85, 100, 0)
         step = 11
         ctx.not_done()
@@ -203,8 +185,6 @@ export tick(ctx: TestTickContext) {
 
     if step == 12 {
         if ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "Escape should close the screen after the second Add.")
             ctx.not_done()
             return
         }
@@ -224,8 +204,6 @@ export tick(ctx: TestTickContext) {
 
     if step == 13 {
         if not ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The binding should reopen the screen for the config restore.")
             ctx.not_done()
             return
         }
@@ -233,7 +211,6 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
-        waited = 0
         # The Configuration tab and its persistence checkbox, which was ticked to true above.
         width: number = ctx.screen_width()
         tab_x: number = 416
@@ -248,12 +225,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 14 {
         if not ctx.overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The Configuration tab should draw a frame for the restore.")
             ctx.not_done()
             return
         }
-        waited = 0
         ctx.click_screen(262, 168, 0)
         files: File = File.open(r"files")
         config: Option[string] = files.read_text("config/buildguide.cfg")

@@ -12,7 +12,6 @@
 # Persistence is turned on for the saves and put back as the run found it, so a later test sees the
 # config it would have seen.
 step: number = 0
-waited: number = 0
 presses: number = 0
 was_persistent: bool = false
 start_count: number = 0
@@ -49,8 +48,6 @@ export tick(ctx: TestTickContext) {
 
     if step == 1 {
         if not ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The B binding should open Build Guide's screen.")
             ctx.not_done()
             return
         }
@@ -58,7 +55,6 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
-        waited = 0
         # The mod writes its config in its first world frame. The game runs that frame before this
         # test's first tick, and the smoketest runs it after the tick that pressed the key, so the
         # file is read at the first screen frame, when both have written it.
@@ -81,12 +77,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 2 {
         if not ctx.overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The Configuration tab should draw a frame.")
             ctx.not_done()
             return
         }
-        waited = 0
         if was_persistent {
             step = 4
             ctx.not_done()
@@ -118,12 +111,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 5 {
         if ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "Escape should close the screen.")
             ctx.not_done()
             return
         }
-        waited = 0
         # The close saved the state, which is where every later count and origin is read from.
         state: string = _saved_state(ctx)
         start_count = _set_count(state)
@@ -139,8 +129,6 @@ export tick(ctx: TestTickContext) {
 
     if step == 67 {
         if not ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The binding should reopen the screen for the origin setup.")
             ctx.not_done()
             return
         }
@@ -148,7 +136,6 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
-        waited = 0
         # The Shape list tab is the third chrome button, at x 255 to 375 and y 30 to 50.
         ctx.click_screen(265, 40, 0)
         step = 68
@@ -158,12 +145,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 68 {
         if not ctx.overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The Shape list tab should draw for the origin setup.")
             ctx.not_done()
             return
         }
-        waited = 0
         # The list's first row is drawn from (180, 74), 20 pixels tall, so (250, 84) selects set 0.
         ctx.click_screen(250, 84, 0)
         step = 69
@@ -216,8 +200,6 @@ export tick(ctx: TestTickContext) {
 
     if step == 66 {
         if not ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The binding should reopen the screen.")
             ctx.not_done()
             return
         }
@@ -225,7 +207,6 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
-        waited = 0
         # The Shape list tab is the third chrome button, at x 255 to 375 and y 30 to 50.
         ctx.click_screen(265, 40, 0)
         step = 7
@@ -235,12 +216,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 7 {
         if not ctx.overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The Shape list tab should draw a frame.")
             ctx.not_done()
             return
         }
-        waited = 0
         # Add is at (5, 90), 160 wide and 20 high, so (85, 100) is inside it.
         ctx.click_screen(85, 100, 0)
         step = 8
@@ -257,12 +235,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 9 {
         if ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "Escape should close the screen after Add.")
             ctx.not_done()
             return
         }
-        waited = 0
         state: string = _saved_state(ctx)
         ctx.assert(_set_count(state) == start_count + 1, "Add should append one shape set.")
         ctx.assert(_field(state, "iShapeSet") == String.from_number(start_count), "Add should select the set it appended.")
@@ -274,8 +249,6 @@ export tick(ctx: TestTickContext) {
 
     if step == 10 {
         if not ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The binding should reopen the screen after Add.")
             ctx.not_done()
             return
         }
@@ -283,7 +256,6 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
-        waited = 0
         ctx.click_screen(265, 40, 0)
         step = 11
         ctx.not_done()
@@ -292,12 +264,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 11 {
         if not ctx.overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The Shape list tab should draw again.")
             ctx.not_done()
             return
         }
-        waited = 0
         # The list starts at (180, 70) and its first row is drawn from y 74, 20 pixels tall, so
         # (250, 84) is inside row 0, which the click selects.
         ctx.click_screen(250, 84, 0)
@@ -315,12 +284,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 13 {
         if ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "Escape should close the screen after the row click.")
             ctx.not_done()
             return
         }
-        waited = 0
         state: string = _saved_state(ctx)
         ctx.assert(_field(state, "iShapeSet") == "0", "A click on the first row should make its set the current one.")
         before_shift = state
@@ -332,8 +298,6 @@ export tick(ctx: TestTickContext) {
 
     if step == 14 {
         if not ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The binding should reopen the screen for the shift.")
             ctx.not_done()
             return
         }
@@ -341,7 +305,6 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
-        waited = 0
         ctx.click_screen(265, 40, 0)
         step = 15
         ctx.not_done()
@@ -350,12 +313,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 15 {
         if not ctx.overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The Shape list tab should draw for the shift.")
             ctx.not_done()
             return
         }
-        waited = 0
         # The X row's "+" button is at (145, 220), 20 by 20, and shifts every set by one block.
         ctx.click_screen(155, 230, 0)
         step = 16
@@ -372,12 +332,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 17 {
         if ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "Escape should close the screen after the shift.")
             ctx.not_done()
             return
         }
-        waited = 0
         state: string = _saved_state(ctx)
         ctx.assert(_origin_x(state) == _origin_x(before_shift) + 1, "The X row's + should move the current set one block along X.")
         ctx.assert(_every_origin_shifted(state, before_shift, 1), String.concat("The shift should move every set by the same block, not only the current one. Before: ", String.concat(_origins_text(before_shift), String.concat(" after: ", _origins_text(state)))))
@@ -393,8 +350,6 @@ export tick(ctx: TestTickContext) {
 
     if step == 72 {
         if not ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The binding should reopen the screen for the control Set.")
             ctx.not_done()
             return
         }
@@ -402,7 +357,6 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
-        waited = 0
         ctx.click_screen(265, 40, 0)
         step = 73
         ctx.not_done()
@@ -411,12 +365,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 73 {
         if not ctx.overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The Shape list tab should draw for the control Set.")
             ctx.not_done()
             return
         }
-        waited = 0
         # The X field is at (45, 220), 70 wide, and its Set at (115, 220), 30 wide. The field is
         # cleared and the current origin plus five typed, so the Set has a real delta to apply.
         ctx.click_screen(110, 230, 0)
@@ -458,8 +409,6 @@ export tick(ctx: TestTickContext) {
 
     if step == 50 {
         if not ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The binding should reopen the screen for the refused origin.")
             ctx.not_done()
             return
         }
@@ -467,7 +416,6 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
-        waited = 0
         ctx.click_screen(265, 40, 0)
         step = 51
         ctx.not_done()
@@ -476,12 +424,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 51 {
         if not ctx.overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The Shape list tab should draw for the refused origin.")
             ctx.not_done()
             return
         }
-        waited = 0
         # The X field is at (45, 220), 70 wide: a click near its right edge puts the caret after the
         # origin the shift wrote.
         ctx.click_screen(110, 230, 0)
@@ -610,8 +555,6 @@ export tick(ctx: TestTickContext) {
 
     if step == 18 {
         if not ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The binding should reopen the screen for Delete.")
             ctx.not_done()
             return
         }
@@ -619,7 +562,6 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
-        waited = 0
         ctx.click_screen(265, 40, 0)
         step = 19
         ctx.not_done()
@@ -628,12 +570,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 19 {
         if not ctx.overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The Shape list tab should draw for Delete.")
             ctx.not_done()
             return
         }
-        waited = 0
         # Delete is at (5, 155), 160 wide and 20 high, and removes the current set, which is row 0.
         ctx.click_screen(85, 165, 0)
         step = 20
@@ -650,12 +589,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 21 {
         if ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "Escape should close the screen after Delete.")
             ctx.not_done()
             return
         }
-        waited = 0
         state: string = _saved_state(ctx)
         ctx.assert(_set_count(state) == start_count, "Delete should remove the current set and leave the rest.")
         ctx.assert(_field(state, "iShapeSet") == "0", "After removing row 0 of two, the row that moved up should be current.")
@@ -691,8 +627,6 @@ export tick(ctx: TestTickContext) {
 
     if step == 81 {
         if not ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The binding should reopen the screen at the added set's position.")
             ctx.not_done()
             return
         }
@@ -700,7 +634,6 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
-        waited = 0
         ctx.click_screen(265, 40, 0)
         step = 82
         ctx.not_done()
@@ -709,12 +642,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 82 {
         if not ctx.overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The Shape list tab should draw for the added set.")
             ctx.not_done()
             return
         }
-        waited = 0
         # Add is at (5, 90), 160 wide and 20 high: it appends the set the global origin also moves.
         ctx.click_screen(85, 100, 0)
         step = 83
@@ -731,12 +661,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 84 {
         if ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "Escape should close the screen after the added set.")
             ctx.not_done()
             return
         }
-        waited = 0
         state: string = _saved_state(ctx)
         ctx.assert(_set_count(state) == start_count + 1, "Add should append the set the global origin then moves.")
         ctx.assert(_distinct_origins(state) >= 2, String.concat("The global origin case needs two sets at different origins. Saved: ", _origins_text(state)))
@@ -763,8 +690,6 @@ export tick(ctx: TestTickContext) {
 
     if step == 41 {
         if not ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The binding should reopen the screen at the moved position.")
             ctx.not_done()
             return
         }
@@ -772,7 +697,6 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
-        waited = 0
         ctx.click_screen(265, 40, 0)
         step = 42
         ctx.not_done()
@@ -781,12 +705,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 42 {
         if not ctx.overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The Shape list tab should draw for the global origin.")
             ctx.not_done()
             return
         }
-        waited = 0
         # Set global origin is at (5, 200), 160 wide and 20 high.
         ctx.click_screen(85, 210, 0)
         step = 43
@@ -803,12 +724,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 44 {
         if ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "Escape should close the screen after the global origin.")
             ctx.not_done()
             return
         }
-        waited = 0
         state: string = _saved_state(ctx)
         wanted: string = String.concat(String.concat(String.from_number(Math.floor(moved_x)), ","), String.concat(String.concat(String.from_number(Math.floor(moved_y)), ","), String.from_number(Math.floor(moved_z))))
         ctx.assert(_current_origin_text(state) == wanted, String.concat("Set global origin at a fractional position should store the current set at the floored block, not a fraction the next load refuses. Wanted: ", String.concat(wanted, String.concat(" got: ", _current_origin_text(state)))))
@@ -836,8 +754,6 @@ export tick(ctx: TestTickContext) {
 
     if step == 300 {
         if not ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The binding should reopen the screen to remove the global origin case's set.")
             ctx.not_done()
             return
         }
@@ -845,7 +761,6 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
-        waited = 0
         ctx.click_screen(265, 40, 0)
         step = 301
         ctx.not_done()
@@ -854,12 +769,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 301 {
         if not ctx.overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The Shape list tab should draw to remove the global origin case's set.")
             ctx.not_done()
             return
         }
-        waited = 0
         # Delete is at (5, 155), 160 wide and 20 high, and removes the current set, which is the
         # last row this case added.
         ctx.click_screen(85, 165, 0)
@@ -877,12 +789,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 303 {
         if ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "Escape should close the screen after removing the global origin case's set.")
             ctx.not_done()
             return
         }
-        waited = 0
         state: string = _saved_state(ctx)
         ctx.assert(_set_count(state) == start_count, "Removing the global origin case's set should leave the count the Delete above left.")
         ctx.assert(_field(state, "iShapeSet") == String.from_number(start_count - 1), "Removing the last row should select the row above it.")
@@ -904,8 +813,6 @@ export tick(ctx: TestTickContext) {
 
     if step == 23 {
         if not ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The binding should reopen the screen to put persistence back.")
             ctx.not_done()
             return
         }
@@ -913,7 +820,6 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
-        waited = 0
         width: number = ctx.screen_width()
         tab_x: number = 416
         if width - 10 < tab_x {
@@ -927,12 +833,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 24 {
         if not ctx.overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The Configuration tab should draw for the restore.")
             ctx.not_done()
             return
         }
-        waited = 0
         ctx.click_screen(262, 168, 0)
         step = 25
         ctx.not_done()
@@ -952,8 +855,6 @@ export tick(ctx: TestTickContext) {
 
     if step == 26 {
         if ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "Escape should close the Configuration screen.")
             ctx.not_done()
             return
         }
@@ -961,8 +862,6 @@ export tick(ctx: TestTickContext) {
 
     if step == 30 {
         if not ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The binding should reopen the screen for the visible box.")
             ctx.not_done()
             return
         }
@@ -970,7 +869,6 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
-        waited = 0
         ctx.click_screen(265, 40, 0)
         step = 31
         ctx.not_done()
@@ -979,12 +877,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 31 {
         if not ctx.overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The Shape list tab should draw for the visible box.")
             ctx.not_done()
             return
         }
-        waited = 0
         # The visible box is at (5, 135), 20 by 20, and the set is visible, so one click hides it.
         ctx.click_screen(15, 145, 0)
         step = 32
@@ -1001,12 +896,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 33 {
         if ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "Escape should close the screen after hiding the set.")
             ctx.not_done()
             return
         }
-        waited = 0
         state: string = _saved_state(ctx)
         ctx.assert(_set_visible(state, _current_set_index(state)) == "false", "The visible box should hide the current set and the close should save it.")
         step = 34
@@ -1017,8 +909,6 @@ export tick(ctx: TestTickContext) {
 
     if step == 34 {
         if not ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The binding should reopen the screen after hiding the set.")
             ctx.not_done()
             return
         }
@@ -1026,7 +916,6 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
-        waited = 0
         ctx.click_screen(265, 40, 0)
         step = 35
         ctx.not_done()
@@ -1035,12 +924,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 35 {
         if not ctx.overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The Shape list tab should draw after hiding the set.")
             ctx.not_done()
             return
         }
-        waited = 0
         # The box shows the set's own false on open, because building the list selects the current
         # row and runs the update closure. One click therefore makes the set visible again; a stale
         # box would write false here and the assertion after the close would fail.
@@ -1059,12 +945,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 37 {
         if ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "Escape should close the screen after showing the set.")
             ctx.not_done()
             return
         }
-        waited = 0
         state: string = _saved_state(ctx)
         ctx.assert(_set_visible(state, _current_set_index(state)) == "true", "The box should show the hidden set on open, so one click makes it visible.")
         if was_persistent {

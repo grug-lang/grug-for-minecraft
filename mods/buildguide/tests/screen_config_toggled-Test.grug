@@ -8,7 +8,6 @@ step: number = 0
 # Whether the GUI scale is already set. Step 0 repeats every tick until the world settles, and a
 # setting is not something the settle wait itself should apply again.
 scaled: bool = false
-waited: number = 0
 shifts: number = 0
 # The third box before its click, so the wait below proves a frame drawn after it rather than one
 # already drawn for the first two.
@@ -52,7 +51,6 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
-        waited = 0
         step = 1
         ctx.not_done()
         return
@@ -75,18 +73,13 @@ export tick(ctx: TestTickContext) {
     if step == 2 {
         # S1: open, drawn and at the scale the captures were planned at.
         if not ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The B binding should open Build Guide's screen.")
             ctx.not_done()
             return
         }
         if not ctx.world_settled() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The screen should draw a frame.")
             ctx.not_done()
             return
         }
-        waited = 0
         ctx.assert(ctx.screen_width() == 640, "GUI scale 2 should give a 640-pixel GUI area.")
         step = 3
         ctx.not_done()
@@ -104,12 +97,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 4 {
         if not ctx.world_settled() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The Shape list tab should draw a frame.")
             ctx.not_done()
             return
         }
-        waited = 0
         step = 5
         ctx.not_done()
         return
@@ -166,12 +156,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 10 {
         if not ctx.world_settled() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The capture's tab should draw a frame.")
             ctx.not_done()
             return
         }
-        waited = 0
         step = 11
         ctx.not_done()
         return
@@ -222,12 +209,9 @@ export tick(ctx: TestTickContext) {
         # frame drawn since this box's own click is the only thing that can show.
         after: Screenshot = ctx.screenshot().capture(508, 318, 554, 356)
         if after.change_from(before.unwrap()) < 1 {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The persistence box's tick never appeared after its click.")
             ctx.not_done()
             return
         }
-        waited = 0
         # Each click writes the config file at once, so the port's file holds all three flipped
         # values. The reference's file is outside the tree a test can read, so it is skipped here.
         if not me.is_reference() {
@@ -293,8 +277,6 @@ export tick(ctx: TestTickContext) {
 
     if step == 20 {
         if ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "Escape should close the screen after the capture.")
             ctx.not_done()
             return
         }
