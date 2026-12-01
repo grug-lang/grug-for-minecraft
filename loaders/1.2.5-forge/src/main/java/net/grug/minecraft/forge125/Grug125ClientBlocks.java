@@ -19,7 +19,7 @@ final class Grug125ClientBlocks implements GrugBlockRegion.Ids {
     @Override
     public int idAt(int x, int y, int z) {
         if (minecraft.theWorld == null
-                || !Grug125ChunkReceived.received(
+                || !Grug125ClientChunkReceived.received(
                         minecraft.theWorld.getChunkProvider(), x >> 4, z >> 4)) {
             return GrugBlockRegion.ABSENT;
         }
