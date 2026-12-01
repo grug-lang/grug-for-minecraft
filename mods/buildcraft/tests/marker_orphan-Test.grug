@@ -5,7 +5,9 @@
 # The sequence: O and B link on x, then C on the same ray joins through B and takes its vector, then
 # D joins on z. B holds no vector any more, but the reference's shared Origin gives it D's vector as
 # well, and the port copies the table to it. A test that reads only the four named places passes
-# without the copy, so this one reads B.
+# without the copy, so this one reads B. The markers stand one and two blocks from the test player,
+# because every click is a real right click and 1.20.6's client sends one only within the player's
+# block interaction range (4.5 blocks plus a margin of one).
 step: number = 0
 waited: number = 0
 
@@ -18,7 +20,7 @@ export tick(ctx: TestTickContext) {
 
     if step == 0 {
         level.place_block(x, y, z + 2, "grug:marker")
-        level.place_block(x + 3, y, z + 2, "grug:marker")
+        level.place_block(x + 1, y, z + 2, "grug:marker")
         ctx.use_block(level, x, y, z + 2)
         step = 1
         ctx.not_done()
@@ -31,13 +33,13 @@ export tick(ctx: TestTickContext) {
             return
         }
 
-        level.place_block(x + 6, y, z + 2, "grug:marker")
-        ctx.use_block(level, x + 6, y, z + 2)
+        level.place_block(x + 2, y, z + 2, "grug:marker")
+        ctx.use_block(level, x + 2, y, z + 2)
         step = 2
         waited = 0
         ctx.not_done()
     } else if step == 2 {
-        far: BlockEntity = _entity(ctx, level, x + 6, y, z + 2)
+        far: BlockEntity = _entity(ctx, level, x + 2, y, z + 2)
         if far.get_saved_number("linked") == 0 {
             waited = waited + 1
             ctx.assert(waited < 100, "The third marker should join through the x vector and take it.")
@@ -45,10 +47,10 @@ export tick(ctx: TestTickContext) {
             return
         }
 
-        ctx.assert(far.get_saved_number("v0x") == x + 6, "The x vector should now be the third marker.")
+        ctx.assert(far.get_saved_number("v0x") == x + 2, "The x vector should now be the third marker.")
         ctx.assert(far.get_saved_number("linked") == 1, "The third marker should hold the group.")
 
-        over: BlockEntity = _entity(ctx, level, x + 3, y, z + 2)
+        over: BlockEntity = _entity(ctx, level, x + 1, y, z + 2)
         ctx.assert(over.get_saved_number("linked") == 1, "The overwritten marker should still hold the group.")
         ctx.assert(over.get_saved_number("origin_x") == x, "The overwritten marker should keep the same origin.")
 
@@ -66,7 +68,7 @@ export tick(ctx: TestTickContext) {
             return
         }
 
-        over: BlockEntity = _entity(ctx, level, x + 3, y, z + 2)
+        over: BlockEntity = _entity(ctx, level, x + 1, y, z + 2)
         if over.get_saved_number("v2set") == 0 {
             waited = waited + 1
             ctx.assert(waited < 100, "The marker the overwrite left out should still get the z vector, as the reference's shared Origin gives it.")
@@ -75,8 +77,8 @@ export tick(ctx: TestTickContext) {
         }
 
         ctx.assert(over.get_saved_number("v2z") == z + 6, "The left-out marker should hold the z vector's place.")
-        ctx.assert(over.get_saved_number("v0x") == x + 6, "The left-out marker should keep the newer x vector.")
-        far: BlockEntity = _entity(ctx, level, x + 6, y, z + 2)
+        ctx.assert(over.get_saved_number("v0x") == x + 2, "The left-out marker should keep the newer x vector.")
+        far: BlockEntity = _entity(ctx, level, x + 2, y, z + 2)
         ctx.assert(far.get_saved_number("v2z") == z + 6, "The x vector should hold the z vector too.")
     }
 }
