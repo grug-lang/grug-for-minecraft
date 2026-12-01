@@ -1,8 +1,12 @@
-# A Circle set whose origin X is typed as the absolute -1, captured in the world: the Shape tab's
-# origin X field takes the minus sign and the negative value, and its Set writes them, so the circle
-# stands off to the left of the room's centre instead of at the feet block the reset gave it. A sign
-# lost in the field, or a field that refuses a negative, leaves the circle at the default origin,
-# which is what this capture exists to catch.
+# A Circle set whose origin X is typed as the block one to the left of the room's centre, captured in
+# the world: the Shape tab's origin X field takes the typed value and its Set writes it absolutely, so
+# the circle stands one block left of the feet block the reset gave it. The value is negative wherever
+# that block is: -1 on 1.20.6's save, whose player stands at block 0, and -20 on b1.7.3's, whose
+# player stands at block -19. A sign lost there moves the circle to the other side of the crop or out
+# of it, so those two legs catch the sign. On 1.2.5 and a1 the save's player stands at block 37 and
+# 314, where no negative block is near enough to draw in the crop, so the same one-block value is
+# positive and the capture pins the absolute write instead; a typed minus reaches the port on every
+# loader in edge_camera_crossing, whose Delta Z takes a -6.
 step: number = 0
 # Whether the room and the GUI scale are already asked for. Step 0 repeats every tick until the
 # world settles, and asking for the room again rebuilds it, which schedules its light again, so the
@@ -13,6 +17,8 @@ shifts: number = 0
 ox: number = 0
 oy: number = 0
 oz: number = 0
+# The text the origin X field is typed with, the block one to the left of the room's centre.
+typed: string = ""
 
 # The pair of captures _settled reuses, how many captures in a row have matched, how many attempts
 # it has made, and which of the pair holds the older image. The pair is fixed because a fresh
@@ -60,6 +66,7 @@ export tick(ctx: TestTickContext) {
         ox = Math.floor(feet.x())
         oy = Math.floor(feet.y())
         oz = Math.floor(feet.z())
+        typed = String.from_number(ox - 1)
         # The guide-off crop the capture's own rectangle is compared against: a reference run draws
         # a shape only after its own thread finished, and it sets no mark a grug test reads (#2066).
         baseline.set(ctx.screenshot().capture(400, 120, 880, 600))
@@ -232,24 +239,28 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 15 {
-        # The minus sign is key 45, and the field takes it.
-        ctx.press_screen_key(45, false, false, true)
+        # The typed value's first character: key 45 is the minus sign the field takes where the
+        # block one left of the room's centre is negative, and a digit's own key where it is not.
+        ctx.press_screen_key(_key_code(String.substring(typed, 0, 1)), false, false, true)
         step = 16
         ctx.not_done()
         return
     }
 
     if step == 16 {
-        # A typed 1, so the field holds -1.
-        ctx.press_screen_key(49, false, false, true)
+        # The rest of the value, so the field holds the block one left of the room's centre: -1 on
+        # 1.20.6's save, -20 on b1.7.3's, 36 on 1.2.5's and 313 on a1's.
+        _type_keys(ctx, String.substring(typed, 1, String.length(typed)))
         step = 17
         ctx.not_done()
         return
     }
 
     if step == 17 {
-        # Set at (115, 135) writes the parsed field, so the origin is the absolute -1 and not ox -
-        # 1: a refused minus would leave the circle inside the crop where the default origin sits.
+        # Set at (115, 135) writes the parsed field, so the origin is that block and not a further
+        # shift from it: a field that refuses the minus holds the positive number instead and puts
+        # the circle on the other side of the room, and a parse it refuses keeps the origin the
+        # reset set, which is in the crop too, so either leaves a frame the golden does not hold.
         ctx.click_screen(130, 145, 0)
         step = 18
         ctx.not_done()
@@ -471,4 +482,28 @@ local _settled(ctx: TestTickContext, x1: number, y1: number, x2: number, y2: num
     }
     settle_flip = not settle_flip
     return settle_run >= 39
+}
+
+# Types the characters of a whole number into the field that has focus, one key per character, as a
+# real field receives them: a minus is key 45 and a digit is its own ASCII code.
+
+local _type_keys(ctx: TestTickContext, text: string) {
+    i: number = 0
+    while i < String.length(text) {
+        ctx.press_screen_key(_key_code(String.substring(text, i, i + 1)), false, false, true)
+        i = i + 1
+    }
+}
+
+# The key code of a typed character: a digit is its ASCII code and a minus is 45.
+
+local _key_code(character: string) number {
+    digit: number = String.index_of("0123456789", character)
+    if digit >= 0 {
+        return 48 + digit
+    }
+    if character == "-" {
+        return 45
+    }
+    return 0
 }
