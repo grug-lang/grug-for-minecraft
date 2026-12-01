@@ -972,6 +972,12 @@ public abstract class ForgeAdapter implements ModLoaderAdapter {
         net.minecraft.world.phys.AABB box =
                 new net.minecraft.world.phys.AABB(x1, y1, z1, x2, y2, z2);
         for (Entity mob : spawnedMobs) {
+            // A mob the box holds is the room's own mob sweep to remove: leaving it here lets a
+            // test of that sweep see one the item sweep did not take (#2066).
+            if (GrugTestBox.insideSweepBox(
+                    x1, y1, z1, x2, y2, z2, mob.getX(), mob.getY(), mob.getZ())) {
+                continue;
+            }
             mob.discard();
         }
         spawnedMobs.clear();

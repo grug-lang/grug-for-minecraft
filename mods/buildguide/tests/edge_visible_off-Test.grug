@@ -1,8 +1,10 @@
 # A Circle set hidden with the Shape list's visible box, captured in the world: the set is the
-# reset's fresh Circle twelve blocks ahead and the box is clicked off, so the golden shows a room
-# with no guide in it at all. The wait is five settled world frames rather than the overlay's drawn
-# mark, because an overlay that draws nothing never sets that mark. A set drawn while visible is
-# false fails here.
+# reset's fresh Circle twelve blocks ahead. It is first captured with the guide on, so a renderer that
+# draws nothing cannot pass the blank golden that follows, and the box is then clicked off, so the
+# golden shows a room with no guide in it at all. The waits are five settled world frames rather than
+# the overlay's drawn mark, because an overlay that draws nothing never sets that mark, and the first
+# capture has to differ from the guide-off baseline, which is what proves the Circle drew. A set
+# drawn while visible is false fails here.
 step: number = 0
 # Whether the room and the GUI scale are already asked for. Step 0 repeats every tick until the
 # world settles, and asking for the room again rebuilds it, which schedules its light again, so the
@@ -23,6 +25,14 @@ settle_b: Option[Screenshot] = Option.new()
 settle_run: number = 0
 settle_tries: number = 0
 settle_flip: bool = false
+
+# The guide-off crop of the golden's rectangle, taken once the room settled, and the same crop with
+# the Circle drawn. A reference run draws a shape only when its own thread finished; the first
+# capture has to differ from the baseline, and the second from the first, so neither a renderer that
+# draws nothing nor a visible box that does nothing can pass (#2066).
+baseline: Option[Screenshot] = Option.new()
+shown: Option[Screenshot] = Option.new()
+blank: Option[Screenshot] = Option.new()
 
 export init(ctx: TestInitContext) {
     # The settle wait and the reset's clicks can take more ticks than the default 200 on the older
@@ -56,6 +66,9 @@ export tick(ctx: TestTickContext) {
         ox = Math.floor(feet.x())
         oy = Math.floor(feet.y())
         oz = Math.floor(feet.z())
+        # The guide-off crop the two captures below are compared against: a reference run draws a
+        # shape only after its own thread finished, and it sets no mark a grug test reads (#2066).
+        baseline.set(ctx.screenshot().capture(400, 120, 880, 600))
         step = 1
         ctx.not_done()
         return
@@ -79,7 +92,7 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
-        if not ctx.overlay_drawn() {
+        if not ctx.world_settled() {
             waited = waited + 1
             ctx.assert(waited < 200, "The screen should draw a frame.")
             ctx.not_done()
@@ -101,7 +114,7 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 4 {
-        if not ctx.overlay_drawn() {
+        if not ctx.world_settled() {
             waited = waited + 1
             ctx.assert(waited < 200, "The Shape list tab should draw a frame.")
             ctx.not_done()
@@ -165,7 +178,7 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 10 {
-        if not ctx.overlay_drawn() {
+        if not ctx.world_settled() {
             waited = waited + 1
             ctx.assert(waited < 200, "The Shape tab should draw a frame.")
             ctx.not_done()
@@ -193,49 +206,32 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 12 {
-        # W7: the visible box at (5, 135), 20 by 20, hides the current set and strikes its list
-        # row through.
-        ctx.click_screen(315, 40, 0)
+        # W7: the enable box at (5, 5), 20 by 20, is off at the start of every test, so one click
+        # turns the guide on with the set still visible.
+        ctx.click_screen(15, 15, 0)
         step = 13
         ctx.not_done()
         return
     }
 
     if step == 13 {
-        # One click at its centre turns visibility off.
-        ctx.click_screen(15, 145, 0)
+        ctx.press_screen_key(256, false, false, true)
         step = 14
         ctx.not_done()
         return
     }
 
     if step == 14 {
-        # W8: the enable box at (5, 5), 20 by 20, is off at the start of every test, so one click
-        # turns the guide on for the capture.
-        ctx.click_screen(15, 15, 0)
+        # The reference fades a completed set from green to white for one second, so the stall
+        # waits that duration out rather than pinning a colour that depends on timing. The port
+        # generates in the drawing frame, so for it the stall only costs time.
+        ctx.stall(1200)
         step = 15
         ctx.not_done()
         return
     }
 
     if step == 15 {
-        ctx.press_screen_key(256, false, false, true)
-        step = 16
-        ctx.not_done()
-        return
-    }
-
-    if step == 16 {
-        # The reference fades a completed set from green to white for one second, so the stall
-        # waits that duration out rather than pinning a colour that depends on timing. The port
-        # generates in the drawing frame, so for it the stall only costs time.
-        ctx.stall(1200)
-        step = 17
-        ctx.not_done()
-        return
-    }
-
-    if step == 17 {
         # The close lands on a later tick than the press.
         if ctx.screen_open() {
             waited = waited + 1
@@ -244,17 +240,51 @@ export tick(ctx: TestTickContext) {
             return
         }
         waited = 0
+        step = 16
+        ctx.not_done()
+        return
+    }
+
+    if step == 16 {
+        if not ctx.world_settled() {
+            # The settle is bounded by frames, not ticks, and the old loaders need more of them
+            # than a fixed 200-tick guard allows at the runner's clock speed: the wait ends on the
+            # condition and the test's own tick budget bounds it, as the room's settle at the top
+            # does. See coverage_render-Test.grug.
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        step = 17
+        ctx.not_done()
+        return
+    }
+
+    if step == 17 {
+        # The guide is on, so the room has to hold still before the drawn capture. Five settled
+        # answers in a row leave a frame that has had the screen gone for several frames.
+        if not ctx.world_settled() {
+            settled_ticks = 0
+            ctx.not_done()
+            return
+        }
+        settled_ticks = settled_ticks + 1
+        if settled_ticks < 5 {
+            ctx.not_done()
+            return
+        }
+        settled_ticks = 0
         step = 18
         ctx.not_done()
         return
     }
 
     if step == 18 {
-        if not ctx.world_settled() {
-            # The settle is bounded by frames, not ticks, and the old loaders need more of them
-            # than a fixed 200-tick guard allows at the runner's clock speed: the wait ends on the
-            # condition and the test's own tick budget bounds it, as the room's settle at the top
-            # does. See coverage_render-Test.grug.
+        # W8: the Circle has to appear before the box can be shown to hide it. The crop is the
+        # golden's own, so what is measured is what the golden holds.
+        if not _guide_drawn(ctx, 400, 120, 880, 600) {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The enabled Circle should appear in the capture's own crop.")
             ctx.not_done()
             return
         }
@@ -265,6 +295,107 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 19 {
+        # W9: the drawn Circle, kept as the picture the blank capture has to differ from.
+        if not _settled(ctx, 400, 120, 880, 600) {
+            ctx.not_done()
+            return
+        }
+        shown.set(ctx.screenshot().capture(400, 120, 880, 600))
+        settle_run = 0
+        step = 20
+        ctx.not_done()
+        return
+    }
+
+    if step == 20 {
+        # W10: reopen the screen to hide the same Circle. The settle run starts over so the blank
+        # crop has to hold for its own forty captures rather than inheriting the drawn one's.
+        _open(ctx)
+        step = 21
+        ctx.not_done()
+        return
+    }
+
+    if step == 21 {
+        if not ctx.screen_open() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The binding should reopen the screen to hide the set.")
+            ctx.not_done()
+            return
+        }
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        step = 22
+        ctx.not_done()
+        return
+    }
+
+    if step == 22 {
+        ctx.click_screen(315, 40, 0)
+        step = 23
+        ctx.not_done()
+        return
+    }
+
+    if step == 23 {
+        if not ctx.world_settled() {
+            # The Shape list tab replaces the Shape tab's screen object, and a frame drawn with the
+            # new one is what the box click below has to land on.
+            ctx.not_done()
+            return
+        }
+        step = 24
+        ctx.not_done()
+        return
+    }
+
+    if step == 24 {
+        # W11: the visible box at (5, 135), 20 by 20, hides the same set and strikes its list row
+        # through.
+        ctx.click_screen(15, 145, 0)
+        step = 25
+        ctx.not_done()
+        return
+    }
+
+    if step == 25 {
+        ctx.press_screen_key(256, false, false, true)
+        step = 26
+        ctx.not_done()
+        return
+    }
+
+    if step == 26 {
+        if ctx.screen_open() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "Escape should close the screen with the set hidden.")
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        settled_ticks = 0
+        step = 27
+        ctx.not_done()
+        return
+    }
+
+    if step == 27 {
+        if not ctx.world_settled() {
+            # The settle is bounded by frames, not ticks: the wait ends on the condition and the
+            # test's own tick budget bounds it, as the room's settle at the top does.
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        step = 28
+        ctx.not_done()
+        return
+    }
+
+    if step == 28 {
         # The set is invisible, so the overlay never draws and its mark could never be set: five
         # settled answers in a row leave a world frame that has had the screen gone for several
         # frames.
@@ -278,80 +409,80 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
-        step = 20
+        settled_ticks = 0
+        step = 29
         ctx.not_done()
         return
     }
 
-    if step == 20 {
-        # W9: the 480-pixel square around the crosshair at (640, 360).
-        # The capture is taken from a state that has stopped moving: forty captures of this crop have
-        # to agree before the golden is compared, so a name still fading from green to white or a set
+    if step == 29 {
+        # W12: the golden, taken from a state that has stopped moving: forty captures of this crop
+        # have to agree before it is compared, so a name still fading from green to white or a set
         # whose block count is not final yet cannot be pinned. See _settled.
         if not _settled(ctx, 400, 120, 880, 600) {
             ctx.not_done()
             return
         }
+        blank.set(ctx.screenshot().capture(400, 120, 880, 600))
+        ctx.assert(blank.unwrap().change_from(shown.unwrap()) > 0, "Hiding the Circle should change the crop the guide drew in.")
         ctx.screenshot().equals(r"screenshots/edge_visible_off", 400, 120, 880, 600)
-        step = 21
+        step = 30
         ctx.not_done()
         return
     }
 
-    if step == 21 {
-        # W10: put the run back the way it was found, with the guide off.
+    if step == 30 {
+        # W13: put the run back the way it was found, with the guide off.
         _open(ctx)
-        step = 22
+        step = 31
         ctx.not_done()
         return
     }
 
-    if step == 22 {
+    if step == 31 {
         if not ctx.screen_open() {
             waited = waited + 1
             ctx.assert(waited < 200, "The binding should reopen the screen to turn the guide off.")
             ctx.not_done()
             return
         }
-        if not ctx.overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The reopened screen should draw a frame.")
+        if not ctx.world_settled() {
             ctx.not_done()
             return
         }
         waited = 0
-        step = 23
+        step = 32
         ctx.not_done()
         return
     }
 
-    if step == 23 {
+    if step == 32 {
         ctx.click_screen(15, 15, 0)
-        step = 24
+        step = 33
         ctx.not_done()
         return
     }
 
-    if step == 24 {
+    if step == 33 {
         ctx.press_screen_key(256, false, false, true)
-        step = 25
+        step = 34
         ctx.not_done()
         return
     }
 
-    if step == 25 {
+    if step == 34 {
         if ctx.screen_open() {
             waited = waited + 1
             ctx.assert(waited < 200, "Escape should close the screen after the capture.")
             ctx.not_done()
             return
         }
-        step = 26
+        step = 35
         ctx.not_done()
         return
     }
 
-    if step == 26 {
+    if step == 35 {
         # Put the client's GUI scale back to the one its own automatic setting picks for the
         # runner's 1280 by 720 window, so a later test that sets no scale finds the layout this
         # one did. The capture above ran at the scale this test set.
@@ -368,6 +499,19 @@ local _open(ctx: TestTickContext) {
         return
     }
     ctx.press_world_key(66, false)
+}
+
+# Whether a frame has drawn the enabled guide: the golden's own crop now differs from the guide-off
+# baseline taken when the room settled. A reference run computes a shape on a thread of its own and
+# draws nothing until it is ready, and it sets no mark a grug test reads, so the crop is the signal
+# both runs share; the settle wait that follows pins the rest of the shape's generation (#2066).
+local _guide_drawn(ctx: TestTickContext, x1: number, y1: number, x2: number, y2: number) bool {
+    if not settle_b.has() {
+        settle_b.set(ctx.screenshot().capture(x1, y1, x2, y2))
+        return false
+    }
+    settle_b.set(settle_b.unwrap().capture(x1, y1, x2, y2))
+    return settle_b.unwrap().change_from(baseline.unwrap()) > 0
 }
 
 # True once forty captures of the golden's own crop in a row agree, so the golden is accepted from a

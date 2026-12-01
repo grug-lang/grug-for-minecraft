@@ -148,8 +148,8 @@ jobs:
       # the Ornithe loaders whose dedicated leg runs, since coverage needs their layer jar (#169).
       layer: ${{ steps.dedicated.outputs.layer }}
     steps:
-      # The run timeout of a repeats run is 300 s plus 200 s per extra pass (see the loader job), and
-      # the job's own limit is 90 minutes, so 26 passes is the most whose deadline the script reaches
+      # The run timeout of a repeats run is 1200 s plus 200 s per extra pass (see the loader job), and
+      # the job's own limit is 115 minutes, so 26 passes is the most whose deadline the script reaches
       # before GitHub cancels the job. A larger value is refused here, before anything runs.
       - name: Check the number of passes
         env:
@@ -935,7 +935,11 @@ jobs:
       contents: read
       actions: write
     runs-on: ubuntu-24.04
-    timeout-minutes: ${{ (inputs.repeats || vars.GRUG_CI_REPEATS || '1') == '1' && 15 || 90 }}
+    # The game's own cap is 1200 s, so a single pass needs more than the 900 s this wall used to
+    # give it: 30 minutes covers the 20-minute cap plus the job's setup, build and upload with the
+    # same 10-minute slack the dedicated job keeps under its cap. A repeats run's cap is 1200 s plus
+    # 200 s per extra pass, and 26 passes is 6200 s, so its wall is 115 minutes.
+    timeout-minutes: ${{ (inputs.repeats || vars.GRUG_CI_REPEATS || '1') == '1' && 30 || 115 }}
     strategy:
       fail-fast: false
       matrix:
@@ -1033,7 +1037,7 @@ jobs:
           # over the slower of the two and still detects a hang. The slowest loader measured under
           # 190s of game time when the cap was 300s, and 1.2.5 took about 150s per pass in the
           # repeats runs of #583 (1068s for twenty passes when #291 measured it, before the suite
-          # grew), so twenty passes get 1200 + 3800s inside the repeats job's 90 minutes. See #291,
+          # grew), so twenty passes get 1200 + 3800s inside the repeats job's 115 minutes. See #291,
           # #1827 and #1998.
           GRUG_CI_RUN_TIMEOUT: '1200'
           GRUG_CI_RUN_TIMEOUT_PER_EXTRA_REPEAT: '200'
@@ -2148,8 +2152,9 @@ jobs:
       actions: write
     runs-on: ubuntu-24.04
     # Both script limits can run in full now that the install has its own: up to 600 s of install
-    # (GRUG_CI_INSTALL_TIMEOUT) and then the game's 480 s (#725), plus the job's setup.
-    timeout-minutes: 25
+    # (GRUG_CI_INSTALL_TIMEOUT) and then the game's 1200 s (#1998), plus the job's setup, so the
+    # 30 minutes those two take leave 10 minutes of slack in this wall.
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:

@@ -4278,10 +4278,13 @@ local _count_all(ctx: OverlayWorldContext) {
     if count_valid and count_state == state {
         return
     }
-    count_valid = true
-    count_state = state
-    block_shape = 0
-    block_total = 0
+    # The cache goes invalid first and is marked valid only once the whole walk has been counted:
+    # the budget this call shares with _generate_all can end the frame inside the loop, and a frame
+    # that served the partial totals as valid would keep the screen's counts wrong until the state
+    # text changed. The counts themselves are published last, with the state they were read from.
+    count_valid = false
+    shape: number = 0
+    total: number = 0
     count: number = _state_set_count()
     current: number = 0
     if count > 0 {
@@ -4298,15 +4301,19 @@ local _count_all(ctx: OverlayWorldContext) {
             set: string = String.substring(line, 9, String.length(line))
             cells: number = _count_set(set)
             if _set_field_value(set, "visible") == "true" {
-                block_total = block_total + cells
+                total = total + cells
             }
             if found == current {
-                block_shape = block_shape + cells
+                shape = shape + cells
             }
             found = found + 1
         }
         i = i + 1
     }
+    block_shape = shape
+    block_total = total
+    count_state = state
+    count_valid = true
 }
 
 # One set's cells as its own generation counted them: 0 unless it is ready, 0 for a shape in the

@@ -30,9 +30,13 @@ class GrugTestBoxTest {
         GrugTestBox.sweepItems(adapter, "level", 10.5, 64.0, -20.5);
 
         // The area is 16 blocks around the feet block (10, 64, -21), down to one below the lowest
-        // the walls reach and up to 56 above, with every upper bound one past the last block.
+        // the walls reach and up to 56 above, with every upper bound one past the last block. The
+        // mobs go first so the item sweep can leave the ones inside the box to them (#2066).
         assertEquals(
-                List.of("clearItemEntities[level, -6.0, 47.0, -37.0, 27.0, 121.0, -4.0]"), calls);
+                List.of(
+                        "clearMobEntities[level, -6.0, 47.0, -37.0, 27.0, 121.0, -4.0]",
+                        "clearItemEntities[level, -6.0, 47.0, -37.0, 27.0, 121.0, -4.0]"),
+                calls);
     }
 
     @Test
@@ -49,6 +53,23 @@ class GrugTestBoxTest {
         assertFalse(GrugTestBox.inClearedArea(10.5, 64.0, -20.5, 10, 64, -4));
         assertFalse(GrugTestBox.inClearedArea(10.5, 64.0, -20.5, 10, 46, -21));
         assertFalse(GrugTestBox.inClearedArea(10.5, 64.0, -20.5, 10, 121, -21));
+    }
+
+    @Test
+    void theSweepBoxHoldsEveryMobTheMobSweepWouldFindAndNoOther() {
+        // The box a room build hands its sweeps for the feet block above, with every upper bound
+        // one past the last cleared block.
+        assertTrue(GrugTestBox.insideSweepBox(-6, 47, -37, 27, 121, -4, 10.5, 64.0, -20.5));
+        // A position on a face is inside, and one past any face is outside, which is what keeps the
+        // item sweep off every mob the mob sweep finds and on the ones outside the room.
+        assertTrue(GrugTestBox.insideSweepBox(-6, 47, -37, 27, 121, -4, -6, 47, -37));
+        assertTrue(GrugTestBox.insideSweepBox(-6, 47, -37, 27, 121, -4, 27, 121, -4));
+        assertFalse(GrugTestBox.insideSweepBox(-6, 47, -37, 27, 121, -4, -6.5, 64, -20));
+        assertFalse(GrugTestBox.insideSweepBox(-6, 47, -37, 27, 121, -4, 27.5, 64, -20));
+        assertFalse(GrugTestBox.insideSweepBox(-6, 47, -37, 27, 121, -4, 10, 46.5, -20));
+        assertFalse(GrugTestBox.insideSweepBox(-6, 47, -37, 27, 121, -4, 10, 121.5, -20));
+        assertFalse(GrugTestBox.insideSweepBox(-6, 47, -37, 27, 121, -4, 10, 64, -37.5));
+        assertFalse(GrugTestBox.insideSweepBox(-6, 47, -37, 27, 121, -4, 10, 64, -3.5));
     }
 
     /**

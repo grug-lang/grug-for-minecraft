@@ -85,13 +85,17 @@ export tick(ctx: TestTickContext) {
     # failed here with x = 314.61076749545055 against the snap's 314.5, for a client one tick behind,
     # while the same leg passed in main's 15:39Z dispatch. Wait on the condition rather than a fixed
     # tick count, so the 120-tick check below starts once the hold has landed; a camera that never
-    # returns to the snap still fails, on this bound.
-    pose: Vec3 = ctx.camera()
-    if not _on_snap(pose.x(), snap_x) or not _on_snap(pose.z(), snap_z) {
-        snapped = snapped + 1
-        ctx.assert(snapped < 200, "The camera should return to the snap after the client applies the hold.")
-        ctx.not_done()
-        return
+    # returns to the snap still fails, on this bound. The wait is the initial one only: once the
+    # baseline is captured, an off-snap tick has to reach the snap assertions below and fail there,
+    # because a gate that returns early would let off-snap ticks interleave with the baseline's.
+    if state == 1 {
+        pose: Vec3 = ctx.camera()
+        if not _on_snap(pose.x(), snap_x) or not _on_snap(pose.z(), snap_z) {
+            snapped = snapped + 1
+            ctx.assert(snapped < 200, "The camera should return to the snap after the client applies the hold.")
+            ctx.not_done()
+            return
+        }
     }
     # The controls that make the x and z checks mean something: the pigs are still there to push and
     # the player is standing on the stone the test laid, so a camera that stayed put was held and not

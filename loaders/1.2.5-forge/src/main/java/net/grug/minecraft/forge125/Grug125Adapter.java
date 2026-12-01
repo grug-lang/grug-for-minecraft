@@ -696,6 +696,11 @@ public abstract class Grug125Adapter implements ModLoaderAdapter {
             Object levelObj, double x1, double y1, double z1, double x2, double y2, double z2) {
         World world = (World) levelObj;
         for (Entity mob : spawnedMobs) {
+            // A mob the box holds is the room's own mob sweep to remove: leaving it here lets a
+            // test of that sweep see one the item sweep did not take (#2066).
+            if (GrugTestBox.insideSweepBox(x1, y1, z1, x2, y2, z2, mob.posX, mob.posY, mob.posZ)) {
+                continue;
+            }
             removeEntity(world, mob);
         }
         spawnedMobs.clear();
