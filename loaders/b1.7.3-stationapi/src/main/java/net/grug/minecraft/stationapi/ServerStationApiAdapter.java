@@ -33,6 +33,7 @@ import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.entity.player.ServerPlayerEntity;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
+import net.minecraft.network.packet.s2c.play.WorldTimeUpdateS2CPacket;
 import net.minecraft.server.entity.EntityTracker;
 import net.minecraft.util.math.Box;
 import net.minecraft.world.LightType;
@@ -124,6 +125,27 @@ public class ServerStationApiAdapter extends StationApiAdapter {
     private final GrugClientTestCalls.Forwarded clientTestCalls =
             new GrugClientTestCalls.Forwarded(
                     GrugControlStation::server, ServerStationApiAdapter::forwardedCallFailed);
+
+    /**
+     * Sets the world's time and tells the joined client at once, rather than leave it to the game's
+     * own time packet, which the server sends every 20 of its ticks: a test at the maximum game
+     * speed runs 10 ticks for each of those, so the packet is 200 of a test's ticks away and a
+     * capture taken in the test that set the time would be built at the hour the run happened to be
+     * at instead of the one the test set (#2111). The client applies the packet and recomputes its
+     * darkness on its own tick, so the 40 ticks a test waits before it places what it captures are
+     * enough for the hour it chose.
+     */
+    @Override
+    public void setWorldTime(Object levelObj, long time) {
+        super.setWorldTime(levelObj, time);
+        // The field is set rather than the packet constructed with the time: the server's game
+        // classes have that constructor and the client's do not, and a call the client's classes
+        // lack is a NoSuchMethodError at runtime, the way a client-only method on the server was
+        // (#1956).
+        WorldTimeUpdateS2CPacket packet = new WorldTimeUpdateS2CPacket();
+        packet.time = time;
+        GrugServerRun.sendToWorld((World) levelObj, packet);
+    }
 
     /**
      * The dedicated server has no client to clear a toast on, and the base adapter would ask for a
