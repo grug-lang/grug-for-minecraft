@@ -4,7 +4,7 @@
 # the grid's right edge, outside this crop, and draws the same nine-slice with the enabled PNG
 # instead, so its unlit look is the same draw with the other texture.
 
-# The crop is the display area's left edge, two pixels outside the grid and 40 pixels in: the back
+# The crop is the display area's left edge, two pixels outside the grid and 36 pixels in: the back
 # button (GuiIconButton centres its 9 by 9 arrow at half a pixel), the four pixel border of the slot
 # background, and the search field's left corner, which the field draws at the bottom of the display
 # area. The page number starts right of the crop, so the text is not pinned here.
@@ -17,7 +17,7 @@
 
 # The window is 1280 by 720 at a GUI scale of 3, which the crop below assumes; both a 426 and a 427
 # scaled width are that scale, as the item list's own capture test explains, and the crop is a fixed
-# 42 scaled pixels wide from the grid's left edge so both give the same image size.
+# 38 scaled pixels wide from the grid's left edge so both give the same image size.
 frame_scale: number = 3
 
 started: bool = false
@@ -155,8 +155,12 @@ local _top() number {
     return 4 * frame_scale
 }
 
+# Stops at the third column's edge, so no item icon is clipped by the crop: a clipped icon would be
+# half a pin on whichever item the list happens to hold there, and 1.2.5's list holds the fire
+# block, whose icon is an animated texture, so the few pixels of it that a wider crop held changed
+# between two accept runs of the same code by 0.2 percent, under the settle check's bar.
 local _right(ctx: TestTickContext) number {
-    return (_grid_x(ctx) + 40) * frame_scale
+    return (_grid_x(ctx) + 36) * frame_scale
 }
 
 local _bottom(ctx: TestTickContext) number {
