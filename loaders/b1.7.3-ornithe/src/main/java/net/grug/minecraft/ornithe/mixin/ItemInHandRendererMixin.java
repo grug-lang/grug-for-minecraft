@@ -1,5 +1,6 @@
 package net.grug.minecraft.ornithe.mixin;
 
+import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.ornithe.client.GrugModelRenderer;
 import net.minecraft.block.Block;
 import net.minecraft.client.render.ItemInHandRenderer;
@@ -17,6 +18,9 @@ import org.spongepowered.asm.mixin.injection.Redirect;
  * GrugModelRenderer#itemRenderType(Block)}. Both the player's own hand and the hand of a rendered
  * player go through this call, so the item looks the same in first and third person.
  */
+@GrugGenerated(
+        "a mixin into the game's hand renderer: the game runs the copied method, not this class,"
+                + " and a dedicated server applies no client mixin")
 @Mixin(ItemInHandRenderer.class)
 public class ItemInHandRendererMixin {
 
