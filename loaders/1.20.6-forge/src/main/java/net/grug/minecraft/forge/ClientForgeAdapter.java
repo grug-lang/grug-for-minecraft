@@ -5,6 +5,7 @@ import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.platform.NativeImage;
 
 import net.grug.minecraft.core.GrugCaptureWait;
+import net.grug.minecraft.core.GrugCore;
 import net.grug.minecraft.core.GrugItemList;
 import net.grug.minecraft.core.GrugLightSync;
 import net.grug.minecraft.core.GrugLinkArms;
@@ -1782,7 +1783,10 @@ public class ClientForgeAdapter extends ForgeAdapter {
     /**
      * Whether a joined client's renderer has nothing left to show of what the server sent, for the
      * forwarded capture of the test-control channel (#1040): no resource reload, no light work, and
-     * frames drawn since that ended idle. The block half of {@link #clientSettled} is left out,
+     * frames drawn since that ended idle with the screen the client has now. The last part matters
+     * for the same reason it does in {@link #clientSettled}: a frame that drew an open screen says
+     * nothing about the world behind it, so a forwarded capture after the screen closed must wait
+     * for a frame drawn without it (#2071). The block half of {@link #clientSettled} is left out,
      * because it tracks edits made on a client's own side of an integrated server, and a joined
      * client makes none.
      */
@@ -1793,7 +1797,8 @@ public class ClientForgeAdapter extends ForgeAdapter {
                 && GrugRenderSettle.clientSettled(
                         minecraft.level.getChunkSource().getLightEngine().hasLightWork(),
                         minecraft.level.isLightUpdateQueueEmpty(),
-                        RENDER_SETTLE.settled(),
+                        RENDER_SETTLE.settledForScreen(
+                                GrugCore.getAdapter().screenIdentityForTest()),
                         true);
     }
 

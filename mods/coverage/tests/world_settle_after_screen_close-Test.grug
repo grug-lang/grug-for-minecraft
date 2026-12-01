@@ -5,8 +5,15 @@
 # them, or it captures that dark background over the world, which is how Build Guide's world
 # captures came out dim in one run and clear in the next (#2071).
 # The press closes the whole stack before it returns, since core asks the screen's `screen_key` and
-# hides its host from inside that call, so the last two answers here describe the closed screen
-# without a frame in between: settled while the screen is up, and not settled on the tick it closed.
+# hides its host from inside that call. On the loaders whose client draws on the test's own thread,
+# no frame can land between the press and the ask, so the answers describe the closed screen: settled
+# while the screen is up, and not settled on the tick it closed. 1.20.6-forge draws on its own
+# thread, so a frame drawn without the screen can land in that window and a true there is correct;
+# the test's same-tick negative is skipped on it, and the settle rule it pins is covered there by
+# GrugRenderSettle's unit test and by the capture proof.
+# The server's remembered answer is unit-tested instead of asked here: on a joined client the ask is
+# a round trip to a frozen server, so even a correct cache answers a same-tick question from a frame
+# that has since moved.
 started: bool = false
 step: number = 0
 waited: number = 0
@@ -67,7 +74,11 @@ export tick(ctx: TestTickContext) {
         # screen on it: the world is not settled until frames drawn without it have ended.
         ctx.press_screen_key(256, false, false, true)
         ctx.assert(not ctx.screen_open(), "Escape should close the screen before the press returns.")
-        ctx.assert(not ctx.world_settled(), "A settle answer built from the frames that drew the screen must not outlive it.")
+        # 1.20.6-forge renders while this test thread runs, so a frame without the screen may already
+        # have been drawn since the close, and a settled answer there is not a defect (#2071).
+        if me.loader_name() != "1.20.6-forge" {
+            ctx.assert(not ctx.world_settled(), "A settle answer built from the frames that drew the screen must not outlive it.")
+        }
         waited = 0
         step = 2
         ctx.not_done()
