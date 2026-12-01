@@ -68,8 +68,8 @@
 					"tracking_issue": 870
 				},
 				{
-					"what": "The ingredient grid is drawn over the reference's slot background, its 18 by 18 slot texture nine-sliced over the grid grown by 2 pixels on each side. The reference draws that background only while its DrawBackground setting is on, which is off by default, so a reference with its own defaults draws no slot background at all and its grid keeps the layout (a 6 pixel inset, and one pixel more on each side with the background on) that the port uses.",
-					"why": "The port has no configuration file or screen for the reference's settings, so it picks one look: the slot background is the look the issue's chrome list asks for, and the default layout is the one the rest of the port's grid was built and captured with. Turning the setting on in the reference shifts and shrinks the grid by one pixel and draws the ingredient list's own panel behind it, which the port does not draw.",
+					"what": "The ingredient grid and the bookmark list are drawn over the reference's slot background, its 18 by 18 slot texture nine-sliced over the grid grown by 2 pixels on each side. The reference draws that background only while its DrawBackground setting is on, which is off by default, so a reference with its own defaults draws no slot background at all and its grid keeps the layout (a 6 pixel inset, and one pixel more on each side with the background on) that the port uses.",
+					"why": "The port has no configuration file or screen for the reference's settings, so it picks one look: the slot background is the look the issue's chrome list asks for, and the default layout is the one the rest of the port's grid was built and captured with. Turning the setting on in the reference shifts and shrinks the grid by one pixel and draws the ingredient list's own panel behind it, which the port does not draw; the bookmark list's panel file is the same image, and the port does not draw it either.",
 					"tracking_issue": 870
 				},
 				{
@@ -88,7 +88,7 @@
 					"tracking_issue": 1748
 				},
 				{
-					"what": "Ctrl+O hides and shows the overlay. The key is fixed and cannot be rebound, and the list is hidden entirely, where JEI keeps drawing its config button while its list is hidden.",
+					"what": "Ctrl+O hides and shows the overlay and A toggles the item under the pointer in either of the overlay's lists. Both keys are fixed and cannot be rebound, and the reference's own toggle-bookmark-list key is not offered because JEI ships it unbound. The lists are hidden entirely, where JEI keeps drawing its config button while its list is hidden.",
 					"why": "The host has no key binding or config API for a mod to register a rebindable key.",
 					"tracking_issue": 869
 				},
@@ -98,8 +98,8 @@
 					"tracking_issue": 867
 				},
 				{
-					"what": "There are no bookmarks, so an item cannot be pinned across screens.",
-					"why": "Bookmarks need per-player persistent state, drag input and a second list beside the ingredient list.",
+					"what": "The bookmark key toggles an item of JEI's own two lists under the pointer, the ingredient list's and the bookmark list's, but not an item in the game's own slots: an item in the player's inventory, a chest or a crafting table cannot be bookmarked from that slot here, where the reference's wrapped container screen answers the ingredient under the mouse.",
+					"why": "The bookmark key is answered from the overlay's own geometry, because no host call reports which slot of the game's screen is under the pointer and an overlay is not given the screen's slots. The reference asks its CombinedRecipeFocusSource, which wraps the container screen and the open recipe screen as well as the two overlays; this port has no recipe screen to ask and no host function for a slot under the mouse.",
 					"tracking_issue": 868
 				},
 				{
@@ -140,9 +140,21 @@
 			],
 			"platform_differences": [
 				{
+					"rule": "mod-files-stay-in-the-mod-root",
+					"what": "The reference keeps its bookmarks in a file per world: config/jei/world/local/<world>/bookmarks.ini in singleplayer, from the level's own saved name, and config/jei/world/server/<server name>_<ip hash>/bookmarks.ini on a server. A bookmark made in one world is not shown in another.",
+					"why": "A grug mod may write only inside the directory #1757 gives it and has no world or server name to build a path from, so the port keeps one list at config/jei/bookmarks.ini under the root File.open(r\"files\") answers, for every world and every server. The file has the reference's shape, one `T:` line per bookmark with a line feed after each and nothing after the last, so a file copied by hand between that directory and the reference's path still loads; a player who plays two worlds has one list here and one per world in the reference. Giving a mod a named path in the game directory is a platform feature with its own design, tracked as #1890, and it is not part of this port.",
+					"tracking_issue": 1890
+				},
+				{
 					"rule": "item-details-come-from-the-game",
 					"what": "The reference's hover tooltip starts with the item's own name, which is the game's tooltip line and carries the game's rarity colour. Alpha's items have no name at all: its Item class has no method that answers one, so on a1.1.2_01 the port's item_name and item_tooltip answer nothing and the hover draws no tooltip, where 1.20.6, 1.2.5 and both b1.7.3 loaders name the item. The mod line follows the same rule: the port reads an item's mod only through the running version's item call, and 1.20.6's mod list is the only one it reads, so on 1.2.5 and both Beta loaders a third-party Java mod's item answers Minecraft, 1.2.5's FML mod list included, where 1.20.6's mod list names such a mod.",
 					"why": "A grug mod reads an item's name, tooltip and mod only through the host's item calls, which answer what the running game version's items carry. Alpha's items carry no name, and inventing one from a texture path or a numeric id would not be the game's own name, so no grug mod can draw the reference's name line there. The older versions' item calls carry no mod attribution either, 1.2.5's FML list included, so the game's own name stands in rather than a second lookup the version's item call does not make.",
+					"tracking_issue": 870
+				},
+				{
+					"rule": "item-details-come-from-the-game",
+					"what": "The reference's `T:` line holds the bookmarked ItemStack's NBT, so a load restores the exact stack and a stack with different NBT is a different bookmark. The port's line holds `T:<item list position><tab><name><tab><mod name>` instead, where the position is the item's index in the host's item list and the name and mod name are the game's own, so a load finds the item again after a changed mod set moved its position, and a stack's own data is not part of a bookmark.",
+					"why": "A grug mod reads an item only as an opaque host Item: no call gives a stack's NBT, an item's registry name, or a way to build a stack with data, so the reference's line cannot be written or read. The name and the mod come from the host's item calls, which answer nothing on Alpha, so there the position is the only identity a line holds and a bookmark whose item moved is dropped rather than guessed. Both scripts that read and write the file use this shape, because grug scripts cannot share code. #870 tracks the item details the host does not carry.",
 					"tracking_issue": 870
 				}
 			]

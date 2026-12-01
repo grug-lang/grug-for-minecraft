@@ -65,6 +65,36 @@ toggle_key: number = 79
 # focusSearch bind (InternalKeyMappings.java:69-73).
 focus_key: number = 70
 
+# The key code the overlay gets for the letter A, the reference's bookmark key
+# (InternalKeyMappings.java:80-83), which toggles the ingredient under the pointer.
+bookmark_key: number = 65
+
+# The reference's bookmark file under the mod's own files, which bookmarks-Overlay draws the list from
+# and which the bookmark key changes. The reference writes it at
+# config/jei/world/local/<world>/bookmarks.ini with the stack's NBT on each `T:` line, and about.json
+# records the path and the line's own difference. The two scripts cannot share code, so the line
+# shape is written down in both; it is `T:<list position><tab><name><tab><mod name>`, where the name
+# and the mod name are the game's own and the position is the item's place in the host's list.
+bookmarks_path: string = "config/jei/bookmarks.ini"
+
+# Whether the search field can take the keyboard, which the reference's TextFieldInputHandler uses to
+# consume a letter before the bookmark key is routed at all. The bookmark list is drawn by another
+# script with its own member scope, so the answer is written to a one-digit file beside the bookmarks
+# and read there when a bookmark key arrives; it is the only state the two scripts share besides the
+# list itself, and it is not player data.
+focus_path: string = "runtime/search_focus.txt"
+focus_published: number = -1
+
+# The last frame's geometry and pointer, cached because a key event carries neither: the reference
+# reads the live pointer and the screen's bounds when it asks which ingredient is under the mouse,
+# and the last frame's values are the closest the host offers.
+frame_screen_width: number = 0
+frame_screen_height: number = 0
+frame_gui_left: number = 0
+frame_gui_width: number = 0
+frame_mouse_x: number = 0
+frame_mouse_y: number = 0
+
 # The search field's text, whether it has the keyboard, and the serial of the screen last drawn,
 # which says when the screen changed. The caret is the index of the character it is before, from 0
 # to the text's length.
@@ -103,12 +133,21 @@ key_home: number = 268
 key_end: number = 269
 
 export render(ctx: OverlayRenderContext) {
+    # The frame's geometry and pointer are kept before anything returns early, because a key event
+    # carries neither and the bookmark key needs the cell the pointer was over.
+    frame_screen_width = ctx.screen_width()
+    frame_screen_height = ctx.screen_height()
+    frame_gui_left = ctx.gui_left()
+    frame_gui_width = ctx.gui_width()
+    frame_mouse_x = ctx.mouse_x()
+    frame_mouse_y = ctx.mouse_y()
     # A new screen unfocuses the field before anything can return early, so a screen where the grid
     # does not fit cannot leave an invisible field holding the keyboard.
     if ctx.screen_serial() != seen_screen {
         _set_focused(false)
         seen_screen = ctx.screen_serial()
     }
+    _publish_focus()
     field_visible = false
     if not shown {
         return
@@ -284,7 +323,11 @@ export click(ctx: OverlayClickContext) {
 
 export key(ctx: OverlayKeyContext) {
     # A held key repeats the press, and the toggle flips once per press rather than once per repeat.
-    # The repeat is still taken, or the screen's own handler would see the key.
+    # The repeat is still taken, or the screen's own handler would see the key. This mod's second
+    # overlay, bookmarks-Overlay.grug, is asked before this one because the loader asks the overlay
+    # files in clean-name order and "bookmarks" sorts before "jei": it flips its own list on the
+    # same chord without taking it, and the take here is the one the screen sees, so one chord hides
+    # both lists and neither is hidden twice.
     if ctx.key() == toggle_key and ctx.ctrl() {
         if not ctx.repeat() {
             shown = not shown
@@ -300,6 +343,23 @@ export key(ctx: OverlayKeyContext) {
         if not focused {
             _set_focused(true)
             ctx.take()
+        }
+        return
+    }
+    # The bookmark key toggles the ingredient under the pointer: the reference's BookmarkInputHandler
+    # removes it from the bookmark list and adds it at the front when it was not there. The pointer is
+    # not over the bookmark list, because that list's own script has already had the press and taken
+    # it. While the search field holds the keyboard a letter is the field's to type, which the
+    # reference's handler order gives it as well. A held key repeats, and only the first press
+    # toggles (#1741).
+    if shown and ctx.key() == bookmark_key and not ctx.ctrl() and not (field_visible and focused) {
+        index: number = _ingredient_index()
+        if index < 0 {
+            return
+        }
+        ctx.take()
+        if not ctx.repeat() {
+            _toggle_bookmark(search_item_at(query, index))
         }
         return
     }
@@ -517,6 +577,34 @@ local _delete_at_caret() {
     suffix: string = String.substring(query, caret + 1, length)
     query = String.concat(prefix, suffix)
     page = 0
+}
+
+# Tells bookmarks-Overlay whether the bookmark key is the field's to type, so a letter pressed over
+# the bookmark list while the field has the keyboard is typed into the field rather than removing a
+# bookmark, which is what the reference's handler order does. One digit, written only when it
+# changes.
+local _publish_focus() {
+    value: number = 0
+    if _field_can_consume() {
+        value = 1
+    }
+    if value == focus_published {
+        return
+    }
+    focus_published = value
+    files: File = File.open(r"files")
+    files.write_text(focus_path, String.from_number(value))
+}
+
+# Whether the field would take a printable key: the reference's TextFieldInputHandler consumes one
+# while the field can take input, which needs it focused, drawn and on a list with room.
+local _field_can_consume() bool {
+    if not shown or not focused {
+        return false
+    }
+    columns: number = _columns(frame_screen_width, frame_gui_left, frame_gui_width)
+    rows: number = _rows(frame_screen_height)
+    return columns >= min_columns and rows >= min_rows
 }
 
 # Takes or gives the keyboard, and gives the text the field showed to the history, which is what the
@@ -794,4 +882,245 @@ local _deletes_carried(carried: Item, index: number, count: number) bool {
         }
     }
     return true
+}
+
+# The cell of the ingredient grid the pointer was over on the last frame, as an absolute index into
+# the filtered list, or -1 when it was over no cell or over a cell past the last item. The
+# reference's CombinedRecipeFocusSource answers the same way for a point outside the grid or over an
+# empty cell, which is why a bookmark key there is left to the screen.
+local _ingredient_index() number {
+    columns: number = _columns(frame_screen_width, frame_gui_left, frame_gui_width)
+    rows: number = _rows(frame_screen_height)
+    if columns < min_columns or rows < min_rows {
+        return -1
+    }
+    cell: number = _clicked_index(frame_mouse_x, frame_mouse_y, frame_screen_width, frame_gui_left, frame_gui_width, columns, rows)
+    if cell < 0 {
+        return -1
+    }
+    index: number = page * columns * rows + cell
+    if index >= search_item_count(query) {
+        return -1
+    }
+    return index
+}
+
+# BookmarkInputHandler.handleBookmark through the file: the reference's BookmarkList removes an
+# ingredient it holds and adds the others at the front (AddBookmarksToFrontEnabled defaults to true)
+# and saves the file after every change, so this rewrites the whole list with the item's line first
+# or gone. bookmarks-Overlay draws the list from the same file and reads it on the next frame.
+local _toggle_bookmark(item: Item) {
+    if _item_index(item) < 0 {
+        return
+    }
+    lines: string = _read_bookmarks()
+    total: number = _line_count(lines)
+    rebuilt: string = ""
+    found: bool = false
+    index: number = 0
+    while index < total {
+        line: string = _line_at(lines, index)
+        if _line_item(line, item) {
+            found = true
+        } else {
+            rebuilt = _joined(rebuilt, line)
+        }
+        index = index + 1
+    }
+    count: number = total
+    if not found {
+        rebuilt = _joined(_bookmark_line(item), rebuilt)
+        count = total + 1
+    }
+    _write_bookmarks(rebuilt, count)
+}
+
+# Where the item sits in the host's item list, which is the position a line holds.
+local _item_index(item: Item) number {
+    total: number = item_count()
+    index: number = 0
+    while index < total {
+        if equals(item, item_at(index)) {
+            return index
+        }
+        index = index + 1
+    }
+    return -1
+}
+
+# The file's lines as a newline-joined list, each naming an item the host still lists, in the order
+# the file has them: a line whose item cannot be found is dropped the way BookmarkConfig.loadBookmarks
+# drops one. Every line is rewritten from its item, so it names the item's current position.
+local _read_bookmarks() string {
+    root: File = File.open(r"files")
+    text: Option[string] = root.read_text(bookmarks_path)
+    lines: string = ""
+    if not text.has() {
+        return lines
+    }
+    content: string = text.unwrap()
+    start: number = 0
+    while start < String.length(content) {
+        rest: string = String.substring(content, start, String.length(content))
+        newline: number = String.index_of(rest, _newline())
+        line: string = rest
+        if newline >= 0 {
+            line = String.substring(rest, 0, newline)
+            start = start + newline + 1
+        } else {
+            start = String.length(content)
+        }
+        if _is_stack(line) {
+            position: number = _resolved_index(line)
+            if position >= 0 {
+                lines = _joined(lines, _bookmark_line(item_at(position)))
+            }
+        }
+    }
+    return lines
+}
+
+# The text of the file, one bookmark per line and a newline after the last: Files.write writes a
+# line separator after every line, and nothing at all for an empty list.
+local _write_bookmarks(lines: string, count: number) {
+    root: File = File.open(r"files")
+    text: string = ""
+    if count > 0 {
+        text = String.concat(lines, _newline())
+    }
+    root.write_text(bookmarks_path, text)
+}
+
+# The line for an item, with the host's list position standing in for the stack's NBT: the position
+# finds the same item in a later session, and the name and mod name let a load find it again when the
+# position moved, as a changed mod set can move every position.
+local _bookmark_line(item: Item) string {
+    position: string = String.from_number(_item_index(item))
+    name: string = item_name(item)
+    mod: string = item_mod_name(item)
+    return String.concat("T:", String.concat(position, String.concat(_tab(), String.concat(name, String.concat(_tab(), mod)))))
+}
+
+local _line_item(line: string, item: Item) bool {
+    position: number = _resolved_index(line)
+    if position < 0 {
+        return false
+    }
+    return equals(item, item_at(position))
+}
+
+# The position a line resolves to: the position it names while that is still the same item, else the
+# first item the host lists that has the same name and mod name, else -1. A version with no item
+# names, Alpha, stores an empty name and resolves by position alone.
+local _resolved_index(line: string) number {
+    total: number = item_count()
+    index: number = 0
+    position: Option[number] = String.to_integer(_line_field(line, 0))
+    if position.has() {
+        index = position.unwrap()
+        if index >= 0 and index < total and _line_names(line, item_at(index)) {
+            return index
+        }
+    }
+    if String.length(_line_field(line, 1)) > 0 {
+        index = 0
+        while index < total {
+            if _line_names(line, item_at(index)) {
+                return index
+            }
+            index = index + 1
+        }
+    }
+    return -1
+}
+
+local _line_names(line: string, item: Item) bool {
+    name: string = _line_field(line, 1)
+    mod: string = _line_field(line, 2)
+    if String.length(name) > 0 and item_name(item) != name {
+        return false
+    }
+    if String.length(mod) > 0 and item_mod_name(item) != mod {
+        return false
+    }
+    return true
+}
+
+local _is_stack(line: string) bool {
+    return String.length(line) >= 2 and String.substring(line, 0, 2) == "T:"
+}
+
+# One tab-separated field of a line, field 0 being the position. A field the line does not have is
+# empty.
+local _line_field(line: string, field: number) string {
+    at: number = 2
+    current: number = 0
+    while current < field {
+        rest: string = String.substring(line, at, String.length(line))
+        next: number = String.index_of(rest, _tab())
+        if next < 0 {
+            return ""
+        }
+        at = at + next + 1
+        current = current + 1
+    }
+    rest: string = String.substring(line, at, String.length(line))
+    next: number = String.index_of(rest, _tab())
+    if next < 0 {
+        return rest
+    }
+    return String.substring(rest, 0, next)
+}
+
+local _line_count(lines: string) number {
+    amount: number = 0
+    start: number = 0
+    while start < String.length(lines) {
+        rest: string = String.substring(lines, start, String.length(lines))
+        next: number = String.index_of(rest, _newline())
+        if next < 0 {
+            return amount + 1
+        }
+        start = start + next + 1
+        amount = amount + 1
+    }
+    return amount
+}
+
+# The line at a position of the list, counted from 0.
+local _line_at(lines: string, position: number) string {
+    start: number = 0
+    current: number = 0
+    while current < position {
+        rest: string = String.substring(lines, start, String.length(lines))
+        next: number = String.index_of(rest, _newline())
+        if next < 0 {
+            return ""
+        }
+        start = start + next + 1
+        current = current + 1
+    }
+    rest: string = String.substring(lines, start, String.length(lines))
+    next: number = String.index_of(rest, _newline())
+    if next < 0 {
+        return rest
+    }
+    return String.substring(rest, 0, next)
+}
+
+# The two texts in order, the first and then the second on its own line, which is how a list of lines
+# is built since grug has no list type.
+local _joined(first: string, second: string) string {
+    if String.length(first) == 0 {
+        return second
+    }
+    return String.concat(first, String.concat(_newline(), second))
+}
+
+local _tab() string {
+    return String.from_character(9)
+}
+
+local _newline() string {
+    return String.from_character(10)
 }
