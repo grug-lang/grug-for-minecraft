@@ -6,6 +6,9 @@
 # same, so this test proves the entries answer from a real render pass and the jei goldens prove what
 # the reference's own chrome looks like. The chord switches them off again, because the overlay draws
 # on every mod's screens and a texture left on would change every later capture in the run.
+# The chord is pressed twice with the key held, and the pair has to flip the drawing once (#2095):
+# the second press is the repeat a held key sends, and a toggle that read it would leave the drawing
+# as it was.
 # The smoketest paints nothing, so it makes the two calls and skips the captures.
 started: bool = false
 opened: bool = false
@@ -90,8 +93,13 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 1 {
-        ctx.assert(ctx.press_screen_key(88, true, true, true), "The overlay should take Ctrl+Shift+X.")
+        # The first press flips the drawing on and the second is the repeat of the key it left held,
+        # which flips nothing (#2095). A pair that flipped twice would leave the drawing off, and the
+        # frame below would then never change.
+        ctx.assert(ctx.press_screen_key(88, true, true, false), "The overlay should take Ctrl+Shift+X.")
+        ctx.assert(ctx.press_screen_key(88, true, true, false), "The overlay should take the repeat of Ctrl+Shift+X.")
         retry_at = ctx.current_tick()
+        attempts = 0
         step = 2
         ctx.not_done()
         return
@@ -110,12 +118,14 @@ export tick(ctx: TestTickContext) {
     # few percent of it, and a frame that drew neither changes nothing.
     if after.change_from(before.unwrap()) < 1 {
         attempts = attempts + 1
-        ctx.assert(attempts < 8, "The overlay's textures never reached the frame.")
+        ctx.assert(attempts < 8, "Two presses of the held chord should flip the overlay's textures once.")
         retry_at = ctx.current_tick()
         ctx.not_done()
         return
     }
-    # The same chord switches the drawing off again, so no capture after this test can see it.
+    # The two presses above left the chord held, so this press is its repeat and only lets the key
+    # go; the one after it is a fresh press and switches the drawing off.
+    ctx.assert(ctx.press_screen_key(88, true, true, true), "The overlay should take the repeat that lets Ctrl+Shift+X go.")
     ctx.assert(ctx.press_screen_key(88, true, true, true), "The overlay should take Ctrl+Shift+X again.")
     ctx.close_screen()
 }
