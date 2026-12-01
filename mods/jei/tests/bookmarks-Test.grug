@@ -1,0 +1,396 @@
+# The bookmark key over both lists, the bookmark list's own clicks and the file the two scripts
+# share, which are the reference's BookmarkInputHandler, IngredientGrid and BookmarkConfig (JEI
+# 18.0.0.66): a press of A over an item of either list removes it from the bookmarks and adds it at
+# the front otherwise, the list gives the item its click picks, and the button at the display area's
+# bottom-left toggles only a list that holds something and has room. The pointer belongs to a client,
+# so a dedicated server and the smoketest return early; the list's own drawing is the golden test's.
+# See #868.
+# The file is seeded before the first frame, so the session load is what the first click reads, and
+# every later change is read back from the file: it is the one place a test can see both scripts'
+# work, and the file's shape is the reference's one line per bookmark. A press is asked again until
+# an overlay takes it, which is how a test waits for the parked pointer to reach the frame the
+# script caches.
+
+bookmark_key: number = 65
+toggle_key: number = 79
+frame_scale: number = 3
+
+started: bool = false
+opened: bool = false
+waited: number = 0
+step: number = 0
+retries: number = 0
+
+export init(ctx: TestInitContext) {
+    # A queued give is waited for while the integrated server catches up, and a press is retried
+    # until the frame it needs has been drawn.
+    ctx.set_max_ticks(1200)
+}
+
+export tick(ctx: TestTickContext) {
+    if not started {
+        started = true
+        if not me.overlay_supported() {
+            # This loader draws no overlays; the deviation is in about.json.
+            return
+        }
+        if me.on_dedicated_server() {
+            # The parked cursor is a client's own pointer, and the server's test cannot move it.
+            return
+        }
+        if me.loader_name() == "smoketest" {
+            # The host models neither a parked pointer nor a screen's drawing, and every press below
+            # is for a position the game's pointer has to reach.
+            return
+        }
+        # The two bookmarks the session loads: the second item of the host's list in front of the
+        # first, in the order a load appends and the file keeps.
+        File.open(r"files").write_text(_bookmark_path(), _first_two_lines())
+        ctx.close_screen()
+        ctx.not_done()
+        return
+    }
+
+    # A world frame has to be drawn before a screen that shows the player opens (#1287).
+    if not opened {
+        waited = waited + 1
+        ctx.assert(waited < 1000, "The world should settle before the inventory opens.")
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        ctx.open_inventory(ctx.get_player())
+        opened = true
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    if not ctx.screen_open() {
+        waited = waited + 1
+        ctx.assert(waited < 100, "The player's inventory screen should open.")
+        ctx.not_done()
+        return
+    }
+
+    if not ctx.overlay_drawn() {
+        waited = waited + 1
+        ctx.assert(waited < 200, "A frame with the overlay should be drawn on the open screen.")
+        ctx.not_done()
+        return
+    }
+
+    # The layout the presses are worked out from, so a loader that lays the window out otherwise
+    # fails here rather than somewhere the mistake is not named.
+    ctx.assert(ctx.screen_width() == 426 or ctx.screen_width() == 427, "The CI window should be 1280x720 at a GUI scale of 3.")
+    ctx.assert(_bookmark_columns(ctx) >= 4, "The display area left of the GUI should leave room for the list's four columns.")
+
+    if step == 0 {
+        # A key neither list handles makes this script read the file again, which is how the seeded
+        # list reaches a session that has already loaded once. The press is the screen's.
+        ctx.assert(not ctx.press_screen_key(66, false, false, true), "A key that is not the bookmark key should not be taken.")
+        step = 1
+        retries = 0
+        ctx.not_done()
+        return
+    }
+
+    if step == 1 {
+        # The session load is read by the frame after the press, and the list is only clickable once
+        # it is loaded. The press falls to the screen while the list is empty, so it is safe to ask
+        # again; the item it gives proves which line the load put first.
+        if not _give(ctx, 0) {
+            retries = retries + 1
+            ctx.assert(retries < 100, "The seeded bookmarks should be loaded and take a click.")
+            ctx.not_done()
+            return
+        }
+        retries = 0
+        waited = 0
+        step = 2
+        ctx.not_done()
+        return
+    }
+
+    if step == 2 {
+        # The give is queued to the integrated server on 1.20.6 and lands a tick or more later.
+        waited = waited + 1
+        held: Option[Item] = ctx.get_player().get_held_item()
+        if not held.has() {
+            ctx.assert(waited < 200, "The item a right click gives should reach the player's hand.")
+            ctx.not_done()
+            return
+        }
+        ctx.assert(equals(held.unwrap(), item_at(1)), "The first cell should hold the bookmark the file put in front.")
+        ctx.assert(ctx.get_held_count(ctx.get_player()) == 1, "A right click should give one item.")
+        ctx.clear_held_item(ctx.get_player())
+        waited = 0
+        step = 3
+        ctx.not_done()
+        return
+    }
+
+    if step == 3 {
+        # A give that arrived after the clear would land in the next press's frame, so the hand is
+        # not believed empty until the time a queued one would need has passed (#1144).
+        if ctx.get_held_count(ctx.get_player()) == 0 and waited < 40 {
+            waited = waited + 1
+            ctx.not_done()
+            return
+        }
+        ctx.assert(ctx.get_held_count(ctx.get_player()) == 0, "The cleared hand should stay empty.")
+        waited = 0
+        step = 4
+        retries = 0
+        ctx.not_done()
+        return
+    }
+
+    if step == 4 {
+        # The bookmark key over this list removes the item under the pointer, which is the
+        # reference's BookmarkInputHandler seeing an ingredient that is already bookmarked.
+        if not _press_bookmark(ctx, 0) {
+            retries = retries + 1
+            ctx.assert(retries < 100, "The list should take the bookmark key over its first item.")
+            ctx.not_done()
+            return
+        }
+        ctx.assert(_file_text() == _one_line(0), "The bookmark key over the list should remove the bookmark under the pointer.")
+        retries = 0
+        step = 5
+        ctx.not_done()
+        return
+    }
+
+    if step == 5 {
+        if not _press_bookmark(ctx, 0) {
+            retries = retries + 1
+            ctx.assert(retries < 100, "The list should take the bookmark key over its last item.")
+            ctx.not_done()
+            return
+        }
+        ctx.assert(String.length(_file_text()) == 0, "The last bookmark key over the list should empty the bookmarks file.")
+        retries = 0
+        step = 6
+        ctx.not_done()
+        return
+    }
+
+    if step == 6 {
+        # BookmarkButton.onMouseClicked toggles only a list that holds something, so an empty one
+        # leaves the press to the screen and adds nothing.
+        ctx.assert(not ctx.click_screen(_button_x(), _button_y(ctx), 0), "The button should not take a press with an empty list.")
+        ctx.assert(String.length(_file_text()) == 0, "The button should not change an empty list.")
+        step = 7
+        retries = 0
+        ctx.not_done()
+        return
+    }
+
+    if step == 7 {
+        # The bookmark key over the ingredient list adds that item at the front, which is
+        # AddBookmarksToFrontEnabled's default, and the other script writes the file.
+        if not _press_ingredient(ctx, 0) {
+            retries = retries + 1
+            ctx.assert(retries < 100, "The bookmark key over the ingredient list should be taken.")
+            ctx.not_done()
+            return
+        }
+        ctx.assert(_file_text() == _one_line(0), "The bookmark key should add the item to the bookmarks file.")
+        retries = 0
+        step = 8
+        ctx.not_done()
+        return
+    }
+
+    if step == 8 {
+        # A second item goes to the front of the list the first one is already in.
+        if not _press_ingredient(ctx, 1) {
+            retries = retries + 1
+            ctx.assert(retries < 100, "The bookmark key over the second ingredient should be taken.")
+            ctx.not_done()
+            return
+        }
+        ctx.assert(_file_text() == _first_two_lines(), "A new bookmark should go to the front of the file, in front of the one before it.")
+        retries = 0
+        step = 9
+        ctx.not_done()
+        return
+    }
+
+    if step == 9 {
+        # The button toggles a non-empty list: the click handler checks the count, not whether the
+        # list is drawn, so the press is taken and the list hides.
+        ctx.assert(ctx.click_screen(_button_x(), _button_y(ctx), 0), "The button should take a press with a non-empty list.")
+        ctx.assert(_file_text() == _first_two_lines(), "The button should not change the bookmarks.")
+        step = 10
+        ctx.not_done()
+        return
+    }
+
+    if step == 10 {
+        # A second press shows the list again, so both directions of the toggle are taken.
+        ctx.assert(ctx.click_screen(_button_x(), _button_y(ctx), 0), "The button should take a second press as well.")
+        ctx.assert(_file_text() == _first_two_lines(), "The button should not change the bookmarks.")
+        retries = 0
+        step = 11
+        ctx.not_done()
+        return
+    }
+
+    if step == 11 {
+        # A press of the bookmark key over the same ingredient toggles it off again, which is the
+        # reference's remove-first-then-add rule.
+        if not _press_ingredient(ctx, 0) {
+            retries = retries + 1
+            ctx.assert(retries < 100, "The bookmark key over the same ingredient should be taken again.")
+            ctx.not_done()
+            return
+        }
+        ctx.assert(_file_text() == _one_line(1), "A second bookmark key over the same item should remove it and leave the other.")
+        retries = 0
+        step = 12
+        ctx.not_done()
+        return
+    }
+
+    if step == 12 {
+        if not _press_ingredient(ctx, 1) {
+            retries = retries + 1
+            ctx.assert(retries < 100, "The bookmark key over the last ingredient should be taken.")
+            ctx.not_done()
+            return
+        }
+        ctx.assert(String.length(_file_text()) == 0, "The last bookmark key should empty the bookmarks file.")
+        retries = 0
+        step = 13
+        ctx.not_done()
+        return
+    }
+
+    if step == 13 {
+        # A control chord is the screen's, as the ingredient list's own keys are, and neither is the
+        # bookmark key, so the list is left alone.
+        ctx.assert(not ctx.press_screen_key(bookmark_key, true, false, true), "Ctrl+A should not be taken as the bookmark key.")
+        ctx.assert(String.length(_file_text()) == 0, "A control chord should leave the bookmarks alone.")
+        ctx.close_screen()
+    }
+}
+
+# Whether the pointer was over the bookmark list's cell and the press was taken, which needs a frame
+# drawn since the park: the press otherwise falls to the screen and is safe to ask again.
+local _press_bookmark(ctx: TestTickContext, column: number) bool {
+    ctx.set_mouse_position(_cell_centre_x(column) * frame_scale, _cell_centre_y() * frame_scale)
+    return ctx.press_screen_key(bookmark_key, false, false, true)
+}
+
+# A right click on a bookmark list cell, which gives one of the cell's items. The hand is emptied
+# first so the check that follows sees only this give.
+local _give(ctx: TestTickContext, column: number) bool {
+    ctx.clear_carried_item()
+    ctx.clear_held_item(ctx.get_player())
+    return ctx.click_screen(_cell_centre_x(column), _cell_centre_y(), 1)
+}
+
+local _press_ingredient(ctx: TestTickContext, column: number) bool {
+    ctx.set_mouse_position(_ingredient_cell_x(ctx, column) * frame_scale, _ingredient_cell_y() * frame_scale)
+    return ctx.press_screen_key(bookmark_key, false, false, true)
+}
+
+local _bookmark_path() string {
+    return "config/jei/bookmarks.ini"
+}
+
+# The bookmark file as the two scripts write it, or an empty string when it does not exist.
+local _file_text() string {
+    files: File = File.open(r"files")
+    text: Option[string] = files.read_text(_bookmark_path())
+    if not text.has() {
+        return ""
+    }
+    return text.unwrap()
+}
+
+# The file a change leaves when one bookmark is in it, and a newline after it because Files.write
+# writes a line separator after every line.
+local _one_line(position: number) string {
+    return String.concat(_line(position), _newline())
+}
+
+# The file the session loads and the first two presses leave: the second item in front of the first,
+# each on its own line and a newline after the last.
+local _first_two_lines() string {
+    return String.concat(_line(1), String.concat(_newline(), String.concat(_line(0), _newline())))
+}
+
+# The T: line the port writes for the item at a position of the host's list, which is the item's own
+# position followed by the name and the mod name the game gives it.
+local _line(position: number) string {
+    item: Item = item_at(position)
+    return String.concat("T:", String.concat(String.from_number(position), String.concat(_tab(), String.concat(item_name(item), String.concat(_tab(), item_mod_name(item))))))
+}
+
+# The bookmark list's own layout: the display area to the left of the GUI, a 6 pixel inset, the 22
+# pixel page row and the grid of 18 pixel cells.
+local _bookmark_columns(ctx: TestTickContext) number {
+    available: number = Math.floor((ctx.gui_left() - 12) / 18)
+    if available > 9 {
+        return 9
+    }
+    return available
+}
+
+local _cell_centre_x(column: number) number {
+    return 6 + column * 18 + 9
+}
+
+local _cell_centre_y() number {
+    return 6 + 22 + 9
+}
+
+# The button's own 20 by 20 square in the display area's bottom-left corner.
+local _button_x() number {
+    return 6 + 10
+}
+
+local _button_y(ctx: TestTickContext) number {
+    return _screen_height(ctx) - 6 - 20 + 10
+}
+
+# The ingredient list's grid, which is right-aligned in the display area to the right of the GUI.
+local _ingredient_cell_x(ctx: TestTickContext, column: number) number {
+    return _ingredient_grid_x(ctx) + column * 18 + 9
+}
+
+local _ingredient_grid_x(ctx: TestTickContext) number {
+    display_left: number = ctx.gui_left() + ctx.gui_width()
+    available_width: number = ctx.screen_width() - display_left - 12
+    return display_left + 6 + (available_width - _ingredient_columns(ctx) * 18)
+}
+
+local _ingredient_columns(ctx: TestTickContext) number {
+    available_width: number = ctx.screen_width() - ctx.gui_left() - ctx.gui_width() - 12
+    columns: number = Math.floor(available_width / 18)
+    if columns > 9 {
+        columns = 9
+    }
+    return columns
+}
+
+local _ingredient_cell_y() number {
+    return 6 + 22 + 9
+}
+
+# The screen's height in scaled pixels, which a container screen's GUI centred on it gives: the
+# context has the GUI's own box but not the screen's.
+local _screen_height(ctx: TestTickContext) number {
+    return ctx.gui_top() * 2 + ctx.gui_height()
+}
+
+local _tab() string {
+    return String.from_character(9)
+}
+
+local _newline() string {
+    return String.from_character(10)
+}

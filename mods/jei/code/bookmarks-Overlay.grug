@@ -1,0 +1,767 @@
+# JEI's bookmark list, drawn in the column left of a container screen, and the button at the
+# screen's bottom-left that shows and hides it: BookmarkOverlay and BookmarkButton of the reference
+# (JEI 18.0.0.66). An item is bookmarked with the bookmark key, A, over an item of either list; the
+# reference's BookmarkInputHandler removes the ingredient under the pointer if it is already
+# bookmarked and adds it otherwise, at the front of the list (AddBookmarksToFrontEnabled, on by
+# default). The list's own click, key and wheel handling is the reference's IngredientGrid,
+# IngredientGridWithNavigation and PageNavigation, the same chrome the ingredient list already
+# draws, and its items are given and deleted with the same rules.
+
+# This is a second Overlay script beside jei-Overlay.grug, so the two have separate member state and
+# cannot call each other. The loader asks the overlay files in clean-name order and stops at the
+# first that takes a key, so this file's name, "bookmarks", is what makes it asked before
+# jei-Overlay: the Ctrl+O press flips both lists here and is taken there. They meet in two places:
+# Ctrl+O, which both flip without this one taking it, and the bookmark file, which both read and
+# write because the bookmark key works over this list and over the ingredient list alike, and both
+# have to save the change the reference's BookmarkList makes. A press over the ingredient list is
+# jei-Overlay's, so this script reloads the file on the frame after every such press; a press over
+# this list is its own, and it saves before the reload.
+
+# The reference keeps one bookmark per line in config/jei/world/local/<world>/bookmarks.ini, a `T:`
+# line for an item stack holding the stack's NBT. A grug mod writes only under its own file root and
+# the host gives no stack NBT, no registry name and no world name, so the file is
+# config/jei/bookmarks.ini under the mod's files, one list for every world, and a `T:` line holds
+# T:<list position> <tab> <name> <tab> <mod name> instead. about.json records both differences.
+
+# IngredientGridConfig's defaults for BookmarkList, which are the ingredient list's own: a slot is
+# its 16 by 16 icon plus one pixel of padding on each side, and the grid is at most 9 columns by 16
+# rows and at least 4 columns by 1 row.
+slot: number = 18
+max_columns: number = 9
+max_rows: number = 16
+min_columns: number = 4
+min_rows: number = 1
+
+# IngredientGridWithNavigation's 6 pixel inset, its 22 pixels reserved at the top for the page
+# buttons, its 20 by 20 page button, and the 22 pixels BookmarkOverlay crops off the display area's
+# bottom before the contents get it, the strip the bookmark button sits in.
+border_margin: number = 6
+navigation_area: number = 22
+button_size: number = 20
+button_strip: number = 22
+
+# BookmarkOverlay's own 20 by 20 button square at the display area's bottom-left corner, drawn 6
+# pixels in from the screen's edge.
+button_margin: number = 6
+
+# The page being shown, counted from 0, kept in range by _fit_page.
+page: number = 0
+
+# Ctrl+O, the reference's overlay toggle. It hides the list and leaves the button drawn, because the
+# reference's BookmarkOverlay still draws and takes presses on its button while the overlay is
+# hidden. The press is never taken here: jei-Overlay flips its own list and takes it, so one press
+# hides both lists and the screen sees the chord once.
+shown: bool = true
+
+# The reference's bookmark toggle (ClientToggleState.bookmarkEnabled), on by default and not
+# persisted. BookmarkOverlay's source-list listener sets it to whether the list is non-empty on
+# every change, so the first bookmark shows the list and removing the last hides it.
+enabled: bool = true
+
+# The bookmarks, one payload line each, and how many there are. A line is `T:<position><tab><name>
+# <tab><mod>`, in the order the reference lists them: a load appends in file order and a new one
+# goes to the front. _load normalises every line on the way in, so a line always names its item by
+# an up-to-date position.
+bookmarks: string = ""
+count: number = 0
+bookmarks_path: string = "config/jei/bookmarks.ini"
+
+# Whether jei-Overlay's search field can take the keyboard, which the reference's input router asks
+# before the bookmark key is routed: a focused field types the letter instead. The two scripts cannot
+# call each other, so jei-Overlay writes the answer to this one-digit file.
+focus_path: string = "runtime/search_focus.txt"
+
+# Whether the bookmark key was pressed since the last frame, which is when jei-Overlay may have
+# rewritten the file: the two scripts cannot share state, and reading the file on every frame is
+# wasted work while every press over the ingredient list is answered there.
+reload_pending: bool = false
+
+# Whether the file has been read at all, which is the session's load and happens on the first frame.
+loaded: bool = false
+
+# The frame's geometry and pointer, cached because a key event carries no pointer or bounds of its
+# own: the reference reads the live pointer and the screen's bounds, and the last frame's values are
+# the closest the host offers.
+frame_gui_left: number = 0
+frame_screen_height: number = 0
+frame_mouse_x: number = 0
+frame_mouse_y: number = 0
+
+# The key code the overlay gets for the letter O, and for the letter A, the reference's bookmark
+# key (InternalKeyMappings.java:80-83). Both are the same number on every loader.
+toggle_key: number = 79
+bookmark_key: number = 65
+
+export render(ctx: OverlayRenderContext) {
+    # The frame's values are kept before anything else, because the key handler has no context of
+    # its own to ask them from.
+    frame_gui_left = ctx.gui_left()
+    frame_screen_height = ctx.screen_height()
+    frame_mouse_x = ctx.mouse_x()
+    frame_mouse_y = ctx.mouse_y()
+    # The file is read on the session's first frame and again on the frame after a bookmark key
+    # press, when jei-Overlay may have added or removed one. The first read is the reference's
+    # session-start load: BookmarkConfig.loadBookmarks runs before the overlay registers its
+    # listener, so a load never changes the bookmark toggle the button controls.
+    if reload_pending or not loaded {
+        reload_pending = false
+        _load()
+    }
+    screen_height: number = frame_screen_height
+    gui_left: number = frame_gui_left
+    mouse_x: number = frame_mouse_x
+    mouse_y: number = frame_mouse_y
+    columns: number = _columns(gui_left)
+    rows: number = _rows(screen_height)
+    _fit_page(columns * rows)
+    listed: bool = _displayed(columns, rows)
+    if listed {
+        # BookmarkOverlay.drawScreen draws the contents and then the button, so the page row and the
+        # grid come first.
+        _draw_navigation(ctx, columns, columns * rows, mouse_x, mouse_y)
+        _draw_slot_background(ctx, columns, rows)
+        _draw_items(ctx, columns, rows, mouse_x, mouse_y)
+    }
+    if _button_valid(gui_left, screen_height) {
+        _draw_button(ctx, mouse_x, mouse_y, screen_height, listed)
+        if _over_button(mouse_x, mouse_y, screen_height) {
+            ctx.draw_tooltip(_button_tooltip(columns, rows), mouse_x, mouse_y)
+        }
+    }
+}
+
+export click(ctx: OverlayClickContext) {
+    button: number = ctx.button()
+    if button != 0 and button != 1 and button != 2 {
+        return
+    }
+    gui_left: number = ctx.gui_left()
+    screen_height: number = ctx.screen_height()
+    columns: number = _columns(gui_left)
+    rows: number = _rows(screen_height)
+    _fit_page(columns * rows)
+    mouse_x: number = ctx.mouse_x()
+    mouse_y: number = ctx.mouse_y()
+    # BookmarkButton.onMouseClicked toggles only when the list is non-empty and has room, and a press
+    # it does not take falls through to the screen, which is why the empty case returns without
+    # taking. The reference offers the button after its contents, which never reaches this square.
+    if _button_valid(gui_left, screen_height) and _over_button(mouse_x, mouse_y, screen_height) {
+        if button == 0 and count > 0 and columns >= min_columns and rows >= min_rows {
+            enabled = not enabled
+            _play_click()
+            ctx.take()
+        }
+        return
+    }
+    if not _displayed(columns, rows) {
+        return
+    }
+    per_page: number = columns * rows
+    if button == 0 {
+        step: number = _button_step(mouse_x, mouse_y, columns)
+        if step != 0 {
+            _turn_page(step, per_page)
+            _play_click()
+            ctx.take()
+            return
+        }
+    }
+    index: number = _clicked_index(mouse_x, mouse_y, columns, rows)
+    if index < 0 {
+        return
+    }
+    index = page * per_page + index
+    if button == 0 and ctx.carried_item().has() {
+        # The same delete rule as the ingredient list's: a left click deletes the stack on the cursor
+        # unless the clicked item is the same one and two of it fit a stack, and a cell past the last
+        # bookmark counts as nothing hovered, which deletes.
+        if _deletes_carried(ctx.carried_item().unwrap(), index) {
+            ctx.delete_carried_item()
+            ctx.take()
+            return
+        }
+    }
+    if index >= count {
+        return
+    }
+    # A right click gives one and shift+left or the middle button gives a stack, the reference's
+    # cheatOneItem2 and cheatItemStack.
+    if button == 2 or (button == 0 and ctx.shift()) {
+        give_item_stack(_item_at(index))
+    } else {
+        give_item(_item_at(index))
+    }
+    ctx.take()
+}
+
+export key(ctx: OverlayKeyContext) {
+    # Ctrl+O is jei-Overlay's to take, because the two scripts are asked in name order and this one
+    # sorts first. Flipping here as well keeps both lists on one toggle; not taking the press leaves
+    # it for jei-Overlay, which takes it and flips its own list. A held key repeats, and the toggle
+    # flips once per press.
+    if ctx.key() == toggle_key and ctx.ctrl() {
+        if not ctx.repeat() {
+            shown = not shown
+        }
+        return
+    }
+    # The bookmark key. Every press is offered to this script before jei-Overlay's: a press over this
+    # list removes that bookmark, as BookmarkInputHandler does when the ingredient under the pointer
+    # is already in the list, and a press anywhere else is left for jei-Overlay and reloads the file
+    # on the next frame. A control chord is the screen's, as it is for the ingredient list's keys, and
+    # a letter with the search field focused is the field's to type, because the reference asks its
+    # text field's handler before BookmarkInputHandler.
+    if ctx.key() == bookmark_key and not ctx.ctrl() {
+        if _search_focused() {
+            return
+        }
+        columns: number = _columns(frame_gui_left)
+        rows: number = _rows(frame_screen_height)
+        _fit_page(columns * rows)
+        index: number = _clicked_index(frame_mouse_x, frame_mouse_y, columns, rows)
+        position: number = page * columns * rows + index
+        if not _displayed(columns, rows) or index < 0 or position >= count {
+            reload_pending = true
+            return
+        }
+        ctx.take()
+        if ctx.repeat() {
+            return
+        }
+        # BookmarkInputHandler removes the ingredient under the pointer before it adds one, and this
+        # list's item is always already bookmarked.
+        _remove_at(position)
+        _save()
+        enabled = count > 0
+    }
+}
+
+export scroll(ctx: OverlayScrollContext) {
+    delta: number = ctx.delta()
+    if delta == 0 {
+        return
+    }
+    columns: number = _columns(ctx.gui_left())
+    rows: number = _rows(ctx.screen_height())
+    _fit_page(columns * rows)
+    if not _displayed(columns, rows) {
+        return
+    }
+    # IngredientGridWithNavigation's wheel handler asks about the background area, which is the page
+    # row and the grid together.
+    if not _on_list(ctx.mouse_x(), ctx.mouse_y(), columns, rows) {
+        return
+    }
+    per_page: number = columns * rows
+    step: number = 1
+    if delta > 0 {
+        step = -1
+    }
+    _turn_page(step, per_page)
+    ctx.take()
+}
+
+# The reference's slot background, its 18 by 18 slot texture nine-sliced over the grid grown by 2
+# pixels on each side: BookmarkOverlay's bookmark_list_slot_background is the ingredient list's own
+# file, byte for byte, so the port draws the one texture for both lists. The reference draws it only
+# with its DrawBackground setting, which is off by default, and the port draws it always, which
+# about.json records.
+local _draw_slot_background(ctx: OverlayRenderContext, columns: number, rows: number) {
+    ctx.draw_nine_slice(r"assets/grug/textures/gui/ingredient_list_slot_background.png", _grid_x() - 2, _grid_y() - 2, columns * slot + 4, rows * slot + 4, 4, 4, 4, 4)
+}
+
+# PageNavigation.draw: the back button, the page number and the next button in the 22 pixel row
+# above the grid, the arrows lit while the pointer is over them.
+local _draw_navigation(ctx: OverlayRenderContext, columns: number, per_page: number, mouse_x: number, mouse_y: number) {
+    step: number = _button_step(mouse_x, mouse_y, columns)
+    _draw_page_button(ctx, _grid_x(), true, step == -1)
+    _draw_page_button(ctx, _grid_x() + columns * slot - button_size, false, step == 1)
+    pages: number = _page_count(per_page)
+    page_text: string = String.concat(String.from_number(page + 1), String.concat("/", String.from_number(pages)))
+    page_text_x: number = _grid_x() + Math.floor((columns * slot - ctx.text_width(page_text)) / 2 + 0.5)
+    ctx.draw_text(page_text, page_text_x, border_margin + 6, Color.rgb(255, 255, 255))
+}
+
+local _draw_page_button(ctx: OverlayRenderContext, x: number, previous: bool, hovered: bool) {
+    if hovered {
+        ctx.draw_nine_slice(r"assets/grug/textures/gui/button_highlight.png", x, border_margin, button_size, button_size, 6, 6, 6, 6)
+    } else {
+        ctx.draw_nine_slice(r"assets/grug/textures/gui/button_enabled.png", x, border_margin, button_size, button_size, 6, 6, 6, 6)
+    }
+    if previous {
+        ctx.draw_texture(r"assets/grug/textures/gui/icons/arrow_previous.png", x + 5.5, border_margin + 5.5, 9, 9)
+    } else {
+        ctx.draw_texture(r"assets/grug/textures/gui/icons/arrow_next.png", x + 5.5, border_margin + 5.5, 9, 9)
+    }
+}
+
+# The bookmark button: GuiIconToggleButton's 20 by 20 nine-slice, lit while the pointer is over it,
+# with a 16 by 16 icon 2 pixels in. The on icon is the reference's isIconToggledOn, which is
+# isListDisplayed(), so a list that an empty bookmark list, a hidden overlay, a toggled-off list or
+# a screen without room keeps off shows the off icon.
+local _draw_button(ctx: OverlayRenderContext, mouse_x: number, mouse_y: number, screen_height: number, listed: bool) {
+    left: number = button_margin
+    top: number = screen_height - button_margin - button_size
+    if _over_button(mouse_x, mouse_y, screen_height) {
+        ctx.draw_nine_slice(r"assets/grug/textures/gui/button_highlight.png", left, top, button_size, button_size, 6, 6, 6, 6)
+    } else {
+        ctx.draw_nine_slice(r"assets/grug/textures/gui/button_enabled.png", left, top, button_size, button_size, 6, 6, 6, 6)
+    }
+    if listed {
+        ctx.draw_texture(r"assets/grug/textures/gui/icons/bookmark_button_enabled.png", left + 2, top + 2, 16, 16)
+    } else {
+        ctx.draw_texture(r"assets/grug/textures/gui/icons/bookmark_button_disabled.png", left + 2, top + 2, 16, 16)
+    }
+}
+
+# BookmarkButton.getTooltips: the title, then the reference's "not enough space" line in gold when
+# the display area has no room for the grid, or the usage line in gray naming the bookmark key. The
+# port's bookmark key is fixed, so the reference's unbound-key line, which is red, cannot happen.
+local _button_tooltip(columns: number, rows: number) string {
+    title: string = String.translate("jei.tooltip.bookmarks")
+    usage: string = ""
+    if columns < min_columns or rows < min_rows {
+        usage = String.concat(_gold(), String.translate("jei.tooltip.bookmarks.not.enough.space"))
+    } else {
+        usage = String.concat(_gray(), String.translate_with("jei.tooltip.bookmarks.usage.key", "A"))
+    }
+    return String.concat(title, String.concat(_newline(), usage))
+}
+
+# The list's items, the hover highlight and the hover tooltip, which is IngredientGrid.draw and
+# drawTooltips: an item's own tooltip with JEI's mod name line after it in blue italics, or the
+# delete message while a left click would delete the stack on the cursor.
+local _draw_items(ctx: OverlayRenderContext, columns: number, rows: number, mouse_x: number, mouse_y: number) {
+    carried: Option[Item] = ctx.carried_item()
+    hovered: number = _clicked_index(mouse_x, mouse_y, columns, rows)
+    delete_on_click: bool = false
+    if carried.has() and hovered >= 0 {
+        delete_on_click = _deletes_carried(carried.unwrap(), page * columns * rows + hovered)
+    }
+    first: number = page * columns * rows
+    index: number = 0
+    while index < columns * rows {
+        if first + index < count {
+            slot_x: number = _grid_x() + _column(index, columns) * slot
+            slot_y: number = _grid_y() + _row(index, columns) * slot
+            ctx.draw_item(_item_at(first + index), slot_x + 1, slot_y + 1)
+            if not delete_on_click and _inside(mouse_x, mouse_y, slot_x, slot_y) {
+                ctx.draw_box(slot_x, slot_y, slot_x + slot, slot_y + slot)
+            }
+        }
+        index = index + 1
+    }
+    if delete_on_click {
+        ctx.draw_tooltip("Click to delete.", mouse_x, mouse_y)
+    } else if hovered >= 0 and first + hovered < count {
+        item: Item = _item_at(first + hovered)
+        name: string = item_name(item)
+        if String.length(name) > 0 {
+            tooltip: string = name
+            extra: string = item_tooltip(item)
+            if String.length(extra) > 0 {
+                tooltip = String.concat(tooltip, String.concat(String.from_character(10), extra))
+            }
+            mod_name: string = item_mod_name(item)
+            if String.length(mod_name) > 0 {
+                tooltip = String.concat(tooltip, String.concat(String.from_character(10), _mod_line(mod_name)))
+            }
+            ctx.draw_tooltip(tooltip, mouse_x, mouse_y)
+        }
+    }
+}
+
+# JEI's mod name line, blue and italic in the reference's default format.
+local _mod_line(name: string) string {
+    section: string = String.from_character(167)
+    return String.concat(section, String.concat("9", String.concat(section, String.concat("o", name))))
+}
+
+local _gold() string {
+    return String.concat(String.from_character(167), "6")
+}
+
+local _gray() string {
+    return String.concat(String.from_character(167), "7")
+}
+
+# Whether the list is drawn: BookmarkOverlay.isListDisplayed, which needs the overlay toggle, the
+# bookmark toggle, a valid screen with room, and a non-empty list.
+local _displayed(columns: number, rows: number) bool {
+    return shown and enabled and count > 0 and columns >= min_columns and rows >= min_rows
+}
+
+# The 20 by 20 button square is drawn only while the display area has room for it: BookmarkOverlay
+# asks displayArea.insetBy(6).keepLeft(20).keepBottom(20), and a keep that does not fit is empty.
+local _button_valid(gui_left: number, screen_height: number) bool {
+    return gui_left - border_margin * 2 >= button_size and screen_height - border_margin * 2 >= button_size
+}
+
+local _over_button(mouse_x: number, mouse_y: number, screen_height: number) bool {
+    top: number = screen_height - button_margin - button_size
+    return mouse_x >= button_margin and mouse_x < button_margin + button_size and mouse_y >= top and mouse_y < top + button_size
+}
+
+# -1 for the back button, 1 for the next button, 0 for a press that is on neither.
+local _button_step(mouse_x: number, mouse_y: number, columns: number) number {
+    if mouse_y < border_margin or mouse_y >= border_margin + button_size {
+        return 0
+    }
+    if mouse_x >= _grid_x() and mouse_x < _grid_x() + button_size {
+        return -1
+    }
+    grid_right: number = _grid_x() + columns * slot
+    if mouse_x >= grid_right - button_size and mouse_x < grid_right {
+        return 1
+    }
+    return 0
+}
+
+# IngredientGridWithNavigation's background area: the page row and the grid together.
+local _on_list(mouse_x: number, mouse_y: number, columns: number, rows: number) bool {
+    if mouse_x < _grid_x() or mouse_x >= _grid_x() + columns * slot {
+        return false
+    }
+    return mouse_y >= border_margin and mouse_y < _grid_y() + rows * slot
+}
+
+local _clicked_index(mouse_x: number, mouse_y: number, columns: number, rows: number) number {
+    if mouse_x < _grid_x() or mouse_x >= _grid_x() + columns * slot {
+        return -1
+    }
+    if mouse_y < _grid_y() or mouse_y >= _grid_y() + rows * slot {
+        return -1
+    }
+    column: number = Math.floor((mouse_x - _grid_x()) / slot)
+    row: number = Math.floor((mouse_y - _grid_y()) / slot)
+    return row * columns + column
+}
+
+# The bookmark list is the reference's LEFT-aligned grid in the display area to the left of the GUI:
+# displayArea.cropBottom(22).insetBy(6).cropTop(22) is the area, and a LEFT/TOP aligned grid sits at
+# its top-left corner.
+local _grid_x() number {
+    return border_margin
+}
+
+local _grid_y() number {
+    return border_margin + navigation_area
+}
+
+local _columns(gui_left: number) number {
+    available: number = Math.floor((gui_left - border_margin * 2) / slot)
+    if available > max_columns {
+        return max_columns
+    }
+    return available
+}
+
+local _rows(screen_height: number) number {
+    available: number = Math.floor((screen_height - button_strip - navigation_area - border_margin * 2) / slot)
+    if available > max_rows {
+        return max_rows
+    }
+    return available
+}
+
+local _page_count(per_page: number) number {
+    pages: number = Math.floor((count + per_page - 1) / per_page)
+    if pages < 1 {
+        return 1
+    }
+    return pages
+}
+
+# IngredientGridWithNavigation.updateLayout: a page whose first position is past the end of the list
+# goes back to the first page.
+local _fit_page(per_page: number) {
+    if per_page < 1 {
+        page = 0
+        return
+    }
+    if page * per_page >= count {
+        page = 0
+    }
+}
+
+# IngredientGridPaged.nextPage and previousPage, wrap included. The next page falls back to the first,
+# and the previous page counts the whole pages and falls back to the first as well: with a list whose
+# size is an exact multiple of the page, that count names one page past the last, which updateLayout
+# then sends back to the first, so scrolling up on the first page stays there. The reference behaves
+# that way, and the port keeps it.
+local _turn_page(step: number, per_page: number) {
+    if step > 0 {
+        page = page + 1
+    } else if page == 0 {
+        page = Math.floor(count / per_page)
+    } else {
+        page = page - 1
+    }
+    if page * per_page >= count {
+        page = 0
+    }
+}
+
+local _column(index: number, columns: number) number {
+    return Math.remainder(index, columns)
+}
+
+local _row(index: number, columns: number) number {
+    return Math.floor(index / columns)
+}
+
+local _inside(mouse_x: number, mouse_y: number, slot_x: number, slot_y: number) bool {
+    return mouse_x >= slot_x and mouse_x < slot_x + slot and mouse_y >= slot_y and mouse_y < slot_y + slot
+}
+
+# The item at a position of the list, which a normalised line always names by a position that is
+# still the item's own.
+local _item_at(position: number) Item {
+    return item_at(_line_index(_line(position)))
+}
+
+local _deletes_carried(carried: Item, index: number) bool {
+    if index < 0 {
+        return false
+    }
+    if index < count {
+        clicked: Item = _item_at(index)
+        if equals(carried, clicked) {
+            return item_max_stack(clicked) <= 1
+        }
+    }
+    return true
+}
+
+# A page button plays the game's button click, as every other button of the port does.
+local _play_click() {
+    if has_sound("minecraft:ui.button.click") {
+        play_ui_sound("minecraft:ui.button.click", 0.25, 1)
+    } else if has_sound("minecraft:random.click") {
+        play_ui_sound("minecraft:random.click", 1, 1)
+    }
+}
+
+# Takes the bookmark at a position out of the list, keeping the others in order.
+local _remove_at(position: number) {
+    rebuilt: string = ""
+    index: number = 0
+    while index < count {
+        if index != position {
+            rebuilt = _joined(rebuilt, _line(index))
+        }
+        index = index + 1
+    }
+    bookmarks = rebuilt
+    count = count - 1
+    # IngredientGridWithNavigation's own source-list listener resets the page on every change.
+    page = 0
+}
+
+# The text of the file, one bookmark per line and a newline after the last: Files.write writes a
+# line separator after every line, and nothing at all for an empty list.
+local _save() {
+    root: File = File.open(r"files")
+    text: string = ""
+    if count > 0 {
+        text = String.concat(bookmarks, _newline())
+    }
+    root.write_text(bookmarks_path, text)
+}
+
+# Reads the file into the list, keeping the reference's order and dropping what it cannot resolve:
+# BookmarkConfig.loadBookmarks appends every `T:` line it can read and reports the lines it cannot.
+local _load() {
+    previous: number = count
+    bookmarks = ""
+    count = 0
+    root: File = File.open(r"files")
+    text: Option[string] = root.read_text(bookmarks_path)
+    if text.has() {
+        content: string = text.unwrap()
+        start: number = 0
+        while start < String.length(content) {
+            rest: string = String.substring(content, start, String.length(content))
+            newline: number = String.index_of(rest, _newline())
+            line: string = rest
+            if newline >= 0 {
+                line = String.substring(rest, 0, newline)
+                start = start + newline + 1
+            } else {
+                start = String.length(content)
+            }
+            _load_line(line)
+        }
+    }
+    # BookmarkOverlay's listener sets the bookmark toggle to whether the list is non-empty on every
+    # change, so an add or a remove of a bookmark shows or hides the list even when the button had
+    # hidden it. IngredientGridWithNavigation's own listener also resets the page to the first one on
+    # every change. The session's own load runs before the reference registers those listeners, so it
+    # leaves the toggle and the page alone; a reload is the other script's change and applies both
+    # rules.
+    if loaded and count != previous {
+        enabled = count > 0
+        page = 0
+    }
+    loaded = true
+}
+
+local _load_line(line: string) {
+    if not _is_stack(line) {
+        return
+    }
+    position: number = _resolved_index(line)
+    if position < 0 {
+        return
+    }
+    _append(_bookmark_line(item_at(position)))
+}
+
+local _append(line: string) {
+    bookmarks = _joined(bookmarks, line)
+    count = count + 1
+}
+
+# The line the reference writes for an item, with the host's list position standing in for the
+# stack's NBT: the position finds the same item in a later session, and the name and mod name let a
+# load find it again when the position moved, as a changed mod set can move every position.
+local _bookmark_line(item: Item) string {
+    position: string = String.from_number(_item_index(item))
+    name: string = item_name(item)
+    mod: string = item_mod_name(item)
+    return String.concat("T:", String.concat(position, String.concat(_tab(), String.concat(name, String.concat(_tab(), mod)))))
+}
+
+# Where the item sits in the host's item list, which is the number a line holds.
+local _item_index(item: Item) number {
+    total: number = item_count()
+    index: number = 0
+    while index < total {
+        if equals(item, item_at(index)) {
+            return index
+        }
+        index = index + 1
+    }
+    return -1
+}
+
+# The position a line resolves to: the position it names while that is still the same item, else the
+# first item the host lists that has the same name and mod name, else -1. A version with no item
+# names, Alpha, stores an empty name and resolves by position alone.
+local _resolved_index(line: string) number {
+    total: number = item_count()
+    index: number = 0
+    position: Option[number] = String.to_integer(_line_field(line, 0))
+    if position.has() {
+        index = position.unwrap()
+        if index >= 0 and index < total and _line_names(line, item_at(index)) {
+            return index
+        }
+    }
+    if String.length(_line_field(line, 1)) > 0 {
+        index = 0
+        while index < total {
+            if _line_names(line, item_at(index)) {
+                return index
+            }
+            index = index + 1
+        }
+    }
+    return -1
+}
+
+local _line_names(line: string, item: Item) bool {
+    name: string = _line_field(line, 1)
+    mod: string = _line_field(line, 2)
+    if String.length(name) > 0 and item_name(item) != name {
+        return false
+    }
+    if String.length(mod) > 0 and item_mod_name(item) != mod {
+        return false
+    }
+    return true
+}
+
+local _is_stack(line: string) bool {
+    return String.length(line) >= 2 and String.substring(line, 0, 2) == "T:"
+}
+
+# One tab-separated field of a line, field 0 being the position. A field the line does not have is
+# empty.
+local _line_field(line: string, field: number) string {
+    at: number = 2
+    current: number = 0
+    while current < field {
+        rest: string = String.substring(line, at, String.length(line))
+        next: number = String.index_of(rest, _tab())
+        if next < 0 {
+            return ""
+        }
+        at = at + next + 1
+        current = current + 1
+    }
+    rest: string = String.substring(line, at, String.length(line))
+    next: number = String.index_of(rest, _tab())
+    if next < 0 {
+        return rest
+    }
+    return String.substring(rest, 0, next)
+}
+
+# The position a line names, or -1 when it names none.
+local _line_index(line: string) number {
+    position: Option[number] = String.to_integer(_line_field(line, 0))
+    if position.has() {
+        return position.unwrap()
+    }
+    return -1
+}
+
+# The line at a position of the list, counted from 0.
+local _line(position: number) string {
+    start: number = 0
+    current: number = 0
+    while current < position {
+        rest: string = String.substring(bookmarks, start, String.length(bookmarks))
+        next: number = String.index_of(rest, _newline())
+        if next < 0 {
+            return ""
+        }
+        start = start + next + 1
+        current = current + 1
+    }
+    rest: string = String.substring(bookmarks, start, String.length(bookmarks))
+    next: number = String.index_of(rest, _newline())
+    if next < 0 {
+        return rest
+    }
+    return String.substring(rest, 0, next)
+}
+
+# The two texts in order, the first and then the second on its own line, which is how a list of lines
+# is built since grug has no list type.
+local _joined(first: string, second: string) string {
+    if String.length(first) == 0 {
+        return second
+    }
+    return String.concat(first, String.concat(_newline(), second))
+}
+
+# Whether jei-Overlay's search field would take a printable key. A missing file means the field has
+# not taken the keyboard in this session, which is the session's own start.
+local _search_focused() bool {
+    files: File = File.open(r"files")
+    text: Option[string] = files.read_text(focus_path)
+    if not text.has() {
+        return false
+    }
+    return text.unwrap() == "1"
+}
+
+local _tab() string {
+    return String.from_character(9)
+}
+
+local _newline() string {
+    return String.from_character(10)
+}
