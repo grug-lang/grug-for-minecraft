@@ -6356,6 +6356,32 @@ public class HostFunctions {
         block.inventorySize = (int) size;
     }
 
+    /**
+     * Sets how much light the block emits, as the fraction of the game's 15 light levels that the
+     * versions before 1.20.6 store for it, so one declaration is the same light on every loader:
+     * 0.5 is the level those versions store, 7, and 1.20.6 takes that level at registration.
+     */
+    public static void BlockInitContext_set_light(long contextId, double value) {
+        GrugBlockData block = requireBlockInitContext("BlockInitContext.set_light", contextId);
+        if (block == null) return;
+
+        // A fraction outside 0 to 1 is a light level the game does not have: the four older loaders
+        // would store a negative one or one past the brightest, while 1.20.6's properties would
+        // take it as the level as it is, so the same declaration would be a different block there.
+        // NaN fails this comparison too. A bounded defect: the block still loads, unlit, and the
+        // report names it.
+        if (!(value >= 0 && value <= 1)) {
+            GrugModTreeDefect.report(
+                    block.id
+                            + ": set_light() has to be a fraction from 0 to 1, and the value was "
+                            + value
+                            + ".");
+            return;
+        }
+
+        block.light = (float) value;
+    }
+
     public static void BlockInitContext_set_material(long contextId, String materialName) {
         GrugBlockData block = requireBlockInitContext("BlockInitContext.set_material", contextId);
         if (block == null) return;

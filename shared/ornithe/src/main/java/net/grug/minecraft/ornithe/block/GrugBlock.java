@@ -39,6 +39,9 @@ public class GrugBlock extends BlockWithBlockEntity {
         super(id, material);
         this.blockFileId = blockFileId;
         this.setStrength(strength);
+        // The light level the block declares, which this version's setLight stores as the whole
+        // level the fraction truncates to: 0.5 is 7, and a block that declared none stays dark.
+        this.setLight(blockData().light);
         // setBlastResistance stores three times its argument and getBlastResistance reports a
         // fifth of that store, so the declared resistance, which is the value the game reports, is
         // stored as value * 5 / 3: 6.0 here reports 6.0, as it does on every loader.

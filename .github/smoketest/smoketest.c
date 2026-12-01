@@ -297,11 +297,15 @@ static void clear_world(void) {
 
 // The light and the spawn spaces of the toy world, which the scan and the light reads model
 // (#1255). They are a model and not Minecraft's own light: a torch gives 14 and falls off one per
-// block of distance, a solid block anywhere above a space takes its sky light to 0, and a space a
-// hostile mob may stand in is an air block with a solid block under it and air above it. That is
-// enough to place one square a mod marks and one it does not, which is all a logic test reads.
+// block of distance, a placed grug block gives the whole level its init declared, a solid block
+// anywhere above a space takes its sky light to 0, and a space a hostile mob may stand in is an air
+// block with a solid block under it and air above it. That is enough to place one square a mod marks
+// and one it does not, which is all a logic test reads.
+static int declared_emission(const char* name);
 static int toy_emission(const char* name) {
     if (!name) return 0;
+    int declared = declared_emission(name);
+    if (declared) return declared;
     if (!strcmp(name, "minecraft:torch")) return 14;
     if (!strcmp(name, "minecraft:redstone_torch")) return 7;
     if (!strcmp(name, "minecraft:glowstone")) return 15;
@@ -2303,15 +2307,15 @@ static void clear_bes(void) {
 }
 
 // Per-block registry: Block.init runs once per test on first placement, with set_hardness,
-// set_explosion_resistance, set_block_entity, set_inventory_size, set_shape and set_drops_nothing the
-// BlockInitContext entries the toy world records. Any other setter a block calls leaves the test
-// STUBBED, since nothing here reads what it set.
-struct blockdef { const char* name; long be_file; long slots; bool shape; bool drops_nothing; double resistance; };
+// set_explosion_resistance, set_light, set_block_entity, set_inventory_size, set_shape and
+// set_drops_nothing the BlockInitContext entries the toy world records. Any other setter a block
+// calls leaves the test STUBBED, since nothing here reads what it set.
+struct blockdef { const char* name; long be_file; long slots; bool shape; bool drops_nothing; double resistance; double light; };
 static struct blockdef* blockdefs;
 static size_t nblockdefs;
 // Block.init's own results. Block.init can place another undefined block, whose init nests inside
 // this one, so find_blockdef saves and restores it and keeps no pointer into `blockdefs`.
-struct binit { long be_file; long slots; const char* mod; bool shape; bool drops_nothing; double hardness; bool has_resistance; double resistance; };
+struct binit { long be_file; long slots; const char* mod; bool shape; bool drops_nothing; double hardness; bool has_resistance; double resistance; double light; };
 static struct binit cur_binit;
 
 // An entity string without a mod prefix names an entity of the mod the script is in (the grug
@@ -2371,6 +2375,24 @@ static union grug_value BIC_set_explosion_resistance(ARGS) {
     return none();
 }
 REGISTER("BlockInitContext", "set_explosion_resistance", BIC_set_explosion_resistance);
+// set_light (set_light-Test): the fraction of the game's 15 light levels the block emits, which the
+// light model above turns into the whole level every version stores. A fraction outside 0 to 1 is a
+// level the game does not have, which the host refuses and the older loaders would store, so such a
+// call fails the run.
+static union grug_value BIC_set_light(ARGS) {
+    UNUSED;
+    double value = a[1]._number;
+    // SMOKETEST_EXCL_START: no committed test declares an out-of-range light, which fails its run
+    if (!(value >= 0 && value <= 1)) {
+        char text[64];
+        double_text(value, text, sizeof text);
+        return fail("BlockInitContext.set_light: the value has to be a fraction from 0 to 1, and the value was %s", text);
+    }
+    // SMOKETEST_EXCL_STOP
+    cur_binit.light = value;
+    return none();
+}
+REGISTER("BlockInitContext", "set_light", BIC_set_light);
 REGISTER("BlockInitContext", "set_material", BIC_declare);
 // set_shape declares that the game asks the block's shape() export for its boxes (block_collision reads it).
 static union grug_value BIC_set_shape(ARGS) { UNUSED; cur_binit.shape = true; return none(); }
@@ -2410,6 +2432,7 @@ static long resolve_block(const char* name) {
         cur_binit.hardness = 0.0;
         cur_binit.has_resistance = false;
         cur_binit.resistance = 0.0;
+        cur_binit.light = 0.0;
         cur_binit.mod = fi->mod_name;
         union grug_value arg = id(new_obj(K_CTX));
         call_contained(ent, G.block_init, &arg, 1);
@@ -2419,11 +2442,13 @@ static long resolve_block(const char* name) {
         double hardness = cur_binit.hardness;
         bool has_resistance = cur_binit.has_resistance;
         double resistance = cur_binit.resistance;
+        double light = cur_binit.light;
         cur_binit = outer;
         blockdefs[idx].be_file = result;
         blockdefs[idx].slots = slots;
         blockdefs[idx].shape = shape;
         blockdefs[idx].drops_nothing = drops_nothing;
+        blockdefs[idx].light = light;
         // Every version's hardness setter makes the blast resistance at least the hardness, so a
         // block that never declared one reports its hardness; the loaders then apply the declaration.
         blockdefs[idx].resistance = has_resistance ? resistance : hardness;
@@ -2450,6 +2475,15 @@ static double explosion_resistance(const char* name) {
     for (size_t i = 0; i < nblockdefs; i++) if (!strcmp(blockdefs[i].name, name)) return blockdefs[i].resistance;
     for (size_t i = 0; i < sizeof vanilla_resistance / sizeof vanilla_resistance[0]; i++) if (!strcmp(vanilla_resistance[i].name, name)) return vanilla_resistance[i].resistance;
     return -1.0;  // SMOKETEST_EXCL: no committed test explodes a block neither the tree nor the table names
+}
+
+// The light level a placed grug block emits, which its init declared as a fraction of 15: 0.5 is the
+// whole level 7 that every version's setter stores, and a block whose init the host never ran is not
+// in the table and emits nothing.
+static int declared_emission(const char* name) {
+    for (size_t i = 0; i < nblockdefs; i++)
+        if (!strcmp(blockdefs[i].name, name)) return (int)(blockdefs[i].light * 15.0);
+    return 0;
 }
 
 // How many 0.3 samples a ray takes to reach the block. The game samples the blast position first and

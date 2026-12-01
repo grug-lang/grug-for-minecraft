@@ -13,6 +13,13 @@ public class GrugBlockData {
      */
     public Float explosionResistance = null;
 
+    /**
+     * How much light the block emits, as the fraction of the game's 15 light levels that set_light
+     * declares, where 0 is a block that emits none. Every loader but 1.20.6 stores that fraction as
+     * the whole level it truncates to; 1.20.6 takes that level at registration.
+     */
+    public float light = 0.0f;
+
     public String material = "stone";
     public int inventorySize = 0;
 

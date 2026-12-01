@@ -134,6 +134,7 @@ export tick(ctx: TestTickContext)
 .set_frame_render()
 .set_hardness(value: number)
 .set_inventory_size(size: number)
+.set_light(value: number)
 .set_material(material_name: string)
 .set_shape()
 

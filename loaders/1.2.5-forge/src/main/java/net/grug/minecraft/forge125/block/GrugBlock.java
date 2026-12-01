@@ -51,6 +51,9 @@ public class GrugBlock extends BlockContainer {
         this.blockFileId = blockFileId;
         this.sprite = this.blockIndexInTexture;
         this.setHardness(strength);
+        // The light level the block declares, which setLightValue stores as the whole level the
+        // fraction truncates to: 0.5 is 7, and a block that declared none stays dark.
+        this.setLightValue(blockData().light);
         // setResistance stores three times its argument and getExplosionResistance reports a fifth
         // of that store, so the declared resistance, which is the value the game reports, is stored
         // as value * 5 / 3: 6.0 here reports 6.0, as it does on every loader.

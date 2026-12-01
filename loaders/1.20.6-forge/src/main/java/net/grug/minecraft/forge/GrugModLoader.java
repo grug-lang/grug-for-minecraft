@@ -422,11 +422,16 @@ public class GrugModLoader {
                             cleanName,
                             () ->
                                     new GrugBlock(
-                                            customRenderProperties(
-                                                    GrugBlock.explosionResistanceProperties(
-                                                            BlockBehaviour.Properties.of()
-                                                                    .mapColor(MapColor.STONE)
-                                                                    .strength(blockData.hardness),
+                                            GrugBlock.lightProperties(
+                                                    customRenderProperties(
+                                                            GrugBlock.explosionResistanceProperties(
+                                                                    BlockBehaviour.Properties.of()
+                                                                            .mapColor(
+                                                                                    MapColor.STONE)
+                                                                            .strength(
+                                                                                    blockData
+                                                                                            .hardness),
+                                                                    blockData),
                                                             blockData),
                                                     blockData),
                                             blockFileId));

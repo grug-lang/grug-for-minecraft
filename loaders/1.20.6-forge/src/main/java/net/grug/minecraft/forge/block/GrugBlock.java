@@ -63,6 +63,15 @@ public class GrugBlock extends Block implements EntityBlock {
                 : properties;
     }
 
+    /**
+     * The properties of a block that declared set_light, which this version takes at registration:
+     * the fraction becomes the whole level every older version stores for it, so 0.5 is 7.
+     */
+    public static BlockBehaviour.Properties lightProperties(
+            BlockBehaviour.Properties properties, GrugBlockData blockData) {
+        return properties.lightLevel(state -> (int) (blockData.light * 15.0F));
+    }
+
     public long getEntityFileId() {
         GrugBlockData data = blockData();
         if (data.blockEntityString == null) return Grug.INVALID_GRUG_FILE_ID;

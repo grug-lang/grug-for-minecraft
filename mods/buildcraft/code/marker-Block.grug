@@ -13,10 +13,13 @@
 
 # The red box (TileMarker.createLasers) and the six blue signal rays (TileMarker.switchSignals) wait
 # on RenderFrameContext.draw_box, which the pump's pull request adds; the body's model is drawn by
-# marker_entity-BlockEntity.grug. The torch support check and the placement side wait on a full-cube
-# world query (the map's open item), so the block lands in its standing form only.
+# marker_entity-BlockEntity.grug. BlockMarker's constructor calls setLightValue(0.5F), which 1.2.5
+# stores as the whole light level (int) (15 * 0.5), 7, and it leaves the block's hardness at the
+# game's default 0, so the marker breaks in one hit; 1.20.6 takes the level at registration. The
+# torch support check and the placement side wait on a full-cube world query (the map's open item),
+# so the block lands in its standing form only.
 export init(ctx: BlockInitContext) {
-    ctx.set_hardness(0.5)
+    ctx.set_light(0.5)
     # BlockMarker's Material is acn.p, which 1.2.5 names circuits; the loaders' shared name is
     # "decoration".
     ctx.set_material("decoration")
@@ -40,21 +43,37 @@ export on_break(world: Level, x: number, y: number, z: number) {
         return
     }
 
+    # The table destroy walks is the shared Origin's, which every publish reaches, not the broken
+    # marker's own copy: a marker the overwrite bug left out of that table keeps an older copy, and
+    # TileMarker.destroy unlinks the shared Origin's own and each of its vects whichever marker it
+    # is called on. A broken marker whose origin's chunk is not loaded falls back to its own copy,
+    # which is the only table left to read.
+    table: BlockEntity = marker
     origin_x: number = marker.get_saved_number("origin_x")
     origin_y: number = marker.get_saved_number("origin_y")
     origin_z: number = marker.get_saved_number("origin_z")
-    v0_set: number = marker.get_saved_number("v0set")
-    v0_x: number = marker.get_saved_number("v0x")
-    v0_y: number = marker.get_saved_number("v0y")
-    v0_z: number = marker.get_saved_number("v0z")
-    v1_set: number = marker.get_saved_number("v1set")
-    v1_x: number = marker.get_saved_number("v1x")
-    v1_y: number = marker.get_saved_number("v1y")
-    v1_z: number = marker.get_saved_number("v1z")
-    v2_set: number = marker.get_saved_number("v2set")
-    v2_x: number = marker.get_saved_number("v2x")
-    v2_y: number = marker.get_saved_number("v2y")
-    v2_z: number = marker.get_saved_number("v2z")
+    if origin_x != x or origin_y != y or origin_z != z {
+        origin_opt: Option[BlockEntity] = world.get_block_entity(origin_x, origin_y, origin_z)
+        if origin_opt.has() {
+            table = origin_opt.unwrap()
+        }
+    }
+
+    origin_x = table.get_saved_number("origin_x")
+    origin_y = table.get_saved_number("origin_y")
+    origin_z = table.get_saved_number("origin_z")
+    v0_set: number = table.get_saved_number("v0set")
+    v0_x: number = table.get_saved_number("v0x")
+    v0_y: number = table.get_saved_number("v0y")
+    v0_z: number = table.get_saved_number("v0z")
+    v1_set: number = table.get_saved_number("v1set")
+    v1_x: number = table.get_saved_number("v1x")
+    v1_y: number = table.get_saved_number("v1y")
+    v1_z: number = table.get_saved_number("v1z")
+    v2_set: number = table.get_saved_number("v2set")
+    v2_x: number = table.get_saved_number("v2x")
+    v2_y: number = table.get_saved_number("v2y")
+    v2_z: number = table.get_saved_number("v2z")
 
     _unlink_at(world, origin_x, origin_y, origin_z)
     if v0_set != 0 {
@@ -184,7 +203,9 @@ local _link(world: Level, marker: BlockEntity, x: number, y: number, z: number, 
     if marker_linked == 0 {
         # The clicked marker joins the found one's group. Its table can already point its vector on
         # this axis at a third marker, which the reference leaves just as linked, so that marker is
-        # given the new table too.
+        # given the new table too, and it is remembered as an orphan because no vector names it any
+        # more: in the reference it still points at the shared Origin that every later publish
+        # reaches.
         old_set: number = _vector_set(target, axis)
         old_x: number = 0
         old_y: number = 0
@@ -206,16 +227,21 @@ local _link(world: Level, marker: BlockEntity, x: number, y: number, z: number, 
             }
             old_marker_opt: Option[BlockEntity] = world.get_block_entity(old_x, old_y, old_z)
             if old_marker_opt.has() {
-                old_axis = old_marker_opt.unwrap().get_saved_number("axis")
+                old_marker: BlockEntity = old_marker_opt.unwrap()
+                old_axis = old_marker.get_saved_number("axis")
+                # Only a live member shares the group's Origin, and only such a marker still sees the
+                # table that overwrote its vector. A fresh marker at the same place keeps its own.
+                if old_marker.get_saved_number("origin_x") == target.get_saved_number("origin_x") and old_marker.get_saved_number("origin_y") == target.get_saved_number("origin_y") and old_marker.get_saved_number("origin_z") == target.get_saved_number("origin_z") {
+                    _add_orphan(target, old_x, old_y, old_z, old_axis)
+                }
             }
         }
 
         _set_vector(target, axis, x, y, z)
         _update_bounds(target)
         _publish(world, target)
-        if old_set != 0 {
-            _copy_at(world, target, old_x, old_y, old_z, old_axis)
-        }
+        # The clicked marker is not linked yet, so _publish_at left it alone: the copy is what makes
+        # it a member, and every publish after this one reaches it as the vector it now is.
         _copy_at(world, target, x, y, z, axis)
         return true
     }
@@ -287,18 +313,70 @@ local _update_bounds(marker: BlockEntity) {
 }
 
 # Every marker of a group holds the same table, so the one that changed it hands it to the group's
-# four places: the origin and each vector that is set.
+# four places (the origin and each vector that is set) and to the places no vector names any more,
+# which the reference's shared Origin still reaches.
 local _publish(world: Level, source: BlockEntity) {
-    _copy_at(world, source, source.get_saved_number("origin_x"), source.get_saved_number("origin_y"), source.get_saved_number("origin_z"), 3)
+    _publish_at(world, source, source.get_saved_number("origin_x"), source.get_saved_number("origin_y"), source.get_saved_number("origin_z"), 3)
     if source.get_saved_number("v0set") != 0 {
-        _copy_at(world, source, source.get_saved_number("v0x"), source.get_saved_number("v0y"), source.get_saved_number("v0z"), 0)
+        _publish_at(world, source, source.get_saved_number("v0x"), source.get_saved_number("v0y"), source.get_saved_number("v0z"), 0)
     }
     if source.get_saved_number("v1set") != 0 {
-        _copy_at(world, source, source.get_saved_number("v1x"), source.get_saved_number("v1y"), source.get_saved_number("v1z"), 1)
+        _publish_at(world, source, source.get_saved_number("v1x"), source.get_saved_number("v1y"), source.get_saved_number("v1z"), 1)
     }
     if source.get_saved_number("v2set") != 0 {
-        _copy_at(world, source, source.get_saved_number("v2x"), source.get_saved_number("v2y"), source.get_saved_number("v2z"), 2)
+        _publish_at(world, source, source.get_saved_number("v2x"), source.get_saved_number("v2y"), source.get_saved_number("v2z"), 2)
     }
+    count: number = source.get_saved_list_size("orphans")
+    index: number = 0
+    while index < count {
+        _publish_at(world, source, source.get_saved_list_number("orphans", index, "x"), source.get_saved_list_number("orphans", index, "y"), source.get_saved_list_number("orphans", index, "z"), source.get_saved_list_number("orphans", index, "axis"))
+        index = index + 1
+    }
+}
+
+# A place the group's table names takes the source's table only while it is still a member: a marker
+# the game unlinked into a fresh Origin, or a new marker at a broken member's position, keeps its own
+# table, as the reference's shared Origin cannot reach a tile entity that replaced one of its own.
+local _publish_at(world: Level, source: BlockEntity, x: number, y: number, z: number, axis: number) {
+    if world.get_block(x, y, z) != "grug:marker" {
+        return
+    }
+
+    target_opt: Option[BlockEntity] = world.get_block_entity(x, y, z)
+    if not target_opt.has() {
+        return
+    }
+
+    target: BlockEntity = target_opt.unwrap()
+    if target.get_saved_number("linked") == 0 {
+        return
+    }
+    if target.get_saved_number("origin_x") != source.get_saved_number("origin_x") or target.get_saved_number("origin_y") != source.get_saved_number("origin_y") or target.get_saved_number("origin_z") != source.get_saved_number("origin_z") {
+        return
+    }
+    _copy(source, target, axis)
+}
+
+# Remembers a place a new vector left out of the group's table, so a later publish reaches it the way
+# TileMarker.linkTo's shared Origin does. The origin is published as itself already, and a place
+# remembered twice is remembered once.
+local _add_orphan(marker: BlockEntity, x: number, y: number, z: number, axis: number) {
+    if x == marker.get_saved_number("origin_x") and y == marker.get_saved_number("origin_y") and z == marker.get_saved_number("origin_z") {
+        return
+    }
+    count: number = marker.get_saved_list_size("orphans")
+    index: number = 0
+    while index < count {
+        if marker.get_saved_list_number("orphans", index, "x") == x and marker.get_saved_list_number("orphans", index, "y") == y and marker.get_saved_list_number("orphans", index, "z") == z {
+            return
+        }
+        index = index + 1
+    }
+    marker.append_saved_list_record("orphans")
+    marker.set_saved_list_number("orphans", count, "x", x)
+    marker.set_saved_list_number("orphans", count, "y", y)
+    marker.set_saved_list_number("orphans", count, "z", z)
+    marker.set_saved_list_number("orphans", count, "axis", axis)
 }
 
 # The marker at a position takes the source's table and keeps its own place in the group.
@@ -339,6 +417,30 @@ local _copy(source: BlockEntity, target: BlockEntity, axis: number) {
     target.set_saved_number("x_max", source.get_saved_number("x_max"))
     target.set_saved_number("y_max", source.get_saved_number("y_max"))
     target.set_saved_number("z_max", source.get_saved_number("z_max"))
+    _copy_orphans(source, target)
+}
+
+# The places no vector names any more, record for record, so any member can publish the whole list on
+# later. A record the target holds past the source's is dropped, so a shorter list leaves nothing
+# behind and a copy onto the source itself changes nothing.
+local _copy_orphans(source: BlockEntity, target: BlockEntity) {
+    count: number = source.get_saved_list_size("orphans")
+    held: number = target.get_saved_list_size("orphans")
+    while held > count {
+        target.remove_saved_list_record("orphans", held - 1)
+        held = held - 1
+    }
+    index: number = 0
+    while index < count {
+        if index >= held {
+            target.append_saved_list_record("orphans")
+        }
+        target.set_saved_list_number("orphans", index, "x", source.get_saved_list_number("orphans", index, "x"))
+        target.set_saved_list_number("orphans", index, "y", source.get_saved_list_number("orphans", index, "y"))
+        target.set_saved_list_number("orphans", index, "z", source.get_saved_list_number("orphans", index, "z"))
+        target.set_saved_list_number("orphans", index, "axis", source.get_saved_list_number("orphans", index, "axis"))
+        index = index + 1
+    }
 }
 
 # A marker at a position loses its group, if it is still there: a member's chunk may not be loaded,
@@ -373,4 +475,15 @@ local _unlink(marker: BlockEntity, x: number, y: number, z: number) {
     marker.set_saved_number("x_max", x)
     marker.set_saved_number("y_max", y)
     marker.set_saved_number("z_max", z)
+    _clear_orphans(marker)
+}
+
+# A marker that leaves the group is given the reference's empty Origin, so the places the old one
+# named go with it.
+local _clear_orphans(marker: BlockEntity) {
+    count: number = marker.get_saved_list_size("orphans")
+    while count > 0 {
+        marker.remove_saved_list_record("orphans", count - 1)
+        count = count - 1
+    }
 }

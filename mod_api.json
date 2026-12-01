@@ -1788,6 +1788,17 @@
 						}
 					]
 				},
+				"set_light": {
+					"description": "Sets how much light the block emits, as a fraction of the game's 15 light levels: 0.5 emits a light of 7, which is the level every version before 1.20.6 stores for that fraction, and a block that never calls this emits none. 1.20.6's block properties take a whole level instead, so the loader gives it the level this fraction has, before the block is registered. The value is from 0 to 1: a fraction below 0 or above 1 is a level the game does not have, so it is reported as a defect in the block and the block keeps only the light it had. Only legal on the context init() was passed, while that call is running: a context saved for later is refused.",
+					"parameters": [
+						{
+							"name": "value",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
 				"set_material": {
 					"description": "Sets the material of the block (e.g., 'wood', 'stone'). Only legal on the context init() was passed, while that call is running: a context saved for later is refused.",
 					"parameters": [
