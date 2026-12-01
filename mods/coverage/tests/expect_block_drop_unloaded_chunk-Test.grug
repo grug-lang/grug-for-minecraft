@@ -1,0 +1,15 @@
+# Level.get_block_drop must not load a chunk to answer. Every loader reads a block through a chunk
+# read that loads or generates the chunk it names on a server, so a mod asking about a distant
+# position would make the world load a chunk as a side effect of a query; a client holds no such
+# chunk and answers air, which no mod can tell from a real air block. Every loader therefore refuses
+# a position inside the world whose chunk is not loaded, and answers nothing only for a position
+# outside the world's height, which names no block anywhere.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+
+    # 100000 blocks is more than 6000 chunks away, past any run's loaded area by orders of magnitude,
+    # and inside the world's height so the refusal is the chunk's and not the height's.
+    ctx.expect_error("Level.get_block_drop: the chunk at")
+    level.get_block_drop(origin.x() + 100000, origin.y(), origin.z())
+}

@@ -1,0 +1,39 @@
+# Covers StackUtil.addToRandomInventory's refusal of a pipe as an inventory candidate. The
+# reference's TileGenericPipe is an ISpecialInventory whose addItem answers 0 through PipeLogic, and
+# it is no io either, so neither of the search's two tests can count a pipe: a pipe beside the well
+# is never offered the drop as an inventory. The port's wooden pipe declares one slot, the extraction
+# inbox a machine hands over through extract_item_into, and only a pull empties it, so a well that
+# offered the stack there would lose it, because nothing drains that slot. The pipe is therefore
+# reached by Utils.addToRandomPipeEntry instead, as a travelling record of its own, which is what a
+# wooden pipe does with an item entering from an inventory.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    # Band 51, clear of the bands the other tests use.
+    y: number = Math.floor(origin.y()) + 51
+    z: number = Math.floor(origin.z())
+
+    level.place_block(x, y, z, "grug:mining_well")
+    level.place_block(x, y - 1, z, "minecraft:coal_ore")
+    level.place_block(x + 1, y, z, "grug:wooden_pipe")
+
+    well: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    pipe: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
+    original_time: number = level.get_time()
+
+    level.set_time(50)
+    well.receive_energy(25)
+    ctx.tick_block_entity(well, 1)
+
+    ctx.assert(level.get_block(x, y - 1, z) == "grug:mining_pipe", "The ore below the well should become a mining pipe.")
+    ctx.assert(pipe.get_saved_list_size("traveling") == 1, "The wooden pipe should hold the one record the well handed it.")
+    ctx.assert(pipe.get_saved_list_number("traveling", 0, "count") == 1, "The record should hold the one coal.")
+    ctx.assert(equals(pipe.get_saved_list_item("traveling", 0).unwrap(), item(resource_location("minecraft:coal"))), "The record should hold the ore's coal.")
+    # The well hands a pipe its stack as a travelling item, never as an inventory stack in the
+    # inbox only a pull drains.
+    ctx.assert(not pipe.get_item_in_slot(0).has(), "The pipe's inbox slot should be empty.")
+    ctx.assert(level.count_item_entities(x + 0.5, y + 0.5, z + 0.5, 2.0) == 0, "Nothing should be dropped into the world.")
+
+    level.set_time(original_time)
+}
