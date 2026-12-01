@@ -4,9 +4,12 @@
 # player walks through it as through the torch it imitates. A shape export that declares its box as
 # a collision box instead makes the marker solid, which is the reading this test rules out: the
 # marker's own selection box collides nowhere, so an entity can stand inside the marker.
-# The reference side places BuildCraft's own markerBlock. Its metadata is 0 on the reference run,
-# which is the hanging form, so its selection box sits at the other end of the block; the centre
-# point below is inside both forms' boxes and the collision box is null in every form.
+# The reference side places BuildCraft's own markerBlock on a stone block. BlockMarker.a (the
+# game's onBlockAdded) takes its metadata from the first full-cube neighbour and dropTorchIfCantStay
+# replaces the marker with air when it finds none, so in the room's cleared air it would be gone
+# before the read-back. The stone below makes it metadata 5, the standing form, whose selection box
+# is the same 0.3 by 0.65 box at the block's foot as the port's; both legs therefore hold the
+# standing form, and the points at y 0.1 and y 0.9 below prove the box ends where that form ends.
 step: number = 0
 
 export tick(ctx: TestTickContext) {
@@ -39,11 +42,18 @@ export tick(ctx: TestTickContext) {
     ctx.assert(ctx.block_selection(level, x, y, z + 2, 0.5, 0.5, 0.5), "A marker should be selected at the centre of its box.")
     ctx.assert(not ctx.block_selection(level, x, y, z + 2, 0.05, 0.5, 0.5), "A marker should not be selected at the west edge of its block.")
     ctx.assert(not ctx.block_selection(level, x, y, z + 2, 0.5, 0.5, 0.05), "A marker should not be selected at the north edge of its block.")
+
+    # The box stands on the block's foot, not hanging from its top: a point above the standing
+    # form's 0.65 height is outside it, and a point just above the block's foot is inside.
+    ctx.assert(ctx.block_selection(level, x, y, z + 2, 0.5, 0.1, 0.5), "A marker should be selected just above its block's foot.")
+    ctx.assert(not ctx.block_selection(level, x, y, z + 2, 0.5, 0.9, 0.5), "A marker should not be selected near the top of its block.")
 }
 
 # The reference's block is registered as markerBlock in BuildCraftBuilders, and 1.2.5 has no block
-# registry names, so that is the name the reference run places.
+# registry names, so that is the name the reference run places. Both legs get the stone below: the
+# reference needs it to keep its standing form, and the port's scene is then the same one.
 local _place_marker(level: Level, x: number, y: number, z: number) {
+    level.place_block(x, y - 1, z, "minecraft:stone")
     if me.is_reference() {
         level.place_block(x, y, z, "buildcraft:markerBlock")
         return
