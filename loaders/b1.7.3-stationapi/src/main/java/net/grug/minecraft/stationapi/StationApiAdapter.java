@@ -1654,6 +1654,28 @@ public class StationApiAdapter implements ModLoaderAdapter {
         }
     }
 
+    /**
+     * Removes every mob the box holds, silently: no death and no loot. The room build takes the
+     * ground out from under whatever stands in the area it clears, so a mob it left alive would
+     * fall or suffocate and die a few ticks later, after the item sweep, and its drop would lie on
+     * the room's floor for a later capture (#1752).
+     */
+    @Override
+    public void clearMobEntities(
+            Object levelObj, double x1, double y1, double z1, double x2, double y2, double z2) {
+        World world = (World) levelObj;
+        // The game's own box query, as the item sweep uses, so the filtering is its branches.
+        for (Object entity :
+                world.collectEntitiesByClass(MobEntity.class, Box.create(x1, y1, z1, x2, y2, z2))) {
+            MobEntity mob = (MobEntity) entity;
+            mob.markDead();
+            world.getChunkFromPos((int) Math.floor(mob.x), (int) Math.floor(mob.z))
+                    .removeEntity(mob);
+            world.entities.remove(mob);
+            spawnedMobs.remove(mob);
+        }
+    }
+
     @Override
     public boolean spawnMob(Object levelObj, String id, double x, double y, double z) {
         World world = (World) levelObj;

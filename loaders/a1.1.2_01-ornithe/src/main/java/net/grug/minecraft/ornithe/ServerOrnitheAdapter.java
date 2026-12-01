@@ -35,6 +35,7 @@ import net.minecraft.block.Block;
 import net.minecraft.block.entity.BlockEntity;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.ItemEntity;
+import net.minecraft.entity.mob.MobEntity;
 import net.minecraft.entity.mob.player.PlayerEntity;
 import net.minecraft.entity.mob.player.PlayerInventory;
 import net.minecraft.inventory.Inventory;
@@ -1288,6 +1289,25 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
         super.removeEntities(levelObj, kind);
         for (Entity entity : gone) {
             GrugPlayerManagerAccess.untrack(entity);
+        }
+    }
+
+    /**
+     * Removes the mobs as the client-only game does, then tells the joined client they are gone:
+     * the removal takes them out of the world's lists itself, so the entity tracker never sends the
+     * destroy packet and the client would keep a ghost of every mob it swept, which a later capture
+     * would draw (#1752).
+     */
+    @Override
+    public void clearMobEntities(
+            Object levelObj, double x1, double y1, double z1, double x2, double y2, double z2) {
+        World world = (World) levelObj;
+        List<MobEntity> mobs =
+                new ArrayList<>(
+                        world.getEntitiesOfType(MobEntity.class, Box.of(x1, y1, z1, x2, y2, z2)));
+        super.clearMobEntities(levelObj, x1, y1, z1, x2, y2, z2);
+        for (MobEntity mob : mobs) {
+            GrugPlayerManagerAccess.untrack(mob);
         }
     }
 }

@@ -659,6 +659,17 @@ public interface ModLoaderAdapter {
     void clearItemEntities(
             Object levelObj, double x1, double y1, double z1, double x2, double y2, double z2);
 
+    /**
+     * Removes every mob inside the box, silently: no death, no loot, and nothing left of it. The
+     * room builder calls it beside {@link #clearItemEntities} before every test, because the build
+     * takes the ground out from under whatever stands in the area it clears, and a mob that falls
+     * or suffocates once the build is over dies a few ticks later and leaves its drop on the room's
+     * floor, after the sweep that ran while it was still alive. A bone appeared in the Build
+     * Guide's sphere capture that way (#1752). See #254.
+     */
+    void clearMobEntities(
+            Object levelObj, double x1, double y1, double z1, double x2, double y2, double z2);
+
     double countItemEntities(Object levelObj, double x, double y, double z, double radius);
 
     /**
