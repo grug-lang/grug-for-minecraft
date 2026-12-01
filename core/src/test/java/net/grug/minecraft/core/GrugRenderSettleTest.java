@@ -14,30 +14,30 @@ class GrugRenderSettleTest {
     @Test
     void aChangeMadeAfterTheLastFrameNeedsTwoFramesAfterIt() {
         GrugRenderSettle settle = new GrugRenderSettle();
-        settle.onFrame(false, false);
-        settle.onFrame(false, false);
+        settle.onFrame(false, false, 0);
+        settle.onFrame(false, false, 0);
         assertTrue(settle.settled());
 
         settle.noteBusy();
 
         assertFalse(settle.settled(), "The frames drawn before the change say nothing about it.");
-        settle.onFrame(false, false);
+        settle.onFrame(false, false, 0);
         assertFalse(settle.settled());
-        settle.onFrame(false, false);
+        settle.onFrame(false, false, 0);
         assertTrue(settle.settled());
     }
 
     @Test
     void pendingWorkAtTheMomentOfTheQuestionIsNotSettledAndCountsAsBusy() {
         GrugRenderSettle settle = new GrugRenderSettle();
-        settle.onFrame(false, false);
-        settle.onFrame(false, false);
+        settle.onFrame(false, false, 0);
+        settle.onFrame(false, false, 0);
 
-        assertFalse(settle.settledNow(true, true));
-        assertFalse(settle.settledNow(false, true), "No frame has been drawn since the work.");
-        settle.onFrame(false, false);
-        settle.onFrame(false, false);
-        assertTrue(settle.settledNow(false, true));
+        assertFalse(settle.settledNow(true, true, 0));
+        assertFalse(settle.settledNow(false, true, 0), "No frame has been drawn since the work.");
+        settle.onFrame(false, false, 0);
+        settle.onFrame(false, false, 0);
+        assertTrue(settle.settledNow(false, true, 0));
     }
 
     @Test
@@ -51,13 +51,13 @@ class GrugRenderSettleTest {
     void oneIdleFrameIsNotEnough() {
         GrugRenderSettle settle = new GrugRenderSettle();
 
-        settle.onFrame(false, false);
+        settle.onFrame(false, false, 0);
 
         // The capture reads the frame before the last, so a single idle frame leaves nothing
         // settled for it to read.
         assertFalse(settle.settled());
 
-        settle.onFrame(false, false);
+        settle.onFrame(false, false, 0);
 
         assertTrue(settle.settled());
     }
@@ -66,15 +66,15 @@ class GrugRenderSettleTest {
     void aBusyFrameNeedsTwoIdleFramesAfterIt() {
         GrugRenderSettle settle = new GrugRenderSettle();
 
-        settle.onFrame(true, false);
+        settle.onFrame(true, false, 0);
 
         assertFalse(settle.settled());
 
-        settle.onFrame(false, false);
+        settle.onFrame(false, false, 0);
 
         assertFalse(settle.settled());
 
-        settle.onFrame(false, false);
+        settle.onFrame(false, false, 0);
 
         assertTrue(settle.settled());
     }
@@ -82,17 +82,17 @@ class GrugRenderSettleTest {
     @Test
     void everyBusyFrameMovesTheFrameThatIsWaitedFor() {
         GrugRenderSettle settle = new GrugRenderSettle();
-        settle.onFrame(false, false);
-        settle.onFrame(false, false);
-        settle.onFrame(true, false);
+        settle.onFrame(false, false, 0);
+        settle.onFrame(false, false, 0);
+        settle.onFrame(true, false, 0);
 
         assertFalse(settle.settled());
 
-        settle.onFrame(false, false);
+        settle.onFrame(false, false, 0);
 
         assertFalse(settle.settled());
 
-        settle.onFrame(false, false);
+        settle.onFrame(false, false, 0);
 
         assertTrue(settle.settled());
     }
@@ -105,9 +105,9 @@ class GrugRenderSettleTest {
             boolean frameHadPendingWork = (combination & 1) != 0;
             boolean blocksPending = (combination & 2) != 0;
             GrugRenderSettle settle = new GrugRenderSettle();
-            settle.onFrame(false, false);
+            settle.onFrame(false, false, 0);
 
-            settle.onFrame(frameHadPendingWork, blocksPending);
+            settle.onFrame(frameHadPendingWork, blocksPending, 0);
 
             // Two frames are drawn, so the second one is the frame a capture would read, and it is
             // settled only when that frame had nothing pending at all.
@@ -129,12 +129,12 @@ class GrugRenderSettleTest {
             boolean workPendingNow = (combination & 1) != 0;
             boolean blocksIdle = (combination & 2) != 0;
             GrugRenderSettle settle = new GrugRenderSettle();
-            settle.onFrame(false, false);
-            settle.onFrame(false, false);
+            settle.onFrame(false, false, 0);
+            settle.onFrame(false, false, 0);
 
             assertEquals(
                     !workPendingNow && blocksIdle,
-                    settle.settledNow(workPendingNow, blocksIdle),
+                    settle.settledNow(workPendingNow, blocksIdle, 0),
                     "workPendingNow=" + workPendingNow + " blocksIdle=" + blocksIdle);
         }
     }
@@ -171,8 +171,8 @@ class GrugRenderSettleTest {
     @Test
     void aResetForgetsEveryFrameBeforeIt() {
         GrugRenderSettle settle = new GrugRenderSettle();
-        settle.onFrame(false, false);
-        settle.onFrame(false, false);
+        settle.onFrame(false, false, 0);
+        settle.onFrame(false, false, 0);
 
         assertTrue(settle.settled());
 
@@ -180,13 +180,99 @@ class GrugRenderSettleTest {
 
         assertFalse(settle.settled());
 
-        settle.onFrame(false, false);
+        settle.onFrame(false, false, 0);
 
         assertFalse(settle.settled());
 
-        settle.onFrame(false, false);
+        settle.onFrame(false, false, 0);
 
         assertTrue(settle.settled());
+    }
+
+    @Test
+    void aResetForgetsTheScreenTheLastFrameDrew() {
+        // The room build resets the settle, and the screen a frame drew before it says nothing
+        // about the one the next frame draws. Without this the first frame after a reset would
+        // count as idle whatever screen it showed. See #2071.
+        GrugRenderSettle settle = new GrugRenderSettle();
+        settle.onFrame(false, false, 7);
+        settle.onFrame(false, false, 7);
+        settle.onFrame(false, false, 7);
+        assertTrue(settle.settled());
+
+        settle.reset();
+        settle.onFrame(false, false, 7);
+
+        assertFalse(settle.settled());
+
+        settle.onFrame(false, false, 7);
+
+        assertFalse(settle.settled());
+
+        settle.onFrame(false, false, 7);
+
+        assertTrue(settle.settled());
+    }
+
+    @Test
+    void theFrameThatClosedAScreenIsBusyAndTheTwoAfterItSettle() {
+        // The measured flake (#2071): a test closes a screen on a tick that falls inside one
+        // frame's batch of ticks, asks whether the world is settled before the next frame is drawn,
+        // and captures the frame that still holds the screen's background. The close costs the
+        // frame that draws the world without the screen, and the frame a capture then reads.
+        GrugRenderSettle settle = new GrugRenderSettle();
+        long open = 7;
+        settle.onFrame(false, false, open);
+        settle.onFrame(false, false, open);
+        settle.onFrame(false, false, open);
+        assertTrue(settle.settled());
+
+        assertFalse(
+                settle.settledNow(false, true, 0),
+                "The frames counted so far all drew the screen the test just closed.");
+
+        settle.onFrame(false, false, 0);
+        assertFalse(settle.settled());
+        settle.onFrame(false, false, 0);
+        assertFalse(settle.settled());
+        settle.onFrame(false, false, 0);
+        assertTrue(settle.settled());
+    }
+
+    @Test
+    void aSettleAskAnswersForTheScreenTheNewestFrameDrewInEveryCombination() {
+        // The loader passes the screen it has now, and only the frame hook can say which one the
+        // last frame drew, so both outcomes of the comparison are reached here. See #2071.
+        for (long now : new long[] {0, 7}) {
+            GrugRenderSettle settle = new GrugRenderSettle();
+            settle.onFrame(false, false, 7);
+            settle.onFrame(false, false, 7);
+            settle.onFrame(false, false, 7);
+
+            assertEquals(now == 7, settle.settledNow(false, true, now), "screenNow=" + now);
+        }
+    }
+
+    @Test
+    void aFrameDrawnWithAnotherScreenThanTheOneBeforeIsBusyInEveryCombination() {
+        // A screen that opened or closed between two frames changes the picture with no renderer
+        // work at all, so the frame it changed in is busy whichever pair of screens it is (#2071).
+        for (long previous : new long[] {0, 7}) {
+            for (long drawn : new long[] {0, 7}) {
+                GrugRenderSettle settle = new GrugRenderSettle();
+                settle.onFrame(false, false, previous);
+                settle.onFrame(false, false, previous);
+                settle.onFrame(false, false, previous);
+                assertTrue(settle.settled());
+
+                settle.onFrame(false, false, drawn);
+
+                assertEquals(
+                        previous == drawn,
+                        settle.settled(),
+                        "previous=" + previous + " drawn=" + drawn);
+            }
+        }
     }
 
     @Test
@@ -330,10 +416,10 @@ class GrugRenderSettleTest {
             boolean frameDrawnAfterTheAsk = (combination & 1) != 0;
             boolean indicatorShown = (combination & 2) != 0;
             GrugRenderSettle settle = new GrugRenderSettle();
-            settle.onFrame(false, false);
+            settle.onFrame(false, false, 0);
             long framesWhenAsked = settle.framesDrawn();
             if (frameDrawnAfterTheAsk) {
-                settle.onFrame(false, false);
+                settle.onFrame(false, false, 0);
             }
 
             assertEquals(
@@ -356,7 +442,7 @@ class GrugRenderSettleTest {
         // so the answer before a frame is drawn has to be false.
         assertFalse(settle.captureable(framesWhenAsked, false));
 
-        settle.onFrame(false, false);
+        settle.onFrame(false, false, 0);
 
         assertTrue(settle.captureable(framesWhenAsked, false));
     }

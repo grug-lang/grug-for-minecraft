@@ -1761,7 +1761,8 @@ public class OrnitheAdapter implements ModLoaderAdapter {
         // given first, so it compares the client against what the world holds now. See #804.
         return renderSettle.settledNow(
                 frameHadPendingWork(),
-                blockSync.settled((x, y, z) -> getBlock(simulated, x, y, z)));
+                blockSync.settled((x, y, z) -> getBlock(simulated, x, y, z)),
+                screenIdentityForTest());
     }
 
     @Override
@@ -1787,7 +1788,8 @@ public class OrnitheAdapter implements ModLoaderAdapter {
                         testPlayerSnapped | GrugClientHooks.isControlRunActive(),
                         testPlayer(),
                         CAMERA_VIEW),
-                blocksPending);
+                blocksPending,
+                screenIdentityForTest());
     }
 
     /**
