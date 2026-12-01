@@ -237,10 +237,17 @@ local _inventory_contribution(bx: number, by: number, bz: number, side: number, 
 
 # Utils.checkPipesConnections for the tile a search is at and one neighbour: a candidate needs at
 # least one of the two to be one of the mod's pipes, and every side that is a pipe has to accept the
-# other. The well's own block is an IPipeConnection whose isPipeConnected answers true
-# (BlockMiningWell.isPipeConnected), so the search's first call accepts every side; a chest the search
-# recursed into is not a pipe and neither is the chest behind it, so that second chest is never a
-# candidate and the remainder leaves the first one.
+# other. The port asks the two pipe kinds only, where the reference also asks a neighbour that is
+# itself an IPipeConnection for its own isPipeConnected (Utils.checkPipesConnections,
+# core/Utils.java:319-321); the well's own tile is the one place the port answers without asking the
+# other side, and it answers true, as BlockMiningWell.isPipeConnected does, so the search's first
+# call accepts every side. That unasked answer cannot change a count, because no other
+# IPipeConnection of the mod's holds an item here: the frame and the mining pipe declare no
+# inventory, matching BlockFrame and BlockPlainPipe, which override no u_() and so have no tile
+# entity to hold one, the quarry is no io (TileMachine is not one), and the redstone engine's single
+# slot stays undeclared, as redstone_engine_entity-BlockEntity.grug says, which is how the port keeps
+# an EngineWood's refusal. A chest the search recursed into is not a pipe and neither is the chest
+# behind it, so that second chest is never a candidate and the remainder leaves the first one.
 local _pipes_connect(ax: number, ay: number, az: number, bx: number, by: number, bz: number) bool {
     if ax == x and ay == y and az == z {
         return true
