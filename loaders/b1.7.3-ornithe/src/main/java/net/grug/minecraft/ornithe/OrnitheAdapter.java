@@ -1774,6 +1774,12 @@ public class OrnitheAdapter implements ModLoaderAdapter {
         // The game's own box query, as the item sweep uses, so the filtering is its branches.
         for (MobEntity mob :
                 world.getEntitiesOfType(MobEntity.class, Box.of(x1, y1, z1, x2, y2, z2))) {
+            // Beta's player is a mob, so the query finds the operator who started the run standing
+            // in the room the build is about to clear. Removing them takes the camera and the hand
+            // the captures are taken with, and their own entity id, out of the run (#2066).
+            if (mob instanceof PlayerEntity) {
+                continue;
+            }
             mob.remove();
             world.getChunk((int) Math.floor(mob.x), (int) Math.floor(mob.z)).removeEntity(mob);
             world.entities.remove(mob);
