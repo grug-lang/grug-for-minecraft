@@ -981,6 +981,24 @@ public abstract class ForgeAdapter implements ModLoaderAdapter {
     }
 
     /**
+     * Removes every mob the box holds, silently: no death and no loot. The room build takes the
+     * ground out from under whatever stands in the area it clears, so a mob it left alive would
+     * fall or suffocate and die a few ticks later, after the item sweep, and its drop would lie on
+     * the room's floor for a later capture (#1752).
+     */
+    @Override
+    public void clearMobEntities(
+            Object levelObj, double x1, double y1, double z1, double x2, double y2, double z2) {
+        Level world = (Level) levelObj;
+        net.minecraft.world.phys.AABB box =
+                new net.minecraft.world.phys.AABB(x1, y1, z1, x2, y2, z2);
+        for (Mob mob : world.getEntitiesOfClass(Mob.class, box)) {
+            mob.discard();
+            spawnedMobs.remove(mob);
+        }
+    }
+
+    /**
      * The mobs {@link #spawnMob} added, which the next sweep removes with the items so a mob never
      * outlives its test. Only the server thread that runs the tests touches it.
      */
