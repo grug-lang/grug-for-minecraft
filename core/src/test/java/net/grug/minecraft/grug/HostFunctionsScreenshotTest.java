@@ -111,7 +111,7 @@ class HostFunctionsScreenshotTest {
     }
 
     @Test
-    void twoRectanglesOfDifferentSizesAreNotTheSameRendering() {
+    void twoRectanglesOfDifferentHeightsAreNotTheSameRendering() {
         long small = captured(solid(4, 3, 0x102030));
         long tall = captured(solid(4, 5, 0x102030));
 
@@ -124,19 +124,37 @@ class HostFunctionsScreenshotTest {
     }
 
     @Test
+    void twoRectanglesOfDifferentWidthsAreNotTheSameRendering() {
+        long narrow = captured(solid(4, 3, 0x102030));
+        long wide = captured(solid(5, 3, 0x102030));
+
+        // A width mismatch alone is enough, and it is the size check's other half: a rule that
+        // only compared heights would call these two one rectangle.
+        assertFalse(
+                HostFunctions.Screenshot_same_as(narrow, wide),
+                "different widths are not one rectangle");
+        assertEquals(List.of(), reports, "a size mismatch is an answer, not a report");
+    }
+
+    @Test
     void anUncapturedScreenshotIsReported() throws Exception {
         installRecordingAdapter();
         long neverRead = GrugEntities.addEntity(GrugEntityType.Screenshot, new GrugScreenshot(0));
-        long captured = captured(solid(4, 3, 0x102030));
+        long read = captured(solid(4, 3, 0x102030));
+        String message =
+                "Screenshot.same_as: both screenshots have to be captured first, with"
+                        + " Screenshot.capture, before they can be compared.";
 
+        // Either side may be the one that was never read, and both are reported the same way.
         assertFalse(
-                HostFunctions.Screenshot_same_as(neverRead, captured),
+                HostFunctions.Screenshot_same_as(neverRead, read),
                 "an unread capture cannot be the same rendering");
-        assertEquals(
-                List.of(
-                        "Screenshot.same_as: both screenshots have to be captured first, with"
-                                + " Screenshot.capture, before they can be compared."),
-                errors());
+        assertEquals(List.of(message), errors());
+        clearErrors();
+        assertFalse(
+                HostFunctions.Screenshot_same_as(read, neverRead),
+                "an unread capture cannot be the same rendering");
+        assertEquals(List.of(message), errors());
     }
 
     /** A screenshot entity holding {@code image} as the rectangle it read. */
@@ -160,6 +178,13 @@ class HostFunctionsScreenshotTest {
     private static List<String> errors() {
         synchronized (GrugErrors.runtimeErrorQueue) {
             return new ArrayList<>(GrugErrors.runtimeErrorQueue);
+        }
+    }
+
+    /** Empties the host function error queue, so the next call's reports can be read alone. */
+    private static void clearErrors() {
+        synchronized (GrugErrors.runtimeErrorQueue) {
+            GrugErrors.runtimeErrorQueue.clear();
         }
     }
 
