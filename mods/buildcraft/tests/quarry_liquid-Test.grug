@@ -4,11 +4,11 @@
 # 1.20.6 (it answers that loader's own spelling, or minecraft:unknown), so the quarry asks
 # Level.get_liquid instead.
 # place_block puts down the still liquid on every loader, and the four older loaders turn a still
-# liquid into the flowing one when a neighbour of it changes. 1.2.5-forge and b1.7.3-stationapi
-# notify on their own place_block, and both Ornithe loaders write quietly, so the test notifies each
-# liquid itself below and every one of the four legs runs the flowing case that used to be cleared
-# and framed over: without the two-argument _is_soft and _is_unbreakable the water is named by no
-# canonical name and the lava is framed over.
+# liquid into the flowing one when a neighbour of it changes. A placement notifies the placed
+# block's neighbours rather than the placed block itself, so the test notifies each liquid below and
+# every one of the four legs runs the flowing case that used to be cleared and framed over: without
+# the two-argument _is_soft and _is_unbreakable the water is named by no canonical name and the lava
+# is framed over.
 # 1.20.6 keeps one liquid block per liquid, whatever way it flows, so its water and lava stay the
 # blocks it placed and there is no flowing block id to reach. Its own case is a waterlogged block
 # instead (#1943): seagrass holds water as its fluid state although it is not a liquid block, so the

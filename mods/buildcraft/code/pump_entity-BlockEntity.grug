@@ -37,24 +37,24 @@ export render(ctx: RenderContext) {
     ctx.draw_model(r"assets/grug/models/block/pump.json", 0, 0, 0, 0, 0, 0)
 }
 
-# TilePump.setTubePosition's box, block-local: a 0.5 by 0.5 shaft from the tube's y up to the pump's
-# bottom face. setTubePosition measures the length before it moves the entity, so a tube mid-descent
-# stops one step short of the pump's block y while a tube at rest reaches it. The reference's entity
-# renderer interpolates between the previous tick's y and this one; a descent moves it by exactly
-# 0.01, so a tube still above its target stood 0.01 higher last tick, and a tube flush with the pump
-# has not moved at all.
+# TilePump.setTubePosition's box, block-local: a 0.5 by 0.5 shaft from the tube's y up to the top
+# that call last measured. setTubePosition sets the shaft's length from the y the tube had before
+# the move, so after a descent the top stands one hundredth of a block below the pump's bottom face,
+# and only a tube that has never descended, or one created by initialize() again after a reload,
+# reaches that face. The reference's entity renderer interpolates between the previous tick's y and
+# this one, and the shaft's length is a field of the entity rather than an interpolation, so a
+# descent moves the bottom and the top together.
 export render_frame(ctx: RenderFrameContext) {
     tube_y: number = me.get_saved_number("tube_y")
     if tube_y == 0 {
         return
     }
     bottom: number = tube_y
-    height: number = Math.max(0.0, y - tube_y)
     if tube_y < y and tube_y - me.get_saved_number("aim_y") > 0.01 {
         bottom = tube_y + 0.01 * (1.0 - ctx.partial_tick())
-        height = Math.max(0.0, y - tube_y - 0.01)
     }
-    ctx.draw_box(r"assets/grug/textures/block/pump_tube.png", 0.25, bottom - y, 0.25, 0.75, bottom - y + height, 0.75)
+    top: number = bottom + Math.max(0.0, me.get_saved_number("tube_size"))
+    ctx.draw_box(r"assets/grug/textures/block/pump_tube.png", 0.25, bottom - y, 0.25, 0.75, top - y, 0.75)
 }
 
 # TilePump.n_, in the reference's order. TileBuildCraft.n_ runs the provider's update first, which is
@@ -104,6 +104,10 @@ local _first_tick() {
         tube_y = y
         me.set_saved_number("tube_y", tube_y)
     }
+    # setTubePosition measures the shaft from the tube's y to the pump's own y when initialize()
+    # creates the tube, so a tube saved partway down a previous run reaches the pump's bottom face
+    # again and not just a fraction of the way.
+    me.set_saved_number("tube_size", y - tube_y)
     if me.get_saved_number("aim_y") == 0 {
         me.set_saved_number("aim_y", y)
     }
@@ -118,10 +122,11 @@ local _first_tick() {
     me.set_saved_number("top_key", 0)
 }
 
-# TilePump.n_'s descent: 0.01 of a block a tick, with the shaft's length left one step behind because
-# setTubePosition measures it before the entity moves.
+# TilePump.n_'s descent: 0.01 of a block a tick, with the shaft's length measured from the y the
+# tube had before the move, so its top follows the descent and stays one hundredth below the pump.
 local _descend(from_y: number) {
     me.set_saved_number("tube_y", from_y - 0.01)
+    me.set_saved_number("tube_size", y - from_y)
 }
 
 # The part of TilePump.n_ that takes a block: peek the next cell, pump it when it is a source of the
@@ -197,10 +202,10 @@ local _scan_pool() {
 }
 
 # TilePump.initializePumpFromPosition and addToPumpIfLiquid. The seed is the raw block at the pump's
-# own column and the liquid's y, and only cells of that same raw block join: still water never
-# passes through flowing water, and a flood seeded on flowing water finds only cells that are not
-# sources, so the pump stays stuck as the reference does. The port's raw-block key is the liquid's
-# canonical name together with whether it is a source (#2035).
+# own column and the liquid's y, and only cells of that same raw block join: on the older loaders
+# still water never passes through flowing water, and a flood seeded on flowing water finds only
+# cells that are not sources, so the pump stays stuck as the reference does. The port's raw-block
+# key is Level.get_block of a cell that holds a liquid (#2035).
 # The reference pushes a cell onto the layer its loop is carrying, not onto the cell's own y: the
 # seed and the first visited cell's horizontal neighbours reach the seed's layer, and after that the
 # horizontal neighbours of a cell reach the previous visited cell's y+1 layer. Preserve that,
@@ -341,17 +346,20 @@ local _offer_at(nx: number, ny: number, nz: number, from_side: number, liquid: s
     return buffer - taken
 }
 
-# The key addToPumpIfLiquid compares, which is the reference's raw block id: the liquid's canonical
-# name plus whether the cell is a source, or nothing when the cell holds no liquid.
+# The key addToPumpIfLiquid compares, which is the reference's raw block id: the block a cell holds,
+# asked only for a cell that holds a liquid, or nothing when it holds none. On Alpha, Beta and 1.2.5
+# a still liquid and one that flows are different blocks, so a pool seeded on one never grows
+# through the other, which is the rule #2035 reproduces. On 1.20.6 a liquid is one block and its
+# source level is a fluid state, so a pool there is every liquid cell of the block, as the
+# reference's raw id would be if the version had one. The source flag is not part of the key:
+# is_liquid_source is what addToPumpIfLiquid asks before it pushes a cell, and the reference's raw
+# id says nothing about it.
 local _cell_key(cx: number, cy: number, cz: number) string {
     liquid: Option[string] = level.get_liquid(cx, cy, cz)
     if not liquid.has() {
         return ""
     }
-    if level.is_liquid_source(cx, cy, cz) {
-        return String.concat(liquid.unwrap(), ":source")
-    }
-    return String.concat(liquid.unwrap(), ":flow")
+    return level.get_block(cx, cy, cz)
 }
 
 local _layer_name(key: number) string {

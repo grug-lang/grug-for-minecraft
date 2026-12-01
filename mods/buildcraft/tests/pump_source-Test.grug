@@ -5,8 +5,9 @@
 #   isPumpableLiquid refuses the flowing block, so the pump stays stuck over it.
 # - A still pool never grows through a flowing neighbour, because addToPumpIfLiquid compares the raw
 #   block id before anything else, so the flowing cell is not even marked.
-# Level.get_liquid names both as water, so the test uses Level.is_liquid_source to tell them apart,
-# which is the question the reference's raw id answered.
+# Level.get_liquid names both as water, so the test uses Level.is_liquid_source to check that a
+# falling cell is not a source, and only the pump's own flood compares the raw block, which is what
+# the reference's raw id did.
 # The flowing cells are made the way level_is_liquid_source-Test.grug makes one: a source with air
 # under it is left to fall into the cell below, which is a liquid that is not a source on every
 # loader. The four older loaders only start that fall when a neighbour of the source changes, so the

@@ -21,12 +21,14 @@ export tick(ctx: TestTickContext) {
     ctx.tick_block_entity(pump, 1)
     first: number = pump.get_saved_number("tube_y")
     ctx.assert(Math.abs(first - (y - 0.01)) < 0.000000001, "The first descent should put the tube 0.01 below the pump's block y.")
+    ctx.assert(Math.abs(first + pump.get_saved_number("tube_size") - (y - 0.01)) < 0.000000001, "A just-descended tube's shaft should end one hundredth below the pump.")
     ctx.assert(pump.get_saved_number("aim_y") == y - 2, "The descent should leave the liquid's y alone.")
 
     before: number = first
     ctx.tick_block_entity(pump, 1)
     after: number = pump.get_saved_number("tube_y")
     ctx.assert(Math.abs(before - after - 0.01) < 0.000000001, "Every descended tick should move the tube down by 0.01.")
+    ctx.assert(Math.abs(after + pump.get_saved_number("tube_size") - (y - 0.01)) < 0.000000001, "The shaft's top should stay one hundredth below the pump during the descent.")
 
     # Step down until the tube reaches the liquid's y, with room to spare for the double's rounding.
     steps: number = 0
@@ -41,6 +43,9 @@ export tick(ctx: TestTickContext) {
     settled: number = pump.get_saved_number("tube_y")
     ctx.assert(settled - (y - 2) > 0.0, "The tube should stop above the liquid block's bottom face.")
     ctx.assert(settled - (y - 2) <= 0.01 + 0.000000001, "The tube should stop within 0.01 of the liquid's y.")
+    # setTubePosition measures the shaft before the tube moves, so a tube that has descended stands
+    # with its top one hundredth below the pump's bottom face, which is the reference's box.
+    ctx.assert(Math.abs(settled + pump.get_saved_number("tube_size") - (y - 0.01)) < 0.000000001, "A settled tube's shaft should end one hundredth below the pump.")
 
     # A settled tube stays where it is, and the tick that finds it settled pumps nothing.
     ctx.tick_block_entity(pump, 1)
