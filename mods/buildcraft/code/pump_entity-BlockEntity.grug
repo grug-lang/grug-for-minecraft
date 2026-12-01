@@ -21,11 +21,6 @@ loss_mark: number = 0
 # tick, and that is also where this port drops the flood lists its NBT carried.
 loaded: bool = false
 
-# The entity's y before setTubePosition moved it. It is what the shaft's length is measured from, so
-# the top lags one step behind, and it is not saved: TilePump.b reads tube.p and initialize puts the
-# tube at the saved y again.
-tube_prev: number = 0
-
 # The cell getNextIndexToPump found last, so the caller that needs its three numbers after the call
 # does not have to be handed a record.
 next_x: number = 0
@@ -43,20 +38,22 @@ export render(ctx: RenderContext) {
 }
 
 # TilePump.setTubePosition's box, block-local: a 0.5 by 0.5 shaft from the tube's y up to the pump's
-# bottom face, with the top one step behind the bottom because the length is measured before the
-# entity moves. The reference's entity renderer interpolates between the previous tick's y and this
-# one; a descent moves it by exactly 0.01, so a tube still above its target stood 0.01 higher last
-# tick, and a tube flush with the pump has not moved at all.
+# bottom face. setTubePosition measures the length before it moves the entity, so a tube mid-descent
+# stops one step short of the pump's block y while a tube at rest reaches it. The reference's entity
+# renderer interpolates between the previous tick's y and this one; a descent moves it by exactly
+# 0.01, so a tube still above its target stood 0.01 higher last tick, and a tube flush with the pump
+# has not moved at all.
 export render_frame(ctx: RenderFrameContext) {
     tube_y: number = me.get_saved_number("tube_y")
     if tube_y == 0 {
         return
     }
     bottom: number = tube_y
+    height: number = Math.max(0.0, y - tube_y)
     if tube_y < y and tube_y - me.get_saved_number("aim_y") > 0.01 {
         bottom = tube_y + 0.01 * (1.0 - ctx.partial_tick())
+        height = Math.max(0.0, y - tube_y - 0.01)
     }
-    height: number = Math.max(0.0, y - tube_y - 0.01)
     ctx.draw_box(r"assets/grug/textures/block/pump_tube.png", 0.25, bottom - y, 0.25, 0.75, bottom - y + height, 0.75)
 }
 
@@ -107,7 +104,6 @@ local _first_tick() {
         tube_y = y
         me.set_saved_number("tube_y", tube_y)
     }
-    tube_prev = tube_y
     if me.get_saved_number("aim_y") == 0 {
         me.set_saved_number("aim_y", y)
     }
@@ -125,7 +121,6 @@ local _first_tick() {
 # TilePump.n_'s descent: 0.01 of a block a tick, with the shaft's length left one step behind because
 # setTubePosition measures it before the entity moves.
 local _descend(from_y: number) {
-    tube_prev = from_y
     me.set_saved_number("tube_y", from_y - 0.01)
 }
 
@@ -268,8 +263,9 @@ local _add_to_pump(cx: number, cy: number, cz: number, layer: string, seed_key: 
 }
 
 # TilePump.getNextIndexToPump: the highest non-empty layer key above 0, its getLast for a peek and
-# its pop for a removal. A layer's push puts the cell at the list's end, so the first pushed is at
-# index 0, which is what getLast answers, and the newest is at the last index, which pop takes.
+# its pop for a removal. LinkedList.push is addFirst and pop is removeFirst, so the peek answers the
+# oldest cell the layer holds and the removal takes the newest. The saved list is appended, so index
+# 0 is the oldest, which the peek reads, and the last index is the newest, which the removal takes.
 local _next_index(remove: bool) bool {
     key: number = me.get_saved_number("top_key")
     while key >= 1 {
@@ -371,7 +367,8 @@ local _ensure_layer(key: number) {
     }
 }
 
-# LinkedList.push: the cell becomes the newest of its layer, which is the list's last record.
+# LinkedList.push is addFirst, so the cell becomes the newest of its layer; the saved list appends,
+# so the newest is its last record.
 local _layer_push(name: string, cx: number, cy: number, cz: number) {
     at: number = me.append_saved_list_record(name)
     me.set_saved_list_number(name, at, "x", cx)
