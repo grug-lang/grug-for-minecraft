@@ -14,7 +14,12 @@ class GrugItemSearchTest {
     private static final String[] TOOLTIPS = {"", "", "", "attack damage 2", "", ""};
     private static final String[] TAGS = {"", "ingots", "ingots", "pickaxes", "", ""};
     private static final String[] MODS = {
-        "minecraft", "minecraft", "minecraft", "minecraft", "grug", "grug"
+        GrugItemSearch.modText("Minecraft", "minecraft"),
+        GrugItemSearch.modText("Minecraft", "minecraft"),
+        GrugItemSearch.modText("Minecraft", "minecraft"),
+        GrugItemSearch.modText("Minecraft", "minecraft"),
+        GrugItemSearch.modText("Grug", "grug"),
+        GrugItemSearch.modText("Grug", "grug")
     };
 
     private static List<Integer> search(String text) {
@@ -137,6 +142,16 @@ class GrugItemSearchTest {
     }
 
     @Test
+    void anAtWordAlsoSearchesTheModAliases() {
+        // The reference's vanilla plugin registers minecraft -> mc, and its SearchModAliases
+        // setting is on by default, so @mc lists every vanilla item and no other mod's.
+        assertEquals(List.of(0, 1, 2, 3), search("@mc"));
+        assertEquals(List.of(0, 1, 2, 3), search("@MC"));
+        assertEquals(List.of(2), search("@mc $ingots -iron"));
+        assertEquals(List.of(3, 4, 5), search("@grug|@mc $pickaxes"));
+    }
+
+    @Test
     void aTooltipWordIsSearchedWithAndWithoutThePrefix() {
         assertEquals(List.of(3), search("#attack damage"));
         assertEquals(List.of(3), search("#damage"));
@@ -217,16 +232,28 @@ class GrugItemSearchTest {
     }
 
     @Test
-    void theModTextHoldsTheNamesIdsAndShortNames() {
+    void theModTextHoldsTheNamesIdsAliasesAndShortNames() {
         assertEquals(
                 "justenoughitems\njei\njuenit", GrugItemSearch.modText("Just Enough Items", "jei"));
-        assertEquals("minecraft", GrugItemSearch.modText("Minecraft", "minecraft"));
+        assertEquals("minecraft\nmc", GrugItemSearch.modText("Minecraft", "minecraft"));
+        assertEquals(
+                "minecraftitems\nminecraft\nmc\nmi\nmiit",
+                GrugItemSearch.modText("Minecraft Items", "minecraft"));
         assertEquals("grug", GrugItemSearch.modText(null, "grug"));
         assertEquals("", GrugItemSearch.modText(null, null));
         assertEquals("", GrugItemSearch.modText("", null));
         assertEquals(
                 "thermalexpansion\nthermal_expansion\nte\nthex",
                 GrugItemSearch.modText("Thermal Expansion", "thermal_expansion"));
+    }
+
+    @Test
+    void theOnlyDefaultModAliasIsVanillasMc() {
+        assertEquals(List.of("mc"), GrugItemSearch.modAliases("minecraft"));
+        assertEquals(List.of(), GrugItemSearch.modAliases("jei"));
+        assertEquals(List.of(), GrugItemSearch.modAliases("Minecraft"));
+        assertEquals(List.of(), GrugItemSearch.modAliases(""));
+        assertEquals(List.of(), GrugItemSearch.modAliases(null));
     }
 
     @Test

@@ -73,6 +73,16 @@
 					"tracking_issue": 1748
 				},
 				{
+					"what": "The '#' and plain search reads the tooltip the game shows: the item's own lines, and on 1.20.6 the registry key and durability lines too only while the game's F3+H advanced tooltips are on (ClientForgeAdapter.itemTooltipLines). The reference searches a tooltip of its own, whose TooltipFlag its SearchAdvancedTooltips setting chooses, and that setting is off by default, so with advanced tooltips on the port searches lines the reference's default does not.",
+					"why": "The port has no configuration file for the reference's SearchAdvancedTooltips setting, and the tooltip the player sees is the one behaviour that needs no setting: the search matches what the hover draws. Turning the game's advanced tooltips on is the player's own choice, and the search follows it.",
+					"tracking_issue": 1748
+				},
+				{
+					"what": "The field's text is cut to its last characters by a fixed bound of 6 pixels per character, where the reference measures the string with the running font and cuts what does not fit, so a search of wide unicode glyphs can draw past the field's right edge.",
+					"why": "The host gives the overlay no text width, so the fixed bound is what keeps a search of ordinary characters inside the field.",
+					"tracking_issue": 1748
+				},
+				{
 					"what": "Ctrl+O hides and shows the overlay. The key is fixed and cannot be rebound, and the list is hidden entirely, where JEI keeps drawing its config button while its list is hidden.",
 					"why": "The host has no key binding or config API for a mod to register a rebindable key.",
 					"tracking_issue": 869

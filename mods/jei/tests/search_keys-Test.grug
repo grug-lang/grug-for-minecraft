@@ -1,14 +1,17 @@
-# The search field's caret and history (#1748). The caret moves with the left and right arrows,
-# Home and End, backspace removes the character before it and delete the one after it, and a typed
-# character goes in at the caret; each round edits a search and then presses the first cell, so a
-# key that moved the caret differently would leave a different search and, usually, no first item at
+# The search field's caret, history and focus key (#1748). The caret moves with the left and right
+# arrows, Home and End, backspace removes the character before it and delete the one after it, and a
+# typed character goes in at the caret; each round edits a search and then presses the first cell, so
+# a key that moved the caret differently would leave a different search and, usually, no first item at
 # all. The history is read the same way: Enter and Escape give the keyboard back to the screen, up
 # shows the previous search and down the next one, and a down past the newest search empties the
 # field. A left press inside a field that already has the keyboard keeps the search where it sits in
 # the history, as the reference's already focused field writes nothing, so the press is followed by
 # the search before the one it shows. The history outlives a search and a test file, so each history
-# round adds its own searches to its end first and reads back only those. Alpha has no item names,
-# so its list has nothing to search by and the test is not run there. See #865 and #1748.
+# round adds its own searches to its end first and reads back only those. The last round leaves the
+# field with a search and takes the keyboard back again with Ctrl+F, the reference's focusSearch
+# bind, so the typed text proves the bind focused the field and put the caret at the end. Alpha has
+# no item names, so its list has nothing to search by and the test is not run there. See #865 and
+# #1748.
 
 started: bool = false
 opened: bool = false
@@ -63,8 +66,9 @@ export tick(ctx: TestTickContext) {
     if step == 0 {
         waited = 0
         # Rounds 0 to 5 edit a search with the caret keys, round 6 is the unfocus keys, rounds 7 to
-        # 10 read the history, rounds 11 to 13 add the three searches round 14 reads back, and
-        # round 14 checks that a press inside the field does not move its search.
+        # 10 read the history, rounds 11 to 13 add the three searches round 14 reads back, round 14
+        # checks that a press inside the field does not move its search, and round 15 focuses the
+        # field with Ctrl+F.
         if round == 6 {
             _focus_keys(ctx)
             round = 7
@@ -98,7 +102,7 @@ export tick(ctx: TestTickContext) {
         return
     }
 
-    if round == 14 {
+    if round == 15 {
         # The search text outlives the screen, so the field is emptied before the screen closes.
         ctx.assert(ctx.click_screen(_field_x(ctx), _field_y(ctx), 1), "A right click on the field should empty the search before the screen closes.")
         ctx.close_screen()
@@ -178,6 +182,15 @@ local _start_round(ctx: TestTickContext) {
         _type(ctx, "iron")
     } else if round == 13 {
         _type(ctx, "gold")
+    } else if round == 15 {
+        # The field keeps a search and loses the keyboard, and Ctrl+F takes it back: the characters
+        # typed after it then go in at the end, so "pick" and "axe" make "pickaxe". A press that
+        # typed its own letter, did not focus the field, or left the caret anywhere but the end
+        # leaves a different search, which lists no pickaxe.
+        _type(ctx, "pick")
+        _key(ctx, 257, "Enter should be taken while the field is focused.")
+        ctx.assert(ctx.press_screen_key(70, true, false, true), "Ctrl+F should focus the search field.")
+        _type(ctx, "axe")
     } else {
         # Up twice shows "gold" and then "iron". A left press inside the field must keep "iron" where
         # it is in the history, so the next Up shows the search before it, "stone"; a press that
@@ -219,6 +232,9 @@ local _round_item(which: number) Item {
     }
     if which == 14 {
         return search_item_at("stone", 0)
+    }
+    if which == 15 {
+        return search_item_at("pickaxe", 0)
     }
     return search_item_at("iron", 0)
 }

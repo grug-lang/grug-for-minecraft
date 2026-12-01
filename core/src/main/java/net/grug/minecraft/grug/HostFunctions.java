@@ -3803,12 +3803,12 @@ public class HostFunctions {
     }
 
     /**
-     * What the search reads of every listed item, in the list's order: its lower case display name,
-     * its tooltip lines cleaned the way the reference's tooltip search cleans them, its tag paths
-     * and its mod names and ids (#865). A loader with no item names names an item by its registry
-     * name, and a version with no tags answers none.
+     * What the search reads of every listed item, in the list's order: its display name without the
+     * game's formatting and in lower case, its tooltip lines cleaned the way the reference's
+     * tooltip search cleans them, its tag paths and its mod names, ids and aliases (#865). A loader
+     * with no item names names an item by its registry name, and a version with no tags answers
+     * none.
      */
-    @GrugGenerated("reads the adapter's item list: a unit test has no game")
     static GrugItemSearch.Fields searchFields(ModLoaderAdapter adapter, int count) {
         String[] names = new String[count];
         String[] tooltips = new String[count];
@@ -3818,9 +3818,11 @@ public class HostFunctions {
             Object item = adapter.listedItemByIndex(index);
             String registryName = adapter.itemName(item);
             String display = adapter.itemDisplayName(item);
-            names[index] =
-                    (display != null ? display : registryName != null ? registryName : "")
-                            .toLowerCase(Locale.ROOT);
+            String name = display != null ? display : registryName != null ? registryName : "";
+            // The reference's search name is DisplayNameUtil.getLowercaseDisplayNameForSearch,
+            // which removes the chat formatting before it lower cases the name, so an older
+            // version's "§6Golden §eApple" matches a quoted "golden apple".
+            names[index] = GrugItemSearch.stripFormatting(name).toLowerCase(Locale.ROOT);
             String modId = adapter.itemModId(item);
             if (modId == null) {
                 modId = GrugItemSearch.modIdOf(registryName);

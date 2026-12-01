@@ -19,20 +19,20 @@
 # buttons and the items included, which is what the reference does:
 # CombinedInputHandler.handleClickInternal calls TextFieldInputHandler.handleMouseClickedOut on the
 # field's handler for every press its handleUserInput did not take, and that unfocuses
-# (TextFieldInputHandler.java:75-77). Enter and Escape give the keyboard back to the screen, the
-# reference's other unfocus paths (:24-26), and so does a screen change. While it is focused the
-# letters, the digits and the space are typed into it, backspace and delete remove the character
-# before and after the caret, the left and right arrows move it by one, Home and End take it to
-# either end, and up and down show the previous and the next search from the field's history, which
-# is the reference's TextHistory: at most 100 searches, the latest at the end, a search the field
-# shows again moved to the end, an up that reaches past the oldest search leaving the field alone,
-# and a down past the newest search emptying it. The
-# list shows only the items the text matches, the reference's own search syntax (see
-# search_item_count): a word matches the item's name and its tooltip, an @ word its mod names and
-# ids, a # word its tooltip and a $ word its tags, a minus removes, a bar separates alternatives. A
-# change of the text goes back to the first page. The field has no selection, clipboard or blinking
-# caret, and a press inside it puts the caret at the end rather than where the pointer is (#1748).
-# See #865 and #1748.
+# (TextFieldInputHandler.java:75-77). Ctrl+F focuses it too, the reference's focusSearch bind, and a
+# press while it already has the keyboard is left to the field and the screen. Enter and Escape give
+# the keyboard back to the screen, the reference's other unfocus paths (:24-26), and so does a screen
+# change. While it is focused the letters, the digits and the space are typed into it, backspace and
+# delete remove the character before and after the caret, the left and right arrows move it by one,
+# Home and End take it to either end, and up and down show the previous and the next search from the
+# field's history, which is the reference's TextHistory: at most 100 searches, the latest at the end,
+# a search the field shows again moved to the end, an up that reaches past the oldest search leaving
+# the field alone, and a down past the newest search emptying it. The list shows only the items the
+# text matches, the reference's own search syntax (see search_item_count): a word matches the item's
+# name and its tooltip, an @ word its mod names, ids and aliases, a # word its tooltip and a $ word
+# its tags, a minus removes, a bar separates alternatives. A change of the text goes back to the first
+# page. The field has no selection, clipboard or blinking caret, and a press inside it puts the caret
+# at the end rather than where the pointer is (#1748). See #865 and #1748.
 
 slot: number = 18
 max_columns: number = 9
@@ -60,6 +60,10 @@ shown: bool = true
 
 # The key code the overlay gets for the letter O, the same on every loader.
 toggle_key: number = 79
+
+# The key code the overlay gets for the letter F, which focuses the search field, the reference's
+# focusSearch bind (InternalKeyMappings.java:69-73).
+focus_key: number = 70
 
 # The search field's text, whether it has the keyboard, and the serial of the screen last drawn,
 # which says when the screen changed. The caret is the index of the character it is before, from 0
@@ -286,6 +290,17 @@ export key(ctx: OverlayKeyContext) {
         ctx.take()
         return
     }
+    # Ctrl+F focuses the search field, the reference's focusSearch bind (InternalKeyMappings.java:
+    # 69-73), which its TextFieldInputHandler handles before the field's own keys and takes only
+    # when the focus changes (handleSetFocused), so a press while the field already has the keyboard
+    # falls through to the field and the screen.
+    if shown and field_visible and ctx.key() == focus_key and ctx.ctrl() {
+        if not focused {
+            _set_focused(true)
+            ctx.take()
+        }
+        return
+    }
     # A control chord is the screen's to handle, while a character the keyboard layout produces with
     # AltGr is not one: the loader tells the two apart, so such a character arrives with ctrl() false
     # and is typed here (#1741).
@@ -484,12 +499,16 @@ local _delete_at_caret() {
 }
 
 # Takes or gives the keyboard, and gives the text the field showed to the history, which is what the
-# reference's setFocused does on every change of it.
+# reference's setFocused does on every change of it. Taking the keyboard puts the caret at the end of
+# the text, as the reference's text field does (EditBox.setFocused).
 local _set_focused(value: bool) {
     if focused == value {
         return
     }
     focused = value
+    if value {
+        caret = String.length(query)
+    }
     _history_add(query)
 }
 

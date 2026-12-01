@@ -3,6 +3,7 @@ package net.grug.minecraft.core;
 import net.grug.minecraft.grug.GrugGenerated;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.regex.Matcher;
@@ -14,12 +15,13 @@ import java.util.regex.Pattern;
  * alternatives, each alternative is split into tokens that are a quoted run or a run of non-space
  * characters, a token that starts with {@code -} must not match, and an item is listed when it
  * matches every other token of at least one alternative. A token whose first character is one of
- * the reference's prefixes is searched in that prefix's own text: {@code @} in the item's mod names
- * and ids, {@code #} in its tooltip lines and {@code $} in its tag paths. The reference's {@code ^}
- * colour and {@code &} resource location prefixes are off by default there, so they are no prefixes
- * here: such a token is searched as its own text, as the reference does with its search mode
- * DISABLED. Any other token is searched in the item's name and, because the reference's tooltip
- * search is on by default, its tooltip text as a substring. The list's own order is kept.
+ * the reference's prefixes is searched in that prefix's own text: {@code @} in the item's mod
+ * names, ids and aliases, {@code #} in its tooltip lines and {@code $} in its tag paths. The
+ * reference's {@code ^} colour and {@code &} resource location prefixes are off by default there,
+ * so they are no prefixes here: such a token is searched as its own text, as the reference does
+ * with its search mode DISABLED. Any other token is searched in the item's name and, because the
+ * reference's tooltip search is on by default, its tooltip text as a substring. The list's own
+ * order is kept.
  */
 public final class GrugItemSearch {
     private static final Pattern TOKEN = Pattern.compile("(-?\".*?(?:\"|$)|\\S+)");
@@ -48,7 +50,10 @@ public final class GrugItemSearch {
         /** The paths of the tags the item is in, in lower case, joined by newlines. */
         String tags(int index);
 
-        /** The item's mod names, mod ids and short mod names, in lower case, joined by newlines. */
+        /**
+         * The item's mod names, mod ids, mod aliases and short mod names, in lower case, joined by
+         * newlines.
+         */
         String mods(int index);
     }
 
@@ -212,18 +217,36 @@ public final class GrugItemSearch {
 
     /**
      * The mod text an {@code @} search of one item sees: its mod name, the mod ids the item
-     * answers, and the short names of the mod name ({@code ElementPrefixParser}), each in lower
-     * case with all its whitespace removed, so {@code @justenoughitems} and {@code @jei} both find
-     * JEI's items.
+     * answers, the aliases of those mod ids, and the short names of the mod name ({@code
+     * ElementPrefixParser}), each in lower case with all its whitespace removed, so {@code
+     * @justenoughitems} and {@code @jei} both find JEI's items and {@code @mc} finds vanilla's.
      */
     public static String modText(String modName, String modId) {
         List<String> names = new ArrayList<>();
         appendModText(names, modName);
         appendModText(names, modId);
+        for (String alias : modAliases(modId)) {
+            appendModText(names, alias);
+        }
         for (String shortName : shortModNames(modName)) {
             appendModText(names, shortName);
         }
         return String.join("\n", names);
+    }
+
+    /**
+     * The aliases the reference's {@code @} search reads for a mod id, which its plugins register
+     * and which it searches while its SearchModAliases setting is on, as it is by default ({@code
+     * IngredientFilterConfig.java:28-30}). Only the vanilla plugin registers one unconditionally,
+     * {@code minecraft -> mc} ({@code VanillaPlugin.java:175}): the debug plugin's {@code jei ->
+     * jei} is loaded only when the reference's debug mode asks for it, and {@code @jei} already
+     * finds JEI's items through the mod name and id, so it is no alias here.
+     */
+    public static List<String> modAliases(String modId) {
+        if ("minecraft".equals(modId)) {
+            return Collections.singletonList("mc");
+        }
+        return Collections.emptyList();
     }
 
     private static void appendModText(List<String> names, String value) {

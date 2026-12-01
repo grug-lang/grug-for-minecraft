@@ -6,13 +6,18 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import net.grug.minecraft.core.GrugItemSearch;
+import net.grug.minecraft.core.ModLoaderAdapter;
 
 import org.junit.jupiter.api.Test;
 
+import java.lang.reflect.InvocationHandler;
+import java.lang.reflect.Proxy;
+import java.util.List;
+
 /**
  * Covers the decisions behind the item list, the overlay's two draws and the synthetic press, which
- * a Java test can drive without the game's adapter: which arguments are refused, and what a loader
- * with no item list answers.
+ * a Java test can drive without the game's adapter: which arguments are refused, what a loader with
+ * no item list answers, and what the search reads of an item an adapter answers for.
  */
 class HostFunctionsItemListTest {
 
@@ -144,5 +149,86 @@ class HostFunctionsItemListTest {
         assertTrue(HostFunctions.searchIndexProblem(-1, 1).contains("whole number"));
         assertTrue(HostFunctions.searchIndexProblem(0.5, 1).contains("whole number"));
         assertTrue(HostFunctions.searchIndexProblem(3e9, 1).contains("whole number"));
+    }
+
+    @Test
+    void aSearchNameIsTheDisplayNameWithoutTheGamesFormatting() {
+        // The reference's search name removes the chat formatting before it lower cases the name
+        // (DisplayNameUtil.getLowercaseDisplayNameForSearch), so a formatted name on an older
+        // version still matches a quoted plain search.
+        GrugItemSearch.Fields fields =
+                HostFunctions.searchFields(
+                        adapter(
+                                "minecraft:golden_apple",
+                                "§6Golden §eApple",
+                                "minecraft",
+                                "Minecraft",
+                                List.of("§6Golden §eApple")),
+                        1);
+        assertEquals("golden apple", fields.name(0));
+        assertEquals(List.of(0), GrugItemSearch.search("\"golden apple\"", fields));
+        assertEquals("minecraft\nmc", fields.mods(0));
+    }
+
+    @Test
+    void aSearchNameFallsBackFromTheDisplayNameToTheRegistryNameToEmpty() {
+        GrugItemSearch.Fields noName =
+                HostFunctions.searchFields(adapter(null, null, null, null, List.of()), 1);
+        assertEquals("", noName.name(0));
+        GrugItemSearch.Fields registryName =
+                HostFunctions.searchFields(adapter("grug:engine", null, null, null, List.of()), 1);
+        assertEquals("grug:engine", registryName.name(0));
+    }
+
+    @Test
+    void aMissingModIdFallsBackToTheRegistryNamesNamespace() {
+        GrugItemSearch.Fields fields =
+                HostFunctions.searchFields(
+                        adapter(
+                                "grug:engine",
+                                null,
+                                null,
+                                null,
+                                List.of("Grug Engine", "Power 10")),
+                        1);
+        assertEquals("grug", fields.mods(0));
+        // The tooltip is cleaned with the mod id and the name the fallbacks gave, so its first
+        // line keeps nothing of the mod and the second still holds what the search reads.
+        assertFalse(fields.tooltip(0).contains("grug"));
+        assertTrue(fields.tooltip(0).contains("power 10"));
+    }
+
+    /**
+     * A loader that answers these five calls and the defaults for the rest, which is all the search
+     * reads of an item.
+     */
+    private static ModLoaderAdapter adapter(
+            String registryName,
+            String displayName,
+            String modId,
+            String modName,
+            List<String> tooltipLines) {
+        return (ModLoaderAdapter)
+                Proxy.newProxyInstance(
+                        ModLoaderAdapter.class.getClassLoader(),
+                        new Class<?>[] {ModLoaderAdapter.class},
+                        (proxy, method, args) -> {
+                            switch (method.getName()) {
+                                case "listedItemByIndex":
+                                    return new Object();
+                                case "itemName":
+                                    return registryName;
+                                case "itemDisplayName":
+                                    return displayName;
+                                case "itemModId":
+                                    return modId;
+                                case "itemModName":
+                                    return modName;
+                                case "itemTooltipLines":
+                                    return tooltipLines;
+                                default:
+                                    return InvocationHandler.invokeDefault(proxy, method, args);
+                            }
+                        });
     }
 }
