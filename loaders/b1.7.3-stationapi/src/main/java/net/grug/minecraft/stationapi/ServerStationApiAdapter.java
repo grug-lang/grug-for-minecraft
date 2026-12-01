@@ -1064,11 +1064,9 @@ public class ServerStationApiAdapter extends StationApiAdapter {
                 new ArrayList<>(
                         world.collectEntitiesByClass(
                                 MobEntity.class, Box.create(x1, y1, z1, x2, y2, z2)));
-        // Beta's player is a mob, so the query finds the operator standing in the room. The base
-        // loop already skips them; the client must not be told to forget them either, or the
-        // capture's own camera and hand vanish from a run that only meant to clear the room
+        // biny's PlayerEntity extends LivingEntity rather than MobEntity, so the query holds no
+        // operator to filter, and the tracker is never told to forget the capture's own player
         // (#2066).
-        mobs.removeIf(mob -> mob instanceof PlayerEntity);
         super.clearMobEntities(levelObj, x1, y1, z1, x2, y2, z2);
         EntityTracker tracker =
                 ((net.minecraft.server.MinecraftServer)
