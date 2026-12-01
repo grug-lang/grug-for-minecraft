@@ -1,26 +1,31 @@
 #!/usr/bin/env python3
-"""Dispatch build.yml on a ref only when that ref's own run has finished.
+"""Dispatch build.yml on a ref only when that ref's concurrency group is free.
 
     dispatch-build.py <ref> [gh workflow run arguments...]
 
-`build.yml`'s concurrency cancels an older run of the same ref on every ref but `main`, and a
-dispatch is a new run of that ref. Sending one while the ref's newest `Build` run is still queued or
-in progress therefore cancels that run, and neither produces a verdict: on 2026-11-30 an accept
-dispatch killed a progressing accept 41 minutes in, and its re-dispatch cost 172 runner minutes for
-the one accept. So the newest run of the ref is read first, and a run that has not finished refuses
-the dispatch instead.
+`build.yml`'s concurrency is `Build-<ref>` for every ref but `main`, and `Build-<run_id>` for each
+`main` run, so a dispatch cancels the branch's own `push` and `workflow_dispatch` runs, which share
+`refs/heads/<ref>`, and nothing else. A `pull_request` run's ref is `refs/pull/<n>/merge`, a group of
+its own, and a `main` dispatch cancels nothing at all. Sending a dispatch while the branch's newest
+push or dispatch run is still queued or in progress therefore kills that run, and neither produces a
+verdict: on 2026-11-30 an accept dispatch killed a progressing accept 41 minutes in, and its
+re-dispatch cost 172 runner minutes for the one accept.
 
-A finished run blocks nothing, whatever its conclusion: a red or cancelled run is a verdict, and the
-dispatch to make after it is the point of dispatching again. The newest run decides, so an older run
-that is still going behind a finished one does not refuse a dispatch either, though the concurrency
-may still cancel it.
+So the branch's runs are read first, the newest `push` or `workflow_dispatch` run is the one a
+dispatch would cancel, and while that run has not finished the dispatch is refused. A finished run
+blocks nothing, whatever its conclusion: a red or cancelled run is a verdict, and dispatching again
+after it is the point. A `pull_request` run never blocks a dispatch, and neither does anything for
+`main`, whose four-hourly check is allowed to dispatch while main runs.
 
 Arguments after `<ref>` are passed through to `gh workflow run build.yml`, so this is the same call
 with the same `-f` inputs:
 
-    .github/scripts/dispatch-build.py mods/jei -f mods=jei
+    .github/scripts/dispatch-build.py jei-panel -f mods=jei
 
-The child's output and exit code are passed through: this wrapper adds one check and nothing else.
+The exit code says which outcome it was: 0 when the dispatch ran and `gh` succeeded, 2 when a run
+refused it (the message names the run and how to watch it), and 1 for a usage error, an unreadable
+run list or a `gh` that failed. A failed `gh workflow run` passes its own exit code through, since
+that is the dispatch's failure and not this wrapper's.
 """
 
 from __future__ import annotations
@@ -30,63 +35,105 @@ import json
 import subprocess
 import sys
 
-# The statuses a run reports before it starts or while it runs. A dispatch of the same ref cancels
-# one of these, so each refuses.
+# The statuses a run reports before it starts or while it runs. A run in one of these has not
+# produced a verdict yet, so the dispatch that would cancel it waits.
 BLOCKING = ("queued", "in_progress", "requested", "pending", "waiting")
 
-RUN_COLUMNS = "databaseId,status,headSha,event,createdAt"
+# The events whose runs share a branch's concurrency group, because both run on `refs/heads/<ref>`.
+# A pull request's run is on `refs/pull/<n>/merge` and a main run is in a group of its own.
+GROUP_EVENTS = ("push", "workflow_dispatch")
+
+# The ref a dispatch names for main: every main run is its own concurrency group, so a dispatch on
+# main cancels nothing and must never be refused.
+MAIN_REFS = ("main", "refs/heads/main")
+
+# Enough of a branch's newest runs to find its newest push or dispatch run behind any number of pull
+# request runs.
+RUN_LIMIT = "20"
+RUN_COLUMNS = "databaseId,status,event,headSha,createdAt"
 
 
-def blocking_run(runs: list[dict]) -> dict | None:
+class Parser(argparse.ArgumentParser):
+    """An argument parser whose usage error is exit 1, since exit 2 means a run refused the dispatch."""
+
+    def error(self, message: str) -> None:
+        self.print_usage(sys.stderr)
+        self.exit(1, f"dispatch-build: {message}\n")
+
+
+def list_argv(ref: str) -> list[str]:
+    """The `gh run list` call whose answer decides whether this dispatch is safe."""
+    return [
+        "gh",
+        "run",
+        "list",
+        "--workflow",
+        "build.yml",
+        "--branch",
+        ref,
+        "--limit",
+        RUN_LIMIT,
+        "--json",
+        RUN_COLUMNS,
+    ]
+
+
+def dispatch_argv(ref: str, gh_args: list[str]) -> list[str]:
+    """The `gh workflow run` call this wrapper dispatches, with the caller's own inputs."""
+    return ["gh", "workflow", "run", "build.yml", "--ref", ref, *gh_args]
+
+
+def blocking_run(ref: str, runs: list[dict]) -> dict | None:
     """The run a dispatch of this ref would cancel, or None when the dispatch is safe.
 
-    ``runs`` is `gh run list`'s answer, newest first, so its first entry is the newest run and the
-    one the concurrency would cancel.
+    ``runs`` is `gh run list`'s answer, newest first. Only a `push` or `workflow_dispatch` run shares
+    the branch's concurrency group, so the newest of those decides and the runs between them do not.
+    Nothing blocks a dispatch on main, where every run is its own group.
     """
-    if not runs:
+    if ref in MAIN_REFS:
         return None
-    newest = runs[0]
-    return newest if newest.get("status") in BLOCKING else None
+    for run in runs:
+        if run.get("event") not in GROUP_EVENTS:
+            continue
+        return run if run.get("status") in BLOCKING else None
+    return None
 
 
 def refusal(run: dict) -> str:
     """What to say about a run that refuses the dispatch, naming the run to watch instead."""
     return (
-        f"dispatch-build: the newest Build run of this ref is {run.get('status')} (run"
-        f" {run.get('databaseId')}, head {run.get('headSha')}, created {run.get('createdAt')}), so"
-        " a new dispatch would cancel it and neither would produce a verdict. Watch it with"
+        f"dispatch-build: the newest Build run of this ref that shares its concurrency group is"
+        f" {run.get('status')} (run {run.get('databaseId')}, event {run.get('event')}, head"
+        f" {run.get('headSha')}, created {run.get('createdAt')}), so a new dispatch would cancel it"
+        " and neither would produce a verdict. Watch it with"
         f" .github/scripts/watch-run.sh {run.get('databaseId')} and dispatch again once it has"
         " finished."
     )
 
 
-def newest_run(ref: str) -> subprocess.CompletedProcess:
-    """`gh run list` for this ref's newest Build run, the run a dispatch would cancel."""
-    return subprocess.run(
-        [
-            "gh",
-            "run",
-            "list",
-            "--workflow",
-            "build.yml",
-            "--branch",
-            ref,
-            "--limit",
-            "1",
-            "--json",
-            RUN_COLUMNS,
-        ],
-        capture_output=True,
-        text=True,
-    )
+def read_runs(ref: str) -> tuple[list[dict] | None, str]:
+    """The ref's newest runs, or None and the reason the list could not be read."""
+    try:
+        listed = subprocess.run(list_argv(ref), capture_output=True, text=True)
+    except OSError as e:
+        return None, f"could not ask gh for the runs ({e})"
+    if listed.returncode != 0:
+        return None, (
+            f"could not read the newest Build runs of '{ref}'"
+            f" ({' '.join(listed.stderr.split()) or f'gh exited {listed.returncode}'})"
+        )
+    try:
+        return json.loads(listed.stdout or "[]"), ""
+    except ValueError as e:
+        return None, f"gh answered the newest Build runs of '{ref}' with no run list ({e})"
 
 
 def main(argv: list[str]) -> int:
-    parser = argparse.ArgumentParser(
+    parser = Parser(
         description=(__doc__ or "").split("\n\n")[0],
         epilog="Arguments after <ref> are passed to `gh workflow run build.yml`.",
     )
-    parser.add_argument("ref", help="the branch the dispatch runs, and whose newest run is checked")
+    parser.add_argument("ref", help="the branch the dispatch runs, and whose runs are checked")
     parser.add_argument(
         "gh_args",
         nargs=argparse.REMAINDER,
@@ -94,48 +141,38 @@ def main(argv: list[str]) -> int:
     )
     args = parser.parse_args(argv)
 
-    try:
-        listed = newest_run(args.ref)
-    except OSError as e:
+    runs, problem = read_runs(args.ref)
+    if runs is None:
         print(
-            f"dispatch-build: could not ask gh for the runs ({e}), so this dispatch fails",
-            file=sys.stderr,
-        )
-        return 1
-    if listed.returncode != 0:
-        print(
-            f"dispatch-build: could not read the newest Build run of '{args.ref}'"
-            f" ({' '.join(listed.stderr.split())}), so this dispatch fails rather than risk"
-            " cancelling a run it cannot see",
-            file=sys.stderr,
-        )
-        return 1
-    try:
-        runs = json.loads(listed.stdout or "[]")
-    except ValueError as e:
-        print(
-            f"dispatch-build: gh answered the newest Build run of '{args.ref}' with something that"
-            f" is no run list ({e}), so this dispatch fails",
+            f"dispatch-build: {problem}, so this dispatch fails rather than risk cancelling a run",
             file=sys.stderr,
         )
         return 1
 
-    run = blocking_run(runs)
+    run = blocking_run(args.ref, runs)
     if run:
         print(refusal(run), file=sys.stderr)
-        return 1
-    if runs:
+        return 2
+
+    if args.ref in MAIN_REFS:
         print(
-            f"dispatch-build: the newest Build run of '{args.ref}' is {runs[0].get('status')},"
-            " which blocks nothing, so this dispatch is safe"
+            "dispatch-build: every main run is its own concurrency group, so this dispatch cancels"
+            " nothing"
         )
     else:
-        print(f"dispatch-build: '{args.ref}' has no Build run yet, so this dispatch is the first")
+        newest = next((r for r in runs if r.get("event") in GROUP_EVENTS), None)
+        if newest:
+            print(
+                f"dispatch-build: the newest push or dispatch run of '{args.ref}' is"
+                f" {newest.get('status')}, which blocks nothing, so this dispatch is safe"
+            )
+        else:
+            print(
+                f"dispatch-build: '{args.ref}' has no push or dispatch run to cancel, so this"
+                " dispatch is safe"
+            )
 
-    dispatched = subprocess.run(
-        ["gh", "workflow", "run", "build.yml", "--ref", args.ref, *args.gh_args]
-    )
-    return dispatched.returncode
+    return subprocess.run(dispatch_argv(args.ref, args.gh_args)).returncode
 
 
 if __name__ == "__main__":

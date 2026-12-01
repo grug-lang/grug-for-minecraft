@@ -288,9 +288,10 @@ build batch with `./gradlew --stop` in that loader's directory.
   missed release, not a routine Sunday.
 - Build's concurrency cancels an older run of the same ref, except on `main`. To run several
   variants at once, push the same commit to throwaway branches and dispatch each; delete them when
-  done. A dispatch waits for that ref's run to finish: `.github/scripts/dispatch-build.py <ref>
-  [args]` refuses while the ref's newest `Build` run is queued or in progress and names the run to
-  watch, because the concurrency cancels one of the two and neither produces a verdict. On
+  done. A dispatch goes through `.github/scripts/dispatch-build.py <ref> [args]`, which refuses while
+  that ref has a queued or running `push` or `workflow_dispatch` run, the two that share its
+  concurrency group, because the concurrency cancels one of the two and neither produces a verdict,
+  while a pull request's run and a run on `main` are groups of their own and do not block it. On
   2026-11-28 six of ten dispatches were cancelled, 1,060.6 of 1,503.9 dispatch minutes, and five
   dispatches of one branch spent 689.5 between them for nothing. A push cancels the same way: three
   push supersessions on 2026-11-29 spent 219.7 job minutes, 7.2 % of that window, so a subagent
