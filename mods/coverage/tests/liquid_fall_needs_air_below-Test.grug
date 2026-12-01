@@ -1,0 +1,72 @@
+# A liquid above a cell that cannot receive one leaves that cell alone (#2035). Vanilla's liquid
+# update fills a cell below a source only when the cell is one it may replace: air is, and a solid
+# block is not, so stone under a source keeps its cell and no liquid reaches it. A cell that already
+# holds the same liquid is not replaced by a second one either: the flow merges into the liquid that
+# is there, which stays the liquid Level.get_liquid names minecraft:water on every loader.
+# The four loaders before 1.20.6 start that update when a neighbour of the still block changes, so
+# the air over the water is notified, as notify_liquid-Test.grug does, and the update runs on the
+# level's next tick, which the world clock shows has happened.
+# The cells are read through the game rather than trusted: a host that dropped a flowing liquid into
+# any cell below a notified source would replace the stone, and a pump reading Level.is_liquid_source
+# would then find liquid where the game has a floor. Nothing here depends on which block a loader
+# uses for the flowing case, or on whether a loader turns the notified block into it at all.
+phase: number = 0
+changed_at: number = -1
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y()) + 20
+    z: number = Math.floor(origin.z())
+
+    if phase == 0 {
+        # Stone below: solid ground, which no liquid update fills. The air above the water is the
+        # cell a change notifies, so the water is the neighbour the update runs for.
+        level.place_block(x, y - 1, z, "minecraft:stone")
+        level.place_block(x, y + 1, z, "minecraft:air")
+        level.place_block(x, y, z, "minecraft:water")
+        ctx.notify_neighbors(level, x, y + 1, z)
+        changed_at = level.get_time()
+        phase = 1
+        ctx.not_done()
+        return
+    }
+
+    if phase == 1 {
+        # A fall the change scheduled lands on the level's next tick, and a clock past the one read
+        # at the change is that tick having run: a liquid that could have reached the cell would be
+        # there by now.
+        if level.get_time() <= changed_at {
+            ctx.not_done()
+            return
+        }
+        ctx.assert(level.get_block(x, y - 1, z) == "minecraft:stone", "The stone under the water should keep its cell.")
+        ctx.assert(not level.get_liquid(x, y - 1, z).has(), "The cell under a source should hold no liquid while a solid block is there.")
+        source_water: Option[string] = level.get_liquid(x, y, z)
+        ctx.assert(source_water.has(), "The water above the stone should still be a liquid.")
+        ctx.assert(source_water.unwrap() == "minecraft:water", "The liquid above the stone should still be named minecraft:water.")
+
+        # Water below: the cell already holds the liquid, so the source above it has nothing to
+        # replace. The stone is swapped for water so both cases read the same column.
+        level.place_block(x, y - 1, z, "minecraft:water")
+        level.place_block(x, y + 1, z, "minecraft:air")
+        level.place_block(x, y, z, "minecraft:water")
+        ctx.notify_neighbors(level, x, y + 1, z)
+        changed_at = level.get_time()
+        phase = 2
+        ctx.not_done()
+        return
+    }
+
+    if level.get_time() <= changed_at {
+        ctx.not_done()
+        return
+    }
+    below_water: Option[string] = level.get_liquid(x, y - 1, z)
+    ctx.assert(below_water.has(), "The cell under the source should still hold a liquid.")
+    ctx.assert(below_water.unwrap() == "minecraft:water", "The liquid under the source should still be water.")
+    source_water: Option[string] = level.get_liquid(x, y, z)
+    ctx.assert(source_water.has(), "The water above the water should still be a liquid.")
+    ctx.assert(source_water.unwrap() == "minecraft:water", "The liquid above the water should still be named minecraft:water.")
+}

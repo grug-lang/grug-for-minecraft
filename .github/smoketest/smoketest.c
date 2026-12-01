@@ -380,10 +380,7 @@ static bool liquid_is_source(const char* name, int level) {
 // with the flowing liquid, and a cell holding anything a liquid cannot replace, which is a solid
 // block or another liquid, keeps what it has. A missing cell is air, as the toy world's reads say.
 static bool liquid_falls_into(const char* name) {
-    // The coverage run asks this only about the cell a fall can enter: no committed mods/coverage/
-    // test notifies a liquid standing on a solid or liquid cell and then lets the level tick, which
-    // is the case pump_source-Test reaches from buildcraft/tests. The selftest pins those answers.
-    return !toy_solid(name) && !toy_liquid(name);  // SMOKETEST_EXCL_BRANCH: no committed mods/coverage/ test asks about a cell that keeps its block
+    return !toy_solid(name) && !toy_liquid(name);
 }
 // Block light as a real level holds it: the game spreads one level less per block through the six
 // neighbours and a solid block stops it. The scatter model this replaces (one level less per block of
@@ -3619,10 +3616,7 @@ static void flow_pending(void) {
         long x = world[i].x, y = world[i].y, z = world[i].z;
         struct block* below = find_block(x, y - 1, z);
         const char* target = below ? below->name : NULL;
-        // The cell that keeps its block is never read: no committed coverage test notifies a liquid
-        // standing on a solid or liquid cell and then lets the level tick. pump_source-Test has the
-        // solid case but lives in buildcraft/tests, which the coverage run does not read.
-        if (!liquid_falls_into(target)) continue;  // SMOKETEST_EXCL_BRANCH: every committed mods/coverage/ fall lands in a cell that takes it
+        if (!liquid_falls_into(target)) continue;
         set_block_level(x, y - 1, z, flow, 1);
     }
 }
