@@ -32,9 +32,9 @@ package net.grug.minecraft.core;
  * #AREA_TOP} above their feet, which covers the bands the tests build their fixtures in, and the
  * room's own box wherever that reaches past the area. That is what lets every test start from the
  * same empty world instead of from what an earlier test, or an earlier suite pass, left behind. See
- * #254. The mobs standing in that area go with it, silently, because the clearing takes the ground
- * out from under them: one that falls or suffocates on a later tick dies there and drops its loot
- * onto the room's floor, long after the sweep that ran while it was still alive (#1752).
+ * #254. The mobs standing in the box it clears go with it, silently, because the clearing takes the
+ * ground out from under them: one that falls or suffocates on a later tick dies there and drops its
+ * loot onto the room's floor, long after the sweep that ran while it was still alive (#1752).
  *
  * <p>The one block a caller may ask to keep is the one at the player's feet, which is where a
  * non-full floor such as a slab sits. Only the b1.7.3-ornithe server asks, and only for a block
@@ -192,7 +192,14 @@ public final class GrugTestBox {
         }
         if (roomIsWhole) {
             clearMobs(
-                    adapter, level, areaMinX, wallBottomY, areaMinZ, areaMaxX, areaTopY, areaMaxZ);
+                    adapter,
+                    level,
+                    clearMinX,
+                    wallBottomY,
+                    clearMinZ,
+                    clearMaxX,
+                    clearMaxY,
+                    clearMaxZ);
             clearItems(
                     adapter,
                     level,
@@ -258,8 +265,11 @@ public final class GrugTestBox {
         // The mobs go first, silently, before the items: the block clearing above took the ground
         // out from under whatever stood in it, and a mob that falls or suffocates after the build
         // dies on a later tick and drops its loot onto the room's floor, after this sweep. A bone
-        // landed in the Build Guide's sphere capture that way (#1752).
-        clearMobs(adapter, level, areaMinX, wallBottomY, areaMinZ, areaMaxX, areaTopY, areaMaxZ);
+        // landed in the Build Guide's sphere capture that way (#1752). The box is the one the item
+        // sweep gets, because the clearing takes the ring a room wider than the test area reaches
+        // down to the wall's bottom.
+        clearMobs(
+                adapter, level, clearMinX, wallBottomY, clearMinZ, clearMaxX, clearMaxY, clearMaxZ);
 
         // The items go last, once the room is sealed again: whatever the block clearing freed and
         // whatever else is in the area. The player picks up anything that lands near them, and an
@@ -296,11 +306,10 @@ public final class GrugTestBox {
      * it at the end of the test means no gap can let the player pick up what the test dropped. See
      * #321 and #323.
      *
-     * <p>The mobs go first, over the same box and for the reason the build does it: the item sweep
-     * leaves a mob the box holds to the mob sweep, so this sweep has to take that half itself or a
-     * mob the test spawned inside it would outlive the test. What the item sweep keeps is the mobs
-     * {@code spawn_mob} added outside the box, wherever they stand, so it removes those wherever
-     * they are.
+     * <p>The mobs go first, over the same box and for the reason the build does it: a mob the box
+     * holds is swept silently before its ground is gone. The item sweep then takes every mob {@code
+     * spawn_mob} added that the mob sweep did not, wherever it stands, so no mob a test spawned
+     * outlives it.
      *
      * <p>The bottom is the lowest the room's walls can reach, since a test can rebuild the room
      * with a bigger radius and this does not know which one it asked for.
@@ -350,28 +359,6 @@ public final class GrugTestBox {
     /** The area's half-size in blocks, for a caller that walks the chunks it covers. */
     public static int areaRadius() {
         return AREA_RADIUS;
-    }
-
-    /**
-     * Whether a mob standing at {@code (x, y, z)} is inside the box a sweep hands a loader. The
-     * room build and the end-of-test sweep both call the mob sweep first with the box the item
-     * sweep then takes, and the game's own query finds every mob inside it, so the item sweep
-     * leaves those alone: it holds only the mobs {@code spawn_mob} added that stand outside the
-     * box, wherever they are, and the two halves together leave none alive past the test. The split
-     * also means a test can prove the mob sweep ran, because a missing one leaves a mob inside the
-     * box for the count to see (#1752, #2066).
-     */
-    public static boolean insideSweepBox(
-            double x1,
-            double y1,
-            double z1,
-            double x2,
-            double y2,
-            double z2,
-            double x,
-            double y,
-            double z) {
-        return x >= x1 && x <= x2 && y >= y1 && y <= y2 && z >= z1 && z <= z2;
     }
 
     /** Removes the mob entities from the area whose last cleared block is the max corner. */

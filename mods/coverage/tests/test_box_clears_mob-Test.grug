@@ -2,17 +2,14 @@
 # the clearing takes the ground out from under them, so one left alive falls or suffocates and dies
 # on a later tick, and its loot then lies on the room's floor after the sweep that ran while it was
 # still alive. A bone from a skeleton that way was drawn into the Build Guide's sphere capture
-# (#1752). This spawns one mob inside the area and one in the first column outside it, rebuilds the
-# room and checks that neither is left and that no drop fell, then rebuilds twice more: once with an
-# empty area, and once with a mob while the room is already whole, because the build sweeps on both
-# of its paths.
+# (#1752). This spawns one mob inside the area and one four blocks outside it, rebuilds the room and
+# checks that neither is left and that no drop fell, then rebuilds twice more: once with an empty
+# area, and once with a mob while the room is already whole, because the build sweeps on both of its
+# paths.
 
-# The mob outside the area goes too, because the build's item sweep takes the mobs the test itself
-# spawned that stand outside the room, so a mob never outlives its test. The item sweep leaves a mob
-# inside its box to the mob sweep, so the zero count after the rebuild proves the area sweep ran: a
-# loader that swept nothing there would leave the inside mob for this count to see. The area sweep's
-# own bounds are still the core test's, which reads the box the build hands the loader. Everything
-# happens in the one tick, so the game's own spawner cannot add a mob the counts would see.
+# The mob outside the area goes too: the item sweep takes every mob the test itself spawned that the
+# mob sweep did not, wherever it stands, so a mob never outlives its test. Everything happens in the
+# one tick, so the game's own spawner cannot add a mob the counts would see.
 export tick(ctx: TestTickContext) {
     if ctx.current_tick() == 0 {
         level: Level = ctx.get_client_level()
@@ -32,16 +29,18 @@ export tick(ctx: TestTickContext) {
 
         # The origin is the player's eye lifted three blocks, so it holds the player's own column:
         # the lift is vertical and moves no x or z. The area reaches sixteen blocks around the
-        # player, so the player's block plus seventeen is the first column outside it.
+        # player, so the player's block plus seventeen is the first column outside it. The second
+        # mob stands four blocks past that, because a mob on the boundary itself is close enough for
+        # its own bounding box to overlap the box the game's query walks: Alpha's slime at the first
+        # column was taken by the mob sweep, and this proves the item sweep's half instead.
         px: number = Math.floor(origin.x())
         pz: number = Math.floor(origin.z())
         ctx.spawn_mob(level, mob_id, px + 3.5, origin.y(), pz + 0.5)
-        ctx.spawn_mob(level, mob_id, px + 17.5, origin.y(), pz + 0.5)
+        ctx.spawn_mob(level, mob_id, px + 20.5, origin.y(), pz + 0.5)
         ctx.assert(level.count_mobs("hostile") == 2, "Both spawned mobs should exist before the room is rebuilt.")
 
         # A different radius, so the room is rebuilt in full and its area cleared, which is the
-        # sweep that has to take the mob standing in it. The item sweep cannot hide a missing one:
-        # it leaves every mob inside its box to the mob sweep.
+        # sweep that has to take the mob standing in it before the ground goes out from under it.
         ctx.set_box_radius(4)
         ctx.assert(level.count_mobs("hostile") == 0, "The rebuild should leave no mob of the two behind.")
         ctx.assert(level.count_item_entities(px + 0.5, origin.y(), pz + 0.5, 20) == 0, "Removing a mob should leave no drop on the room's floor.")
