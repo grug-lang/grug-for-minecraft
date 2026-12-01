@@ -1,18 +1,19 @@
 # A Circle of radius 12 along Z, captured in the world: the room is rebuilt at radius 27 and the
 # set's origin is shifted twenty blocks ahead instead of twelve, with a typed radius 12 and one
-# enum click that turns the circle from the X plane to the Z one. The 800 by 720 crop is wider than
-# the default, so the circle and the room behind it are both in frame. Radius 27 keeps the ceiling
-# at y 125 in b1.7.3, whose save puts the feet at y 70 in a 128-high world; radius 30 placed it at
-# 131, outside the world. The clearing digs far below the ground a later room leaves, so the test
-# fills the area back before it ends; a later test that steps off its own room would otherwise fall
-# to its death.
+# enum click that turns the circle from the X plane to the Z one. The 800 by 400 crop is wider than
+# the default and ends on the room's wall above its floor seam, so the circle's crown and both
+# shoulders are in frame against the wall while the floor where a mob can stand is not (see W9).
+# Radius 27 keeps the ceiling at y 125 in b1.7.3, whose save puts the feet at y 70 in a 128-high
+# world; radius 30 placed it at 131, outside the world. The clearing digs far below the ground a
+# later room leaves, so the test fills the area back before it ends; a later test that steps off its
+# own room would otherwise fall to its death.
 step: number = 0
 # Whether the room and the GUI scale are already asked for. Step 0 repeats every tick until the
 # world settles, and asking for the room again rebuilds it, which schedules its light again, so the
 # settle answer would never be true.
 room: bool = false
 # Whether the noon pin has been asked for. It is asked once, and the 40-tick wait that follows
-# lets the client learn it before the room is built, so the room's mesh is lit by noon.
+# lets the client learn it before the room is built, so the frame is captured at noon.
 timed: bool = false
 # Whether that wait is over. Step 0 repeats every tick until the world settles, so the wait has to
 # run once: re-arming it on every pass gave the settle poll 40 ticks of delay between two reads.
@@ -50,12 +51,10 @@ export tick(ctx: TestTickContext) {
         if not me.owned_screens_supported() or not me.world_overlay_supported() or me.on_dedicated_server() {
             return
         }
-        # This room is the one capture whose frame holds the open sky: its shell reaches past the
-        # cleared area, so the capture looks out over the terrain at the level's own light, and the
-        # hour the frames land on sets what it renders (the same code captured dusk in one run and
-        # dawn in the next). Noon is 6000, whose darkness stays 0 for about 5000 ticks either side,
-        # which covers the whole test budget. A joined client learns the time from the server's
-        # packet, so the room is built only after the 40 ticks.
+        # The crop's wall is 28 blocks away, where the level's fog takes the sky's colour, so the
+        # hour the frames land on tints it. Noon is 6000, whose darkness stays 0 for about 5000
+        # ticks either side, which covers the whole test budget. A joined client learns the time from
+        # the server's packet, so the room is built only after the 40 ticks.
         if not timed {
             level: Level = ctx.get_client_level()
             level.set_time(6000)
@@ -337,15 +336,22 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 25 {
-        # W9: a 800 by 720 crop (240, 0, 1040, 720) around the crosshair, wider than the default.
-        # The capture is taken from a state that has stopped moving: forty captures of this crop have
-        # to agree before the golden is compared, so a name still fading from green to white or a set
-        # whose block count is not final yet cannot be pinned. See _settled.
-        if not _settled(ctx, 240, 0, 1040, 720) {
+        # W9: a 800 by 400 crop (240, 0, 1040, 400) of the wall behind the crosshair, wider than the
+        # default and ending on the wall above the floor seam. The seam is 28 blocks from the
+        # camera, outside the 16 blocks the runner clears mobs from, so a mob standing on the floor
+        # there is in a full-height crop, and whichever run's frame it lands in is a golden the
+        # other run does not reproduce: run 46708505851's 1.2.5 capture holds a white sheep in 30 by
+        # 29 pixels at (472, 420), and run 46722102269's does not. Everything above the seam is the
+        # room's own wall, which the build puts there, and the ring's crown and both shoulders
+        # against it pin the circle's radius and its Z-plane direction. The capture is taken from a
+        # state that has stopped moving: forty captures of this crop have to agree before the golden
+        # is compared, so a name still fading from green to white or a set whose block count is not
+        # final yet cannot be pinned. See _settled.
+        if not _settled(ctx, 240, 0, 1040, 400) {
             ctx.not_done()
             return
         }
-        ctx.screenshot().equals(r"screenshots/edge_huge_radius", 240, 0, 1040, 720)
+        ctx.screenshot().equals(r"screenshots/edge_huge_radius", 240, 0, 1040, 400)
         step = 26
         ctx.not_done()
         return
