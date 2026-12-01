@@ -9,6 +9,12 @@
 # The chord is pressed twice with the key held, and the pair has to flip the drawing once (#2095):
 # the second press is the repeat a held key sends, and a toggle that read it would leave the drawing
 # as it was.
+# The PNG the two calls name is then replaced on disk, and a frame after the loader's own reload has
+# to show the new pixels rather than the image the first frame uploaded (#2094). That PNG is a name
+# only this mod ships, because 1.20.6 resolves a mod's asset path through a shared namespace: a name
+# another mod ships too would be drawn from that mod's copy, and the file this test replaces would
+# not be the one on the screen. The shipped image is put back at the end, so a run that dies later
+# cannot leave the swap for the next one.
 # The smoketest paints nothing, so it makes the two calls and skips the captures.
 started: bool = false
 opened: bool = false
@@ -17,6 +23,13 @@ step: number = 0
 attempts: number = 0
 retry_at: number = 0
 before: Option[Screenshot] = Option.new()
+after: Option[Screenshot] = Option.new()
+change_baseline: number = -1
+reload_baseline: number = -1
+
+# The texture both draws name, which the overlay host uploads once and the reload below replaces. No
+# other mod ships this name, so 1.20.6's shared namespace serves this mod's copy of it too.
+texture: string = "coverage/assets/grug/textures/gui/overlay_draw.png"
 
 # The window is 1280 by 720 at a GUI scale of 3, which the crop below assumes, as the item list's
 # own capture test explains.
@@ -24,8 +37,8 @@ frame_scale: number = 3
 
 export init(ctx: TestInitContext) {
     # A loader that reads the back buffer can serve a capture a frame drawn several ticks ago, so
-    # the textures are waited for in captures taken 30 ticks apart, up to eight times.
-    ctx.set_max_ticks(600)
+    # the textures are waited for in captures taken 30 ticks apart, up to eight times, twice.
+    ctx.set_max_ticks(900)
 }
 
 export tick(ctx: TestTickContext) {
@@ -108,26 +121,81 @@ export tick(ctx: TestTickContext) {
     # A frame is not drawn between every two ticks, and the older loaders read the back buffer
     # rather than waiting for a frame of their own, so the textures are waited for instead of
     # assumed.
-    if ctx.current_tick() < retry_at + 30 {
+    if step == 2 {
+        if ctx.current_tick() < retry_at + 30 {
+            ctx.not_done()
+            return
+        }
+        after.set(ctx.screenshot().capture(_left(ctx), _top(ctx), _right(ctx), _bottom(ctx)))
+        # One percent of the crop is the bar, the same one this capture was retried for: the two
+        # textures cover part of the crop and only their opaque pixels count, so a frame that drew
+        # both changes a few percent of it, and a frame that drew neither changes nothing.
+        if after.unwrap().change_from(before.unwrap()) < 1 {
+            attempts = attempts + 1
+            ctx.assert(attempts < 8, "Two presses of the held chord should flip the overlay's textures once.")
+            retry_at = ctx.current_tick()
+            ctx.not_done()
+            return
+        }
+        # The file the drawing was uploaded from is replaced, and the loader reports the change.
+        change_baseline = ctx.hot_reload_count(texture)
+        reload_baseline = ctx.reload_count(texture)
+        ctx.set_mod_file_state(texture, "swapped")
+        step = 3
         ctx.not_done()
         return
     }
-    after: Screenshot = ctx.screenshot().capture(_left(ctx), _top(ctx), _right(ctx), _bottom(ctx))
-    # One percent of the crop is the bar, the same one this capture was retried for: the two textures
-    # cover part of the crop and only their opaque pixels count, so a frame that drew both changes a
-    # few percent of it, and a frame that drew neither changes nothing.
-    if after.change_from(before.unwrap()) < 1 {
-        attempts = attempts + 1
-        ctx.assert(attempts < 8, "Two presses of the held chord should flip the overlay's textures once.")
+
+    # Waiting on the counts rather than on a number of ticks is what tells the engine's report from
+    # the loader's reload, which a slow filesystem or a reload off-thread answers later.
+    if step == 3 {
+        if ctx.hot_reload_count(texture) <= change_baseline {
+            ctx.not_done()
+            return
+        }
+        step = 4
+        ctx.not_done()
+        return
+    }
+
+    if step == 4 {
+        if ctx.reload_count(texture) <= reload_baseline {
+            ctx.not_done()
+            return
+        }
         retry_at = ctx.current_tick()
+        attempts = 0
+        step = 5
         ctx.not_done()
         return
     }
-    # The two presses above left the chord held, so this press is its repeat and only lets the key
-    # go; the one after it is a fresh press and switches the drawing off.
-    ctx.assert(ctx.press_screen_key(88, true, true, true), "The overlay should take the repeat that lets Ctrl+Shift+X go.")
-    ctx.assert(ctx.press_screen_key(88, true, true, true), "The overlay should take Ctrl+Shift+X again.")
-    ctx.close_screen()
+
+    if step == 5 {
+        # The loader forgets its settled frames when a reload finishes, so this holds until frames
+        # drawn after it have ended idle: a capture right after the count rose once read the old
+        # frame on 1.20.6 (#324).
+        if ctx.current_tick() < retry_at + 30 or not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        reloaded: Screenshot = ctx.screenshot().capture(_left(ctx), _top(ctx), _right(ctx), _bottom(ctx))
+        # The new image is a different colour across the whole crop, so a drawing that still binds
+        # the id uploaded for the old file changes nothing, however many frames pass (#2094).
+        if reloaded.change_from(after.unwrap()) < 1 {
+            attempts = attempts + 1
+            ctx.assert(attempts < 8, "A reloaded overlay texture should be drawn from the new file.")
+            retry_at = ctx.current_tick()
+            ctx.not_done()
+            return
+        }
+        # The two presses above left the chord held, so this press is its repeat and only lets the
+        # key go; the one after it is a fresh press and switches the drawing off. The shipped image
+        # goes back so no later test can see the swapped one.
+        ctx.assert(ctx.press_screen_key(88, true, true, true), "The overlay should take the repeat that lets Ctrl+Shift+X go.")
+        ctx.assert(ctx.press_screen_key(88, true, true, true), "The overlay should take Ctrl+Shift+X again.")
+        ctx.set_mod_file_state(texture, "normal")
+        ctx.close_screen()
+    }
 }
 
 # The rectangle the two texture draws cover, in scaled pixels: the plain one starts 11 pixels right of

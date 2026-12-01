@@ -12,6 +12,7 @@ import net.grug.minecraft.grug.GrugModsWatcher;
 import net.grug.minecraft.grug.GrugReference;
 import net.grug.minecraft.grug.GrugScreenshots;
 import net.grug.minecraft.stationapi.client.GrugModelRenderer;
+import net.grug.minecraft.stationapi.client.GrugOverlayHost;
 import net.grug.minecraft.stationapi.events.init.ClientInitListener;
 import net.grug.minecraft.stationapi.events.init.InitListener;
 import net.minecraft.client.Minecraft;
@@ -477,6 +478,11 @@ public class GrugClientHooks {
             hotReload = null;
             String[] reloaded = hotReloadBatch.toArray(new String[0]);
             hotReloadBatch.clear();
+            // The overlay PNGs are uploaded by the overlay host itself rather than by the asset
+            // reload, so its ids are dropped and deleted once that reload is done: the change may
+            // have replaced a PNG a frame already uploaded, and the id it kept would bind the old
+            // image for the rest of the session (#2094).
+            GrugOverlayHost.reloadTextures();
             GrugModsWatcher.noteLoaderReloadFinished(reloaded);
         }
 

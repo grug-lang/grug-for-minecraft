@@ -320,6 +320,28 @@ public final class GrugOverlayHost {
         return textureId;
     }
 
+    /**
+     * Forgets the ids uploaded for the mod's overlay textures, and deletes them, because a hot
+     * reload may have replaced every PNG they were read from (#2094). {@link #textureId} would
+     * otherwise keep binding the image it uploaded for the old file for the rest of the session,
+     * and each read allocates a new id, so dropping only the map would leak one GL texture per
+     * reload.
+     *
+     * <p>The delete goes through {@code RenderEngine.deleteTexture} rather than {@code
+     * GL11.glDeleteTextures}: the engine also holds the image it uploaded under this id, and its
+     * own {@code refreshTextures} would upload that old image into the freed name again, where the
+     * host has forgotten it and nothing would ever free it.
+     */
+    public static void reloadTextures() {
+        Minecraft minecraft = ModLoader.getMinecraftInstance();
+        for (Integer id : textureIds.values()) {
+            if (id != null && id >= 0) {
+                minecraft.renderEngine.deleteTexture(id);
+            }
+        }
+        textureIds.clear();
+    }
+
     /** The GL ids of the overlay textures already uploaded, by the path the script named. */
     private static final Map<String, Integer> textureIds = new java.util.HashMap<>();
 
