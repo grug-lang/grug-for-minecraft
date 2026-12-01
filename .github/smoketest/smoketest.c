@@ -272,8 +272,13 @@ static void free_test_state(void) {
 // SECTION: World storage
 // =============================================================================================
 // The toy world: a sparse list of the blocks that are not air. A real level is a chunk store; no
-// test reads more than a few hundred positions.
-struct block { long x, y, z; char* name; };
+// test reads more than a few hundred positions. A liquid also carries its level, the metadata the
+// four loaders before 1.20.6 give it: 0 is a source, or a block a change just turned into the
+// flowing one, and 1 is a liquid that flowed or fell (#2035). Every other block keeps 0. A liquid a
+// change turned flowing also carries a scheduled fall, which the level's next tick takes (see
+// flow_pending): vanilla sets a block update rather than filling the cell below at once, and a test
+// that never ticks the level, such as one that only ticks a block entity, sees no fall at all.
+struct block { long x, y, z; char* name; int level; int falls; };
 static struct block* world;
 static size_t nworld, capworld;
 // The origin a test reads is the eye plus GrugTestOrigin's 3 block lift, and the eye is the game's own
@@ -290,9 +295,13 @@ static struct block* find_block(long x, long y, long z) {
         if (world[i].x == x && world[i].y == y && world[i].z == z) return &world[i];
     return NULL;
 }
-static void set_block(long x, long y, long z, const char* name) {
+// A write of what a cell already holds changes nothing the world reads, so it leaves world_rev alone
+// and only clears a pending fall: the level is part of the world the light field rebuilds from, so a
+// write that changes it is a change. A placed block is level 0 (set_block): a still liquid put down
+// is a source, and a flowing block a test places directly is what the game's default state gives it.
+static void set_block_level(long x, long y, long z, const char* name, int level) {
     struct block* b = find_block(x, y, z);
-    if (b && !strcmp(b->name, name)) return;
+    if (b && !strcmp(b->name, name) && b->level == level) { b->falls = 0; return; }
     if (!b) {
         if (nworld == capworld) {
             capworld = capworld ? capworld * 2 : 256;
@@ -303,7 +312,12 @@ static void set_block(long x, long y, long z, const char* name) {
     }
     free(b->name);
     b->name = xstrdup(name);
+    b->level = level;
+    b->falls = 0;
     world_rev++;
+}
+static void set_block(long x, long y, long z, const char* name) {
+    set_block_level(x, y, z, name, 0);
 }
 static void clear_world(void) {
     for (size_t i = 0; i < nworld; i++) free(world[i].name);
@@ -352,6 +366,24 @@ static bool toy_solid(const char* name) {
 static const char* canonical_liquid(const char* name);
 static bool toy_liquid(const char* name) {
     return name && canonical_liquid(name) != NULL;
+}
+// Whether a liquid cell is a source rather than a liquid that only flows (#2035). The four loaders
+// before 1.20.6 answer from the block's metadata and not its block id: TilePump.isPumpableLiquid's
+// rule is 0, a neighbour change leaves a just-converted flowing block at 0 for its first tick, and
+// a spread or fallen liquid carries a level from 1 to 8 (Grug125Adapter.isLiquidSource). The toy
+// world's level is that metadata, so a still block and a flowing block of level 0 are sources and a
+// flowing block of level 1 is not. A block that is not a liquid is never one.
+static bool liquid_is_source(const char* name, int level) {
+    return toy_liquid(name) && level == 0;
+}
+// Whether a liquid above this cell flows down into it. Vanilla fills an air cell below a source
+// with the flowing liquid, and a cell holding anything a liquid cannot replace, which is a solid
+// block or another liquid, keeps what it has. A missing cell is air, as the toy world's reads say.
+static bool liquid_falls_into(const char* name) {
+    // The coverage run asks this only about the cell a fall can enter: no committed mods/coverage/
+    // test notifies a liquid standing on a solid or liquid cell and then lets the level tick, which
+    // is the case pump_source-Test reaches from buildcraft/tests. The selftest pins those answers.
+    return !toy_solid(name) && !toy_liquid(name);  // SMOKETEST_EXCL_BRANCH: no committed mods/coverage/ test asks about a cell that keeps its block
 }
 // Block light as a real level holds it: the game spreads one level less per block through the six
 // neighbours and a solid block stops it. The scatter model this replaces (one level less per block of
@@ -941,15 +973,16 @@ static union grug_value Level_get_liquid(ARGS) {
     return id(o);
 }
 REGISTER("Level", "get_liquid", Level_get_liquid);
-// Whether that liquid is a source rather than flowing (#2035). The toy world stores a liquid under
-// the name it was placed as, flowing_water included, so a still water or lava block is the source
-// and the flowing one beside it is not, which is the distinction Level.get_liquid deliberately loses.
+// Whether that liquid is a source rather than flowing (#2035), from the block's level the way the
+// four loaders before 1.20.6 read its metadata: a still water or lava block is one, and so is the
+// flowing block a neighbour change just made, while a liquid that fell into the cell below a source
+// is not. That is the distinction Level.get_liquid deliberately loses.
 static union grug_value Level_is_liquid_source(ARGS) {
     UNUSED;
     long p[3];
     pos_arg(a, p);
     struct block* b = find_block(p[0], p[1], p[2]);
-    return boolean(b && (!strcmp(b->name, "minecraft:water") || !strcmp(b->name, "minecraft:lava")));
+    return boolean(b && liquid_is_source(b->name, b->level));
 }
 REGISTER("Level", "is_liquid_source", Level_is_liquid_source);
 // The three light reads a scan's rule needs (#1255), from the toy model, and whether the game's
@@ -3557,15 +3590,41 @@ static union grug_value TTC_tick_block_entity(ARGS) {
     return none();
 }
 REGISTER("TestTickContext", "tick_block_entity", TTC_tick_block_entity);
-// notify_neighbors (neighbor_change-Test, expect_response_*_stale-Test and liquid_flow-Test): a still
-// liquid beside the notified block turns into the flowing block, which is what the four loaders before
-// 1.20.6 do when a neighbour changes, and then the grug block entity at each of the six neighbours of
-// the position gets on_neighbor_change. Its error is raised again so the tick aborts, as the
-// stale-response tests expect.
+// notify_neighbors (neighbor_change-Test, expect_response_*_stale-Test, notify_liquid-Test,
+// level_is_liquid_source-Test and pump_source-Test): a still liquid beside the notified block turns
+// into the flowing block, which is what the four loaders before 1.20.6 do when a neighbour changes.
+// The change leaves the converted block at metadata 0, so it is still a source for that tick, and it
+// schedules the fall vanilla runs on the level's next tick instead of filling the cell below at
+// once: a test that only ticks a block entity, such as a quarry's, sees the liquid where it placed
+// it (quarry_liquid-Test). A liquid of level 1 has already fallen and is left alone, and so is the
+// flowing block a change just made, since only a still liquid turns: a second notify therefore
+// neither stops a fall the first one scheduled nor schedules it twice. After the conversion, the
+// grug block entity at each of the six neighbours of the position gets on_neighbor_change. Its
+// error is raised again so the tick aborts, as the stale-response tests expect.
 static const char* flowing_liquid(const char* name) {
     if (!strcmp(name, "minecraft:water")) return "minecraft:flowing_water";
     if (!strcmp(name, "minecraft:lava")) return "minecraft:flowing_lava";
     return NULL;
+}
+// One tick of the level, which is where a scheduled flow runs: a liquid a change turned flowing
+// falls into the cell below when that cell is one vanilla fills, and lands there at level 1, so it
+// is no source. A write clears the flag through set_block_level, so a block carrying it always holds
+// its liquid's flowing name; `flow` stays valid across the write because it is the block's own name
+// and that write replaces the cell below, not this one.
+static void flow_pending(void) {
+    for (size_t i = 0; i < nworld; i++) {
+        if (!world[i].falls) continue;
+        world[i].falls = 0;
+        const char* flow = world[i].name;
+        long x = world[i].x, y = world[i].y, z = world[i].z;
+        struct block* below = find_block(x, y - 1, z);
+        const char* target = below ? below->name : NULL;
+        // The cell that keeps its block is never read: no committed coverage test notifies a liquid
+        // standing on a solid or liquid cell and then lets the level tick. pump_source-Test has the
+        // solid case but lives in buildcraft/tests, which the coverage run does not read.
+        if (!liquid_falls_into(target)) continue;  // SMOKETEST_EXCL_BRANCH: every committed mods/coverage/ fall lands in a cell that takes it
+        set_block_level(x, y - 1, z, flow, 1);
+    }
 }
 static union grug_value TTC_notify_neighbors(ARGS) {
     UNUSED;
@@ -3577,7 +3636,10 @@ static union grug_value TTC_notify_neighbors(ARGS) {
         struct block* n = find_block(nx, ny, nz);
         if (n) {
             const char* flow = flowing_liquid(n->name);
-            if (flow) set_block(nx, ny, nz, flow);
+            if (flow) {
+                set_block(nx, ny, nz, flow);
+                find_block(nx, ny, nz)->falls = 1;
+            }
         }
         struct be* b = be_at(nx, ny, nz);
         if (!b || !b->entity) continue;
@@ -5248,10 +5310,12 @@ static union grug_value TTC_click_screen(ARGS) {
 REGISTER("TestTickContext", "click_screen", TTC_click_screen);
 
 // Ticking a level and sounds (tick_level-Test, expect_tick_level_*-Test, sound-Test, expect_*sound*-Test).
-// The toy world has no weather, clients or scheduled updates, so an advance runs the part a logic test
-// can read: the level's clock moves one per tick, as Level.get_time reports it, and every block entity
-// ticks once per tick, in the order the runner already uses. The runner's own tick budget does not
-// move, which is what tick_level-Test asserts apart from the clock. The game has no sound table here
+// The toy world has no weather or clients, so an advance runs the part a logic test can read: the
+// level's clock moves one per tick, as Level.get_time reports it, every block entity ticks once per
+// tick, in the order the runner already uses, and a liquid a neighbour change scheduled falls into
+// the cell below (flow_pending). The runner's own tick budget does not move, which is what
+// tick_level-Test asserts apart from the clock. The runner's tick budget is the test's real time at
+// the game speed the toy host stands in for, see toy_game_speed. The game has no sound table here
 // either, so has_sound is false for every well-formed name, like a 1.2.5 run with an empty pool, and
 // play_ui_sound reports the unknown sound after the argument checks.
 // Why a tick count is not a whole number from 0 to Integer.MAX_VALUE (GrugTestState.checkTickCount), or false.
@@ -5270,6 +5334,7 @@ static union grug_value TTC_tick_level(ARGS) {
     long ticks = (long)a[2]._number;
     for (long i = 0; i < ticks; i++) {
         time_offset += 1.0;
+        flow_pending();
         tick_bes();
     }
     return num((double)ticks);
@@ -5532,6 +5597,13 @@ REGISTER("TestTickContext", "load_nbt", TTC_load_nbt);
 // =============================================================================================
 // The runner's own test settings. Graphics calls are stubs: a capture is a token equal to itself,
 // and the world is always settled, so a test that mixes world changes with a screenshot goes on.
+// max_ticks is a budget of real time counted in ticks, so the runner multiplies it by the game
+// speed it runs the clock at (GrugTestRunner.tickBudget), which is the loader's own maximum here:
+// ten ticks in a frame (ModLoaderAdapter.CLIENT_TICKS_PER_FRAME). The world clock still moves one
+// per test tick, as it does per runner tick on the game's own thread; the speed is why the same
+// budget covers ten times the world time in the game, which is what a wait sized in game ticks
+// needs (#2035).
+static const int toy_game_speed = 10;
 static int max_ticks = 200;
 // The range is mod_api.json's; no committed test asserts the error.
 static union grug_value TIC_set_max_ticks(ARGS) {
@@ -8322,9 +8394,15 @@ static int run_test(const char* label, uint64_t file_id, uint64_t tick_fn, uint6
             rc = 1;
         } else if (not_done_called) {
             overlay_render_world();
+            flow_pending();
             tick_bes();
             settle_after_tick();  // one tick is one frame, which is the work a settle count pictures
-            if (++cur_tick >= max_ticks) { report("FAIL", label, "exceeded %d ticks", max_ticks); rc = 1; }
+            long budget = (long)max_ticks * toy_game_speed;
+            if (++cur_tick >= budget) {
+                report("FAIL", label, "exceeded %ld ticks (%d real-time ticks at speed %d)",
+                        budget, max_ticks, toy_game_speed);
+                rc = 1;
+            }
         } else {
             if (expected_error) { report("FAIL", label, "expected an error containing '%s', but it completed without one", expected_error); rc = 1; }
             else report(stubbed ? "STUBBED" : "PASS", label, "%s", "");
