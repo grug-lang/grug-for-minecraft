@@ -44,6 +44,11 @@ public final class GrugRenderSettle {
     /** Frames drawn so far. */
     private long frames;
 
+    /** Throwaway: the frame counter, so a diagnostic can tell a starved wait from a busy one. */
+    public long framesForDiagnostic() {
+        return frames;
+    }
+
     /** The value {@link #frames} had when the frame that finished last had work in it. */
     private long lastBusyFrame;
 

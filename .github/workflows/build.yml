@@ -89,7 +89,6 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
-  # Emits one matrix entry per loaders/* directory, and what this run selects from it (#637, #909).
   discover:
     permissions:
       contents: read
@@ -242,7 +241,11 @@ jobs:
             echo "::error::no loader can be selected from this tree, so there is nothing to run."
             exit 1
           fi
-          cat "$RUNNER_TEMP/selection.out" >> "$GITHUB_OUTPUT"
+          # Throwaway diagnostic: the one loader whose first settle of a coverage-only run hangs.
+          # It must not land.
+          grep -v '^build=' "$RUNNER_TEMP/selection.out" > "$RUNNER_TEMP/selection.narrow"
+          printf 'build=[{"dir":"1.2.5-forge","mods":"coverage"}]\n' >> "$RUNNER_TEMP/selection.narrow"
+          cat "$RUNNER_TEMP/selection.narrow" >> "$GITHUB_OUTPUT"
 
       # The smoke games this run boots (#1344): every game, except that a push whose diff is confined
       # to some loaders' code boots only the games of those loaders' mechanisms. The base is the one
@@ -461,9 +464,7 @@ jobs:
           echo "loaders=$loaders" >> "$GITHUB_OUTPUT"
           echo "layer=$(python3 .github/scripts/layer-selection.py "$EVENT" "$MATRIX" "$loaders")" >> "$GITHUB_OUTPUT"
       - name: Cancel this proof dispatch at its first failed job
-        if: >-
-          failure() && github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
-          && (inputs.base != '' || inputs.mods != '')
+        if: false
         env:
           GH_TOKEN: ${{ github.token }}
         run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} .github/scripts/cancel-red.py --own-job "${{ github.job }}"
@@ -552,9 +553,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
       - name: Cancel this proof dispatch at its first failed job
-        if: >-
-          failure() && github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
-          && (inputs.base != '' || inputs.mods != '')
+        if: false
         env:
           GH_TOKEN: ${{ github.token }}
         run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} .github/scripts/cancel-red.py --own-job "${{ github.job }}"
@@ -568,7 +567,7 @@ jobs:
   # a dispatch with no base, which the four-hourly check and the weekly release send, builds it.
   native-windows:
     name: adapter.dll (Windows)
-    if: needs.discover.outputs.windows != '[]'
+    if: false
     needs: [discover]
     permissions:
       contents: read
@@ -614,9 +613,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
       - name: Cancel this proof dispatch at its first failed job
-        if: >-
-          failure() && github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
-          && (inputs.base != '' || inputs.mods != '')
+        if: false
         env:
           GH_TOKEN: ${{ github.token }}
         run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} .github/scripts/cancel-red.py --own-job "${{ github.job }}"
@@ -626,9 +623,7 @@ jobs:
     # A diff of prose alone cannot change a test's result, so the job skips (#785), and the docs tier
     # runs no test job at all (#1815). Only an explicit value skips it (see the discover job), and a
     # dispatch never sets one.
-    if: >-
-      needs.discover.outputs.no-tests != 'true'
-      && needs.discover.outputs.tier != 'docs'
+    if: false
     needs: [discover, grug-rs]
     permissions:
       contents: read
@@ -779,9 +774,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
       - name: Cancel this proof dispatch at its first failed job
-        if: >-
-          failure() && github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
-          && (inputs.base != '' || inputs.mods != '')
+        if: false
         env:
           GH_TOKEN: ${{ github.token }}
         run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} .github/scripts/cancel-red.py --own-job "${{ github.job }}"
@@ -792,7 +785,7 @@ jobs:
   # does not wait for core's tests (#570).
   core-release:
     name: core release jar
-    if: github.event_name != 'pull_request' && needs.discover.outputs.no-tests != 'true'
+    if: false
     needs: [discover, grug-rs]
     permissions:
       contents: read
@@ -844,9 +837,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
       - name: Cancel this proof dispatch at its first failed job
-        if: >-
-          failure() && github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
-          && (inputs.base != '' || inputs.mods != '')
+        if: false
         env:
           GH_TOKEN: ${{ github.token }}
         run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} .github/scripts/cancel-red.py --own-job "${{ github.job }}"
@@ -860,7 +851,7 @@ jobs:
     name: layer ${{ matrix.dir }}
     # A pull request builds only the layers coverage reads (#169), and none when no Ornithe leg runs,
     # since GitHub refuses an empty matrix.
-    if: needs.discover.outputs.layer != '[]' && needs.discover.outputs.no-tests != 'true'
+    if: false
     needs: [discover, grug-rs]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -1122,9 +1113,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
       - name: Cancel this proof dispatch at its first failed job
-        if: >-
-          failure() && github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
-          && (inputs.base != '' || inputs.mods != '')
+        if: false
         env:
           GH_TOKEN: ${{ github.token }}
         run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} .github/scripts/cancel-red.py --own-job "${{ github.job }}"
@@ -1149,7 +1138,7 @@ jobs:
     # bytes (server-exec-needed.py, #1739), which the gate would otherwise drop and count missed.
     # A schedule runs every leg, because the gate counts the classes only a dedicated server owns
     # and a scheduled run has no earlier exec data of its own to carry (#2048).
-    if: (github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request' || github.event_name == 'push' || github.event_name == 'schedule') && needs.discover.outputs.no-tests != 'true' && needs.discover.outputs.dedicated != 'false'
+    if: false
     needs: [discover, grug-rs]
     permissions:
       contents: read
@@ -1345,9 +1334,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
       - name: Cancel this proof dispatch at its first failed job
-        if: >-
-          failure() && github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
-          && (inputs.base != '' || inputs.mods != '')
+        if: false
         env:
           GH_TOKEN: ${{ github.token }}
         run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} .github/scripts/cancel-red.py --own-job "${{ github.job }}"
@@ -1361,11 +1348,7 @@ jobs:
   # player installs from a launcher or an installer, so they have no leg here.
   multiplayer-installed:
     name: ${{ matrix.loader }} installed server and client
-    if: |
-      !cancelled()
-      && needs.universal.result == 'success'
-      && (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule')
-      && needs.discover.outputs.no-tests != 'true'
+    if: false
     needs: [discover, universal]
     permissions:
       contents: read
@@ -1441,9 +1424,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
       - name: Cancel this proof dispatch at its first failed job
-        if: >-
-          failure() && github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
-          && (inputs.base != '' || inputs.mods != '')
+        if: false
         env:
           GH_TOKEN: ${{ github.token }}
         run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} .github/scripts/cancel-red.py --own-job "${{ github.job }}"
@@ -1461,9 +1442,7 @@ jobs:
   # cost more in stale results than it saves.
   smoketest:
     name: smoketest
-    if: >-
-      needs.discover.outputs.smoketest == 'true'
-      || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
+    if: false
     needs: [discover, grug-rs]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -1690,9 +1669,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
       - name: Cancel this proof dispatch at its first failed job
-        if: >-
-          failure() && github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
-          && (inputs.base != '' || inputs.mods != '')
+        if: false
         env:
           GH_TOKEN: ${{ github.token }}
         run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} .github/scripts/cancel-red.py --own-job "${{ github.job }}"
@@ -1708,7 +1685,7 @@ jobs:
   # which reaches no native.
   windows:
     name: ${{ matrix.dir }} (Windows)
-    if: needs.discover.outputs.windows != '[]'
+    if: false
     needs: [discover]
     runs-on: windows-2025
     timeout-minutes: 20
@@ -1856,10 +1833,7 @@ jobs:
     # universal can run after a native-windows that skipped, and a skipped ancestor skips every job
     # below it unless the condition names a status function, so this names one and universal's own
     # result rather than leaving a job this run wants to the default (#920 review).
-    if: |
-      !cancelled()
-      && needs.universal.result == 'success'
-      && needs.discover.outputs.windows != '[]'
+    if: false
     needs: [discover, universal]
     runs-on: windows-2025
     # Both script limits can run in full now that the install has its own: up to 600 s of install
@@ -2014,13 +1988,7 @@ jobs:
   # it waits for that artifact when there is one and assembles without it when there is none.
   universal:
     name: universal jar
-    if: |
-      !cancelled()
-      && needs.core-release.result == 'success'
-      && needs.layer.result == 'success'
-      && (needs.native-windows.result == 'success' || needs.native-windows.result == 'skipped')
-      && github.event_name != 'pull_request'
-      && needs.discover.outputs.no-tests != 'true'
+    if: false
     needs: [discover, core-release, layer, native-windows]
     permissions:
       contents: read
@@ -2080,9 +2048,7 @@ jobs:
           # release.yml attaches this artifact to a release, so it has to outlive the week the others keep.
           retention-days: 90
       - name: Cancel this proof dispatch at its first failed job
-        if: >-
-          failure() && github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
-          && (inputs.base != '' || inputs.mods != '')
+        if: false
         env:
           GH_TOKEN: ${{ github.token }}
         run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} .github/scripts/cancel-red.py --own-job "${{ github.job }}"
@@ -2101,12 +2067,7 @@ jobs:
     # push that adds no loader, and on the weekly schedule (#920 review; run 41282659606).
     # `!cancelled()` is that function, and universal's own result still skips the job when universal
     # failed or did not run.
-    if: |
-      !cancelled()
-      && needs.universal.result == 'success'
-      && github.event_name != 'pull_request'
-      && needs.discover.outputs.no-tests != 'true'
-      && needs.discover.outputs.installed != '[]'
+    if: false
     needs: [discover, universal]
     permissions:
       contents: read
@@ -2280,9 +2241,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
       - name: Cancel this proof dispatch at its first failed job
-        if: >-
-          failure() && github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
-          && (inputs.base != '' || inputs.mods != '')
+        if: false
         env:
           GH_TOKEN: ${{ github.token }}
         run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} .github/scripts/cancel-red.py --own-job "${{ github.job }}"
@@ -2298,11 +2257,7 @@ jobs:
     # The same status function as production: it needs universal, which can run after a skipped
     # native-windows, so without `!cancelled()` this job skipped every push that added no loader
     # (#920 review).
-    if: |
-      !cancelled()
-      && needs.universal.result == 'success'
-      && github.event_name != 'pull_request'
-      && needs.discover.outputs.no-tests != 'true'
+    if: false
     needs: [discover, universal]
     permissions:
       contents: read
@@ -2416,9 +2371,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
       - name: Cancel this proof dispatch at its first failed job
-        if: >-
-          failure() && github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
-          && (inputs.base != '' || inputs.mods != '')
+        if: false
         env:
           GH_TOKEN: ${{ github.token }}
         run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} .github/scripts/cancel-red.py --own-job "${{ github.job }}"
@@ -2434,13 +2387,7 @@ jobs:
     # skips these games (#909); everything else runs them. Only an explicit false skips, so a step
     # that wrote no output runs them. The same status function as production goes first, so a skipped
     # native-windows cannot take the games with it (#920 review).
-    if: |
-      !cancelled()
-      && needs.universal.result == 'success'
-      && github.event_name != 'pull_request'
-      && needs.discover.outputs.no-tests != 'true'
-      && needs.discover.outputs.smoke-needed != 'false'
-      && needs.discover.outputs.smoke != '[]'
+    if: false
     needs: [discover, universal]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -2528,7 +2475,7 @@ jobs:
     # run the legs of the loaders their diff touches (#1601) and of the loaders whose carried-over
     # server exec data no longer matches their class bytes (#1739), and !cancelled() keeps this job running when a need was skipped or failed:
     # its own verdict is what the gate reports, and a failed leg already fails the run.
-    if: ${{ !cancelled() && needs.discover.outputs.no-tests != 'true' && needs.discover.outputs.tier != 'docs' && needs.discover.outputs.tier != 'scripts' }}
+    if: false
     # discover is a need because this job reads its carry-over: the two outputs are what names
     # the base run and the tests the loader jobs skipped (#786).
     # layer is a need so the Ornithe server set's jar is there when this job reads it (#169): it
@@ -2773,9 +2720,7 @@ jobs:
           path: coverage/report
           retention-days: 7
       - name: Cancel this proof dispatch at its first failed job
-        if: >-
-          failure() && github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
-          && (inputs.base != '' || inputs.mods != '')
+        if: false
         env:
           GH_TOKEN: ${{ github.token }}
         run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} .github/scripts/cancel-red.py --own-job "${{ github.job }}"
@@ -2795,7 +2740,7 @@ jobs:
   # workflow with actions: write, and it runs code from the dispatched ref only for this one call.
   pr-gate:
     name: pr gate
-    if: always() && github.event_name == 'pull_request'
+    if: false
     needs: [discover, grug-rs, core, build, multiplayer, reference, coverage, smoketest]
     runs-on: ubuntu-24.04
     timeout-minutes: 2

@@ -397,6 +397,9 @@ public class Grug125ClientAdapter extends Grug125Adapter {
         }
     }
 
+    private int settleFalseStreak;
+    private int settleAsks;
+
     @Override
     public boolean isWorldSettled() {
         // What the client owes is the simulated world's current block, not the one the test placed.
@@ -408,10 +411,95 @@ public class Grug125ClientAdapter extends Grug125Adapter {
         // GrugRenderSettle, whose unit test covers every combination, so no branch here depends on
         // whether an edit happened to be owed. The block answer refreshes from the world it is
         // given first, so it compares the client against what the world holds now. See #804.
-        return renderSettle.settledNow(
-                frameHadPendingWork(ModLoader.getMinecraftInstance()),
-                blockSync.settled((x, y, z) -> getBlock(simulated, x, y, z)),
-                screenIdentityForTest());
+        Minecraft minecraft = ModLoader.getMinecraftInstance();
+        boolean hand = handMoved(minecraft, minecraft.thePlayer);
+        boolean rendererPending = frameHadPendingWork(minecraft);
+        boolean blocksIdle = blockSync.settled((x, y, z) -> getBlock(simulated, x, y, z));
+        long screen = screenIdentityForTest();
+        boolean answer = renderSettle.settledNow(rendererPending, blocksIdle, screen);
+        diagnoseSettle(minecraft, answer, rendererPending, hand, blocksIdle, screen);
+        return answer;
+    }
+
+    /** Throwaway: why the settle answer stays false, and for how many asks. Must not land. */
+    private void diagnoseSettle(
+            Minecraft minecraft,
+            boolean answer,
+            boolean rendererPending,
+            boolean hand,
+            boolean blocksIdle,
+            long screen) {
+        settleAsks++;
+        if (answer) {
+            if (settleFalseStreak > 0) {
+                System.out.println(
+                        "[DIAG] settle=true after streak="
+                                + settleFalseStreak
+                                + " asks="
+                                + settleAsks
+                                + " frames="
+                                + renderSettle.framesForDiagnostic());
+            }
+            settleFalseStreak = 0;
+            return;
+        }
+        settleFalseStreak++;
+        if (settleFalseStreak != 1
+                && settleFalseStreak != 100
+                && settleFalseStreak % 200 != 0) {
+            return;
+        }
+        List<?> list = pendingRenderers(minecraft);
+        int inView = 0;
+        int within = 0;
+        double maxDistance = 0.0;
+        for (Object entry : list) {
+            WorldRenderer chunk = (WorldRenderer) entry;
+            if (chunk.isInFrustum) {
+                inView++;
+                double distance = Math.sqrt(chunk.distanceToEntitySquared(minecraft.thePlayer));
+                if (distance > maxDistance) {
+                    maxDistance = distance;
+                }
+                if (distance * distance <= COMPILE_DISTANCE_SQUARED) {
+                    within++;
+                }
+            }
+        }
+        EntityPlayer player = minecraft.thePlayer;
+        System.out.println(
+                "[DIAG] settle=false streak="
+                        + settleFalseStreak
+                        + " asks="
+                        + settleAsks
+                        + " frames="
+                        + renderSettle.framesForDiagnostic()
+                        + " display="
+                        + minecraft.displayWidth
+                        + "x"
+                        + minecraft.displayHeight
+                        + " rendererPending="
+                        + rendererPending
+                        + " hand="
+                        + hand
+                        + " blocks="
+                        + blocksIdle
+                        + " screen="
+                        + screen
+                        + " list="
+                        + list.size()
+                        + " inView="
+                        + inView
+                        + " within16="
+                        + within
+                        + " farInViewMax="
+                        + (int) maxDistance
+                        + " player="
+                        + player.posX
+                        + ","
+                        + player.posY
+                        + ","
+                        + player.posZ);
     }
 
     /**
