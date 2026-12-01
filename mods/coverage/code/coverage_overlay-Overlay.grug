@@ -233,9 +233,13 @@ export key(ctx: OverlayKeyContext) {
     # Ctrl+Shift+X toggles the two texture draws of #870, so overlay_texture-Test can switch them on,
     # wait for a frame that shows them and switch them off. The chord is taken whatever state it
     # leaves the drawing in, because a press that the screen saw instead would type nothing and could
-    # still reach another overlay's own key.
+    # still reach another overlay's own key. Only a press that is not a repeat flips the drawing, as
+    # for Control+A above: a held chord is delivered again with repeat() true, and a toggle that read
+    # the repeat flipped once per repeat rather than once per press (#2095).
     if ctx.key() == 88 and ctx.ctrl() and ctx.shift() {
-        texture_on = not texture_on
+        if not ctx.repeat() {
+            texture_on = not texture_on
+        }
         ctx.take()
     }
 }
