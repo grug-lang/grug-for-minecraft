@@ -1490,6 +1490,16 @@ public class StationApiAdapter implements ModLoaderAdapter {
         int posX = (int) Math.floor(x);
         int posY = (int) Math.floor(y);
         int posZ = (int) Math.floor(z);
+        // A block read loads the chunk it names, and this call must not change the world to answer.
+        // A position outside the world's height names no block without touching a chunk, so it
+        // keeps the empty answer every loader gives it, and only a position inside the world whose
+        // chunk is absent is refused.
+        if (!isOutOfHeightLimit(world, posY)
+                && !world.getChunkSource().isChunkLoaded(posX >> 4, posZ >> 4)) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr, BlockDrop.notLoadedMessage(posX >> 4, posZ >> 4));
+            return null;
+        }
         Block block = blockAt(world, posX, posY, posZ);
         if (block == null) {
             return null;

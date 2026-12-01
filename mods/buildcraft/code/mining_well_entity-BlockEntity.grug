@@ -206,10 +206,18 @@ local _add_to_random_inventory(bx: number, by: number, bz: number, item: Item, d
 # which is Unknown at the well, while a host from_side is one of the six sides, so the port asks it
 # with the side the neighbour faces the well; the ported special blocks read only the item and their
 # slots, so this changes nothing today.
+# A pipe contributes nothing, whichever side it is on. TileGenericPipe is an ISpecialInventory whose
+# addItem answers 0 through PipeLogic.addItem, and it is no io, so neither test counts it; the
+# reference could never hand a pipe a stack this way. The port's pipes declare one slot, the
+# extraction inbox a machine hands over through extract_item_into, and only a pull empties it, so an
+# item inserted there would sit for ever while the stack the well meant to send was lost.
 local _inventory_contribution(bx: number, by: number, bz: number, side: number, item: Item, damage: number, count: number) number {
     nx: number = bx + _dir_x(side)
     ny: number = by + _dir_y(side)
     nz: number = bz + _dir_z(side)
+    if _pipe_kind(nx, ny, nz) != 0 {
+        return 0
+    }
     neighbor_opt: Option[BlockEntity] = level.get_block_entity(nx, ny, nz)
     if not neighbor_opt.has() {
         return 0

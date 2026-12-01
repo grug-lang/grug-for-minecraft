@@ -1470,7 +1470,27 @@ public abstract class ForgeAdapter implements ModLoaderAdapter {
                             + " level holds the loot table a block's drop comes from.");
             return null;
         }
+        return serverBlockDrop(serverLevel, x, y, z);
+    }
+
+    /**
+     * The drop a server level answers for a position, which is this version's one-stack read.
+     *
+     * <p>It lives apart from {@link #getBlockDrop} so that a grug test covers it: the caller keeps
+     * the client-level arm, which no test reaches, and the annotation that excuses it.
+     */
+    private static BlockDrop serverBlockDrop(ServerLevel world, double x, double y, double z) {
         net.minecraft.core.BlockPos pos = blockPosOf(x, y, z);
+        // A server's block read loads or generates the chunk it names, so this guard is what keeps
+        // a query from changing the world: getBlockState reads through Level.getChunk, whose
+        // LevelReader.getChunk passes load true, the same load the four older loaders' reads make.
+        // A position outside the world's build height names no block without asking a chunk, so it
+        // keeps the empty answer every loader gives it.
+        if (!world.isOutsideBuildHeight(pos.getY()) && !world.hasChunkAt(pos)) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr, BlockDrop.notLoadedMessage(pos.getX() >> 4, pos.getZ() >> 4));
+            return null;
+        }
         // Block.getDrops(BlockState, ServerLevel, BlockPos, BlockEntity) is the static helper that
         // puts an empty tool in the loot context and no entity or block entity, the same no-tool,
         // no-player drop BuildCraftBlockUtil.getItemStackFromBlock reads. The null block entity is
@@ -1481,7 +1501,7 @@ public abstract class ForgeAdapter implements ModLoaderAdapter {
         // answer the reference's well routes. The loot table's rolls and chances draw the server's
         // random in table order, where the four loaders before 1.20.6 draw the item id and then the
         // quantity.
-        for (ItemStack stack : Block.getDrops(world.getBlockState(pos), serverLevel, pos, null)) {
+        for (ItemStack stack : Block.getDrops(world.getBlockState(pos), world, pos, null)) {
             if (!stack.isEmpty()) {
                 return new BlockDrop(stack.getItem(), stack.getCount(), stack.getDamageValue());
             }

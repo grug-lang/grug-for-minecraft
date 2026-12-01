@@ -32,4 +32,21 @@ public final class BlockDrop {
     public int damage() {
         return damage;
     }
+
+    /**
+     * What a loader reports when {@code Level.get_block_drop} names a position inside the world
+     * whose chunk has not loaded, so the block there is unknown.
+     *
+     * <p>Reading the block would load or generate the chunk named on a server, and answer air for
+     * it on a client, and a query must not change the world. The message lives here rather than in
+     * each of the five adapters so that a grug test can match its opening on every loader and no
+     * two can drift.
+     */
+    public static String notLoadedMessage(int chunkX, int chunkZ) {
+        return "Level.get_block_drop: the chunk at "
+                + chunkX
+                + ", "
+                + chunkZ
+                + " is not loaded, so the block there is unknown.";
+    }
 }
