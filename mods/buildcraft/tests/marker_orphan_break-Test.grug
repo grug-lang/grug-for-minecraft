@@ -58,6 +58,15 @@ export tick(ctx: TestTickContext) {
             return
         }
 
+        # A member that was unloaded while the group changed keeps the copy it had then, which names
+        # fewer members than the shared Origin's table does. The test room cannot unload a chunk, so
+        # this writes that stale copy directly: TileMarker.destroy walks the shared Origin's vect,
+        # not the broken marker's own copy, so only the origin's table unlinks C and D.
+        broken: BlockEntity = _entity(ctx, level, x + 1, y, z + 2)
+        broken.set_saved_number("v2set", 0)
+        broken.set_saved_number("v2x", 0)
+        broken.set_saved_number("v2y", 0)
+        broken.set_saved_number("v2z", 0)
         ctx.break_block(level, x + 1, y, z + 2)
         step = 4
         waited = 0
