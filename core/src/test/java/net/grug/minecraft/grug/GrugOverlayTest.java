@@ -55,12 +55,20 @@ class GrugOverlayTest {
         assertFalse(GrugOverlay.isClick());
 
         Object item = new Object();
-        assertTrue(GrugOverlay.recordItem(item, 319, 1));
+        assertTrue(GrugOverlay.recordItem(item, 1, 319, 1));
         assertTrue(GrugOverlay.recordBox(318, 0, 336, 18));
+        assertTrue(GrugOverlay.recordFill(0, 0, 426, 240, 0xD0101010));
 
         GrugOverlayGeometry geometry = GrugOverlay.closeRender();
+        assertEquals(1, geometry.fills().size());
+        assertEquals(0, geometry.fills().get(0).x1());
+        assertEquals(0, geometry.fills().get(0).y1());
+        assertEquals(426, geometry.fills().get(0).x2());
+        assertEquals(240, geometry.fills().get(0).y2());
+        assertEquals(0xD0101010, geometry.fills().get(0).argb());
         assertEquals(1, geometry.items().size());
         assertEquals(item, geometry.items().get(0).item());
+        assertEquals(1, geometry.items().get(0).count());
         assertEquals(319, geometry.items().get(0).x());
         assertEquals(1, geometry.items().get(0).y());
         assertEquals(1, geometry.boxes().size());
@@ -80,7 +88,7 @@ class GrugOverlayTest {
         GrugScreenTexture arrow =
                 GrugScreenTexture.plain("assets/grug/textures/gui/next.png", 4, 6, 9, 9);
         assertTrue(GrugOverlay.recordTexture(backdrop));
-        assertTrue(GrugOverlay.recordItem(new Object(), 1, 2));
+        assertTrue(GrugOverlay.recordItem(new Object(), 1, 1, 2));
         assertTrue(GrugOverlay.recordTexture(arrow));
 
         GrugOverlayGeometry geometry = GrugOverlay.closeRender();
@@ -115,7 +123,7 @@ class GrugOverlayTest {
         assertTrue(GrugOverlay.isClick());
         assertFalse(GrugOverlay.isRender());
         assertFalse(
-                GrugOverlay.recordItem(new Object(), 0, 0), "A click pass has nowhere to draw.");
+                GrugOverlay.recordItem(new Object(), 1, 0, 0), "A click pass has nowhere to draw.");
 
         GrugOverlay.take();
 
@@ -146,7 +154,7 @@ class GrugOverlayTest {
 
     @Test
     void aDrawOutsideAPassIsRefusedAndRecordsNothing() {
-        assertFalse(GrugOverlay.recordItem(new Object(), 0, 0));
+        assertFalse(GrugOverlay.recordItem(new Object(), 1, 0, 0));
         assertFalse(GrugOverlay.recordBox(0, 0, 1, 1));
     }
 

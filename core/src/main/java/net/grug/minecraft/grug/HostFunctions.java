@@ -3951,6 +3951,334 @@ public class HostFunctions {
         return count < 0;
     }
 
+    /**
+     * The index of the item in the list {@code item_at} enumerates, or -1 when that list does not
+     * hold it.
+     *
+     * <p>An item a host call answers with is rooted only for the call that made it, so this is how
+     * a mod keeps one for later: it keeps the index and resolves it with {@code item_at}. A stale
+     * id reports and answers -1, which the report fails the call for, so the -1 never reaches the
+     * script as "not listed".
+     */
+    public static double item_list_index(long itemId) {
+        return withEntity(
+                "item_list_index",
+                "item",
+                itemId,
+                item -> (double) GrugCore.getAdapter().itemListIndex(item),
+                -1.0);
+    }
+
+    /**
+     * How many recipe categories the host names, for the recipe screen's tabs, or 0 when this
+     * loader has no recipe list.
+     */
+    @GrugGenerated("reads the adapter's recipe index: a unit test has no game")
+    public static double recipe_category_count() {
+        return GrugCore.getAdapter().recipeCategoryCount();
+    }
+
+    /**
+     * The layout kind of a category, as the port names it, which decides how its recipes are
+     * drawn.
+     */
+    @GrugGenerated("reads the adapter's recipe index: a unit test has no game")
+    public static String recipe_category_kind(double category) {
+        int categories = GrugCore.getAdapter().recipeCategoryCount();
+        String problem = indexIntoProblem(category, categories, "category");
+        if (problem == null) {
+            problem = recipeCategoryAnswerMissing(category, categories, "layout");
+        }
+        if (problem != null) {
+            Grug.hostFunctionErrorHappened(Grug.statePtr, "recipe_category_kind: " + problem);
+            return "";
+        }
+        return GrugCore.getAdapter().recipeCategoryKind((int) category);
+    }
+
+    /** The title of a category in the language the game runs in. */
+    @GrugGenerated("reads the adapter's recipe index: a unit test has no game")
+    public static String recipe_category_name(double category) {
+        int categories = GrugCore.getAdapter().recipeCategoryCount();
+        String problem = indexIntoProblem(category, categories, "category");
+        if (problem == null) {
+            problem = recipeCategoryAnswerMissing(category, categories, "name");
+        }
+        if (problem != null) {
+            Grug.hostFunctionErrorHappened(Grug.statePtr, "recipe_category_name: " + problem);
+            return "";
+        }
+        return GrugCore.getAdapter().recipeCategoryName((int) category);
+    }
+
+    /** How many recipes a category holds. */
+    @GrugGenerated("reads the adapter's recipe index: a unit test has no game")
+    public static double recipe_count(double category) {
+        int categories = GrugCore.getAdapter().recipeCategoryCount();
+        String problem = indexIntoProblem(category, categories, "category");
+        if (problem != null) {
+            Grug.hostFunctionErrorHappened(Grug.statePtr, "recipe_count: " + problem);
+            return 0.0;
+        }
+        return GrugCore.getAdapter().recipeCount((int) category);
+    }
+
+    /** How many of a category's recipes produce the item, or take it when {@code uses}. */
+    public static double recipe_count_for(double category, long itemId, boolean uses) {
+        return recipeCounting(category, itemId, uses, "recipe_count_for", null);
+    }
+
+    /**
+     * The recipe index of the position-th recipe the item is part of, within the category's own
+     * list.
+     */
+    public static double recipe_index_for(
+            double category, long itemId, double index, boolean uses) {
+        return recipeCounting(category, itemId, uses, "recipe_index_for", index);
+    }
+
+    /**
+     * The work of {@code recipe_count_for} and {@code recipe_index_for}, which ask the same
+     * questions and differ only in whether they then name one of the recipes.
+     *
+     * @param index the position to name, or null for the count
+     */
+    @GrugGenerated("reads the adapter's recipe index: a unit test has no game")
+    private static double recipeCounting(
+            double category, long itemId, boolean uses, String method, Double index) {
+        int categories = GrugCore.getAdapter().recipeCategoryCount();
+        String problem = indexIntoProblem(category, categories, "category");
+        if (problem != null) {
+            Grug.hostFunctionErrorHappened(Grug.statePtr, method + ": " + problem);
+            return index == null ? 0.0 : -1.0;
+        }
+        return withEntity(
+                method,
+                "item",
+                itemId,
+                item -> {
+                    int count =
+                            GrugCore.getAdapter()
+                                    .recipeCountFor((int) category, item, uses);
+                    if (index == null) {
+                        return (double) count;
+                    }
+                    String positionProblem = indexIntoProblem(index, count, "recipe");
+                    if (positionProblem != null) {
+                        Grug.hostFunctionErrorHappened(
+                                Grug.statePtr, method + ": " + positionProblem);
+                        return -1.0;
+                    }
+                    return (double)
+                            GrugCore.getAdapter()
+                                    .recipeIndexFor((int) category, item, index.intValue(), uses);
+                },
+                index == null ? 0.0 : -1.0);
+    }
+
+    /** How many ingredient slots a recipe has. */
+    @GrugGenerated("reads the adapter's recipe index: a unit test has no game")
+    public static double recipe_slot_count(double category, double recipe) {
+        int categories = GrugCore.getAdapter().recipeCategoryCount();
+        String problem = indexIntoProblem(category, categories, "category");
+        if (problem == null) {
+            problem =
+                    indexIntoProblem(
+                            recipe,
+                            GrugCore.getAdapter().recipeCount((int) category),
+                            "recipe");
+        }
+        if (problem != null) {
+            Grug.hostFunctionErrorHappened(Grug.statePtr, "recipe_slot_count: " + problem);
+            return 0.0;
+        }
+        return GrugCore.getAdapter().recipeSlotCount((int) category, (int) recipe);
+    }
+
+    /** How many items fit one slot of a recipe. */
+    @GrugGenerated("reads the adapter's recipe index: a unit test has no game")
+    public static double recipe_slot_item_count(double category, double recipe, double slot) {
+        int categories = GrugCore.getAdapter().recipeCategoryCount();
+        int recipes = recipeCountOf(category, categories);
+        String problem = recipeProblem(category, recipe, categories, recipes);
+        int slots = 0;
+        if (problem == null) {
+            slots = GrugCore.getAdapter().recipeSlotCount((int) category, (int) recipe);
+            problem = indexIntoProblem(slot, slots, "slot");
+        }
+        if (problem != null) {
+            Grug.hostFunctionErrorHappened(Grug.statePtr, "recipe_slot_item_count: " + problem);
+            return 0.0;
+        }
+        return GrugCore.getAdapter()
+                .recipeSlotItemCount((int) category, (int) recipe, (int) slot);
+    }
+
+    /** The item at one alternative among the items a recipe's slot accepts. */
+    @GrugGenerated("reads the adapter's recipe index: a unit test has no game")
+    public static long recipe_slot_item(
+            double category, double recipe, double slot, double alternative) {
+        int categories = GrugCore.getAdapter().recipeCategoryCount();
+        int recipes = recipeCountOf(category, categories);
+        int slots = 0;
+        if (recipeProblem(category, recipe, categories, recipes) == null) {
+            slots = GrugCore.getAdapter().recipeSlotCount((int) category, (int) recipe);
+        }
+        String problem = recipeSlotProblem(category, recipe, slot, categories, recipes, slots);
+        int items = 0;
+        if (problem == null) {
+            items =
+                    GrugCore.getAdapter()
+                            .recipeSlotItemCount((int) category, (int) recipe, (int) slot);
+            problem = indexIntoProblem(alternative, items, "alternative");
+        }
+        if (problem != null) {
+            Grug.hostFunctionErrorHappened(Grug.statePtr, "recipe_slot_item: " + problem);
+            return 0;
+        }
+        Object item =
+                GrugCore.getAdapter()
+                        .recipeSlotItem(
+                                (int) category, (int) recipe, (int) slot, (int) alternative);
+        if (item == null) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr,
+                    "recipe_slot_item: The item at slot "
+                            + (int) slot
+                            + ", alternative "
+                            + (int) alternative
+                            + " could not be read.");
+            return 0;
+        }
+        return GrugEntities.addEntity(GrugEntityType.Item, item);
+    }
+
+    /** How many of a slot's item one icon shows. */
+    @GrugGenerated("reads the adapter's recipe index: a unit test has no game")
+    public static double recipe_slot_amount(double category, double recipe, double slot) {
+        int categories = GrugCore.getAdapter().recipeCategoryCount();
+        int recipes = recipeCountOf(category, categories);
+        int slots = 0;
+        if (recipeProblem(category, recipe, categories, recipes) == null) {
+            slots = GrugCore.getAdapter().recipeSlotCount((int) category, (int) recipe);
+        }
+        String problem = recipeSlotProblem(category, recipe, slot, categories, recipes, slots);
+        if (problem != null) {
+            Grug.hostFunctionErrorHappened(Grug.statePtr, "recipe_slot_amount: " + problem);
+            return 0.0;
+        }
+        return GrugCore.getAdapter().recipeSlotAmount((int) category, (int) recipe, (int) slot);
+    }
+
+    /** A number that describes a recipe, named by what it is, such as its experience. */
+    @GrugGenerated("reads the adapter's recipe index: a unit test has no game")
+    public static double recipe_value(double category, double recipe, String name) {
+        int categories = GrugCore.getAdapter().recipeCategoryCount();
+        int recipes = recipeCountOf(category, categories);
+        String problem = recipeProblem(category, recipe, categories, recipes);
+        if (problem == null) {
+            problem = recipeValueNameProblem(name);
+        }
+        if (problem != null) {
+            Grug.hostFunctionErrorHappened(Grug.statePtr, "recipe_value: " + problem);
+            return 0.0;
+        }
+        return GrugCore.getAdapter().recipeValue((int) category, (int) recipe, name);
+    }
+
+    /**
+     * How many recipes the category at {@code category} holds, or 0 when the category index names
+     * none, so a loader is never asked about a category it did not count.
+     */
+    @GrugGenerated("reads the adapter's recipe index: a unit test has no game")
+    private static int recipeCountOf(double category, int categories) {
+        if (indexIntoProblem(category, categories, "category") != null) {
+            return 0;
+        }
+        return GrugCore.getAdapter().recipeCount((int) category);
+    }
+
+    /** The recipe values the screen draws, which a name has to be one of. */
+    static final List<String> RECIPE_VALUES =
+            java.util.Arrays.asList(
+                    "experience", "cooking_time", "burn_time", "chance", "shapeless");
+
+    /** Why recipe_value refuses this name, or null when the screen draws a value for it. */
+    static String recipeValueNameProblem(String name) {
+        if (RECIPE_VALUES.contains(name)) {
+            return null;
+        }
+        return "The value has to be one of "
+                + String.join(", ", RECIPE_VALUES)
+                + ", and was "
+                + name
+                + ".";
+    }
+
+    /**
+     * Why a whole-number index into {@code count} entries is refused, or null when it names one.
+     * A count of 0 says there is nothing to read rather than naming an empty range, because a
+     * category with no recipes is a real answer and not a mistake the caller made.
+     */
+    static String indexIntoProblem(double value, int count, String what) {
+        boolean whole = value == Math.floor(value) && value >= 0 && value <= Integer.MAX_VALUE;
+        if (whole && (int) value < count) {
+            return null;
+        }
+        if (count <= 0) {
+            return "There is no " + what + " to read: there are none.";
+        }
+        return "The "
+                + what
+                + " has to be a whole number from 0 to "
+                + (count - 1)
+                + ", and was "
+                + value
+                + ".";
+    }
+
+    /**
+     * Why a category and recipe pair is refused, or null when each names an entry of the counts the
+     * loader gave for it. The counts are passed in, so this is a pure function a Java test drives
+     * without a game.
+     */
+    static String recipeProblem(double category, double recipe, int categories, int recipes) {
+        String problem = indexIntoProblem(category, categories, "category");
+        if (problem == null) {
+            problem = indexIntoProblem(recipe, recipes, "recipe");
+        }
+        return problem;
+    }
+
+    /**
+     * Why a category, recipe and slot triple is refused, or null when each names an entry of the
+     * counts the loader gave for it.
+     */
+    static String recipeSlotProblem(
+            double category,
+            double recipe,
+            double slot,
+            int categories,
+            int recipes,
+            int slots) {
+        String problem = recipeProblem(category, recipe, categories, recipes);
+        if (problem != null) {
+            return problem;
+        }
+        return indexIntoProblem(slot, slots, "slot");
+    }
+
+    /** Why a category's own answer is missing, which is a loader defect rather than a mod's. */
+    static String recipeCategoryAnswerMissing(double category, int categories, String what) {
+        return "The category at index "
+                + (int) category
+                + " has no "
+                + what
+                + " to read, although the loader counts "
+                + categories
+                + " categories.";
+    }
+
     /** See {@link GrugSoundArgs#nameProblem}. */
     static String soundNameProblem(String name) {
         return GrugSoundArgs.nameProblem(name);
@@ -4531,10 +4859,10 @@ public class HostFunctions {
 
     @GrugGenerated("reports an argument refusal through the VM, which a unit test has no game for")
     public static void OverlayRenderContext_draw_item(
-            long contextId, long itemId, double x, double y) {
+            long contextId, long itemId, double count, double x, double y) {
         if (!requireOverlayRenderContext("OverlayRenderContext.draw_item", contextId)) return;
 
-        String problem = overlayItemProblem(x, y);
+        String problem = overlayItemProblem(count, x, y);
         if (problem != null) {
             Grug.hostFunctionErrorHappened(
                     Grug.statePtr, "OverlayRenderContext.draw_item: " + problem);
@@ -4545,11 +4873,22 @@ public class HostFunctions {
                 "OverlayRenderContext.draw_item",
                 "item",
                 itemId,
-                item -> GrugOverlay.recordItem(item, x, y));
+                item -> GrugOverlay.recordItem(item, (int) count, x, y));
     }
 
-    /** Why draw_item refuses this position, or null when it can record the icon. */
-    static String overlayItemProblem(double x, double y) {
+    /** Why draw_item refuses this stack, or null when it can record the icon. */
+    static String overlayItemProblem(double count, double x, double y) {
+        if (!Double.isFinite(count)
+                || count != Math.rint(count)
+                || count < 0
+                || count > Integer.MAX_VALUE) {
+            return "The count has to be a whole number from 0 to 2147483647, and was " + count + ".";
+        }
+        return overlayPositionProblem(x, y);
+    }
+
+    /** Why a call that places something at one screen pixel refuses it, or null. */
+    static String overlayPositionProblem(double x, double y) {
         if (!Double.isFinite(x) || !Double.isFinite(y)) {
             return "The position has to be finite, and was " + x + ", " + y + ".";
         }
@@ -4561,7 +4900,7 @@ public class HostFunctions {
             long contextId, String text, double x, double y, long colorId) {
         if (!requireOverlayRenderContext("OverlayRenderContext.draw_text", contextId)) return;
 
-        String problem = overlayItemProblem(x, y);
+        String problem = overlayPositionProblem(x, y);
         if (problem != null) {
             Grug.hostFunctionErrorHappened(
                     Grug.statePtr, "OverlayRenderContext.draw_text: " + problem);
@@ -4612,6 +4951,33 @@ public class HostFunctions {
                     + " second.";
         }
         return null;
+    }
+
+    /**
+     * Fills a rectangle with one flat colour, the reference's way of dimming the window behind a
+     * recipe screen.
+     *
+     * <p>The fill goes in before everything else the pass draws, whatever order the script recorded
+     * it in, so it is a backdrop: a texture, an item, a text or a highlight lies over it. Its colour
+     * is the script's, alpha included, so 255 hides what is under it and a lower alpha shades it.
+     */
+    @GrugGenerated("reports an argument refusal through the VM, which a unit test has no game for")
+    public static void OverlayRenderContext_draw_fill(
+            long contextId, double x1, double y1, double x2, double y2, long colorId) {
+        if (!requireOverlayRenderContext("OverlayRenderContext.draw_fill", contextId)) return;
+
+        String problem = overlayBoxProblem(x1, y1, x2, y2);
+        if (problem != null) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr, "OverlayRenderContext.draw_fill: " + problem);
+            return;
+        }
+
+        withEntity(
+                "OverlayRenderContext.draw_fill",
+                "color",
+                colorId,
+                color -> GrugOverlay.recordFill(x1, y1, x2, y2, ((Color) color).getARGB()));
     }
 
     /**
@@ -4821,7 +5187,7 @@ public class HostFunctions {
             long contextId, String text, double x, double y) {
         if (!requireOverlayRenderContext("OverlayRenderContext.draw_tooltip", contextId)) return;
 
-        String problem = overlayItemProblem(x, y);
+        String problem = overlayPositionProblem(x, y);
         if (problem != null) {
             Grug.hostFunctionErrorHappened(
                     Grug.statePtr, "OverlayRenderContext.draw_tooltip: " + problem);

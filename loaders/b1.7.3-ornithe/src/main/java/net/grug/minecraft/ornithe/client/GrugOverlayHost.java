@@ -10,6 +10,7 @@ import net.grug.minecraft.grug.GrugOverlayGeometry;
 import net.grug.minecraft.grug.GrugOverlayScripts;
 import net.grug.minecraft.grug.GrugOwnedScreens;
 import net.grug.minecraft.grug.GrugScreenBox;
+import net.grug.minecraft.grug.GrugScreenFill;
 import net.grug.minecraft.grug.GrugScreenItemDraw;
 import net.grug.minecraft.grug.GrugScreenText;
 import net.grug.minecraft.grug.GrugScreenTexture;
@@ -134,18 +135,22 @@ public final class GrugOverlayHost {
     }
 
     /**
-     * Draws what one render pass recorded: the textures, item icons, texts, highlight boxes and
-     * tooltips, in the order it drew them. An overlay's pass on a container screen and a mod-owned
+     * Draws what one render pass recorded: the flat fills, textures, item icons, texts, highlight
+     * boxes and tooltips, in the order it drew them. An overlay's pass on a container screen and a mod-owned
      * screen's {@code screen_render} both land here, so the two draws look the same and a tooltip
      * stays over everything else.
      */
     public static void drawGeometry(
             Screen screen, Minecraft minecraft, GrugOverlayGeometry geometry) {
+        GrugFillInvoker fill = (GrugFillInvoker) screen;
+        for (GrugScreenFill rect : geometry.fills()) {
+            fill.grug$fill(
+                    (int) rect.x1(), (int) rect.y1(), (int) rect.x2(), (int) rect.y2(), rect.argb());
+        }
         drawTextures(minecraft, geometry.textures());
         if (renderItem == null) {
             renderItem = new ItemRenderer();
         }
-        GrugFillInvoker fill = (GrugFillInvoker) screen;
         // The item draw scales its model by ten and shades it with the game's fixed-function
         // lights, so a normalizing capability the frame left on renders each icon's left face
         // about 1.9 times brighter. The game's slime renderer turns GL_NORMALIZE on and never
@@ -166,10 +171,18 @@ public final class GrugOverlayHost {
                 // put back too rather than leaving the GUI lighting off for the session.
                 Lighting.turnOn();
                 for (GrugScreenItemDraw item : geometry.items()) {
+                    if (item.count() == 0) continue;
+                    ItemStack stack = new ItemStack((Item) item.item(), item.count());
                     renderItem.renderGuiItemWithEnchantmentGlint(
                             minecraft.textRenderer,
                             minecraft.textureManager,
-                            new ItemStack((Item) item.item()),
+                            stack,
+                            (int) item.x(),
+                            (int) item.y());
+                    renderItem.renderGuiItemDecoration(
+                            minecraft.textRenderer,
+                            minecraft.textureManager,
+                            stack,
                             (int) item.x(),
                             (int) item.y());
                 }

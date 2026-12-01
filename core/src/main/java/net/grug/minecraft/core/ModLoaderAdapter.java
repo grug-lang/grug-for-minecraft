@@ -214,6 +214,26 @@ public interface ModLoaderAdapter {
     }
 
     /**
+     * The index of an item in the list {@link #listedItemCount} counts, or -1 when that list does
+     * not hold it, for {@code item_list_index}.
+     *
+     * <p>An item a host call answers with is rooted for the call that made it only, so a mod that
+     * asks about the same item again later keeps this index and resolves it with {@code item_at}.
+     * Every loader builds its own index over its list and overrides this search, which is only the
+     * fallback for one that does not.
+     */
+    @GrugGenerated("every loader builds its own index over its list; only a new one searches here")
+    default int itemListIndex(Object itemObj) {
+        int count = listedItemCount();
+        for (int index = 0; index < count; index++) {
+            if (java.util.Objects.equals(itemObj, listedItemByIndex(index))) {
+                return index;
+            }
+        }
+        return -1;
+    }
+
+    /**
      * The name a give carries to identify this item, or null when this loader cannot name it.
      *
      * <p>A client joined to a server that drives a run names the item to the server this way, and
@@ -1934,4 +1954,118 @@ public interface ModLoaderAdapter {
      * identically on every version or platform.
      */
     BufferedImage captureScreenshot(double x1, double y1, double x2, double y2);
+
+    /*
+     * The recipe index, which the recipe screen's tabs and pages read (the jei port, #867).
+     *
+     * A recipe is a number: the index of the recipe in its category's own list, which
+     * recipeCount(category) bounds. Nothing here hands out a recipe object, because the screen
+     * only ever draws one recipe from the numbers it asks for, and a grug script cannot keep a
+     * host object past the call that made it anyway.
+     */
+
+    /**
+     * How many recipe categories this loader can lay out, in the order the recipe screen's tabs
+     * use, or 0 when it has no recipe list.
+     *
+     * <p>The host names only the categories the port has a layout for, so a category this method
+     * counts is one the screen can draw. The order is the loader's and stays the same for the run,
+     * because a tab's index is what every other call takes.
+     */
+    @GrugGenerated("no recipe list: a loader without a recipe manager keeps this default")
+    default int recipeCategoryCount() {
+        return 0;
+    }
+
+    /**
+     * The layout kind of a category, as the port names it: {@code crafting}, {@code stonecutting},
+     * {@code cooking}, {@code campfire}, {@code smithing}, {@code composting}, {@code fuel} or
+     * {@code information}. The category index has already been checked against {@link
+     * #recipeCategoryCount}.
+     */
+    @GrugGenerated("no recipe list: a loader without a recipe manager keeps this default")
+    default String recipeCategoryKind(int category) {
+        return null;
+    }
+
+    /**
+     * A category's title in the language the game runs in: the game's own name for the block a
+     * category is named after, and the reference's text for the categories it names itself.
+     */
+    @GrugGenerated("no recipe list: a loader without a recipe manager keeps this default")
+    default String recipeCategoryName(int category) {
+        return null;
+    }
+
+    /** How many recipes a category holds, which every other recipe call indexes into. */
+    @GrugGenerated("no recipe list: a loader without a recipe manager keeps this default")
+    default int recipeCount(int category) {
+        return 0;
+    }
+
+    /**
+     * How many of the category's recipes the item is part of: the ones that produce it when {@code
+     * uses} is false, and the ones that take it when it is true. A recipe counts once however many
+     * of its slots hold the item.
+     */
+    @GrugGenerated("no recipe list: a loader without a recipe manager keeps this default")
+    default int recipeCountFor(int category, Object itemObj, boolean uses) {
+        return 0;
+    }
+
+    /**
+     * The recipe index, in the category's own list, of the {@code index}-th recipe the item is part
+     * of, counting only the recipes {@link #recipeCountFor} counts for the same item and {@code
+     * uses}. The index is below that count and is already checked by the host.
+     */
+    @GrugGenerated("no recipe list: a loader without a recipe manager keeps this default")
+    default int recipeIndexFor(int category, Object itemObj, int index, boolean uses) {
+        return -1;
+    }
+
+    /**
+     * How many ingredient slots the recipe has, in the order the layout draws them: the inputs
+     * first and then the outputs. An empty cell of a crafting grid is a slot with no items.
+     */
+    @GrugGenerated("no recipe list: a loader without a recipe manager keeps this default")
+    default int recipeSlotCount(int category, int recipe) {
+        return 0;
+    }
+
+    /**
+     * How many items fit one slot of the recipe: the items the slot's ingredient accepts, or one
+     * for an output. A slot with no items, such as an empty cell of a crafting grid, answers 0.
+     */
+    @GrugGenerated("no recipe list: a loader without a recipe manager keeps this default")
+    default int recipeSlotItemCount(int category, int recipe, int slot) {
+        return 0;
+    }
+
+    /**
+     * The item at one alternative among the items a slot accepts, where the alternative is below
+     * {@link #recipeSlotItemCount} and is already checked by the host.
+     */
+    @GrugGenerated("no recipe list: a loader without a recipe manager keeps this default")
+    default Object recipeSlotItem(int category, int recipe, int slot, int alternative) {
+        return null;
+    }
+
+    /**
+     * How many of the slot's item one icon shows: the stack size a result is produced at, which the
+     * reference draws in the icon's corner, and 1 for an ingredient.
+     */
+    @GrugGenerated("no recipe list: a loader without a recipe manager keeps this default")
+    default int recipeSlotAmount(int category, int recipe, int slot) {
+        return 1;
+    }
+
+    /**
+     * A number that describes the recipe, named by {@code experience}, {@code cooking_time},
+     * {@code burn_time}, {@code chance} or {@code shapeless}, as the recipe screen's own text asks
+     * for it. A name the category has no value for answers 0; the host checks the name itself.
+     */
+    @GrugGenerated("no recipe list: a loader without a recipe manager keeps this default")
+    default double recipeValue(int category, int recipe, String name) {
+        return 0.0;
+    }
 }
