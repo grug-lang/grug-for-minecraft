@@ -126,6 +126,16 @@ public final class GrugTestBox {
         int areaMinZ = pz - AREA_RADIUS;
         int areaMaxZ = pz + AREA_RADIUS;
         int areaTopY = py + AREA_TOP;
+        // The room's own box is cleared too, which the test area alone does not reach once a test
+        // asks for a room wider than it (radius 27 in the far-wall tests). A hill, a tree or a
+        // fixture left standing inside a bigger room would fill the capture in front of the wall,
+        // block the torch floor's light from reaching it, and leave the crop showing unlit terrain
+        // instead of the room the test means to pin. The ring the shell is built in is cleared as
+        // well, so nothing stands on the block a wall replaces. See #2078.
+        int clearMinX = Math.min(areaMinX, minX - 1);
+        int clearMaxX = Math.max(areaMaxX, maxX + 1);
+        int clearMinZ = Math.min(areaMinZ, minZ - 1);
+        int clearMaxZ = Math.max(areaMaxZ, maxZ + 1);
         //
         // A room that is already whole is left in place and only what is not the room is cleared,
         // for a loader that can tell (see ModLoaderAdapter#isBlock), because rebuilding a room is
@@ -155,8 +165,8 @@ public final class GrugTestBox {
         adapter.beginBatch(level);
         try {
             for (int y = areaTopY; y >= wallBottomY; y--) {
-                for (int z = areaMinZ; z <= areaMaxZ; z++) {
-                    for (int x = areaMinX; x <= areaMaxX; x++) {
+                for (int z = clearMinZ; z <= clearMaxZ; z++) {
+                    for (int x = clearMinX; x <= clearMaxX; x++) {
                         if (roomIsWhole && room.blockAt(x, y, z) != null) {
                             continue;
                         }
@@ -176,7 +186,14 @@ public final class GrugTestBox {
         }
         if (roomIsWhole) {
             clearItems(
-                    adapter, level, areaMinX, wallBottomY, areaMinZ, areaMaxX, areaTopY, areaMaxZ);
+                    adapter,
+                    level,
+                    clearMinX,
+                    wallBottomY,
+                    clearMinZ,
+                    clearMaxX,
+                    areaTopY,
+                    clearMaxZ);
             oweLight(adapter, minX, wallBottomY, minZ, maxX, ceilingY, maxZ);
             if (changed) {
                 adapter.forgetSettledFrames();
@@ -233,7 +250,8 @@ public final class GrugTestBox {
         // The items go last, once the room is sealed again: whatever the block clearing freed and
         // whatever else is in the area. The player picks up anything that lands near them, and an
         // item in the hotbar shows in every capture that has one in frame. See #254.
-        clearItems(adapter, level, areaMinX, wallBottomY, areaMinZ, areaMaxX, areaTopY, areaMaxZ);
+        clearItems(
+                adapter, level, clearMinX, wallBottomY, clearMinZ, clearMaxX, areaTopY, clearMaxZ);
 
         // The light of a room built over the remains of another depends on the order the changes
         // came in, so a loader that lights incrementally settles it to the one field the blocks
