@@ -17,6 +17,7 @@
 state: number = 0
 ticks: number = 0
 settled: number = 0
+snapped: number = 0
 x: number = 0
 y: number = 0
 z: number = 0
@@ -78,6 +79,20 @@ export tick(ctx: TestTickContext) {
         ctx.not_done()
         return
     }
+    # The a1 client's copy of the player can trail the server's hold by a tick: the ten pigs push the
+    # client before the server's teleport reaches it, so the camera read right after the settle is
+    # 0.1 to 0.5 blocks off the snap. Run 46487064948's `a1.1.2_01-ornithe on a dedicated server`
+    # failed here with x = 314.61076749545055 against the snap's 314.5, for a client one tick behind,
+    # while the same leg passed in main's 15:39Z dispatch. Wait on the condition rather than a fixed
+    # tick count, so the 120-tick check below starts once the hold has landed; a camera that never
+    # returns to the snap still fails, on this bound.
+    pose: Vec3 = ctx.camera()
+    if not _on_snap(pose.x(), snap_x) or not _on_snap(pose.z(), snap_z) {
+        snapped = snapped + 1
+        ctx.assert(snapped < 200, "The camera should return to the snap after the client applies the hold.")
+        ctx.not_done()
+        return
+    }
     # The controls that make the x and z checks mean something: the pigs are still there to push and
     # the player is standing on the stone the test laid, so a camera that stayed put was held and not
     # spared. The feet are read from the player rather than recomputed from the snap, so a player who
@@ -94,8 +109,8 @@ export tick(ctx: TestTickContext) {
         z = camera.z()
         state = 2
     }
-    ctx.assert(camera.x() > snap_x - 0.000001 and camera.x() < snap_x + 0.000001, "The camera's x left the snap.")
-    ctx.assert(camera.z() > snap_z - 0.000001 and camera.z() < snap_z + 0.000001, "The camera's z left the snap.")
+    ctx.assert(_on_snap(camera.x(), snap_x), "The camera's x left the snap.")
+    ctx.assert(_on_snap(camera.z(), snap_z), "The camera's z left the snap.")
     ctx.assert(camera.x() == x, "The camera's x changed between ticks.")
     ctx.assert(camera.y() == y, "The camera's y changed between ticks.")
     ctx.assert(camera.z() == z, "The camera's z changed between ticks.")
@@ -109,4 +124,10 @@ export tick(ctx: TestTickContext) {
 # float, which is far under this; a feet position one tick of gravity off is 0.0784.
 local _near(a: number, b: number) bool {
     return a > b - 0.001 and a < b + 0.001
+}
+
+# The camera's x or z is on the snap when it matches to a millionth of a block, the tolerance the
+# pose checks have always used.
+local _on_snap(a: number, b: number) bool {
+    return a > b - 0.000001 and a < b + 0.000001
 }
