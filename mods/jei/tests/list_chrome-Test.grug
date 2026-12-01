@@ -1,8 +1,8 @@
 # Captures the list's chrome down its left edge: the back page button, its arrow, and the search
-# field's background (OverlayRenderContext.draw_nine_slice and draw_texture, #870). The reference's
-# back button is lit while the pointer is over it and the next button beside it is not, so the
-# pointer is parked on the back button and this one crop pins both states of the button, both
-# arrows, and the search field's nine-slice.
+# field's background (OverlayRenderContext.draw_nine_slice and draw_texture, #870). The pointer is
+# parked on the back button, so the crop pins the lit button and its arrow. The next button sits at
+# the grid's right edge, outside this crop, and draws the same nine-slice with the enabled PNG
+# instead, so its unlit look is the same draw with the other texture.
 
 # The crop is the display area's left edge, two pixels outside the grid and 40 pixels in: the back
 # button (GuiIconButton centres its 9 by 9 arrow at half a pixel), the four pixel border of the slot
