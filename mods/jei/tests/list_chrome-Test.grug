@@ -4,7 +4,7 @@
 # the grid's right edge, outside this crop, and draws the same nine-slice with the enabled PNG
 # instead, so its unlit look is the same draw with the other texture.
 
-# The crop is the display area's left edge, two pixels outside the grid and 36 pixels in: the back
+# The crop is the grid's left edge, two pixels outside it and 36 pixels in: the back
 # button (GuiIconButton centres its 9 by 9 arrow at half a pixel), the four pixel border of the slot
 # background, and the search field's left corner, which the field draws at the bottom of the display
 # area. The page number starts right of the crop, so the text is not pinned here.
@@ -144,9 +144,9 @@ local _columns(ctx: TestTickContext) number {
     return columns
 }
 
-# The crop in window pixels: the display area's left edge two pixels outside the grid, 42 pixels in,
-# and from two pixels above the page buttons down to the bottom of the search field with two pixels
-# to spare.
+# The crop in window pixels: from two pixels outside the grid's left edge to 36 pixels into it, and
+# from two pixels above the page buttons down to the bottom of the search field with two pixels to
+# spare.
 local _left(ctx: TestTickContext) number {
     return (_grid_x(ctx) - 2) * frame_scale
 }
