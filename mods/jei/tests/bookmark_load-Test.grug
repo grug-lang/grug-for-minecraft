@@ -18,8 +18,23 @@ step: number = 0
 # The CI window's GUI scale, which turns a scaled point into the window pixel the cursor is set at.
 frame_scale: number = 3
 
+# The park for the press of the bookmark key at the end. The key reads the ingredient under the
+# pointer from the last drawn frame, so the point has to be parked and a frame drawn with it has to
+# be seen before the press: a run at the runner's speed draws a frame for no more than one tick in
+# ten, and the older loaders serve a capture from the back buffer rather than waiting for a frame of
+# their own. The park is therefore proven by a capture of the cell's top row, which only the hover
+# highlight tints, changing from the frame before the cursor moved (delete_look-Test takes its look
+# the same way).
+park_x: number = 0
+park_y: number = 0
+park_check: number = 0
+park_ticks: number = 0
+park_attempts: number = 0
+park_before: Option[Screenshot] = Option.new()
+
 export init(ctx: TestInitContext) {
-    ctx.set_max_ticks(800)
+    # The wheel turns, the gives and the park are waited for.
+    ctx.set_max_ticks(1500)
 }
 
 export tick(ctx: TestTickContext) {
@@ -71,6 +86,26 @@ export tick(ctx: TestTickContext) {
 
     per_page: number = _columns(ctx) * _rows(ctx)
     ctx.assert(per_page == 60, "The window should hold the bookmark list's full 6 by 10 page.")
+
+    if park_check == 1 {
+        # The frame with the hover is waited for rather than assumed: the cell's top row is the one
+        # the highlight tints over the slot background, and it is compared with the frame before the
+        # cursor moved. A capture served from the back buffer still matches, so it is taken again
+        # 30 ticks later, up to eight times.
+        park_ticks = park_ticks + 1
+        if park_ticks >= 30 {
+            park_after: Screenshot = ctx.screenshot().capture(park_x - 9, park_y - 9, park_x + 9, park_y - 8)
+            if park_after.change_from(park_before.unwrap()) >= 1 {
+                park_check = 0
+            } else {
+                park_attempts = park_attempts + 1
+                ctx.assert(park_attempts < 8, "The hover never reached the frame.")
+                park_ticks = 0
+            }
+        }
+        ctx.not_done()
+        return
+    }
 
     if step == 0 {
         # The list was loaded from the file: its first page's first cell is the fifth item.
@@ -147,11 +182,20 @@ export tick(ctx: TestTickContext) {
             return
         }
         ctx.clear_held_item(ctx.get_player())
+        # The pointer goes to the first cell of the first page, whose bookmark the press below takes
+        # off the list.
+        _park_later(ctx, _bookmark_x(0), _bookmark_y(0))
+        step = 6
+        ctx.not_done()
+        return
+    }
+
+    if step == 6 {
         # The key over the first cell removes its bookmark, and the shorter list is saved in the same
         # format: 59 lines of the fifth item and the seventh item's line.
         ctx.assert(ctx.press_screen_key(65, false, false, true), "The bookmark key should take the press over a bookmark.")
         ctx.assert(_file(ctx) == _saved_text(59), "Removing a bookmark should save the list without it.")
-        step = 6
+        step = 7
         ctx.not_done()
         return
     }
@@ -224,20 +268,27 @@ local _line(index: number) string {
 
 local _click(ctx: TestTickContext, x: number, y: number, button: number) {
     ctx.assert(ctx.click_screen(x, y, button), "The overlay should take a press on its list.")
-    _park(ctx, x, y)
+    # The wait for the give this click starts is its own, not the sum of every wait before it.
+    waited = 0
 }
 
-# The overlay reads the ingredient under the pointer from the game's own cursor, which a run parks in
-# the window's corner, so a press of the bookmark key has to park it over the cell first. The game
-# works in scaled pixels and the cursor is set in window pixels, so the point is multiplied back up
-# by the GUI scale; the smoketest has no cursor and moves its own pointer with the press instead.
-local _park(ctx: TestTickContext, x: number, y: number) {
+# Parks the cursor over the cell whose middle is (x, y), where the press of the bookmark key reads
+# the ingredient, and captures the cell's top row from the frame before it moved. The game works in
+# scaled pixels and the cursor is set in window pixels, so the point is multiplied back up by the
+# GUI scale; the smoketest has no cursor and moves its own pointer with the press instead. The block
+# in tick() waits for the frame the hover was drawn in.
+local _park_later(ctx: TestTickContext, x: number, y: number) {
+    # The smoketest has no cursor and paints no frame, so a capture cannot show its hover: its
+    # click is what moves the pointer its render reads. That is the host's limit, not the game's.
+    if me.loader_name() != "smoketest" {
+        park_before.set(ctx.screenshot().capture(x - 9, y - 9, x + 9, y - 8))
+        park_x = x
+        park_y = y
+        park_check = 1
+        park_ticks = 0
+        park_attempts = 0
+    }
     ctx.set_mouse_position(x * frame_scale, y * frame_scale)
-    # A capture is served by a frame drawn after it was asked for, and the run draws up to ten ticks
-    # for every frame, so without this the tick after the park could press the key on a frame recorded
-    # from the old cursor. A one pixel capture is the cheapest way to wait for that frame.
-    sync: Screenshot = ctx.screenshot()
-    sync.capture(x, y, x + 1, y + 1)
 }
 
 local _arrived(ctx: TestTickContext, index: number) bool {
