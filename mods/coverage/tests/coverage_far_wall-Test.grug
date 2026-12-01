@@ -1,15 +1,23 @@
 # The room's far wall is 28 blocks from the camera, past the 16 the game's own chunk pass compiles
 # within on 1.2.5 and b1.7.3, so a capture of it reads a frame in which the renderer never rebuilt
-# that chunk unless a run forces the pass: the crop then holds the outdoors seen through the wall
-# the room has. The wall face the crop looks at is stone lit by the room's torch floor, which puts a
-# torch on every floor tile right up to the wall, so the face is the one bright thing in a sealed
-# room and a wall that is not drawn is unmistakable. The room's build clears the whole box it
-# occupies, interior included, so nothing the level left standing inside it fills the crop or takes
-# the torches' light off the wall. The room is asked for at radius 27 because its ceiling then stays
-# inside b1.7.3's 128-high world (radius 30 put it at 131). Alpha compiles a chunk within 32 blocks,
-# so the wall is inside its own pass and that leg's golden only pins that the wall is drawn; the two
-# b1.7.3 legs and 1.2.5 are the ones this test fails on without the fix. See #2078 and the force
-# pass in each loader's frame hook.
+# that chunk unless a run forces the pass: the crop then holds the terrain or the sky behind the room
+# instead of its wall. The face the crop looks at is stone lit by the room's torch floor, which puts a
+# torch on every floor tile right up to the wall, and the light that reaches the face is low: the two
+# b1.7.3 legs draw it near (26, 26, 26), 1.2.5 draws it as a gradient at mean 29, and Alpha draws it
+# at one uniform low level, a flat (59, 67, 79) with five or six colours a row. So the crop pins that
+# the face is drawn, not how bright it is. The room's build clears the whole box it occupies,
+# interior included, so nothing the level left standing inside it fills the crop or takes the
+# torches' light off the wall. The room is asked for at radius 27 because its ceiling then stays
+# inside b1.7.3's 128-high world (radius 30 put it at 131).
+
+# Every leg but 1.20.6 changes from edge to edge when the pass is off, so each of those pins it.
+# 1.2.5's own pass stops at 16 blocks. Alpha's own pass tests the chunk's distance against 1024 and
+# rebuilds at most three chunks past it per pass, and the wall's chunk is past that check even though
+# the wall is 27 blocks from the eye, so the settle answer's 32-block rule misses it and the leg needs
+# the pass. The two b1.7.3 legs draw this crop byte for byte alike once it is forced, while without it
+# they differ widely (mean 68 against 223), so one PNG of theirs covers both. 1.20.6's chunk pass has
+# no 16-block band, so its capture is the same with the pass on or off: it pins the room's look and
+# not the fix. See #2078 and the force pass in each loader's frame hook.
 started: bool = false
 # Whether the bigger room is already asked for. Asking again rebuilds it and schedules its light
 # again, so the settle answer below would never be true.
@@ -62,6 +70,6 @@ export tick(ctx: TestTickContext) {
 
     # The far wall's face, right of the crosshair and left of the first-person hand. Where the floor
     # meets that wall is well below the crop, so a wall that is drawn fills it and a wall that is not
-    # shows the outdoors the room was meant to hide.
+    # shows the terrain or the sky behind the room.
     ctx.screenshot().equals(r"screenshots/coverage_far_wall", 700, 260, 860, 380)
 }
