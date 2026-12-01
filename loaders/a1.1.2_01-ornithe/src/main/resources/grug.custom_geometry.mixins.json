@@ -9,9 +9,11 @@
   "client": [
     "BlockEntityRenderDispatcherMixin",
     "BlockRendererMixin",
+    "ItemInHandRendererMixin",
+    "ItemRendererMixin",
+    "PlayerRendererMixin",
     "StaleBlockEntityMixin",
-    "TesselatorMixin",
-    "ItemRendererMixin"
+    "TesselatorMixin"
   ],
   "injectors": {
     "defaultRequire": 1

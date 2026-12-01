@@ -392,13 +392,24 @@ class GrugModelsTest {
     }
 
     @Test
-    void aModelOfOnlyNorthAndSouthFacesIsASprite() throws Exception {
+    void aModelOfOneFullIconPlaneIsASprite() throws Exception {
         String path =
                 oneElement(
                         "sprite",
                         "{\"from\": [0, 0, 7.5], \"to\": [16, 16, 8.5], \"faces\": {"
                                 + "\"north\": {\"texture\": \"#t\"},"
                                 + "\"south\": {\"texture\": \"#t\"}}}");
+
+        assertTrue(GrugModels.isSprite(load(path)));
+    }
+
+    @Test
+    void aSpriteMayCarryItsWholeIconOnOneFace() throws Exception {
+        String path =
+                oneElement(
+                        "sprite_face",
+                        "{\"from\": [0, 0, 7.5], \"to\": [16, 16, 8.5], \"faces\": {"
+                                + "\"north\": {\"texture\": \"#t\"}}}");
 
         assertTrue(GrugModels.isSprite(load(path)));
     }
@@ -415,6 +426,39 @@ class GrugModelsTest {
         assertTrue(!GrugModels.isSprite(load(box)));
         assertTrue(!GrugModels.isSprite(null));
         assertTrue(!GrugModels.isSprite(java.util.Collections.<GrugQuad>emptyList()));
+    }
+
+    @Test
+    void aFlatModelThatCarriesPartOfTheTextureIsNotASprite() throws Exception {
+        String path =
+                oneElement(
+                        "sprite_piece",
+                        "{\"from\": [0, 0, 7.5], \"to\": [16, 16, 8.5], \"faces\": {"
+                                + "\"north\": {\"texture\": \"#t\", \"uv\": [0, 0, 8, 8]}}}");
+
+        assertTrue(!GrugModels.isSprite(load(path)));
+    }
+
+    @Test
+    void aFlatModelThatCoversPartOfTheFaceIsNotASprite() throws Exception {
+        String path =
+                oneElement(
+                        "sprite_corner",
+                        "{\"from\": [0, 0, 7.5], \"to\": [8, 8, 8.5], \"faces\": {"
+                                + "\"north\": {\"texture\": \"#t\", \"uv\": [0, 0, 16, 16]}}}");
+
+        assertTrue(!GrugModels.isSprite(load(path)));
+    }
+
+    @Test
+    void aFlatModelWithNoAreaIsNotASprite() throws Exception {
+        String path =
+                oneElement(
+                        "sprite_edge",
+                        "{\"from\": [16, 16, 7.5], \"to\": [16, 16, 8.5], \"faces\": {"
+                                + "\"north\": {\"texture\": \"#t\", \"uv\": [0, 0, 16, 16]}}}");
+
+        assertTrue(!GrugModels.isSprite(load(path)));
     }
 
     @Test
