@@ -205,7 +205,11 @@ public class InitListener {
             case "cloth", "wool" -> Material.WOOL;
             case "fire" -> Material.FIRE;
             case "sand" -> Material.SAND;
-            case "piston_breakable" -> Material.PISTON_BREAKABLE;
+            // StationAPI's b1.7.3 mappings name the material a torch uses PISTON_BREAKABLE, where
+            // the other pre-1.13 loaders hold the same material under circuits or DECORATION. Two
+            // names for one material is why both cases answer it here. 1.20.6 has no material
+            // table, so the name is unused there.
+            case "decoration", "piston_breakable" -> Material.PISTON_BREAKABLE;
             case "glass" -> Material.GLASS;
             case "tnt" -> Material.TNT;
             case "coral", "unused" -> Material.UNUSED;

@@ -66,14 +66,16 @@ export on_break(world: Level, x: number, y: number, z: number) {
     if v2_set != 0 {
         _unlink_at(world, v2_x, v2_y, v2_z)
     }
-    _unlink(marker)
+    _unlink(marker, x, y, z)
 }
 
-# BlockMarker.d: the collision box of the standing form (metadata 5), 0.15 wide and 0.65 tall over
-# the block's foot, and BlockMarker.c, which returns null so the selection box is the same box. The
-# reference's other five forms need the side the block was placed against, which does not exist yet.
+# BlockMarker.d is the selection box of the standing form (metadata 5): 0.3 of a block wide and 0.65
+# tall over the block's foot, which the reference builds as 0.15 either side of the centre.
+# BlockMarker.c is the collision box, which returns null: the reference's marker is walk-through, as
+# a torch is. The reference's other five forms need the side the block was placed against, which
+# does not exist yet.
 export shape(ctx: ShapeContext, world: Level, x: number, y: number, z: number) {
-    ctx.add_collision_box(0.35, 0.0, 0.35, 0.65, 0.65, 0.65)
+    ctx.add_selection_box(0.35, 0.0, 0.35, 0.65, 0.65, 0.65)
 }
 
 # BlockMarker.b is a right click on the marker, which calls TileMarker.tryConnection: each axis whose
@@ -350,12 +352,13 @@ local _unlink_at(world: Level, x: number, y: number, z: number) {
     if not target_opt.has() {
         return
     }
-    _unlink(target_opt.unwrap())
+    _unlink(target_opt.unwrap(), x, y, z)
 }
 
 # TileMarker's Origin is replaced with an empty one when a marker leaves a group, so every field the
-# port saves is cleared. "origin_x" of -1 says the marker has no group.
-local _unlink(marker: BlockEntity) {
+# port saves is cleared. "origin_x" of -1 says the marker has no group, and the box becomes the
+# marker's own block, which is what TileMarker.xMin and its neighbours answer when no origin is set.
+local _unlink(marker: BlockEntity, x: number, y: number, z: number) {
     marker.set_saved_number("linked", 0)
     marker.set_saved_number("axis", 0)
     marker.set_saved_number("origin_x", -1)
@@ -364,10 +367,10 @@ local _unlink(marker: BlockEntity) {
     marker.set_saved_number("v0set", 0)
     marker.set_saved_number("v1set", 0)
     marker.set_saved_number("v2set", 0)
-    marker.set_saved_number("x_min", 0)
-    marker.set_saved_number("y_min", 0)
-    marker.set_saved_number("z_min", 0)
-    marker.set_saved_number("x_max", 0)
-    marker.set_saved_number("y_max", 0)
-    marker.set_saved_number("z_max", 0)
+    marker.set_saved_number("x_min", x)
+    marker.set_saved_number("y_min", y)
+    marker.set_saved_number("z_min", z)
+    marker.set_saved_number("x_max", x)
+    marker.set_saved_number("y_max", y)
+    marker.set_saved_number("z_max", z)
 }

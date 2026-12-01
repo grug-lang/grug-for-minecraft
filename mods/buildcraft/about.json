@@ -118,6 +118,26 @@
 					"what": "A machine beside a power pipe is asked for 25 energy whether or not it is asking for any, so an idle or finished quarry takes a share of the energy a running machine would have taken, and a machine that is not asking still receives.",
 					"why": "The reference's TileMachine.powerRequest answers its provider's maxEnergyReceived, 25, only while isActive() is true, and no host function gives a machine's own power request to a neighbouring block entity; a grug entity cannot read another entity's saved numbers either, so the pipe cannot ask. The receptor numbers this needs are #1567's gap.",
 					"tracking_issue": 1567
+				},
+				{
+					"what": "The Land Mark always places and draws the standing form (metadata 5), where the reference picks one of six forms from the side it was placed against and the full cube that supports it, so wall- and ceiling-mounted markers are missing.",
+					"why": "The port has no placement-side export from the game and no full-cube world query: BuildersProxy.canPlaceTorch asks Block.b(), which is renderAsNormalBlock, and Level.is_air is not that answer. The standing model is drawn for every metadata until both land.",
+					"tracking_issue": 2081
+				},
+				{
+					"what": "A Land Mark does not pop off when the block that supports it goes; the reference re-derives the marker's form on a neighbour change and removes it when no full cube can hold a torch.",
+					"why": "The port has no neighbour-change handling on the marker and the same missing full-cube query as the wall and ceiling forms.",
+					"tracking_issue": 2082
+				},
+				{
+					"what": "The Land Mark has no recipe, where the reference crafts it from lapis lazuli (dye damage 4) and the lit redstone torch (pb.aQ, Block.field_430_aR, torchRedstoneActive id 76).",
+					"why": "The recipe layer cannot express an item damage, and the four pre-1.13 loaders need damage 4 to name lapis. 1.20.6 has separate lapis_lazuli and redstone_torch items, but the port reproduces the reference on every loader, so no invented or one-loader recipe is shipped.",
+					"tracking_issue": 2083
+				},
+				{
+					"what": "An adopted Land Mark group cannot be cleared the way TileMarker.removeFromWorld clears it, which the filler, quarry and template table call when they stop using a group.",
+					"why": "The marker exposes no remove-from-world operation, and the port's quarry does not adopt a nearby marker's area yet; the two land together.",
+					"tracking_issue": 2084
 				}
 			]
 		}
