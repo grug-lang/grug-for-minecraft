@@ -4736,7 +4736,6 @@ public class HostFunctions {
      * code instead, so the loader binds that image at its whole tile and draws the one quad this
      * records.
      */
-    @GrugGenerated("reports an argument refusal through the VM, which a unit test has no game for")
     public static void OverlayRenderContext_draw_texture(
             long contextId, String texture, double x, double y, double width, double height) {
         if (!requireOverlayRenderContext("OverlayRenderContext.draw_texture", contextId)) return;
@@ -4761,7 +4760,6 @@ public class HostFunctions {
      * borders it cuts, and the geometry is the same on every loader: {@link GrugNineSlice} works
      * out the quads here, at the resolution the pass records, and the loader only binds the image.
      */
-    @GrugGenerated("reports an argument refusal through the VM, which a unit test has no game for")
     public static void OverlayRenderContext_draw_nine_slice(
             long contextId,
             String texture,
@@ -4775,23 +4773,17 @@ public class HostFunctions {
             double bottom) {
         if (!requireOverlayRenderContext("OverlayRenderContext.draw_nine_slice", contextId)) return;
 
-        String problem = overlayTextureProblem(texture);
+        // The size is read first, and its absence is the same defect overlayTextureProblem names:
+        // a nine-slice needs the image to know its tile, and an image this game cannot read has no
+        // size to cut borders from.
+        int[] size = GrugPngSize.of(overlayTextureFile(texture));
+        String problem = size == null ? overlayTextureProblem(texture) : null;
         if (problem == null) {
             problem = overlayRectangleProblem(x, y, width, height);
         }
         if (problem == null) {
             problem = overlayBorderProblem(left, right, top, bottom);
         }
-        if (problem != null) {
-            Grug.hostFunctionErrorHappened(
-                    Grug.statePtr, "OverlayRenderContext.draw_nine_slice: " + problem);
-            return;
-        }
-        int[] size = GrugPngSize.of(overlayTextureFile(texture));
-        problem =
-                size == null
-                        ? "The texture " + texture + " is not a PNG this game can read."
-                        : null;
         if (problem == null) {
             problem =
                     overlayMiddleProblem(

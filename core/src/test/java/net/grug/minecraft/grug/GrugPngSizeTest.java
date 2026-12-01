@@ -1,0 +1,160 @@
+package net.grug.minecraft.grug;
+
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.awt.image.BufferedImage;
+import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
+
+import javax.imageio.ImageIO;
+
+/**
+ * Pins how a mod's PNG size is read and kept, which a nine-slice asks for on every frame.
+ *
+ * <p>The size is read from the image's own header rather than by decoding it, and it is kept per
+ * file so a frame does not open the file again. A file that is not a PNG this game reads answers
+ * null rather than throwing, and a file whose length or modification time changed is read again.
+ */
+class GrugPngSizeTest {
+
+    /** The 8 bytes every PNG starts with, which the header cases below build their bytes from. */
+    private static final byte[] SIGNATURE = {(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'};
+
+    @TempDir File directory;
+
+    /** The cache outlives a test, and the temporary files do not, so nothing is left behind. */
+    @AfterEach
+    void forgetTheSizesRead() {
+        GrugPngSize.clear();
+    }
+
+    @Test
+    void aPngAnswersItsOwnSize() throws IOException {
+        File file = writePng("icon.png", 5, 7);
+
+        assertArrayEquals(new int[] {5, 7}, GrugPngSize.of(file));
+    }
+
+    @Test
+    void aFileNoImageCanBeReadFromAnswersNull() throws IOException {
+        assertNull(GrugPngSize.of(null), "nothing was named");
+        assertNull(GrugPngSize.of(directory), "a directory is not an image");
+
+        File notAnImage = new File(directory, "notes.png");
+        Files.write(notAnImage.toPath(), new byte[32]);
+        assertNull(GrugPngSize.of(notAnImage), "32 bytes that are not a PNG are not an image");
+
+        // A file that stops inside the header is read to its own end and answers no size: this is
+        // the header read that ends in more bytes than the file holds.
+        File truncated = new File(directory, "truncated.png");
+        Files.write(truncated.toPath(), SIGNATURE);
+        assertNull(GrugPngSize.of(truncated), "a signature alone holds no size");
+
+        File empty = new File(directory, "empty.png");
+        Files.write(empty.toPath(), new byte[0]);
+        assertNull(GrugPngSize.of(empty), "an empty file holds no header at all");
+    }
+
+    @Test
+    void aHeaderTooShortToHoldASizeAnswersNull() {
+        assertNull(GrugPngSize.sizeOf(new byte[0]), "no bytes hold no header");
+        assertNull(GrugPngSize.sizeOf(new byte[23]), "23 bytes stop before the height");
+    }
+
+    @Test
+    void aHeaderWhoseSignatureIsNotAPngsAnswersNull() {
+        byte[] header = headerFor(4, 6);
+        header[1] = 'Q';
+
+        assertNull(GrugPngSize.sizeOf(header));
+    }
+
+    @Test
+    void aHeaderClaimingNoSizeAnswersNull() {
+        assertNull(GrugPngSize.sizeOf(headerFor(0, 6)), "a width of no pixels");
+        assertNull(GrugPngSize.sizeOf(headerFor(4, 0)), "a height of no pixels");
+        // A size over 2^31 wraps negative rather than naming a rectangle no image can hold.
+        assertNull(GrugPngSize.sizeOf(headerFor(-1, 6)));
+    }
+
+    @Test
+    void aHeaderReadsBothSizesAsBigEndianInts() {
+        // 0x01020304 and 0x05060708, a byte at a time, so the shift of each byte is pinned.
+        byte[] header = headerFor(0x01020304, 0x05060708);
+
+        assertArrayEquals(new int[] {0x01020304, 0x05060708}, GrugPngSize.sizeOf(header));
+    }
+
+    @Test
+    void aFileTheGameMayNotReadAnswersNull() throws IOException {
+        File file = writePng("icon.png", 4, 6);
+        assertTrue(file.setReadable(false, false), "the test can make its own file unreadable");
+        assumeFalse(file.canRead(), "the test user can read the file anyway, as root can");
+
+        assertNull(GrugPngSize.of(file));
+    }
+
+    @Test
+    void aSizeIsReadOnceAndReadAgainWhenTheFileChanges() throws IOException {
+        File file = writePng("icon.png", 4, 6);
+        assertArrayEquals(new int[] {4, 6}, GrugPngSize.of(file));
+
+        // The same file, unchanged: the kept size is the answer, without opening it again.
+        assertArrayEquals(new int[] {4, 6}, GrugPngSize.of(file));
+
+        // The same length at a later modification time is a replaced image, so it is read again.
+        long length = file.length();
+        assertTrue(file.setLastModified(file.lastModified() + 2000L));
+        assertArrayEquals(new int[] {4, 6}, GrugPngSize.of(file));
+
+        // A file of another size is read again too, and answers its new size.
+        assertTrue(writePng("icon.png", 9, 9).length() != length);
+        assertArrayEquals(new int[] {9, 9}, GrugPngSize.of(file));
+    }
+
+    @Test
+    void clearingForgetsWhatWasRead() throws IOException {
+        File file = writePng("icon.png", 4, 6);
+        assertArrayEquals(new int[] {4, 6}, GrugPngSize.of(file));
+
+        GrugPngSize.clear();
+
+        writePng("icon.png", 6, 4);
+        assertArrayEquals(new int[] {6, 4}, GrugPngSize.of(file));
+    }
+
+    /** The first 24 bytes of a PNG of the size given, whether or not the rest exists. */
+    private static byte[] headerFor(int width, int height) {
+        byte[] header = new byte[24];
+        System.arraycopy(SIGNATURE, 0, header, 0, SIGNATURE.length);
+        header[12] = 'I';
+        header[13] = 'H';
+        header[14] = 'D';
+        header[15] = 'R';
+        writeInt(header, 16, width);
+        writeInt(header, 20, height);
+        return header;
+    }
+
+    private static void writeInt(byte[] header, int offset, int value) {
+        header[offset] = (byte) (value >>> 24);
+        header[offset + 1] = (byte) (value >>> 16);
+        header[offset + 2] = (byte) (value >>> 8);
+        header[offset + 3] = (byte) value;
+    }
+
+    private File writePng(String name, int width, int height) throws IOException {
+        File file = new File(directory, name);
+        BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+        assertTrue(ImageIO.write(image, "png", file), "the JDK writes a PNG");
+        return file;
+    }
+}

@@ -2,6 +2,7 @@ package net.grug.minecraft.grug;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import net.grug.minecraft.core.GrugCore;
@@ -255,11 +256,11 @@ class HostFunctionsOverlayContextTest {
         assertEquals(1, geometry.textures().size());
         GrugScreenTexture recorded = geometry.textures().get(0);
         assertEquals(texture, recorded.path());
-        assertEquals(7.5, recorded.x());
-        assertEquals(9, recorded.y());
-        assertEquals(40, recorded.width());
         assertEquals(1, recorded.quads().size());
+        assertEquals(7.5, recorded.quads().get(0).x());
+        assertEquals(9, recorded.quads().get(0).y());
         assertEquals(40, recorded.quads().get(0).width());
+        assertEquals(20, recorded.quads().get(0).height());
         assertEquals(1.0, recorded.quads().get(0).u1());
     }
 
@@ -350,6 +351,10 @@ class HostFunctionsOverlayContextTest {
         HostFunctions.OverlayRenderContext_draw_nine_slice(
                 context, texture, 0, 0, 20, 20, 6.5, 6, 6, 6);
         HostFunctions.OverlayRenderContext_draw_nine_slice(
+                context, texture, 0, 0, 20, 20, 6, 6.5, 6, 6);
+        HostFunctions.OverlayRenderContext_draw_nine_slice(
+                context, texture, 0, 0, 20, 20, 6, 6, 6.5, 6);
+        HostFunctions.OverlayRenderContext_draw_nine_slice(
                 context, texture, 0, 0, 20, 20, -1, 6, 6, 6);
         HostFunctions.OverlayRenderContext_draw_nine_slice(
                 context, texture, 0, 0, 20, 20, 6, 6, 6, Double.NaN);
@@ -359,13 +364,21 @@ class HostFunctionsOverlayContextTest {
                 context, texture, 0, 0, 20, 20, 6, 6, 12, 8);
 
         List<String> reports = drain();
-        assertEquals(5, reports.size());
+        assertEquals(7, reports.size());
         assertTrue(reports.get(0).contains("whole pixels"), reports.get(0));
         assertTrue(reports.get(1).contains("whole pixels"), reports.get(1));
         assertTrue(reports.get(2).contains("whole pixels"), reports.get(2));
-        assertTrue(reports.get(3).contains("no middle"), reports.get(3));
-        assertTrue(reports.get(4).contains("no middle"), reports.get(4));
+        assertTrue(reports.get(3).contains("whole pixels"), reports.get(3));
+        assertTrue(reports.get(4).contains("whole pixels"), reports.get(4));
+        assertTrue(reports.get(5).contains("no middle"), reports.get(5));
+        assertTrue(reports.get(6).contains("no middle"), reports.get(6));
         assertTrue(GrugOverlay.closeRender().textures().isEmpty());
+    }
+
+    @Test
+    void aTextureNameThatIsNoPathAtAllIsNotAFile() {
+        assertNull(HostFunctions.overlayTextureFile(null), "nothing was named");
+        assertNull(HostFunctions.overlayTextureFile(""), "an empty name is no path");
     }
 
     @Test

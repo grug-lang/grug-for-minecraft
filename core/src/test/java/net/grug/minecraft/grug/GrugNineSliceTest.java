@@ -105,6 +105,38 @@ class GrugNineSliceTest {
     }
 
     @Test
+    void aSizelessImageDrawsNothing() {
+        assertTrue(GrugNineSlice.quads(0, 0, 20, 20, 0, 20, 6, 6, 6, 6).isEmpty());
+        assertTrue(GrugNineSlice.quads(0, 0, 20, 20, 20, 0, 6, 6, 6, 6).isEmpty());
+    }
+
+    @Test
+    void aBorderOfNoPixelsDrawsNoQuadForThatSide() {
+        // A 20 by 20 image with no bottom border: the two bottom corners would be zero pixels
+        // high, so they are skipped rather than drawn as a line, and the bands that would tile
+        // that border are skipped too. The top half is unchanged.
+        List<GrugTextureQuad> quads = GrugNineSlice.quads(0, 0, 20, 20, 20, 20, 6, 6, 6, 0);
+
+        assertEquals(6, quads.size(), quads.toString());
+        assertQuad(quads.get(0), 0, 0, 6, 6, 0.0, 0.0, 0.3, 0.3);
+        for (GrugTextureQuad quad : quads) {
+            assertTrue(quad.width() > 0 && quad.height() > 0, quad.toString());
+        }
+    }
+
+    @Test
+    void aShortRectangleHasNoMiddleBandToTile() {
+        // The rectangle is exactly the top border tall, so its middle is no pixels: the two side
+        // bands and the middle band are skipped, and the top border still tiles across it.
+        List<GrugTextureQuad> quads = GrugNineSlice.quads(0, 0, 20, 6, 20, 20, 6, 6, 6, 0);
+
+        assertEquals(3, quads.size(), quads.toString());
+        assertQuad(quads.get(0), 0, 0, 6, 6, 0.0, 0.0, 0.3, 0.3);
+        assertQuad(quads.get(1), 14, 0, 6, 6, 0.7, 0.0, 1.0, 0.3);
+        assertQuad(quads.get(2), 6, 0, 8, 6, 0.3, 0.0, 0.7, 0.3);
+    }
+
+    @Test
     void aPlainTextureIsOneQuadShowingTheWholeImage() {
         GrugScreenTexture texture =
                 GrugScreenTexture.plain("assets/grug/textures/gui/x.png", 4, 6, 20, 9);
