@@ -1184,6 +1184,11 @@ public abstract class ForgeAdapter implements ModLoaderAdapter {
     }
 
     @Override
+    public String resourceLocationName(Object resourceLocationObj) {
+        return ((ResourceLocation) resourceLocationObj).toString();
+    }
+
+    @Override
     public void setItemCountInSlot(Object blockEntityObj, double slot, double count) {
         Container inv = (Container) blockEntityObj;
         ItemStack stack = inv.getItem((int) slot);

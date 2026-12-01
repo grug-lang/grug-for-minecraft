@@ -50,7 +50,6 @@ import net.grug.minecraft.ornithe.client.GrugScreenGeometry;
 import net.grug.minecraft.ornithe.item.GrugItem;
 import net.grug.minecraft.ornithe.mixin.ItemInHandRendererAccess;
 import net.grug.minecraft.ornithe.mixin.SoundEngineAccess;
-import net.grug.minecraft.ornithe.mixin.WorldNotifyAccess;
 import net.grug.minecraft.ornithe.mixin.WorldRendererAccess;
 import net.minecraft.block.Block;
 import net.minecraft.block.entity.BlockEntity;
@@ -572,19 +571,23 @@ public class OrnitheAdapter implements ModLoaderAdapter {
         int posY = (int) Math.floor(y);
         int posZ = (int) Math.floor(z);
 
-        // setBlockQuietly routes through WorldChunk.setBlockAt, which already calls the placed
-        // block's onAdded, so a block entity is created and registered here without a second call.
-        // Calling onAdded again here created a second block entity for the same position, and the
-        // first one was orphaned: its grug entity lived on with no block entity to be freed by.
+        // setBlock routes through WorldChunk.setBlockAt, which already calls the placed block's
+        // onAdded, so a block entity is created and registered here without a second call. Calling
+        // onAdded again here created a second block entity for the same position, and the first one
+        // was orphaned: its grug entity lived on with no block entity to be freed by.
+        //
+        // setBlock is also the engine's notifying write: after the chunk write it tells the
+        // world's listeners and updates the six neighbours, which is what makes pumped water
+        // reflow and queues the change for a joined client. setBlockQuietly alone did neither.
         //
         // The write answers whether it changed the block, which is what the open batch accumulates:
         // a write that changes nothing needs no light recomputed, and the batch's settle covers
         // the cells its writes did change. See GrugLightBatch and beginBatch below.
-        GrugLightBatch.wrote(world.setBlockQuietly(posX, posY, posZ, blockId), posX, posY, posZ);
+        GrugLightBatch.wrote(world.setBlock(posX, posY, posZ, blockId), posX, posY, posZ);
 
         // A placement that reports false because the block was already there is not a failure,
         // so the block's presence is the check rather than the return value. Alpha's world is
-        // 128 blocks tall and setBlockQuietly returns false without writing at or above it, and
+        // 128 blocks tall and setBlock returns false without writing at or above it, and
         // a chunk the client has not received swallows the write too. A write the game accepts
         // and does not leave in place is reported the same way: the caller asked for a block
         // that is not there afterwards. See #151.
@@ -603,25 +606,11 @@ public class OrnitheAdapter implements ModLoaderAdapter {
                             + " position in a chunk the client has not received is discarded.");
             return;
         }
-        // A quiet write does not tell the world's listeners, and that notification is what queues
-        // the change for a joined client and what marks a client's own chunk for compiling again.
-        // See #1078.
-        notifyPlacedBlock(world, posX, posY, posZ);
+        // The notifying write told the world's listeners, which queues the change for a joined
+        // client and marks a client's own chunk for compiling again. See #1078.
         // The client and the server share this loader's world, so the block is there, but the
         // settle wait still has to be told that a frame has to see it. See #804.
         blockSync.owe(posX, posY, posZ, getBlock(world, posX, posY, posZ));
-    }
-
-    /**
-     * Tells the world that {@link #placeBlock} changed a position, which is what the game's own
-     * {@code setBlock} does after writing: on a dedicated server it queues the change for the
-     * joined client, and on a client it marks the chunk around the position for compiling again. A
-     * quiet write tells neither, so a block whose geometry is in the chunk's mesh would only appear
-     * once something else marked its chunk; a block that draws per frame shows without it, which is
-     * why leaving this out looked harmless. See #1078.
-     */
-    protected void notifyPlacedBlock(World world, int x, int y, int z) {
-        ((WorldNotifyAccess) world).grug$notifyBlockChanged(x, y, z);
     }
 
     /**
@@ -630,12 +619,13 @@ public class OrnitheAdapter implements ModLoaderAdapter {
      * ServerOrnitheAdapter#relightRoom} overrides it to settle the light alone, which is what keeps
      * a server from loading the client's rebuild, {@link OrnitheRoomRemeshClient}.
      *
-     * <p>A quiet write queues the light of the cell it changed and nothing else, so the field a
-     * room ends with is the one the engine's cascade reached from the changes it saw in the order
-     * it saw them, and that order differs between runs and between this client and a server: the
-     * same room has held a wall one or two levels darker in one run than in the next, which is the
-     * scatter of #1580. The sweep is what makes the field a function of the blocks alone, and the
-     * rebuild is what makes the mesh a function of that field. See {@link OrnitheRoomLight}.
+     * <p>A write's light update carries the cell's brightness to the cells around it, and each
+     * update starts from the field the earlier writes left, so the field a room ends with depends
+     * on the order the writes were made, and that order differs between runs and between this
+     * client and a server: the same room has held a wall one or two levels darker in one run than
+     * in the next, which is the scatter of #1580. The sweep is what makes the field a function of
+     * the blocks alone, and the rebuild is what makes the mesh a function of that field. See {@link
+     * OrnitheRoomLight}.
      */
     @Override
     public void relightRoom(
@@ -1910,6 +1900,12 @@ public class OrnitheAdapter implements ModLoaderAdapter {
         }
         String[] parts = string.split(":", 2);
         return NamespacedIdentifiers.from(parts[0], parts[1]);
+    }
+
+    @Override
+    public String resourceLocationName(Object resourceLocationObj) {
+        NamespacedIdentifier id = (NamespacedIdentifier) resourceLocationObj;
+        return id.namespace() + ":" + id.identifier();
     }
 
     @Override

@@ -14,7 +14,7 @@ import org.spongepowered.asm.mixin.gen.Accessor;
  * connection's queues could disagree with the check that drops the player.
  *
  * <p>{@code sendQueueSize} is the name this layer compiles against, and the mixin's refmap maps it
- * to the intermediary name the installed jar runs, as {@code WorldNotifyAccess}'s invoker is: the
+ * to the intermediary name the installed jar runs, as {@code GrugFillInvoker}'s invoker is: the
  * dedicated server's classes are named in that namespace. See #1802.
  */
 @Mixin(Connection.class)

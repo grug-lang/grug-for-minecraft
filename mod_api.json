@@ -6880,7 +6880,7 @@
 			}
 		},
 		"item": {
-			"description": "Creates a new item.",
+			"description": "Creates a new item from a resource location. A name no item answers is an err naming it, never an item that holds no game item: set_item_in_slot would build an item stack from that handle and the loader would crash.",
 			"return_type": {
 				"name": "Item"
 			},

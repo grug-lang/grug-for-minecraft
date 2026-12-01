@@ -191,6 +191,53 @@ class HostFunctionsRenderContextTest {
     }
 
     @Test
+    void aFrameBoxWithANonFiniteCornerIsRefusedAndNamesTheCorner() {
+        GrugRenderPass.openFrame(0.0, 0.0);
+        long context = contextId();
+
+        HostFunctions.RenderFrameContext_draw_box(context, BOX_TEXTURE, Double.NaN, 0, 0, 1, 1, 1);
+        HostFunctions.RenderFrameContext_draw_box(
+                context, BOX_TEXTURE, 0, 0, 0, Double.POSITIVE_INFINITY, 1, 1);
+
+        List<String> reports = drain();
+        assertEquals(2, reports.size(), "Every refused box is reported.");
+        assertTrue(reports.get(0).contains("finite"), reports.get(0));
+        assertTrue(reports.get(1).contains("finite"), reports.get(1));
+        assertTrue(GrugRenderPass.closeFrame().draws().isEmpty(), "A refused box draws nothing.");
+    }
+
+    @Test
+    void aFrameBoxCoveringMoreCubesThanTheLimitIsRefusedAndNamesTheCount() {
+        GrugRenderPass.openFrame(0.0, 0.0);
+        long context = contextId();
+
+        HostFunctions.RenderFrameContext_draw_box(context, BOX_TEXTURE, 0, 0, 0, 17, 17, 17);
+
+        List<String> reports = drain();
+        assertEquals(1, reports.size());
+        assertTrue(reports.get(0).contains("4913"), reports.get(0));
+        assertTrue(reports.get(0).contains("4096"), reports.get(0));
+        assertTrue(GrugRenderPass.closeFrame().draws().isEmpty(), "A refused box draws nothing.");
+    }
+
+    @Test
+    void aFrameBoxWhoseTextureClimbsOutOfTheAssetsTreeIsRefused() {
+        GrugRenderPass.openFrame(0.0, 0.0);
+        long context = contextId();
+
+        HostFunctions.RenderFrameContext_draw_box(
+                context, "coverage/assets/../secret.png", 0, 0, 0, 1, 1, 1);
+        HostFunctions.RenderFrameContext_draw_box(
+                context, "/coverage/assets/secret.png", 0, 0, 0, 1, 1, 1);
+
+        List<String> reports = drain();
+        assertEquals(2, reports.size(), "Every refused path is reported.");
+        assertTrue(reports.get(0).contains("assets tree"), reports.get(0));
+        assertTrue(reports.get(1).contains("assets tree"), reports.get(1));
+        assertTrue(GrugRenderPass.closeFrame().draws().isEmpty(), "A refused box draws nothing.");
+    }
+
+    @Test
     void aContextSavedAfterItsPassIsRefusedByEveryMethod() {
         GrugRenderPass.open();
         long context = contextId();

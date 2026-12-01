@@ -1,0 +1,11 @@
+# A vanilla name that is neither an item nor a block is the same refusal as a grug name with no item:
+# the item registry misses it and the block fallback misses it too, and the error names the name
+# rather than answering an Item handle around null (#2045). The smoketest's item table takes any name
+# as given, so it cannot model either lookup and returns before the call.
+export tick(ctx: TestTickContext) {
+    if me.loader_name() == "smoketest" {
+        return
+    }
+    ctx.expect_error("item: this loader registers no item as minecraft:does_not_exist")
+    unknown_vanilla_item: Item = item(resource_location("minecraft:does_not_exist"))
+}

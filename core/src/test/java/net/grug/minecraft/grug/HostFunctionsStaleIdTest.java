@@ -505,6 +505,43 @@ class HostFunctionsStaleIdTest {
     }
 
     @Test
+    void aNameNoItemAnswersIsReportedAndNoItemEntityIsBuilt() throws Exception {
+        Object location = new Object();
+        adapterField()
+                .set(
+                        null,
+                        proxy(
+                                (proxy, method, args) -> {
+                                    if (method.getName().equals("getItemFromRegistry")) {
+                                        return null;
+                                    }
+                                    if (method.getName().equals("resourceLocationName")) {
+                                        return "grug:mining_well";
+                                    }
+                                    throw new AssertionError(
+                                            "unexpected adapter call " + method.getName());
+                                }));
+
+        // A mod asks for an item a loader does not have, which the recipe parser sees as a null
+        // answer too. Building an Item entity around that null is what later crashed the adapter's
+        // ItemStack constructor with a bare NullPointerException (#2045's missing item).
+        GrugErrors.takeHostFunctionException();
+        GrugTestState.testRunActive = true;
+        long item;
+        try {
+            item = HostFunctions.item(live(GrugEntityType.ResourceLocation, location));
+        } finally {
+            GrugTestState.testRunActive = false;
+        }
+
+        String report = GrugErrors.takeHostFunctionException();
+        assertEquals(0L, item, "a name no item answers is no item entity");
+        assertTrue(report != null && report.contains("grug:mining_well"), report);
+        assertTrue(report != null && report.contains("registers no item"), report);
+        assertEquals(1, GrugEntities.entityData.size(), "only the resource location is left");
+    }
+
+    @Test
     void aStaleVec3IsReportedAndTheEntityItWouldMoveIsLeftAlone() throws Exception {
         long vec3 = stale(GrugEntityType.Vec3);
         long entity = stale(GrugEntityType.Entity);

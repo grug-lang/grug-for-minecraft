@@ -24,6 +24,18 @@ package net.grug.minecraft.grug;
  * up.
  */
 public final class GrugBoxDraw implements GrugFrameDraw {
+    /**
+     * The most unit cubes one box may cover.
+     *
+     * <p>A loader draws one cube at a time, so the count is the work one draw call costs on every
+     * frame the block entity is on screen. The reference's own boxes are a handful of cubes, and a
+     * box reaching past its block is drawn unclipped by design, so the limit has to allow a large
+     * structure while refusing the arithmetic that would stall a frame for millions of cubes.
+     * Sixteen blocks on an axis is generous for a block entity's own shape and bounds one draw at
+     * 4096.
+     */
+    public static final int MAX_CUBES = 4096;
+
     private final String texture;
     private final double x1;
     private final double y1;
@@ -88,6 +100,31 @@ public final class GrugBoxDraw implements GrugFrameDraw {
     /** How many unit cubes the box covers along z. */
     public int cubesZ() {
         return cubes(z1, z2);
+    }
+
+    /**
+     * How many unit cubes the box covers in all, which is the loop every loader runs for it.
+     *
+     * <p>Each axis is widened to a long before multiplying, and the product saturates at {@link
+     * Long#MAX_VALUE} instead of wrapping. A box whose axes each saturate the int cast would
+     * otherwise overflow to a small or negative count and pass a limit check it is far past. A box
+     * with a zero axis covers no cube, so its answer is 0 however large the others are.
+     */
+    public long cubeCount() {
+        long x = cubesX();
+        long y = cubesY();
+        long z = cubesZ();
+        if (x == 0 || y == 0 || z == 0) {
+            return 0;
+        }
+        if (x > Long.MAX_VALUE / y) {
+            return Long.MAX_VALUE;
+        }
+        long xy = x * y;
+        if (xy > Long.MAX_VALUE / z) {
+            return Long.MAX_VALUE;
+        }
+        return xy * z;
     }
 
     /**

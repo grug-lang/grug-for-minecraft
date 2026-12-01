@@ -394,6 +394,14 @@ public interface ModLoaderAdapter {
 
     Object createResourceLocation(String string);
 
+    /**
+     * The name a resource location was created with, in {@code namespace:path} form.
+     *
+     * <p>Only the host's own error messages read it, to name a resource that resolved to nothing
+     * instead of reporting an id no mod can look up.
+     */
+    String resourceLocationName(Object resourceLocationObj);
+
     void setItemCountInSlot(Object blockEntityObj, double slot, double count);
 
     void setItemDamageInSlot(Object blockEntityObj, double slot, double damage);

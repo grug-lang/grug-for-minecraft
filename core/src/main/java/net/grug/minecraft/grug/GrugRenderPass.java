@@ -339,6 +339,9 @@ public final class GrugRenderPass {
             return "It can only be called while a block entity's render_frame() is drawing.";
         }
         GrugBox box = new GrugBox(x1, y1, z1, x2, y2, z2);
+        if (!cornersFinite(x1, y1, z1, x2, y2, z2)) {
+            return "The box was not recorded. Its corners have to be finite numbers.";
+        }
         if (!isOrdered(box)) {
             return "The box was not recorded. Its corners have to be the right way round: the"
                     + " first of each pair is the near corner and must be no greater than the"
@@ -355,7 +358,9 @@ public final class GrugRenderPass {
      * <p>A box whose corners are the wrong way round is refused and the pair that is wrong is
      * named, for the reason {@link #record} gives. A box with no extent on an axis is accepted: a
      * plate is a shape, and a loader's cube loop draws nothing for that axis rather than a face
-     * grug chose.
+     * grug chose. A box covering more than {@link GrugBoxDraw#MAX_CUBES} unit cubes is refused,
+     * because a loader draws the box one cube at a time on every frame and an unbounded product
+     * would stall the client; the limit is 16 blocks on each axis.
      *
      * @return null when the box was recorded, or what stopped it, which the caller reports.
      */
@@ -368,13 +373,44 @@ public final class GrugRenderPass {
         if (problem != null) {
             return "The box was not recorded. " + problem;
         }
-        FRAME_DRAWS.add(new GrugBoxDraw(texture, x1, y1, z1, x2, y2, z2));
+        GrugBoxDraw draw = new GrugBoxDraw(texture, x1, y1, z1, x2, y2, z2);
+        long cubeCount = draw.cubeCount();
+        if (cubeCount > GrugBoxDraw.MAX_CUBES) {
+            if (cubeCount == Long.MAX_VALUE) {
+                return "The box was not recorded. It covers more unit cubes than the "
+                        + GrugBoxDraw.MAX_CUBES
+                        + " a draw_box call may cover, which is 16 by 16 by 16 cubes.";
+            }
+            return "The box was not recorded. It covers "
+                    + cubeCount
+                    + " unit cubes, and a draw_box call may cover at most "
+                    + GrugBoxDraw.MAX_CUBES
+                    + ", which is 16 by 16 by 16 cubes.";
+        }
+        FRAME_DRAWS.add(draw);
         return null;
     }
 
-    /** Which pair of a box's corners is the wrong way round, or null when they are in order. */
+    /** What is wrong with a box's corners, or null when it can be drawn. */
     private static String cornerProblem(
             double x1, double y1, double z1, double x2, double y2, double z2) {
+        if (!cornersFinite(x1, y1, z1, x2, y2, z2)) {
+            // A NaN fails every order comparison, and an infinite corner can satisfy one, so the
+            // order check alone would record a shape no mesh can hold. Refuse it by its own name.
+            return "Its corners have to be finite numbers, and were "
+                    + x1
+                    + ", "
+                    + y1
+                    + ", "
+                    + z1
+                    + ", "
+                    + x2
+                    + ", "
+                    + y2
+                    + ", "
+                    + z2
+                    + ".";
+        }
         if (x1 > x2) return "x1 has to be at most x2, and " + x1 + " is past " + x2 + ".";
         if (y1 > y2) return "y1 has to be at most y2, and " + y1 + " is past " + y2 + ".";
         if (z1 > z2) return "z1 has to be at most z2, and " + z1 + " is past " + z2 + ".";
@@ -390,10 +426,25 @@ public final class GrugRenderPass {
      * unclipped, so an author gets the arithmetic they wrote rather than a shape grug chose, which
      * is the one thing this API never does. Zero thickness on an axis is not a mistake either: a
      * plate is a shape, and this rule is about which corner comes first, not about how far apart
-     * the two are.
+     * the two are. A corner that is not a finite number is refused, because no mesh holds one and
+     * an infinite pair can pass the order check.
      */
     public static boolean isOrdered(GrugBox box) {
-        return box.x1() <= box.x2() && box.y1() <= box.y2() && box.z1() <= box.z2();
+        return cornersFinite(box.x1(), box.y1(), box.z1(), box.x2(), box.y2(), box.z2())
+                && box.x1() <= box.x2()
+                && box.y1() <= box.y2()
+                && box.z1() <= box.z2();
+    }
+
+    /** Whether every corner is a finite number, which no mesh can hold otherwise. */
+    private static boolean cornersFinite(
+            double x1, double y1, double z1, double x2, double y2, double z2) {
+        return Double.isFinite(x1)
+                && Double.isFinite(y1)
+                && Double.isFinite(z1)
+                && Double.isFinite(x2)
+                && Double.isFinite(y2)
+                && Double.isFinite(z2);
     }
 
     /**

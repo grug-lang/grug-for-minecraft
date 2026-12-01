@@ -5,8 +5,7 @@
   "compatibilityLevel": "JAVA_8",
   "server": [
     "ConnectionAccess",
-    "ServerCloseMenuMixin",
-    "WorldNotifyAccess"
+    "ServerCloseMenuMixin"
   ],
   "injectors": {
     "defaultRequire": 1
