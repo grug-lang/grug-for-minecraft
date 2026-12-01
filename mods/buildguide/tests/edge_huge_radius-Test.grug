@@ -14,6 +14,9 @@ room: bool = false
 # Whether the noon pin has been asked for. It is asked once, and the 40-tick wait that follows
 # lets the client learn it before the room is built, so the room's mesh is lit by noon.
 timed: bool = false
+# Whether that wait is over. Step 0 repeats every tick until the world settles, so the wait has to
+# run once: re-arming it on every pass gave the settle poll 40 ticks of delay between two reads.
+delayed: bool = false
 waited: number = 0
 shifts: number = 0
 fill_z: number = 0
@@ -56,12 +59,15 @@ export tick(ctx: TestTickContext) {
             level.set_time(6000)
             timed = true
         }
-        if waited < 40 {
-            waited = waited + 1
-            ctx.not_done()
-            return
+        if not delayed {
+            if waited < 40 {
+                waited = waited + 1
+                ctx.not_done()
+                return
+            }
+            waited = 0
+            delayed = true
         }
-        waited = 0
         if not room {
             ctx.set_gui_scale(1)
             ctx.set_box_radius(27)
@@ -500,6 +506,13 @@ local _open(ctx: TestTickContext) {
 # 40 ticks old by now, and the frame needs one clock state to settle in. The crop is the golden's
 # own, so what the run compares is what the golden compares. See #1752.
 local _settled(ctx: TestTickContext, x1: number, y1: number, x2: number, y2: number) bool {
+    # Every read is one attempt, the read that creates the pair included, so this cap is the
+    # number of captures it names rather than one more.
+    settle_tries = settle_tries + 1
+    if settle_tries > 400 {
+        ctx.assert(false, "The capture's frame was still moving after 400 captures, so it cannot be pinned.")
+        return false
+    }
     # The crop holds the room's fog, whose colour follows the world clock, so the pin is repeated
     # before every attempt: the one at setup is 40 ticks old by now, and the frame needs a single
     # clock state to settle in.
@@ -511,7 +524,6 @@ local _settled(ctx: TestTickContext, x1: number, y1: number, x2: number, y2: num
         settle_a.set(ctx.screenshot().capture(x1, y1, x2, y2))
         settle_b.set(ctx.screenshot().capture(x1, y1, x2, y2))
         settle_run = 0
-        settle_tries = 0
         settle_flip = false
         return false
     }
@@ -533,10 +545,5 @@ local _settled(ctx: TestTickContext, x1: number, y1: number, x2: number, y2: num
         }
     }
     settle_flip = not settle_flip
-    settle_tries = settle_tries + 1
-    if settle_tries > 400 {
-        ctx.assert(false, "The capture's frame was still moving after 400 captures, so it cannot be pinned.")
-        return false
-    }
     return settle_run >= 39
 }
