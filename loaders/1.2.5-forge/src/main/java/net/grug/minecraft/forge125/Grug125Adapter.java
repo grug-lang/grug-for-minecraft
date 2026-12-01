@@ -1543,7 +1543,10 @@ public abstract class Grug125Adapter implements ModLoaderAdapter {
         // A block read loads the chunk it names, and this call must not change the world to answer.
         // A position outside the world's height names no block without touching a chunk, so it
         // keeps the empty answer every loader gives it, and only a position inside the world whose
-        // chunk is absent is refused.
+        // chunk is absent is refused. The question is the interface's own chunkExists through
+        // Grug125ChunkReceived, which names no client class: this runs on the dedicated server,
+        // whose jar has no ChunkProviderClient, so the client's emptiness arm lives in
+        // Grug125ClientChunkReceived instead (#2031).
         if (!isOutOfHeightLimit(world, posY)
                 && !Grug125ChunkReceived.received(world.getChunkProvider(), posX >> 4, posZ >> 4)) {
             Grug.hostFunctionErrorHappened(

@@ -646,7 +646,7 @@ public class Grug125ClientAdapter extends Grug125Adapter {
         boolean hasWorld = mc.theWorld != null;
         boolean chunkLoaded =
                 hasWorld
-                        && Grug125ChunkReceived.received(
+                        && Grug125ClientChunkReceived.received(
                                 mc.theWorld.getChunkProvider(),
                                 (int) Math.floor(x) >> 4,
                                 (int) Math.floor(z) >> 4);
