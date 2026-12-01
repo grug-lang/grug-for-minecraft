@@ -76,7 +76,9 @@ final class GrugPngSize {
             } finally {
                 reader.dispose();
             }
-        } catch (IOException e) {
+        } catch (IOException | RuntimeException e) {
+            // A truncated or empty PNG is a file this game cannot read, not a crash: a reader with
+            // no image throws rather than answering a size.
             return null;
         }
     }
