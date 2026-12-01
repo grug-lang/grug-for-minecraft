@@ -76,6 +76,40 @@ class GrugEntitiesTest {
     }
 
     @Test
+    void unrootsThePayloadARepeatedIdReplaces() {
+        // Screenshot.capture stores the image it read under the screenshot's own id on every call,
+        // and the table is weak, so a payload left rooted is an image held for the session. See
+        // #2076.
+        long id = GrugEntities.addEntity(GrugEntityType.Screenshot, new GrugScreenshot(0));
+        Object replacement = new GrugScreenshot(100);
+
+        GrugEntities.addEntityWithId(id, GrugEntityType.Screenshot, replacement);
+
+        assertSame(replacement, GrugEntities.entityData.get(id).object);
+        assertEquals(1, GrugEntities.retainedFnEntities.size(), "the replaced payload is unrooted");
+        assertSame(replacement, GrugEntities.retainedFnEntities.get(0).object);
+    }
+
+    @Test
+    void unrootsAPayloadRootedBeforeAMemberScopeOpened() {
+        // The two lists are tried, because a payload is rooted in whichever was current when it was
+        // made, and a re-payload inside a block-entity scope must not leave an earlier one behind.
+        long id = GrugEntities.addEntity(GrugEntityType.Screenshot, new GrugScreenshot(0));
+        List<GrugObject> owner = new ArrayList<>();
+        GrugEntities.fnEntities = owner;
+        Object replacement = new GrugScreenshot(100);
+
+        GrugEntities.addEntityWithId(id, GrugEntityType.Screenshot, replacement);
+
+        assertEquals(
+                0,
+                GrugEntities.retainedFnEntities.size(),
+                "the payload rooted before the scope opened is unrooted");
+        assertEquals(1, owner.size(), "the replacement is rooted in the open scope");
+        assertSame(replacement, owner.get(0).object);
+    }
+
+    @Test
     void creatingAHostEntityLeavesALiveVmEntityUnderItsIdAlone() {
         // add_item creates an AddResponse on every call, and a host id used to be the type's index
         // alone for the first type, so those ids walked through the VM's own ids: the 513th

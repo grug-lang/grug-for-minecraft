@@ -105,10 +105,38 @@ public final class GrugEntities {
         return id;
     }
 
+    /**
+     * Puts {@code object} behind {@code id}, rooted, replacing whatever the id held.
+     *
+     * <p>The payload the id held is unrooted, because the table is weak and its only strong
+     * reference is a root list: without that, every re-payload kept the old object alive for the
+     * session. {@code Screenshot.capture} is the case that found it, storing the captured image on
+     * every call, so a test that captures until its frame settles held an image per capture. See
+     * #2076.
+     */
     public static void addEntityWithId(long id, GrugEntityType type, Object object) {
         GrugObject grugObject = new GrugObject(type, object);
+        GrugObject replaced = entityData.get(id);
         entityData.put(id, grugObject);
+        if (replaced != null) {
+            unrootEverywhere(replaced);
+        }
         root(fnEntities, grugObject);
+    }
+
+    /**
+     * Unroots {@code object} from the lists a default payload can be rooted in.
+     *
+     * <p>{@link #fnEntities} is a block-entity member scope's own list while one is open and {@link
+     * #retainedFnEntities} otherwise, and a re-payload is rooted in whichever was current at the
+     * time, so both are tried. A payload rooted in a screen's owner list belongs to that list's
+     * scope and is left to it.
+     */
+    private static void unrootEverywhere(GrugObject object) {
+        unroot(fnEntities, object);
+        if (fnEntities != retainedFnEntities) {
+            unroot(retainedFnEntities, object);
+        }
     }
 
     /**
