@@ -3,13 +3,16 @@ package net.grug.minecraft.ornithe.mixin;
 import net.grug.minecraft.core.GrugCore;
 import net.grug.minecraft.core.GrugFrameRequest;
 import net.grug.minecraft.ornithe.GrugClientHooks;
+import net.grug.minecraft.ornithe.client.GrugClientPlayer;
 import net.grug.minecraft.ornithe.client.GrugOverlayHost;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.render.GameRenderer;
+import net.minecraft.entity.mob.player.PlayerEntity;
 import net.ornithemc.osl.lifecycle.api.client.MinecraftInstance;
 
 import org.lwjgl.opengl.GL11;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -60,6 +63,29 @@ public class GameRendererMixin {
         // (#1850).
         net.grug.minecraft.ornithe.control.GrugControlBetaClient.holdForFrame(
                 MinecraftInstance.get());
+        // A run's room can reach past the distance the game's own pass compiles within, and a far
+        // chunk the frame draws has to be in it. See #2078.
+        if (GrugClientHooks.isTestRunActive()) {
+            grug$forceChunkCompiles(MinecraftInstance.get());
+        }
+    }
+
+    /**
+     * Rebuilds every chunk the frame draws, whatever its distance, through the game's own force
+     * path.
+     *
+     * <p>{@code compileChunks(player, true)} is the pass the game runs each frame with the distance
+     * check dropped: it compiles every chunk in view, so a room a test builds past 16 blocks is in
+     * the frame that draws it rather than in a later one. The game's own pass then finds nothing
+     * left in view, so this moves the work earlier rather than adding it. The player is null before
+     * a world is loaded, which a run waits for, so the guard is for that frame.
+     */
+    @Unique
+    private static void grug$forceChunkCompiles(Minecraft minecraft) {
+        PlayerEntity player = GrugClientPlayer.of(minecraft);
+        if (player != null && minecraft.worldRenderer != null) {
+            minecraft.worldRenderer.compileChunks(player, true);
+        }
     }
 
     /**
