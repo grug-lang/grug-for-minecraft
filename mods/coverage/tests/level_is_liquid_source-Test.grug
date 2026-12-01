@@ -4,6 +4,11 @@
 # separate flowing block, and letting a source fall into the air beside it gives one whose metadata
 # is not zero, while 1.20.6's fluid state says the falling water is not the source either. The
 # source itself stays a source, and lava is one too.
+# The height the climb settled on, kept for every later tick. The offset alone is not the spot:
+# terrain can reach above it, so the first tick climbs, and a later tick that recomputed the offset
+# would read a different cell from the one the water was placed in.
+chosen_y: number = -1
+
 export init(ctx: TestInitContext) {
     # Four hundred ticks is far more than falling water needs, and covers the frames the wait costs.
     ctx.set_max_ticks(400)
@@ -16,7 +21,9 @@ export tick(ctx: TestTickContext) {
     y: number = Math.floor(origin.y()) + 20
     z: number = Math.floor(origin.z())
 
-    if ctx.current_tick() == 0 {
+    if chosen_y >= 0 {
+        y = chosen_y
+    } else {
         # Terrain can reach 20 blocks above the origin, so climb until the spot is air instead of
         # trusting the offset, as level_get_liquid-Test does.
         steps: number = 0
@@ -24,6 +31,10 @@ export tick(ctx: TestTickContext) {
             y = y + 1
             steps = steps + 1
         }
+        chosen_y = y
+    }
+
+    if ctx.current_tick() == 0 {
         ctx.assert(level.is_air(x, y, z), "The test spot should start as air.")
 
         # A non-liquid is never a source, and neither is the empty space above it.

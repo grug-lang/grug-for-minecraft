@@ -1,11 +1,11 @@
 # Covers what a player sees of BuildCraft 2.2.14's pump: BlockPump.a_ puts texture 99 on the four
 # sides, 100 on the bottom and 101 on the top, and TilePump draws its tube from the saved tubeY up to
-# the pump's own y in texture 102. The fixture stands the pump over a one-block pool of water, so the
-# capture pins the block's front face, the sliver of its top face the camera sees, and the tube
-# reaching down into the liquid it pumps. The pool is a stone basin with the water source placed
-# last: 1.2.5 turns a still water block into the flowing block when a neighbour of it changes, and
-# the pump's flood key compares a source against a flow, so a neighbour update after the water would
-# pump a different pool than the reference's.
+# the top setTubePosition last measured, in texture 102. The fixture stands the pump over a
+# one-block pool of water, so the capture pins the block's front face, the sliver of its top face
+# the camera sees, and the tube reaching down into the liquid it pumps. The pool is a stone basin
+# with the water source placed last: 1.2.5 turns a still water block into the flowing block when a
+# neighbour of it changes, and the pump's flood key compares the raw block, so a neighbour update
+# after the water would pump a different pool than the reference's.
 # The pump stands two blocks above the water, which is the distance the capture needs: the tube
 # reaches the water inside the crop, and the crop can end above the frame's HUD band.
 # The timeout covers the 40 ticks the clock waits plus the tube's two-block descent, one hundredth of

@@ -1,0 +1,52 @@
+# Covers the neighbour notification a block write has to make (#2035). A pump clears the source it
+# took, and the two sources beside that cell flow back into it only if the write tells them the cell
+# changed. The write that removes the middle source here is the one the test exists for: the four
+# loaders before 1.20.6 start a liquid's own update from a neighbour change, so a quiet write leaves
+# the cleared cell air forever, while the engine's notifying write refills it. 1.20.6's own fluid
+# update reads the removed block as well.
+# Nothing is notified by hand: calling TestTickContext.notify_neighbors here would refill the cell on
+# the quiet write too, which is the defect this test has to catch.
+# The logic smoketest's place_block is its own model of the level rather than a loader's write, so
+# the notification is not part of it and it returns before the scene is built.
+phase: number = 0
+
+# The level clock when the middle source was removed.
+cleared_at: number = 0
+
+export tick(ctx: TestTickContext) {
+    if me.loader_name() == "smoketest" {
+        return
+    }
+
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y()) + 20
+    z: number = Math.floor(origin.z())
+
+    if phase == 0 {
+        # A floor of stone under the row, then three sources, then the middle one cleared. The
+        # sources are placed before the clear, so only the clear has to tell the row that a
+        # neighbour changed.
+        level.place_block(x - 1, y - 1, z, "minecraft:stone")
+        level.place_block(x, y - 1, z, "minecraft:stone")
+        level.place_block(x + 1, y - 1, z, "minecraft:stone")
+        level.place_block(x - 1, y, z, "minecraft:water")
+        level.place_block(x, y, z, "minecraft:water")
+        level.place_block(x + 1, y, z, "minecraft:water")
+        level.place_block(x, y, z, "minecraft:air")
+        cleared_at = level.get_time()
+        phase = 1
+        ctx.not_done()
+        return
+    }
+
+    filled: Option[string] = level.get_liquid(x, y, z)
+    if not filled.has() {
+        # A flow lands on a later tick, so the wait is on the clock rather than on a tick count.
+        ctx.assert(level.get_time() < cleared_at + 100, "The cleared cell should fill with water again from the sources beside it.")
+        ctx.not_done()
+        return
+    }
+    ctx.assert(filled.unwrap() == "minecraft:water", "The cell beside the sources should hold water.")
+}
