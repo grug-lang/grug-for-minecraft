@@ -1,0 +1,52 @@
+# Covers the Land Mark's two boxes, from BuildCraft 2.2.14 (#2019): BlockMarker.d answers the
+# standing form's selection box, 0.15 of a block either side of the centre and 0.65 tall over the
+# block's foot, and BlockMarker.c answers null, so the marker carries no collision box at all and a
+# player walks through it as through the torch it imitates. A shape export that declares its box as
+# a collision box instead makes the marker solid, which is the reading this test rules out: the
+# marker's own selection box collides nowhere, so an entity can stand inside the marker.
+# The reference side places BuildCraft's own markerBlock. Its metadata is 0 on the reference run,
+# which is the hanging form, so its selection box sits at the other end of the block; the centre
+# point below is inside both forms' boxes and the collision box is null in every form.
+step: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+
+    if step == 0 {
+        _place_marker(level, x, y, z + 2)
+        step = 1
+        ctx.not_done()
+        return
+    }
+
+    # The client has to hold the block before the game's own boxes can be asked of it.
+    if not ctx.world_settled() {
+        ctx.not_done()
+        return
+    }
+
+    # Nothing in the block collides, not even the marker's own selection box: the game's collision
+    # sees a block with no box rather than a full cube or a solid marker.
+    ctx.assert(not ctx.block_collision(level, x, y, z + 2, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0), "A marker should collide nowhere in its block.")
+    ctx.assert(not ctx.block_collision(level, x, y, z + 2, 0.35, 0.0, 0.35, 0.65, 0.65, 0.65), "A marker's own selection box should not collide, as BlockMarker.c answers null.")
+
+    # The selection box is the marker's small box, not the block's full cube: the centre is inside it
+    # and an edge of the block is not.
+    ctx.assert(ctx.block_selection(level, x, y, z + 2, 0.5, 0.5, 0.5), "A marker should be selected at the centre of its box.")
+    ctx.assert(not ctx.block_selection(level, x, y, z + 2, 0.05, 0.5, 0.5), "A marker should not be selected at the west edge of its block.")
+    ctx.assert(not ctx.block_selection(level, x, y, z + 2, 0.5, 0.5, 0.05), "A marker should not be selected at the north edge of its block.")
+}
+
+# The reference's block is registered as markerBlock in BuildCraftBuilders, and 1.2.5 has no block
+# registry names, so that is the name the reference run places.
+local _place_marker(level: Level, x: number, y: number, z: number) {
+    if me.is_reference() {
+        level.place_block(x, y, z, "buildcraft:markerBlock")
+        return
+    }
+    level.place_block(x, y, z, "grug:marker")
+}

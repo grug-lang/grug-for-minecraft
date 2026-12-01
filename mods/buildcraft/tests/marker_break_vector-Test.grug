@@ -47,7 +47,11 @@ export tick(ctx: TestTickContext) {
         ctx.assert(level.get_block(x + 2, y, z + 2) == "minecraft:air", "The broken vector should be gone.")
         ctx.assert(marker.get_saved_number("linked") == 0, "The origin should lose the group.")
         ctx.assert(marker.get_saved_number("origin_x") == -1, "The origin should save no origin.")
+        ctx.assert(marker.get_saved_number("x_min") == x, "An unlinked marker's box should be its own block, not the origin.")
+        ctx.assert(marker.get_saved_number("z_min") == z + 2, "An unlinked marker's box should be its own block on every axis.")
         ctx.assert(top.get_saved_number("linked") == 0, "The other vector should lose the group.")
+        ctx.assert(top.get_saved_number("y_min") == y + 3, "An unlinked vector's box should be its own block, as TileMarker.xMin answers when no origin is set.")
+        ctx.assert(top.get_saved_number("y_max") == y + 3, "An unlinked vector's box should end on its own block.")
         ctx.assert(count == 1, "Breaking a vector should drop one marker item.")
     }
 }

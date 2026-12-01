@@ -1,0 +1,114 @@
+# Covers the Land Mark's placed drawing, which BuildCraft 2.2.14's renderMarkerWithMeta makes as the
+# standing form: a full-block plane through x = 0.4375 and another through x = 0.5625, the same pair
+# through z, and the 2 by 2 pixel sensor square at y = 0.5625. Each plane carries the whole marker
+# sprite, so the capture pins the sprite's blue lens and its stick at the reference's size and
+# place. marker_item-Test.grug and marker_item_hand-Test.grug cover the item, and neither pins the
+# block.
+# The marker stands five blocks along the camera's line, two blocks east of it and with its centre
+# 0.12 of a block below the eye, exactly where frame_placed-Test.grug puts its frame, so the two
+# captures share a scene. The camera stands 22 degrees off the x planes there, enough to draw them.
+# The crop below is tight around the marker and clear of the crosshair, the chat stack, the version
+# text and the achievement popup. The sensor is a horizontal square and the camera looks level, so
+# the sensor is edge-on and this capture does not pin it.
+marker: Option[BlockEntity] = Option.new()
+
+# Whether the wall's section has been meshed again from the settled light yet.
+remeshed: bool = false
+
+# How many runner ticks in a row the world has answered settled. See the hold in tick().
+settled_ticks: number = 0
+
+# The origin _setup built from, which _force_remesh reads.
+origin_x: number = 0
+origin_y: number = 0
+origin_z: number = 0
+
+export tick(ctx: TestTickContext) {
+    if ctx.current_tick() == 0 {
+        _setup(ctx)
+        ctx.not_done()
+    } else if not ctx.world_settled() {
+        # The wall behind has to be drawn from the settled light. See coverage_render and #257 for
+        # why one settled answer is not enough.
+        settled_ticks = 0
+        ctx.not_done()
+    } else if settled_ticks < 5 {
+        settled_ticks = settled_ticks + 1
+        ctx.not_done()
+    } else if not remeshed {
+        _force_remesh(ctx)
+        remeshed = true
+        ctx.not_done()
+    } else if not ctx.world_settled() {
+        # Waiting for the placed marker to reach the client and for the wall's mesh to be made
+        # again. See coverage_render, #259 and #804.
+        ctx.not_done()
+    } else if me.is_reference() {
+        # The reference run's block gets metadata 0, which is the reference's hanging form, so its
+        # drawing is a measurement of the real block rather than this golden, as mods/jei's
+        # list_chrome-Test.grug reads the real JEI. The readback still checks that the crop is inside
+        # the frame.
+        ctx.screenshot().capture(320, 260, 545, 485)
+    } else {
+        ctx.assert(marker.has(), "The marker should have a block entity.")
+        ctx.screenshot().equals(r"screenshots/marker_placed", 320, 260, 545, 485)
+    }
+}
+
+local _setup(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+
+    # The default room is small, so ask for one that holds the marker and the wall behind it.
+    ctx.set_box_radius(6)
+
+    origin: Vec3 = ctx.get_origin()
+    origin_x = origin.x()
+    origin_y = origin.y()
+    origin_z = origin.z()
+
+    _wall(level, origin_x - 6, origin_y - 9, origin_z + 6)
+
+    # The block the four planes are drawn through, one block behind the marker's front plane.
+    _place_marker(level, origin_x + 2, origin_y - 2.88, origin_z + 5)
+
+    if not me.is_reference() {
+        marker_opt: Option[BlockEntity] = level.get_block_entity(origin_x + 2, origin_y - 2.88, origin_z + 5)
+        ctx.assert(marker_opt.has(), "The marker should have a block entity.")
+        marker.set(marker_opt.unwrap())
+    }
+}
+
+# The reference's block is registered as markerBlock in BuildCraftBuilders, and 1.2.5 has no block
+# registry names, so that is the name the reference run places.
+local _place_marker(level: Level, x: number, y: number, z: number) {
+    if me.is_reference() {
+        level.place_block(x, y, z, "buildcraft:markerBlock")
+        return
+    }
+    level.place_block(x, y, z, "grug:marker")
+}
+
+# Thirteen blocks square of minecraft:stone at (x0, y0, z), which covers the crop with room to
+# spare. Kept small on purpose: every block placed re-lights the columns around it for several ticks
+# afterwards.
+local _wall(level: Level, x0: number, y0: number, z: number) {
+    wy: number = y0
+    while wy < y0 + 13 {
+        wx: number = x0
+        while wx < x0 + 13 {
+            level.place_block(wx, wy, z, "minecraft:stone")
+            wx = wx + 1
+        }
+        wy = wy + 1
+    }
+}
+
+# Meshes the crop's section again from the settled light by changing a block state and putting it
+# back. The swapped block is outside the crop, and dirt and stone are both opaque and unlit, so the
+# swap changes no light and no compared pixel.
+local _force_remesh(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    level.place_block(origin_x - 6, origin_y + 3, origin_z + 6, "minecraft:dirt")
+    level.place_block(origin_x - 6, origin_y + 3, origin_z + 6, "minecraft:stone")
+    ctx.assert(level.get_block(origin_x - 6, origin_y + 3, origin_z + 6) == "minecraft:stone", "The remesh swap should have put the wall block back.")
+}
