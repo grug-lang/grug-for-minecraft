@@ -271,8 +271,8 @@ local _names_fire(name: string) bool {
 }
 
 # Whether a cell in this row has a rectangle clear of the fire item's row. The rectangle reaches
-# from 24 pixels above the cell's middle to 26 below, so it holds the row above and the row below,
-# and the fire row has to be at least two away to stay out of it entirely.
+# from 24 pixels above the cell's middle to 22 below, so it holds the row above and the top of the
+# row below, and the fire row has to be at least two away to stay out of it entirely.
 local _clear_of_fire(row: number) bool {
     if fire_row < 0 {
         return true
@@ -290,13 +290,18 @@ local _field_y(ctx: TestTickContext) number {
 }
 
 # The capture's rectangle in window pixels: 96 scaled pixels wide, from 4 scaled pixels right of
-# the hovered cell's middle, and from 24 above the middle to 26 below, which holds the panel of a
+# the hovered cell's middle, and from 24 above the middle to 22 below, which holds the panel of a
 # tooltip of up to three lines on every version. The width is fixed rather than one that reaches
 # the window's edge, because Alpha's window is one scaled pixel narrower and every reference in one
 # directory has to have the same size. On a version whose grid starts near the window's right edge,
 # such as 1.20.6 with its five columns, the origin moves left just enough that the right edge stays
 # inside the last pixel, which keeps the panel to the cursor's right and still in the capture. It
 # starts below the page buttons' row, so the page number and the buttons stay out of it.
+# The bottom stops 22 pixels below the cell's middle, above the bottom-left corner of the icon in
+# the row below (#2058). The inventory's backdrop is translucent over the world, so that icon's
+# chamfered corner shows the room through it, and the loader leg and the installed leg place a
+# world edge there one pixel apart, which made the same 17 pixels differ between them. The cell,
+# the row above and the top of the row below stay in the capture; only that corner leaves it.
 local _left(ctx: TestTickContext) number {
     column: number = hover_index - Math.floor(hover_index / _columns(ctx)) * _columns(ctx)
     left: number = _cell_x(ctx, column) + 4
@@ -326,5 +331,5 @@ local _right(ctx: TestTickContext) number {
 
 local _bottom(ctx: TestTickContext) number {
     row: number = Math.floor(hover_index / _columns(ctx))
-    return (_cell_y(row) + 26) * frame_scale
+    return (_cell_y(row) + 22) * frame_scale
 }

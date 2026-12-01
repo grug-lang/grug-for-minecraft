@@ -68,14 +68,19 @@
 					"tracking_issue": 870
 				},
 				{
-					"what": "The search field has no caret movement with the arrows, Home or End, no selection, select-all, cut, copy or paste, no delete key, no undo and no search history, and its caret does not blink. Its box is an outline and not the reference's nine-slice texture, and it has no config button beside it.",
-					"why": "The overlay's key pass names the arrows, Home, End and Delete as keys an overlay is not given, and the host has no call for the field's selection or the clipboard.",
+					"what": "The search field's caret moves with the left and right arrows, Home and End, and backspace and delete remove the character before and after it, but there is no selection, so shift does not extend one and there is no select-all, cut, copy, paste or undo. The caret does not blink, and it is drawn as an underscore in the text rather than the reference's vertical bar between characters. A press inside the field puts the caret at the end rather than where the pointer is. Its box is an outline and not the reference's nine-slice texture, and it has no config button beside it.",
+					"why": "The host gives the overlay a typed character and the keys with no character of their own, but no call for the field's selection or the clipboard, no text width to place a caret from a pointer, no colour or texture for the box, and no rebindable key or config API for the button. The field's own drawing is draw_text and draw_box, which the field's box and caret are made of.",
 					"tracking_issue": 1748
 				},
 				{
-					"what": "A search matches the item's name, and a word that starts with @ matches the mod id. The reference's tooltip search (its # prefix, on by default), tag search ($) and the other modes are not there: a # or $ is searched as part of the name. A mod's name is not searched, only its id, and Alpha has no item names, so its words match the registry name.",
-					"why": "The search is the host's search_item_count, which matches an item's name and its mod id; the host now has the item's tooltip lines and mod display name, but it has no tag call, and reading every item's tooltip lines in grug for a # word would mean reimplementing the whole search outside it.",
-					"tracking_issue": 865
+					"what": "The '#' and plain search reads the tooltip the game shows: the item's own lines, and on 1.20.6 the registry key and durability lines too only while the game's F3+H advanced tooltips are on (ClientForgeAdapter.itemTooltipLines). The reference searches a tooltip of its own, whose TooltipFlag its SearchAdvancedTooltips setting chooses, and that setting is off by default, so with advanced tooltips on the port searches lines the reference's default does not.",
+					"why": "The port has no configuration file for the reference's SearchAdvancedTooltips setting, and the tooltip the player sees is the one behaviour that needs no setting: the search matches what the hover draws. Turning the game's advanced tooltips on is the player's own choice, and the search follows it.",
+					"tracking_issue": 1748
+				},
+				{
+					"what": "The field's text is cut to its last characters by a fixed bound of 6 pixels per character, where the reference measures the string with the running font and cuts what does not fit, so a search of wide unicode glyphs can draw past the field's right edge.",
+					"why": "The host gives the overlay no text width, so the fixed bound is what keeps a search of ordinary characters inside the field.",
+					"tracking_issue": 1748
 				},
 				{
 					"what": "Ctrl+O hides and shows the overlay. The key is fixed and cannot be rebound, and the list is hidden entirely, where JEI keeps drawing its config button while its list is hidden.",

@@ -1,0 +1,238 @@
+#!/usr/bin/env python3
+"""Tests dispatch-build.py: a dispatch refuses only when it would cancel the branch's own run.
+
+`build.yml`'s concurrency group is the ref for every ref but `main`, and the run id for each main
+run, so only a branch's `push` and `workflow_dispatch` runs share the group a dispatch would join: a
+`pull_request` run is on `refs/pull/<n>/merge`, and nothing on `main` is in the same group as a
+dispatch there. The cases below pin that, the exact `gh` argv, and the exit code of each outcome. A
+fake `gh` first on PATH answers the run list, so no case reaches GitHub.
+"""
+
+import importlib.util
+import json
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+HERE = Path(__file__).resolve().parent
+SPEC = importlib.util.spec_from_file_location("dispatch_build", HERE / "dispatch-build.py")
+dispatch_build = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(dispatch_build)
+
+BRANCH = "jei-panel"
+
+# A fake `gh` for main(): `run list` answers FAKE_GH_STDOUT with FAKE_GH_EXIT, every other call is
+# recorded in FAKE_GH_ARGS and answers FAKE_GH_RUN_EXIT, so a case says what GitHub answered without
+# reaching it.
+FAKE_GH = """#!/usr/bin/env bash
+printf '%s\\n' "$@" >> "$FAKE_GH_ARGS"
+if [ "$1" = "run" ] && [ "$2" = "list" ]; then
+  printf '%s' "$FAKE_GH_STDOUT"
+  exit "${FAKE_GH_EXIT:-0}"
+fi
+exit "${FAKE_GH_RUN_EXIT:-0}"
+"""
+
+
+def run(
+    status,
+    event="workflow_dispatch",
+    conclusion="",
+    run_id=46537922101,
+    sha="03727651e",
+    created="2026-11-30T10:00:00Z",
+):
+    # The conclusion is here for the finished cases: neither it nor anything but the status and the
+    # event changes the decision, so a red or cancelled run is as safe to dispatch over as a green
+    # one.
+    return {
+        "databaseId": run_id,
+        "status": status,
+        "event": event,
+        "conclusion": conclusion,
+        "headSha": sha,
+        "createdAt": created,
+    }
+
+
+class BlockingRunTest(unittest.TestCase):
+    def test_no_runs_blocks_nothing(self):
+        self.assertIsNone(dispatch_build.blocking_run(BRANCH, []))
+
+    def test_a_finished_success_blocks_nothing(self):
+        self.assertIsNone(
+            dispatch_build.blocking_run(BRANCH, [run("completed", "push", "success")])
+        )
+
+    def test_a_finished_failure_blocks_nothing(self):
+        self.assertIsNone(
+            dispatch_build.blocking_run(BRANCH, [run("completed", "push", "failure")])
+        )
+
+    def test_a_finished_cancelled_run_blocks_nothing(self):
+        self.assertIsNone(
+            dispatch_build.blocking_run(BRANCH, [run("completed", "push", "cancelled")])
+        )
+
+    def test_every_unfinished_status_blocks(self):
+        for status in ("queued", "in_progress", "requested", "pending", "waiting"):
+            with self.subTest(status=status):
+                newest = run(status, "push")
+                self.assertIs(dispatch_build.blocking_run(BRANCH, [newest]), newest)
+
+    def test_a_queued_push_run_blocks(self):
+        queued = run("queued", "push")
+        self.assertIs(dispatch_build.blocking_run(BRANCH, [queued]), queued)
+
+    def test_an_in_progress_dispatch_run_blocks(self):
+        running = run("in_progress", "workflow_dispatch")
+        self.assertIs(dispatch_build.blocking_run(BRANCH, [running]), running)
+
+    def test_a_pull_request_run_does_not_block(self):
+        # A pull request's run is on refs/pull/<n>/merge, a concurrency group of its own.
+        pull = run("in_progress", "pull_request")
+        self.assertIsNone(dispatch_build.blocking_run(BRANCH, [pull]))
+
+    def test_a_pull_request_run_does_not_hide_the_branchs_own_run(self):
+        pull = run("in_progress", "pull_request", run_id=46544364914)
+        pushed = run("queued", "push", run_id=46544364915, created="2026-11-30T09:00:00Z")
+        self.assertIs(dispatch_build.blocking_run(BRANCH, [pull, pushed]), pushed)
+
+    def test_main_never_blocks(self):
+        # Every main run is its own group, so the four-hourly check may dispatch over one.
+        for ref in ("main", "refs/heads/main"):
+            with self.subTest(ref=ref):
+                running = run("in_progress", "workflow_dispatch")
+                self.assertIsNone(dispatch_build.blocking_run(ref, [running]))
+
+    def test_the_newest_group_run_decides(self):
+        newest = run("completed", "push", run_id=46537922101, created="2026-11-30T11:00:00Z")
+        older = run("in_progress", "push", run_id=46536423505, created="2026-11-30T09:00:00Z")
+        self.assertIsNone(dispatch_build.blocking_run(BRANCH, [newest, older]))
+
+    def test_an_unfinished_newest_group_run_decides_over_an_older_one(self):
+        newest = run("in_progress", "push", run_id=46537922101, created="2026-11-30T11:00:00Z")
+        older = run("completed", "push", run_id=46536423505, created="2026-11-30T09:00:00Z")
+        self.assertIs(dispatch_build.blocking_run(BRANCH, [newest, older]), newest)
+
+
+class ArgvTest(unittest.TestCase):
+    def test_the_run_list_is_pinned(self):
+        self.assertEqual(
+            dispatch_build.list_argv(BRANCH),
+            [
+                "gh",
+                "run",
+                "list",
+                "--workflow",
+                "build.yml",
+                "--branch",
+                BRANCH,
+                "--limit",
+                "20",
+                "--json",
+                "databaseId,status,event,headSha,createdAt",
+            ],
+        )
+
+    def test_the_dispatch_is_pinned(self):
+        self.assertEqual(
+            dispatch_build.dispatch_argv(BRANCH, ["-f", "mods=jei", "-f", "repeats=2"]),
+            [
+                "gh",
+                "workflow",
+                "run",
+                "build.yml",
+                "--ref",
+                BRANCH,
+                "-f",
+                "mods=jei",
+                "-f",
+                "repeats=2",
+            ],
+        )
+
+    def test_the_list_asks_for_the_event_column(self):
+        # The decision reads the event, so a list without that column could not make it.
+        self.assertIn("event", dispatch_build.list_argv(BRANCH)[-1].split(","))
+
+
+class RefusalTest(unittest.TestCase):
+    def test_the_refusal_names_the_run_and_the_watch_command(self):
+        message = dispatch_build.refusal(run("in_progress", "push"))
+        self.assertIn("46537922101", message)
+        self.assertIn(".github/scripts/watch-run.sh 46537922101", message)
+        self.assertIn("in_progress", message)
+        self.assertIn("push", message)
+        self.assertIn("03727651e", message)
+        self.assertIn("2026-11-30T10:00:00Z", message)
+
+    def test_the_refusal_says_a_dispatch_would_cancel_it(self):
+        self.assertIn("cancel", dispatch_build.refusal(run("queued")))
+
+
+class MainTest(unittest.TestCase):
+    """main()'s exit codes and its own `gh` calls, against a fake `gh` first on PATH."""
+
+    def gh(self, runs, list_exit=0, dispatch_exit=0, stdout=None):
+        """Run main() with a fake gh; return its exit code and the argv that gh recorded."""
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            (tmp / "gh").write_text(FAKE_GH)
+            (tmp / "gh").chmod(0o755)
+            args = tmp / "args"
+            # os.environ's own mapping is patched, not rebound: a child inherits the real
+            # environment, so a rebound dict would never reach the fake gh.
+            with mock.patch.dict(
+                os.environ,
+                {
+                    "PATH": f"{tmp}:{os.environ['PATH']}",
+                    "FAKE_GH_STDOUT": stdout if stdout is not None else json.dumps(runs),
+                    "FAKE_GH_EXIT": str(list_exit),
+                    "FAKE_GH_RUN_EXIT": str(dispatch_exit),
+                    "FAKE_GH_ARGS": str(args),
+                },
+            ):
+                code = dispatch_build.main([BRANCH, "-f", "mods=jei"])
+            argv = args.read_text().splitlines() if args.exists() else []
+        return code, argv
+
+    def test_a_refusal_exits_2_and_dispatches_nothing(self):
+        code, argv = self.gh([run("in_progress", "push")])
+        self.assertEqual(code, 2)
+        # The fake gh records "$@", which is the argv without the program name.
+        self.assertEqual(argv, dispatch_build.list_argv(BRANCH)[1:])
+
+    def test_a_pull_request_run_dispatches(self):
+        code, argv = self.gh([run("in_progress", "pull_request")])
+        self.assertEqual(code, 0)
+        self.assertEqual(
+            argv,
+            dispatch_build.list_argv(BRANCH)[1:]
+            + dispatch_build.dispatch_argv(BRANCH, ["-f", "mods=jei"])[1:],
+        )
+
+    def test_a_failed_gh_list_exits_1(self):
+        code, argv = self.gh([], list_exit=1)
+        self.assertEqual(code, 1)
+        self.assertEqual(argv, dispatch_build.list_argv(BRANCH)[1:])
+
+    def test_an_unparsable_answer_exits_1(self):
+        code, argv = self.gh([], stdout="not json")
+        self.assertEqual(code, 1)
+        self.assertEqual(argv, dispatch_build.list_argv(BRANCH)[1:])
+
+    def test_a_failed_dispatch_passes_its_exit_code_through(self):
+        code, _ = self.gh([], dispatch_exit=7)
+        self.assertEqual(code, 7)
+
+    def test_a_usage_error_exits_1_not_2(self):
+        with self.assertRaises(SystemExit) as caught:
+            dispatch_build.main([])
+        self.assertEqual(caught.exception.code, 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

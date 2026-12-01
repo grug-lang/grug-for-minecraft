@@ -410,7 +410,8 @@ public class Grug125ClientAdapter extends Grug125Adapter {
         // given first, so it compares the client against what the world holds now. See #804.
         return renderSettle.settledNow(
                 frameHadPendingWork(ModLoader.getMinecraftInstance()),
-                blockSync.settled((x, y, z) -> getBlock(simulated, x, y, z)));
+                blockSync.settled((x, y, z) -> getBlock(simulated, x, y, z)),
+                screenIdentityForTest());
     }
 
     /**
@@ -446,7 +447,8 @@ public class Grug125ClientAdapter extends Grug125Adapter {
                         testPlayerSnapped | GrugClientHooks.isControlRunActive(),
                         testPlayer(),
                         CAMERA_VIEW),
-                blocksPending);
+                blocksPending,
+                screenIdentityForTest());
     }
 
     /**
