@@ -244,7 +244,7 @@ jobs:
           # Throwaway diagnostic: only the old loader whose capture shows the world behind the
           # fixture wall, so one leg answers the question. It must not land.
           grep -v '^build=' "$RUNNER_TEMP/selection.out" > "$RUNNER_TEMP/selection.narrow"
-          printf 'build=["b1.7.3-stationapi"]\n' >> "$RUNNER_TEMP/selection.narrow"
+          printf 'build=[{"dir":"b1.7.3-stationapi","mods":"buildcraft"}]\n' >> "$RUNNER_TEMP/selection.narrow"
           cat "$RUNNER_TEMP/selection.narrow" >> "$GITHUB_OUTPUT"
 
       # The smoke games this run boots (#1344): every game, except that a push whose diff is confined
