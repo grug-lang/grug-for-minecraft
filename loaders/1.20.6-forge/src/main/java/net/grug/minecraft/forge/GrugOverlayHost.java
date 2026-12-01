@@ -24,6 +24,7 @@ import net.grug.minecraft.grug.GrugOverlayGeometry;
 import net.grug.minecraft.grug.GrugOverlayScripts;
 import net.grug.minecraft.grug.GrugOwnedScreens;
 import net.grug.minecraft.grug.GrugScreenBox;
+import net.grug.minecraft.grug.GrugScreenFill;
 import net.grug.minecraft.grug.GrugScreenItemDraw;
 import net.grug.minecraft.grug.GrugScreenText;
 import net.grug.minecraft.grug.GrugScreenTexture;
@@ -174,17 +175,25 @@ public final class GrugOverlayHost {
     }
 
     /**
-     * Draws what one render pass recorded: the textures, item icons, texts, highlight boxes and
-     * tooltips, in the order it drew them. An overlay's pass and a mod screen's {@code
+     * Draws what one render pass recorded: the flat fills, textures, item icons, texts, highlight
+     * boxes and tooltips, in the order it drew them. An overlay's pass and a mod screen's {@code
      * screen_render} both land here, so the two draws look the same and the tooltip stays over
      * everything else.
      */
     public static void drawGeometry(GuiGraphics graphics, GrugOverlayGeometry geometry) {
+        for (GrugScreenFill fill : geometry.fills()) {
+            graphics.fill(
+                    (int) fill.x1(), (int) fill.y1(), (int) fill.x2(), (int) fill.y2(), fill.argb());
+        }
         for (GrugScreenTexture texture : geometry.textures()) {
             drawTexture(graphics, texture);
         }
         for (GrugScreenItemDraw item : geometry.items()) {
-            graphics.renderItem(new ItemStack((Item) item.item()), (int) item.x(), (int) item.y());
+            if (item.count() == 0) continue;
+            ItemStack stack = new ItemStack((Item) item.item(), item.count());
+            graphics.renderItem(stack, (int) item.x(), (int) item.y());
+            graphics.renderItemDecorations(
+                    Minecraft.getInstance().font, stack, (int) item.x(), (int) item.y());
         }
         for (GrugScreenText text : geometry.texts()) {
             graphics.drawString(

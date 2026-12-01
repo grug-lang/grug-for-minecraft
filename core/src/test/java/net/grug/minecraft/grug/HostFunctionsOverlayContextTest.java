@@ -141,6 +141,17 @@ class HostFunctionsOverlayContextTest {
         return GrugEntities.addEntity(GrugEntityType.OverlayRenderContext, GrugOverlay.context());
     }
 
+    /** A colour entity holding the alpha and channels {@code argb} names. */
+    private static long colour(int argb) {
+        return GrugEntities.addEntity(
+                GrugEntityType.Color,
+                new Color(
+                        (argb >> 16) & 0xFF,
+                        (argb >> 8) & 0xFF,
+                        argb & 0xFF,
+                        (argb >>> 24) & 0xFF));
+    }
+
     private static long clickContext() {
         return GrugEntities.addEntity(GrugEntityType.OverlayClickContext, GrugOverlay.context());
     }
@@ -160,12 +171,19 @@ class HostFunctionsOverlayContextTest {
         assertEquals(310, HostFunctions.OverlayRenderContext_mouse_x(context));
         assertEquals(12, HostFunctions.OverlayRenderContext_mouse_y(context));
 
-        HostFunctions.OverlayRenderContext_draw_item(context, item, 319, 1);
+        HostFunctions.OverlayRenderContext_draw_item(context, item, 1, 319, 1);
         HostFunctions.OverlayRenderContext_draw_box(context, 318, 0, 336, 18);
+        HostFunctions.OverlayRenderContext_draw_fill(
+                context, 0, 0, 426, 240, colour(0xD0101010));
         HostFunctions.OverlayRenderContext_draw_tooltip(context, "Click to delete.", 310, 12);
 
         assertTrue(drain().isEmpty(), "A legal pass reports nothing.");
         GrugOverlayGeometry geometry = GrugOverlay.closeRender();
+        assertEquals(1, geometry.fills().size());
+        assertEquals(0, geometry.fills().get(0).x1());
+        assertEquals(426, geometry.fills().get(0).x2());
+        assertEquals(240, geometry.fills().get(0).y2());
+        assertEquals(0xD0101010, geometry.fills().get(0).argb());
         assertEquals(1, geometry.tooltips().size());
         assertEquals("Click to delete.", geometry.tooltips().get(0).text());
         assertEquals(310, geometry.tooltips().get(0).x());
@@ -783,8 +801,9 @@ class HostFunctionsOverlayContextTest {
         HostFunctions.OverlayRenderContext_gui_height(context);
         HostFunctions.OverlayRenderContext_mouse_x(context);
         HostFunctions.OverlayRenderContext_mouse_y(context);
-        HostFunctions.OverlayRenderContext_draw_item(context, 1, 0, 0);
+        HostFunctions.OverlayRenderContext_draw_item(context, 1, 1, 0, 0);
         HostFunctions.OverlayRenderContext_draw_box(context, 0, 0, 1, 1);
+        HostFunctions.OverlayRenderContext_draw_fill(context, 0, 0, 1, 1, colour(0xFFFFFFFF));
         HostFunctions.OverlayRenderContext_draw_texture(context, "x", 0, 0, 1, 1);
         HostFunctions.OverlayRenderContext_draw_nine_slice(context, "x", 0, 0, 1, 1, 0, 0, 0, 0);
         HostFunctions.OverlayRenderContext_draw_tooltip(context, "late", 0, 0);
@@ -793,16 +812,17 @@ class HostFunctionsOverlayContextTest {
         HostFunctions.OverlayRenderContext_text_width(context, "late");
 
         List<String> reports = drain();
-        assertEquals(16, reports.size(), "Every method names its own refusal.");
+        assertEquals(17, reports.size(), "Every method names its own refusal.");
         assertTrue(reports.get(0).contains("OverlayRenderContext.screen_width"), reports.get(0));
         assertTrue(reports.get(9).contains("OverlayRenderContext.draw_box"), reports.get(9));
-        assertTrue(reports.get(10).contains("OverlayRenderContext.draw_texture"), reports.get(10));
+        assertTrue(reports.get(10).contains("OverlayRenderContext.draw_fill"), reports.get(10));
+        assertTrue(reports.get(11).contains("OverlayRenderContext.draw_texture"), reports.get(11));
         assertTrue(
-                reports.get(11).contains("OverlayRenderContext.draw_nine_slice"), reports.get(11));
-        assertTrue(reports.get(12).contains("OverlayRenderContext.draw_tooltip"), reports.get(12));
-        assertTrue(reports.get(13).contains("OverlayRenderContext.carried_item"), reports.get(13));
-        assertTrue(reports.get(14).contains("OverlayRenderContext.screen_serial"), reports.get(14));
-        assertTrue(reports.get(15).contains("OverlayRenderContext.text_width"), reports.get(15));
+                reports.get(12).contains("OverlayRenderContext.draw_nine_slice"), reports.get(12));
+        assertTrue(reports.get(13).contains("OverlayRenderContext.draw_tooltip"), reports.get(13));
+        assertTrue(reports.get(14).contains("OverlayRenderContext.carried_item"), reports.get(14));
+        assertTrue(reports.get(15).contains("OverlayRenderContext.screen_serial"), reports.get(15));
+        assertTrue(reports.get(16).contains("OverlayRenderContext.text_width"), reports.get(16));
         for (String report : reports) {
             assertTrue(report.contains("saved in a member variable"), report);
         }

@@ -54,10 +54,21 @@ class HostFunctionsItemListTest {
 
     @Test
     void anOverlayIconPositionThatIsNotFiniteIsRefused() {
-        assertNull(HostFunctions.overlayItemProblem(319, 1));
-        assertTrue(HostFunctions.overlayItemProblem(Double.NaN, 1).contains("finite"));
+        assertNull(HostFunctions.overlayItemProblem(1, 319, 1));
+        assertTrue(HostFunctions.overlayItemProblem(1, Double.NaN, 1).contains("finite"));
         assertTrue(
-                HostFunctions.overlayItemProblem(1, Double.NEGATIVE_INFINITY).contains("finite"));
+                HostFunctions.overlayItemProblem(1, 1, Double.NEGATIVE_INFINITY).contains("finite"));
+    }
+
+    @Test
+    void anOverlayIconCountThatIsNotAWholeNumberInRangeIsRefused() {
+        assertNull(HostFunctions.overlayItemProblem(0, 0, 0));
+        assertNull(HostFunctions.overlayItemProblem(4, 0, 0));
+        assertNull(HostFunctions.overlayItemProblem(Integer.MAX_VALUE, 0, 0));
+        assertTrue(HostFunctions.overlayItemProblem(1.5, 0, 0).contains("whole number"));
+        assertTrue(HostFunctions.overlayItemProblem(-1, 0, 0).contains("whole number"));
+        assertTrue(HostFunctions.overlayItemProblem(Double.NaN, 0, 0).contains("whole number"));
+        assertTrue(HostFunctions.overlayItemProblem(1e12, 0, 0).contains("whole number"));
     }
 
     @Test

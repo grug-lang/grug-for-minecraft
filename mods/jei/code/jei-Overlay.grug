@@ -199,7 +199,7 @@ export render(ctx: OverlayRenderContext) {
         if first + index < count {
             slot_x: number = grid_x + _column(index, columns) * slot
             slot_y: number = grid_y + _row(index, columns) * slot
-            ctx.draw_item(search_item_at(query, first + index), slot_x + 1, slot_y + 1)
+            ctx.draw_item(search_item_at(query, first + index), 1, slot_x + 1, slot_y + 1)
             if not delete_on_click and _inside(mouse_x, mouse_y, slot_x, slot_y) {
                 ctx.draw_box(slot_x, slot_y, slot_x + slot, slot_y + slot)
             }
