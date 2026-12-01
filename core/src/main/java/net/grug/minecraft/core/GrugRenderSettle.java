@@ -14,10 +14,12 @@ import net.grug.minecraft.grug.GrugScreenshots;
  * it runs ticks, so a tick-based answer cannot see that difference.
  *
  * <p>The loader therefore calls {@link #onFrame} from its own frame hook, with whether the frame
- * that just finished still had work in it and whether the client still owed a test's block edit,
- * and a screenshot test waits for {@link #settled}. Sampling at the end of the frame is what makes
- * the answer describe the frame a capture would read: a frame that drained the work it had is one
- * the capture may read, and a frame that did not is one it may not.
+ * that just finished still had work in it, whether the client still owed a test's block edit, and
+ * which screen it drew, and a screenshot test waits for {@link #settled}. Sampling at the end of
+ * the frame is what makes the answer describe the frame a capture would read: a frame that drained
+ * the work it had is one the capture may read, and a frame that did not is one it may not. The
+ * screen is the third part: a screen draws its own background over the world and the HUD, so a
+ * frame drawn with one is not a picture of the world a test that just closed it is capturing.
  *
  * <p>What that covers is the frames sampled up to the moment the answer is given, not the frame a
  * capture asks for next. A capture is served by the first frame drawn after its ask (see {@link
@@ -46,23 +48,44 @@ public final class GrugRenderSettle {
     private long lastBusyFrame;
 
     /**
+     * The screen the frame that finished last was drawn with, as {@link
+     * ModLoaderAdapter#screenIdentityForTest()} names it, and 0 for a frame drawn with no screen a
+     * test can see.
+     */
+    private long frameScreen;
+
+    /**
      * One completed frame, called from the loader's own frame hook.
      *
-     * <p>Both facts are passed in rather than combined by the loader, and their disjunction is
-     * here, so no loader carries a branch that only a frame drawn while a test edit was owed meets.
-     * A frame drawn before a test's block edit reached the client is one a capture must not read,
-     * so it counts as busy like a frame that still had work in it. See #804.
+     * <p>Every fact is passed in rather than combined by the loader, and their disjunction is here,
+     * so no loader carries a branch that only a frame drawn while a test edit was owed meets. A
+     * frame drawn before a test's block edit reached the client is one a capture must not read, so
+     * it counts as busy like a frame that still had work in it. See #804.
+     *
+     * <p>A frame drawn with a different screen than the frame before it is busy for the same
+     * reason: a screen whose own background is drawn over the world and the HUD changes what the
+     * frame holds without any renderer work, so the frames that ended before it opened, and the
+     * ones that ended before it closed, describe a picture the client no longer shows. A test that
+     * closes a screen waits for it to be gone, but the frames counted so far were drawn with it
+     * still up, so a settle answer built on them let a capture read the screen's dark background
+     * over the world: the room captures that came out dim in one run and clear in the next (#2071).
+     * The identity is the one the screen calls use, so a loader's own empty screen counts as no
+     * screen and does not break a wait.
      *
      * @param frameHadPendingWork whether that frame still had work in it: rebuilds it did not get
      *     to, light it had not propagated, a window that was not at the size a capture reads, or a
      *     first-person hand that was still moving (see {@link #handMoved}).
      * @param blocksPending whether the client was still owed a block a test had placed.
+     * @param screen the screen the frame drew, as {@link ModLoaderAdapter#screenIdentityForTest()}
+     *     names it, or 0 when a test can see none.
      */
-    public synchronized void onFrame(boolean frameHadPendingWork, boolean blocksPending) {
+    public synchronized void onFrame(
+            boolean frameHadPendingWork, boolean blocksPending, long screen) {
         frames++;
-        if (frameHadPendingWork || blocksPending) {
+        if (frameHadPendingWork || blocksPending || screen != frameScreen) {
             lastBusyFrame = frames;
         }
+        frameScreen = screen;
     }
 
     /**
@@ -97,26 +120,50 @@ public final class GrugRenderSettle {
     }
 
     /**
-     * {@link #settled}, also asking the renderer and the client's copy of a test's blocks now. A
-     * change that left rebuilds pending is not settled however idle the last frames were, and the
-     * frames after it are the ones that count. An edit the client has not shown yet is the same:
-     * every frame counted so far describes a world without it.
+     * {@link #settled}, also asking the renderer, the client's copy of a test's blocks and the
+     * screen it has now. A change that left rebuilds pending is not settled however idle the last
+     * frames were, and the frames after it are the ones that count. An edit the client has not
+     * shown yet is the same: every frame counted so far describes a world without it.
      *
-     * <p>The block answer is passed in rather than combined by the loader, so no loader carries a
-     * branch that only a poll landing while an edit is owed meets. It does not call {@link
-     * #noteBusy} itself: the frame hook already counts the frame an edit's arrival lands in, and
-     * only a frame can say the client has it. See #804.
+     * <p>The block answer and the screen are passed in rather than combined by the loader, so no
+     * loader carries a branch that only a poll landing while an edit is owed, or on the tick a
+     * screen closed, meets. It does not call {@link #noteBusy} for the screen: the frame hook
+     * already counts the first frame drawn with a different screen, and only a frame can say what
+     * the client drew. See #804 and #2071.
      *
      * @param workPendingNow whether the renderer has work for a frame that has not been drawn yet,
      *     which the loader reads at the moment of the question.
      * @param blocksIdle whether the client holds every block a test has placed.
+     * @param screenNow the screen the client has now, as {@link
+     *     ModLoaderAdapter#screenIdentityForTest()} names it, or 0 when a test can see none.
      */
-    public synchronized boolean settledNow(boolean workPendingNow, boolean blocksIdle) {
+    public synchronized boolean settledNow(
+            boolean workPendingNow, boolean blocksIdle, long screenNow) {
         if (workPendingNow) {
             noteBusy();
             return false;
         }
-        return blocksIdle && settled();
+        return blocksIdle && settledForScreen(screenNow);
+    }
+
+    /**
+     * Whether the frames the last answer counted were idle and the newest of them drew the screen
+     * the client has now.
+     *
+     * <p>A screen paints its own background over the world and the HUD, and closing one changes
+     * what the frame holds without any renderer work, so the frames that ended before the close
+     * describe a picture the client no longer draws. A test that closes a screen and then waits for
+     * {@code world_settled} would otherwise be answered from those frames and capture the screen's
+     * dark background over the world, which is how the Build Guide captures came out dim in one run
+     * and clear in the next (#2071). The screen is compared to the one the last frame drew rather
+     * than counted as busy here, because the frame hook already counts the first frame drawn with a
+     * different screen: a poll between the close and that frame only has to say no.
+     *
+     * @param screenNow the screen the client has now, as {@link
+     *     ModLoaderAdapter#screenIdentityForTest()} names it, or 0 when a test can see none.
+     */
+    public synchronized boolean settledForScreen(long screenNow) {
+        return screenNow == frameScreen && settled();
     }
 
     /**
@@ -145,14 +192,20 @@ public final class GrugRenderSettle {
      * <p>Pure, so that its unit test covers every combination of the four answers, instead of each
      * loader carrying a conjunction whose branch a run only meets when a poll lands at the right
      * moment. A capture taken while any of them is busy reads a frame from before a change. See
-     * #424 and #804.
+     * #424, #804 and #2071.
+     *
+     * @param framesIdleForScreen whether the frames the last settle answer counted were idle and
+     *     the newest of them drew the screen the client has now, which is {@link #settledForScreen}
+     *     on the client.
      */
     public static boolean clientSettled(
             boolean engineHasLightWork,
             boolean updateQueueEmpty,
-            boolean framesIdle,
+            boolean framesIdleForScreen,
             boolean blocksIdle) {
-        return lightSettled(engineHasLightWork, updateQueueEmpty) && framesIdle && blocksIdle;
+        return lightSettled(engineHasLightWork, updateQueueEmpty)
+                && framesIdleForScreen
+                && blocksIdle;
     }
 
     /**
@@ -341,8 +394,8 @@ public final class GrugRenderSettle {
     }
 
     /**
-     * Forgets every frame counted so far, so that the next answer can only be about frames drawn
-     * after this call.
+     * Forgets every frame counted so far, and the screen the last of them drew, so that the next
+     * answer can only be about frames drawn after this call.
      *
      * <p>The runner builds a test's room in the same tick as that test's first call, and a repeat
      * runs the whole suite again in one client. Without this, a test that follows an idle one would
@@ -352,5 +405,6 @@ public final class GrugRenderSettle {
     public synchronized void reset() {
         frames = 0;
         lastBusyFrame = 0;
+        frameScreen = 0;
     }
 }

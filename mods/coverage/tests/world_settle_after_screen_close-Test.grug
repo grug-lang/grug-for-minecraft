@@ -1,0 +1,86 @@
+# A capture reads a frame drawn with the screen the client has now. Closing a screen changes the
+# picture without any renderer work of its own: the screen's background is drawn over the world and
+# the HUD, so the frames counted while it was open describe nothing about the closed world. A test
+# that closes a screen and then waits for the world to settle must therefore not be answered from
+# them, or it captures that dark background over the world, which is how Build Guide's world
+# captures came out dim in one run and clear in the next (#2071).
+# The press closes the whole stack before it returns, since core asks the screen's `screen_key` and
+# hides its host from inside that call, so the last two answers here describe the closed screen
+# without a frame in between: settled while the screen is up, and not settled on the tick it closed.
+started: bool = false
+step: number = 0
+waited: number = 0
+
+export init(ctx: TestInitContext) {
+    # Every wait below ends on its own condition; this only bounds the test.
+    ctx.set_max_ticks(2400)
+}
+
+export tick(ctx: TestTickContext) {
+    if not started {
+        started = true
+        if not me.owned_screens_supported() or not me.world_overlay_supported() or me.on_dedicated_server() {
+            return
+        }
+        ctx.not_done()
+        return
+    }
+
+    if step == 0 {
+        # A screen a previous test left open would make the open key do nothing, so this one closes
+        # it first, as the test that opened it should have done.
+        if ctx.screen_open() {
+            ctx.close_screen()
+            ctx.not_done()
+            return
+        }
+        if not ctx.world_settled() {
+            waited = waited + 1
+            ctx.assert(waited < 600, "The world should settle before the screen opens.")
+            ctx.not_done()
+            return
+        }
+        # H opens the coverage screen, which is only legal while no screen is open.
+        ctx.press_world_key(72, false)
+        waited = 0
+        step = 1
+        ctx.not_done()
+        return
+    }
+
+    if step == 1 {
+        if not ctx.screen_open() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "H should open the coverage screen.")
+            ctx.not_done()
+            return
+        }
+        # Opening a screen forgets the frames counted so far, so this answer can only come from
+        # frames drawn with the screen up. That is the answer the closed world must not inherit.
+        if not ctx.world_settled() {
+            waited = waited + 1
+            ctx.assert(waited < 600, "The world should settle with the screen open.")
+            ctx.not_done()
+            return
+        }
+        # Escape closes the stack inside this call, so the frame the client drew last still has the
+        # screen on it: the world is not settled until frames drawn without it have ended.
+        ctx.press_screen_key(256, false, false, true)
+        ctx.assert(not ctx.screen_open(), "Escape should close the screen before the press returns.")
+        ctx.assert(not ctx.world_settled(), "A settle answer built from the frames that drew the screen must not outlive it.")
+        waited = 0
+        step = 2
+        ctx.not_done()
+        return
+    }
+
+    # The closed world settles again, from frames drawn without the screen, and the test leaves no
+    # screen open for the next one.
+    if not ctx.world_settled() {
+        waited = waited + 1
+        ctx.assert(waited < 600, "The world should settle again without the screen.")
+        ctx.not_done()
+        return
+    }
+    ctx.assert(not ctx.screen_open(), "The test should leave no screen open.")
+}
