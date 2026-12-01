@@ -4348,7 +4348,10 @@ REGISTER("TestTickContext", "break_block", TTC_break_block);
 
 // Level.get_block_drop (#2031): what breaking the block would leave, as BuildCraftBlockUtil's
 // getItemStackFromBlock reads it. Air, a position outside the world, and a block that declares no
-// drop answer an empty Option. A grug block answers its own item, count 1 and damage 0, which is
+// drop answer an empty Option. A position that is not finite, and a position in a chunk the toy level
+// does not hold, are reported instead: the real call refuses both, so no loader floors a NaN into an
+// unrelated block or loads a chunk to answer a query. A grug block answers its own item, count 1 and
+// damage 0, which is
 // what its init() and the game's own break yield. The vanilla table below is the drop path of the
 // blocks committed tests read, in the reference's order (item id first, then count): stone answers
 // cobblestone, coal ore one coal, clay four clay balls, redstone ore four or five redstone drawn
@@ -4381,10 +4384,34 @@ static union grug_value option_of_drop(uint64_t drop) {
     objs[o - 1].val = id(drop);
     return id(o);
 }
+// The chunks the toy level holds: within 128 of the origin's chunk in x and z together, which is
+// more than any fixture reaches and far less than the position a test asks about to see the
+// refusal. A real level answers the same question from its chunk store, where the answer is
+// whatever it has loaded (#2031).
+#define TOY_LOADED_CHUNKS 128
+static bool toy_chunk_loaded(long x, long z) {
+    long origin_chunk_x = (long)floor(origin_x) >> 4;
+    long origin_chunk_z = (long)floor(origin_z) >> 4;
+    long chunks_away = labs((x >> 4) - origin_chunk_x) + labs((z >> 4) - origin_chunk_z);
+    if (chunks_away > TOY_LOADED_CHUNKS) return false;
+    return true;
+}
 static union grug_value Level_get_block_drop(ARGS) {
     UNUSED;
+    // The real call refuses a position that is not finite before any loader floors it, so the toy
+    // refuses it too and with the same message (blockDropProblem in HostFunctions). The toy has no
+    // height limit of its own: its blocks stand anywhere in the sparse list, so a position below a
+    // loader's world is simply air here, which is the empty answer the loaders give it as well.
+    for (int i = 0; i < 3; i++) {
+        if (!isfinite(a[1 + i]._number)) {
+            return fail("Level.get_block_drop: The position has to be finite, and was (%g, %g, %g).", a[1]._number, a[2]._number, a[3]._number);
+        }
+    }
     long p[3];
     pos_arg(a, p);
+    if (!toy_chunk_loaded(p[0], p[2])) {
+        return fail("Level.get_block_drop: the chunk at %ld, %ld is not loaded, so the block there is unknown.", p[0] >> 4, p[2] >> 4);
+    }
     struct block* b = find_block(p[0], p[1], p[2]);
     const char* name = b ? b->name : "minecraft:air";
     if (!strcmp(name, "minecraft:air")) return id(new_obj(K_OPTION));

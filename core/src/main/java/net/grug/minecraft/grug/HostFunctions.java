@@ -2742,6 +2742,11 @@ public class HostFunctions {
     }
 
     public static long Level_get_block_drop(long levelId, double x, double y, double z) {
+        String problem = blockDropProblem(x, y, z);
+        if (problem != null) {
+            Grug.hostFunctionErrorHappened(Grug.statePtr, problem);
+            return 0L;
+        }
         return withEntity(
                 "Level.get_block_drop",
                 "level",
@@ -2755,6 +2760,31 @@ public class HostFunctions {
                     return GrugEntities.addEntity(GrugEntityType.Option, new GrugOption(handle));
                 },
                 0L);
+    }
+
+    /**
+     * Why Level.get_block_drop refuses this position, or null when it can read the drop there.
+     *
+     * <p>A position that is not finite names no block: 1.20.6 floors NaN to 0, 0, 0 and reads an
+     * unrelated block's drop, and the four older loaders floor it to the integer the cast names, so
+     * the answer would be a drop of whatever that block is rather than an error. A mod that
+     * computes a position from a division can reach one, and the wrong item it would route is
+     * silent, so the call reports it. A position below or above the world is not this case: it
+     * names no block anywhere and the loaders answer an empty Option there.
+     */
+    static String blockDropProblem(double x, double y, double z) {
+        for (double position : new double[] {x, y, z}) {
+            if (!Double.isFinite(position)) {
+                return "Level.get_block_drop: The position has to be finite, and was ("
+                        + x
+                        + ", "
+                        + y
+                        + ", "
+                        + z
+                        + ").";
+            }
+        }
+        return null;
     }
 
     public static long Level_get_liquid(long levelId, double x, double y, double z) {
