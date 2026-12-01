@@ -31,7 +31,8 @@ class GrugTestBoxTest {
 
         // The area is 16 blocks around the feet block (10, 64, -21), down to one below the lowest
         // the walls reach and up to 56 above, with every upper bound one past the last block. The
-        // mobs go first so the item sweep can leave the ones inside the box to them (#2066).
+        // mobs go first, as the build does, so a mob that dies on a later tick cannot drop onto
+        // ground the item sweep has already passed (#1752).
         assertEquals(
                 List.of(
                         "clearMobEntities[level, -6.0, 47.0, -37.0, 27.0, 121.0, -4.0]",
@@ -53,23 +54,6 @@ class GrugTestBoxTest {
         assertFalse(GrugTestBox.inClearedArea(10.5, 64.0, -20.5, 10, 64, -4));
         assertFalse(GrugTestBox.inClearedArea(10.5, 64.0, -20.5, 10, 46, -21));
         assertFalse(GrugTestBox.inClearedArea(10.5, 64.0, -20.5, 10, 121, -21));
-    }
-
-    @Test
-    void theSweepBoxHoldsEveryMobTheMobSweepWouldFindAndNoOther() {
-        // The box a room build hands its sweeps for the feet block above, with every upper bound
-        // one past the last cleared block.
-        assertTrue(GrugTestBox.insideSweepBox(-6, 47, -37, 27, 121, -4, 10.5, 64.0, -20.5));
-        // A position on a face is inside, and one past any face is outside, which is what keeps the
-        // item sweep off every mob the mob sweep finds and on the ones outside the room.
-        assertTrue(GrugTestBox.insideSweepBox(-6, 47, -37, 27, 121, -4, -6, 47, -37));
-        assertTrue(GrugTestBox.insideSweepBox(-6, 47, -37, 27, 121, -4, 27, 121, -4));
-        assertFalse(GrugTestBox.insideSweepBox(-6, 47, -37, 27, 121, -4, -6.5, 64, -20));
-        assertFalse(GrugTestBox.insideSweepBox(-6, 47, -37, 27, 121, -4, 27.5, 64, -20));
-        assertFalse(GrugTestBox.insideSweepBox(-6, 47, -37, 27, 121, -4, 10, 46.5, -20));
-        assertFalse(GrugTestBox.insideSweepBox(-6, 47, -37, 27, 121, -4, 10, 121.5, -20));
-        assertFalse(GrugTestBox.insideSweepBox(-6, 47, -37, 27, 121, -4, 10, 64, -37.5));
-        assertFalse(GrugTestBox.insideSweepBox(-6, 47, -37, 27, 121, -4, 10, 64, -3.5));
     }
 
     /**
@@ -185,6 +169,19 @@ class GrugTestBoxTest {
                 List.of(
                         "clearMobEntities[level, -6.0, 59.0, -37.0, 27.0, 121.0, -4.0]",
                         "clearItemEntities[level, -6.0, 59.0, -37.0, 27.0, 121.0, -4.0]"),
+                world.sweeps);
+
+        world.build(20);
+
+        // A room wider than the test area reaches past it, and both sweeps get the same box: the
+        // clearing takes the ground in the ring a big room adds, so a mob standing there goes with
+        // it instead of dying on a later tick and dropping its loot (#1752). Identical arguments
+        // are the invariant: whatever the item sweep is told to empty, the mob sweep was told to
+        // clear.
+        assertEquals(
+                List.of(
+                        "clearMobEntities[level, -11.0, 42.0, -42.0, 32.0, 121.0, 1.0]",
+                        "clearItemEntities[level, -11.0, 42.0, -42.0, 32.0, 121.0, 1.0]"),
                 world.sweeps);
     }
 

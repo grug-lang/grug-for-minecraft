@@ -655,6 +655,9 @@ public interface ModLoaderAdapter {
      * player from picking them up and carrying them into a later capture. The room builder calls it
      * before every test, so an item an earlier test left on the ground is gone before the next one
      * starts. See #254.
+     *
+     * <p>The mobs {@code spawn_mob} added that the mob sweep did not take are removed here too,
+     * wherever they stand, so a mob a test spawned never outlives it (#2066).
      */
     void clearItemEntities(
             Object levelObj, double x1, double y1, double z1, double x2, double y2, double z2);
