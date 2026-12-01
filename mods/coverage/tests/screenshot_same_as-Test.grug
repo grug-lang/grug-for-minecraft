@@ -1,0 +1,180 @@
+# Screenshot.same_as answers the exact question a golden comparison asks (#2085): the two captures
+# are the same size and no pixel has a red, green or blue channel that differs, with no floor under
+# it, while Screenshot.change_from counts only a channel change above the floor. The two questions
+# disagree for a frame that is still moving by a step or two per channel, so a test that settles with
+# change_from can settle on a frame the golden compare then rejects.
+# The crop is one row of the coverage screen's list, which is text the host draws every frame and
+# which nothing animates, so two frames of one unchanged screen are the same rendering. The row then
+# answers a different text, which is the test changing the frame, and the captures stop being the
+# same: that half is what makes the first comparison mean something, since a same_as that always
+# answered true would pass it too.
+# The mod's own overlay entity outlives this test, so the rows are put back to the ordinary mode at
+# the end the way the other row tests do.
+started: bool = false
+step: number = 0
+waited: number = 0
+screen_waited: number = 0
+steady: Option[Screenshot] = Option.new()
+
+# Settling, opening the screen twice and waiting for frames passes the default 200 ticks.
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(2000)
+}
+
+export tick(ctx: TestTickContext) {
+    if not started {
+        started = true
+        if not me.owned_screens_supported() or not me.world_overlay_supported() or me.on_dedicated_server() {
+            return
+        }
+        if not me.screenshots_supported() {
+            # The logic smoketest paints nothing, so every capture is blank and two of them are the
+            # same rendering however the row reads; the contract asks this before a test asserts on
+            # a capture.
+            return
+        }
+        ctx.not_done()
+        return
+    }
+
+    if step == 0 {
+        if not ctx.world_settled() {
+            waited = waited + 1
+            ctx.assert(waited < 1000, "The world should settle before the screen opens.")
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        if ctx.screen_open() {
+            screen_waited = screen_waited + 1
+            ctx.assert(screen_waited < 200, "No screen should be open before the test opens its own.")
+            ctx.not_done()
+            return
+        }
+        # The wait counts from the tick the world settled, so this reset only runs once the guard
+        # has passed and cannot restart a wait that is already running (#1964).
+        screen_waited = 0
+        # The mode keys are world keys, so they are pressed with no screen open. C is the overlay's
+        # normal mode, which answers every row "first".
+        ctx.press_world_key(67, false)
+        step = 1
+        ctx.not_done()
+        return
+    }
+
+    if step == 1 {
+        ctx.press_world_key(72, false)
+        waited = 0
+        step = 2
+        ctx.not_done()
+        return
+    }
+
+    if step == 2 {
+        if not ctx.screen_open() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "H should open the coverage screen.")
+            ctx.not_done()
+            return
+        }
+        # A capture reads the last frame the client drew, so this waits for the screen to have drawn
+        # one, the way the other row captures do.
+        if not ctx.overlay_drawn() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The coverage screen should draw a frame before it is captured.")
+            ctx.not_done()
+            return
+        }
+        steady.set(_shot(ctx))
+        waited = 0
+        step = 3
+        ctx.not_done()
+        return
+    }
+
+    if step == 3 {
+        # A second frame of the same unchanged screen. Asking again after a frame has been drawn is
+        # what makes this the next frame rather than the same back buffer.
+        if not ctx.overlay_drawn() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The coverage screen should draw a second frame.")
+            ctx.not_done()
+            return
+        }
+        again: Screenshot = _shot(ctx)
+        ctx.assert(steady.unwrap().same_as(again), "Two frames of one unchanged row should be the same rendering.")
+        ctx.close_screen()
+        waited = 0
+        step = 4
+        ctx.not_done()
+        return
+    }
+
+    if step == 4 {
+        if ctx.screen_open() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "Closing the screen should leave no screen open.")
+            ctx.not_done()
+            return
+        }
+        # X answers every row only "second", so the row this crop holds is redrawn differently: this
+        # is the frame the test changes.
+        ctx.press_world_key(88, false)
+        waited = 0
+        step = 5
+        ctx.not_done()
+        return
+    }
+
+    if step == 5 {
+        ctx.press_world_key(72, false)
+        waited = 0
+        step = 6
+        ctx.not_done()
+        return
+    }
+
+    if step == 6 {
+        if not ctx.screen_open() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "H should open the coverage screen again.")
+            ctx.not_done()
+            return
+        }
+        if not ctx.overlay_drawn() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The coverage screen should draw a frame before it is captured.")
+            ctx.not_done()
+            return
+        }
+        changed: Screenshot = _shot(ctx)
+        ctx.assert(not changed.same_as(steady.unwrap()), "A row redrawn with another text should not be the same rendering.")
+        ctx.close_screen()
+        waited = 0
+        step = 7
+        ctx.not_done()
+        return
+    }
+
+    if step == 7 {
+        if ctx.screen_open() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The screen should close before the test ends.")
+            ctx.not_done()
+            return
+        }
+        # X left the rows answering "second" and this mod's overlay entity outlives the test, so C
+        # puts them back to the ordinary one for the tests that follow.
+        ctx.press_world_key(67, false)
+    }
+}
+
+# The first row's text, from the list's left padding to past the end of "second", and from the text's
+# first pixel to its last. The list is 140 scaled pixels wide at the screen's right edge, and its row
+# height is 10, so this crop holds no other row and no scrollbar. It is the crop the other row
+# captures use, so one rectangle is compared whether the row reads "first" or "second".
+local _shot(ctx: TestTickContext) Screenshot {
+    width: number = ctx.screen_width()
+    scale: number = Math.floor(1280 / width + 0.5)
+    return ctx.screenshot().capture((width - 145) * scale, 131 * scale, (width - 100) * scale, 140 * scale)
+}

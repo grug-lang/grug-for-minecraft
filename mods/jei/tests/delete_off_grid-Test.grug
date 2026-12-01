@@ -139,7 +139,10 @@ export tick(ctx: TestTickContext) {
         # spawn through a damped wobble that eases once per frame, so a frame taken a few frames
         # after the screen opens can still differ from the same frame in another run. The look is
         # therefore taken again 60 ticks later, about six frames at the runner's speed, and only
-        # compared once two frames agree (#1834).
+        # compared once two frames agree (#1834). That comparison is same_as rather than the floor
+        # above, because the golden below is compared exactly: the needle can ease by a step or two
+        # per channel, which the floor does not count, so a frame that settled under the floor can
+        # be a frame the golden rejects (#2085).
         last.set(after)
         retry_at = ctx.current_tick() + 60
         step = 3
@@ -151,8 +154,12 @@ export tick(ctx: TestTickContext) {
         ctx.not_done()
         return
     }
+    # The stability question is the exact one, because the golden comparison below is exact, while
+    # the "did the second page reach the frame" check in step 2 stays floor-based: whether the game
+    # redrew anything is a different question from whether two frames are the same rendering
+    # (#2085).
     settled: Screenshot = ctx.screenshot().capture(_left(ctx), _top(), _right(ctx), _bottom())
-    if settled.change_from(last.unwrap()) >= 1 {
+    if not settled.same_as(last.unwrap()) {
         settles = settles + 1
         ctx.assert(settles < 8, "The second page never stopped changing between frames.")
         last.set(settled)

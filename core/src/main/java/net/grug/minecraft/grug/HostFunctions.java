@@ -3169,6 +3169,48 @@ public class HostFunctions {
         return changed == null ? 0 : changed;
     }
 
+    /**
+     * Whether this capture and another are the same rendering: the same size, and no pixel whose
+     * red, green or blue channel differs. Alpha is ignored, as {@code equals} ignores it.
+     *
+     * <p>This is the exact comparison a golden gets, with none of the floor {@link
+     * GrugScreenshots#changedPercent} allows, so a test can settle on the frame a golden will be
+     * compared with rather than on one it may reject. See #2085.
+     */
+    public static boolean Screenshot_same_as(long screenshotId, long otherId) {
+        String name = "Screenshot.same_as";
+        Boolean same =
+                withEntity(
+                        name,
+                        "screenshot",
+                        screenshotId,
+                        screenshot ->
+                                withEntity(
+                                        name,
+                                        "screenshot",
+                                        otherId,
+                                        other -> {
+                                            GrugScreenshot shot = (GrugScreenshot) screenshot;
+                                            GrugScreenshot otherShot = (GrugScreenshot) other;
+                                            if (shot.captured() == null
+                                                    || otherShot.captured() == null) {
+                                                Grug.hostFunctionErrorHappened(
+                                                        Grug.statePtr,
+                                                        name
+                                                                + ": both screenshots have to be"
+                                                                + " captured first, with"
+                                                                + " Screenshot.capture, before"
+                                                                + " they can be compared.");
+                                                return null;
+                                            }
+                                            return GrugScreenshots.sameRendering(
+                                                    shot.captured(), otherShot.captured());
+                                        },
+                                        null),
+                        null);
+        return same != null && same;
+    }
+
     public static void Screenshot_differs_from(long screenshotId, long otherId, double percent) {
         String name = "Screenshot.differs_from";
         withEntity(
