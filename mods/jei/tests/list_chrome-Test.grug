@@ -14,8 +14,7 @@
 # chrome, and an installed launch renders that scene differently from a loader launch of the same
 # commit (#2088). The second crop is the field's corner on its own, from the field's left edge to
 # the same 36 pixels in and from its top border to its bottom border, which is chrome on every
-# launch for the same reason. The page number sits in the strip above the grid, right of both
-# crops, so the text is not pinned here.
+# launch for the same reason.
 
 # No other capture holds these: the delete look's crop starts below the arrows, and the item list's
 # is a row of slots. The slot background and the two grid columns beside the button are in the first
