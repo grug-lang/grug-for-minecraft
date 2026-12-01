@@ -461,6 +461,38 @@ class GrugModelsTest {
         assertTrue(!GrugModels.isSprite(load(path)));
     }
 
+    /**
+     * A flat quad with the given bounds and texture coordinates, so one bound at a time can be
+     * moved off the whole-icon case. The order is the baker's; only the bounds the sprite check
+     * reads matter here.
+     */
+    private static GrugQuad icon(
+            double minX,
+            double maxX,
+            double minY,
+            double maxY,
+            double minU,
+            double maxU,
+            double minV,
+            double maxV) {
+        double[] positions = {minX, minY, 0.5, maxX, minY, 0.5, maxX, maxY, 0.5, minX, maxY, 0.5};
+        double[] uvs = {minU, minV, maxU, minV, maxU, maxV, minU, maxV};
+        return new GrugQuad("grug:block/t", 2, -1, positions, uvs);
+    }
+
+    @Test
+    void theSpriteCheckReadsEveryBoundOfTheQuad() {
+        assertTrue(GrugModels.isSprite(List.of(icon(0, 1, 0, 1, 0, 1, 0, 1))), "whole icon");
+        assertTrue(!GrugModels.isSprite(List.of(icon(0.5, 1, 0, 1, 0, 1, 0, 1))), "minX");
+        assertTrue(!GrugModels.isSprite(List.of(icon(0, 0.5, 0, 1, 0, 1, 0, 1))), "maxX");
+        assertTrue(!GrugModels.isSprite(List.of(icon(0, 1, 0.5, 1, 0, 1, 0, 1))), "minY");
+        assertTrue(!GrugModels.isSprite(List.of(icon(0, 1, 0, 0.5, 0, 1, 0, 1))), "maxY");
+        assertTrue(!GrugModels.isSprite(List.of(icon(0, 1, 0, 1, 0.5, 1, 0, 1))), "minU");
+        assertTrue(!GrugModels.isSprite(List.of(icon(0, 1, 0, 1, 0, 0.5, 0, 1))), "maxU");
+        assertTrue(!GrugModels.isSprite(List.of(icon(0, 1, 0, 1, 0, 1, 0.5, 1))), "minV");
+        assertTrue(!GrugModels.isSprite(List.of(icon(0, 1, 0, 1, 0, 1, 0, 0.5))), "maxV");
+    }
+
     @Test
     void aBlocksItemFormIsItsItemModel() throws Exception {
         oneElement(
