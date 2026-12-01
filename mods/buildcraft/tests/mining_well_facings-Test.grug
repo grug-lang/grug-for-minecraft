@@ -1,0 +1,271 @@
+# Covers the four facings a placed mining well can have, and that the port draws the model that
+# belongs to the saved one. BlockMiningWell.a turns Utils.get2dOrientation(placer, corner) round and
+# stores it, so the front faces the placer and the number is the side it is on, as Orientations
+# numbers the sides: 2 north, 3 south, 4 west and 5 east. a(side, meta) then draws texture 35 on the
+# front, 38 on the back, 37 on the two sides and 36 on the top. The port saves the same number in
+# "meta" from the block's placed export and its render export picks one of four models from it.
+# The four wells are placed by a player click, never by place_block, because only a player's
+# placement runs the reference's BlockMiningWell.a. The test player stands at the origin and clicks
+# a decline beside each well, so the well lands on the far side of the face the eye sees; the
+# declines sit so that the placer's offset from each well's own corner falls in a different one of
+# get2dOrientation's four sectors. Three are exactly on a cut, at 45, 135 and 225 degrees, which is
+# where the reference's strict and non-strict comparisons decide the sector, and the fourth (the
+# west one) is well inside its sector. Each well is the only machine near itself, so the four
+# numbers are independent. The reference run places its declines as minecraft:stone, because a grug
+# mod is not loaded there, and reads the wells back by a block that is not air, because a BuildCraft
+# block name is not one the vanilla name table knows; a facing is asserted on the port only.
+# One camera shows all four: it stands nine blocks south of the origin's cell at eye level with yaw
+# 0, so it looks along +z and +x is on the left of the capture. The wells stand one block above the
+# feet, so the eye is inside their column and only their two side faces are drawn: the north one
+# shows the front for metadata 2, the back for 3 and a side for 4 and 5, and the small west or east
+# face shows the front on 4 and 5. A model swapped with another, or a wrong cut, moves those pixels.
+# The crop holds the four wells and the stone wall three blocks behind them, which is where the
+# light they are drawn against comes from: a wall of the fixture's own, not the room's far wall, for
+# the reason coverage_render-Test.grug gives, and its whole set of accepted PNGs is the check that
+# the wall, the four shapes and the four texture arrangements draw as one picture per loader.
+# The wells are drawn with the light of their own cell, so the capture waits on it, as
+# redstone_engine_facings-Test.grug does.
+
+# Whether the wall and the wells' sections have been meshed again from the settled light yet.
+remeshed: bool = false
+
+# How many runner ticks in a row the world has answered settled. See the hold in tick().
+settled_ticks: number = 0
+
+# Whether the four clicks have put their wells in the world, and the facing each one saves.
+wells_ready: bool = false
+
+# Whether the declines are cleared, the stand block is in and the player stands at the capture's pose.
+prepared: bool = false
+
+# The origin _setup builds from, the cells and feet the later steps build at, and the height the
+# declines and the wells stand at.
+origin_x: number = 0
+origin_y: number = 0
+origin_z: number = 0
+px: number = 0
+pz: number = 0
+feet: number = 0
+wy: number = 0
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(400)
+}
+
+export tick(ctx: TestTickContext) {
+    if ctx.current_tick() == 0 {
+        _setup(ctx)
+        ctx.not_done()
+        return
+    }
+
+    if not wells_ready {
+        if not _wells_in_world(ctx) {
+            ctx.not_done()
+            return
+        }
+        wells_ready = true
+        _assert_facings(ctx)
+        ctx.not_done()
+        return
+    }
+
+    if not prepared {
+        _prepare_capture(ctx)
+        prepared = true
+        ctx.not_done()
+        return
+    }
+
+    if not ctx.world_settled() {
+        # The mesh below has to read the settled light, so the wait comes first. See coverage_render
+        # and #257 for why one settled answer is not enough.
+        settled_ticks = 0
+        ctx.not_done()
+        return
+    }
+    if settled_ticks < 5 {
+        settled_ticks = settled_ticks + 1
+        ctx.not_done()
+        return
+    }
+    if not remeshed {
+        _force_remesh(ctx)
+        remeshed = true
+        ctx.not_done()
+        return
+    }
+    if not ctx.world_settled() {
+        # Waiting for the swap's blocks to reach the client and for the mesh they scheduled. See
+        # coverage_render, #259 and #804.
+        ctx.not_done()
+        return
+    }
+    # A well is drawn with the light of its own cell, read from the client's world when the frame is
+    # drawn, and a settled world says nothing of whether the client's copy of that light is the
+    # server's yet (#1695), so the capture waits on two of the four.
+    if not ctx.light_applied(px + 3, wy, pz) {
+        ctx.not_done()
+        return
+    }
+    if not ctx.light_applied(px - 2, wy, pz - 2) {
+        ctx.not_done()
+        return
+    }
+    ctx.screenshot().equals(r"screenshots/mining_well_facings", 400, 300, 870, 440)
+}
+
+local _setup(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+
+    # The default room is three blocks around the player and this fixture reaches eight, so ask for
+    # a room that holds it before anything goes in.
+    ctx.set_box_radius(10)
+
+    origin: Vec3 = ctx.get_origin()
+    origin_x = origin.x()
+    origin_y = origin.y()
+    origin_z = origin.z()
+    px = Math.floor(origin_x)
+    pz = Math.floor(origin_z)
+    # The origin is the render camera's position plus 3 and the eye is 1.62 above the feet, so the
+    # feet are four blocks under the origin's own floor.
+    feet = Math.floor(origin_y) - 4
+    # The declines stand one block above the feet, so the eye is inside their column and a click is
+    # aimed at a side of the block rather than its top.
+    wy = feet + 1
+
+    # Seventeen blocks square of stone at z + 6, from the room's own torch floor to well above the
+    # wells and wider than the crop, so the wells are drawn against a wall whose light settles, as
+    # coverage_render-Test.grug builds one.
+    _wall(level, px - 8, feet - 4, pz + 6)
+
+    # The declines, one per well. The click lands the well on the face the eye sees, so these are
+    # two cells past the well on the side the placer stands on: the well at (1, 1) faces the player
+    # north-west of it, at (-2, -2) south-east, at (3, 0) west and at (-1, 2) north-east.
+    _click_decline(ctx, level, 2, 1)
+    _click_decline(ctx, level, -3, -2)
+    _click_decline(ctx, level, 4, 0)
+    _click_decline(ctx, level, -1, 3)
+}
+
+# Places one decline and right-clicks it with the well held, which is the only way the reference's
+# BlockMiningWell.a runs: its block is a full cube with no renderer, so the metadata exists only as
+# a player's placement. The stack is one item and the older loaders are in survival, so the item is
+# set immediately before each click, which is also why the hand is not cleared here: 1.20.6 sends the
+# click as a packet, and a clear in the same tick would empty the server's hand before the click
+# arrives. _prepare_capture clears it once all four wells are in the world.
+local _click_decline(ctx: TestTickContext, level: Level, dx: number, dz: number) {
+    if me.is_reference() {
+        level.place_block(px + dx, wy, pz + dz, "minecraft:stone")
+    } else {
+        level.place_block(px + dx, wy, pz + dz, "grug:coverage_decline_use")
+    }
+    player: Player = ctx.get_player()
+    if me.is_reference() {
+        ctx.set_held_item(player, item(resource_location("buildcraft:miningWellBlock")))
+    } else {
+        ctx.set_held_item(player, item(resource_location("grug:mining_well")))
+    }
+    ctx.use_block(level, px + dx, wy, pz + dz)
+}
+
+# Whether all four clicks have put their well in the world, and on the port whether each has saved a
+# facing already: the block arrives from the server before the block entity's own data does, so a
+# zero there is a not-yet rather than a facing, as quarry_placed-Test.grug reads its own.
+local _wells_in_world(ctx: TestTickContext) bool {
+    level: Level = ctx.get_client_level()
+    if not _well_ready(level, 1, 1) {
+        return false
+    }
+    if not _well_ready(level, -2, -2) {
+        return false
+    }
+    if not _well_ready(level, 3, 0) {
+        return false
+    }
+    if not _well_ready(level, -1, 2) {
+        return false
+    }
+    return true
+}
+
+local _well_ready(level: Level, dx: number, dz: number) bool {
+    x: number = px + dx
+    z: number = pz + dz
+    if level.get_block(x, wy, z) == "minecraft:air" {
+        return false
+    }
+    if me.is_reference() {
+        # A BuildCraft block is not a name the vanilla table knows, so an unknown block is a well.
+        return true
+    }
+    entity: Option[BlockEntity] = level.get_block_entity(x, wy, z)
+    if not entity.has() {
+        return false
+    }
+    return entity.unwrap().get_saved_number("meta") != 0
+}
+
+# The facing each well saved, in the order the top comment explains. Only the port stores it: the
+# reference's number lives in the world's metadata, which no grug function reads, and the capture is
+# what pins it there.
+local _assert_facings(ctx: TestTickContext) {
+    if me.is_reference() {
+        return
+    }
+    level: Level = ctx.get_client_level()
+    ctx.assert(_saved_facing(level, 1, 1) == 2, "A mining well placed with the player at the 45 degree cut, north-west of its corner, should front north, as BlockMiningWell.a stores it.")
+    ctx.assert(_saved_facing(level, -2, -2) == 3, "A mining well placed with the player at the 225 degree cut, south-east of its corner, should front south, as BlockMiningWell.a stores it.")
+    ctx.assert(_saved_facing(level, 3, 0) == 4, "A mining well placed with the player west of its corner should front west, as BlockMiningWell.a stores it.")
+    ctx.assert(_saved_facing(level, -1, 2) == 5, "A mining well placed with the player at the 135 degree cut, north-east of its corner, should front east, as BlockMiningWell.a stores it.")
+}
+
+local _saved_facing(level: Level, dx: number, dz: number) number {
+    entity: Option[BlockEntity] = level.get_block_entity(px + dx, wy, pz + dz)
+    if not entity.has() {
+        return 0
+    }
+    return entity.unwrap().get_saved_number("meta")
+}
+
+# Clears the four declines, which were only the click's target, lays the block the camera stands on
+# over the room's torch floor, and steps the player back along -z to the capture's pose. The pose is
+# named from the origin rather than from the camera this side reads, as overlay_follows_player-Test
+# does, and the stand block holds the feet at the height the pin keeps, since a move names only x
+# and z.
+local _prepare_capture(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    level.place_block(px + 2, wy, pz + 1, "minecraft:air")
+    level.place_block(px - 3, wy, pz - 2, "minecraft:air")
+    level.place_block(px + 4, wy, pz, "minecraft:air")
+    level.place_block(px - 1, wy, pz + 3, "minecraft:air")
+    ctx.clear_held_item(ctx.get_player())
+    level.place_block(px, feet - 1, pz - 9, "minecraft:stone")
+    ctx.set_player_position(origin_x + 0.2, origin_y - 4.62, origin_z - 9.2)
+}
+
+# Seventeen blocks square of minecraft:stone at (x0, y0, z), which covers the crop with room to
+# spare. Kept as small as the crop allows: every block placed re-lights the columns around it for
+# several ticks afterwards.
+local _wall(level: Level, x0: number, y0: number, z: number) {
+    wy0: number = y0
+    while wy0 < y0 + 13 {
+        wx: number = x0
+        while wx < x0 + 17 {
+            level.place_block(wx, wy0, z, "minecraft:stone")
+            wx = wx + 1
+        }
+        wy0 = wy0 + 1
+    }
+}
+
+# Meshes the crop's section again from the settled light by changing a block state and putting it
+# back. The swapped block is on the wall's own left edge, outside the crop, and dirt and stone are
+# both opaque and unlit, so the swap changes no light and no compared pixel. See coverage_render.
+local _force_remesh(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    level.place_block(px - 8, feet + 3, pz + 6, "minecraft:dirt")
+    level.place_block(px - 8, feet + 3, pz + 6, "minecraft:stone")
+    ctx.assert(level.get_block(px - 8, feet + 3, pz + 6) == "minecraft:stone", "The remesh swap should have put the wall block back.")
+}
