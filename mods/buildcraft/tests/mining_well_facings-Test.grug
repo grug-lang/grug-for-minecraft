@@ -89,6 +89,14 @@ export tick(ctx: TestTickContext) {
         ctx.not_done()
         return
     }
+    # The wall is most of the capture and the room's torch floor lights it rather than the wells, so
+    # its own light has to be the server's before the mesh below bakes it. A client whose light copy
+    # still lagged here drew the wall dark grey while its wells were already lit, which is #1695's
+    # race in the other direction.
+    if not _wall_lit(ctx) {
+        ctx.not_done()
+        return
+    }
     if not remeshed {
         _force_remesh(ctx)
         remeshed = true
@@ -260,12 +268,29 @@ local _wall(level: Level, x0: number, y0: number, z: number) {
     }
 }
 
+# Whether the client's copy of the wall's light is the server's, at a cell near each end of the
+# crop, so the swap below builds the capture's mesh from the settled light.
+local _wall_lit(ctx: TestTickContext) bool {
+    if not ctx.light_applied(px - 3, feet + 2, pz + 6) {
+        return false
+    }
+    return ctx.light_applied(px + 3, feet + 4, pz + 6)
+}
+
 # Meshes the crop's section again from the settled light by changing a block state and putting it
-# back. The swapped block is on the wall's own left edge, outside the crop, and dirt and stone are
-# both opaque and unlit, so the swap changes no light and no compared pixel. See coverage_render.
+# back. The swapped blocks are on the wall's two ends, outside the crop, and dirt and stone are both
+# opaque and unlit, so the swap changes no light and no compared pixel. The wall is seventeen blocks
+# wide, so it can span two sections, and one swap would leave the other one's mesh stale: a loader
+# that drew it that way showed the world behind the wall along the crop's left edge. See
+# coverage_render.
 local _force_remesh(ctx: TestTickContext) {
     level: Level = ctx.get_client_level()
-    level.place_block(px - 8, feet + 3, pz + 6, "minecraft:dirt")
-    level.place_block(px - 8, feet + 3, pz + 6, "minecraft:stone")
-    ctx.assert(level.get_block(px - 8, feet + 3, pz + 6) == "minecraft:stone", "The remesh swap should have put the wall block back.")
+    _remesh_swap(ctx, level, px - 8)
+    _remesh_swap(ctx, level, px + 8)
+}
+
+local _remesh_swap(ctx: TestTickContext, level: Level, x: number) {
+    level.place_block(x, feet + 3, pz + 6, "minecraft:dirt")
+    level.place_block(x, feet + 3, pz + 6, "minecraft:stone")
+    ctx.assert(level.get_block(x, feet + 3, pz + 6) == "minecraft:stone", "The remesh swap should have put the wall block back.")
 }
