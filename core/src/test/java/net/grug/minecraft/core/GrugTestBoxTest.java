@@ -178,6 +178,25 @@ class GrugTestBoxTest {
     }
 
     @Test
+    void aRoomTallerThanTheTestAreaClearsUpToItsCeiling() {
+        FakeWorld world = new FakeWorld(true);
+        world.build(30);
+
+        // The feet block is (10, 64, -21), so the tallest room allowed has its top interior layer
+        // at 124 and its ceiling layer at 125, four layers above the 120 the test area reaches. A
+        // fixture left in one of them is inside the room and has to go, and the block above the
+        // ceiling is outside it and stays. See #2078.
+        world.put(10, 124, -21, "minecraft:dirt");
+        world.put(10, 126, -21, "minecraft:dirt");
+
+        world.build(30);
+
+        assertFalse(world.blocks.containsKey("10 124 -21"));
+        assertEquals("minecraft:stone", world.blocks.get("10 125 -21"));
+        assertTrue(world.blocks.containsKey("10 126 -21"));
+    }
+
+    @Test
     void aRebuiltRoomIsRelitOverItsWholeBoxAndAWholeRoomIsNot() {
         FakeWorld world = new FakeWorld(true);
 
