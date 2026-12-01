@@ -22,9 +22,10 @@ frame_scale: number = 3
 # pointer from the last drawn frame, so the point has to be parked and a frame drawn with it has to
 # be seen before the press: a run at the runner's speed draws a frame for no more than one tick in
 # ten, and the older loaders serve a capture from the back buffer rather than waiting for a frame of
-# their own. The park is therefore proven by a capture of the cell's top row, which only the hover
-# highlight tints, changing from the frame before the cursor moved (delete_look-Test takes its look
-# the same way).
+# their own. The park is therefore proven by a capture of the cell's left border column, which the
+# highlight tints and the icon one scaled pixel in does not reach, changing from the frame before the
+# cursor moved (delete_look-Test and hover_tooltip-Test wait for their frames the same way). A
+# capture reads the frame's own 1280 by 720 pixels, so the rectangle is multiplied by the GUI scale.
 park_x: number = 0
 park_y: number = 0
 park_check: number = 0
@@ -88,13 +89,13 @@ export tick(ctx: TestTickContext) {
     ctx.assert(per_page == 60, "The window should hold the bookmark list's full 6 by 10 page.")
 
     if park_check == 1 {
-        # The frame with the hover is waited for rather than assumed: the cell's top row is the one
-        # the highlight tints over the slot background, and it is compared with the frame before the
-        # cursor moved. A capture served from the back buffer still matches, so it is taken again
-        # 30 ticks later, up to eight times.
+        # The frame with the hover is waited for rather than assumed: the cell's left border column
+        # is the one the highlight tints over the slot background, and it is compared with the frame
+        # before the cursor moved. A capture served from the back buffer still matches, so it is
+        # taken again 30 ticks later, up to eight times.
         park_ticks = park_ticks + 1
         if park_ticks >= 30 {
-            park_after: Screenshot = ctx.screenshot().capture(park_x - 9, park_y - 9, park_x + 9, park_y - 8)
+            park_after: Screenshot = ctx.screenshot().capture((park_x - 9) * frame_scale, (park_y - 9) * frame_scale, (park_x - 8) * frame_scale, (park_y + 9) * frame_scale)
             if park_after.change_from(park_before.unwrap()) >= 1 {
                 park_check = 0
             } else {
@@ -273,15 +274,17 @@ local _click(ctx: TestTickContext, x: number, y: number, button: number) {
 }
 
 # Parks the cursor over the cell whose middle is (x, y), where the press of the bookmark key reads
-# the ingredient, and captures the cell's top row from the frame before it moved. The game works in
-# scaled pixels and the cursor is set in window pixels, so the point is multiplied back up by the
-# GUI scale; the smoketest has no cursor and moves its own pointer with the press instead. The block
-# in tick() waits for the frame the hover was drawn in.
+# the ingredient, and captures the cell's left border column from the frame before it moved. The game
+# works in scaled pixels and the cursor is set in window pixels, so the point is multiplied back up
+# by the GUI scale; the smoketest has no cursor and moves its own pointer with the press instead.
+# The block in tick() waits for the frame the hover was drawn in.
 local _park_later(ctx: TestTickContext, x: number, y: number) {
+    # The frame scale above only holds for the CI window every screenshot test runs in.
+    ctx.assert(ctx.screen_width() == 426 or ctx.screen_width() == 427, "The CI window should be 1280x720 at a GUI scale of 3.")
     # The smoketest has no cursor and paints no frame, so a capture cannot show its hover: its
     # click is what moves the pointer its render reads. That is the host's limit, not the game's.
     if me.loader_name() != "smoketest" {
-        park_before.set(ctx.screenshot().capture(x - 9, y - 9, x + 9, y - 8))
+        park_before.set(ctx.screenshot().capture((x - 9) * frame_scale, (y - 9) * frame_scale, (x - 8) * frame_scale, (y + 9) * frame_scale))
         park_x = x
         park_y = y
         park_check = 1
