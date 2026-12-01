@@ -157,6 +157,27 @@ class GrugTestBoxTest {
     }
 
     @Test
+    void aBiggerRoomClearsTheInteriorTheTestAreaDoesNotReach() {
+        FakeWorld world = new FakeWorld(true);
+        world.build(20);
+
+        // A tree 18 blocks out stands inside a radius-20 room but past the 16 the test area
+        // reaches, so the room's own box is what has to clear it. See #2078.
+        world.put(28, 65, -21, "minecraft:log");
+        world.put(28, 66, -21, "minecraft:leaves");
+        world.build(20);
+
+        assertFalse(world.blocks.containsKey("28 65 -21"));
+        assertFalse(world.blocks.containsKey("28 66 -21"));
+
+        // One block past the wall's ring is outside the room and is left alone.
+        world.put(32, 65, -21, "minecraft:log");
+        world.build(20);
+
+        assertTrue(world.blocks.containsKey("32 65 -21"));
+    }
+
+    @Test
     void aRebuiltRoomIsRelitOverItsWholeBoxAndAWholeRoomIsNot() {
         FakeWorld world = new FakeWorld(true);
 
