@@ -291,7 +291,9 @@ Option.new() Option[$Value]
 .carried_item() Option[Item]
 .draw_box(x1: number, y1: number, x2: number, y2: number)
 .draw_item(item: Item, x: number, y: number)
+.draw_nine_slice(texture: resource, x: number, y: number, width: number, height: number, left: number, right: number, top: number, bottom: number)
 .draw_text(text: string, x: number, y: number, color: Color)
+.draw_texture(texture: resource, x: number, y: number, width: number, height: number)
 .draw_tooltip(text: string, x: number, y: number)
 .gui_height() number
 .gui_left() number

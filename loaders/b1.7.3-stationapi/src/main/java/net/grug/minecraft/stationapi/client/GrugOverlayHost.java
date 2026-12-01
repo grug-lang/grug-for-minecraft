@@ -13,8 +13,10 @@ import net.grug.minecraft.grug.GrugOwnedScreens;
 import net.grug.minecraft.grug.GrugScreenBox;
 import net.grug.minecraft.grug.GrugScreenItemDraw;
 import net.grug.minecraft.grug.GrugScreenText;
+import net.grug.minecraft.grug.GrugScreenTexture;
 import net.grug.minecraft.grug.GrugScreenTooltip;
 import net.grug.minecraft.grug.GrugTestState;
+import net.grug.minecraft.grug.GrugTextureQuad;
 import net.grug.minecraft.grug.GrugWorldKeys;
 import net.grug.minecraft.grug.GrugWorldOverlay;
 import net.grug.minecraft.stationapi.GrugClientHooks;
@@ -36,8 +38,13 @@ import org.lwjgl.input.Mouse;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL12;
 
+import java.awt.image.BufferedImage;
+import java.io.File;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+
+import javax.imageio.ImageIO;
 
 /**
  * Asks the loaded overlays to draw on the player's container screens and to take their clicks on
@@ -116,7 +123,8 @@ public final class GrugOverlayHost {
                             overlayMouseX,
                             overlayMouseY);
 
-            if (!drawn.items().isEmpty()
+            if (!drawn.textures().isEmpty()
+                    || !drawn.items().isEmpty()
                     || !drawn.boxes().isEmpty()
                     || !drawn.texts().isEmpty()
                     || !drawn.tooltips().isEmpty()) {
@@ -130,13 +138,14 @@ public final class GrugOverlayHost {
     }
 
     /**
-     * Draws what one render pass recorded: the item icons, texts, highlight boxes and tooltips, in
-     * the order it drew them. An overlay's pass on a container screen and a mod-owned screen's
-     * {@code screen_render} both land here, so the two draws look the same and a tooltip stays over
-     * everything else.
+     * Draws what one render pass recorded: the textures, item icons, texts, highlight boxes and
+     * tooltips, in the order it drew them. An overlay's pass on a container screen and a mod-owned
+     * screen's {@code screen_render} both land here, so the two draws look the same and a tooltip
+     * stays over everything else.
      */
     public static void drawGeometry(
             Screen screen, Minecraft minecraft, GrugOverlayGeometry geometry) {
+        drawTextures(minecraft, geometry.textures());
         if (renderItem == null) {
             renderItem = new ItemRenderer();
         }
@@ -182,6 +191,79 @@ public final class GrugOverlayHost {
         }
         drawTooltips(minecraft, fill, geometry.tooltips());
     }
+
+    /**
+     * Draws the mod's own PNGs the pass recorded, before the icons, so a slot's backdrop lies under
+     * the item it holds.
+     *
+     * <p>These versions have no blit that takes a fraction of a pixel, and a nine-slice's arrow
+     * sits on half a pixel (GuiIconButton centres a 9 by 9 arrow on a 20 by 20 button), so each
+     * quad is drawn directly with its own coordinates. The image is uploaded once per path and kept
+     * for the session. The frame's lighting, depth test, blending and colour go back afterwards,
+     * because the icons and texts are drawn after this in the same frame.
+     */
+    private static void drawTextures(Minecraft minecraft, List<GrugScreenTexture> textures) {
+        if (textures.isEmpty()) return;
+        GL11.glPushAttrib(GL11.GL_ENABLE_BIT | GL11.GL_COLOR_BUFFER_BIT | GL11.GL_CURRENT_BIT);
+        try {
+            GL11.glDisable(GL11.GL_LIGHTING);
+            GL11.glDisable(GL11.GL_DEPTH_TEST);
+            GL11.glEnable(GL11.GL_TEXTURE_2D);
+            GL11.glEnable(GL11.GL_BLEND);
+            GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
+            GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
+            for (GrugScreenTexture texture : textures) {
+                int textureId = textureId(minecraft, texture.path());
+                if (textureId < 0) continue;
+                GL11.glBindTexture(GL11.GL_TEXTURE_2D, textureId);
+                GL11.glBegin(GL11.GL_QUADS);
+                for (GrugTextureQuad quad : texture.quads()) {
+                    double x1 = quad.x();
+                    double y1 = quad.y();
+                    double x2 = quad.x() + quad.width();
+                    double y2 = quad.y() + quad.height();
+                    GL11.glTexCoord2d(quad.u0(), quad.v1());
+                    GL11.glVertex2d(x1, y2);
+                    GL11.glTexCoord2d(quad.u1(), quad.v1());
+                    GL11.glVertex2d(x2, y2);
+                    GL11.glTexCoord2d(quad.u1(), quad.v0());
+                    GL11.glVertex2d(x2, y1);
+                    GL11.glTexCoord2d(quad.u0(), quad.v0());
+                    GL11.glVertex2d(x1, y1);
+                }
+                GL11.glEnd();
+            }
+        } finally {
+            GL11.glPopAttrib();
+        }
+    }
+
+    /**
+     * The GL id of the mod's PNG at {@code path}, uploaded on first use and kept for the session.
+     * Negative when the file is missing or is not a readable image, which the host has already
+     * refused when the pass recorded the draw (#870).
+     */
+    private static int textureId(Minecraft minecraft, String path) {
+        Integer cached = textureIds.get(path);
+        if (cached != null) return cached;
+        int id = -1;
+        try {
+            File file = new File(GrugCore.getAdapter().getGrugModsDirectory(), path);
+            if (file.isFile()) {
+                BufferedImage image = ImageIO.read(file);
+                if (image != null) {
+                    id = minecraft.textureManager.load(image);
+                }
+            }
+        } catch (Exception e) {
+            GrugCore.getAdapter().logError("Failed to load overlay texture " + path + ": " + e);
+        }
+        textureIds.put(path, id);
+        return id;
+    }
+
+    /** The GL ids of the overlay textures already uploaded, by the path the script named. */
+    private static final Map<String, Integer> textureIds = new HashMap<>();
 
     /**
      * Draws an overlay's texts with the game's own font and shadow, over its icons. The font draw

@@ -72,6 +72,12 @@ fresh_screen: bool = false
 # (key I), because not every loader answers them.
 mob_cap_on: bool = false
 
+# Whether the overlay draws two of its own textures beside the box, which the chord Ctrl+Shift+X (88)
+# toggles and overlay_texture-Test turns on and off again. Off by default, because the overlay draws
+# on every mod's screens and a texture left on would change every later capture in the run, the item
+# list's and the other mods' alike.
+texture_on: bool = false
+
 # Covers the overlay host functions through a real screen: the context's numbers and modifiers,
 # draw_item, draw_box, take, the cursor the reference deletes, give_item and give_item_stack, and
 # the loader's item list behind item_at. The box sits at the centre of the screen, where the
@@ -103,6 +109,14 @@ export render(ctx: OverlayRenderContext) {
     # mod like jei draws in its own capture. overlay_tooltip-Test parks the mouse there.
     if over_box and ctx.carried_item().has() {
         ctx.draw_tooltip("Click to delete.", ctx.mouse_x(), ctx.mouse_y())
+    }
+    # Two of the mod's own textures beside the box while a test is proving
+    # OverlayRenderContext.draw_texture and draw_nine_slice (#870): the crafting texture drawn whole,
+    # then nine-sliced with an even border so the corners keep their own pixels and the middle tiles.
+    if texture_on {
+        texture_x: number = box_x + 20
+        ctx.draw_texture(r"assets/grug/textures/gui/crafting.png", texture_x, box_y, 18, 18)
+        ctx.draw_nine_slice(r"assets/grug/textures/gui/crafting.png", texture_x, box_y + 20, 36, 36, 6, 6, 6, 6)
     }
 }
 
@@ -214,6 +228,14 @@ export key(ctx: OverlayKeyContext) {
     # (#1748).
     typed: number = ctx.character()
     if (typed == 77 or typed == 33) and ctx.shift() {
+        ctx.take()
+    }
+    # Ctrl+Shift+X toggles the two texture draws of #870, so overlay_texture-Test can switch them on,
+    # wait for a frame that shows them and switch them off. The chord is taken whatever state it
+    # leaves the drawing in, because a press that the screen saw instead would type nothing and could
+    # still reach another overlay's own key.
+    if ctx.key() == 88 and ctx.ctrl() and ctx.shift() {
+        texture_on = not texture_on
         ctx.take()
     }
 }

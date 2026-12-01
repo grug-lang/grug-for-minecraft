@@ -3474,8 +3474,69 @@
 						}
 					]
 				},
+				"draw_nine_slice": {
+					"description": "Draws one of the mod's own textures as a nine-slice, the reference's DrawableNineSliceTexture: the four corners at their own pixel size, the four edges and the middle tiled, so the border keeps its shape while the area stretches. The four borders say how many pixels of each edge are the border, in the image's own pixels, and the image's own size is read from the PNG, so the same call draws the same box at any size. A middle area that does not divide by the middle tile's size ends with a partial tile that shows the tile's own left columns and bottom rows, and a rectangle smaller than its two borders draws overlapping corners rather than failing. The texture is the one the mod ships, named the way GUI.open names its background, r\"assets/grug/textures/gui/example.png\"; a texture no mod ships, or a name that is not a PNG, is refused. The position has to be finite, the width and height positive, and each border a whole number of non-negative pixels that leaves the image a middle, or the call is refused. Only legal on the context render() was passed, while that call is running: a context saved for later is refused.",
+					"parameters": [
+						{
+							"name": "texture",
+							"type": {
+								"name": "resource",
+								"resource_extension": ".png",
+								"optional": true
+							}
+						},
+						{
+							"name": "x",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "y",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "width",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "height",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "left",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "right",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "top",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "bottom",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
 				"draw_text": {
-					"description": "Draws a text over the screen with the game's own font and a shadow, with its top-left corner at the position in screen pixels from the top-left of the window, in the color given. It is drawn after the overlay's items and before its boxes. The color's alpha is ignored and the text is always drawn opaque, and the text is not clipped or wrapped: it runs on past the screen's edge, so a mod cuts it to the width it has. The text may carry the game's legacy `§` formatting codes, as item_name and item_tooltip answer them; a code whose style the running version's font cannot express is dropped rather than drawn as another colour, so a line that sets a style an old font lacks keeps the colour before it, and a reset code stays because such a font draws it as the white a reset means. The position has to be finite, or it is reported and the text is not drawn. Only legal on the context render() was passed, while that call is running: a context saved for later is refused.",
+					"description": "Draws a text over the screen with the game's own font and a shadow, with its top-left corner at the position in screen pixels from the top-left of the window, in the color given. It is drawn after the overlay's textures and items and before its boxes. The color's alpha is ignored and the text is always drawn opaque, and the text is not clipped or wrapped: it runs on past the screen's edge, so a mod cuts it to the width it has. The text may carry the game's legacy `§` formatting codes, as item_name and item_tooltip answer them; a code whose style the running version's font cannot express is dropped rather than drawn as another colour, so a line that sets a style an old font lacks keeps the colour before it, and a reset code stays because such a font draws it as the white a reset means. The position has to be finite, or it is reported and the text is not drawn. Only legal on the context render() was passed, while that call is running: a context saved for later is refused.",
 					"parameters": [
 						{
 							"name": "text",
@@ -3499,6 +3560,43 @@
 							"name": "color",
 							"type": {
 								"name": "Color"
+							}
+						}
+					]
+				},
+				"draw_texture": {
+					"description": "Draws one of the mod's own textures, a PNG under its assets directory, stretched over the rectangle given. The position is the rectangle's top-left in screen pixels, and the whole image is drawn into the width and height given, so a size other than the image's own stretches it; see draw_nine_slice for a texture whose border must keep its shape. The texture is the one the mod ships, named the way GUI.open names its background, r\"assets/grug/textures/gui/example.png\"; a texture no mod ships, or a name that is not a PNG, is refused. The position has to be finite and the width and height positive, or the call is refused. Only legal on the context render() was passed, while that call is running: a context saved for later is refused.",
+					"parameters": [
+						{
+							"name": "texture",
+							"type": {
+								"name": "resource",
+								"resource_extension": ".png",
+								"optional": true
+							}
+						},
+						{
+							"name": "x",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "y",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "width",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "height",
+							"type": {
+								"name": "number"
 							}
 						}
 					]

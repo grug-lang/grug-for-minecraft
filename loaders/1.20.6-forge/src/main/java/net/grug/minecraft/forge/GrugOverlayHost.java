@@ -26,8 +26,10 @@ import net.grug.minecraft.grug.GrugOwnedScreens;
 import net.grug.minecraft.grug.GrugScreenBox;
 import net.grug.minecraft.grug.GrugScreenItemDraw;
 import net.grug.minecraft.grug.GrugScreenText;
+import net.grug.minecraft.grug.GrugScreenTexture;
 import net.grug.minecraft.grug.GrugScreenTooltip;
 import net.grug.minecraft.grug.GrugTestState;
+import net.grug.minecraft.grug.GrugTextureQuad;
 import net.grug.minecraft.grug.GrugWorldKeys;
 import net.grug.minecraft.grug.GrugWorldOverlay;
 import net.minecraft.client.Camera;
@@ -42,6 +44,7 @@ import net.minecraft.client.renderer.RenderType;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.StringDecomposer;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -53,6 +56,7 @@ import net.minecraftforge.client.event.ScreenEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 
+import org.joml.Matrix4f;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL30;
 
@@ -155,7 +159,8 @@ public final class GrugOverlayHost {
             // coverage mod's overlay draws on every screen too, and would otherwise hide a port
             // whose render export never ran or declined to draw. A render with nothing to draw is
             // not a frame of the test's list.
-            if (!geometry.items().isEmpty()
+            if (!geometry.textures().isEmpty()
+                    || !geometry.items().isEmpty()
                     || !geometry.boxes().isEmpty()
                     || !geometry.texts().isEmpty()
                     || !geometry.tooltips().isEmpty()) {
@@ -169,11 +174,15 @@ public final class GrugOverlayHost {
     }
 
     /**
-     * Draws what one render pass recorded: the item icons, texts, highlight boxes and tooltips, in
-     * the order it drew them. An overlay's pass and a mod screen's {@code screen_render} both land
-     * here, so the two draws look the same and the tooltip stays over everything else.
+     * Draws what one render pass recorded: the textures, item icons, texts, highlight boxes and
+     * tooltips, in the order it drew them. An overlay's pass and a mod screen's {@code
+     * screen_render} both land here, so the two draws look the same and the tooltip stays over
+     * everything else.
      */
     public static void drawGeometry(GuiGraphics graphics, GrugOverlayGeometry geometry) {
+        for (GrugScreenTexture texture : geometry.textures()) {
+            drawTexture(graphics, texture);
+        }
         for (GrugScreenItemDraw item : geometry.items()) {
             graphics.renderItem(new ItemStack((Item) item.item()), (int) item.x(), (int) item.y());
         }
@@ -205,6 +214,70 @@ public final class GrugOverlayHost {
                     (int) tooltip.x(),
                     (int) tooltip.y());
         }
+    }
+
+    /**
+     * Draws one recorded texture: the mod's own PNG, bound at its whole tile and drawn as the quads
+     * the pass recorded.
+     *
+     * <p>This version's blit takes whole pixels, and a nine-slice's arrows sit on a half-pixel
+     * (GuiIconButton centres a 9 by 9 arrow on a 20 by 20 button), so the quad is built here with
+     * the position-texture shader the version's own blit uses. The shader colour and the blend
+     * state the screen's frame had are put back, because the tooltip's item and text are drawn
+     * after this in the same frame.
+     */
+    private static void drawTexture(GuiGraphics graphics, GrugScreenTexture texture) {
+        ResourceLocation location = textureLocation(texture.path());
+        if (location == null) return;
+        boolean blend = GL11.glIsEnabled(GL11.GL_BLEND);
+        float[] colour = RenderSystem.getShaderColor().clone();
+        RenderSystem.enableBlend();
+        RenderSystem.defaultBlendFunc();
+        RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
+        RenderSystem.setShader(GameRenderer::getPositionTexShader);
+        RenderSystem.setShaderTexture(0, location);
+        Matrix4f matrix = graphics.pose().last().pose();
+        BufferBuilder builder = Tesselator.getInstance().getBuilder();
+        builder.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX);
+        for (GrugTextureQuad quad : texture.quads()) {
+            float x1 = (float) quad.x();
+            float y1 = (float) quad.y();
+            float x2 = (float) (quad.x() + quad.width());
+            float y2 = (float) (quad.y() + quad.height());
+            builder.vertex(matrix, x1, y2, 0.0F)
+                    .uv((float) quad.u0(), (float) quad.v1())
+                    .endVertex();
+            builder.vertex(matrix, x2, y2, 0.0F)
+                    .uv((float) quad.u1(), (float) quad.v1())
+                    .endVertex();
+            builder.vertex(matrix, x2, y1, 0.0F)
+                    .uv((float) quad.u1(), (float) quad.v0())
+                    .endVertex();
+            builder.vertex(matrix, x1, y1, 0.0F)
+                    .uv((float) quad.u0(), (float) quad.v0())
+                    .endVertex();
+        }
+        BufferUploader.drawWithShader(builder.end());
+        RenderSystem.setShaderColor(colour[0], colour[1], colour[2], colour[3]);
+        if (!blend) {
+            RenderSystem.disableBlend();
+        }
+    }
+
+    /**
+     * The path a script named its texture by as this version's resource location: {@code
+     * <mod>/assets/<namespace>/<path>} becomes {@code <namespace>:<path>}, which is how the
+     * loader's pack serves a mod's own assets. Null for a path with no assets directory in it,
+     * which the engine's resource rewriting never produces.
+     */
+    private static ResourceLocation textureLocation(String path) {
+        int assets = path.indexOf("/assets/");
+        if (assets < 0) return null;
+        String afterAssets = path.substring(assets + 8);
+        int slash = afterAssets.indexOf('/');
+        if (slash < 0) return null;
+        return new ResourceLocation(
+                afterAssets.substring(0, slash), afterAssets.substring(slash + 1));
     }
 
     /**
