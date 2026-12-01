@@ -59,6 +59,17 @@ on:
         # GRUG_UPDATE_GOLDENS, and run-multiplayer.sh prints which mode the leg is in.
         description: 'Accept each unmatched capture into its reference directory, so a new golden is written by the runner that produced it'
         type: boolean
+      accept:
+        # An accept dispatch writes or compares goldens, and nothing else it can do needs the
+        # dedicated legs, the installs, the jar and smoke jobs or the coverage and pr gates. They
+        # cannot write a golden, so they skip, and the run is the loader legs plus what tells them
+        # whether a capture changed. The mods input must name what it accepts: an accept
+        # writes a loader's PNG only where a capture matches none of the directory's references,
+        # so a run with no mods filter would accept every other mod's mismatches too, and
+        # accept-mods.py refuses that dispatch before any loader job starts.
+        description: 'Accept goldens: run only the jobs that can write or compare one; the mods input must name the mod'
+        type: boolean
+        default: false
       base:
         # The commit a dispatch compares its branch with (#826), a SHA or a branch name. The Windows
         # boot jobs are the only run of the native path and of the installed jar on Windows, and a
@@ -149,6 +160,17 @@ jobs:
 
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # An accept writes a loader's PNG only where a capture matches none of the directory's
+      # references, so its tree is reviewed as a whole and a run that also accepted every other
+      # mod's mismatches would leave one nobody can review. It must name its mod, and this step
+      # refuses it here, before any loader job starts, rather than spending the run.
+      - name: Refuse an accept dispatch that names no mod
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          ACCEPT: ${{ inputs.accept == true }}
+          MODS: ${{ inputs.mods }}
+        run: python3 .github/scripts/accept-mods.py "$ACCEPT" "$MODS"
 
       - name: Discover loaders
         id: discover
@@ -568,7 +590,7 @@ jobs:
   # a dispatch with no base, which the four-hourly check and the weekly release send, builds it.
   native-windows:
     name: adapter.dll (Windows)
-    if: needs.discover.outputs.windows != '[]'
+    if: needs.discover.outputs.windows != '[]' && inputs.accept != true
     needs: [discover]
     permissions:
       contents: read
@@ -792,7 +814,7 @@ jobs:
   # does not wait for core's tests (#570).
   core-release:
     name: core release jar
-    if: github.event_name != 'pull_request' && needs.discover.outputs.no-tests != 'true'
+    if: github.event_name != 'pull_request' && needs.discover.outputs.no-tests != 'true' && inputs.accept != true
     needs: [discover, grug-rs]
     permissions:
       contents: read
@@ -1149,7 +1171,7 @@ jobs:
     # bytes (server-exec-needed.py, #1739), which the gate would otherwise drop and count missed.
     # A schedule runs every leg, because the gate counts the classes only a dedicated server owns
     # and a scheduled run has no earlier exec data of its own to carry (#2048).
-    if: (github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request' || github.event_name == 'push' || github.event_name == 'schedule') && needs.discover.outputs.no-tests != 'true' && needs.discover.outputs.dedicated != 'false'
+    if: (github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request' || github.event_name == 'push' || github.event_name == 'schedule') && needs.discover.outputs.no-tests != 'true' && needs.discover.outputs.dedicated != 'false' && inputs.accept != true
     needs: [discover, grug-rs]
     permissions:
       contents: read
@@ -1366,6 +1388,7 @@ jobs:
       && needs.universal.result == 'success'
       && (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule')
       && needs.discover.outputs.no-tests != 'true'
+      && inputs.accept != true
     needs: [discover, universal]
     permissions:
       contents: read
@@ -1462,8 +1485,9 @@ jobs:
   smoketest:
     name: smoketest
     if: >-
-      needs.discover.outputs.smoketest == 'true'
-      || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
+      (needs.discover.outputs.smoketest == 'true'
+      || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule')
+      && inputs.accept != true
     needs: [discover, grug-rs]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -1708,7 +1732,7 @@ jobs:
   # which reaches no native.
   windows:
     name: ${{ matrix.dir }} (Windows)
-    if: needs.discover.outputs.windows != '[]'
+    if: needs.discover.outputs.windows != '[]' && inputs.accept != true
     needs: [discover]
     runs-on: windows-2025
     timeout-minutes: 20
@@ -1860,6 +1884,7 @@ jobs:
       !cancelled()
       && needs.universal.result == 'success'
       && needs.discover.outputs.windows != '[]'
+      && inputs.accept != true
     needs: [discover, universal]
     runs-on: windows-2025
     # Both script limits can run in full now that the install has its own: up to 600 s of install
@@ -2021,6 +2046,7 @@ jobs:
       && (needs.native-windows.result == 'success' || needs.native-windows.result == 'skipped')
       && github.event_name != 'pull_request'
       && needs.discover.outputs.no-tests != 'true'
+      && inputs.accept != true
     needs: [discover, core-release, layer, native-windows]
     permissions:
       contents: read
@@ -2107,6 +2133,7 @@ jobs:
       && github.event_name != 'pull_request'
       && needs.discover.outputs.no-tests != 'true'
       && needs.discover.outputs.installed != '[]'
+      && inputs.accept != true
     needs: [discover, universal]
     permissions:
       contents: read
@@ -2303,6 +2330,7 @@ jobs:
       && needs.universal.result == 'success'
       && github.event_name != 'pull_request'
       && needs.discover.outputs.no-tests != 'true'
+      && inputs.accept != true
     needs: [discover, universal]
     permissions:
       contents: read
@@ -2441,6 +2469,7 @@ jobs:
       && needs.discover.outputs.no-tests != 'true'
       && needs.discover.outputs.smoke-needed != 'false'
       && needs.discover.outputs.smoke != '[]'
+      && inputs.accept != true
     needs: [discover, universal]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -2528,7 +2557,7 @@ jobs:
     # run the legs of the loaders their diff touches (#1601) and of the loaders whose carried-over
     # server exec data no longer matches their class bytes (#1739), and !cancelled() keeps this job running when a need was skipped or failed:
     # its own verdict is what the gate reports, and a failed leg already fails the run.
-    if: ${{ !cancelled() && needs.discover.outputs.no-tests != 'true' && needs.discover.outputs.tier != 'docs' && needs.discover.outputs.tier != 'scripts' }}
+    if: ${{ !cancelled() && needs.discover.outputs.no-tests != 'true' && needs.discover.outputs.tier != 'docs' && needs.discover.outputs.tier != 'scripts' && inputs.accept != true }}
     # discover is a need because this job reads its carry-over: the two outputs are what names
     # the base run and the tests the loader jobs skipped (#786).
     # layer is a need so the Ornithe server set's jar is there when this job reads it (#169): it
@@ -2795,7 +2824,7 @@ jobs:
   # workflow with actions: write, and it runs code from the dispatched ref only for this one call.
   pr-gate:
     name: pr gate
-    if: always() && github.event_name == 'pull_request'
+    if: always() && github.event_name == 'pull_request' && inputs.accept != true
     needs: [discover, grug-rs, core, build, multiplayer, reference, coverage, smoketest]
     runs-on: ubuntu-24.04
     timeout-minutes: 2
