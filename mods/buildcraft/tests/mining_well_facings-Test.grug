@@ -120,7 +120,18 @@ export tick(ctx: TestTickContext) {
         ctx.not_done()
         return
     }
+    # Throwaway diagnostic: the client's own copy of the wall and of the room, so a capture that
+    # shows the world behind the wall says whether the blocks are missing or only their mesh is.
+    level: Level = ctx.get_client_level()
+    ctx.assert(level.get_block(px, feet + 2, pz + 6) == "minecraft:stone", "diag: the wall's client block at px is not stone")
+    ctx.assert(level.get_block(px + 4, feet + 2, pz + 6) == "minecraft:stone", "diag: the wall's client block at px+4 is not stone")
+    ctx.assert(level.get_block(px - 6, feet + 2, pz + 6) == "minecraft:stone", "diag: the wall's client block at px-6 is not stone")
+    ctx.assert(level.get_block(px + 3, feet + 2, pz + 10) == "minecraft:stone", "diag: the room's far client block is not stone")
+    if level.get_block(px + 3, wy, pz) == "minecraft:air" {
+        ctx.assert(false, "diag: the well at px+3 is air on the client")
+    }
     ctx.screenshot().equals(r"screenshots/mining_well_facings", 400, 300, 870, 440)
+    ctx.screenshot().equals(r"screenshots/mining_well_facings_full", 0, 0, 1280, 720)
 }
 
 local _setup(ctx: TestTickContext) {
