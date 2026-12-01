@@ -14,10 +14,14 @@ ox: number = 0
 oy: number = 0
 oz: number = 0
 
-# The last capture of the golden's own crop, and how many captures in a row have matched it, which
-# is what _settled counts.
-settle_shot: Option[Screenshot] = Option.new()
+# The pair of captures _settled reuses, how many captures in a row have matched, how many attempts
+# it has made, and which of the pair holds the older image. The pair is fixed because a fresh
+# ctx.screenshot() per attempt roots a new image in the session for the rest of the run (#2076).
+settle_a: Option[Screenshot] = Option.new()
+settle_b: Option[Screenshot] = Option.new()
 settle_run: number = 0
+settle_tries: number = 0
+settle_flip: bool = false
 
 export init(ctx: TestInitContext) {
     # The settle wait and the reset's clicks can take more ticks than the default 200 on the older
@@ -356,20 +360,45 @@ local _open(ctx: TestTickContext) {
 # count is final only after the next world pass, so a capture taken on a tick count can catch either.
 # Forty captures span at least forty world ticks, which outlasts the fade, so a fade still running
 # changes one of them; a loader that shares the game thread may serve the same drawn frame to ten
-# ticks in a row, which is why two frames are not enough. The crop is the golden's own, so what the
-# run compares is what the golden compares. See #1752.
+# ticks in a row, which is why two frames are not enough. The two entities are reused for the whole
+# wait because a fresh ctx.screenshot() per attempt is a rooted image per attempt, about 2.3 MB
+# each, and the one frame this waits on never settled before, which ran two loaders out of memory
+# after about six hundred attempts (#2076). A frame that still moves after 400 attempts now fails
+# the test and names itself, instead of consuming its ticks. The crop is the golden's own, so what
+# the run compares is what the golden compares. See #1752.
 local _settled(ctx: TestTickContext, x1: number, y1: number, x2: number, y2: number) bool {
-    now: Screenshot = ctx.screenshot().capture(x1, y1, x2, y2)
-    if not settle_shot.has() {
-        settle_shot.set(now)
+    if not settle_a.has() {
+        # The pair is created once: a fresh ctx.screenshot() per attempt is a rooted image per
+        # attempt, about 2.3 MB each, and a frame that never settles would leak one per tick (#2076).
+        settle_a.set(ctx.screenshot().capture(x1, y1, x2, y2))
+        settle_b.set(ctx.screenshot().capture(x1, y1, x2, y2))
         settle_run = 0
+        settle_tries = 0
+        settle_flip = false
         return false
     }
-    if now.change_from(settle_shot.unwrap()) > 0 {
-        settle_shot.set(now)
-        settle_run = 0
+    # The attempt captures into the older of the pair and compares it with the other, then the
+    # next attempt takes the other, so each attempt is still one capture of a newly drawn frame.
+    if settle_flip {
+        settle_b.set(settle_b.unwrap().capture(x1, y1, x2, y2))
+        if settle_b.unwrap().change_from(settle_a.unwrap()) > 0 {
+            settle_run = 0
+        } else {
+            settle_run = settle_run + 1
+        }
+    } else {
+        settle_a.set(settle_a.unwrap().capture(x1, y1, x2, y2))
+        if settle_a.unwrap().change_from(settle_b.unwrap()) > 0 {
+            settle_run = 0
+        } else {
+            settle_run = settle_run + 1
+        }
+    }
+    settle_flip = not settle_flip
+    settle_tries = settle_tries + 1
+    if settle_tries > 400 {
+        ctx.assert(false, "The capture's frame was still moving after 400 captures, so it cannot be pinned.")
         return false
     }
-    settle_run = settle_run + 1
     return settle_run >= 39
 }
