@@ -20,6 +20,10 @@ export tick(ctx: TestTickContext) {
         if me.loader_name() == "1.20.6-forge" {
             mob_id = "minecraft:zombified_piglin"
         }
+        # Alpha has no zombie pigman, and its slime is the hostile mob its own spawner counts.
+        if me.loader_name() == "a1.1.2_01-ornithe" {
+            mob_id = "Slime"
+        }
         # The room first, so the rebuilds below have a room to find whole, and no hostile mob of the
         # world's own so the two spawned below are the only ones counted.
         ctx.set_box_radius(6)
