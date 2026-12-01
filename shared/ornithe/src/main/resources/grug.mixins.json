@@ -18,7 +18,6 @@
         "ParticleManagerMixin",
         "ScreenMixin",
         "GrugFillInvoker",
-        "WorldNotifyAccess",
         "TextureManagerMixin"
     ],
     "injectors": {

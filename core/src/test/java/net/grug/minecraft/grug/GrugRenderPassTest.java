@@ -302,6 +302,22 @@ class GrugRenderPassTest {
     }
 
     @Test
+    void aBoxWithANonFiniteCornerIsNotOrdered() {
+        // NaN compares false against both ends of the order check, and an infinite pair on an axis
+        // can pass it, so finiteness is checked before the corners are compared.
+        assertFalse(GrugRenderPass.isOrdered(new GrugBox(Double.NaN, 0.0, 0.0, 1.0, 1.0, 1.0)));
+        assertFalse(
+                GrugRenderPass.isOrdered(
+                        new GrugBox(0.0, Double.POSITIVE_INFINITY, 0.0, 1.0, 1.0, 1.0)));
+        assertFalse(
+                GrugRenderPass.isOrdered(
+                        new GrugBox(0.0, 0.0, Double.NEGATIVE_INFINITY, 1.0, 1.0, 1.0)));
+        assertFalse(
+                GrugRenderPass.isOrdered(
+                        new GrugBox(0.0, 0.0, 0.0, Double.POSITIVE_INFINITY, 1.0, 1.0)));
+    }
+
+    @Test
     void aBoxTheWrongWayRoundIsRefusedAndNotRecorded() {
         // The refusal is reachable without a game: open() is public and touches nothing but Java
         // state, so a test arranges one and calls record directly. Nothing is recorded, which is

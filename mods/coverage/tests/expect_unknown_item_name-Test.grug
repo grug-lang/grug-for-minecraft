@@ -1,0 +1,12 @@
+# A name no item answers is an error naming it, not an Item handle that holds no game item:
+# set_item_in_slot built an ItemStack from the handle and the loader's own report was a bare
+# NullPointerException (#2045). The grug name is looked up in the item registry alone, which the
+# smoketest's item table cannot model because it takes any name as given, so like its place_block,
+# which is not a loader's write either, the smoketest returns before the call.
+export tick(ctx: TestTickContext) {
+    if me.loader_name() == "smoketest" {
+        return
+    }
+    ctx.expect_error("item: this loader registers no item as grug:does_not_exist")
+    unknown_item: Item = item(resource_location("grug:does_not_exist"))
+}

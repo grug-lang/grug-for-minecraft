@@ -1,6 +1,7 @@
 package net.grug.minecraft.grug;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
 
@@ -75,6 +76,24 @@ class GrugBoxDrawTest {
         assertEquals(0, draw.cubesX());
         assertEquals(1, draw.cubesY());
         assertEquals(1, draw.cubesZ());
+    }
+
+    @Test
+    void aDrawsCubeCountIsTheProductOfItsAxes() {
+        GrugBoxDraw draw = new GrugBoxDraw("a/assets/box.png", 0, 0, 0, 2.25, 3, 1);
+
+        assertEquals(9L, draw.cubeCount());
+    }
+
+    @Test
+    void aPlatesCubeCountIsZeroAndStaysComparableWithTheLimit() {
+        GrugBoxDraw plate = new GrugBoxDraw("a/assets/box.png", 0.5, 0.5, 0.5, 0.5, 1.0, 1.0);
+        assertEquals(0L, plate.cubeCount());
+
+        // The axes saturate the int cast, so the product is widened before multiplying; it still
+        // says "far past the limit" instead of wrapping to a count below it.
+        GrugBoxDraw huge = new GrugBoxDraw("a/assets/box.png", 0, 0, 0, 1e30, 1e30, 1e30);
+        assertTrue(huge.cubeCount() > GrugBoxDraw.MAX_CUBES);
     }
 
     @Test

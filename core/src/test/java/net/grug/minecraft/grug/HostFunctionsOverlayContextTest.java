@@ -596,6 +596,18 @@ class HostFunctionsOverlayContextTest {
     }
 
     @Test
+    void aTexturePathThatClimbsOutOfTheAssetsTreeIsRefused() {
+        String climbing = "coverage/assets/../secret.png";
+        assertNull(HostFunctions.overlayTextureFile(climbing), "a path that climbs out is no file");
+        assertTrue(
+                HostFunctions.overlayTextureProblem(climbing).contains("assets tree"),
+                HostFunctions.overlayTextureProblem(climbing));
+        assertNull(
+                HostFunctions.overlayTextureFile("/coverage/assets/secret.png"),
+                "an absolute path is no file under the mods directory");
+    }
+
+    @Test
     void aRectangleSmallerThanItsBordersIsDrawnWithOverlappingCorners() throws IOException {
         String texture = writeTexture("search_background.png", 20, 20);
         openRender();

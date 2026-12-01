@@ -3930,10 +3930,23 @@ public class HostFunctions {
                 "item",
                 "resource location",
                 resourceLocationId,
-                resourceLocation ->
-                        GrugEntities.addEntity(
-                                GrugEntityType.Item,
-                                GrugCore.getAdapter().getItemFromRegistry(resourceLocation)),
+                resourceLocation -> {
+                    Object item = GrugCore.getAdapter().getItemFromRegistry(resourceLocation);
+                    if (item == null) {
+                        // A name no item answers has to be an err naming it, not an Item entity
+                        // holding null that every later pass over it crashes on: set_item_in_slot
+                        // built an ItemStack from it, and the loader's own report was a bare
+                        // NullPointerException.
+                        Grug.hostFunctionErrorHappened(
+                                Grug.statePtr,
+                                "item: this loader registers no item as "
+                                        + GrugCore.getAdapter()
+                                                .resourceLocationName(resourceLocation)
+                                        + ".");
+                        return 0L;
+                    }
+                    return GrugEntities.addEntity(GrugEntityType.Item, item);
+                },
                 0L);
     }
 
@@ -4694,6 +4707,12 @@ public class HostFunctions {
      */
     private static String boxTextureProblem(String texture) {
         String path = texture.replace('\\', '/');
+        if (pathEscapesAssets(path)) {
+            return "The texture "
+                    + texture
+                    + " climbs out of the assets tree, and a texture has"
+                    + " to be a file inside a mod's assets/ directory.";
+        }
         if (path.indexOf("/assets/") <= 0) {
             return "The texture " + texture + " is not a file under assets/.";
         }
@@ -4926,6 +4945,12 @@ public class HostFunctions {
         if (path == null || path.isEmpty()) {
             return "No texture was named.";
         }
+        if (pathEscapesAssets(path.replace('\\', '/'))) {
+            return "The texture "
+                    + path
+                    + " climbs out of the assets tree, and a texture has to be"
+                    + " a file inside a mod's assets/ directory.";
+        }
         if (!path.endsWith(".png")) {
             return "The texture " + path + " is not a PNG.";
         }
@@ -4990,6 +5015,9 @@ public class HostFunctions {
         if (path == null || path.isEmpty()) {
             return null;
         }
+        if (pathEscapesAssets(path.replace('\\', '/'))) {
+            return null;
+        }
         File file = new File(GrugCore.getAdapter().getGrugModsDirectory(), path);
         return file.isFile() ? file : null;
     }
@@ -5017,6 +5045,27 @@ public class HostFunctions {
      * rather than drawn.
      */
     static final long MAX_OVERLAY_FRAME_TEXTURE_QUADS = 262144L;
+
+    /**
+     * Whether a texture path climbs out of the mods tree, with a {@code ..} segment or an absolute
+     * name.
+     *
+     * <p>The compiler rewrites a resource literal into a mod's own path and refuses one that climbs
+     * out, so a script cannot normally name one of these. The check is here because the resource is
+     * a string at runtime and the file is opened from it: a path that leaves the tree is a defect,
+     * not a picture, and it must be refused rather than read.
+     */
+    private static boolean pathEscapesAssets(String path) {
+        if (path.startsWith("/")) return true;
+        // A drive letter is absolute on Windows, where the mods directory is joined the same way.
+        if (path.length() >= 2 && path.charAt(1) == ':' && Character.isLetter(path.charAt(0))) {
+            return true;
+        }
+        for (String segment : path.split("/")) {
+            if (segment.equals("..")) return true;
+        }
+        return false;
+    }
 
     /** Why a texture refuses this rectangle, or null when it can record the drawing. */
     static String overlayRectangleProblem(double x, double y, double width, double height) {

@@ -911,6 +911,11 @@ public class StationApiAdapter implements ModLoaderAdapter {
     }
 
     @Override
+    public String resourceLocationName(Object resourceLocationObj) {
+        return ((Identifier) resourceLocationObj).toString();
+    }
+
+    @Override
     public void setItemCountInSlot(Object blockEntityObj, double slot, double count) {
         Inventory inv = (Inventory) blockEntityObj;
         ItemStack stack = inv.getStack((int) slot);

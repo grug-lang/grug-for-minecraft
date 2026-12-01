@@ -595,13 +595,13 @@ public class GrugBlockEntityRenderer implements BlockEntityRenderer<GrugBlockEnt
         // that picture rather than nothing. The reference's own box names a file it ships, and a
         // missing one is a mod-tree defect like any other texture nothing provides.
         if (!sprite.contents().name().equals(location)) {
-            reportBoxTexture(texture);
+            reportMissingBoxSprite(texture, location);
             return null;
         }
         return sprite;
     }
 
-    /** Reports a draw_box texture the block atlas cannot hold, once per path. */
+    /** Reports a draw_box texture whose path is outside a mod's textures/block, once per path. */
     private static void reportBoxTexture(String texture) {
         if (BOX_REPORTED.add(texture)) {
             GrugModTreeDefect.report(
@@ -609,6 +609,25 @@ public class GrugBlockEntityRenderer implements BlockEntityRenderer<GrugBlockEnt
                             + texture
                             + " is not under a mod's textures/block, so this version's block"
                             + " atlas does not stitch it.");
+        }
+    }
+
+    /**
+     * Reports a draw_box texture under textures/block that this version's block atlas does not
+     * stitch, once per path.
+     *
+     * <p>The atlas answers a name it does not know with the missing-texture sprite, so a path that
+     * is correct but matches no stitched file has to be told apart from one that is not under the
+     * tree at all. The path is right and the sprite is missing, and the report says which.
+     */
+    private static void reportMissingBoxSprite(String texture, ResourceLocation location) {
+        if (BOX_REPORTED.add(texture)) {
+            GrugModTreeDefect.report(
+                    "The texture "
+                            + texture
+                            + " names the sprite "
+                            + location
+                            + ", which this version's block atlas does not stitch.");
         }
     }
 

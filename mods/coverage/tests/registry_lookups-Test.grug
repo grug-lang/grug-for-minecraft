@@ -1,5 +1,7 @@
-# Covers the registry lookup's declared grug item and block matches, the multi-word vanilla
-# reflection fallback, and the unknown-name null return.
+# Covers the registry lookup's declared grug item and block matches, the multi-word vanilla reflection
+# fallback, and a saved list record that holds no item reading back as an empty Option. A name no
+# item answers is now an error naming it rather than an item handle that holds no game item, which
+# expect_unknown_item_name-Test and expect_unknown_vanilla_item_name-Test cover.
 export tick(ctx: TestTickContext) {
     if ctx.current_tick() == 0 {
         declared_item: Item = item(resource_location("grug:coverage_item"))
@@ -11,33 +13,21 @@ export tick(ctx: TestTickContext) {
         vanilla_item: Item = item(resource_location("minecraft:diamond_sword"))
         ctx.assert(equals(vanilla_item, vanilla_item), "a multi-word vanilla item resolves.")
 
-        unknown_item: Item = item(resource_location("grug:does_not_exist"))
-
-        # A vanilla name that is neither an item nor a block: the item registry has nothing and the
-        # block fallback has nothing either, which is a branch the other loaders take too.
-        unknown_vanilla_item: Item = item(resource_location("minecraft:does_not_exist"))
-
         level: Level = ctx.get_client_level()
         origin: Vec3 = ctx.get_origin()
         x: number = origin.x() + 7
         y: number = origin.y()
         z: number = origin.z()
 
-        # A missing name resolves to an item handle that holds no game item. A saved-list record
-        # reads a null item back as an empty Option, so a lookup that wrongly returned an item would
-        # read back and fail here.
+        # A record that has held no item reads back as an empty Option, which is the branch a record
+        # used to reach by being handed a lookup that answered a handle holding no game item.
         level.place_block(x, y, z, "grug:coverage_init_block")
         be_opt: Option[BlockEntity] = level.get_block_entity(x, y, z)
         ctx.assert(be_opt.has(), "the coverage init block should have a block entity.")
         be: BlockEntity = be_opt.unwrap()
 
-        unknown_record: number = be.append_saved_list_record("lookup")
-        be.set_saved_list_item("lookup", unknown_record, unknown_item)
-        ctx.assert(not be.get_saved_list_item("lookup", unknown_record).has(), "an unknown item resolves to null.")
-
-        unknown_vanilla_record: number = be.append_saved_list_record("lookup")
-        be.set_saved_list_item("lookup", unknown_vanilla_record, unknown_vanilla_item)
-        ctx.assert(not be.get_saved_list_item("lookup", unknown_vanilla_record).has(), "an unknown vanilla item resolves to null.")
+        empty_record: number = be.append_saved_list_record("lookup")
+        ctx.assert(not be.get_saved_list_item("lookup", empty_record).has(), "a record with no item reads back as none.")
 
         level.place_block(x, y, z, "minecraft:crafting_table")
         ctx.assert(true, "a multi-word vanilla block places.")

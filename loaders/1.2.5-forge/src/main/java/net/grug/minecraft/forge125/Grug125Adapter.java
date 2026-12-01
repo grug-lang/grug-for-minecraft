@@ -905,6 +905,11 @@ public abstract class Grug125Adapter implements ModLoaderAdapter {
         return string;
     }
 
+    @Override
+    public String resourceLocationName(Object resourceLocationObj) {
+        return (String) resourceLocationObj;
+    }
+
     // --- World & Entity Methods ---
 
     @Override
