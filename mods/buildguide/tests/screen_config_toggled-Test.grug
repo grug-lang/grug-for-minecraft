@@ -80,7 +80,7 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
-        if not ctx.overlay_drawn() {
+        if not ctx.world_settled() {
             waited = waited + 1
             ctx.assert(waited < 200, "The screen should draw a frame.")
             ctx.not_done()
@@ -103,7 +103,7 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 4 {
-        if not ctx.overlay_drawn() {
+        if not ctx.world_settled() {
             waited = waited + 1
             ctx.assert(waited < 200, "The Shape list tab should draw a frame.")
             ctx.not_done()
@@ -165,7 +165,7 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 10 {
-        if not ctx.overlay_drawn() {
+        if not ctx.world_settled() {
             waited = waited + 1
             ctx.assert(waited < 200, "The capture's tab should draw a frame.")
             ctx.not_done()

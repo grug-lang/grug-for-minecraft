@@ -296,6 +296,12 @@ public final class GrugTestBox {
      * it at the end of the test means no gap can let the player pick up what the test dropped. See
      * #321 and #323.
      *
+     * <p>The mobs go first, over the same box and for the reason the build does it: the item sweep
+     * leaves a mob the box holds to the mob sweep, so this sweep has to take that half itself or a
+     * mob the test spawned inside it would outlive the test. What the item sweep keeps is the mobs
+     * {@code spawn_mob} added outside the box, wherever they stand, so it removes those wherever
+     * they are.
+     *
      * <p>The bottom is the lowest the room's walls can reach, since a test can rebuild the room
      * with a bigger radius and this does not know which one it asked for.
      */
@@ -304,6 +310,15 @@ public final class GrugTestBox {
         int px = (int) Math.floor(feetX);
         int py = (int) Math.floor(feetY);
         int pz = (int) Math.floor(feetZ);
+        clearMobs(
+                adapter,
+                level,
+                px - AREA_RADIUS,
+                py - AREA_RADIUS - 1,
+                pz - AREA_RADIUS,
+                px + AREA_RADIUS,
+                py + AREA_TOP,
+                pz + AREA_RADIUS);
         clearItems(
                 adapter,
                 level,
@@ -335,6 +350,28 @@ public final class GrugTestBox {
     /** The area's half-size in blocks, for a caller that walks the chunks it covers. */
     public static int areaRadius() {
         return AREA_RADIUS;
+    }
+
+    /**
+     * Whether a mob standing at {@code (x, y, z)} is inside the box a sweep hands a loader. The
+     * room build and the end-of-test sweep both call the mob sweep first with the box the item
+     * sweep then takes, and the game's own query finds every mob inside it, so the item sweep
+     * leaves those alone: it holds only the mobs {@code spawn_mob} added that stand outside the
+     * box, wherever they are, and the two halves together leave none alive past the test. The split
+     * also means a test can prove the mob sweep ran, because a missing one leaves a mob inside the
+     * box for the count to see (#1752, #2066).
+     */
+    public static boolean insideSweepBox(
+            double x1,
+            double y1,
+            double z1,
+            double x2,
+            double y2,
+            double z2,
+            double x,
+            double y,
+            double z) {
+        return x >= x1 && x <= x2 && y >= y1 && y <= y2 && z >= z1 && z <= z2;
     }
 
     /** Removes the mob entities from the area whose last cleared block is the max corner. */

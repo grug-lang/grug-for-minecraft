@@ -22,6 +22,11 @@ settle_run: number = 0
 settle_tries: number = 0
 settle_flip: bool = false
 
+# The guide-off crop of the golden's rectangle, taken once the room settled: the wait for the guide
+# compares against it, because a reference run draws a shape only when its own thread finished and
+# sets no overlay mark a grug test reads (#2066).
+baseline: Option[Screenshot] = Option.new()
+
 export init(ctx: TestInitContext) {
     # The settle wait and the reset's clicks can take more ticks than the default 200 on the older
     # loaders; every wait ends on its own condition, so this only bounds the test.
@@ -54,6 +59,9 @@ export tick(ctx: TestTickContext) {
         ox = Math.floor(feet.x())
         oy = Math.floor(feet.y())
         oz = Math.floor(feet.z())
+        # The guide-off crop the capture's own rectangle is compared against: a reference run draws
+        # a shape only after its own thread finished, and it sets no mark a grug test reads (#2066).
+        baseline.set(ctx.screenshot().capture(400, 120, 880, 600))
         step = 1
         ctx.not_done()
         return
@@ -77,7 +85,7 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
-        if not ctx.overlay_drawn() {
+        if not ctx.world_settled() {
             waited = waited + 1
             ctx.assert(waited < 200, "The screen should draw a frame.")
             ctx.not_done()
@@ -99,7 +107,7 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 4 {
-        if not ctx.overlay_drawn() {
+        if not ctx.world_settled() {
             waited = waited + 1
             ctx.assert(waited < 200, "The Shape list tab should draw a frame.")
             ctx.not_done()
@@ -163,7 +171,7 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 10 {
-        if not ctx.overlay_drawn() {
+        if not ctx.world_settled() {
             waited = waited + 1
             ctx.assert(waited < 200, "The Shape tab should draw a frame.")
             ctx.not_done()
@@ -280,9 +288,9 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 21 {
-        if not ctx.world_overlay_drawn() {
+        if not _guide_drawn(ctx, 400, 120, 880, 600) {
             waited = waited + 1
-            ctx.assert(waited < 200, "The world should draw the enabled guide in a frame.")
+            ctx.assert(waited < 200, "The enabled guide should appear in the capture's own crop.")
             ctx.not_done()
             return
         }
@@ -322,7 +330,7 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
-        if not ctx.overlay_drawn() {
+        if not ctx.world_settled() {
             waited = waited + 1
             ctx.assert(waited < 200, "The reopened screen should draw a frame.")
             ctx.not_done()
@@ -377,6 +385,19 @@ local _open(ctx: TestTickContext) {
         return
     }
     ctx.press_world_key(66, false)
+}
+
+# Whether a frame has drawn the enabled guide: the golden's own crop now differs from the guide-off
+# baseline taken when the room settled. A reference run computes a shape on a thread of its own and
+# draws nothing until it is ready, and it sets no mark a grug test reads, so the crop is the signal
+# both runs share; the settle wait that follows pins the rest of the shape's generation (#2066).
+local _guide_drawn(ctx: TestTickContext, x1: number, y1: number, x2: number, y2: number) bool {
+    if not settle_b.has() {
+        settle_b.set(ctx.screenshot().capture(x1, y1, x2, y2))
+        return false
+    }
+    settle_b.set(settle_b.unwrap().capture(x1, y1, x2, y2))
+    return settle_b.unwrap().change_from(baseline.unwrap()) > 0
 }
 
 # True once forty captures of the golden's own crop in a row agree, so the golden is accepted from a

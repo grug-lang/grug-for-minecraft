@@ -13,6 +13,7 @@ import net.grug.minecraft.core.GrugPlayerFloor;
 import net.grug.minecraft.core.GrugRenderSettle;
 import net.grug.minecraft.core.GrugScreenCalls;
 import net.grug.minecraft.core.GrugSide;
+import net.grug.minecraft.core.GrugTestBox;
 import net.grug.minecraft.core.GrugTestCamera;
 import net.grug.minecraft.core.GrugTestOrigin;
 import net.grug.minecraft.core.GrugTestPlayerMove;
@@ -1016,6 +1017,11 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
                 new ArrayList<>(
                         world.getEntitiesOfType(ItemEntity.class, Box.of(x1, y1, z1, x2, y2, z2)));
         List<net.minecraft.entity.Entity> mobs = new ArrayList<>(spawnedMobs);
+        // The base sweep leaves a mob the box holds to the mob sweep, which has already told the
+        // client it is gone. Untracking it here would take the client's own copy out of the
+        // tracker's map while the mob is still there (#2066).
+        mobs.removeIf(
+                mob -> GrugTestBox.insideSweepBox(x1, y1, z1, x2, y2, z2, mob.x, mob.y, mob.z));
         super.clearItemEntities(levelObj, x1, y1, z1, x2, y2, z2);
         EntityMap tracker = MinecraftServerInstance.get().getEntityMap(0);
         for (ItemEntity item : items) {
@@ -1039,6 +1045,11 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
         List<MobEntity> mobs =
                 new ArrayList<>(
                         world.getEntitiesOfType(MobEntity.class, Box.of(x1, y1, z1, x2, y2, z2)));
+        // Beta's player is a mob, so the query finds the operator standing in the room. The base
+        // loop already skips them; the client must not be told to forget them either, or the
+        // capture's own camera and hand vanish from a run that only meant to clear the room
+        // (#2066).
+        mobs.removeIf(mob -> mob instanceof PlayerEntity);
         super.clearMobEntities(levelObj, x1, y1, z1, x2, y2, z2);
         EntityMap tracker = MinecraftServerInstance.get().getEntityMap(0);
         for (MobEntity mob : mobs) {
