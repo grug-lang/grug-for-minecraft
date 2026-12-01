@@ -46,6 +46,7 @@ public final class GrugOverlay {
         private Context() {}
     }
 
+    private static final List<GrugScreenTexture> TEXTURES = new ArrayList<>();
     private static final List<GrugScreenItemDraw> ITEMS = new ArrayList<>();
     private static final List<GrugScreenBox> BOXES = new ArrayList<>();
     private static final List<GrugScreenText> TEXTS = new ArrayList<>();
@@ -687,6 +688,7 @@ public final class GrugOverlay {
         if (open) {
             throw Grug.fatal("An overlay pass is already open.");
         }
+        TEXTURES.clear();
         ITEMS.clear();
         BOXES.clear();
         TEXTS.clear();
@@ -705,6 +707,19 @@ public final class GrugOverlay {
         GrugOverlay.button = button;
         GrugOverlay.shift = shift;
         open = true;
+    }
+
+    /**
+     * Records one texture for the render pass to draw.
+     *
+     * @return false when no render pass is open. The caller reports that rather than this class.
+     */
+    public static boolean recordTexture(GrugScreenTexture texture) {
+        if (!isRender()) {
+            return false;
+        }
+        TEXTURES.add(texture);
+        return true;
     }
 
     /**
@@ -788,6 +803,7 @@ public final class GrugOverlay {
         }
         GrugOverlayGeometry geometry =
                 new GrugOverlayGeometry(
+                        new ArrayList<>(TEXTURES),
                         new ArrayList<>(ITEMS),
                         new ArrayList<>(BOXES),
                         new ArrayList<>(TEXTS),
@@ -846,6 +862,7 @@ public final class GrugOverlay {
         character = 0.0;
         ctrl = false;
         repeat = false;
+        TEXTURES.clear();
         ITEMS.clear();
         BOXES.clear();
         TEXTS.clear();

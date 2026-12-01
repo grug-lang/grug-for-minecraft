@@ -11,12 +11,18 @@ import net.grug.minecraft.core.ModLoaderAdapter;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
+import java.awt.image.BufferedImage;
+import java.io.File;
+import java.io.IOException;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
+
+import javax.imageio.ImageIO;
 
 /**
  * Covers the methods an overlay pass reaches through the context its export is handed.
@@ -31,6 +37,11 @@ class HostFunctionsOverlayContextTest {
     private static final Object ITEM = new Object();
 
     private Object savedAdapter;
+
+    /**
+     * The directory a texture the script names is looked up under, which holds the fixture PNGs.
+     */
+    @TempDir File modsDirectory;
 
     /** What the fake adapter answers for the item on the cursor, or null for an empty cursor. */
     private Object carriedItem = null;
@@ -63,6 +74,9 @@ class HostFunctionsOverlayContextTest {
                             }
                             if (method.getName().equals("carriedItem")) {
                                 return carriedItem;
+                            }
+                            if (method.getName().equals("getGrugModsDirectory")) {
+                                return modsDirectory;
                             }
                             if (method.getName().equals("textWidth")) {
                                 String text = (String) args[0];
@@ -229,6 +243,179 @@ class HostFunctionsOverlayContextTest {
     }
 
     @Test
+    void aPlainTextureIsRecordedAsOneQuadOverTheWholeImage() throws IOException {
+        String texture = writeTexture("search_background.png", 20, 20);
+        openRender();
+        long context = renderContext();
+
+        HostFunctions.OverlayRenderContext_draw_texture(context, texture, 7.5, 9, 40, 20);
+
+        assertTrue(drain().isEmpty(), "A legal draw reports nothing.");
+        GrugOverlayGeometry geometry = GrugOverlay.closeRender();
+        assertEquals(1, geometry.textures().size());
+        GrugScreenTexture recorded = geometry.textures().get(0);
+        assertEquals(texture, recorded.path());
+        assertEquals(7.5, recorded.x());
+        assertEquals(9, recorded.y());
+        assertEquals(40, recorded.width());
+        assertEquals(1, recorded.quads().size());
+        assertEquals(40, recorded.quads().get(0).width());
+        assertEquals(1.0, recorded.quads().get(0).u1());
+    }
+
+    @Test
+    void aNineSlicedTextureIsRecordedAsTheReferenceGeometry() throws IOException {
+        String texture = writeTexture("search_background.png", 20, 20);
+        openRender();
+        long context = renderContext();
+
+        HostFunctions.OverlayRenderContext_draw_nine_slice(
+                context, texture, 0, 0, 20, 20, 6, 6, 6, 6);
+
+        assertTrue(drain().isEmpty(), "A legal draw reports nothing.");
+        GrugOverlayGeometry geometry = GrugOverlay.closeRender();
+        assertEquals(1, geometry.textures().size());
+        assertEquals(
+                9,
+                geometry.textures().get(0).quads().size(),
+                "four corners, four bands and one middle tile");
+    }
+
+    @Test
+    void aTextureNoModShipsIsRefused() {
+        openRender();
+        long context = renderContext();
+
+        HostFunctions.OverlayRenderContext_draw_texture(
+                context, "coverage/assets/grug/textures/gui/missing.png", 0, 0, 20, 20);
+        HostFunctions.OverlayRenderContext_draw_nine_slice(
+                context, "coverage/assets/grug/textures/gui/missing.png", 0, 0, 20, 20, 6, 6, 6, 6);
+
+        List<String> reports = drain();
+        assertEquals(2, reports.size());
+        assertTrue(reports.get(0).contains("No mod ships"), reports.get(0));
+        assertTrue(reports.get(1).contains("No mod ships"), reports.get(1));
+        assertTrue(GrugOverlay.closeRender().textures().isEmpty(), "Neither texture was drawn.");
+    }
+
+    @Test
+    void aTextureThatIsNotAReadablePngIsRefused() throws IOException {
+        openRender();
+        long context = renderContext();
+
+        HostFunctions.OverlayRenderContext_draw_texture(
+                context, "coverage/assets/grug/textures/gui/garbage.txt", 0, 0, 20, 20);
+        HostFunctions.OverlayRenderContext_draw_texture(context, "not-shipped.png", 0, 0, 20, 20);
+        HostFunctions.OverlayRenderContext_draw_texture(
+                context, writeBytes("broken.png", new byte[] {1, 2, 3}), 0, 0, 20, 20);
+        HostFunctions.OverlayRenderContext_draw_texture(context, null, 0, 0, 20, 20);
+        HostFunctions.OverlayRenderContext_draw_texture(context, "", 0, 0, 20, 20);
+
+        List<String> reports = drain();
+        assertEquals(5, reports.size());
+        assertTrue(reports.get(0).contains("is not a PNG."), reports.get(0));
+        assertTrue(reports.get(1).contains("No mod ships"), reports.get(1));
+        assertTrue(reports.get(2).contains("not a PNG this game can read"), reports.get(2));
+        assertTrue(reports.get(3).contains("No texture was named"), reports.get(3));
+        assertTrue(reports.get(4).contains("No texture was named"), reports.get(4));
+        assertTrue(GrugOverlay.closeRender().textures().isEmpty());
+    }
+
+    @Test
+    void aTextureNeedsAFinitePositionAndAPositiveSize() throws IOException {
+        String texture = writeTexture("search_background.png", 20, 20);
+        openRender();
+        long context = renderContext();
+
+        HostFunctions.OverlayRenderContext_draw_texture(context, texture, Double.NaN, 0, 20, 20);
+        HostFunctions.OverlayRenderContext_draw_texture(context, texture, 0, Double.NaN, 20, 20);
+        HostFunctions.OverlayRenderContext_draw_texture(context, texture, 0, 0, 0, 20);
+        HostFunctions.OverlayRenderContext_draw_texture(context, texture, 0, 0, 20, -1);
+
+        List<String> reports = drain();
+        assertEquals(4, reports.size());
+        assertTrue(reports.get(0).contains("finite"), reports.get(0));
+        assertTrue(reports.get(1).contains("finite"), reports.get(1));
+        assertTrue(reports.get(2).contains("have to be positive"), reports.get(2));
+        assertTrue(reports.get(3).contains("have to be positive"), reports.get(3));
+        assertTrue(GrugOverlay.closeRender().textures().isEmpty());
+    }
+
+    @Test
+    void aNineSliceNeedsWholePixelBordersThatLeaveAMiddle() throws IOException {
+        String texture = writeTexture("search_background.png", 20, 20);
+        openRender();
+        long context = renderContext();
+
+        HostFunctions.OverlayRenderContext_draw_nine_slice(
+                context, texture, 0, 0, 20, 20, 6.5, 6, 6, 6);
+        HostFunctions.OverlayRenderContext_draw_nine_slice(
+                context, texture, 0, 0, 20, 20, -1, 6, 6, 6);
+        HostFunctions.OverlayRenderContext_draw_nine_slice(
+                context, texture, 0, 0, 20, 20, 6, 6, 6, Double.NaN);
+        HostFunctions.OverlayRenderContext_draw_nine_slice(
+                context, texture, 0, 0, 20, 20, 10, 10, 6, 6);
+        HostFunctions.OverlayRenderContext_draw_nine_slice(
+                context, texture, 0, 0, 20, 20, 6, 6, 12, 8);
+
+        List<String> reports = drain();
+        assertEquals(5, reports.size());
+        assertTrue(reports.get(0).contains("whole pixels"), reports.get(0));
+        assertTrue(reports.get(1).contains("whole pixels"), reports.get(1));
+        assertTrue(reports.get(2).contains("whole pixels"), reports.get(2));
+        assertTrue(reports.get(3).contains("no middle"), reports.get(3));
+        assertTrue(reports.get(4).contains("no middle"), reports.get(4));
+        assertTrue(GrugOverlay.closeRender().textures().isEmpty());
+    }
+
+    @Test
+    void aRectangleSmallerThanItsBordersIsDrawnWithOverlappingCorners() throws IOException {
+        String texture = writeTexture("search_background.png", 20, 20);
+        openRender();
+        long context = renderContext();
+
+        HostFunctions.OverlayRenderContext_draw_nine_slice(
+                context, texture, 0, 0, 8, 8, 6, 6, 6, 6);
+
+        assertTrue(drain().isEmpty(), "A rectangle too small for the middle is not a refusal.");
+        GrugOverlayGeometry geometry = GrugOverlay.closeRender();
+        assertEquals(1, geometry.textures().size());
+        assertEquals(4, geometry.textures().get(0).quads().size(), "the four corners only");
+    }
+
+    /**
+     * Writes a PNG of the size given where a texture a script names is looked up, so the nine-slice
+     * can read its header.
+     */
+    private String writeTexture(String name, int width, int height) throws IOException {
+        String path = "coverage/assets/grug/textures/gui/" + name;
+        File file = new File(modsDirectory, path);
+        File parent = file.getParentFile();
+        if (!parent.isDirectory() && !parent.mkdirs()) {
+            throw new IOException("could not create " + parent);
+        }
+        BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+        if (!ImageIO.write(image, "png", file)) {
+            throw new IOException("no PNG writer");
+        }
+        return path;
+    }
+
+    /**
+     * Writes a file of the bytes given, so a PNG extension can cover a file that is not an image.
+     */
+    private String writeBytes(String name, byte[] bytes) throws IOException {
+        String path = "coverage/assets/grug/textures/gui/" + name;
+        File file = new File(modsDirectory, path);
+        File parent = file.getParentFile();
+        if (!parent.isDirectory() && !parent.mkdirs()) {
+            throw new IOException("could not create " + parent);
+        }
+        java.nio.file.Files.write(file.toPath(), bytes);
+        return path;
+    }
+
+    @Test
     void aRenderContextReadsTheItemOnTheCursor() {
         openRender();
         long context = renderContext();
@@ -321,19 +508,24 @@ class HostFunctionsOverlayContextTest {
         HostFunctions.OverlayRenderContext_mouse_y(context);
         HostFunctions.OverlayRenderContext_draw_item(context, 1, 0, 0);
         HostFunctions.OverlayRenderContext_draw_box(context, 0, 0, 1, 1);
+        HostFunctions.OverlayRenderContext_draw_texture(context, "x", 0, 0, 1, 1);
+        HostFunctions.OverlayRenderContext_draw_nine_slice(context, "x", 0, 0, 1, 1, 0, 0, 0, 0);
         HostFunctions.OverlayRenderContext_draw_tooltip(context, "late", 0, 0);
         HostFunctions.OverlayRenderContext_carried_item(context);
         HostFunctions.OverlayRenderContext_screen_serial(context);
         HostFunctions.OverlayRenderContext_text_width(context, "late");
 
         List<String> reports = drain();
-        assertEquals(14, reports.size(), "Every method names its own refusal.");
+        assertEquals(16, reports.size(), "Every method names its own refusal.");
         assertTrue(reports.get(0).contains("OverlayRenderContext.screen_width"), reports.get(0));
         assertTrue(reports.get(9).contains("OverlayRenderContext.draw_box"), reports.get(9));
-        assertTrue(reports.get(10).contains("OverlayRenderContext.draw_tooltip"), reports.get(10));
-        assertTrue(reports.get(11).contains("OverlayRenderContext.carried_item"), reports.get(11));
-        assertTrue(reports.get(12).contains("OverlayRenderContext.screen_serial"), reports.get(12));
-        assertTrue(reports.get(13).contains("OverlayRenderContext.text_width"), reports.get(13));
+        assertTrue(reports.get(10).contains("OverlayRenderContext.draw_texture"), reports.get(10));
+        assertTrue(
+                reports.get(11).contains("OverlayRenderContext.draw_nine_slice"), reports.get(11));
+        assertTrue(reports.get(12).contains("OverlayRenderContext.draw_tooltip"), reports.get(12));
+        assertTrue(reports.get(13).contains("OverlayRenderContext.carried_item"), reports.get(13));
+        assertTrue(reports.get(14).contains("OverlayRenderContext.screen_serial"), reports.get(14));
+        assertTrue(reports.get(15).contains("OverlayRenderContext.text_width"), reports.get(15));
         for (String report : reports) {
             assertTrue(report.contains("saved in a member variable"), report);
         }

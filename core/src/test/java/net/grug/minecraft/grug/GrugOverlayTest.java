@@ -3,6 +3,7 @@ package net.grug.minecraft.grug;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -68,6 +69,42 @@ class GrugOverlayTest {
         assertEquals(336, geometry.boxes().get(0).x2());
         assertEquals(18, geometry.boxes().get(0).y2());
         assertFalse(GrugOverlay.isOpen());
+    }
+
+    @Test
+    void aRenderPassRecordsTexturesInTheirOwnListWhateverWasDrawnBetween() {
+        GrugOverlay.openRender(426, 240, 125, 37, 176, 166, 300, 20);
+
+        GrugScreenTexture backdrop =
+                GrugScreenTexture.plain("assets/grug/textures/gui/slot.png", 0, 0, 18, 18);
+        GrugScreenTexture arrow =
+                GrugScreenTexture.plain("assets/grug/textures/gui/next.png", 4, 6, 9, 9);
+        assertTrue(GrugOverlay.recordTexture(backdrop));
+        assertTrue(GrugOverlay.recordItem(new Object(), 1, 2));
+        assertTrue(GrugOverlay.recordTexture(arrow));
+
+        GrugOverlayGeometry geometry = GrugOverlay.closeRender();
+
+        // Every loader draws textures() first, under the item icons and texts, so a texture
+        // recorded after an item still lands under it.
+        assertEquals(2, geometry.textures().size());
+        assertSame(backdrop, geometry.textures().get(0));
+        assertSame(arrow, geometry.textures().get(1));
+        assertEquals(1, geometry.items().size());
+    }
+
+    @Test
+    void aTextureOutsideARenderPassIsRefusedAndRecordsNothing() {
+        GrugScreenTexture texture =
+                GrugScreenTexture.plain("assets/grug/textures/gui/next.png", 0, 0, 9, 9);
+        assertFalse(GrugOverlay.recordTexture(texture));
+
+        GrugOverlay.openClick(426, 240, 125, 37, 176, 166, 300, 20, 0, false);
+        assertFalse(GrugOverlay.recordTexture(texture), "A click pass has nowhere to draw.");
+        GrugOverlay.closeClick();
+
+        GrugOverlay.openRender(426, 240, 125, 37, 176, 166, 300, 20);
+        assertTrue(GrugOverlay.closeRender().textures().isEmpty());
     }
 
     @Test

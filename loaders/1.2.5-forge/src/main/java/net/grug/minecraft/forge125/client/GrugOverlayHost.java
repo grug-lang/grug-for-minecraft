@@ -14,8 +14,10 @@ import net.grug.minecraft.grug.GrugOwnedScreens;
 import net.grug.minecraft.grug.GrugScreenBox;
 import net.grug.minecraft.grug.GrugScreenItemDraw;
 import net.grug.minecraft.grug.GrugScreenText;
+import net.grug.minecraft.grug.GrugScreenTexture;
 import net.grug.minecraft.grug.GrugScreenTooltip;
 import net.grug.minecraft.grug.GrugTestState;
+import net.grug.minecraft.grug.GrugTextureQuad;
 import net.grug.minecraft.grug.GrugWorldKeys;
 import net.grug.minecraft.grug.GrugWorldOverlay;
 import net.minecraft.client.Minecraft;
@@ -39,6 +41,7 @@ import org.lwjgl.input.Mouse;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL12;
 
+import java.awt.image.BufferedImage;
 import java.io.File;
 import java.lang.reflect.Field;
 import java.nio.ByteBuffer;
@@ -48,6 +51,8 @@ import java.util.Map;
 import java.util.function.Consumer;
 import java.util.function.DoubleConsumer;
 import java.util.function.Predicate;
+
+import javax.imageio.ImageIO;
 
 /**
  * Asks the loaded overlays to draw on the player's container screens and to take their clicks on
@@ -169,7 +174,8 @@ public final class GrugOverlayHost {
                             mouseX,
                             mouseY);
 
-            if (!geometry.items().isEmpty()
+            if (!geometry.textures().isEmpty()
+                    || !geometry.items().isEmpty()
                     || !geometry.boxes().isEmpty()
                     || !geometry.texts().isEmpty()
                     || !geometry.tooltips().isEmpty()) {
@@ -183,11 +189,13 @@ public final class GrugOverlayHost {
     }
 
     /**
-     * Draws what one render pass recorded: the item icons, texts, highlight boxes and tooltips, in
-     * the order it drew them. An overlay's pass and a mod screen's {@code screen_render} both land
-     * here, so the two draws look the same and the tooltip stays over everything else.
+     * Draws what one render pass recorded: the textures, item icons, texts, highlight boxes and
+     * tooltips, in the order it drew them. An overlay's pass and a mod screen's {@code
+     * screen_render} both land here, so the two draws look the same and the tooltip stays over
+     * everything else.
      */
     public static void drawGeometry(Minecraft minecraft, GrugOverlayGeometry geometry) {
+        drawTextures(minecraft, geometry.textures());
         // The item draw scales its model by ten and shades it with the game's fixed-function
         // lights, so a normalizing capability the frame left on renders each icon's left face
         // about 1.9 times brighter. The game's slime renderer turns GL_NORMALIZE on and never
@@ -239,6 +247,81 @@ public final class GrugOverlayHost {
         }
         drawTooltips(minecraft, geometry.tooltips());
     }
+
+    /**
+     * Draws the mod's own PNGs the pass recorded, before the icons, so a slot's backdrop lies under
+     * the item it holds.
+     *
+     * <p>This version has no texture atlas for a mod's file and no blit that takes a fraction of a
+     * pixel, so the image is uploaded once per file with {@code allocateAndSetupTexture}, as a mod
+     * screen's own background is, and each quad is built with the Tessellator. The frame's
+     * lighting, depth test, blending and colour go back afterwards, because the icons and texts are
+     * drawn after this in the same frame.
+     */
+    private static void drawTextures(Minecraft minecraft, List<GrugScreenTexture> textures) {
+        if (textures.isEmpty()) return;
+        GL11.glPushAttrib(GL11.GL_ENABLE_BIT | GL11.GL_COLOR_BUFFER_BIT | GL11.GL_CURRENT_BIT);
+        try {
+            GL11.glDisable(GL11.GL_LIGHTING);
+            GL11.glDisable(GL11.GL_DEPTH_TEST);
+            GL11.glEnable(GL11.GL_TEXTURE_2D);
+            GL11.glEnable(GL11.GL_BLEND);
+            GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
+            GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
+            for (GrugScreenTexture texture : textures) {
+                int textureId = textureId(texture.path());
+                if (textureId < 0) continue;
+                minecraft.renderEngine.bindTexture(textureId);
+                Tessellator tessellator = Tessellator.instance;
+                tessellator.startDrawingQuads();
+                for (GrugTextureQuad quad : texture.quads()) {
+                    double x1 = quad.x();
+                    double y1 = quad.y();
+                    double x2 = quad.x() + quad.width();
+                    double y2 = quad.y() + quad.height();
+                    tessellator.addVertexWithUV(x1, y2, 0.0, quad.u0(), quad.v1());
+                    tessellator.addVertexWithUV(x2, y2, 0.0, quad.u1(), quad.v1());
+                    tessellator.addVertexWithUV(x2, y1, 0.0, quad.u1(), quad.v0());
+                    tessellator.addVertexWithUV(x1, y1, 0.0, quad.u0(), quad.v0());
+                }
+                tessellator.draw();
+            }
+        } finally {
+            GL11.glPopAttrib();
+        }
+    }
+
+    /**
+     * The GL id of the mod's PNG at {@code path}, uploaded on first use. This version's texture
+     * engine keeps an id of its own for a file it was handed and does not reload it with the
+     * texture packs, so the id is kept for the session, as a mod screen keeps its background's.
+     * Negative when the file is missing or is not a readable image, which the host has already
+     * refused when the pass recorded the draw (#870).
+     */
+    private static int textureId(String path) {
+        Integer cached = textureIds.get(path);
+        if (cached != null) return cached;
+        int textureId = -1;
+        try {
+            File file = new File(GrugCore.getAdapter().getGrugModsDirectory(), path);
+            if (file.isFile()) {
+                BufferedImage image = ImageIO.read(file);
+                if (image != null) {
+                    textureId =
+                            ModLoader.getMinecraftInstance()
+                                    .renderEngine
+                                    .allocateAndSetupTexture(image);
+                }
+            }
+        } catch (Exception e) {
+            GrugCore.getAdapter().logError("Failed to load overlay texture " + path + ": " + e);
+        }
+        textureIds.put(path, textureId);
+        return textureId;
+    }
+
+    /** The GL ids of the overlay textures already uploaded, by the path the script named. */
+    private static final Map<String, Integer> textureIds = new java.util.HashMap<>();
 
     /**
      * Draws an overlay's tooltips the way this version's own item tooltip is drawn: a nine-rect

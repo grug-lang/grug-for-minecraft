@@ -4615,6 +4615,209 @@ public class HostFunctions {
     }
 
     /**
+     * Why a texture the script named cannot be drawn, or null when a mod ships it as a readable
+     * PNG.
+     *
+     * <p>A mod names a texture the way {@code GUI.open} names a background, a path under its own
+     * {@code assets} directory, and the loader binds that image at its whole tile. A name no mod
+     * ships would draw the game's missing-texture checkerboard, which is a mod-tree defect rather
+     * than a look, so it is reported instead.
+     */
+    static String overlayTextureProblem(String path) {
+        if (path == null || path.isEmpty()) {
+            return "No texture was named.";
+        }
+        if (!path.endsWith(".png")) {
+            return "The texture " + path + " is not a PNG.";
+        }
+        File file = overlayTextureFile(path);
+        if (file == null) {
+            return "No mod ships the texture " + path + ".";
+        }
+        if (GrugPngSize.of(file) == null) {
+            return "The texture " + path + " is not a PNG this game can read.";
+        }
+        return null;
+    }
+
+    /**
+     * The file a texture the script named is shipped in, or null when no mod has it.
+     *
+     * <p>The compiler rewrites a resource literal to the mod's own path, {@code
+     * jei/assets/grug/textures/gui/example.png}, and refuses one that climbs out of the tree, so
+     * the file is that path under the mods directory, the same way a loader finds the texture a
+     * {@code GUI.open} named.
+     */
+    static File overlayTextureFile(String path) {
+        if (path == null || path.isEmpty()) {
+            return null;
+        }
+        File file = new File(GrugCore.getAdapter().getGrugModsDirectory(), path);
+        return file.isFile() ? file : null;
+    }
+
+    /** Why a texture refuses this rectangle, or null when it can record the drawing. */
+    static String overlayRectangleProblem(double x, double y, double width, double height) {
+        if (!Double.isFinite(x) || !Double.isFinite(y)) {
+            return "The texture was not recorded. Its position has to be finite, and was "
+                    + x
+                    + ", "
+                    + y
+                    + ".";
+        }
+        if (!(width > 0.0) || !(height > 0.0)) {
+            return "The texture was not recorded. Its width and height have to be positive, and"
+                    + " were "
+                    + width
+                    + ", "
+                    + height
+                    + ".";
+        }
+        return null;
+    }
+
+    /**
+     * Why a nine-slice refuses these borders, or null when they are whole pixels.
+     *
+     * <p>A border is cut from the image's own pixels, so a fraction of one cannot be expressed: the
+     * reference takes ints, and a call that asks for part of a pixel is refused rather than
+     * rounded.
+     */
+    static String overlayBorderProblem(double left, double right, double top, double bottom) {
+        if (!wholePixel(left) || !wholePixel(right) || !wholePixel(top) || !wholePixel(bottom)) {
+            return "The nine-slice was not recorded. Its borders have to be whole pixels no smaller"
+                    + " than 0, and were "
+                    + left
+                    + ", "
+                    + right
+                    + ", "
+                    + top
+                    + ", "
+                    + bottom
+                    + ".";
+        }
+        return null;
+    }
+
+    /** Why the borders leave the image no middle tile, or null when they do. */
+    static String overlayMiddleProblem(
+            int left, int right, int top, int bottom, int textureWidth, int textureHeight) {
+        if (left + right >= textureWidth) {
+            return "The nine-slice was not recorded. Its left and right borders leave no middle"
+                    + " column of a "
+                    + textureWidth
+                    + " pixel wide image, and were "
+                    + left
+                    + " and "
+                    + right
+                    + ".";
+        }
+        if (top + bottom >= textureHeight) {
+            return "The nine-slice was not recorded. Its top and bottom borders leave no middle row"
+                    + " of a "
+                    + textureHeight
+                    + " pixel high image, and were "
+                    + top
+                    + " and "
+                    + bottom
+                    + ".";
+        }
+        return null;
+    }
+
+    private static boolean wholePixel(double value) {
+        return Double.isFinite(value) && value >= 0.0 && value == Math.rint(value);
+    }
+
+    /**
+     * Draws one of the mod's textures, the whole image stretched over the rectangle given.
+     *
+     * <p>The reference reads its chrome from an atlas of its own; a grug mod ships a PNG beside its
+     * code instead, so the loader binds that image at its whole tile and draws the one quad this
+     * records.
+     */
+    @GrugGenerated("reports an argument refusal through the VM, which a unit test has no game for")
+    public static void OverlayRenderContext_draw_texture(
+            long contextId, String texture, double x, double y, double width, double height) {
+        if (!requireOverlayRenderContext("OverlayRenderContext.draw_texture", contextId)) return;
+
+        String problem = overlayTextureProblem(texture);
+        if (problem == null) {
+            problem = overlayRectangleProblem(x, y, width, height);
+        }
+        if (problem != null) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr, "OverlayRenderContext.draw_texture: " + problem);
+            return;
+        }
+        GrugOverlay.recordTexture(GrugScreenTexture.plain(texture, x, y, width, height));
+    }
+
+    /**
+     * Draws one of the mod's textures nine-sliced, the reference's {@code
+     * DrawableNineSliceTexture}.
+     *
+     * <p>The image's own size is read from the PNG rather than passed, so a call names only the
+     * borders it cuts, and the geometry is the same on every loader: {@link GrugNineSlice} works
+     * out the quads here, at the resolution the pass records, and the loader only binds the image.
+     */
+    @GrugGenerated("reports an argument refusal through the VM, which a unit test has no game for")
+    public static void OverlayRenderContext_draw_nine_slice(
+            long contextId,
+            String texture,
+            double x,
+            double y,
+            double width,
+            double height,
+            double left,
+            double right,
+            double top,
+            double bottom) {
+        if (!requireOverlayRenderContext("OverlayRenderContext.draw_nine_slice", contextId)) return;
+
+        String problem = overlayTextureProblem(texture);
+        if (problem == null) {
+            problem = overlayRectangleProblem(x, y, width, height);
+        }
+        if (problem == null) {
+            problem = overlayBorderProblem(left, right, top, bottom);
+        }
+        if (problem != null) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr, "OverlayRenderContext.draw_nine_slice: " + problem);
+            return;
+        }
+        int[] size = GrugPngSize.of(overlayTextureFile(texture));
+        problem =
+                size == null
+                        ? "The texture " + texture + " is not a PNG this game can read."
+                        : null;
+        if (problem == null) {
+            problem =
+                    overlayMiddleProblem(
+                            (int) left, (int) right, (int) top, (int) bottom, size[0], size[1]);
+        }
+        if (problem != null) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr, "OverlayRenderContext.draw_nine_slice: " + problem);
+            return;
+        }
+        GrugOverlay.recordTexture(
+                GrugScreenTexture.nineSlice(
+                        texture,
+                        x,
+                        y,
+                        width,
+                        height,
+                        (int) left,
+                        (int) right,
+                        (int) top,
+                        (int) bottom,
+                        size[0],
+                        size[1]));
+    }
+
+    /**
      * Records one tooltip for the render pass to draw, anchored at the screen pixel given.
      *
      * <p>The reference hides its hover highlight and shows the delete message in a tooltip while a

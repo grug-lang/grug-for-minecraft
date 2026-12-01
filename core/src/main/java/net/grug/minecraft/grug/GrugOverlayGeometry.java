@@ -4,8 +4,8 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * What one overlay's render pass drew: the item icons, texts, highlight boxes and tooltips its
- * render() recorded, in the order it drew them.
+ * What one overlay's render pass drew: the textures, item icons, texts, highlight boxes and
+ * tooltips its render() recorded, in the order it drew them.
  *
  * <p>An overlay pass draws on top of the screen every frame, so nothing here is baked and nothing
  * needs rebuilding: the loader draws what this holds straight away and throws it away. There is no
@@ -19,22 +19,34 @@ public final class GrugOverlayGeometry {
                     Collections.emptyList(),
                     Collections.emptyList(),
                     Collections.emptyList(),
+                    Collections.emptyList(),
                     Collections.emptyList());
 
+    private final List<GrugScreenTexture> textures;
     private final List<GrugScreenItemDraw> items;
     private final List<GrugScreenBox> boxes;
     private final List<GrugScreenText> texts;
     private final List<GrugScreenTooltip> tooltips;
 
     public GrugOverlayGeometry(
+            List<GrugScreenTexture> textures,
             List<GrugScreenItemDraw> items,
             List<GrugScreenBox> boxes,
             List<GrugScreenText> texts,
             List<GrugScreenTooltip> tooltips) {
+        this.textures = Collections.unmodifiableList(textures);
         this.items = Collections.unmodifiableList(items);
         this.boxes = Collections.unmodifiableList(boxes);
         this.texts = Collections.unmodifiableList(texts);
         this.tooltips = Collections.unmodifiableList(tooltips);
+    }
+
+    /**
+     * The textures to draw, in the order the script drew them, before everything else: the
+     * reference draws a slot's backdrop under the item it holds.
+     */
+    public List<GrugScreenTexture> textures() {
+        return textures;
     }
 
     /** The item icons to draw, in the order the script drew them. */
@@ -48,7 +60,8 @@ public final class GrugOverlayGeometry {
     }
 
     /**
-     * The texts to draw, in the order the script drew them, after the icons and before the boxes.
+     * The texts to draw, in the order the script drew them, after the textures and icons and before
+     * the boxes.
      */
     public List<GrugScreenText> texts() {
         return texts;

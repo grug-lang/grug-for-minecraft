@@ -1,0 +1,165 @@
+# Captures the list's chrome down its left edge: the back page button, its arrow, and the search
+# field's background (OverlayRenderContext.draw_nine_slice and draw_texture, #870). The reference's
+# back button is lit while the pointer is over it and the next button beside it is not, so the
+# pointer is parked on the back button and this one crop pins both states of the button, both
+# arrows, and the search field's nine-slice.
+
+# The crop is the display area's left edge, two pixels outside the grid and 40 pixels in: the back
+# button (GuiIconButton centres its 9 by 9 arrow at half a pixel), the four pixel border of the slot
+# background, and the search field's left corner, which the field draws at the bottom of the display
+# area. The page number starts right of the crop, so the text is not pinned here.
+
+# No other capture holds these: the delete look's crop starts below the arrows, and the item list's
+# is a row of slots. The slot background and the two grid columns beside the button are in the crop
+# too, so a nine-slice that stretched its corners or tiled its middle wrongly changes the pixels.
+
+# The pointer is a client's own, so a dedicated server skips the test as the delete look's does.
+
+# The window is 1280 by 720 at a GUI scale of 3, which the crop below assumes; both a 426 and a 427
+# scaled width are that scale, as the item list's own capture test explains, and the crop is a fixed
+# 42 scaled pixels wide from the grid's left edge so both give the same image size.
+frame_scale: number = 3
+
+started: bool = false
+opened: bool = false
+waited: number = 0
+parked: bool = false
+settles: number = 0
+retry_at: number = 0
+last: Option[Screenshot] = Option.new()
+
+export init(ctx: TestInitContext) {
+    # A loader that reads the back buffer can serve a capture a frame drawn several ticks ago, so the
+    # frame is waited for in captures taken 30 ticks apart, up to eight times.
+    ctx.set_max_ticks(1200)
+}
+
+export tick(ctx: TestTickContext) {
+    if not started {
+        started = true
+        if not me.overlay_supported() {
+            # This loader draws no overlays; the deviation is in about.json.
+            return
+        }
+        if me.on_dedicated_server() {
+            # The parked cursor is a client's own pointer, and the server's test cannot move it.
+            return
+        }
+        ctx.close_screen()
+        ctx.not_done()
+        return
+    }
+
+    # A world frame has to be drawn before a screen that shows the player opens (#1287).
+    if not opened {
+        waited = waited + 1
+        ctx.assert(waited < 1000, "The world should settle before the inventory opens.")
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        ctx.open_inventory(ctx.get_player())
+        opened = true
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    if not ctx.screen_open() {
+        waited = waited + 1
+        ctx.assert(waited < 100, "The player's inventory screen should open.")
+        ctx.not_done()
+        return
+    }
+
+    if not ctx.overlay_drawn() {
+        waited = waited + 1
+        ctx.assert(waited < 200, "A frame with the overlay should be drawn on the open screen.")
+        ctx.not_done()
+        return
+    }
+
+    # The values the crop is derived from are the ones the overlay's own layout uses, so a loader
+    # whose window or GUI is laid out otherwise fails here rather than capturing another part of the
+    # screen that its golden would then accept.
+    ctx.assert(ctx.screen_width() == 426 or ctx.screen_width() == 427, "The CI window should be 1280x720 at a GUI scale of 3.")
+    ctx.assert(ctx.gui_width() > 0 and ctx.gui_height() > 0, "The screen should be a container screen with a GUI.")
+    ctx.assert(_columns(ctx) >= 4, "The display area right of the GUI should leave room for the grid's four columns.")
+
+    if not parked {
+        # The back button's middle, so the button is lit and its arrow is drawn on it.
+        ctx.set_mouse_position((_grid_x(ctx) + 10) * frame_scale, (6 + 10) * frame_scale)
+        parked = true
+        retry_at = ctx.current_tick()
+        ctx.not_done()
+        return
+    }
+
+    # The mouse reaches the frame the loader draws, not the one the call was made in, so the crop is
+    # waited for to stop changing between captures taken 30 ticks apart: the older loaders read the
+    # back buffer.
+    if ctx.current_tick() < retry_at + 30 {
+        ctx.not_done()
+        return
+    }
+    settled: Screenshot = ctx.screenshot().capture(_left(ctx), _top(), _right(ctx), _bottom(ctx))
+    if last.has() and settled.change_from(last.unwrap()) >= 1 {
+        settles = settles + 1
+        ctx.assert(settles < 8, "The list's chrome never stopped changing between frames.")
+        last.set(settled)
+        retry_at = ctx.current_tick()
+        ctx.not_done()
+        return
+    }
+    if not last.has() {
+        last.set(settled)
+        retry_at = ctx.current_tick()
+        ctx.not_done()
+        return
+    }
+    if me.is_reference() {
+        # The reference's frame is a measurement of real JEI, not a golden (#874), so the crop is
+        # read back without comparing it, which still checks that it lies inside the frame.
+        ctx.close_screen()
+        return
+    }
+    ctx.screenshot().equals(r"screenshots/jei_list_chrome", _left(ctx), _top(), _right(ctx), _bottom(ctx))
+    ctx.close_screen()
+}
+
+# The grid's left edge, as the overlay computes it: the display area right of the GUI, inset 6
+# pixels, the largest whole number of 18 pixel slots that fit.
+local _grid_x(ctx: TestTickContext) number {
+    display_left: number = ctx.gui_left() + ctx.gui_width()
+    available_width: number = ctx.screen_width() - display_left - 12
+    return display_left + 6 + (available_width - _columns(ctx) * 18)
+}
+
+local _columns(ctx: TestTickContext) number {
+    available_width: number = ctx.screen_width() - ctx.gui_left() - ctx.gui_width() - 12
+    columns: number = Math.floor(available_width / 18)
+    if columns > 9 {
+        columns = 9
+    }
+    return columns
+}
+
+# The crop in window pixels: the display area's left edge two pixels outside the grid, 42 pixels in,
+# and from two pixels above the page buttons down to the bottom of the search field with two pixels
+# to spare.
+local _left(ctx: TestTickContext) number {
+    return (_grid_x(ctx) - 2) * frame_scale
+}
+
+local _top() number {
+    return 4 * frame_scale
+}
+
+local _right(ctx: TestTickContext) number {
+    return (_grid_x(ctx) + 40) * frame_scale
+}
+
+local _bottom(ctx: TestTickContext) number {
+    screen_height: number = ctx.gui_top() * 2 + ctx.gui_height()
+    return (screen_height - 4) * frame_scale
+}

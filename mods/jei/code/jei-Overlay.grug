@@ -129,8 +129,10 @@ export render(ctx: OverlayRenderContext) {
     field_visible = true
     _fit_page(columns * rows, count)
     _draw_search(ctx, grid_x, columns * slot, screen_height)
-    ctx.draw_box(grid_x, border_margin, grid_x + button_size, border_margin + button_size)
-    ctx.draw_box(grid_x + columns * slot - button_size, border_margin, grid_x + columns * slot, border_margin + button_size)
+    _draw_slot_background(ctx, grid_x, grid_y, columns, rows)
+    # The two page buttons, with the arrow the pointer is over lit, the reference's GuiIconButton.
+    _draw_page_button(ctx, grid_x, true, _button_step(mouse_x, mouse_y, screen_width, ctx.gui_left(), ctx.gui_width(), columns) == -1)
+    _draw_page_button(ctx, grid_x + columns * slot - button_size, false, _button_step(mouse_x, mouse_y, screen_width, ctx.gui_left(), ctx.gui_width(), columns) == 1)
     # PageNavigation.draw: the page shown and the page count, centred on the 20 pixel row the two
     # buttons sit in, which the reference draws whenever the grid has room, a single page included
     # (its PageNavigation is made with hideOnSinglePage false). The strip behind it is part of the
@@ -419,19 +421,38 @@ export scroll(ctx: OverlayScrollContext) {
     ctx.take()
 }
 
-# The search field: an outline that is drawn white while it has the keyboard, with the text and,
+# The reference's slot background: its 18 by 18 slot texture nine-sliced over the grid, grown by 2
+# pixels on each side the way IngredientGridWithNavigation.calculateSlotBackgroundArea grows the
+# grid. The reference draws it only with its DrawBackground setting, which is off by default, and
+# the port draws it always, which about.json records.
+local _draw_slot_background(ctx: OverlayRenderContext, grid_x: number, grid_y: number, columns: number, rows: number) {
+    ctx.draw_nine_slice(r"assets/grug/textures/gui/ingredient_list_slot_background.png", grid_x - 2, grid_y - 2, columns * slot + 4, rows * slot + 4, 4, 4, 4, 4)
+}
+
+# One page button: the reference's 20 by 20 nine-slice, lit while the pointer is over it, with its
+# arrow centred in it. GuiIconButton centres a 9 by 9 arrow at half a pixel and trims its top and
+# bottom rows, which lands rows 1 to 7 here; the port draws the whole 9 by 9, one row past the
+# reference at each end, and at full brightness rather than the reference's dimmed 0xE0E0E0, which
+# about.json records with the rest of the chrome.
+local _draw_page_button(ctx: OverlayRenderContext, x: number, previous: bool, hovered: bool) {
+    if hovered {
+        ctx.draw_nine_slice(r"assets/grug/textures/gui/button_highlight.png", x, border_margin, button_size, button_size, 6, 6, 6, 6)
+    } else {
+        ctx.draw_nine_slice(r"assets/grug/textures/gui/button_enabled.png", x, border_margin, button_size, button_size, 6, 6, 6, 6)
+    }
+    if previous {
+        ctx.draw_texture(r"assets/grug/textures/gui/icons/arrow_previous.png", x + 5.5, border_margin + 5.5, 9, 9)
+    } else {
+        ctx.draw_texture(r"assets/grug/textures/gui/icons/arrow_next.png", x + 5.5, border_margin + 5.5, 9, 9)
+    }
+}
+
+# The search field: the reference's nine-slice background over the 20 pixel bar, with the text and,
 # while focused, an underscore cursor at the caret. The field's text is white, the reference's own
 # colour, and red when nothing matches, which is its filter-empty colour.
 local _draw_search(ctx: OverlayRenderContext, left: number, width: number, screen_height: number) {
     top: number = screen_height - border_margin - search_height
-    right: number = left + width
-    bottom: number = top + search_height
-    if focused {
-        ctx.draw_box(left, top, right, top + 1)
-        ctx.draw_box(left, bottom - 1, right, bottom)
-        ctx.draw_box(left, top + 1, left + 1, bottom - 1)
-        ctx.draw_box(right - 1, top + 1, right, bottom - 1)
-    }
+    ctx.draw_nine_slice(r"assets/grug/textures/gui/search_background.png", left, top, width, search_height, 6, 6, 6, 6)
     text: string = query
     cursor: number = caret
     if focused {
