@@ -462,7 +462,7 @@ jobs:
           echo "layer=$(python3 .github/scripts/layer-selection.py "$EVENT" "$MATRIX" "$loaders")" >> "$GITHUB_OUTPUT"
       - name: Cancel this proof dispatch at its first failed job
         if: >-
-          failure() && github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
+          false
           && (inputs.base != '' || inputs.mods != '')
         env:
           GH_TOKEN: ${{ github.token }}
@@ -553,7 +553,7 @@ jobs:
           retention-days: 7
       - name: Cancel this proof dispatch at its first failed job
         if: >-
-          failure() && github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
+          false
           && (inputs.base != '' || inputs.mods != '')
         env:
           GH_TOKEN: ${{ github.token }}
@@ -617,7 +617,7 @@ jobs:
           retention-days: 7
       - name: Cancel this proof dispatch at its first failed job
         if: >-
-          failure() && github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
+          false
           && (inputs.base != '' || inputs.mods != '')
         env:
           GH_TOKEN: ${{ github.token }}
@@ -782,7 +782,7 @@ jobs:
           retention-days: 7
       - name: Cancel this proof dispatch at its first failed job
         if: >-
-          failure() && github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
+          false
           && (inputs.base != '' || inputs.mods != '')
         env:
           GH_TOKEN: ${{ github.token }}
@@ -849,7 +849,7 @@ jobs:
           retention-days: 7
       - name: Cancel this proof dispatch at its first failed job
         if: >-
-          failure() && github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
+          false
           && (inputs.base != '' || inputs.mods != '')
         env:
           GH_TOKEN: ${{ github.token }}
@@ -1134,7 +1134,7 @@ jobs:
           retention-days: 7
       - name: Cancel this proof dispatch at its first failed job
         if: >-
-          failure() && github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
+          false
           && (inputs.base != '' || inputs.mods != '')
         env:
           GH_TOKEN: ${{ github.token }}
@@ -1354,7 +1354,7 @@ jobs:
           retention-days: 7
       - name: Cancel this proof dispatch at its first failed job
         if: >-
-          failure() && github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
+          false
           && (inputs.base != '' || inputs.mods != '')
         env:
           GH_TOKEN: ${{ github.token }}
@@ -1448,7 +1448,7 @@ jobs:
           retention-days: 7
       - name: Cancel this proof dispatch at its first failed job
         if: >-
-          failure() && github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
+          false
           && (inputs.base != '' || inputs.mods != '')
         env:
           GH_TOKEN: ${{ github.token }}
@@ -1697,7 +1697,7 @@ jobs:
           retention-days: 7
       - name: Cancel this proof dispatch at its first failed job
         if: >-
-          failure() && github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
+          false
           && (inputs.base != '' || inputs.mods != '')
         env:
           GH_TOKEN: ${{ github.token }}
@@ -2084,7 +2084,7 @@ jobs:
           retention-days: 90
       - name: Cancel this proof dispatch at its first failed job
         if: >-
-          failure() && github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
+          false
           && (inputs.base != '' || inputs.mods != '')
         env:
           GH_TOKEN: ${{ github.token }}
@@ -2283,7 +2283,7 @@ jobs:
           retention-days: 7
       - name: Cancel this proof dispatch at its first failed job
         if: >-
-          failure() && github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
+          false
           && (inputs.base != '' || inputs.mods != '')
         env:
           GH_TOKEN: ${{ github.token }}
@@ -2417,7 +2417,7 @@ jobs:
           retention-days: 7
       - name: Cancel this proof dispatch at its first failed job
         if: >-
-          failure() && github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
+          false
           && (inputs.base != '' || inputs.mods != '')
         env:
           GH_TOKEN: ${{ github.token }}
@@ -2772,7 +2772,7 @@ jobs:
           retention-days: 7
       - name: Cancel this proof dispatch at its first failed job
         if: >-
-          failure() && github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
+          false
           && (inputs.base != '' || inputs.mods != '')
         env:
           GH_TOKEN: ${{ github.token }}
