@@ -1,28 +1,16 @@
-# The room's far wall is 28 blocks from the camera, past the 16 the game's own chunk pass compiles
-# within on 1.2.5 and b1.7.3, so a capture of it reads a frame in which the renderer never rebuilt
-# that chunk unless a run forces the pass: the crop then holds the outdoors seen through the wall
-# the room has. The wall face the crop looks at is stone lit by the room's torch floor, which puts a
-# torch on every floor tile right up to the wall, so the face is the one bright thing in a sealed
-# room and a wall that is not drawn is unmistakable. The room's build clears the whole box it
-# occupies, interior included, so nothing the level left standing inside it fills the crop or takes
-# the torches' light off the wall. The room is asked for at radius 27 because its ceiling then stays
-# inside b1.7.3's 128-high world (radius 30 put it at 131). Alpha compiles a chunk within 32 blocks,
-# so the wall is inside its own pass and that leg's golden only pins that the wall is drawn; the two
-# b1.7.3 legs and 1.2.5 are the ones this test fails on without the fix. See #2078 and the force
-# pass in each loader's frame hook.
+# Throwaway diagnostic: print the client's block light at the far wall and capture the frame before
+# and after a torch is placed on the wall face. Must not land.
 started: bool = false
-# Whether the bigger room is already asked for. Asking again rebuilds it and schedules its light
-# again, so the settle answer below would never be true.
 room: bool = false
-# How many settle answers in a row the world has given. One is not enough for a capture that reads
-# the frame before its ask on the loaders that read the back buffer, and a light packet already in
-# flight can land a tick later. See coverage_render-Test.grug and #259.
 settled: number = 0
 step: number = 0
+torch_settled: number = 0
+torch_tick: number = 0
+px: number = 0
+py: number = 0
+pz: number = 0
 
 export init(ctx: TestInitContext) {
-    # The radius-27 room is 57 blocks of shell plus its cleared interior, and the older loaders need
-    # tens of frames to reach the end of that work, so the default 200 ticks does not hold the wait.
     ctx.set_max_ticks(2400)
 }
 
@@ -30,8 +18,6 @@ export tick(ctx: TestTickContext) {
     if not started {
         started = true
         if me.on_dedicated_server() {
-            # The dedicated server draws no frame; a capture is the client's, which this leg has none
-            # of.
             return
         }
         ctx.not_done()
@@ -60,8 +46,84 @@ export tick(ctx: TestTickContext) {
         return
     }
 
-    # The far wall's face, right of the crosshair and left of the first-person hand. Where the floor
-    # meets that wall is well below the crop, so a wall that is drawn fills it and a wall that is not
-    # shows the outdoors the room was meant to hide.
-    ctx.screenshot().equals(r"screenshots/coverage_far_wall", 700, 260, 860, 380)
+    if step == 1 {
+        origin: Vec3 = ctx.get_origin()
+        px = Math.floor(origin.x())
+        py = Math.floor(origin.y())
+        pz = Math.floor(origin.z())
+        print3("origin", origin.x(), origin.y())
+        print3("origin z", origin.z(), "block")
+        print3("block", px, py)
+        print3("pz", pz, "eye block above feet")
+        _probe(ctx, "near floor", px, py - 4, pz - 5)
+        _probe(ctx, "base torch", px, py - 4, pz - 27)
+        _probe(ctx, "wall base", px, py - 3, pz - 27)
+        _probe(ctx, "wall eye", px, py, pz - 27)
+        _probe(ctx, "wall far eye", px, py, pz - 28)
+        _probe(ctx, "wall high", px + 3, py + 6, pz - 27)
+        _probe(ctx, "east eye", px + 27, py, pz)
+        _probe(ctx, "south eye", px, py, pz + 27)
+        _probe(ctx, "west eye", px - 27, py, pz)
+        ctx.screenshot().equals(r"screenshots/diag_far_crop", 700, 260, 860, 380)
+        step = 2
+        ctx.not_done()
+        return
+    }
+
+    if step == 2 {
+        level: Level = ctx.get_client_level()
+        level.place_block(px, py, pz - 27, "minecraft:torch")
+        level.place_block(px, py + 2, pz - 27, "minecraft:torch")
+        level.place_block(px, py - 2, pz - 27, "minecraft:torch")
+        level.place_block(px + 27, py, pz, "minecraft:torch")
+        level.place_block(px, py, pz + 27, "minecraft:torch")
+        level.place_block(px - 27, py, pz, "minecraft:torch")
+        torch_tick = ctx.current_tick()
+        step = 3
+        ctx.not_done()
+        return
+    }
+
+    if step == 3 {
+        if not ctx.world_settled() {
+            torch_settled = 0
+            ctx.not_done()
+            return
+        }
+        if torch_settled < 5 {
+            torch_settled = torch_settled + 1
+            ctx.not_done()
+            return
+        }
+        step = 4
+        ctx.not_done()
+        return
+    }
+
+    if step == 4 {
+        print3("torch tick", torch_tick, "now")
+        print3("now", ctx.current_tick(), "ticks")
+        _probe(ctx, "torch n", px, py, pz - 27)
+        _probe(ctx, "torch n low", px, py - 2, pz - 27)
+        _probe(ctx, "torch n high", px, py + 2, pz - 27)
+        _probe(ctx, "torch e", px + 27, py, pz)
+        _probe(ctx, "torch s", px, py, pz + 27)
+        _probe(ctx, "torch w", px - 27, py, pz)
+        ctx.screenshot().equals(r"screenshots/diag_far_torch_full", 0, 0, 1280, 720)
+        step = 5
+        ctx.not_done()
+        return
+    }
+
+    if step == 5 {
+        ctx.screenshot().equals(r"screenshots/diag_far_torch_crop", 700, 260, 860, 380)
+    }
+}
+
+local _probe(ctx: TestTickContext, label: string, x: number, y: number, z: number) {
+    level: Level = ctx.get_client_level()
+    print3(label, x, y)
+    print3("z", z, level.get_block(x, y, z))
+    print3("light", level.get_block_light(x, y, z), level.get_sky_light(x, y, z))
+    print3("applied", ctx.light_applied(x, y, z), "light sync")
 }

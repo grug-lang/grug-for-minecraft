@@ -242,7 +242,11 @@ jobs:
             echo "::error::no loader can be selected from this tree, so there is nothing to run."
             exit 1
           fi
-          cat "$RUNNER_TEMP/selection.out" >> "$GITHUB_OUTPUT"
+          # Throwaway diagnostic: only the two loaders whose far-wall light is in question. It
+          # must not land.
+          grep -v '^build=' "$RUNNER_TEMP/selection.out" > "$RUNNER_TEMP/selection.narrow"
+          printf 'build=[{"dir":"b1.7.3-ornithe","mods":"coverage"},{"dir":"1.2.5-forge","mods":"coverage"}]\n' >> "$RUNNER_TEMP/selection.narrow"
+          cat "$RUNNER_TEMP/selection.narrow" >> "$GITHUB_OUTPUT"
 
       # The smoke games this run boots (#1344): every game, except that a push whose diff is confined
       # to some loaders' code boots only the games of those loaders' mechanisms. The base is the one
