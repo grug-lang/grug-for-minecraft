@@ -26,6 +26,10 @@ oz: number = 0
 # ctx.screenshot() per attempt roots a new image in the session for the rest of the run (#2076).
 settle_a: Option[Screenshot] = Option.new()
 settle_b: Option[Screenshot] = Option.new()
+# Throwaway diagnostic: two accepted captures one frame apart, so the moving pixels can be seen.
+# Must not land.
+diag_stage: number = 0
+diag_tick: number = 0
 settle_run: number = 0
 settle_tries: number = 0
 settle_flip: bool = false
@@ -348,6 +352,24 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 25 {
+        # Throwaway diagnostic: accept a capture, then another one two frames later. Must not land.
+        if diag_stage == 0 {
+            ctx.screenshot().equals(r"screenshots/diag_huge_a", 240, 0, 1040, 720)
+            diag_tick = ctx.current_tick()
+            diag_stage = 1
+            ctx.not_done()
+            return
+        }
+        if diag_stage == 1 {
+            if ctx.current_tick() < diag_tick + 22 {
+                ctx.not_done()
+                return
+            }
+            ctx.screenshot().equals(r"screenshots/diag_huge_b", 240, 0, 1040, 720)
+            diag_stage = 2
+            ctx.not_done()
+            return
+        }
         # W9: a 800 by 720 crop (240, 0, 1040, 720) around the crosshair, wider than the default.
         # The capture is taken from a state that has stopped moving: forty captures of this crop have
         # to agree before the golden is compared, so a name still fading from green to white or a set
