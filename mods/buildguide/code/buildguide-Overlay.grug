@@ -259,9 +259,19 @@ world_z: number = 0
 
 # BaseScreen.render's two block counts, from the last world frame: a shape is generated while it is
 # drawn or counted, so a frame with a screen open counts every set with the draw suppressed, and the
-# current shape's count is its set's whether or not the set is visible, as the reference's is.
+# current shape's count is its set's whether or not the set is visible, as the reference's is. The
+# two counts are a pure function of the state text, and the reference reads them from its shapes
+# instead of walking the state, so the frame that computed them remembers the text it read: a frame
+# whose state did not change reuses them rather than parsing every set again.
 block_shape: number = 0
 block_total: number = 0
+count_state: string = ""
+count_valid: bool = false
+# The state text the last generation check answered from, and its answer: a click that changes the
+# state makes the next check read the text again, so a pending set is never missed.
+generating_state: string = ""
+generating_valid: bool = false
+generating_answer: bool = false
 cell_count: number = 0
 cell_counting: bool = false
 # The world clock of the last frame, in ticks, fractional part included. The reference times the
@@ -2743,18 +2753,29 @@ local _set_restore(set: string, data: string) string {
 }
 
 local _set_field_value(set: string, key: string) string {
+    # The field text is the reference's own "key=value;" repeated, so a field starts the text or a
+    # ";" and no value holds a ";" or another key's "key=". One search and two cuts answer a lookup,
+    # where splitting the text and walking its entries took about thirty host calls: the count, the
+    # draw and the generation check each look up several fields of every set on every frame, and a
+    # frame with sixteen sets walked the same text thousands of times (#2012).
     fields: string = _set_fields(set)
-    count: number = _split_count(fields, ";")
-    i: number = 0
-    while i < count {
-        entry: string = _piece(fields, ";", i)
-        at: number = String.index_of(entry, "=")
-        if at >= 0 and String.substring(entry, 0, at) == key {
-            return String.substring(entry, at + 1, String.length(entry))
+    needle: string = String.concat(key, "=")
+    length: number = String.length(fields)
+    start: number = 0
+    if _has_prefix(fields, needle) {
+        start = String.length(needle)
+    } else {
+        at: number = String.index_of(fields, String.concat(";", needle))
+        if at < 0 {
+            return ""
         }
-        i = i + 1
+        start = at + 1 + String.length(needle)
     }
-    return ""
+    end: number = String.index_of(String.substring(fields, start, length), ";")
+    if end < 0 {
+        return String.substring(fields, start, length)
+    }
+    return String.substring(fields, start, start + end)
 }
 
 # The set with one own field replaced. Every field _set_new writes is present, so a field is replaced
@@ -4254,6 +4275,11 @@ local _config_default_on(index: number) bool {
 # whether or not the set is visible, and only visible sets join the total.
 
 local _count_all(ctx: OverlayWorldContext) {
+    if count_valid and count_state == state {
+        return
+    }
+    count_valid = true
+    count_state = state
     block_shape = 0
     block_total = 0
     count: number = _state_set_count()
@@ -4262,17 +4288,23 @@ local _count_all(ctx: OverlayWorldContext) {
         current = _clamp(_int_or(_state_field(state, "iShapeSet", ""), 0), 0, count - 1)
     }
     found: number = 0
+    lines: number = _split_count(state, _newline())
     i: number = 0
-    while i < count {
-        set: string = _state_set_at(state, i)
-        cells: number = _count_set(set)
-        if _set_field_value(set, "visible") == "true" {
-            block_total = block_total + cells
+    # One pass over the state text, as _draw_all does, rather than _state_set_at per set: that walk
+    # splits the state once per set, so a frame with sixteen sets split it seventeen times.
+    while i < lines {
+        line: string = _line_at(state, i)
+        if _has_prefix(line, "shapeSet=") {
+            set: string = String.substring(line, 9, String.length(line))
+            cells: number = _count_set(set)
+            if _set_field_value(set, "visible") == "true" {
+                block_total = block_total + cells
+            }
+            if found == current {
+                block_shape = block_shape + cells
+            }
+            found = found + 1
         }
-        if found == current {
-            block_shape = block_shape + cells
-        }
-        found = found + 1
         i = i + 1
     }
 }
@@ -4328,10 +4360,17 @@ local _generate_all(ctx: OverlayWorldContext) {
 # _set_gen_pending for each of the fifteen ids split and walked the state and the set's field list
 # thousands of times on every world frame, which is what tripped the 100 ms grug call limit on a
 # runner that had fallen behind (#1954). A set still pays for two cuts of its own field text and one
-# walk of the entries, as _set_any_gen_pending says. Nothing is cached across frames, so a change is
-# seen on the next one.
+# walk of the entries, as _set_any_gen_pending says. The answer is remembered against the state text
+# it was read from, so a change is seen on the next frame and a frame that changed nothing walks
+# nothing: the state is the only input, and only the generation pass and an action write it.
 
 local _any_generating() bool {
+    if generating_valid and generating_state == state {
+        return generating_answer
+    }
+    generating_valid = true
+    generating_state = state
+    generating_answer = false
     length: number = String.length(state)
     newline: string = _newline()
     carriage: string = String.from_character(13)
@@ -4349,6 +4388,7 @@ local _any_generating() bool {
             width = width - 1
         }
         if _has_prefix(line, "shapeSet=") and _set_any_gen_pending(String.substring(line, 9, width)) {
+            generating_answer = true
             return true
         }
         start = end + 1
