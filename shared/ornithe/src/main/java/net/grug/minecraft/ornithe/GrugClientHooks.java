@@ -10,6 +10,7 @@ import net.grug.minecraft.grug.GrugModTreeDefect;
 import net.grug.minecraft.grug.GrugModsWatcher;
 import net.grug.minecraft.grug.GrugReference;
 import net.grug.minecraft.grug.GrugScreenshots;
+import net.grug.minecraft.ornithe.client.GrugOverlayHost;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.options.KeyBinding;
 import net.ornithemc.osl.keybinds.api.KeybindEvents;
@@ -481,6 +482,12 @@ public class GrugClientHooks {
 
         if (reloadClientResources) {
             String[] reloaded = GrugModsWatcher.takePendingReloadPaths();
+            // The overlay PNGs are uploaded by the overlay host itself rather than by the texture
+            // manager the call below reloads, so its ids are dropped and deleted first: the change
+            // may have replaced a PNG a frame already uploaded, and the id it kept would bind the
+            // old image for the rest of the session (#2094). Deleting them first also keeps the
+            // reload below from uploading those old images again.
+            GrugOverlayHost.reloadTextures();
             minecraft.textureManager.reload();
             // textureManager.reload() reads and uploads every texture before it returns, so the
             // reload is finished here and the tests' reload_count can rise.

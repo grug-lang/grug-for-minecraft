@@ -27,6 +27,7 @@ import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.screen.ingame.HandledScreen;
 import net.minecraft.client.render.item.ItemRenderer;
 import net.minecraft.client.render.platform.Lighting;
+import net.minecraft.client.texture.TextureManager;
 import net.minecraft.client.util.ScreenScaler;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.player.ClientPlayerEntity;
@@ -260,6 +261,29 @@ public final class GrugOverlayHost {
         }
         textureIds.put(path, id);
         return id;
+    }
+
+    /**
+     * Forgets the ids uploaded for the mod's overlay textures, and deletes them, because a hot
+     * reload may have replaced every PNG they were read from (#2094). {@link #textureId} would
+     * otherwise keep binding the image it uploaded for the old file for the rest of the session,
+     * and each read allocates a new id, so dropping only the map would leak one GL texture per
+     * reload.
+     *
+     * <p>The delete goes through {@code TextureManager.delete} rather than {@code
+     * GL11.glDeleteTextures}: the manager also holds the image it uploaded under this id, and its
+     * own {@code reload} would upload that old image into the freed name again, where the host has
+     * forgotten it and nothing would ever free it.
+     */
+    public static void reloadTextures() {
+        TextureManager textures =
+                ((Minecraft) FabricLoader.getInstance().getGameInstance()).textureManager;
+        for (Integer id : textureIds.values()) {
+            if (id != null && id >= 0) {
+                textures.delete(id);
+            }
+        }
+        textureIds.clear();
     }
 
     /** The GL ids of the overlay textures already uploaded, by the path the script named. */

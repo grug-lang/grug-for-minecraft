@@ -487,6 +487,12 @@ public class GrugClientHooks implements ITickHandler {
         String[] updatedResources = GrugModsWatcher.update(GrugClientHooks::logError);
         if (updatedResources.length > 0 && minecraft.renderEngine != null) {
             String[] reloaded = GrugModsWatcher.takePendingReloadPaths();
+            // The overlay PNGs are uploaded by the overlay host itself rather than by the engine
+            // the calls below reload, so its ids are dropped and deleted first: the change may
+            // have replaced a PNG a frame already uploaded, and the id it kept would bind the old
+            // image for the rest of the session (#2094). Deleting them first also keeps the
+            // refresh below from uploading those old images again.
+            GrugOverlayHost.reloadTextures();
             minecraft.renderEngine.refreshTextures();
             // refreshTextures re-stitches every atlas from the texture pack, and in doing so it
             // runs

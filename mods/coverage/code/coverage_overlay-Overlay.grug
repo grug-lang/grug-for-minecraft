@@ -111,12 +111,16 @@ export render(ctx: OverlayRenderContext) {
         ctx.draw_tooltip("Click to delete.", ctx.mouse_x(), ctx.mouse_y())
     }
     # Two of the mod's own textures beside the box while a test is proving
-    # OverlayRenderContext.draw_texture and draw_nine_slice (#870): the crafting texture drawn whole,
-    # then nine-sliced with an even border so the corners keep their own pixels and the middle tiles.
+    # OverlayRenderContext.draw_texture and draw_nine_slice (#870): the crafting GUI's image drawn
+    # whole, then the same image nine-sliced with an even border so the corners keep their own pixels
+    # and the middle tiles.
     if texture_on {
         texture_x: number = box_x + 20
-        ctx.draw_texture(r"assets/grug/textures/gui/crafting.png", texture_x, box_y, 18, 18)
-        ctx.draw_nine_slice(r"assets/grug/textures/gui/crafting.png", texture_x, box_y + 20, 36, 36, 6, 6, 6, 6)
+        # overlay_draw.png is this mod's own name and no other mod ships it, which the swap test
+        # below needs: 1.20.6 resolves the path through a shared namespace, where a mod's asset
+        # name that another mod also ships is served from whichever mod comes first (#2094).
+        ctx.draw_texture(r"assets/grug/textures/gui/overlay_draw.png", texture_x, box_y, 18, 18)
+        ctx.draw_nine_slice(r"assets/grug/textures/gui/overlay_draw.png", texture_x, box_y + 20, 36, 36, 6, 6, 6, 6)
     }
 }
 
