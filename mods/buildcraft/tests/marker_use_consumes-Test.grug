@@ -18,11 +18,13 @@ export tick(ctx: TestTickContext) {
         step = 1
         ctx.not_done()
     } else if not ctx.world_settled() {
-        # Wait for the world to settle before the assertions read it: the click's own block changes
-        # are applied when use_block returns, but a block update from a click that fell through
-        # would arrive from the server later, so the reads below have to see the state the click
-        # left behind. Settling does not prove the click placed nothing, because the harness's
-        # block-region bookkeeping counts only place_block calls, not a placement the game made.
+        # This click links nothing and consumes nothing, so it changes no state that could signal
+        # it was processed: a fall-through would show only as the placed block and the item missing
+        # from the hand, which are the negative assertions themselves. Both are the server's
+        # decision, and settling promises the client's frames only, so a client leg can reach those
+        # assertions before the server has processed the click packet. No positive signal exists to
+        # wait for, so the wait stays world_settled; the dedicated-server leg clicks on the server
+        # itself, so there the synchronous click is already read when the assertions run.
         ctx.not_done()
     } else {
         ctx.assert(level.get_block(x, y, z + 2) == "grug:marker", "The clicked marker should stay.")

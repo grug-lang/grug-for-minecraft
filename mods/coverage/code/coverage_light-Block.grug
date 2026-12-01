@@ -1,0 +1,7 @@
+# A block that emits the light 0.5 of the 15 levels declares, which every version before 1.20.6
+# stores as the whole level 7. Its name sorts before zz_coverage_high_id, so it takes an ordinary
+# block id and leaves that block the highest. See set_light-Test.
+export init(ctx: BlockInitContext) {
+    ctx.set_material("stone")
+    ctx.set_light(0.5)
+}

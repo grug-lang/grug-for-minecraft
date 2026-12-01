@@ -50,6 +50,7 @@ class HostFunctionsBlockInitContextTest {
 
         HostFunctions.BlockInitContext_set_hardness(context, 2.5);
         HostFunctions.BlockInitContext_set_explosion_resistance(context, 6.0);
+        HostFunctions.BlockInitContext_set_light(context, 0.5);
         HostFunctions.BlockInitContext_set_material(context, "stone");
         HostFunctions.BlockInitContext_set_inventory_size(context, 9);
         HostFunctions.BlockInitContext_set_block_entity(context, "grug:declared_entity");
@@ -64,6 +65,10 @@ class HostFunctionsBlockInitContextTest {
         assertTrue(block.dropsNothing);
         assertEquals(2.5f, block.hardness);
         assertEquals(6.0f, block.explosionResistance.floatValue());
+        assertEquals(
+                0.5f,
+                block.light,
+                "Half of the 15 levels is the whole level 7 the older loaders store.");
         assertEquals("stone", block.material);
         assertEquals(9, block.inventorySize);
         assertEquals("grug:declared_entity", block.blockEntityString);
@@ -131,6 +136,50 @@ class HostFunctionsBlockInitContextTest {
     }
 
     @Test
+    void aLightBelowZeroIsReportedAndNotDeclared() {
+        GrugBlockData block = new GrugBlockData(BLOCK);
+
+        HostFunctions.BlockInitContext_set_light(contextId(block), -0.1);
+
+        assertEquals(
+                new GrugBlockData(BLOCK).light,
+                block.light,
+                "A negative fraction is a light level the game does not have, so it is not"
+                        + " declared.");
+        List<String> reports = drain();
+        assertEquals(1, reports.size(), "One report, for the author to fix.");
+        assertTrue(reports.get(0).contains(BLOCK), "It names the block: " + reports.get(0));
+        assertTrue(reports.get(0).contains("from 0 to 1"), "It names the rule: " + reports.get(0));
+    }
+
+    @Test
+    void aLightAboveOneIsReportedAndNotDeclared() {
+        GrugBlockData block = new GrugBlockData(BLOCK);
+
+        HostFunctions.BlockInitContext_set_light(contextId(block), 1.5);
+
+        assertEquals(
+                new GrugBlockData(BLOCK).light,
+                block.light,
+                "More than the brightest level is a light the game does not have, so it is not"
+                        + " declared.");
+        List<String> reports = drain();
+        assertEquals(1, reports.size(), "One report, for the author to fix.");
+        assertTrue(reports.get(0).contains(BLOCK), "It names the block: " + reports.get(0));
+        assertTrue(reports.get(0).contains("from 0 to 1"), "It names the rule: " + reports.get(0));
+    }
+
+    @Test
+    void aNaNLightIsReportedAndNotDeclared() {
+        GrugBlockData block = new GrugBlockData(BLOCK);
+
+        HostFunctions.BlockInitContext_set_light(contextId(block), Double.NaN);
+
+        assertEquals(new GrugBlockData(BLOCK).light, block.light, "NaN is not a light level.");
+        assertEquals(1, drain().size(), "One report, for the author to fix.");
+    }
+
+    @Test
     void aBlockEntityScriptThatDoesNotExistIsReportedAndNotDeclared() {
         GrugBlockData block = new GrugBlockData(BLOCK);
 
@@ -152,6 +201,7 @@ class HostFunctionsBlockInitContextTest {
 
         HostFunctions.BlockInitContext_set_hardness(context, 2.5);
         HostFunctions.BlockInitContext_set_explosion_resistance(context, 6.0);
+        HostFunctions.BlockInitContext_set_light(context, 0.5);
         HostFunctions.BlockInitContext_set_material(context, "wood");
         HostFunctions.BlockInitContext_set_inventory_size(context, 9);
         HostFunctions.BlockInitContext_set_block_entity(context, "grug:declared_entity");
@@ -162,9 +212,10 @@ class HostFunctionsBlockInitContextTest {
         HostFunctions.BlockInitContext_set_display_tick(context);
         HostFunctions.BlockInitContext_set_drops_nothing(context);
 
-        assertEquals(11, drain().size(), "Each refused call is reported.");
+        assertEquals(12, drain().size(), "Each refused call is reported.");
         assertEquals(new GrugBlockData(BLOCK).hardness, block.hardness);
         assertEquals(null, block.explosionResistance);
+        assertEquals(new GrugBlockData(BLOCK).light, block.light);
         assertEquals(new GrugBlockData(BLOCK).material, block.material);
         assertFalse(block.customRender);
         assertFalse(block.hasShape);

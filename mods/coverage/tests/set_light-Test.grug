@@ -1,0 +1,41 @@
+# Covers BlockInitContext.set_light: coverage_light declares 0.5 of the game's 15 light levels, which
+# is the level 7 that every version before 1.20.6 stores for that fraction and that 1.20.6 takes at
+# registration, and coverage_drops declares nothing, so it emits none. The air above the block and
+# the air beside it each hold one level less than it emits, and reading those cells avoids the
+# block's own cell, which the smoketest treats as solid while the game answers its emission. The
+# control block stands eight blocks away, past the six that a level 7 light reaches.
+state: number = 0
+waited: number = 0
+x: number = 0
+y: number = 0
+z: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    if state == 0 {
+        origin: Vec3 = ctx.get_origin()
+        x = Math.floor(origin.x())
+        y = Math.floor(origin.y()) + 20
+        z = Math.floor(origin.z()) + 8
+        level.place_block(x, y, z, "grug:coverage_light")
+        level.place_block(x + 8, y, z, "grug:coverage_drops")
+        state = 1
+        ctx.not_done()
+    } else {
+        # The light lands a tick or two after the block does, as the game relights a chunk.
+        if level.get_block_light(x, y + 1, z) != 6 {
+            waited = waited + 1
+            ctx.assert(waited < 100, "A block that declared 0.5 should light the air above it to 6.")
+            ctx.not_done()
+            return
+        }
+        close: number = level.get_block_light(x + 1, y, z)
+        if close != 6 {
+            waited = waited + 1
+            ctx.assert(waited < 100, "The light should fall off by one a block away.")
+            ctx.not_done()
+            return
+        }
+        ctx.assert(level.get_block_light(x + 8, y + 1, z) == 0, "A block that declared no light should emit none.")
+    }
+}

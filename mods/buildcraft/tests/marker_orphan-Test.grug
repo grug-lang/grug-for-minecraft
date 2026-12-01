@@ -1,0 +1,88 @@
+# Covers TileMarker.linkTo's overwrite, from BuildCraft 2.2.14 (#2019): when an unlinked marker
+# joins a group through a marker that is not its origin, the origin's vector on that axis points at
+# the new marker and the old one is left out of the table while still holding the shared Origin. The
+# reference reaches that leftover marker on every later change, so the port must too.
+# The sequence: O and B link on x, then C on the same ray joins through B and takes its vector, then
+# D joins on z. B holds no vector any more, but the reference's shared Origin gives it D's vector as
+# well, and the port copies the table to it. A test that reads only the four named places passes
+# without the copy, so this one reads B.
+step: number = 0
+waited: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+
+    if step == 0 {
+        level.place_block(x, y, z + 2, "grug:marker")
+        level.place_block(x + 3, y, z + 2, "grug:marker")
+        ctx.use_block(level, x, y, z + 2)
+        step = 1
+        ctx.not_done()
+    } else if step == 1 {
+        origin_marker: BlockEntity = _entity(ctx, level, x, y, z + 2)
+        if origin_marker.get_saved_number("v0set") == 0 {
+            waited = waited + 1
+            ctx.assert(waited < 100, "The first click should link the x axis.")
+            ctx.not_done()
+            return
+        }
+
+        level.place_block(x + 6, y, z + 2, "grug:marker")
+        ctx.use_block(level, x + 6, y, z + 2)
+        step = 2
+        waited = 0
+        ctx.not_done()
+    } else if step == 2 {
+        far: BlockEntity = _entity(ctx, level, x + 6, y, z + 2)
+        if far.get_saved_number("linked") == 0 {
+            waited = waited + 1
+            ctx.assert(waited < 100, "The third marker should join through the x vector and take it.")
+            ctx.not_done()
+            return
+        }
+
+        ctx.assert(far.get_saved_number("v0x") == x + 6, "The x vector should now be the third marker.")
+        ctx.assert(far.get_saved_number("linked") == 1, "The third marker should hold the group.")
+
+        over: BlockEntity = _entity(ctx, level, x + 3, y, z + 2)
+        ctx.assert(over.get_saved_number("linked") == 1, "The overwritten marker should still hold the group.")
+        ctx.assert(over.get_saved_number("origin_x") == x, "The overwritten marker should keep the same origin.")
+
+        level.place_block(x, y, z + 6, "grug:marker")
+        ctx.use_block(level, x, y, z + 2)
+        step = 3
+        waited = 0
+        ctx.not_done()
+    } else {
+        origin_marker: BlockEntity = _entity(ctx, level, x, y, z + 2)
+        if origin_marker.get_saved_number("v2set") == 0 {
+            waited = waited + 1
+            ctx.assert(waited < 100, "The origin should adopt the marker on the z axis.")
+            ctx.not_done()
+            return
+        }
+
+        over: BlockEntity = _entity(ctx, level, x + 3, y, z + 2)
+        if over.get_saved_number("v2set") == 0 {
+            waited = waited + 1
+            ctx.assert(waited < 100, "The marker the overwrite left out should still get the z vector, as the reference's shared Origin gives it.")
+            ctx.not_done()
+            return
+        }
+
+        ctx.assert(over.get_saved_number("v2z") == z + 6, "The left-out marker should hold the z vector's place.")
+        ctx.assert(over.get_saved_number("v0x") == x + 6, "The left-out marker should keep the newer x vector.")
+        far: BlockEntity = _entity(ctx, level, x + 6, y, z + 2)
+        ctx.assert(far.get_saved_number("v2z") == z + 6, "The x vector should hold the z vector too.")
+    }
+}
+
+local _entity(ctx: TestTickContext, level: Level, x: number, y: number, z: number) BlockEntity {
+    block_entity: Option[BlockEntity] = level.get_block_entity(x, y, z)
+    ctx.assert(block_entity.has(), "A placed marker should have a block entity.")
+    return block_entity.unwrap()
+}

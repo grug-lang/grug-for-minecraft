@@ -1,0 +1,83 @@
+# Covers TileMarker.destroy reached on a marker the shared Origin reaches without the table naming
+# it, from BuildCraft 2.2.14 (#2019). O and B link on x, C joins through B and takes its vector, and
+# D joins on z, so B's own copy of the table misses D while the reference's shared Origin still has
+# it. Breaking B therefore unlinks the origin, C and D, which only the origin's table knows.
+step: number = 0
+waited: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+
+    if step == 0 {
+        level.place_block(x, y, z + 2, "grug:marker")
+        level.place_block(x + 3, y, z + 2, "grug:marker")
+        ctx.use_block(level, x, y, z + 2)
+        step = 1
+        ctx.not_done()
+    } else if step == 1 {
+        origin_marker: BlockEntity = _entity(ctx, level, x, y, z + 2)
+        if origin_marker.get_saved_number("v0set") == 0 {
+            waited = waited + 1
+            ctx.assert(waited < 100, "The first click should link the x axis.")
+            ctx.not_done()
+            return
+        }
+
+        level.place_block(x + 6, y, z + 2, "grug:marker")
+        ctx.use_block(level, x + 6, y, z + 2)
+        step = 2
+        waited = 0
+        ctx.not_done()
+    } else if step == 2 {
+        far: BlockEntity = _entity(ctx, level, x + 6, y, z + 2)
+        if far.get_saved_number("linked") == 0 {
+            waited = waited + 1
+            ctx.assert(waited < 100, "The third marker should join through the x vector and take it.")
+            ctx.not_done()
+            return
+        }
+
+        level.place_block(x, y, z + 6, "grug:marker")
+        ctx.use_block(level, x, y, z + 2)
+        step = 3
+        waited = 0
+        ctx.not_done()
+    } else if step == 3 {
+        origin_marker: BlockEntity = _entity(ctx, level, x, y, z + 2)
+        if origin_marker.get_saved_number("v2set") == 0 {
+            waited = waited + 1
+            ctx.assert(waited < 100, "The origin should adopt the marker on the z axis.")
+            ctx.not_done()
+            return
+        }
+
+        ctx.break_block(level, x + 3, y, z + 2)
+        step = 4
+        waited = 0
+        ctx.not_done()
+    } else {
+        far: BlockEntity = _entity(ctx, level, x + 6, y, z + 2)
+        south: BlockEntity = _entity(ctx, level, x, y, z + 6)
+        if far.get_saved_number("linked") == 1 or south.get_saved_number("linked") == 1 {
+            waited = waited + 1
+            ctx.assert(waited < 100, "Breaking the marker the table left out should unlink the x vector and the z vector it never copied.")
+            ctx.not_done()
+            return
+        }
+
+        origin_marker: BlockEntity = _entity(ctx, level, x, y, z + 2)
+        ctx.assert(origin_marker.get_saved_number("linked") == 0, "The origin should lose the group.")
+        ctx.assert(far.get_saved_number("origin_x") == -1, "The x vector should save no origin.")
+        ctx.assert(south.get_saved_number("origin_z") == -1, "The z vector should save no origin.")
+    }
+}
+
+local _entity(ctx: TestTickContext, level: Level, x: number, y: number, z: number) BlockEntity {
+    block_entity: Option[BlockEntity] = level.get_block_entity(x, y, z)
+    ctx.assert(block_entity.has(), "A placed marker should have a block entity.")
+    return block_entity.unwrap()
+}
