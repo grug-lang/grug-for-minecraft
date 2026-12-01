@@ -3481,8 +3481,7 @@
 							"name": "texture",
 							"type": {
 								"name": "resource",
-								"resource_extension": ".png",
-								"optional": true
+								"resource_extension": ".png"
 							}
 						},
 						{
@@ -3571,8 +3570,7 @@
 							"name": "texture",
 							"type": {
 								"name": "resource",
-								"resource_extension": ".png",
-								"optional": true
+								"resource_extension": ".png"
 							}
 						},
 						{
