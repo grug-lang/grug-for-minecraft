@@ -20,11 +20,11 @@ export tick(ctx: TestTickContext) {
         ctx.set_box_radius(6)
         ctx.remove_entities(level, "hostile")
 
-        # The origin is the player's position plus three, so the player's block is three back from
-        # it. The area reaches sixteen blocks around the player, so the player's block plus
-        # seventeen is the first column outside it.
-        px: number = Math.floor(origin.x() - 3)
-        pz: number = Math.floor(origin.z() - 3)
+        # The origin is the player's eye lifted three blocks, so it holds the player's own column:
+        # the lift is vertical and moves no x or z. The area reaches sixteen blocks around the
+        # player, so the player's block plus seventeen is the first column outside it.
+        px: number = Math.floor(origin.x())
+        pz: number = Math.floor(origin.z())
         ctx.spawn_mob(level, mob_id, px + 3.5, origin.y(), pz + 0.5)
         ctx.spawn_mob(level, mob_id, px + 17.5, origin.y(), pz + 0.5)
         ctx.assert(level.count_mobs("hostile") == 2, "Both spawned mobs should exist before the room is rebuilt.")
