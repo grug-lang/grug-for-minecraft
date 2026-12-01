@@ -4699,13 +4699,16 @@ public class HostFunctions {
     }
 
     /**
-     * What is wrong with a {@code draw_box} texture, or null when a mod ships it.
+     * What is wrong with a {@code draw_box} texture, or null when a mod ships it as a readable PNG.
      *
      * <p>The compiler rewrites {@code r"assets/..."} to {@code <mod>/assets/...}, so the resource
-     * names its mod first and joining it onto the mods directory finds the file. The assets tree is
-     * the one a client reads as pictures, so a path outside it is refused rather than opened, and
-     * the resolved file has to stay under that mod's own {@code assets} directory, which refuses a
-     * link that points out of it too.
+     * names its mod first and joining it onto the mods directory finds the file. The texture has to
+     * be a PNG under that mod's {@code textures/block}, which is the tree every loader's block
+     * atlas is stitched from, so one path draws the same box on all of them instead of being drawn
+     * by the four older loaders and dropped by 1.20.6. A path outside the assets tree, a link that
+     * points out of it, a file no mod ships and a file that is not a PNG this game can read are all
+     * reported and drawn as nothing, which is the answer {@link #overlayTextureFile} and {@link
+     * GrugPngSize} already give for an overlay's own texture.
      */
     private static String boxTextureProblem(String texture) {
         String path = texture.replace('\\', '/');
@@ -4715,13 +4718,24 @@ public class HostFunctions {
                     + " climbs out of the assets tree, and a texture has"
                     + " to be a file inside a mod's assets/ directory.";
         }
-        if (path.indexOf("/assets/") <= 0) {
+        int assets = path.indexOf("/assets/");
+        if (assets <= 0) {
             return "The texture " + texture + " is not a file under assets/.";
         }
-        File file =
-                GrugResourceIndex.assetsPath(GrugCore.getAdapter().getGrugModsDirectory(), path);
-        if (file == null || !file.isFile()) {
+        String resource = path.substring(assets + "/assets/".length());
+        int namespace = resource.indexOf('/');
+        if (namespace <= 0 || !resource.startsWith("textures/block/", namespace + 1)) {
+            return "The texture "
+                    + texture
+                    + " is not a PNG under a mod's textures/block, which is the tree a block atlas"
+                    + " is stitched from.";
+        }
+        File file = overlayTextureFile(path);
+        if (file == null) {
             return "The texture " + texture + " is not a file the mod ships.";
+        }
+        if (GrugPngSize.of(file) == null) {
+            return "The texture " + texture + " is not a PNG this game can read.";
         }
         return null;
     }

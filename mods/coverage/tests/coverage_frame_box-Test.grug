@@ -10,15 +10,24 @@
 # own copy of the player, sits a block off the joined client's camera. The crop sits inside the
 # wall the setup builds, so no sky and no drifting cloud can make the frame change on its own; if
 # the box never arrives the frame looks like the one before and the test fails.
+# The second half is the other side of the same rule: a box whose texture is under the mod's
+# textures/item is refused, so asking for one has to bring the frame back to the empty one the
+# accepted box was added to, which is what an accepted bad texture would break.
 frame_block: Option[BlockEntity] = Option.new()
 before: Option[Screenshot] = Option.new()
-saved: bool = false
 
-# The runner tick the number was saved on.
+# 0 before the box is asked for, 1 while the box's arrival is waited for, 2 while the refused
+# texture's frame is waited for.
+phase: number = 0
+
+# The runner tick the last number was saved on.
 saved_tick: number = 0
 
 # How many captures have already shown the frame from before the number was saved.
 attempts: number = 0
+
+# How many captures have already shown the frame the refused box would have changed.
+refused_attempts: number = 0
 
 export init(ctx: TestInitContext) {
     # Eight captures 30 ticks apart, beside the setup, pass the default 200.
@@ -31,29 +40,53 @@ export tick(ctx: TestTickContext) {
         ctx.not_done()
     } else if not ctx.world_settled() {
         ctx.not_done()
-    } else if not saved {
+    } else if phase == 0 {
         before.set(ctx.screenshot().capture(400, 120, 880, 600))
         frame_block.unwrap().set_saved_number("box", 1)
-        saved = true
         saved_tick = ctx.current_tick()
         attempts = 0
+        phase = 1
         ctx.not_done()
-    } else if ctx.current_tick() < saved_tick + 30 {
-        # Nothing marks the world unsettled for a saved-number change: a script saves numbers as it
-        # runs, so a world that settled only between those would never settle. This short wait keeps
-        # the captures from spinning; whether the change arrived is decided by the capture below.
-        ctx.not_done()
-    } else {
-        after: Screenshot = ctx.screenshot().capture(400, 120, 880, 600)
-        # change_from is the share of the crop that differs, as a percentage, and the box is far
-        # wider than that share of it, while a crop where the box never arrived stays at 0.
-        if after.change_from(before.unwrap()) < 3 {
-            attempts = attempts + 1
-            ctx.assert(attempts < 8, "The box never reached the client's frame.")
-            saved_tick = ctx.current_tick()
+    } else if phase == 1 {
+        if ctx.current_tick() < saved_tick + 30 {
+            # Nothing marks the world unsettled for a saved-number change: a script saves numbers as
+            # it runs, so a world that settled only between those would never settle. This short
+            # wait keeps the captures from spinning; whether the change arrived is decided by the
+            # capture below.
             ctx.not_done()
         } else {
-            ctx.assert(frame_block.unwrap().get_saved_number("box") == 1, "The number should still be saved.")
+            after: Screenshot = ctx.screenshot().capture(400, 120, 880, 600)
+            # change_from is the share of the crop that differs, as a percentage, and the box is far
+            # wider than that share of it, while a crop where the box never arrived stays at 0.
+            if after.change_from(before.unwrap()) < 3 {
+                attempts = attempts + 1
+                ctx.assert(attempts < 8, "The box never reached the client's frame.")
+                saved_tick = ctx.current_tick()
+                ctx.not_done()
+            } else {
+                ctx.assert(frame_block.unwrap().get_saved_number("box") == 1, "The number should still be saved.")
+                # The accepted box goes away and the refused one is asked for, once the client's copy
+                # of the block entity has both numbers.
+                frame_block.unwrap().set_saved_number("box", 0)
+                frame_block.unwrap().set_saved_number("bad_box", 1)
+                saved_tick = ctx.current_tick()
+                phase = 2
+                ctx.not_done()
+            }
+        }
+    } else {
+        if ctx.current_tick() < saved_tick + 30 {
+            ctx.not_done()
+        } else {
+            refused: Screenshot = ctx.screenshot().capture(400, 120, 880, 600)
+            if refused.change_from(before.unwrap()) >= 3 {
+                refused_attempts = refused_attempts + 1
+                ctx.assert(refused_attempts < 8, "The frame has to come back to the one before the box.")
+                saved_tick = ctx.current_tick()
+                ctx.not_done()
+            } else {
+                ctx.assert(frame_block.unwrap().get_saved_number("bad_box") == 1, "The refused number should still be saved.")
+            }
         }
     }
 }

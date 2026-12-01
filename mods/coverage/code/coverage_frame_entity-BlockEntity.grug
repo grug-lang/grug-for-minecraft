@@ -116,4 +116,13 @@ export render_frame(ctx: RenderFrameContext) {
         refused_box = true
         ctx.draw_box(r"assets/grug/textures/block/coverage_block.png", 1.0, 0.0, 0.0, 0.0, 1.0, 1.0)
     }
+
+    # A texture under the mod's textures/item is not one draw_box draws: the box's texture has to be
+    # a PNG under textures/block, whose tree the loaders stitch a block atlas from, so the call is
+    # reported and nothing is drawn. It is asked for while coverage_frame_box saves "bad_box", and
+    # it comes after every other draw so the frame pass aborting on the report skips nothing: that
+    # test checks that the frame comes back to the empty one the box was added to.
+    if me.get_saved_number("bad_box") > 0 {
+        ctx.draw_box(r"assets/grug/textures/item/coverage_item.png", -0.5, 0.0, -0.5, 1.5, 1.5, 1.5)
+    }
 }
