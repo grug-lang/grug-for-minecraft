@@ -1670,15 +1670,11 @@ public class StationApiAdapter implements ModLoaderAdapter {
             Object levelObj, double x1, double y1, double z1, double x2, double y2, double z2) {
         World world = (World) levelObj;
         // The game's own box query, as the item sweep uses, so the filtering is its branches.
+        // biny's PlayerEntity extends LivingEntity rather than MobEntity, so the query never holds
+        // the operator and this sweep needs no player skip, unlike the Ornithe loaders' (#2066).
         for (Object entity :
                 world.collectEntitiesByClass(MobEntity.class, Box.create(x1, y1, z1, x2, y2, z2))) {
             MobEntity mob = (MobEntity) entity;
-            // Beta's player is a mob, so the query finds the operator who started the run standing
-            // in the room the build is about to clear. Removing them takes the camera and the hand
-            // the captures are taken with, and their own entity id, out of the run (#2066).
-            if (mob instanceof PlayerEntity) {
-                continue;
-            }
             mob.markDead();
             world.getChunkFromPos((int) Math.floor(mob.x), (int) Math.floor(mob.z))
                     .removeEntity(mob);
