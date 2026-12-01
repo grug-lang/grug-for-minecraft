@@ -3,12 +3,11 @@
 # that chunk unless a run forces the pass: the crop then holds the terrain or the sky behind the room
 # instead of its wall. The face the crop looks at is stone lit by the room's torch floor, which puts a
 # torch on every floor tile right up to the wall, and the light that reaches the face is low: the two
-# b1.7.3 legs draw it near (26, 26, 26), 1.2.5 draws it as a gradient at mean 29, and Alpha draws it
-# at one uniform low level, a flat (59, 67, 79) with five or six colours a row. So the crop pins that
-# the face is drawn, not how bright it is. The room's build clears the whole box it occupies,
-# interior included, so nothing the level left standing inside it fills the crop or takes the
-# torches' light off the wall. The room is asked for at radius 27 because its ceiling then stays
-# inside b1.7.3's 128-high world (radius 30 put it at 131).
+# b1.7.3 legs and Alpha draw it as near-grey stone at mean 26, 1.2.5 as a visible gradient at mean 29
+# and 1.20.6 at mean 45. So the crop pins that the face is drawn, not how bright it is. The room's
+# build clears the whole box it occupies, interior included, so nothing the level left standing inside
+# it fills the crop or takes the torches' light off the wall. The room is asked for at radius 27
+# because its ceiling then stays inside b1.7.3's 128-high world (radius 30 put it at 131).
 
 # Every leg but 1.20.6 changes from edge to edge when the pass is off, so each of those pins it.
 # 1.2.5's own pass stops at 16 blocks. Alpha's own pass tests the chunk's distance against 1024 and
