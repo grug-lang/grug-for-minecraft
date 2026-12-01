@@ -417,6 +417,171 @@ class HostFunctionsOverlayContextTest {
     }
 
     @Test
+    void anOverlayRectangleAndItsBordersAreBoundedBeforeAnythingIsRecorded() {
+        assertTrue(
+                HostFunctions.overlayRectangleProblem(0, 0, Double.POSITIVE_INFINITY, 20)
+                        .contains("finite"),
+                "an infinite width is refused");
+        assertTrue(
+                HostFunctions.overlayRectangleProblem(0, 0, 20, Double.POSITIVE_INFINITY)
+                        .contains("finite"),
+                "an infinite height is refused");
+        // 32768 is well past an 8K display at scale 1, so a GUI's own box is never refused for
+        // size.
+        assertTrue(
+                HostFunctions.overlayRectangleProblem(
+                                0, 0, HostFunctions.MAX_OVERLAY_TEXTURE_SIZE + 1, 20)
+                        .contains("at most 32768"),
+                "a width past the cap is refused and the cap is named");
+        assertTrue(
+                HostFunctions.overlayRectangleProblem(
+                                0, 0, 20, HostFunctions.MAX_OVERLAY_TEXTURE_SIZE + 1)
+                        .contains("at most 32768"),
+                "a height past the cap is refused and the cap is named");
+        assertNull(
+                HostFunctions.overlayRectangleProblem(
+                        0,
+                        0,
+                        HostFunctions.MAX_OVERLAY_TEXTURE_SIZE,
+                        HostFunctions.MAX_OVERLAY_TEXTURE_SIZE),
+                "the cap itself is a size a mod may draw");
+
+        // The sums are compared in long, so two borders of Integer.MAX_VALUE cannot wrap to a
+        // negative int and pass, which would leave an 18 pixel middle of a 16 pixel image.
+        assertTrue(
+                HostFunctions.overlayMiddleProblem(10, 10, 0, 0, 20, 20)
+                        .contains("no middle column"),
+                "borders that fill the width");
+        assertTrue(
+                HostFunctions.overlayMiddleProblem(0, 0, 10, 10, 20, 20).contains("no middle row"),
+                "borders that fill the height");
+        assertTrue(
+                HostFunctions.overlayMiddleProblem(
+                                Integer.MAX_VALUE, Integer.MAX_VALUE, 0, 0, 16, 16)
+                        .contains("no middle column"),
+                "two borders whose int sum wraps");
+        assertTrue(
+                HostFunctions.overlayMiddleProblem(
+                                0, 0, Integer.MAX_VALUE, Integer.MAX_VALUE, 16, 16)
+                        .contains("no middle row"),
+                "two borders whose int sum wraps, vertically");
+        assertNull(
+                HostFunctions.overlayMiddleProblem(6, 6, 6, 6, 20, 20),
+                "borders that leave a middle are legal");
+
+        // A 20 by 20 image with no border over 10000 by 10000 is 10000 by 10000 middle tiles,
+        // about 10^8 quads, which the render thread would allocate until the heap was gone.
+        long enormous = HostFunctions.overlayNineSliceQuadCount(10000, 10000, 1, 1, 0, 0, 0, 0);
+        assertEquals(100040004L, enormous);
+        String tooMany =
+                HostFunctions.overlayNineSliceQuadsProblem(0L, enormous, 10000, 10000, 0, 0, 0, 0);
+        assertTrue(tooMany.contains("at most 262144"), tooMany);
+        assertTrue(tooMany.contains("10000.0 by 10000.0"), "the rectangle is named: " + tooMany);
+        assertTrue(tooMany.contains("borders 0, 0, 0, 0"), "the borders are named: " + tooMany);
+        assertTrue(
+                HostFunctions.overlayNineSliceQuadsProblem(
+                                0L,
+                                HostFunctions.overlayNineSliceQuadCount(
+                                        Double.POSITIVE_INFINITY, 20, 1, 1, 0, 0, 0, 0),
+                                Double.POSITIVE_INFINITY,
+                                20,
+                                1,
+                                1,
+                                0,
+                                0)
+                        .contains("at most 262144 quads"),
+                "a band past the cap saturates instead of wrapping the count");
+        // The frame's budget is what is compared, not the call's own size: a full 4K window of a 20
+        // by 20 bordered image is 130351 quads and fits, but the same slice after two of them does
+        // not.
+        long window = HostFunctions.overlayNineSliceQuadCount(3840, 2160, 20, 20, 6, 6, 6, 6);
+        assertEquals(130351L, window);
+        assertNull(
+                HostFunctions.overlayNineSliceQuadsProblem(0L, window, 3840, 2160, 6, 6, 6, 6),
+                "a full window of slicing fits one frame");
+        String spent =
+                HostFunctions.overlayNineSliceQuadsProblem(
+                        2L * window, window, 3840, 2160, 6, 6, 6, 6);
+        assertTrue(spent.contains("the pass has drawn 260702 texture quads"), spent);
+        assertNull(
+                HostFunctions.overlayNineSliceQuadsProblem(0L, 0L, 8, 8, 6, 6, 6, 6),
+                "a rectangle smaller than its borders has no band to tile");
+        assertNull(
+                HostFunctions.overlayNineSliceQuadsProblem(0L, 0L, 20, 20, 10, 10, 6, 6),
+                "no middle column has nothing to tile");
+        assertNull(
+                HostFunctions.overlayNineSliceQuadsProblem(0L, 0L, 20, 20, 6, 6, 10, 10),
+                "no middle row has nothing to tile");
+        assertNull(
+                HostFunctions.overlayNineSliceQuadsProblem(
+                        0L,
+                        HostFunctions.overlayNineSliceQuadCount(26, 22, 20, 20, 6, 6, 6, 6),
+                        26,
+                        22,
+                        6,
+                        6,
+                        6,
+                        6),
+                "a partial tile does not put the count over the cap");
+
+        // A plain texture is one quad, so only a frame that has spent its whole budget refuses one.
+        assertNull(HostFunctions.overlayTextureQuadsProblem(0L), "the first plain texture fits");
+        assertTrue(
+                HostFunctions.overlayTextureQuadsProblem(
+                                HostFunctions.MAX_OVERLAY_FRAME_TEXTURE_QUADS)
+                        .contains("may draw at most 262144"),
+                "a plain texture past the frame's budget is refused");
+    }
+
+    @Test
+    void aSliceThatFitsOneFrameIsDrawnAndTheNextIsRefused() throws IOException {
+        String texture = writeTexture("search_background.png", 20, 20);
+        openRender();
+        long context = renderContext();
+
+        // A 4K window at the game's scale 1 is a legal full-screen panel, 130351 quads, so two of
+        // them fit one frame's budget and the third does not (#2096).
+        HostFunctions.OverlayRenderContext_draw_nine_slice(
+                context, texture, 0, 0, 3840, 2160, 6, 6, 6, 6);
+        assertEquals(130351L, GrugOverlay.textureQuads(), "the first window is counted");
+        HostFunctions.OverlayRenderContext_draw_nine_slice(
+                context, texture, 0, 0, 3840, 2160, 6, 6, 6, 6);
+        assertEquals(260702L, GrugOverlay.textureQuads(), "the second window is counted");
+        HostFunctions.OverlayRenderContext_draw_nine_slice(
+                context, texture, 0, 0, 3840, 2160, 6, 6, 6, 6);
+
+        List<String> reports = drain();
+        assertEquals(1, reports.size(), "only the third call is refused");
+        assertTrue(
+                reports.get(0).contains("the pass has drawn 260702 texture quads"), reports.get(0));
+        assertEquals(
+                2,
+                GrugOverlay.closeRender().textures().size(),
+                "the refused call recorded nothing");
+    }
+
+    @Test
+    void aNineSliceTooLargeForOneFrameIsRefusedAndRecordsNothing() throws IOException {
+        String texture = writeTexture("search_background.png", 20, 20);
+        openRender();
+        long context = renderContext();
+
+        // A 1 by 1 image with no border over 10000 by 10000 is one tile per pixel, about 10^8
+        // quads, which the render thread would allocate until the heap was gone; 40000 is past the
+        // size cap.
+        String tiny = writeTexture("tiny.png", 1, 1);
+        HostFunctions.OverlayRenderContext_draw_nine_slice(
+                context, tiny, 0, 0, 10000, 10000, 0, 0, 0, 0);
+        HostFunctions.OverlayRenderContext_draw_texture(context, texture, 0, 0, 40000, 20);
+
+        List<String> reports = drain();
+        assertEquals(2, reports.size());
+        assertTrue(reports.get(0).contains("at most 262144 quads"), reports.get(0));
+        assertTrue(reports.get(1).contains("at most 32768 pixels"), reports.get(1));
+        assertTrue(GrugOverlay.closeRender().textures().isEmpty());
+    }
+
+    @Test
     void aTextureNameThatIsNoPathAtAllIsNotAFile() {
         assertNull(HostFunctions.overlayTextureFile(null), "nothing was named");
         assertNull(HostFunctions.overlayTextureFile(""), "an empty name is no path");

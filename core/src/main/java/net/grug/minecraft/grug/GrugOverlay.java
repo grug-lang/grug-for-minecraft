@@ -47,6 +47,14 @@ public final class GrugOverlay {
     }
 
     private static final List<GrugScreenTexture> TEXTURES = new ArrayList<>();
+
+    /**
+     * The texture quads the open render pass has recorded so far, which is what bounds one frame's
+     * allocation: a plain texture is one quad and a nine-slice is as many as its borders tile, so a
+     * script that drew large slices in a loop would otherwise allocate without limit (#2096).
+     */
+    private static long textureQuads = 0;
+
     private static final List<GrugScreenItemDraw> ITEMS = new ArrayList<>();
     private static final List<GrugScreenBox> BOXES = new ArrayList<>();
     private static final List<GrugScreenText> TEXTS = new ArrayList<>();
@@ -693,6 +701,7 @@ public final class GrugOverlay {
         BOXES.clear();
         TEXTS.clear();
         TOOLTIPS.clear();
+        textureQuads = 0;
         render = !isClick;
         taken = false;
         context = new Context();
@@ -720,6 +729,21 @@ public final class GrugOverlay {
         }
         TEXTURES.add(texture);
         return true;
+    }
+
+    /**
+     * The texture quads the open render pass has recorded so far.
+     *
+     * <p>The host adds one for a plain texture and a nine-slice's own count before it records the
+     * slice, so a caller can tell how much of the frame's budget is already spent.
+     */
+    public static long textureQuads() {
+        return textureQuads;
+    }
+
+    /** Adds {@code quads} to the open render pass's texture-quad count. */
+    public static void recordTextureQuads(long quads) {
+        textureQuads += quads;
     }
 
     /**
@@ -867,6 +891,7 @@ public final class GrugOverlay {
         BOXES.clear();
         TEXTS.clear();
         TOOLTIPS.clear();
+        textureQuads = 0;
         open = false;
         render = false;
         taken = false;
