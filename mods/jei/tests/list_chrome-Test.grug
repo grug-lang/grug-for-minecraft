@@ -1,24 +1,33 @@
-# Captures the list's chrome (OverlayRenderContext.draw_nine_slice and draw_texture, #870) in two
-# places: the grid's left edge, which holds the back page button, its arrow, the slot backdrop and
-# the search field's corner, and the next page button's own 20 by 20 square at the grid's right
+# Captures the list's chrome (OverlayRenderContext.draw_nine_slice and draw_texture, #870) in three
+# places: the grid's left edge, which holds the back page button, its arrow and the four pixel
+# border of the slot backdrop; the search field's own left corner, which the field draws at the
+# bottom of the display area; and the next page button's own 20 by 20 square at the grid's right
 # edge. The pointer is parked on the back button, so the first capture pins the lit button and its
-# arrow and the second pins the enabled nine-slice and the next arrow of a button no player is
-# pointing at, which is the state most frames show.
+# arrow, the second the field's nine-slice, and the third the enabled nine-slice and the next arrow
+# of a button no player is pointing at, which is the state most frames show.
 
-# The crop is the grid's left edge, two pixels outside it and 36 pixels in: the back
-# button (GuiIconButton centres its 9 by 9 arrow at half a pixel), the four pixel border of the slot
-# background, and the search field's left corner, which the field draws at the bottom of the display
-# area. The page number starts right of the crop, so the text is not pinned here.
+# The first crop is the grid's left edge, two pixels outside it and 36 pixels in: the back
+# button (GuiIconButton centres its 9 by 9 arrow at half a pixel) and the four pixel border of the
+# slot background. It stops at the slot backdrop's bottom border, because the panel draws nothing
+# between that border and the search field: the gap and the margins beside the field are
+# transparent, so a crop that reached into them would pin the 3D scene behind the panel instead of
+# chrome, and an installed launch renders that scene differently from a loader launch of the same
+# commit (#2088). The second crop is the field's corner on its own, from the field's left edge to
+# the same 36 pixels in and from its top border to its bottom border, which is chrome on every
+# launch for the same reason. The page number sits in the strip above the grid, right of both
+# crops, so the text is not pinned here.
 
 # No other capture holds these: the delete look's crop starts below the arrows, and the item list's
-# is a row of slots. The slot background and the two grid columns beside the button are in the crop
-# too, so a nine-slice that stretched its corners or tiled its middle wrongly changes the pixels.
+# is a row of slots. The slot background and the two grid columns beside the button are in the first
+# crop too, so a nine-slice that stretched its corners or tiled its middle wrongly changes the
+# pixels.
 
 # The pointer is a client's own, so a dedicated server skips the test as the delete look's does.
 
-# The window is 1280 by 720 at a GUI scale of 3, which the crop below assumes; both a 426 and a 427
-# scaled width are that scale, as the item list's own capture test explains, and the crop is a fixed
-# 38 scaled pixels wide from the grid's left edge so both give the same image size.
+# The window is 1280 by 720 at a GUI scale of 3, which the crops below assume; both a 426 and a 427
+# scaled width are that scale, as the item list's own capture test explains, and the first crop is a
+# fixed 38 scaled pixels wide from the grid's left edge and the second 36 from the field's left edge,
+# so both give the same image size at either width.
 frame_scale: number = 3
 
 started: bool = false
@@ -80,7 +89,7 @@ export tick(ctx: TestTickContext) {
         return
     }
 
-    # The values the crop is derived from are the ones the overlay's own layout uses, so a loader
+    # The values both crops are derived from are the ones the overlay's own layout uses, so a loader
     # whose window or GUI is laid out otherwise fails here rather than capturing another part of the
     # screen that its golden would then accept.
     ctx.assert(ctx.screen_width() == 426 or ctx.screen_width() == 427, "The CI window should be 1280x720 at a GUI scale of 3.")
@@ -103,7 +112,7 @@ export tick(ctx: TestTickContext) {
         ctx.not_done()
         return
     }
-    settled: Screenshot = ctx.screenshot().capture(_left(ctx), _top(), _right(ctx), _bottom(ctx))
+    settled: Screenshot = ctx.screenshot().capture(_left(ctx), _top(), _right(ctx), _grid_bottom(ctx))
     if last.has() and settled.change_from(last.unwrap()) >= 1 {
         settles = settles + 1
         ctx.assert(settles < 8, "The list's chrome never stopped changing between frames.")
@@ -119,12 +128,16 @@ export tick(ctx: TestTickContext) {
         return
     }
     if me.is_reference() {
-        # The reference's frame is a measurement of real JEI, not a golden (#874), so the crop is
-        # read back without comparing it, which still checks that it lies inside the frame.
+        # The reference's frame is a measurement of real JEI, not a golden (#874), so the first crop
+        # is read back without comparing it, which still checks that it lies inside the frame.
         ctx.close_screen()
         return
     }
-    ctx.screenshot().equals(r"screenshots/jei_list_chrome", _left(ctx), _top(), _right(ctx), _bottom(ctx))
+    ctx.screenshot().equals(r"screenshots/jei_list_chrome", _left(ctx), _top(), _right(ctx), _grid_bottom(ctx))
+    # The field's own corner, from its left edge to the wide crop's right edge and from its top
+    # border to its bottom border: the field's nine-slice and nothing of the transparent margin to
+    # its left, which would show the scene (#2088).
+    ctx.screenshot().equals(r"screenshots/jei_list_chrome_search_corner", _field_left(ctx), _search_top(ctx), _right(ctx), _search_bottom(ctx))
     # The next button's own 20 by 20 square, unlit because the pointer is parked on the back button:
     # the enabled nine-slice and the next arrow, which the wide crop stops short of. Its own small
     # reference holds nothing else, so a swapped enabled texture or a wrong arrow changes it.
@@ -152,8 +165,8 @@ local _columns(ctx: TestTickContext) number {
 }
 
 # The crop in window pixels: from two pixels outside the grid's left edge to 36 pixels into it, and
-# from two pixels above the page buttons down to the bottom of the search field with two pixels to
-# spare.
+# from two pixels above the page buttons down to the slot backdrop's bottom border, where the
+# panel's chrome ends (#2088).
 local _left(ctx: TestTickContext) number {
     return (_grid_x(ctx) - 2) * frame_scale
 }
@@ -170,9 +183,40 @@ local _right(ctx: TestTickContext) number {
     return (_grid_x(ctx) + 36) * frame_scale
 }
 
-local _bottom(ctx: TestTickContext) number {
-    screen_height: number = ctx.gui_top() * 2 + ctx.gui_height()
-    return (screen_height - 4) * frame_scale
+# The slot backdrop's bottom edge, which is the first place the panel is transparent: the grid starts
+# below the 20 pixel page button strip and its 2 pixel gap, holds the largest whole number of 18
+# pixel rows that fit above the field's 22 pixel strip and the 22 pixel navigation strip with the
+# panel's 6 pixel margins, and its nine-slice grows 2 pixels past the last row.
+local _grid_bottom(ctx: TestTickContext) number {
+    grid_y: number = 6 + 22
+    rows: number = Math.floor((_screen_height(ctx) - 22 - 22 - 12) / 18)
+    if rows > 16 {
+        rows = 16
+    }
+    return (grid_y + rows * 18 + 2) * frame_scale
+}
+
+# The search field's left edge, which is the grid's own left edge: the field starts there, and the
+# two pixels left of the panel hold the scene below the slot backdrop (#2088).
+local _field_left(ctx: TestTickContext) number {
+    return _grid_x(ctx) * frame_scale
+}
+
+# The search field's top and bottom edges: a 20 pixel field whose strip leaves the panel's 6 pixel
+# margin under the display area, so its top is 2 pixels above its strip's start and its bottom is
+# that margin.
+local _search_top(ctx: TestTickContext) number {
+    return (_screen_height(ctx) - 6 - 20) * frame_scale
+}
+
+local _search_bottom(ctx: TestTickContext) number {
+    return (_screen_height(ctx) - 6) * frame_scale
+}
+
+# The screen's height in scaled pixels, which a container screen's GUI centred on it gives: the
+# context has the GUI's own box but not the screen's.
+local _screen_height(ctx: TestTickContext) number {
+    return ctx.gui_top() * 2 + ctx.gui_height()
 }
 
 # The next button's left edge, as the overlay computes it: one button width in from the grid's right
