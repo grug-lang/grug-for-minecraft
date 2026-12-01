@@ -1,0 +1,19 @@
+# Offers one diamond to the block entity above and records how many it took, so a test can put a
+# block entity that is no inventory there and see the caller carry on with 0 rather than fail. The
+# sentinel in init is what lets the test tell a tick that recorded 0 from one whose save never ran.
+export init(ctx: BlockEntityInitContext) {
+    me.set_saved_number("inserted", -1)
+}
+
+export tick() {
+    level: Level = me.level()
+    pos: Vec3 = me.block_pos().center()
+    above: Option[BlockEntity] = level.get_block_entity(pos.x(), pos.y() + 1, pos.z())
+    if not above.has() {
+        return
+    }
+
+    neighbor: BlockEntity = above.unwrap()
+    inserted: number = neighbor.insert_item_into_inventory(item(resource_location("minecraft:diamond")), 0, 1, true)
+    me.set_saved_number("inserted", inserted)
+}

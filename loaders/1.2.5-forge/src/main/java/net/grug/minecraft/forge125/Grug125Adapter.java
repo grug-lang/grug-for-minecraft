@@ -345,6 +345,13 @@ public abstract class Grug125Adapter implements ModLoaderAdapter {
     @Override
     public double insertItemIntoInventory(
             Object blockEntityObj, Object itemObj, double damage, double amount, boolean insert) {
+        // The caller offers the item to every neighbour that holds a block entity, and a sign or a
+        // spawner holds one without being an inventory. The reference only ever casts an io
+        // (StackUtil.checkAvailableSlot), so a neighbour that is no inventory takes nothing rather
+        // than throwing out of the host call and losing the stack the caller was routing.
+        if (!(blockEntityObj instanceof IInventory)) {
+            return 0;
+        }
         IInventory inventory = (IInventory) blockEntityObj;
         Item item = (Item) itemObj;
         int meta = (int) damage;
