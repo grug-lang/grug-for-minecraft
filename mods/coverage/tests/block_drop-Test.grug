@@ -56,6 +56,13 @@ export tick(ctx: TestTickContext) {
     level.place_block(x + 4, y, z, "grug:coverage_drops")
     ctx.assert(not level.get_block_drop(x + 4, y, z).has(), "A block that declares set_drops_nothing should leave no drop.")
 
+    # A block whose own drop path names an id and a quantity of 0 leaves nothing too, which is the
+    # reference's second guard. 1.2.5's bookshelf answers three books, so glass, whose own path
+    # names its block id with a quantity of 0, is what reaches that guard there; every other
+    # loader's glass path is empty as well, so the answer is the same on all five.
+    level.place_block(x + 5, y, z, "minecraft:glass")
+    ctx.assert(not level.get_block_drop(x + 5, y, z).has(), "Glass should leave no drop: its own path names a quantity of 0.")
+
     # Stone answers a drop the game names, one of it and no damage.
     level.place_block(x + 6, y, z, "minecraft:stone")
     stone: BlockDrop = level.get_block_drop(x + 6, y, z).unwrap()

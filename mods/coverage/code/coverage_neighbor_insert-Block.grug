@@ -1,0 +1,8 @@
+# Fixture block for inventory_insert_non_inventory-Test.grug: its block entity offers an item to
+# the block entity above it, the way a pipe or the mining well offers one to every neighbour that
+# holds one, whether or not that neighbour is an inventory.
+export init(ctx: BlockInitContext) {
+    ctx.set_hardness(1)
+    ctx.set_material("stone")
+    ctx.set_block_entity(e"coverage_neighbor_insert_entity")
+}

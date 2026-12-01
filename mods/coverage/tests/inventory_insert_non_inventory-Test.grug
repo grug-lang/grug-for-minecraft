@@ -1,0 +1,30 @@
+# Covers insert_item_into_inventory against a neighbour that is no inventory: a mob spawner holds a
+# block entity without being one, so the entry answers 0 where a cast would throw. The fixture block
+# offers an item to it the way a pipe or the mining well offers one to every neighbour, and its tick
+# finishing with the recorded answer is what shows the caller carried on instead of losing the
+# stack.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y() + 20
+    z: number = origin.z()
+
+    level.place_block(x, y, z, "grug:coverage_neighbor_insert")
+    fixture_opt: Option[BlockEntity] = level.get_block_entity(x, y, z)
+    ctx.assert(fixture_opt.has(), "The inserting block should have a block entity.")
+    fixture: BlockEntity = fixture_opt.unwrap()
+
+    level.place_block(x, y + 1, z, "minecraft:spawner")
+    spawner_opt: Option[BlockEntity] = level.get_block_entity(x, y + 1, z)
+    ctx.assert(spawner_opt.has(), "The spawner should have a block entity.")
+    spawner: BlockEntity = spawner_opt.unwrap()
+
+    diamond: Item = item(resource_location("minecraft:diamond"))
+    ctx.assert(spawner.insert_item_into_inventory(diamond, 0, 1, true) == 0, "A block entity that is no inventory should take nothing.")
+    ctx.assert(fixture.get_saved_number("inserted") == -1, "The fixture should start from the sentinel its init saved.")
+
+    ctx.tick_block_entity(fixture, 1)
+    ctx.assert(fixture.get_saved_number("inserted") == 0, "The caller should carry on with 0 from a neighbour that is no inventory.")
+    ctx.assert(level.get_block(x, y + 1, z) == "minecraft:spawner", "The neighbour that is no inventory should stay where it was.")
+}
