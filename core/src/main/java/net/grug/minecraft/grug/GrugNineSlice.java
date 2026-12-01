@@ -12,9 +12,9 @@ import java.util.List;
  * <p>The reference tiles a middle area from the bottom up and from the left rightwards, and a tile
  * that does not fit whole is clipped to the tile's own left columns and bottom rows, which is why a
  * partial tile draws the texture's bottom-right corner rather than a squashed copy. Its {@code
- * middleHeight} is computed from the texture's width instead of its height, which is moot for the
- * square textures the reference ships and wrong for a texture that is not square; this helper uses
- * the height, and the one place the two differ is recorded in the port's deviations.
+ * middleHeight} is computed from the texture's width instead of its height. Every texture the
+ * reference ships is square, where the two agree; this helper uses the height, so a non-square
+ * image would tile its middle bands by its real height rather than by its width.
  *
  * <p>The arithmetic is in doubles so a rectangle can sit on a half pixel, but every whole-number
  * input divides into the same tiles the reference's integer arithmetic does, and a whole-number
