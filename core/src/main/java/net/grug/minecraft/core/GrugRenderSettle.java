@@ -359,6 +359,38 @@ public final class GrugRenderSettle {
     }
 
     /**
+     * Whether a chunk the renderer still owes a rebuild is one the frame will draw, so the settle
+     * answer has to count it as pending work.
+     *
+     * <p>The game compiles a chunk it can see only within a distance of the camera and leaves a
+     * further one in its list until the camera moves toward it (16 blocks on 1.2.5 and b1.7.3, 32
+     * on Alpha). A test's camera does not move, so a room a fixture builds past that distance never
+     * reaches the frame: the settle answer reads the renderer's list, finds only chunks inside the
+     * distance, answers true, and the capture reads a frame whose far wall was never compiled. The
+     * frame shows the sky and the terrain outside the room through it. That is what a radius-27
+     * Build Guide room captured on b1.7.3 (#2078).
+     *
+     * <p>While a run owns the client, the loader calls the game's own force path before the frame
+     * draws, and that path drops the distance check: it rebuilds every chunk the renderer has in
+     * view, however far away. A far chunk in view is then pending work like a near one, so the
+     * answer has to count it, or the capture is served by a frame before the force path reached it.
+     *
+     * <p>Pure, so its unit test covers every combination instead of each of the four adapters
+     * carrying a conjunction whose force arm a run only meets on a far chunk.
+     *
+     * @param inView whether the renderer will draw the chunk this frame, out of the game's own
+     *     frustum or visibility test
+     * @param withinCompileDistance whether the chunk is within the distance the game compiles a
+     *     chunk within when its force path is not used
+     * @param forceCompile whether a run has forced the game's compile path, which drops that
+     *     distance
+     */
+    public static boolean chunkPending(
+            boolean inView, boolean withinCompileDistance, boolean forceCompile) {
+        return inView && (forceCompile || withinCompileDistance);
+    }
+
+    /**
      * Whether the first-person hand moved since the previous tick: the equip height it eases toward
      * 1 when the held item changes, or the swing progress it interpolates with.
      *

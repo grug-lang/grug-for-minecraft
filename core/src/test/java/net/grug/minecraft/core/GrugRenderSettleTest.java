@@ -276,6 +276,36 @@ class GrugRenderSettleTest {
     }
 
     @Test
+    void aChunkIsPendingOnlyWhenTheRendererDrawsItAndEitherTheRunForcesItOrItIsClose() {
+        // Every combination, because the force arm is the one a run only meets on a chunk past the
+        // compile distance, which is exactly the chunk no other test reaches (#2078).
+        for (boolean inView : new boolean[] {false, true}) {
+            for (boolean withinCompileDistance : new boolean[] {false, true}) {
+                for (boolean forceCompile : new boolean[] {false, true}) {
+                    boolean expected = inView && (forceCompile || withinCompileDistance);
+                    assertEquals(
+                            expected,
+                            GrugRenderSettle.chunkPending(
+                                    inView, withinCompileDistance, forceCompile),
+                            "inView="
+                                    + inView
+                                    + " withinCompileDistance="
+                                    + withinCompileDistance
+                                    + " forceCompile="
+                                    + forceCompile);
+                }
+            }
+        }
+        // The two cases the fix turns on: a far chunk in view is pending while a run forces the
+        // compile, and is not pending outside one, where the game leaves it until the camera moves.
+        assertTrue(GrugRenderSettle.chunkPending(true, false, true));
+        assertFalse(GrugRenderSettle.chunkPending(true, false, false));
+        assertFalse(
+                GrugRenderSettle.chunkPending(false, true, true),
+                "A chunk out of view is not drawn.");
+    }
+
+    @Test
     void lightIsSettledOnlyWhenNeitherTheEngineNorTheUpdateQueueHoldsWork() {
         assertTrue(GrugRenderSettle.lightSettled(false, true));
         // Work in the engine's own queues.

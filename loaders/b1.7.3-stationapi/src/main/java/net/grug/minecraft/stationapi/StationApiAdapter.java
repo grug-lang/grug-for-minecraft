@@ -1906,11 +1906,15 @@ public class StationApiAdapter implements ModLoaderAdapter {
         while (world.doLightingUpdates()) {}
         for (Object entry : ((WorldRendererAccess) worldRenderer).grug$dirtyChunks()) {
             // Only the chunks the renderer is going to rebuild count as pending, and that is the
-            // ones it can see within the distance compileChunks itself compiles within: a chunk
-            // outside the frustum, or further away than that distance, is kept in this list until
-            // the camera turns or moves, so a stationary run would otherwise never settle.
+            // ones it can see: a chunk outside the frustum is kept in this list until the camera
+            // turns, so a stationary run would otherwise never settle. A run forces the compile
+            // over every chunk it can see, which drops the distance check, so a far chunk in view
+            // is pending work while the run is going. See #2078 and GrugRenderSettle#chunkPending.
             ChunkBuilder chunk = (ChunkBuilder) entry;
-            if (chunk.inFrustum && chunk.squaredDistanceTo(player) <= COMPILE_DISTANCE_SQUARED) {
+            if (GrugRenderSettle.chunkPending(
+                    chunk.inFrustum,
+                    chunk.squaredDistanceTo(player) <= COMPILE_DISTANCE_SQUARED,
+                    GrugClientHooks.isRunActive())) {
                 return true;
             }
         }

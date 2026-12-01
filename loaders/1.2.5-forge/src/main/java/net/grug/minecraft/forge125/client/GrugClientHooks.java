@@ -22,6 +22,7 @@ import net.grug.minecraft.grug.GrugOwnedScreens;
 import net.grug.minecraft.grug.GrugReference;
 import net.grug.minecraft.grug.GrugScreenshots;
 import net.minecraft.client.Minecraft;
+import net.minecraft.src.EntityPlayer;
 import net.minecraft.src.GrugTitleButton;
 import net.minecraft.src.GrugTorchFlicker;
 import net.minecraft.src.GuiConnecting;
@@ -31,6 +32,7 @@ import net.minecraft.src.GuiScreen;
 import net.minecraft.src.KeyBinding;
 import net.minecraft.src.ModLoader;
 import net.minecraft.src.PlayerControllerSP;
+import net.minecraft.src.RenderGlobal;
 import net.minecraft.src.TileEntity;
 import net.minecraft.src.WorldSettings;
 import net.minecraft.src.WorldType;
@@ -96,6 +98,17 @@ public class GrugClientHooks implements ITickHandler {
      * applies to the window apply to it too (#1098).
      */
     private static boolean controlRun = false;
+
+    /**
+     * The one handler the game registered. The adapter asks it whether a run owns the client, which
+     * decides whether a far chunk in view counts as pending, and it has no handle on the handler
+     * the game holds.
+     */
+    private static GrugClientHooks registered;
+
+    public GrugClientHooks() {
+        registered = this;
+    }
 
     /**
      * R starts a test run and M forces the screenshot resolution by hand, matching the other four
@@ -403,6 +416,14 @@ public class GrugClientHooks implements ITickHandler {
     }
 
     /**
+     * The static form of {@link #isTestRunActive()}, for the adapter's chunk-pending answer: a far
+     * chunk in view is pending work only while a run forces the compile. See #2078.
+     */
+    public static boolean isRunActive() {
+        return registered != null && registered.isTestRunActive();
+    }
+
+    /**
      * The game tick, which is where the test runner is driven: one {@code Test.tick()} call per
      * game tick, the cadence the other four loaders use.
      */
@@ -519,8 +540,39 @@ public class GrugClientHooks implements ITickHandler {
         }
     }
 
+    /**
+     * Rebuilds every chunk the next frame draws, whatever its distance, through the game's own
+     * force path.
+     *
+     * <p>{@code updateRenderers(player, true)} is the same pass the game runs each frame, with the
+     * distance check dropped: it compiles every chunk in the frustum, so a room a test builds past
+     * 16 blocks is in the frame that draws it rather than in a later one. The game's own pass then
+     * finds nothing left in view, so this moves the work earlier rather than adding it. The world
+     * and the player are set only once a world is loaded, which a run waits for, so the guard is
+     * for the frame the two are set in.
+     */
+    @GrugGenerated("dev-only: a run forces every chunk in view before its frame")
+    private static void forceChunkCompiles(Minecraft minecraft) {
+        EntityPlayer player = minecraft.thePlayer;
+        RenderGlobal renderGlobal = minecraft.renderGlobal;
+        if (player != null && renderGlobal != null) {
+            renderGlobal.updateRenderers(player, true);
+        }
+    }
+
     /** The frame, for the work that has to happen before one is drawn. */
     private void renderTick(Minecraft minecraft) {
+        // The game's own pass keeps the chunks it compiles within 16 blocks of the eye and leaves a
+        // further one in its list until the camera walks toward it, so a room built past that
+        // radius is missing from the frame a capture reads: the capture shows the sky and the
+        // terrain outside through the wall the room has. Forcing the game's own path here, before
+        // the frame draws, rebuilds every chunk in view regardless of the distance, and the settle
+        // answer counts a far chunk in view while a run is going. Only a frame the run asked for
+        // compiles, so a test that captures nothing pays none of it. See #2078.
+        if (frameDrawn == 1 && isTestRunActive()) {
+            forceChunkCompiles(minecraft);
+        }
+
         // The lightmap multiplies a random walk into the block-light color (see GrugTorchFlicker),
         // so pin it on every frame a run draws: the value the game picked this tick would otherwise
         // make the same scene a light step brighter or darker than another run's capture of it. A

@@ -1,0 +1,64 @@
+# The room's far wall is 28 blocks from the camera, past the 16 the game's own chunk pass compiles
+# within on 1.2.5 and b1.7.3, so a capture of it reads the frame before the renderer rebuilt it unless
+# a run forces that pass: the crop then holds the sky and the terrain outside, seen through the wall
+# the room has. The wall face is a stone face lit by the room's torch floor, and the outdoors behind
+# it is the level's own terrain at the level's light, so the two cannot be confused.
+# The room is asked for at radius 27 because its ceiling then stays inside b1.7.3's 128-high world
+# (radius 30 put it at 131). Alpha compiles a chunk within 32 blocks, so the wall is inside its own
+# pass and that leg's golden only pins that the wall is drawn; the two b1.7.3 legs and 1.2.5 are the
+# ones this test fails on without the fix. See #2078 and GrugRenderSettle#chunkPending.
+started: bool = false
+# Whether the bigger room is already asked for. Asking again rebuilds it and schedules its light
+# again, so the settle answer below would never be true.
+room: bool = false
+# How many settle answers in a row the world has given. One is not enough for a capture that reads
+# the frame before its ask on the loaders that read the back buffer, and a light packet already in
+# flight can land a tick later. See coverage_render-Test.grug and #259.
+settled: number = 0
+step: number = 0
+
+export init(ctx: TestInitContext) {
+    # The radius-27 room is 57 blocks of shell plus its clearing, and the older loaders need tens of
+    # frames to reach the end of that work, so the default 200 ticks does not hold the wait.
+    ctx.set_max_ticks(2400)
+}
+
+export tick(ctx: TestTickContext) {
+    if not started {
+        started = true
+        if me.on_dedicated_server() {
+            # The dedicated server draws no frame; a capture is the client's, which this leg has none
+            # of.
+            return
+        }
+        ctx.not_done()
+        return
+    }
+
+    if step == 0 {
+        if not room {
+            ctx.set_box_radius(27)
+            room = true
+            ctx.not_done()
+            return
+        }
+        if not ctx.world_settled() {
+            settled = 0
+            ctx.not_done()
+            return
+        }
+        if settled < 5 {
+            settled = settled + 1
+            ctx.not_done()
+            return
+        }
+        step = 1
+        ctx.not_done()
+        return
+    }
+
+    # The far wall's face, right of the crosshair and left of the first-person hand. Where the floor
+    # meets that wall is well below the crop, so a wall that is drawn fills it and a wall that is not
+    # shows the sky and the terrain.
+    ctx.screenshot().equals(r"screenshots/coverage_far_wall", 700, 260, 860, 380)
+}
