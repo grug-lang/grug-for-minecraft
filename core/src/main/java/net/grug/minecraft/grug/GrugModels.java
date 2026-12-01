@@ -150,17 +150,56 @@ public final class GrugModels {
     }
 
     /**
-     * Whether {@code quads} is a flat icon rather than a shape: a model whose every face lies in
-     * the block's plane, pointing north or south, which is what a loader's GUI and hand draw as two
-     * dimensions. BuildCraft 2.2.14 draws the Land Mark's item this way, as its own 16 by 16
-     * sprite, and a model with no faces is not a sprite because there is nothing to draw.
+     * Whether {@code quads} is the flat 16 by 16 icon a sprite item is, rather than a shape: every
+     * face points north or south, spans the block's whole face and carries the whole texture.
+     *
+     * <p>A loader that draws a sprite draws one quad stretched over the icon, so a model whose
+     * faces cover only part of the texture or part of the block is a flat shape, not an icon, and
+     * drawing its first quad would show a piece of it blown up to the whole slot. BuildCraft 2.2.14
+     * draws the Land Mark's item as its own 16 by 16 sprite, and a model with no faces is not a
+     * sprite because there is nothing to draw.
      */
     public static boolean isSprite(List<GrugQuad> quads) {
         if (quads == null || quads.isEmpty()) return false;
+
         for (GrugQuad quad : quads) {
             if (quad.side() != 2 && quad.side() != 3) return false;
+            if (!isWholeIcon(quad)) return false;
         }
         return true;
+    }
+
+    /**
+     * Whether {@code quad} spans the block's whole 16 by 16 face and carries the whole texture, so
+     * that drawing only this quad draws the icon rather than a piece of one.
+     */
+    private static boolean isWholeIcon(GrugQuad quad) {
+        double minX = quad.x(0);
+        double maxX = minX;
+        double minY = quad.y(0);
+        double maxY = minY;
+        double minU = quad.u(0);
+        double maxU = minU;
+        double minV = quad.v(0);
+        double maxV = minV;
+        for (int corner = 1; corner < 4; corner++) {
+            minX = Math.min(minX, quad.x(corner));
+            maxX = Math.max(maxX, quad.x(corner));
+            minY = Math.min(minY, quad.y(corner));
+            maxY = Math.max(maxY, quad.y(corner));
+            minU = Math.min(minU, quad.u(corner));
+            maxU = Math.max(maxU, quad.u(corner));
+            minV = Math.min(minV, quad.v(corner));
+            maxV = Math.max(maxV, quad.v(corner));
+        }
+        return minX == 0.0
+                && maxX == 1.0
+                && minY == 0.0
+                && maxY == 1.0
+                && minU == 0.0
+                && maxU == 1.0
+                && minV == 0.0
+                && maxV == 1.0;
     }
 
     /**

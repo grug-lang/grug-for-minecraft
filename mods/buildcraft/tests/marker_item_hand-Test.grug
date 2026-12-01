@@ -1,0 +1,61 @@
+# Covers the Land Mark's item form in the player's own hand, the way marker_item-Test.grug covers it in a
+# slot. BuildCraft 2.2.14 draws the item as its own flat 16 by 16 sprite. The two Ornithe loaders would
+# otherwise put the item model's single plane through the block item's item transform and show a sheared
+# parallelogram; see GrugModelRenderer.itemRenderType. b1.7.3-stationapi and 1.2.5-forge draw their own
+# flat icon for a generated item model, and 1.20.6 draws the model through vanilla's item transforms. This
+# is the capture that says the hand shows the icon on every loader. See #2019.
+# Seventeen blocks square of stone fills the view behind the hand, as in coverage_flat_hand-Test.grug, so
+# the capture does not depend on the terrain. The hand rises after the item is put in it, and
+# ctx.world_settled() waits for it to be at rest, so the capture does not depend on how many ticks of the
+# rise the run's frames land on; see #961. A chat line is sent as the test starts, because a CI run must
+# not draw one: the 320 pixel background of the newest line reaches into this crop at the GUI scale a1
+# runs at (#1944).
+# The dropped form is not captured: an item on the ground turns with its age, and the test harness has no
+# way to pin that age, so no two runs would capture the same frame. That form is read per loader instead.
+settled_ticks: number = 0
+
+export tick(ctx: TestTickContext) {
+    if ctx.current_tick() == 0 {
+        _setup(ctx)
+        ctx.not_done()
+        return
+    }
+
+    if not ctx.world_settled() {
+        settled_ticks = 0
+        ctx.not_done()
+        return
+    }
+    if settled_ticks < 5 {
+        settled_ticks = settled_ticks + 1
+        ctx.not_done()
+        return
+    }
+
+    ctx.screenshot().equals(r"screenshots/marker_item_hand", 940, 550, 1140, 720)
+    ctx.clear_held_item(ctx.get_player())
+}
+
+local _setup(ctx: TestTickContext) {
+    if not me.on_dedicated_server() {
+        Chat.send("marker: a chat line no capture may show")
+    }
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+
+    wy: number = origin.y() - 9
+    while wy < origin.y() + 8 {
+        wx: number = origin.x() - 8
+        while wx < origin.x() + 9 {
+            level.place_block(wx, wy, origin.z() + 10, "minecraft:stone")
+            wx = wx + 1
+        }
+        wy = wy + 1
+    }
+
+    if me.is_reference() {
+        ctx.set_held_item(ctx.get_player(), item(resource_location("buildcraft:markerBlock")))
+    } else {
+        ctx.set_held_item(ctx.get_player(), item(resource_location("grug:marker")))
+    }
+}
