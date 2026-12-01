@@ -9,14 +9,15 @@
 # it fills the crop or takes the torches' light off the wall. The room is asked for at radius 27
 # because its ceiling then stays inside b1.7.3's 128-high world (radius 30 put it at 131).
 
-# Every leg but 1.20.6 changes from edge to edge when the pass is off, so each of those pins it.
-# 1.2.5's own pass stops at 16 blocks. Alpha's own pass tests the chunk's distance against 1024 and
-# rebuilds at most three chunks past it per pass, and the wall's chunk is past that check even though
-# the wall is 27 blocks from the eye, so the settle answer's 32-block rule misses it and the leg needs
-# the pass. The two b1.7.3 legs draw this crop byte for byte alike once it is forced, while without it
-# they differ widely (mean 68 against 223), so one PNG of theirs covers both. 1.20.6's chunk pass has
-# no 16-block band, so its capture is the same with the pass on or off: it pins the room's look and
-# not the fix. See #2078 and the force pass in each loader's frame hook.
+# 1.2.5's own pass stops at 16 blocks, so its crop is the clear colour without the pass, and the two
+# b1.7.3 legs change from edge to edge the same way. Alpha's own pass tests the chunk's distance
+# against 1024 and rebuilds at most three chunks past it per pass: the wall's chunk centres are inside
+# that check apart from one past it, which is the crop's rightmost 24 columns, so without the pass
+# that strip is the clear colour and Alpha's leg pins the pass only there, the rest of its crop being
+# what its own pass already draws. The two b1.7.3 legs draw this crop byte for byte alike once it is
+# forced, while without it they differ widely (mean 68 against 223), so one PNG of theirs covers both.
+# 1.20.6's chunk pass has no 16-block band, so its capture is the same with the pass on or off: it
+# pins the room's look and not the fix. See #2078 and the force pass in each loader's frame hook.
 started: bool = false
 # Whether the bigger room is already asked for. Asking again rebuilds it and schedules its light
 # again, so the settle answer below would never be true.
