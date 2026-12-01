@@ -313,6 +313,30 @@ static void test_toy_light(void) {
     clear_world();
 }
 
+// The two liquid rules a neighbour change uses (#2035). A liquid's level is the metadata the four
+// loaders before 1.20.6 read: 0 for a source and for the flowing block a change just made, 1 for a
+// liquid that flowed or fell (Grug125Adapter.isLiquidSource, which asks world.getBlockMetadata ==
+// 0). A liquid above a cell falls into it when the cell is neither solid nor a liquid of its own,
+// as vanilla fills the air below a source with the flowing liquid.
+static void test_liquid_flow(void) {
+    CHECK(liquid_is_source("minecraft:water", 0), "a still water block is a source");
+    CHECK(liquid_is_source("minecraft:flowing_water", 0), "a just-converted flowing water is a source");
+    CHECK(!liquid_is_source("minecraft:flowing_water", 1), "water that fell is not a source");
+    CHECK(!liquid_is_source("minecraft:water", 1), "a liquid whose metadata is not 0 is no source");
+    CHECK(liquid_is_source("minecraft:lava", 0), "a still lava block is a source");
+    CHECK(liquid_is_source("minecraft:flowing_lava", 0), "a just-converted flowing lava is a source");
+    CHECK(!liquid_is_source("minecraft:flowing_lava", 1), "lava that fell is not a source");
+    CHECK(!liquid_is_source("minecraft:stone", 0), "stone is not a liquid and never a source");
+    CHECK(!liquid_is_source(NULL, 0), "a missing block is no source");
+
+    CHECK(liquid_falls_into("minecraft:air"), "a liquid falls into air");
+    CHECK(liquid_falls_into(NULL), "a liquid falls into a missing cell, which reads as air");
+    CHECK(!liquid_falls_into("minecraft:stone"), "a liquid does not fall into stone");
+    CHECK(!liquid_falls_into("minecraft:water"), "a liquid does not fall into still water");
+    CHECK(!liquid_falls_into("minecraft:flowing_water"), "a liquid does not fall into flowing water");
+    CHECK(liquid_falls_into("minecraft:torch"), "a liquid falls into a torch, which is not solid ground");
+}
+
 // Java's Math.round, which the widget rectangle and the list hit test draw through, and
 // GrugOverlay.characterEventIsChord, the control flag a key pass reports to an overlay or a screen
 // (#1741, #2039). The rounding rows are Math.round's own answers on a real JDK:
@@ -608,6 +632,7 @@ int main(void) {
     test_pos_arg();
     test_java_helpers();
     test_toy_light();
+    test_liquid_flow();
     test_test_box_layout();
     test_test_box_build();
     test_nbt_helpers();
