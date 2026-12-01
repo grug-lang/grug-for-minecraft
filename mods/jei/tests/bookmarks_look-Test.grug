@@ -9,6 +9,7 @@
 # on this host, so a settle is change_from below the floor that counts a pixel as changed.
 
 frame_scale: number = 3
+bookmark_key: number = 65
 
 started: bool = false
 opened: bool = false
@@ -81,10 +82,12 @@ export tick(ctx: TestTickContext) {
     ctx.assert(_bookmark_columns(ctx) >= 4, "The display area left of the GUI should leave room for the list's four columns.")
 
     if not parked {
-        # A key neither list handles makes this script read the seeded file again when the session
-        # already loaded once, and the back page button's middle parks the pointer off the bookmark
-        # button, so the button's icon is the toggled-on one and not the lit hover.
-        ctx.assert(not ctx.press_screen_key(66, false, false, true), "A key that is not the bookmark key should not be taken.")
+        # A press of the bookmark key over neither list makes this script read the seeded file again,
+        # which the session already loaded once with an empty one. The run parks the cursor in the
+        # window's corner while no test has parked it, so the press is over neither list and falls
+        # through. The back page button's middle then parks the pointer off the bookmark button, so
+        # the button draws its unlit toggled-on icon rather than the lit hover.
+        ctx.assert(not ctx.press_screen_key(bookmark_key, false, false, true), "The bookmark key over neither list should not be taken.")
         ctx.set_mouse_position((6 + 10) * frame_scale, (6 + 10) * frame_scale)
         parked = true
         retry_at = ctx.current_tick()
