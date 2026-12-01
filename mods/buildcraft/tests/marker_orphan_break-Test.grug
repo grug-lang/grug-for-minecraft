@@ -1,7 +1,10 @@
 # Covers TileMarker.destroy reached on a marker the shared Origin reaches without the table naming
 # it, from BuildCraft 2.2.14 (#2019). O and B link on x, C joins through B and takes its vector, and
 # D joins on z, so B's own copy of the table misses D while the reference's shared Origin still has
-# it. Breaking B therefore unlinks the origin, C and D, which only the origin's table knows.
+# it. Breaking B therefore unlinks the origin, C and D, which only the origin's table knows. The
+# markers stand one and two blocks from the test player, because every click is a real right click
+# and 1.20.6's client sends one only within the player's block interaction range (4.5 blocks plus a
+# margin of one).
 step: number = 0
 waited: number = 0
 
@@ -14,7 +17,7 @@ export tick(ctx: TestTickContext) {
 
     if step == 0 {
         level.place_block(x, y, z + 2, "grug:marker")
-        level.place_block(x + 3, y, z + 2, "grug:marker")
+        level.place_block(x + 1, y, z + 2, "grug:marker")
         ctx.use_block(level, x, y, z + 2)
         step = 1
         ctx.not_done()
@@ -27,13 +30,13 @@ export tick(ctx: TestTickContext) {
             return
         }
 
-        level.place_block(x + 6, y, z + 2, "grug:marker")
-        ctx.use_block(level, x + 6, y, z + 2)
+        level.place_block(x + 2, y, z + 2, "grug:marker")
+        ctx.use_block(level, x + 2, y, z + 2)
         step = 2
         waited = 0
         ctx.not_done()
     } else if step == 2 {
-        far: BlockEntity = _entity(ctx, level, x + 6, y, z + 2)
+        far: BlockEntity = _entity(ctx, level, x + 2, y, z + 2)
         if far.get_saved_number("linked") == 0 {
             waited = waited + 1
             ctx.assert(waited < 100, "The third marker should join through the x vector and take it.")
@@ -55,12 +58,12 @@ export tick(ctx: TestTickContext) {
             return
         }
 
-        ctx.break_block(level, x + 3, y, z + 2)
+        ctx.break_block(level, x + 1, y, z + 2)
         step = 4
         waited = 0
         ctx.not_done()
     } else {
-        far: BlockEntity = _entity(ctx, level, x + 6, y, z + 2)
+        far: BlockEntity = _entity(ctx, level, x + 2, y, z + 2)
         south: BlockEntity = _entity(ctx, level, x, y, z + 6)
         if far.get_saved_number("linked") == 1 or south.get_saved_number("linked") == 1 {
             waited = waited + 1
