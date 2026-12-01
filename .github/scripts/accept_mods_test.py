@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Tests accept-mods.py: an accept dispatch must name the mod it accepts.
+"""Tests accept-mods.py: an accept dispatch must name the mod it accepts, and only that one.
 
 The rule exists because an accept writes a loader's PNG only where a capture matches none of the
 directory's references, so a run with no mods filter would accept every other mod's mismatches too.
-The cases are the two accept shapes (named mods and no mods, including whitespace) and the plain
-dispatch, which behaves as it always has.
+The coverage-only input would leave no mismatch to accept in the named mod at all, since it fills
+every development job's mods with coverage. The cases are the accept shapes (named mods, no mods,
+whitespace, and coverage-only) and the plain dispatch, which behaves as it always has.
 """
 
 import subprocess
@@ -18,10 +19,12 @@ SCRIPT = Path(__file__).resolve().parent / "accept-mods.py"
 WORKFLOW = SCRIPT.parent.parent / "workflows" / "build.yml"
 
 
-def run(accept: str, mods: str) -> subprocess.CompletedProcess:
-    """The script's result for one dispatch's accept and mods inputs."""
+def run(accept: str, mods: str, coverage_only: str = "false") -> subprocess.CompletedProcess:
+    """The script's result for one dispatch's accept, mods and coverage-only inputs."""
     return subprocess.run(
-        [sys.executable, str(SCRIPT), accept, mods], capture_output=True, text=True
+        [sys.executable, str(SCRIPT), accept, mods, coverage_only],
+        capture_output=True,
+        text=True,
     )
 
 
@@ -30,6 +33,11 @@ class AcceptModsTest(unittest.TestCase):
         result = run("true", "coverage")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("coverage", result.stderr)
+
+    def test_accept_with_a_named_mod_without_coverage_only_runs(self):
+        result = run("true", "jei", "false")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("jei", result.stderr)
 
     def test_accept_without_a_mod_fails_and_names_the_input(self):
         result = run("true", "")
@@ -42,8 +50,25 @@ class AcceptModsTest(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("must name its mod in the mods input", result.stderr)
 
+    def test_accept_without_a_mod_and_with_coverage_only_keeps_the_empty_mods_refusal(self):
+        result = run("true", "", "true")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("must name its mod in the mods input", result.stderr)
+
+    def test_accept_with_a_named_mod_and_coverage_only_fails_and_names_both_inputs(self):
+        result = run("true", "jei", "true")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("accept and coverage-only inputs cannot be combined", result.stderr)
+        self.assertIn("cannot narrow the suite to mods/coverage", result.stderr)
+        self.assertEqual(result.stdout, "")
+
     def test_a_dispatch_that_is_not_an_accept_runs_without_mods(self):
         result = run("false", "")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("not an accept dispatch", result.stderr)
+
+    def test_a_plain_dispatch_with_coverage_only_runs(self):
+        result = run("false", "", "true")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("not an accept dispatch", result.stderr)
 

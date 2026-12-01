@@ -69,8 +69,10 @@ on:
         # step is off too. The mods input must name what it accepts: an accept writes a loader's PNG
         # only where a capture matches none of the directory's references, so a run with no mods
         # filter would accept every other mod's mismatches too, and accept-mods.py refuses that
-        # dispatch before any loader job starts.
-        description: 'Accept goldens: run only the jobs that can write or compare one, and never cancel the run on a red one; the mods input must name the mod'
+        # dispatch before any loader job starts. The coverage-only input cannot be combined with an
+        # accept, because an accept cannot narrow the suite to mods/coverage: the goldens it exists
+        # to write are the named mod's.
+        description: 'Accept goldens: run only the jobs that can write or compare one, and never cancel the run on a red one; the mods input must name the mod, and the coverage-only input cannot be combined with it'
         type: boolean
         default: false
       base:
@@ -166,14 +168,17 @@ jobs:
 
       # An accept writes a loader's PNG only where a capture matches none of the directory's
       # references, so its tree is reviewed as a whole and a run that also accepted every other
-      # mod's mismatches would leave one nobody can review. It must name its mod, and this step
-      # refuses it here, before any loader job starts, rather than spending the run.
-      - name: Refuse an accept dispatch that names no mod
+      # mod's mismatches would leave one nobody can review. It must name its mod, and it must not
+      # also set coverage-only, which would run mods/coverage's tests alone and write no golden of
+      # the named mod. This step refuses both here, before any loader job starts, rather than
+      # spending the run.
+      - name: Refuse an accept dispatch that names no mod or sets coverage-only
         if: github.event_name == 'workflow_dispatch'
         env:
           ACCEPT: ${{ inputs.accept == true }}
           MODS: ${{ inputs.mods }}
-        run: python3 .github/scripts/accept-mods.py "$ACCEPT" "$MODS"
+          COVERAGE_ONLY: ${{ inputs.coverage-only == true }}
+        run: python3 .github/scripts/accept-mods.py "$ACCEPT" "$MODS" "$COVERAGE_ONLY"
 
       - name: Discover loaders
         id: discover
