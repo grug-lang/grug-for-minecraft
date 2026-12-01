@@ -981,16 +981,24 @@ public class OrnitheAdapter implements ModLoaderAdapter {
     }
 
     /**
-     * The reference's guards and its item lookup: an id of 0 or a count of 0 leaves nothing, and
-     * the item table always holds an id the drop path named.
+     * The reference's guards: an id of 0 or a count of 0 leaves nothing. Both are reachable, so
+     * neither is excluded; the item lookup they guard is {@link #newDrop}.
      */
-    @GrugGenerated(
-            "the item-table lookup: a drop path always names an id the item table holds, so the"
-                + " null arm cannot be forced, and the reference's two guards are answered here")
     private static BlockDrop dropOrNothing(int itemId, int count) {
         if (itemId <= 0 || count <= 0) {
             return null;
         }
+        return newDrop(itemId, count);
+    }
+
+    /**
+     * The item-table lookup: a drop path always names an id the item table holds, so its null arm
+     * cannot be forced, and that is all this method is.
+     */
+    @GrugGenerated(
+            "the item-table lookup: a drop path always names an id the item table holds, so the"
+                    + " null arm cannot be forced")
+    private static BlockDrop newDrop(int itemId, int count) {
         Item item = GrugLinkArms.tableEntry(Item.BY_ID, itemId);
         return item == null ? null : new BlockDrop(item, count, 0);
     }
