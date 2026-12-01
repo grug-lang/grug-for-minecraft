@@ -65,6 +65,8 @@ public class GameRendererMixin {
                 MinecraftInstance.get());
         // A run's room can reach past the distance the game's own pass compiles within, and a far
         // chunk the frame draws has to be in it. See #2078.
+        // Control arm for #2079: the force flag is off, so this is the game's ordinary
+        // distance-limited pass and a far section stays in the renderer's dirty list.
         if (GrugClientHooks.isTestRunActive()) {
             grug$forceChunkCompiles(MinecraftInstance.get());
         }
@@ -84,7 +86,7 @@ public class GameRendererMixin {
     private static void grug$forceChunkCompiles(Minecraft minecraft) {
         PlayerEntity player = GrugClientPlayer.of(minecraft);
         if (player != null && minecraft.worldRenderer != null) {
-            minecraft.worldRenderer.compileChunks(player, true);
+            minecraft.worldRenderer.compileChunks(player, false);
         }
     }
 

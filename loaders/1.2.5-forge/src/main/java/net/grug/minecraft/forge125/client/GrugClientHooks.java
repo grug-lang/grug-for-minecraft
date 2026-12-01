@@ -536,7 +536,7 @@ public class GrugClientHooks implements ITickHandler {
         EntityPlayer player = minecraft.thePlayer;
         RenderGlobal renderGlobal = minecraft.renderGlobal;
         if (player != null && renderGlobal != null) {
-            renderGlobal.updateRenderers(player, true);
+            renderGlobal.updateRenderers(player, false);
         }
     }
 
@@ -549,6 +549,7 @@ public class GrugClientHooks implements ITickHandler {
         // the frame draws, rebuilds every chunk in view regardless of the distance, so the frame a
         // capture reads has the room in it. Only a frame the run asked for compiles, so a test that
         // captures nothing pays none of it. See #2078.
+        // Control arm for #2079: the force flag is off, so a far chunk stays dirty.
         if (frameDrawn == 1 && isTestRunActive()) {
             forceChunkCompiles(minecraft);
         }
