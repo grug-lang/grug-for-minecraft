@@ -12,15 +12,20 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Proxy;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+
+import javax.imageio.ImageIO;
 
 /**
  * Covers the methods a render pass reaches through the context its export is handed.
@@ -50,7 +55,7 @@ class HostFunctionsRenderContextTest {
     void installMods() throws Exception {
         File texture = mods.resolve(BOX_TEXTURE).toFile();
         assertTrue(texture.getParentFile().mkdirs());
-        Files.write(texture.toPath(), new byte[] {1});
+        Files.write(texture.toPath(), png());
 
         Field field = GrugCore.class.getDeclaredField("adapter");
         field.setAccessible(true);
@@ -275,6 +280,43 @@ class HostFunctionsRenderContextTest {
     }
 
     @Test
+    void aFrameBoxTextureHasToBeAReadablePngUnderItsModsTexturesBlock() throws IOException {
+        Path item = mods.resolve("coverage/assets/grug/textures/item/tube.png");
+        Files.createDirectories(item.getParent());
+        Files.write(item, png());
+        Path empty = mods.resolve("coverage/assets/grug/textures/block/empty.png");
+        Files.write(empty, new byte[0]);
+        Path text = mods.resolve("coverage/assets/grug/textures/block/text.png");
+        Files.write(text, "not a png".getBytes(StandardCharsets.UTF_8));
+
+        GrugRenderPass.openFrame(0.0, 0.0);
+        long context = contextId();
+
+        // A shipped PNG that is under textures/item, where no block atlas is stitched from.
+        HostFunctions.RenderFrameContext_draw_box(
+                context, "coverage/assets/grug/textures/item/tube.png", 0, 0, 0, 1, 1, 1);
+        // Files under textures/block that are not a PNG this game can read.
+        HostFunctions.RenderFrameContext_draw_box(
+                context, "coverage/assets/grug/textures/block/empty.png", 0, 0, 0, 1, 1, 1);
+        HostFunctions.RenderFrameContext_draw_box(
+                context, "coverage/assets/grug/textures/block/text.png", 0, 0, 0, 1, 1, 1);
+        // The two spellings the compiler refuses, refused here before a file is opened.
+        HostFunctions.RenderFrameContext_draw_box(
+                context, "coverage/assets/../textures/block/box.png", 0, 0, 0, 1, 1, 1);
+        HostFunctions.RenderFrameContext_draw_box(
+                context, mods.resolve(BOX_TEXTURE).toString(), 0, 0, 0, 1, 1, 1);
+
+        List<String> reports = drain();
+        assertEquals(5, reports.size(), "Every refused texture is reported.");
+        assertTrue(reports.get(0).contains("textures/block"), reports.get(0));
+        assertTrue(reports.get(1).contains("not a PNG this game can read"), reports.get(1));
+        assertTrue(reports.get(2).contains("not a PNG this game can read"), reports.get(2));
+        assertTrue(reports.get(3).contains("assets tree"), reports.get(3));
+        assertTrue(reports.get(4).contains("assets tree"), reports.get(4));
+        assertTrue(GrugRenderPass.closeFrame().draws().isEmpty(), "A refused box draws nothing.");
+    }
+
+    @Test
     void aContextSavedAfterItsPassIsRefusedByEveryMethod() {
         GrugRenderPass.open();
         long context = contextId();
@@ -331,5 +373,13 @@ class HostFunctionsRenderContextTest {
         // id that was never there is a no-op rather than an error.
         GrugEntities.removeEntity(0);
         assertTrue(GrugRenderPass.close().isEmpty());
+    }
+
+    /** A one-pixel PNG, which is what a draw_box texture has to be before anything is drawn. */
+    private static byte[] png() throws IOException {
+        BufferedImage image = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB);
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        assertTrue(ImageIO.write(image, "png", bytes), "The JDK has a PNG writer.");
+        return bytes.toByteArray();
     }
 }
