@@ -111,6 +111,21 @@ class GrugNineSliceTest {
     }
 
     @Test
+    void bordersWhoseSumWrappedTheImageDrawNothing() {
+        // Two borders of Integer.MAX_VALUE each sum to -2 in int arithmetic, which leaves an 18
+        // pixel middle of a 16 pixel image and corner quads 2147483647 pixels wide. The host
+        // refuses such a call (#2096), and a direct call records nothing rather than that.
+        assertTrue(
+                GrugNineSlice.quads(
+                                0, 0, 20, 20, 16, 16, Integer.MAX_VALUE, Integer.MAX_VALUE, 1, 1)
+                        .isEmpty());
+        assertTrue(
+                GrugNineSlice.quads(
+                                0, 0, 20, 20, 16, 16, 1, 1, Integer.MAX_VALUE, Integer.MAX_VALUE)
+                        .isEmpty());
+    }
+
+    @Test
     void aBorderOfNoPixelsDrawsNoQuadForThatSide() {
         // A 20 by 20 image with no bottom border: the two bottom corners would be zero pixels
         // high, so they are skipped rather than drawn as a line, and the bands that would tile

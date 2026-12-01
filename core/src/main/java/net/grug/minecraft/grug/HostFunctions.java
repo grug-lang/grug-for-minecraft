@@ -4743,6 +4743,30 @@ public class HostFunctions {
         return file.isFile() ? file : null;
     }
 
+    /**
+     * The largest width or height, in screen pixels, that one overlay texture may be drawn at.
+     *
+     * <p>An overlay draws in screen pixels, so an 8K display at the game's scale 1 is 7680 by 4320
+     * and no box a GUI puts on the screen comes near 32768. A larger size is a mod's own arithmetic
+     * gone wrong rather than a look, and a nine-slice over it would tile its middle band once per
+     * image pixel until the render thread ran out of heap (#2096), so the size is refused.
+     */
+    static final int MAX_OVERLAY_TEXTURE_SIZE = 32768;
+
+    /**
+     * The most texture quads one overlay frame may draw, across every call it makes.
+     *
+     * <p>The pass records each quad as an object the render thread then draws, so the count is the
+     * frame's allocation: a borderless 1x1 image over 10000 by 10000 is about 10^8 quads, which
+     * allocates until the heap is gone (#2096). The bound is the frame's, not the call's, because a
+     * script that draws a large slice in a loop spends it just as fast as one oversized call.
+     * 262144 is 512 tiles a side, about 25 MB of quad objects, and it admits what a GUI really puts
+     * on the screen with room to spare: a 20 by 20 bordered image over a full 4K window at the
+     * game's scale 1 is 130351 quads. A call that asks for more than the frame has left is refused
+     * rather than drawn.
+     */
+    static final long MAX_OVERLAY_FRAME_TEXTURE_QUADS = 262144L;
+
     /** Why a texture refuses this rectangle, or null when it can record the drawing. */
     static String overlayRectangleProblem(double x, double y, double width, double height) {
         if (!Double.isFinite(x) || !Double.isFinite(y)) {
@@ -4752,9 +4776,25 @@ public class HostFunctions {
                     + y
                     + ".";
         }
+        if (!Double.isFinite(width) || !Double.isFinite(height)) {
+            return "The texture was not recorded. Its width and height have to be finite, and were "
+                    + width
+                    + ", "
+                    + height
+                    + ".";
+        }
         if (!(width > 0.0) || !(height > 0.0)) {
             return "The texture was not recorded. Its width and height have to be positive, and"
                     + " were "
+                    + width
+                    + ", "
+                    + height
+                    + ".";
+        }
+        if (width > MAX_OVERLAY_TEXTURE_SIZE || height > MAX_OVERLAY_TEXTURE_SIZE) {
+            return "The texture was not recorded. Its width and height have to be at most "
+                    + MAX_OVERLAY_TEXTURE_SIZE
+                    + " pixels, and were "
                     + width
                     + ", "
                     + height
@@ -4786,10 +4826,17 @@ public class HostFunctions {
         return null;
     }
 
-    /** Why the borders leave the image no middle tile, or null when they do. */
+    /**
+     * Why the borders leave the image no middle tile, or null when they do.
+     *
+     * <p>The sums are compared in long, so two borders cannot wrap to a negative int and pass. That
+     * also catches a border whose double saturated the cast at the call site: such a border is
+     * {@code Integer.MAX_VALUE}, which is at least any image's own int-sized dimension, so it
+     * leaves no middle and is refused here (#2096).
+     */
     static String overlayMiddleProblem(
             int left, int right, int top, int bottom, int textureWidth, int textureHeight) {
-        if (left + right >= textureWidth) {
+        if ((long) left + (long) right >= textureWidth) {
             return "The nine-slice was not recorded. Its left and right borders leave no middle"
                     + " column of a "
                     + textureWidth
@@ -4799,7 +4846,7 @@ public class HostFunctions {
                     + right
                     + ".";
         }
-        if (top + bottom >= textureHeight) {
+        if ((long) top + (long) bottom >= textureHeight) {
             return "The nine-slice was not recorded. Its top and bottom borders leave no middle row"
                     + " of a "
                     + textureHeight
@@ -4810,6 +4857,105 @@ public class HostFunctions {
                     + ".";
         }
         return null;
+    }
+
+    /**
+     * How many quads a nine-slice draws, as the upper bound of what {@link GrugNineSlice} records:
+     * four corners, the two horizontal bands tiled once per middle column, the two vertical bands
+     * once per middle row, and the middle once per column and row, which is the tile arithmetic of
+     * {@code GrugNineSlice.tile}. A border set that leaves no middle draws nothing.
+     */
+    static long overlayNineSliceQuadCount(
+            double width,
+            double height,
+            int textureWidth,
+            int textureHeight,
+            int left,
+            int right,
+            int top,
+            int bottom) {
+        long middleWidth = (long) textureWidth - left - right;
+        long middleHeight = (long) textureHeight - top - bottom;
+        if (middleWidth <= 0 || middleHeight <= 0) {
+            // A border this large leaves no middle, which the middle check refuses first, so only a
+            // direct call gets here and it has nothing to tile.
+            return 0L;
+        }
+        long columns = nineSliceBandTiles(width - left - right, middleWidth);
+        long rows = nineSliceBandTiles(height - top - bottom, middleHeight);
+        return 4L + 2L * columns + 2L * rows + columns * rows;
+    }
+
+    /**
+     * Why a nine-slice whose quads are counted refuses to be drawn, or null when the frame has room
+     * for them.
+     *
+     * <p>The count is worked out before the quads are allocated, and the frame's own total is what
+     * is compared against, so a loop of slicing calls cannot spend more than one frame's budget
+     * however each call looks on its own (#2096).
+     */
+    static String overlayNineSliceQuadsProblem(
+            long recorded,
+            long quads,
+            double width,
+            double height,
+            int left,
+            int right,
+            int top,
+            int bottom) {
+        if (quads <= MAX_OVERLAY_FRAME_TEXTURE_QUADS - recorded) {
+            return null;
+        }
+        return "The nine-slice was not recorded. It would draw up to "
+                + quads
+                + " quads, the pass has drawn "
+                + recorded
+                + " texture quads, and one overlay frame may draw at most "
+                + MAX_OVERLAY_FRAME_TEXTURE_QUADS
+                + " quads, over its "
+                + width
+                + " by "
+                + height
+                + " pixel rectangle with borders "
+                + left
+                + ", "
+                + right
+                + ", "
+                + top
+                + ", "
+                + bottom
+                + ".";
+    }
+
+    /**
+     * Why a plain texture refuses to be recorded, or null when the frame has room for its one quad.
+     */
+    static String overlayTextureQuadsProblem(long recorded) {
+        if (1L <= MAX_OVERLAY_FRAME_TEXTURE_QUADS - recorded) {
+            return null;
+        }
+        return "The texture was not recorded. The pass has drawn "
+                + recorded
+                + " texture quads, and one overlay frame may draw at most "
+                + MAX_OVERLAY_FRAME_TEXTURE_QUADS
+                + "."
+                + " A call that needs more of the frame than this has left is refused rather than"
+                + " drawn.";
+    }
+
+    /**
+     * How many tiles {@link GrugNineSlice} draws over one band of the length given, whose tile is
+     * {@code tile} pixels long: the whole tiles the band holds, plus the partial tile its last one
+     * can be, which its tile loop draws rather than dropping.
+     *
+     * <p>A band past the cap saturates there, so a caller that reached this before the size check
+     * cannot wrap the product the counts are summed into.
+     */
+    private static long nineSliceBandTiles(double band, long tile) {
+        if (!(band > 0.0)) {
+            return 0L;
+        }
+        return Math.min((long) Math.ceil(band / (double) tile), MAX_OVERLAY_FRAME_TEXTURE_QUADS);
     }
 
     private static boolean wholePixel(double value) {
@@ -4831,11 +4977,15 @@ public class HostFunctions {
         if (problem == null) {
             problem = overlayRectangleProblem(x, y, width, height);
         }
+        if (problem == null) {
+            problem = overlayTextureQuadsProblem(GrugOverlay.textureQuads());
+        }
         if (problem != null) {
             Grug.hostFunctionErrorHappened(
                     Grug.statePtr, "OverlayRenderContext.draw_texture: " + problem);
             return;
         }
+        GrugOverlay.recordTextureQuads(1L);
         GrugOverlay.recordTexture(GrugScreenTexture.plain(texture, x, y, width, height));
     }
 
@@ -4876,11 +5026,35 @@ public class HostFunctions {
                     overlayMiddleProblem(
                             (int) left, (int) right, (int) top, (int) bottom, size[0], size[1]);
         }
+        long quads = 0L;
+        if (problem == null) {
+            quads =
+                    overlayNineSliceQuadCount(
+                            width,
+                            height,
+                            size[0],
+                            size[1],
+                            (int) left,
+                            (int) right,
+                            (int) top,
+                            (int) bottom);
+            problem =
+                    overlayNineSliceQuadsProblem(
+                            GrugOverlay.textureQuads(),
+                            quads,
+                            width,
+                            height,
+                            (int) left,
+                            (int) right,
+                            (int) top,
+                            (int) bottom);
+        }
         if (problem != null) {
             Grug.hostFunctionErrorHappened(
                     Grug.statePtr, "OverlayRenderContext.draw_nine_slice: " + problem);
             return;
         }
+        GrugOverlay.recordTextureQuads(quads);
         GrugOverlay.recordTexture(
                 GrugScreenTexture.nineSlice(
                         texture,

@@ -54,6 +54,13 @@ public final class GrugNineSlice {
         }
         int middleWidth = textureWidth - left - right;
         int middleHeight = textureHeight - top - bottom;
+        // A border larger than the image wraps the subtraction above, which leaves a middle wider
+        // than the image it is cut from and quads of that wrapped border's own size. The host
+        // refuses such a call before it is recorded (#2096), so this only guards a direct caller,
+        // which draws nothing rather than a size nothing asked for.
+        if (middleWidth > textureWidth || middleHeight > textureHeight) {
+            return Collections.emptyList();
+        }
         if (middleWidth <= 0 || middleHeight <= 0) {
             return Collections.emptyList();
         }
