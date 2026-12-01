@@ -1,0 +1,267 @@
+# The Shape list tab overflowing: the reset deletes every set, then the Add in step 8 and fifteen more
+# make sixteen rows, so the list shows rows 0 to 14 with row 14 clipped at the bottom and the
+# scrollbar appears. A list that hides its last row, or a missing scrollbar, fails here. The fifteen
+# deletes after the capture leave the run with the one set the step 8 Add made. The whole window is
+# captured at GUI scale 2 with the shared chrome.
+step: number = 0
+# Whether the GUI scale is already set. Step 0 repeats every tick until the world settles, and a
+# setting is not something the settle wait itself should apply again.
+scaled: bool = false
+waited: number = 0
+shifts: number = 0
+# The list's last visible row before the sixteenth Add, so the wait below proves a frame drawn after
+# it rather than one already drawn for the earlier Adds.
+before: Option[Screenshot] = Option.new()
+
+# The last capture of the golden's own crop, and how many captures in a row have matched it, which
+# is what _settled counts.
+settle_shot: Option[Screenshot] = Option.new()
+settle_run: number = 0
+
+export init(ctx: TestInitContext) {
+    # The reset's sixteen deletes and the capture's own steps add more one-click ticks than the
+    # default 200 allows on the game's slower legs; every wait is condition-bounded.
+    ctx.set_max_ticks(2400)
+}
+
+export tick(ctx: TestTickContext) {
+    if step == 0 {
+        # S1: a screen capture runs at GUI scale 2, where the whole panel fits the 640-pixel GUI
+        # area and the window is 1280 by 720 pixels.
+        if not me.owned_screens_supported() or not me.world_overlay_supported() or me.on_dedicated_server() {
+            return
+        }
+        if not scaled {
+            ctx.set_gui_scale(2)
+            scaled = true
+        }
+        if not ctx.world_settled() {
+            # The settle is bounded by frames, not ticks, and the old loaders need more of them
+            # than a fixed 200-tick guard allows at the runner's clock speed: the wait ends on the
+            # condition and the test's own tick budget bounds it, as the room's settle at the top
+            # does. See coverage_render-Test.grug.
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        step = 1
+        ctx.not_done()
+        return
+    }
+
+    if step == 1 {
+        # S1: the port's about.json declares its open on B, so its run presses the world key,
+        # while the reference's opener is a Forge KeyMapping that only the game's own key handling
+        # reaches.
+        if me.is_reference() {
+            ctx.press_game_key(66)
+        } else {
+            ctx.press_world_key(66, false)
+        }
+        step = 2
+        ctx.not_done()
+        return
+    }
+
+    if step == 2 {
+        # S1: open, drawn and at the scale the captures were planned at.
+        if not ctx.screen_open() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The B binding should open Build Guide's screen.")
+            ctx.not_done()
+            return
+        }
+        if not ctx.overlay_drawn() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The screen should draw a frame.")
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        ctx.assert(ctx.screen_width() == 640, "GUI scale 2 should give a 640-pixel GUI area.")
+        step = 3
+        ctx.not_done()
+        return
+    }
+
+    if step == 3 {
+        # S2: the Shape list tab holds the reset's dropdown, Delete and Add, so the run starts
+        # from one fresh set whatever the run before it left.
+        ctx.click_screen(315, 40, 0)
+        step = 4
+        ctx.not_done()
+        return
+    }
+
+    if step == 4 {
+        if not ctx.overlay_drawn() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The Shape list tab should draw a frame.")
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        step = 5
+        ctx.not_done()
+        return
+    }
+
+    if step == 5 {
+        # The dropdown's V is at (145, 70), 20 by 20. The list is the child screen
+        # Screen.open_over draws over this one: it starts at (5, 90), is 160 wide and its rows are
+        # 20 tall.
+        ctx.click_screen(155, 80, 0)
+        step = 6
+        ctx.not_done()
+        return
+    }
+
+    if step == 6 {
+        # Dropdown row 1.
+        ctx.click_screen(85, 120, 0)
+        step = 7
+        ctx.not_done()
+        return
+    }
+
+    if step == 7 {
+        # Delete at (5, 155), 160 wide, removes the current set; sixteen clicks leave no set, and
+        # a click past the last set does nothing.
+        ctx.click_screen(85, 165, 0)
+        shifts = shifts + 1
+        if shifts < 16 {
+            ctx.not_done()
+            return
+        }
+        shifts = 0
+        step = 8
+        ctx.not_done()
+        return
+    }
+
+    if step == 8 {
+        # Add at (5, 90), 160 wide, appends iShapeNew at the player's feet and selects it.
+        ctx.click_screen(85, 100, 0)
+        step = 9
+        ctx.not_done()
+        return
+    }
+
+    if step == 9 {
+        # S4: Add at (5, 90), 160 wide, fifteen more times, for sixteen sets in all. The step 8 Add
+        # made the first one. Each Add selects the new row, so the sixteenth takes the selection
+        # off row 14, the last one the list shows; row 14's own strip is captured before that last
+        # click, so the wait below proves a frame drawn after it.
+        if shifts == 14 {
+            before.set(ctx.screenshot().capture(360, 700, 650, 720))
+        }
+        ctx.click_screen(85, 100, 0)
+        shifts = shifts + 1
+        if shifts < 15 {
+            ctx.not_done()
+            return
+        }
+        shifts = 0
+        step = 10
+        ctx.not_done()
+        return
+    }
+
+    if step == 10 {
+        # At scale 2 the list is (180, 70, 145, 290), so sixteen sets put rows 0 to 14 on screen
+        # with row 14 clipped to its top 10 pixels, and the scrollbar appears because maxScroll is
+        # 30. The sixteenth set is selected off screen, which clears row 14's selection fill, so
+        # the bottom strip has to differ from the frame captured before the last Add.
+        after: Screenshot = ctx.screenshot().capture(360, 700, 650, 720)
+        if after.change_from(before.unwrap()) < 5 {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The list never drew the sixteenth set, which clears the last visible row's selection.")
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        step = 12
+        ctx.not_done()
+        return
+    }
+
+    if step == 12 {
+        # The capture is taken from a state that has stopped moving: forty captures of this crop have
+        # to agree before the golden is compared, so a name still fading from green to white or a set
+        # whose block count is not final yet cannot be pinned. See _settled.
+        if not _settled(ctx, 0, 0, 1280, 720) {
+            ctx.not_done()
+            return
+        }
+        # The whole window, so the golden pins the shared chrome and the blurred background too.
+        ctx.screenshot().equals(r"screenshots/screen_shapelist_scrolled", 0, 0, 1280, 720)
+        step = 13
+        ctx.not_done()
+        return
+    }
+
+    if step == 13 {
+        # S6: Delete at (5, 155) fifteen times leaves one of the sixteen sets, so the next test
+        # starts with a single set.
+        ctx.click_screen(85, 165, 0)
+        shifts = shifts + 1
+        if shifts < 15 {
+            ctx.not_done()
+            return
+        }
+        shifts = 0
+        step = 14
+        ctx.not_done()
+        return
+    }
+
+    if step == 14 {
+        # S6: Escape closes the screen.
+        ctx.press_screen_key(256, false, false, true)
+        step = 15
+        ctx.not_done()
+        return
+    }
+
+    if step == 15 {
+        if ctx.screen_open() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "Escape should close the screen after the capture.")
+            ctx.not_done()
+            return
+        }
+        step = 16
+        ctx.not_done()
+        return
+    }
+
+    if step == 16 {
+        # Put the client's GUI scale back to the one its own automatic setting picks for the
+        # runner's 1280 by 720 window, so a later test that sets no scale finds the layout this
+        # one did. The capture above ran at the scale this test set.
+        ctx.set_gui_scale(3)
+    }
+}
+
+# True once forty captures of the golden's own crop in a row agree, so the golden is accepted from a
+# state that has stopped moving: a set's name fades from green to white over 20 ticks and its block
+# count is final only after the next world pass, so a capture taken on a tick count can catch either.
+# Forty captures span at least forty world ticks, which outlasts the fade, so a fade still running
+# changes one of them; a loader that shares the game thread may serve the same drawn frame to ten
+# ticks in a row, which is why two frames are not enough. The crop is the golden's own, so what the
+# run compares is what the golden compares. See #1752.
+local _settled(ctx: TestTickContext, x1: number, y1: number, x2: number, y2: number) bool {
+    now: Screenshot = ctx.screenshot().capture(x1, y1, x2, y2)
+    if not settle_shot.has() {
+        settle_shot.set(now)
+        settle_run = 0
+        return false
+    }
+    if now.change_from(settle_shot.unwrap()) > 0 {
+        settle_shot.set(now)
+        settle_run = 0
+        return false
+    }
+    settle_run = settle_run + 1
+    return settle_run >= 39
+}

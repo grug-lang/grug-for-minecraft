@@ -1,0 +1,331 @@
+# The Configuration tab with all three boxes flipped: async, random and persistence are clicked once
+# each, so a tick drawn outside its box fails here, and the port's run also reads its config file to
+# check each click wrote the flipped value. The reference's file is outside the tree a test can read,
+# so its capture is its own proof of the write. The same three boxes are clicked again after the
+# capture, so every value ends where the run found it. The whole window is captured at GUI scale 2
+# with the shared chrome.
+step: number = 0
+# Whether the GUI scale is already set. Step 0 repeats every tick until the world settles, and a
+# setting is not something the settle wait itself should apply again.
+scaled: bool = false
+waited: number = 0
+shifts: number = 0
+# The third box before its click, so the wait below proves a frame drawn after it rather than one
+# already drawn for the first two.
+before: Option[Screenshot] = Option.new()
+# The three values the run found in the config file, so the checks after the last click read a flip.
+was_async: bool = false
+was_random: bool = false
+was_persistence: bool = false
+
+# The last capture of the golden's own crop, and how many captures in a row have matched it, which
+# is what _settled counts.
+settle_shot: Option[Screenshot] = Option.new()
+settle_run: number = 0
+
+export init(ctx: TestInitContext) {
+    # The settle wait and the reset's clicks can take more ticks than the default 200 on the older
+    # loaders; every wait ends on its own condition, so this only bounds the test.
+    ctx.set_max_ticks(2400)
+}
+
+export tick(ctx: TestTickContext) {
+    if step == 0 {
+        # S1: a screen capture runs at GUI scale 2, where the whole panel fits the 640-pixel GUI
+        # area and the window is 1280 by 720 pixels.
+        if not me.owned_screens_supported() or not me.world_overlay_supported() or me.on_dedicated_server() {
+            return
+        }
+        if not scaled {
+            ctx.set_gui_scale(2)
+            scaled = true
+        }
+        if not ctx.world_settled() {
+            # The settle is bounded by frames, not ticks, and the old loaders need more of them
+            # than a fixed 200-tick guard allows at the runner's clock speed: the wait ends on the
+            # condition and the test's own tick budget bounds it, as the room's settle at the top
+            # does. See coverage_render-Test.grug.
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        step = 1
+        ctx.not_done()
+        return
+    }
+
+    if step == 1 {
+        # S1: the port's about.json declares its open on B, so its run presses the world key,
+        # while the reference's opener is a Forge KeyMapping that only the game's own key handling
+        # reaches.
+        if me.is_reference() {
+            ctx.press_game_key(66)
+        } else {
+            ctx.press_world_key(66, false)
+        }
+        step = 2
+        ctx.not_done()
+        return
+    }
+
+    if step == 2 {
+        # S1: open, drawn and at the scale the captures were planned at.
+        if not ctx.screen_open() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The B binding should open Build Guide's screen.")
+            ctx.not_done()
+            return
+        }
+        if not ctx.overlay_drawn() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The screen should draw a frame.")
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        ctx.assert(ctx.screen_width() == 640, "GUI scale 2 should give a 640-pixel GUI area.")
+        step = 3
+        ctx.not_done()
+        return
+    }
+
+    if step == 3 {
+        # S2: the Shape list tab holds the reset's dropdown, Delete and Add, so the run starts
+        # from one fresh set whatever the run before it left.
+        ctx.click_screen(315, 40, 0)
+        step = 4
+        ctx.not_done()
+        return
+    }
+
+    if step == 4 {
+        if not ctx.overlay_drawn() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The Shape list tab should draw a frame.")
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        step = 5
+        ctx.not_done()
+        return
+    }
+
+    if step == 5 {
+        # The dropdown's V is at (145, 70), 20 by 20. The list is the child screen
+        # Screen.open_over draws over this one: it starts at (5, 90), is 160 wide and its rows are
+        # 20 tall.
+        ctx.click_screen(155, 80, 0)
+        step = 6
+        ctx.not_done()
+        return
+    }
+
+    if step == 6 {
+        # Dropdown row 1.
+        ctx.click_screen(85, 120, 0)
+        step = 7
+        ctx.not_done()
+        return
+    }
+
+    if step == 7 {
+        # Delete at (5, 155), 160 wide, removes the current set; sixteen clicks leave no set, and
+        # a click past the last set does nothing.
+        ctx.click_screen(85, 165, 0)
+        shifts = shifts + 1
+        if shifts < 16 {
+            ctx.not_done()
+            return
+        }
+        shifts = 0
+        step = 8
+        ctx.not_done()
+        return
+    }
+
+    if step == 8 {
+        # Add at (5, 90), 160 wide, appends iShapeNew at the player's feet and selects it.
+        ctx.click_screen(85, 100, 0)
+        step = 9
+        ctx.not_done()
+        return
+    }
+
+    if step == 9 {
+        # S3: the capture's own tab.
+        ctx.click_screen(440, 40, 0)
+        step = 10
+        ctx.not_done()
+        return
+    }
+
+    if step == 10 {
+        if not ctx.overlay_drawn() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The capture's tab should draw a frame.")
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        step = 11
+        ctx.not_done()
+        return
+    }
+
+    if step == 11 {
+        # S4: the async box is at (255, 60), 20 by 20, the first of the three config boxes. The port's
+        # config lives in the mod's files tree, which File.open reads, so the file checks below are
+        # the port's own: the reference writes <gameDir>/config/buildguide.cfg instead, outside the
+        # tree a test can read, and is checked by the capture alone. The click and the capture are
+        # the same on both sides.
+        if not me.is_reference() {
+            files: File = File.open(r"files")
+            config: Option[string] = files.read_text("config/buildguide.cfg")
+            ctx.assert(config.has(), "The config file should exist before the boxes are flipped.")
+            found: string = config.unwrap()
+            was_async = String.index_of(found, "asyncEnabled = true") >= 0
+            was_random = String.index_of(found, "shapeListRandomColorsDefaultEnabled = true") >= 0
+            was_persistence = String.index_of(found, "persistenceEnabled = true") >= 0
+        }
+        ctx.click_screen(265, 70, 0)
+        step = 12
+        ctx.not_done()
+        return
+    }
+
+    if step == 12 {
+        # The random box at (255, 110).
+        ctx.click_screen(265, 120, 0)
+        step = 13
+        ctx.not_done()
+        return
+    }
+
+    if step == 13 {
+        # The persistence box at (255, 160), so all three are flipped for the capture. Its own box
+        # is captured before the click, so a frame drawn for the two earlier clicks cannot answer
+        # for this one.
+        before.set(ctx.screenshot().capture(508, 318, 554, 356))
+        ctx.click_screen(265, 170, 0)
+        step = 14
+        ctx.not_done()
+        return
+    }
+
+    if step == 14 {
+        # S5: the third box's tick has to be drawn before the capture reads the window, which a
+        # frame drawn since this box's own click is the only thing that can show.
+        after: Screenshot = ctx.screenshot().capture(508, 318, 554, 356)
+        if after.change_from(before.unwrap()) < 1 {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The persistence box's tick never appeared after its click.")
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        # Each click writes the config file at once, so the port's file holds all three flipped
+        # values. The reference's file is outside the tree a test can read, so it is skipped here.
+        if not me.is_reference() {
+            files: File = File.open(r"files")
+            config: Option[string] = files.read_text("config/buildguide.cfg")
+            ctx.assert(config.has(), "Clicking the config boxes should leave the config file readable.")
+            text: string = config.unwrap()
+            ctx.assert((String.index_of(text, "asyncEnabled = true") >= 0) != was_async, "The async box should write the opposite of the value it found.")
+            ctx.assert((String.index_of(text, "shapeListRandomColorsDefaultEnabled = true") >= 0) != was_random, "The random box should write the opposite of the value it found.")
+            ctx.assert((String.index_of(text, "persistenceEnabled = true") >= 0) != was_persistence, "The persistence box should write the opposite of the value it found.")
+        }
+        step = 15
+        ctx.not_done()
+        return
+    }
+
+    if step == 15 {
+        # The capture is taken from a state that has stopped moving: forty captures of this crop have
+        # to agree before the golden is compared, so a name still fading from green to white or a set
+        # whose block count is not final yet cannot be pinned. See _settled.
+        if not _settled(ctx, 0, 0, 1280, 720) {
+            ctx.not_done()
+            return
+        }
+        # The whole window, so the golden pins the shared chrome and the blurred background too.
+        ctx.screenshot().equals(r"screenshots/screen_config_toggled", 0, 0, 1280, 720)
+        step = 16
+        ctx.not_done()
+        return
+    }
+
+    if step == 16 {
+        # S6: the same three boxes are clicked again, so every value ends where the run found it.
+        ctx.click_screen(265, 70, 0)
+        step = 17
+        ctx.not_done()
+        return
+    }
+
+    if step == 17 {
+        # The second box.
+        ctx.click_screen(265, 120, 0)
+        step = 18
+        ctx.not_done()
+        return
+    }
+
+    if step == 18 {
+        # The third box, after which the file holds the values the run found.
+        ctx.click_screen(265, 170, 0)
+        step = 19
+        ctx.not_done()
+        return
+    }
+
+    if step == 19 {
+        # S6: Escape closes the screen.
+        ctx.press_screen_key(256, false, false, true)
+        step = 20
+        ctx.not_done()
+        return
+    }
+
+    if step == 20 {
+        if ctx.screen_open() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "Escape should close the screen after the capture.")
+            ctx.not_done()
+            return
+        }
+        step = 21
+        ctx.not_done()
+        return
+    }
+
+    if step == 21 {
+        # Put the client's GUI scale back to the one its own automatic setting picks for the
+        # runner's 1280 by 720 window, so a later test that sets no scale finds the layout this
+        # one did. The capture above ran at the scale this test set.
+        ctx.set_gui_scale(3)
+    }
+}
+
+# True once forty captures of the golden's own crop in a row agree, so the golden is accepted from a
+# state that has stopped moving: a set's name fades from green to white over 20 ticks and its block
+# count is final only after the next world pass, so a capture taken on a tick count can catch either.
+# Forty captures span at least forty world ticks, which outlasts the fade, so a fade still running
+# changes one of them; a loader that shares the game thread may serve the same drawn frame to ten
+# ticks in a row, which is why two frames are not enough. The crop is the golden's own, so what the
+# run compares is what the golden compares. See #1752.
+local _settled(ctx: TestTickContext, x1: number, y1: number, x2: number, y2: number) bool {
+    now: Screenshot = ctx.screenshot().capture(x1, y1, x2, y2)
+    if not settle_shot.has() {
+        settle_shot.set(now)
+        settle_run = 0
+        return false
+    }
+    if now.change_from(settle_shot.unwrap()) > 0 {
+        settle_shot.set(now)
+        settle_run = 0
+        return false
+    }
+    settle_run = settle_run + 1
+    return settle_run >= 39
+}
