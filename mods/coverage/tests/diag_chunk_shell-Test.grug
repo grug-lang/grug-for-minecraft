@@ -1,0 +1,44 @@
+# Throwaway diagnostic: prints what the radius-27 room's far wall and ceiling hold, so one leg says
+# whether the shell is missing from the world or present but uncompiled. It must not land.
+step: number = 0
+room: bool = false
+waited: number = 0
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(2400)
+}
+
+export tick(ctx: TestTickContext) {
+    if step == 0 {
+        if not room {
+            ctx.set_box_radius(27)
+            room = true
+            ctx.not_done()
+            return
+        }
+        waited = waited + 1
+        if not ctx.world_settled() and waited < 1500 {
+            ctx.not_done()
+            return
+        }
+        feet: Vec3 = ctx.get_player().position()
+        px: number = Math.floor(feet.x())
+        py: number = Math.floor(feet.y())
+        pz: number = Math.floor(feet.z())
+        print3("DIAG feet", px, py, pz)
+        print2("DIAG settled after", waited)
+        level: Level = ctx.get_client_level()
+        print2("DIAG wall py-1 ", level.get_block(px, py - 1, pz + 28))
+        print2("DIAG wall py+5 ", level.get_block(px, py + 5, pz + 28))
+        print2("DIAG wall py+20", level.get_block(px, py + 20, pz + 28))
+        print2("DIAG wall py+40", level.get_block(px, py + 40, pz + 28))
+        print2("DIAG wall py+54", level.get_block(px, py + 54, pz + 28))
+        print2("DIAG ceil mid  ", level.get_block(px, py + 55, pz))
+        print2("DIAG ceil side ", level.get_block(px + 10, py + 55, pz + 10))
+        print2("DIAG near wall ", level.get_block(px, py + 5, pz - 28))
+        print2("DIAG side wall ", level.get_block(px + 28, py + 5, pz))
+        print2("DIAG air inside", level.get_block(px, py + 5, pz + 5))
+        step = 1
+        return
+    }
+}
