@@ -606,7 +606,7 @@ class HostFunctionsStaleIdTest {
         GrugOverlay.openRender(426, 240, 125, 37, 176, 166, 310, 12);
         long context = live(GrugEntityType.OverlayRenderContext, GrugOverlay.context());
 
-        HostFunctions.OverlayRenderContext_draw_item(context, item, 0, 0);
+        HostFunctions.OverlayRenderContext_draw_item(context, item, 1, 0, 0);
 
         assertEquals(
                 List.of(staleMessage("OverlayRenderContext.draw_item", "item", item)), reports);

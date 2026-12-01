@@ -107,6 +107,11 @@ stale_step: number = -1
 # test knows the HUD context is kept before it opens the screen that stops HUD passes.
 hud_mark: bool = false
 
+# Whether the overlay fills an opaque red square above the box, which the chord Ctrl+Shift+F (70)
+# toggles and overlay_fill-Test turns on and off again, for the same reason the textures are off by
+# default.
+fill_on: bool = false
+
 # Covers the overlay host functions through a real screen: the context's numbers and modifiers,
 # draw_item, draw_box, take, the cursor the reference deletes, give_item and give_item_stack, and
 # the loader's item list behind item_at. The box sits at the centre of the screen, where the
@@ -121,7 +126,7 @@ export render(ctx: OverlayRenderContext) {
     }
     box_x: number = Math.floor(ctx.screen_width() / 2) - 9
     box_y: number = Math.floor(ctx.screen_height() / 2) - 9
-    ctx.draw_item(item_at(0), box_x + 1, box_y + 1)
+    ctx.draw_item(item_at(0), 1, box_x + 1, box_y + 1)
     # A line of text above the box, drawn with the game's font (OverlayRenderContext.draw_text, #865).
     ctx.draw_text("coverage overlay text", box_x - 40, box_y - 12, Color.rgb(255, 255, 255))
     if ctx.screen_serial() != last_serial {
@@ -153,6 +158,12 @@ export render(ctx: OverlayRenderContext) {
         # name that another mod also ships is served from whichever mod comes first (#2094).
         ctx.draw_texture(r"assets/grug/textures/gui/overlay_draw.png", texture_x, box_y, 18, 18)
         ctx.draw_nine_slice(r"assets/grug/textures/gui/overlay_draw.png", texture_x, box_y + 20, 36, 36, 6, 6, 6, 6)
+    }
+    # An opaque square directly above the box while a test proves OverlayRenderContext.draw_fill
+    # (#867): every pixel the call names is replaced, which the capture can tell from a call
+    # that drew nothing.
+    if fill_on {
+        ctx.draw_fill(box_x, box_y - 26, box_x + 18, box_y - 8, Color.rgba(255, 0, 0, 255))
     }
 }
 
@@ -276,6 +287,12 @@ export key(ctx: OverlayKeyContext) {
         if not ctx.repeat() {
             texture_on = not texture_on
         }
+        ctx.take()
+    }
+    # Ctrl+Shift+F toggles the fill of #867 the same way, and is taken whatever state it leaves
+    # it in.
+    if ctx.key() == 70 and ctx.ctrl() and ctx.shift() {
+        fill_on = not fill_on
         ctx.take()
     }
 }

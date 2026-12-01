@@ -1,0 +1,148 @@
+# Covers OverlayRenderContext.draw_fill (#867): JEI's recipe screen dims the whole window behind
+# itself with one flat rectangle, so the entry fills the pixels it names from a real render pass.
+# The coverage overlay fills an opaque red square directly above its box while the chord Ctrl+Shift+F
+# switches the fill on, so the frame changes over the whole captured rectangle: a call that drew
+# nothing, or a fill that landed somewhere else, would leave it unchanged. The chord switches the
+# fill off again, because the overlay draws on every mod's screens and a fill left on would change
+# every later capture in the run. The smoketest paints nothing, so it makes the call and skips the
+# captures.
+started: bool = false
+opened: bool = false
+waited: number = 0
+step: number = 0
+attempts: number = 0
+retry_at: number = 0
+before: Option[Screenshot] = Option.new()
+
+# The window is 1280 by 720 at a GUI scale of 3, which the crop below assumes, as the item list's
+# own capture test explains.
+frame_scale: number = 3
+
+export init(ctx: TestInitContext) {
+    # A loader that reads the back buffer can serve a capture a frame drawn several ticks ago, so
+    # the fill is waited for in captures taken 30 ticks apart, up to eight times.
+    ctx.set_max_ticks(600)
+}
+
+export tick(ctx: TestTickContext) {
+    if not started {
+        started = true
+        if not me.overlay_supported() {
+            # This loader draws no overlays; the deviation is in about.json.
+            return
+        }
+        ctx.close_screen()
+        ctx.not_done()
+        return
+    }
+
+    # A world frame has to be drawn before a screen that shows the player opens (#1287).
+    if not opened {
+        waited = waited + 1
+        ctx.assert(waited < 1000, "The world should settle before the inventory opens.")
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        ctx.open_inventory(ctx.get_player())
+        opened = true
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    if not ctx.screen_open() {
+        waited = waited + 1
+        ctx.assert(waited < 100, "The player's inventory screen should open.")
+        ctx.not_done()
+        return
+    }
+
+    if not ctx.overlay_drawn() {
+        waited = waited + 1
+        ctx.assert(waited < 200, "A frame with the overlay should be drawn on the open screen.")
+        ctx.not_done()
+        return
+    }
+
+    # The fill covers the middle of the screen, which is the inventory's own opaque panel, so the
+    # world behind cannot be what changes.
+    if me.loader_name() == "smoketest" {
+        # Nothing is painted, so a capture has no frame to compare: the call is made and the test
+        # skips the captures, which the covers-leg run proves instead.
+        if step == 0 {
+            ctx.assert(ctx.press_screen_key(70, true, true, true), "The overlay should take Ctrl+Shift+F.")
+            step = 1
+            ctx.not_done()
+            return
+        }
+        ctx.close_screen()
+        return
+    }
+
+    if step == 0 {
+        ctx.assert(ctx.screen_width() == 426 or ctx.screen_width() == 427, "The CI window should be 1280x720 at a GUI scale of 3.")
+        before.set(ctx.screenshot().capture(_left(ctx), _top(ctx), _right(ctx), _bottom(ctx)))
+        step = 1
+        ctx.not_done()
+        return
+    }
+
+    if step == 1 {
+        ctx.assert(ctx.press_screen_key(70, true, true, true), "The overlay should take Ctrl+Shift+F.")
+        retry_at = ctx.current_tick()
+        step = 2
+        ctx.not_done()
+        return
+    }
+
+    # A frame is not drawn between every two ticks, and the older loaders read the back buffer
+    # rather than waiting for a frame of their own, so the fill is waited for instead of assumed.
+    if ctx.current_tick() < retry_at + 30 {
+        ctx.not_done()
+        return
+    }
+    after: Screenshot = ctx.screenshot().capture(_left(ctx), _top(ctx), _right(ctx), _bottom(ctx))
+    # The fill is opaque and covers the crop's middle, and the one pixel of margin on each side
+    # stays the panel's own, so a frame that drew it changes nearly all of the crop at once.
+    if after.change_from(before.unwrap()) < 90 {
+        attempts = attempts + 1
+        ctx.assert(attempts < 8, "The overlay's fill never reached the frame.")
+        retry_at = ctx.current_tick()
+        ctx.not_done()
+        return
+    }
+    # The same chord switches the fill off again, so no capture after this test can see it.
+    ctx.assert(ctx.press_screen_key(70, true, true, true), "The overlay should take Ctrl+Shift+F again.")
+    ctx.close_screen()
+}
+
+# The rectangle the fill covers, in scaled pixels: the fill starts nine pixels left of the middle
+# and 35 above it, and is 18 by 18. One pixel of margin on every side holds it with a column and a
+# row of the panel's own pixels around it, so a fill that landed one pixel off still changes the
+# crop.
+local _left(ctx: TestTickContext) number {
+    return (_middle_x(ctx) - 10) * frame_scale
+}
+
+local _top(ctx: TestTickContext) number {
+    return (_middle_y(ctx) - 36) * frame_scale
+}
+
+local _right(ctx: TestTickContext) number {
+    return (_middle_x(ctx) + 10) * frame_scale
+}
+
+local _bottom(ctx: TestTickContext) number {
+    return (_middle_y(ctx) - 16) * frame_scale
+}
+
+# The middle of the screen in scaled pixels, which is where the coverage overlay draws its box.
+local _middle_x(ctx: TestTickContext) number {
+    return Math.floor(ctx.screen_width() / 2)
+}
+
+local _middle_y(ctx: TestTickContext) number {
+    screen_height: number = ctx.gui_top() * 2 + ctx.gui_height()
+    return Math.floor(screen_height / 2)
+}

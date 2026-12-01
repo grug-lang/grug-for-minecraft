@@ -46,6 +46,7 @@ public final class GrugOverlay {
         private Context() {}
     }
 
+    private static final List<GrugScreenFill> FILLS = new ArrayList<>();
     private static final List<GrugScreenTexture> TEXTURES = new ArrayList<>();
 
     /**
@@ -696,6 +697,7 @@ public final class GrugOverlay {
         if (open) {
             throw Grug.fatal("An overlay pass is already open.");
         }
+        FILLS.clear();
         TEXTURES.clear();
         ITEMS.clear();
         BOXES.clear();
@@ -716,6 +718,19 @@ public final class GrugOverlay {
         GrugOverlay.button = button;
         GrugOverlay.shift = shift;
         open = true;
+    }
+
+    /**
+     * Records one flat rectangle for the render pass to fill.
+     *
+     * @return false when no render pass is open. The caller reports that rather than this class.
+     */
+    public static boolean recordFill(double x1, double y1, double x2, double y2, int argb) {
+        if (!isRender()) {
+            return false;
+        }
+        FILLS.add(new GrugScreenFill(x1, y1, x2, y2, argb));
+        return true;
     }
 
     /**
@@ -752,11 +767,11 @@ public final class GrugOverlay {
      * @return false when no render pass is open. The caller reports that rather than this class, so
      *     the message names the call and where it is legal.
      */
-    public static boolean recordItem(Object item, double x, double y) {
+    public static boolean recordItem(Object item, int count, double x, double y) {
         if (!isRender()) {
             return false;
         }
-        ITEMS.add(new GrugScreenItemDraw(item, x, y));
+        ITEMS.add(new GrugScreenItemDraw(item, count, x, y));
         return true;
     }
 
@@ -827,6 +842,7 @@ public final class GrugOverlay {
         }
         GrugOverlayGeometry geometry =
                 new GrugOverlayGeometry(
+                        new ArrayList<>(FILLS),
                         new ArrayList<>(TEXTURES),
                         new ArrayList<>(ITEMS),
                         new ArrayList<>(BOXES),

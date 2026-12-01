@@ -12,6 +12,7 @@ import net.grug.minecraft.grug.GrugOverlayGeometry;
 import net.grug.minecraft.grug.GrugOverlayScripts;
 import net.grug.minecraft.grug.GrugOwnedScreens;
 import net.grug.minecraft.grug.GrugScreenBox;
+import net.grug.minecraft.grug.GrugScreenFill;
 import net.grug.minecraft.grug.GrugScreenItemDraw;
 import net.grug.minecraft.grug.GrugScreenText;
 import net.grug.minecraft.grug.GrugScreenTexture;
@@ -189,12 +190,16 @@ public final class GrugOverlayHost {
     }
 
     /**
-     * Draws what one render pass recorded: the textures, item icons, texts, highlight boxes and
-     * tooltips, in the order it drew them. An overlay's pass and a mod screen's {@code
+     * Draws what one render pass recorded: the flat fills, textures, item icons, texts, highlight
+     * boxes and tooltips, in the order it drew them. An overlay's pass and a mod screen's {@code
      * screen_render} both land here, so the two draws look the same and the tooltip stays over
      * everything else.
      */
     public static void drawGeometry(Minecraft minecraft, GrugOverlayGeometry geometry) {
+        for (GrugScreenFill rect : geometry.fills()) {
+            Gui.drawRect(
+                    (int) rect.x1(), (int) rect.y1(), (int) rect.x2(), (int) rect.y2(), rect.argb());
+        }
         drawTextures(minecraft, geometry.textures());
         // The item draw scales its model by ten and shades it with the game's fixed-function
         // lights, so a normalizing capability the frame left on renders each icon's left face
@@ -224,10 +229,18 @@ public final class GrugOverlayHost {
                 renderItem.zLevel = 200.0F;
                 try {
                     for (GrugScreenItemDraw item : geometry.items()) {
+                        if (item.count() == 0) continue;
+                        ItemStack stack = new ItemStack((Item) item.item(), item.count());
                         renderItem.renderItemIntoGUI(
                                 minecraft.fontRenderer,
                                 minecraft.renderEngine,
-                                new ItemStack((Item) item.item()),
+                                stack,
+                                (int) item.x(),
+                                (int) item.y());
+                        renderItem.renderItemOverlayIntoGUI(
+                                minecraft.fontRenderer,
+                                minecraft.renderEngine,
+                                stack,
                                 (int) item.x(),
                                 (int) item.y());
                     }
