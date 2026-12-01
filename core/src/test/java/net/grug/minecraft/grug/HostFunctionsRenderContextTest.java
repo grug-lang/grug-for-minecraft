@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.File;
+import java.io.IOException;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Proxy;
@@ -207,6 +208,18 @@ class HostFunctionsRenderContextTest {
     }
 
     @Test
+    void aFrameBoxAtTheCubeLimitIsAccepted() {
+        GrugRenderPass.openFrame(0.0, 0.0);
+        long context = contextId();
+
+        HostFunctions.RenderFrameContext_draw_box(context, BOX_TEXTURE, 0, 0, 0, 16, 16, 16);
+
+        assertTrue(drain().isEmpty(), "A box of exactly the limit is accepted.");
+        GrugBoxDraw draw = (GrugBoxDraw) GrugRenderPass.closeFrame().draws().get(0);
+        assertEquals(4096, draw.cubeCount(), "16 blocks on each axis is the limit.");
+    }
+
+    @Test
     void aFrameBoxCoveringMoreCubesThanTheLimitIsRefusedAndNamesTheCount() {
         GrugRenderPass.openFrame(0.0, 0.0);
         long context = contextId();
@@ -234,6 +247,30 @@ class HostFunctionsRenderContextTest {
         assertEquals(2, reports.size(), "Every refused path is reported.");
         assertTrue(reports.get(0).contains("assets tree"), reports.get(0));
         assertTrue(reports.get(1).contains("assets tree"), reports.get(1));
+        assertTrue(GrugRenderPass.closeFrame().draws().isEmpty(), "A refused box draws nothing.");
+    }
+
+    @Test
+    void aFrameBoxTextureThatResolvesOutsideTheAssetsTreeIsRefused() throws IOException {
+        Path secret = mods.resolve("secret.png");
+        Files.write(secret, new byte[] {1});
+        Path link = mods.resolve("coverage/assets/grug/textures/block/link.png");
+        Files.createSymbolicLink(link, secret);
+
+        GrugRenderPass.openFrame(0.0, 0.0);
+        long context = contextId();
+
+        // The path itself is inside the tree, and the file it names is not.
+        HostFunctions.RenderFrameContext_draw_box(
+                context, "coverage/assets/grug/textures/block/link.png", 0, 0, 0, 1, 1, 1);
+        // A path the filesystem cannot resolve is no file either.
+        HostFunctions.RenderFrameContext_draw_box(
+                context, BOX_TEXTURE + "\u0000", 0, 0, 0, 1, 1, 1);
+
+        List<String> reports = drain();
+        assertEquals(2, reports.size(), "Every refused path is reported.");
+        assertTrue(reports.get(0).contains("not a file the mod ships"), reports.get(0));
+        assertTrue(reports.get(1).contains("not a file the mod ships"), reports.get(1));
         assertTrue(GrugRenderPass.closeFrame().draws().isEmpty(), "A refused box draws nothing.");
     }
 

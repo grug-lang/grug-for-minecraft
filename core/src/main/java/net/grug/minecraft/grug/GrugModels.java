@@ -105,12 +105,15 @@ public final class GrugModels {
     }
 
     /**
-     * Where a model's resource path is on disk: its own path when it is absolute, else in a mod.
+     * Where a model's resource path is on disk, which has to be inside a mod's own {@code assets}
+     * tree: a {@code ..} segment, an absolute name or a link that points out of the tree is a
+     * defect rather than a model to read.
      */
-    private static File modelPath(File modsDir, String resourcePath) {
-        File file = new File(resourcePath);
-        if (!file.isAbsolute()) {
-            file = new File(modsDir, resourcePath);
+    private static File modelPath(File modsDir, String resourcePath) throws Defect {
+        File file = GrugResourceIndex.assetsPath(modsDir, resourcePath);
+        if (file == null) {
+            throw new Defect(
+                    "The model " + resourcePath + " is not a file under a mod's assets directory.");
         }
         return file;
     }
