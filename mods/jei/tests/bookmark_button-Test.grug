@@ -1,0 +1,205 @@
+# The bookmark button: the reference's 20 by 20 button at the bottom left of the display area shows
+# and hides the bookmark list, a left press on it plays the button sound and toggles (BookmarkButton
+# .onMouseClicked), and a press of another button never reaches it (Button.isValidClickButton). The
+# button declines a toggle while the list is empty or the screen has no room for the list, because
+# onMouseClicked asks isListDisplayed after playing its sound. The sound is why the smoketest marks
+# this run STUBBED: the host has no sound pool, so has_sound answers false for every name and the run
+# is STUBBED, as the entry says. The host also estimates the page number's width, which stubs any
+# frame of the list on its own (search-Test).
+# See #868.
+
+started: bool = false
+opened: bool = false
+waited: number = 0
+step: number = 0
+
+export tick(ctx: TestTickContext) {
+    if not started {
+        started = true
+        if not me.overlay_supported() {
+            # This loader draws no overlays; the deviation is in about.json.
+            return
+        }
+        if me.on_dedicated_server() {
+            # The pointer the list is hovered with and the file are the client's, and the server's
+            # test has neither.
+            return
+        }
+        # The list starts empty, which is what the file says on the first world frame.
+        _write(ctx, "")
+        ctx.close_screen()
+        ctx.not_done()
+        return
+    }
+
+    if not opened {
+        waited = waited + 1
+        ctx.assert(waited < 1000, "The world should settle before the inventory opens.")
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        ctx.open_inventory(ctx.get_player())
+        opened = true
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    if not ctx.screen_open() {
+        waited = waited + 1
+        ctx.assert(waited < 100, "The player's inventory screen should open.")
+        ctx.not_done()
+        return
+    }
+
+    if not ctx.overlay_drawn() {
+        waited = waited + 1
+        ctx.assert(waited < 200, "A frame with the overlay should be drawn on the open screen.")
+        ctx.not_done()
+        return
+    }
+
+    if step == 0 {
+        # The button declines to show an empty list, so the press is the screen's.
+        ctx.assert(not ctx.click_screen(_button_x(), _button_y(ctx), 0), "The bookmark button should decline to toggle an empty list.")
+        # Bookmark the first ingredient, so the list has something to show.
+        ctx.clear_carried_item()
+        ctx.clear_held_item(ctx.get_player())
+        _click(ctx, _item_x(ctx, 0), _item_y(0), 1)
+        step = 1
+        ctx.not_done()
+        return
+    }
+
+    if step == 1 {
+        if not _arrived(ctx, 0) {
+            ctx.not_done()
+            return
+        }
+        ctx.clear_held_item(ctx.get_player())
+        ctx.assert(ctx.press_screen_key(65, false, false, true), "The bookmark key should take the press over an ingredient.")
+        ctx.assert(_file(ctx) == _line(0), "The bookmark key should save the bookmark.")
+        step = 2
+        ctx.not_done()
+        return
+    }
+
+    if step == 2 {
+        # The list is shown; the button hides it, and a hidden list takes no press on its cells.
+        ctx.assert(ctx.click_screen(_button_x(), _button_y(ctx), 0), "The bookmark button should take a left press while the list is shown.")
+        ctx.assert(not ctx.click_screen(_bookmark_x(0), _bookmark_y(0), 1), "A hidden bookmark list should take no press.")
+        step = 3
+        ctx.not_done()
+        return
+    }
+
+    if step == 3 {
+        # The same press shows it again, and its cell gives the bookmark.
+        ctx.assert(ctx.click_screen(_button_x(), _button_y(ctx), 0), "The bookmark button should take a press while the list is hidden.")
+        ctx.clear_held_item(ctx.get_player())
+        _click(ctx, _bookmark_x(0), _bookmark_y(0), 1)
+        step = 4
+        ctx.not_done()
+        return
+    }
+
+    if step == 4 {
+        if not _arrived(ctx, 0) {
+            ctx.not_done()
+            return
+        }
+        ctx.clear_held_item(ctx.get_player())
+        # Only a left press reaches the button, so a right press is the screen's and the list stays.
+        ctx.assert(not ctx.click_screen(_button_x(), _button_y(ctx), 1), "A right press on the bookmark button should be left to the screen.")
+        _click(ctx, _bookmark_x(0), _bookmark_y(0), 1)
+        step = 5
+        ctx.not_done()
+        return
+    }
+
+    if not _arrived(ctx, 0) {
+        ctx.not_done()
+        return
+    }
+    ctx.clear_held_item(ctx.get_player())
+    # The file outlives the test, and a later test's capture must not have this list drawn over it,
+    # so the bookmark is cleared from it before the screen closes.
+    _write(ctx, "")
+    ctx.close_screen()
+}
+
+local _write(ctx: TestTickContext, text: string) {
+    files: File = File.open(r"files")
+    files.write_text(_path(ctx), text)
+}
+
+local _path(ctx: TestTickContext) string {
+    return String.concat("jei/bookmarks/", String.concat(ctx.get_client_level().name(), ".ini"))
+}
+
+local _file(ctx: TestTickContext) string {
+    files: File = File.open(r"files")
+    text: Option[string] = files.read_text(_path(ctx))
+    ctx.assert(text.has(), "The bookmark file should exist once a change was saved.")
+    return text.unwrap()
+}
+
+local _line(index: number) string {
+    return String.concat("O:", String.concat(String.from_number(index), String.from_character(10)))
+}
+
+local _click(ctx: TestTickContext, x: number, y: number, button: number) {
+    ctx.assert(ctx.click_screen(x, y, button), "The overlay should take a press on its list.")
+}
+
+local _arrived(ctx: TestTickContext, index: number) bool {
+    waited = waited + 1
+    ctx.assert(waited < 200, "The item a press on the list gives should reach the player's hand.")
+    held: Option[Item] = ctx.get_player().get_held_item()
+    if not held.has() {
+        return false
+    }
+    ctx.assert(equals(held.unwrap(), item_at(index)), "A press on the list should give its own bookmark.")
+    return true
+}
+
+# The button is 20 pixels square, inset 6 pixels at the bottom left of the display area.
+local _button_x() number {
+    return 6 + 10
+}
+
+local _button_y(ctx: TestTickContext) number {
+    return ctx.gui_top() * 2 + ctx.gui_height() - 6 - 10
+}
+
+local _bookmark_x(column: number) number {
+    return 6 + column * 18 + 9
+}
+
+local _bookmark_y(row: number) number {
+    return 28 + row * 18 + 9
+}
+
+local _item_x(ctx: TestTickContext, column: number) number {
+    return _grid_x(ctx) + column * 18 + 9
+}
+
+local _item_y(row: number) number {
+    return 28 + row * 18 + 9
+}
+
+local _grid_x(ctx: TestTickContext) number {
+    display_left: number = ctx.gui_left() + ctx.gui_width()
+    available_width: number = ctx.screen_width() - display_left - 12
+    return display_left + 6 + (available_width - _columns(ctx) * 18)
+}
+
+local _columns(ctx: TestTickContext) number {
+    available_width: number = ctx.screen_width() - ctx.gui_left() - ctx.gui_width() - 12
+    columns: number = Math.floor(available_width / 18)
+    if columns > 9 {
+        columns = 9
+    }
+    return columns
+}

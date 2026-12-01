@@ -84,6 +84,42 @@ max_history: number = 100
 field_visible: bool = false
 seen_screen: number = -1
 
+# The bookmarks, oldest first and one item index per line, the reference's BookmarkList order. An
+# item's identity is its index in the host's full item list, because no call answers the registry
+# name a reference bookmark holds; about.json records that. The file holds one "O:<index>" line per
+# bookmark, which is the reference's marker for an ingredient that is not a stack with components.
+bookmarks: string = ""
+bookmark_count: number = 0
+
+# Whether the bookmark list is shown, the reference's bookmarkOverlayEnabled: the button flips it,
+# and every change of the list sets it to whether the list is empty, which is what the reference's
+# source-list listener does. Ctrl+O hides it with the item list, because isBookmarkOverlayEnabled
+# asks the overlay's own toggle too.
+bookmarks_shown: bool = true
+bookmark_page: number = 0
+
+# The world whose bookmark file is loaded, and whether one has been loaded yet: the reference loads
+# the file once per session for the world it is in, and the port loads it again when the world's
+# name changes.
+bookmark_level: string = ""
+bookmark_loaded: bool = false
+
+# The bookmark key, the reference's key.jei.bookmark default, the letter A.
+bookmark_key: number = 65
+
+# The reference's 20 by 20 bookmark button, drawn at the bottom left of the display area.
+bookmark_button_size: number = 20
+
+# The last frame's geometry and pointer. The key context has neither, and the bookmark key needs
+# the ingredient under the pointer, so render records them.
+frame_mouse_x: number = 0
+frame_mouse_y: number = 0
+frame_screen_width: number = 0
+frame_screen_height: number = 0
+frame_gui_left: number = 0
+frame_gui_width: number = 0
+frame_valid: bool = false
+
 # The reference's search field height (IngredientListOverlay.SEARCH_HEIGHT), and the most characters
 # its text field lets the player type.
 search_height: number = 20
@@ -110,7 +146,17 @@ export render(ctx: OverlayRenderContext) {
         seen_screen = ctx.screen_serial()
     }
     field_visible = false
+    frame_mouse_x = ctx.mouse_x()
+    frame_mouse_y = ctx.mouse_y()
+    frame_screen_width = ctx.screen_width()
+    frame_screen_height = ctx.screen_height()
+    frame_gui_left = ctx.gui_left()
+    frame_gui_width = ctx.gui_width()
+    frame_valid = frame_gui_left > 0
+    # The bookmark button is drawn whenever a screen has a display area, even while the overlay is
+    # hidden, and the bookmark list joins the item list only while the overlay is shown.
     if not shown {
+        _draw_bookmarks(ctx)
         return
     }
     screen_width: number = ctx.screen_width()
@@ -118,6 +164,7 @@ export render(ctx: OverlayRenderContext) {
     columns: number = _columns(screen_width, ctx.gui_left(), ctx.gui_width())
     rows: number = _rows(screen_height)
     if columns < min_columns or rows < min_rows {
+        _draw_bookmarks(ctx)
         return
     }
 
@@ -174,112 +221,19 @@ export render(ctx: OverlayRenderContext) {
         # ingredient's own tooltip, which is the game's, with JEI's mod name line after it in blue
         # italics (ModIdFormatConfig's default format, BLUE then ITALIC). Empty cells hold no
         # ingredient, so they show nothing. A version with no item name has no tooltip to draw.
-        item: Item = search_item_at(query, first + hovered)
-        name: string = item_name(item)
-        if String.length(name) > 0 {
-            tooltip: string = name
-            extra: string = item_tooltip(item)
-            if String.length(extra) > 0 {
-                tooltip = String.concat(tooltip, String.concat(String.from_character(10), extra))
-            }
-            mod_name: string = item_mod_name(item)
-            if String.length(mod_name) > 0 {
-                tooltip = String.concat(tooltip, String.concat(String.from_character(10), _mod_line(mod_name)))
-            }
-            ctx.draw_tooltip(tooltip, mouse_x, mouse_y)
-        }
+        _draw_item_tooltip(ctx, search_item_at(query, first + hovered), mouse_x, mouse_y)
     }
+    _draw_bookmarks(ctx)
 }
 
 export click(ctx: OverlayClickContext) {
-    if not shown {
+    if _click_item_list(ctx) {
         return
     }
-    button: number = ctx.button()
-    if button != 0 and button != 1 and button != 2 {
+    if _click_bookmarks(ctx) {
         return
     }
-
-    screen_width: number = ctx.screen_width()
-    columns: number = _columns(screen_width, ctx.gui_left(), ctx.gui_width())
-    rows: number = _rows(ctx.screen_height())
-    if columns < min_columns or rows < min_rows {
-        _set_focused(false)
-        return
-    }
-
-    count: number = search_item_count(query)
-    per_page: number = columns * rows
-    _fit_page(per_page, count)
-    if button == 1 and _on_search(ctx.mouse_x(), ctx.mouse_y(), screen_width, ctx.gui_left(), ctx.gui_width(), columns, ctx.screen_height()) {
-        # A right click on the field clears it and focuses it, the reference's text field, whose
-        # value is emptied before it takes the keyboard.
-        query = ""
-        caret = 0
-        page = 0
-        _set_focused(true)
-        ctx.take()
-        return
-    }
-    # Every press the field does not take unfocuses it, the page buttons and the items included.
-    # The inside-click check comes first: a press that lands on the field keeps the keyboard, and
-    # only a focus change writes the search to the history, so clicking a field that already has
-    # the keyboard adds nothing, as the reference's handler does when its already focused field
-    # takes the click.
-    if button == 0 and _on_search(ctx.mouse_x(), ctx.mouse_y(), screen_width, ctx.gui_left(), ctx.gui_width(), columns, ctx.screen_height()) {
-        # A press on the field takes the keyboard and puts the caret at the end, which is where the
-        # reference puts it for a click past the text.
-        caret = String.length(query)
-        _set_focused(true)
-        ctx.take()
-        return
-    }
-    _set_focused(false)
-    if button == 0 {
-        step: number = _button_step(ctx.mouse_x(), ctx.mouse_y(), screen_width, ctx.gui_left(), ctx.gui_width(), columns)
-        if step != 0 {
-            pages: number = _page_count(per_page, count)
-            page = Math.remainder(page + step + pages, pages)
-            _play_click()
-            ctx.take()
-            return
-        }
-    }
-
-    index: number = _clicked_index(ctx.mouse_x(), ctx.mouse_y(), screen_width, ctx.gui_left(), ctx.gui_width(), columns, rows)
-    if index < 0 {
-        return
-    }
-    index = page * per_page + index
-    if button == 0 and ctx.carried_item().has() {
-        # DeleteItemInputHandler.shouldDeleteItemOnClick (:94-101) deletes the item on the cursor only
-        # when the clicked ingredient cannot stack with it, so a left click on the item the cursor
-        # already carries gives one instead of deleting the stack. Its canStack compares one-item
-        # copies (ServerCommandUtil.canStack, :160-163), which merge only when two fit the item's
-        # stack, so a tool, armour, a potion or a filled bucket cannot stack and is deleted.
-
-        # A cell past the last item on the page still deletes, which is why this comes before the
-        # empty-cell return below: the reference asks only whether the mouse is over the grid's area
-        # (IngredientGrid.isMouseOver, :163-165) and reads an empty lookup as delete
-        # (getIngredientUnderMouse().orElse(true)), then reports the press handled (:64-70), so the
-        # screen never sees it.
-        if _deletes_carried(ctx.carried_item().unwrap(), index, count) {
-            ctx.delete_carried_item()
-            ctx.take()
-            return
-        }
-    }
-    if index >= count {
-        return
-    }
-    # A right click gives one, like a left click, and shift+left or the middle button gives a stack,
-    # which are the reference's cheatOneItem2 and cheatItemStack bindings.
-    if button == 2 or (button == 0 and ctx.shift()) {
-        give_item_stack(search_item_at(query, index))
-    } else {
-        give_item(search_item_at(query, index))
-    }
-    ctx.take()
+    _click_bookmark_button(ctx)
 }
 
 export key(ctx: OverlayKeyContext) {
@@ -300,6 +254,22 @@ export key(ctx: OverlayKeyContext) {
         if not focused {
             _set_focused(true)
             ctx.take()
+        }
+        return
+    }
+    # The bookmark key takes or gives the ingredient under the pointer, the reference's
+    # BookmarkInputHandler. Its binding is the letter A with no modifier (Forge's KeyModifier.NONE
+    # refuses control and shift; the port cannot ask about alt), and it does not fire while the
+    # field has the keyboard, where the letter is a search. Every press toggles, and a held key's
+    # repeat is another press to the reference's handler, so it toggles too. A press with no
+    # ingredient under the pointer is left to the screen, as the reference's handler leaves it.
+    if ctx.key() == bookmark_key and not ctx.ctrl() and not ctx.shift() and not focused {
+        if frame_valid {
+            hovered: number = _hovered_bookmark_index()
+            if hovered >= 0 {
+                _bookmark_toggle(hovered)
+                ctx.take()
+            }
         }
         return
     }
@@ -390,22 +360,133 @@ export key(ctx: OverlayKeyContext) {
 }
 
 export scroll(ctx: OverlayScrollContext) {
-    if not shown {
+    if _scroll_item_list(ctx) {
         return
     }
-    delta: number = ctx.delta()
-    if delta == 0 {
-        return
+    _scroll_bookmarks(ctx)
+}
+
+export render_world(ctx: OverlayWorldContext) {
+    level: Level = ctx.get_level()
+    name: string = level.name()
+    if not bookmark_loaded or bookmark_level != name {
+        _bookmark_load(name)
+    }
+}
+
+local _click_item_list(ctx: OverlayClickContext) bool {
+    if not shown {
+        return false
+    }
+    button: number = ctx.button()
+    if button != 0 and button != 1 and button != 2 {
+        return false
     }
 
     screen_width: number = ctx.screen_width()
     columns: number = _columns(screen_width, ctx.gui_left(), ctx.gui_width())
     rows: number = _rows(ctx.screen_height())
     if columns < min_columns or rows < min_rows {
-        return
+        _set_focused(false)
+        return false
+    }
+
+    count: number = search_item_count(query)
+    per_page: number = columns * rows
+    _fit_page(per_page, count)
+    if button == 1 and _on_search(ctx.mouse_x(), ctx.mouse_y(), screen_width, ctx.gui_left(), ctx.gui_width(), columns, ctx.screen_height()) {
+        # A right click on the field clears it and focuses it, the reference's text field, whose
+        # value is emptied before it takes the keyboard.
+        query = ""
+        caret = 0
+        page = 0
+        _set_focused(true)
+        ctx.take()
+        return true
+    }
+    # Every press the field does not take unfocuses it, the page buttons and the items included.
+    # The inside-click check comes first: a press that lands on the field keeps the keyboard, and
+    # only a focus change writes the search to the history, so clicking a field that already has
+    # the keyboard adds nothing, as the reference's handler does when its already focused field
+    # takes the click.
+    if button == 0 and _on_search(ctx.mouse_x(), ctx.mouse_y(), screen_width, ctx.gui_left(), ctx.gui_width(), columns, ctx.screen_height()) {
+        # A press on the field takes the keyboard and puts the caret at the end, which is where the
+        # reference puts it for a click past the text.
+        caret = String.length(query)
+        _set_focused(true)
+        ctx.take()
+        return true
+    }
+    _set_focused(false)
+    if button == 0 {
+        step: number = _button_step(ctx.mouse_x(), ctx.mouse_y(), screen_width, ctx.gui_left(), ctx.gui_width(), columns)
+        if step != 0 {
+            pages: number = _page_count(per_page, count)
+            page = Math.remainder(page + step + pages, pages)
+            _play_click()
+            ctx.take()
+            return true
+        }
+    }
+
+    index: number = _clicked_index(ctx.mouse_x(), ctx.mouse_y(), screen_width, ctx.gui_left(), ctx.gui_width(), columns, rows)
+    if index < 0 {
+        return false
+    }
+    index = page * per_page + index
+    if button == 0 and ctx.carried_item().has() {
+        # DeleteItemInputHandler.shouldDeleteItemOnClick (:94-101) deletes the item on the cursor only
+        # when the clicked ingredient cannot stack with it, so a left click on the item the cursor
+        # already carries gives one instead of deleting the stack. Its canStack compares one-item
+        # copies (ServerCommandUtil.canStack, :160-163), which merge only when two fit the item's
+        # stack, so a tool, armour, a potion or a filled bucket cannot stack and is deleted.
+
+        # A cell past the last item on the page still deletes, which is why this comes before the
+        # empty-cell return below: the reference asks only whether the mouse is over the grid's area
+        # (IngredientGrid.isMouseOver, :163-165) and reads an empty lookup as delete
+        # (getIngredientUnderMouse().orElse(true)), then reports the press handled (:64-70), so the
+        # screen never sees it.
+        if _deletes_carried(ctx.carried_item().unwrap(), index, count) {
+            ctx.delete_carried_item()
+            ctx.take()
+            return true
+        }
+    }
+    if index >= count {
+        return false
+    }
+    # A right click gives one, like a left click, and shift+left or the middle button gives a stack,
+    # which are the reference's cheatOneItem2 and cheatItemStack bindings.
+    if button == 2 or (button == 0 and ctx.shift()) {
+        give_item_stack(search_item_at(query, index))
+    } else {
+        give_item(search_item_at(query, index))
+    }
+    ctx.take()
+    return true
+}
+
+# Loads the bookmarks of the world this frame is drawn in, once, and again when the world's name
+# changes. render_world runs every frame, with or without a screen, so the file is read before a
+# screen that shows the list opens. The reference reads its file once at startup for the world the
+# client is in; a client that stays in one world therefore reads it once.
+local _scroll_item_list(ctx: OverlayScrollContext) bool {
+    if not shown {
+        return false
+    }
+    delta: number = ctx.delta()
+    if delta == 0 {
+        return false
+    }
+
+    screen_width: number = ctx.screen_width()
+    columns: number = _columns(screen_width, ctx.gui_left(), ctx.gui_width())
+    rows: number = _rows(ctx.screen_height())
+    if columns < min_columns or rows < min_rows {
+        return false
     }
     if not _over_list(ctx.mouse_x(), ctx.mouse_y(), screen_width, ctx.gui_left(), ctx.gui_width(), columns, rows) {
-        return
+        return false
     }
 
     count: number = search_item_count(query)
@@ -419,32 +500,7 @@ export scroll(ctx: OverlayScrollContext) {
     }
     page = Math.remainder(page + step + pages, pages)
     ctx.take()
-}
-
-# The reference's slot background: its 18 by 18 slot texture nine-sliced over the grid, grown by 2
-# pixels on each side the way IngredientGridWithNavigation.calculateSlotBackgroundArea grows the
-# grid. The reference draws it only with its DrawBackground setting, which is off by default, and
-# the port draws it always, which about.json records.
-local _draw_slot_background(ctx: OverlayRenderContext, grid_x: number, grid_y: number, columns: number, rows: number) {
-    ctx.draw_nine_slice(r"assets/grug/textures/gui/ingredient_list_slot_background.png", grid_x - 2, grid_y - 2, columns * slot + 4, rows * slot + 4, 4, 4, 4, 4)
-}
-
-# One page button: the reference's 20 by 20 nine-slice, lit while the pointer is over it, with its
-# arrow centred in it. GuiIconButton centres a 9 by 9 arrow at half a pixel and trims its top and
-# bottom rows, which lands rows 1 to 7 here; the port draws the whole 9 by 9, one row past the
-# reference at each end, and at full brightness rather than the reference's dimmed 0xE0E0E0, which
-# about.json records with the rest of the chrome.
-local _draw_page_button(ctx: OverlayRenderContext, x: number, previous: bool, hovered: bool) {
-    if hovered {
-        ctx.draw_nine_slice(r"assets/grug/textures/gui/button_highlight.png", x, border_margin, button_size, button_size, 6, 6, 6, 6)
-    } else {
-        ctx.draw_nine_slice(r"assets/grug/textures/gui/button_enabled.png", x, border_margin, button_size, button_size, 6, 6, 6, 6)
-    }
-    if previous {
-        ctx.draw_texture(r"assets/grug/textures/gui/icons/arrow_previous.png", x + 5.5, border_margin + 5.5, 9, 9)
-    } else {
-        ctx.draw_texture(r"assets/grug/textures/gui/icons/arrow_next.png", x + 5.5, border_margin + 5.5, 9, 9)
-    }
+    return true
 }
 
 # The search field: the reference's nine-slice background over the 20 pixel bar, with the text and,
@@ -651,18 +707,6 @@ local _on_search(mouse_x: number, mouse_y: number, screen_width: number, gui_lef
     return mouse_x >= left and mouse_x < left + columns * slot and mouse_y >= top and mouse_y < top + search_height
 }
 
-# A page button plays the game's button click, the way the reference's buttons do (Button's
-# playDownSound): 1.20.6's ui.button.click at volume 0.25, and the older versions' random.click at
-# full volume, which is what their buttons play. A version whose sound pool has not loaded the file
-# plays nothing, which has_sound tells.
-local _play_click() {
-    if has_sound("minecraft:ui.button.click") {
-        play_ui_sound("minecraft:ui.button.click", 0.25, 1)
-    } else if has_sound("minecraft:random.click") {
-        play_ui_sound("minecraft:random.click", 1, 1)
-    }
-}
-
 # -1 for the back button, 1 for the next button, 0 for a press that is on neither.
 local _button_step(mouse_x: number, mouse_y: number, screen_width: number, gui_left: number, gui_width: number, columns: number) number {
     if mouse_y < border_margin or mouse_y >= border_margin + button_size {
@@ -677,23 +721,6 @@ local _button_step(mouse_x: number, mouse_y: number, screen_width: number, gui_l
         return 1
     }
     return 0
-}
-
-local _page_count(per_page: number, count: number) number {
-    pages: number = Math.floor((count + per_page - 1) / per_page)
-    if pages < 1 {
-        return 1
-    }
-    return pages
-}
-
-# JEI's mod name line for a hover tooltip: the mod name in the reference's default format, blue and
-# italic (ModIdFormatConfig.defaultModNameFormat). It is written as the legacy codes for both
-# styles, which the game's own tooltip reads; a loader whose font has no italic code drops that one
-# and keeps the blue before it, which is the closest the version's font allows.
-local _mod_line(name: string) string {
-    section: string = String.from_character(167)
-    return String.concat(section, String.concat("9", String.concat(section, String.concat("o", name))))
 }
 
 local _fit_page(per_page: number, count: number) {
@@ -711,6 +738,121 @@ local _over_list(mouse_x: number, mouse_y: number, screen_width: number, gui_lef
         return false
     }
     return mouse_y >= border_margin and mouse_y < _grid_y() + rows * slot
+}
+
+# Whether a left click on the ingredient at an absolute index deletes the stack on the cursor rather
+# than giving the ingredient, the reference's DeleteItemInputHandler.shouldDeleteItemOnClick
+# (:94-101) and ServerCommandUtil.canStack (:160-163): a point outside the grid (a negative index)
+# is no delete, and an index past the last item is nothing hovered, which deletes. A hovered
+# ingredient only keeps the stack when it is the carried item and two of it fit one stack, which a
+# tool, armour, a potion or a filled bucket do not.
+local _deletes_carried(carried: Item, index: number, count: number) bool {
+    if index < 0 {
+        return false
+    }
+    if index < count {
+        clicked: Item = search_item_at(query, index)
+        if equals(carried, clicked) {
+            return item_max_stack(clicked) <= 1
+        }
+    }
+    return true
+}
+
+# BookmarkInputHandler.handleBookmark: remove the ingredient if it is bookmarked, else add it. The
+# reference takes the press when either succeeds; with an index identity one of them always does.
+local _bookmark_toggle(index: number) {
+    item: Item = item_at(index)
+    position: number = _bookmark_index_of_item(item)
+    if position >= 0 {
+        _bookmark_remove_at(position)
+    } else {
+        _bookmark_add_front(index)
+    }
+    _bookmark_changed()
+}
+
+local _bookmark_remove_at(remove: number) {
+    rebuilt: string = ""
+    index: number = 0
+    while index < bookmark_count {
+        if index != remove {
+            if String.length(rebuilt) == 0 {
+                rebuilt = _bookmark_line(index)
+            } else {
+                rebuilt = String.concat(rebuilt, String.concat(String.from_character(10), _bookmark_line(index)))
+            }
+        }
+        index = index + 1
+    }
+    bookmarks = rebuilt
+    bookmark_count = bookmark_count - 1
+}
+
+# What BookmarkList.addToList does with its add-to-front setting on (the reference's default): a new
+# bookmark goes before the ones there.
+local _bookmark_add_front(index: number) {
+    line: string = String.from_number(index)
+    if bookmark_count == 0 {
+        bookmarks = line
+    } else {
+        bookmarks = String.concat(line, String.concat(String.from_character(10), bookmarks))
+    }
+    bookmark_count = bookmark_count + 1
+}
+
+# Where the item is bookmarked, or -1. BookmarkList.indexOf compares the ingredient's unique id, and
+# the port has an index instead, so two entries are the same when the items they name are equal.
+local _bookmark_index_of_item(item: Item) number {
+    index: number = 0
+    while index < bookmark_count {
+        if equals(item_at(_bookmark_number(index)), item) {
+            return index
+        }
+        index = index + 1
+    }
+    return -1
+}
+
+# Every change of the list resets the page and shows the list, as the reference's source-list
+# listener does with setBookmarkEnabled(!isEmpty()) and updateLayout(true), and saves the file.
+local _bookmark_changed() {
+    bookmark_page = 0
+    bookmarks_shown = bookmark_count > 0
+    _bookmark_save()
+}
+
+# The item under the pointer that the bookmark key would toggle, in CombinedRecipeFocusSource's
+# order: the port's item list first, then its bookmark list. The reference also reads the player's
+# inventory slots and the recipe GUI; the port cannot, which about.json records. -1 when no list
+# holds an ingredient under the pointer.
+local _hovered_bookmark_index() number {
+    if shown and field_visible {
+        columns: number = _columns(frame_screen_width, frame_gui_left, frame_gui_width)
+        rows: number = _rows(frame_screen_height)
+        if columns >= min_columns and rows >= min_rows {
+            cell: number = _clicked_index(frame_mouse_x, frame_mouse_y, frame_screen_width, frame_gui_left, frame_gui_width, columns, rows)
+            if cell >= 0 {
+                count: number = search_item_count(query)
+                absolute: number = page * columns * rows + cell
+                if absolute < count {
+                    return _full_index_of(search_item_at(query, absolute))
+                }
+            }
+        }
+    }
+    if _bookmark_displayed(frame_gui_left, frame_screen_height) {
+        columns: number = _bookmark_columns(frame_gui_left)
+        rows: number = _bookmark_rows(frame_screen_height)
+        cell: number = _bookmark_clicked_index(frame_mouse_x, frame_mouse_y, columns, rows)
+        if cell >= 0 {
+            absolute: number = bookmark_page * columns * rows + cell
+            if absolute < bookmark_count {
+                return _bookmark_number(absolute)
+            }
+        }
+    }
+    return -1
 }
 
 local _clicked_index(mouse_x: number, mouse_y: number, screen_width: number, gui_left: number, gui_width: number, columns: number, rows: number) number {
@@ -765,6 +907,92 @@ local _display_left(gui_left: number, gui_width: number) number {
     return gui_left + gui_width
 }
 
+# The item's index in the host's full item list, which is how a bookmark is stored. The item list is
+# the host's own ordered list, so the port reads the index back by scanning it.
+local _full_index_of(item: Item) number {
+    count: number = item_count()
+    index: number = 0
+    while index < count {
+        if equals(item_at(index), item) {
+            return index
+        }
+        index = index + 1
+    }
+    return -1
+}
+
+local _draw_bookmarks(ctx: OverlayRenderContext) {
+    screen_height: number = frame_screen_height
+    if _bookmark_displayed(frame_gui_left, screen_height) {
+        columns: number = _bookmark_columns(frame_gui_left)
+        rows: number = _bookmark_rows(screen_height)
+        per_page: number = columns * rows
+        _bookmark_fit_page(per_page)
+        grid_y: number = _bookmark_grid_y()
+        _draw_slot_background(ctx, border_margin, grid_y, columns, rows)
+        _draw_page_button(ctx, border_margin, true, _bookmark_button_step(frame_mouse_x, frame_mouse_y, columns) == -1)
+        _draw_page_button(ctx, border_margin + columns * slot - button_size, false, _bookmark_button_step(frame_mouse_x, frame_mouse_y, columns) == 1)
+        pages: number = _page_count(per_page, bookmark_count)
+        page_text: string = String.concat(String.from_number(bookmark_page + 1), String.concat("/", String.from_number(pages)))
+        page_text_x: number = border_margin + Math.floor((columns * slot - ctx.text_width(page_text)) / 2 + 0.5)
+        ctx.draw_text(page_text, page_text_x, border_margin + 6, Color.rgb(255, 255, 255))
+
+        carried: Option[Item] = ctx.carried_item()
+        hovered: number = _bookmark_clicked_index(frame_mouse_x, frame_mouse_y, columns, rows)
+        first: number = bookmark_page * per_page
+        delete_on_click: bool = false
+        if carried.has() and hovered >= 0 {
+            delete_on_click = _bookmark_deletes_carried(carried.unwrap(), first + hovered, bookmark_count)
+        }
+        index: number = 0
+        while index < per_page {
+            if first + index < bookmark_count {
+                slot_x: number = border_margin + _column(index, columns) * slot
+                slot_y: number = grid_y + _row(index, columns) * slot
+                ctx.draw_item(item_at(_bookmark_number(first + index)), slot_x + 1, slot_y + 1)
+                if not delete_on_click and _inside(frame_mouse_x, frame_mouse_y, slot_x, slot_y) {
+                    ctx.draw_box(slot_x, slot_y, slot_x + slot, slot_y + slot)
+                }
+            }
+            index = index + 1
+        }
+        if delete_on_click {
+            ctx.draw_tooltip("Click to delete.", frame_mouse_x, frame_mouse_y)
+        } else if hovered >= 0 and first + hovered < bookmark_count {
+            _draw_item_tooltip(ctx, item_at(_bookmark_number(first + hovered)), frame_mouse_x, frame_mouse_y)
+        }
+    }
+    if frame_valid {
+        _draw_bookmark_button(ctx)
+    }
+}
+
+# The reference's slot background: its 18 by 18 slot texture nine-sliced over the grid, grown by 2
+# pixels on each side the way IngredientGridWithNavigation.calculateSlotBackgroundArea grows the
+# grid. The reference draws it only with its DrawBackground setting, which is off by default, and
+# the port draws it always, which about.json records.
+local _draw_slot_background(ctx: OverlayRenderContext, grid_x: number, grid_y: number, columns: number, rows: number) {
+    ctx.draw_nine_slice(r"assets/grug/textures/gui/ingredient_list_slot_background.png", grid_x - 2, grid_y - 2, columns * slot + 4, rows * slot + 4, 4, 4, 4, 4)
+}
+
+# One page button: the reference's 20 by 20 nine-slice, lit while the pointer is over it, with its
+# arrow centred in it. GuiIconButton centres a 9 by 9 arrow at half a pixel and trims its top and
+# bottom rows, which lands rows 1 to 7 here; the port draws the whole 9 by 9, one row past the
+# reference at each end, and at full brightness rather than the reference's dimmed 0xE0E0E0, which
+# about.json records with the rest of the chrome.
+local _draw_page_button(ctx: OverlayRenderContext, x: number, previous: bool, hovered: bool) {
+    if hovered {
+        ctx.draw_nine_slice(r"assets/grug/textures/gui/button_highlight.png", x, border_margin, button_size, button_size, 6, 6, 6, 6)
+    } else {
+        ctx.draw_nine_slice(r"assets/grug/textures/gui/button_enabled.png", x, border_margin, button_size, button_size, 6, 6, 6, 6)
+    }
+    if previous {
+        ctx.draw_texture(r"assets/grug/textures/gui/icons/arrow_previous.png", x + 5.5, border_margin + 5.5, 9, 9)
+    } else {
+        ctx.draw_texture(r"assets/grug/textures/gui/icons/arrow_next.png", x + 5.5, border_margin + 5.5, 9, 9)
+    }
+}
+
 local _column(index: number, columns: number) number {
     return Math.remainder(index, columns)
 }
@@ -777,21 +1005,448 @@ local _inside(mouse_x: number, mouse_y: number, slot_x: number, slot_y: number) 
     return mouse_x >= slot_x and mouse_x < slot_x + slot and mouse_y >= slot_y and mouse_y < slot_y + slot
 }
 
-# Whether a left click on the ingredient at an absolute index deletes the stack on the cursor rather
-# than giving the ingredient, the reference's DeleteItemInputHandler.shouldDeleteItemOnClick
-# (:94-101) and ServerCommandUtil.canStack (:160-163): a point outside the grid (a negative index)
-# is no delete, and an index past the last item is nothing hovered, which deletes. A hovered
-# ingredient only keeps the stack when it is the carried item and two of it fit one stack, which a
-# tool, armour, a potion or a filled bucket do not.
-local _deletes_carried(carried: Item, index: number, count: number) bool {
+# IngredientGrid.drawTooltips and IngredientGridTooltipHelper.getTooltip: the hovered ingredient's
+# own tooltip, which is the game's, with JEI's mod name line after it in blue italics
+# (ModIdFormatConfig's default format, BLUE then ITALIC). A version with no item name has no
+# tooltip to draw.
+local _draw_item_tooltip(ctx: OverlayRenderContext, item: Item, mouse_x: number, mouse_y: number) {
+    name: string = item_name(item)
+    if String.length(name) == 0 {
+        return
+    }
+    tooltip: string = name
+    extra: string = item_tooltip(item)
+    if String.length(extra) > 0 {
+        tooltip = String.concat(tooltip, String.concat(String.from_character(10), extra))
+    }
+    mod_name: string = item_mod_name(item)
+    if String.length(mod_name) > 0 {
+        tooltip = String.concat(tooltip, String.concat(String.from_character(10), _mod_line(mod_name)))
+    }
+    ctx.draw_tooltip(tooltip, mouse_x, mouse_y)
+}
+
+# GuiIconToggleButton.draw and BookmarkButton: the button's nine-slice, the enabled or disabled icon
+# at its middle, and the tooltip while the pointer is over it. The reference dims the icon to
+# 0xE0E0E0 and lights it white while hovered; draw_texture takes no colour, which about.json
+# records with the rest of the chrome.
+local _draw_bookmark_button(ctx: OverlayRenderContext) {
+    top: number = frame_screen_height - border_margin - bookmark_button_size
+    hovered: bool = _bookmark_button_hovered(frame_mouse_x, frame_mouse_y, frame_screen_height)
+    if hovered {
+        ctx.draw_nine_slice(r"assets/grug/textures/gui/button_highlight.png", border_margin, top, bookmark_button_size, bookmark_button_size, 6, 6, 6, 6)
+    } else {
+        ctx.draw_nine_slice(r"assets/grug/textures/gui/button_enabled.png", border_margin, top, bookmark_button_size, bookmark_button_size, 6, 6, 6, 6)
+    }
+    if _bookmark_displayed(frame_gui_left, frame_screen_height) {
+        ctx.draw_texture(r"assets/grug/textures/gui/icons/bookmark_button_enabled.png", border_margin + 2, top + 2, 16, 16)
+    } else {
+        ctx.draw_texture(r"assets/grug/textures/gui/icons/bookmark_button_disabled.png", border_margin + 2, top + 2, 16, 16)
+    }
+    if hovered {
+        tip: string = "JEI Bookmarks"
+        if not _bookmark_has_room(frame_gui_left, frame_screen_height) {
+            tip = String.concat(tip, String.concat(String.from_character(10), _format_colour("6", "The area on the left-hand side of this screen is too small for the JEI bookmark list overlay to display.")))
+        } else {
+            tip = String.concat(tip, String.concat(String.from_character(10), _format_colour("7", "Hover over an ingredient and press \"A\" to bookmark it.")))
+        }
+        ctx.draw_tooltip(tip, frame_mouse_x, frame_mouse_y)
+    }
+}
+
+# The colour codes the reference's tooltip styles use: GOLD for a list with no room, GRAY for the
+# usage line. The reference's red unbound-key line cannot appear, because the port's key is fixed.
+local _format_colour(code: string, text: string) string {
+    section: string = String.from_character(167)
+    return String.concat(section, String.concat(code, text))
+}
+
+# The bookmark list's input, the reference's contents input handler: the page buttons, then the
+# grid's items and the delete rule. A press it does not take is left for the bookmark button.
+local _click_bookmarks(ctx: OverlayClickContext) bool {
+    if not _bookmark_displayed(ctx.gui_left(), ctx.screen_height()) {
+        return false
+    }
+    button: number = ctx.button()
+    if button != 0 and button != 1 and button != 2 {
+        return false
+    }
+    columns: number = _bookmark_columns(ctx.gui_left())
+    rows: number = _bookmark_rows(ctx.screen_height())
+    per_page: number = columns * rows
+    _bookmark_fit_page(per_page)
+    if button == 0 {
+        step: number = _bookmark_button_step(ctx.mouse_x(), ctx.mouse_y(), columns)
+        if step != 0 {
+            pages: number = _page_count(per_page, bookmark_count)
+            bookmark_page = Math.remainder(bookmark_page + step + pages, pages)
+            _play_click()
+            ctx.take()
+            return true
+        }
+    }
+    index: number = _bookmark_clicked_index(ctx.mouse_x(), ctx.mouse_y(), columns, rows)
+    if index < 0 {
+        return false
+    }
+    absolute: number = bookmark_page * per_page + index
+    # BookmarkOverlay.createInputHandler asks its cheat handler before its contents, where
+    # IngredientListOverlay asks the contents first (:185-190): a press on a bookmarked ingredient
+    # therefore gives it even while the cursor carries an item, and the grid's delete handler only
+    # sees a press that finds no ingredient. The reference still hides the highlight and shows the
+    # delete tooltip on such a cell (IngredientGrid.draw asks shouldDeleteItemOnClick), so its
+    # message and its press disagree, and the port reproduces both.
+    if absolute < bookmark_count {
+        item: Item = item_at(_bookmark_number(absolute))
+        if button == 2 or (button == 0 and ctx.shift()) {
+            give_item_stack(item)
+        } else {
+            give_item(item)
+        }
+        ctx.take()
+        return true
+    }
+    if button == 0 and ctx.carried_item().has() {
+        ctx.delete_carried_item()
+        ctx.take()
+        return true
+    }
+    return false
+}
+
+local _bookmark_clicked_index(mouse_x: number, mouse_y: number, columns: number, rows: number) number {
+    grid_y: number = _bookmark_grid_y()
+    if mouse_x < border_margin or mouse_x >= border_margin + columns * slot {
+        return -1
+    }
+    if mouse_y < grid_y or mouse_y >= grid_y + rows * slot {
+        return -1
+    }
+    column: number = Math.floor((mouse_x - border_margin) / slot)
+    row: number = Math.floor((mouse_y - grid_y) / slot)
+    return row * columns + column
+}
+
+# -1 for the back button, 1 for the next button, 0 for a point on neither, in the 20 pixel page row
+# above the bookmark grid.
+local _bookmark_button_step(mouse_x: number, mouse_y: number, columns: number) number {
+    if mouse_y < border_margin or mouse_y >= border_margin + bookmark_button_size {
+        return 0
+    }
+    if mouse_x >= border_margin and mouse_x < border_margin + bookmark_button_size {
+        return -1
+    }
+    grid_right: number = border_margin + columns * slot
+    if mouse_x >= grid_right - bookmark_button_size and mouse_x < grid_right {
+        return 1
+    }
+    return 0
+}
+
+# Whether a left click on a bookmark deletes the stack on the cursor, the same rule the item list
+# applies to its own ingredients.
+local _bookmark_deletes_carried(carried: Item, index: number, count: number) bool {
     if index < 0 {
         return false
     }
     if index < count {
-        clicked: Item = search_item_at(query, index)
+        clicked: Item = item_at(_bookmark_number(index))
         if equals(carried, clicked) {
             return item_max_stack(clicked) <= 1
         }
     }
     return true
+}
+
+local _bookmark_number(position: number) number {
+    value: Option[number] = String.to_integer(_bookmark_line(position))
+    if not value.has() {
+        return -1
+    }
+    return value.unwrap()
+}
+
+# BookmarkButton.onMouseClicked: only the left button reaches the button at all (Button's
+# isValidClickButton), the press plays the button sound even when onMouseClicked declines it, and
+# the toggle needs a non-empty list and room.
+local _click_bookmark_button(ctx: OverlayClickContext) {
+    if ctx.gui_left() <= 0 or ctx.button() != 0 {
+        return
+    }
+    if not _bookmark_button_hovered(ctx.mouse_x(), ctx.mouse_y(), ctx.screen_height()) {
+        return
+    }
+    _play_click()
+    if bookmark_count > 0 and _bookmark_has_room(ctx.gui_left(), ctx.screen_height()) {
+        bookmarks_shown = not bookmarks_shown
+        ctx.take()
+    }
+}
+
+# A page button plays the game's button click, the way the reference's buttons do (Button's
+# playDownSound): 1.20.6's ui.button.click at volume 0.25, and the older versions' random.click at
+# full volume, which is what their buttons play. A version whose sound pool has not loaded the file
+# plays nothing, which has_sound tells.
+local _play_click() {
+    if has_sound("minecraft:ui.button.click") {
+        play_ui_sound("minecraft:ui.button.click", 0.25, 1)
+    } else if has_sound("minecraft:random.click") {
+        play_ui_sound("minecraft:random.click", 1, 1)
+    }
+}
+
+local _bookmark_button_hovered(mouse_x: number, mouse_y: number, screen_height: number) bool {
+    top: number = screen_height - border_margin - bookmark_button_size
+    return mouse_x >= border_margin and mouse_x < border_margin + bookmark_button_size and mouse_y >= top and mouse_y < top + bookmark_button_size
+}
+
+local _scroll_bookmarks(ctx: OverlayScrollContext) bool {
+    if not _bookmark_displayed(ctx.gui_left(), ctx.screen_height()) {
+        return false
+    }
+    delta: number = ctx.delta()
+    if delta == 0 {
+        return false
+    }
+    columns: number = _bookmark_columns(ctx.gui_left())
+    rows: number = _bookmark_rows(ctx.screen_height())
+    if not _bookmark_over_list(ctx.mouse_x(), ctx.mouse_y(), columns, rows) {
+        return false
+    }
+    per_page: number = columns * rows
+    _bookmark_fit_page(per_page)
+    pages: number = _page_count(per_page, bookmark_count)
+    step: number = 1
+    if delta > 0 {
+        step = -1
+    }
+    bookmark_page = Math.remainder(bookmark_page + step + pages, pages)
+    ctx.take()
+    return true
+}
+
+# BookmarkOverlay.isListDisplayed: the bookmark flag, the overlay's own toggle, a valid screen, room
+# and something to show.
+local _bookmark_displayed(gui_left: number, screen_height: number) bool {
+    return shown and bookmarks_shown and gui_left > 0 and bookmark_count > 0 and _bookmark_has_room(gui_left, screen_height)
+}
+
+local _bookmark_has_room(gui_left: number, screen_height: number) bool {
+    return _bookmark_columns(gui_left) >= min_columns and _bookmark_rows(screen_height) >= min_rows
+}
+
+# --- Bookmarks ---
+# BookmarkOverlay.getDisplayArea, IngredientGridWithNavigation.updateGridBounds and
+# IngredientGrid.calculateBounds: the display area is the GUI's left width by the screen's height,
+# the contents area loses the bottom 22 pixels, and the grid is inset 6 pixels, loses 22 more at the
+# top for its page buttons, is aligned left and top, and holds at most 9 by 16 slots of 18 pixels.
+# A screen with fewer than 4 columns or 1 row has no room, which is also when the reference draws
+# no list.
+local _bookmark_columns(gui_left: number) number {
+    available: number = Math.floor((gui_left - border_margin * 2) / slot)
+    if available > max_columns {
+        return max_columns
+    }
+    return available
+}
+
+local _bookmark_rows(screen_height: number) number {
+    available: number = Math.floor((screen_height - search_area - navigation_area - border_margin * 2) / slot)
+    if available > max_rows {
+        return max_rows
+    }
+    return available
+}
+
+# Whether a point is over the bookmark grid or its page row, the area IngredientGridWithNavigation's
+# wheel handler asks about (its background area, which joins the grid and its navigation).
+local _bookmark_over_list(mouse_x: number, mouse_y: number, columns: number, rows: number) bool {
+    if mouse_x < border_margin or mouse_x >= border_margin + columns * slot {
+        return false
+    }
+    return mouse_y >= border_margin and mouse_y < _bookmark_grid_y() + rows * slot
+}
+
+local _bookmark_grid_y() number {
+    return border_margin + navigation_area
+}
+
+local _bookmark_fit_page(per_page: number) {
+    last: number = _page_count(per_page, bookmark_count) - 1
+    if bookmark_page > last {
+        bookmark_page = last
+    }
+}
+
+local _page_count(per_page: number, count: number) number {
+    pages: number = Math.floor((count + per_page - 1) / per_page)
+    if pages < 1 {
+        return 1
+    }
+    return pages
+}
+
+# BookmarkConfig.saveBookmarks: one "O:<index>" line per bookmark, the reference's marker for an
+# ingredient that is not an item stack with components, and a trailing newline. An empty list writes
+# an empty file, which is what Files.write does for an empty list.
+local _bookmark_save() {
+    files: File = File.open(r"files")
+    text: string = ""
+    index: number = 0
+    while index < bookmark_count {
+        line: string = String.concat("O:", _bookmark_line(index))
+        if index == 0 {
+            text = line
+        } else {
+            text = String.concat(text, String.concat(String.from_character(10), line))
+        }
+        index = index + 1
+    }
+    if bookmark_count > 0 {
+        text = String.concat(text, String.from_character(10))
+    }
+    files.write_text(_bookmark_path(), text)
+}
+
+# The bookmarks, oldest first, are a line each; these are the list helpers the search history uses,
+# over bookmark_count entries.
+local _bookmark_line(position: number) string {
+    start: number = 0
+    current: number = 0
+    while current < position {
+        rest: string = String.substring(bookmarks, start, String.length(bookmarks))
+        found: number = String.index_of(rest, String.from_character(10))
+        if found < 0 {
+            return ""
+        }
+        start = start + found + 1
+        current = current + 1
+    }
+    rest: string = String.substring(bookmarks, start, String.length(bookmarks))
+    found: number = String.index_of(rest, String.from_character(10))
+    if found < 0 {
+        return rest
+    }
+    return String.substring(rest, 0, found)
+}
+
+# BookmarkConfig.loadBookmarks: lines in file order, appended at the end, and a line the port cannot
+# read is skipped. The reference warns for an unknown or missing ingredient; the port has no log,
+# and the file is its own.
+local _bookmark_load(name: string) {
+    bookmark_level = name
+    bookmark_loaded = true
+    bookmarks = ""
+    bookmark_count = 0
+    files: File = File.open(r"files")
+    text: Option[string] = files.read_text(_bookmark_path())
+    if text.has() {
+        content: string = text.unwrap()
+        done: bool = false
+        start: number = 0
+        while not done and start < String.length(content) {
+            rest: string = String.substring(content, start, String.length(content))
+            found: number = String.index_of(rest, String.from_character(10))
+            line: string = rest
+            if found >= 0 {
+                line = String.substring(rest, 0, found)
+            }
+            _bookmark_load_line(line)
+            if found < 0 {
+                done = true
+            } else {
+                start = start + found + 1
+            }
+        }
+    }
+    bookmark_page = 0
+    bookmarks_shown = bookmark_count > 0
+}
+
+local _bookmark_load_line(line: string) {
+    if String.length(line) < 2 {
+        return
+    }
+    if String.substring(line, 0, 2) != "O:" {
+        return
+    }
+    value_text: string = String.substring(line, 2, String.length(line))
+    if not _is_digits(value_text) {
+        return
+    }
+    value: Option[number] = String.to_integer(value_text)
+    if not value.has() {
+        return
+    }
+    index: number = value.unwrap()
+    if index < 0 or index >= item_count() {
+        return
+    }
+    _bookmark_append(index)
+}
+
+local _bookmark_append(index: number) {
+    line: string = String.from_number(index)
+    if bookmark_count == 0 {
+        bookmarks = line
+    } else {
+        bookmarks = String.concat(bookmarks, String.concat(String.from_character(10), line))
+    }
+    bookmark_count = bookmark_count + 1
+}
+
+local _is_digits(text: string) bool {
+    if String.length(text) == 0 {
+        return false
+    }
+    digits: string = "0123456789"
+    index: number = 0
+    while index < String.length(text) {
+        if String.index_of(digits, String.substring(text, index, index + 1)) < 0 {
+            return false
+        }
+        index = index + 1
+    }
+    return true
+}
+
+# The per-world bookmark file. The reference puts bookmarks.ini under its config directory's world
+# path for the level or the server the client is in; the port has only its own files directory, so
+# it names the file after the world.
+local _bookmark_path() string {
+    return String.concat("jei/bookmarks/", String.concat(_sanitize(bookmark_level), ".ini"))
+}
+
+# PathUtil.sanitizePathName: String.join("_", name.split("[^\\w-]")), which turns each run of
+# characters outside ASCII letters, digits, underscore and minus into one underscore per character,
+# keeps a leading run, and drops a trailing one. The reference builds its per-world directory from
+# the world's name; the port builds a file name from it.
+local _sanitize(name: string) string {
+    allowed: string = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-"
+    out: string = ""
+    pending: number = 0
+    index: number = 0
+    while index < String.length(name) {
+        piece: string = String.substring(name, index, index + 1)
+        if String.index_of(allowed, piece) >= 0 {
+            while pending > 0 {
+                out = String.concat(out, "_")
+                pending = pending - 1
+            }
+            out = String.concat(out, piece)
+        } else {
+            pending = pending + 1
+        }
+        index = index + 1
+    }
+    return out
+}
+
+# JEI's mod name line for a hover tooltip: the mod name in the reference's default format, blue and
+# italic (ModIdFormatConfig.defaultModNameFormat). It is written as the legacy codes for both
+# styles, which the game's own tooltip reads; a loader whose font has no italic code drops that one
+# and keeps the blue before it, which is the closest the version's font allows.
+local _mod_line(name: string) string {
+    section: string = String.from_character(167)
+    return String.concat(section, String.concat("9", String.concat(section, String.concat("o", name))))
 }

@@ -1,0 +1,123 @@
+# The bookmark list's press handlers, in BookmarkOverlay.createInputHandler's order: the cheat
+# handler is asked before the contents handler, so a press on a bookmarked cell gives its ingredient
+# even while the cursor carries an item, and only a cell past the last bookmark reaches the delete
+# handler that removes the carried stack on a left press (DeleteItemInputHandler). The reference
+# still hides the highlight and draws its delete message over a bookmarked cell in that state,
+# because IngredientGrid.draw asks shouldDeleteItemOnClick; this test pins the press, and
+# about.json records the drawing.
+# The smoketest estimates the page number's width and marks such a frame STUBBED, so this test
+# reports STUBBED with every assertion holding (search-Test does the same).
+
+started: bool = false
+opened: bool = false
+waited: number = 0
+step: number = 0
+
+export tick(ctx: TestTickContext) {
+    if not started {
+        started = true
+        if not me.overlay_supported() {
+            # This loader draws no overlays; the deviation is in about.json.
+            return
+        }
+        if me.on_dedicated_server() {
+            # The pointer the list is hovered with and the file are the client's, and the server's
+            # test has neither.
+            return
+        }
+        # One bookmark, the first item, so the second cell is past the last one.
+        _write(ctx, String.concat("O:0", String.from_character(10)))
+        ctx.close_screen()
+        ctx.not_done()
+        return
+    }
+
+    if not opened {
+        waited = waited + 1
+        ctx.assert(waited < 1000, "The world should settle before the inventory opens.")
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        ctx.open_inventory(ctx.get_player())
+        opened = true
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    if not ctx.screen_open() {
+        waited = waited + 1
+        ctx.assert(waited < 100, "The player's inventory screen should open.")
+        ctx.not_done()
+        return
+    }
+
+    if not ctx.overlay_drawn() {
+        waited = waited + 1
+        ctx.assert(waited < 200, "A frame with the overlay should be drawn on the open screen.")
+        ctx.not_done()
+        return
+    }
+
+    ctx.assert(item_count() > 3, "The item list should hold an item to carry.")
+
+    if step == 0 {
+        # A left press on a bookmarked cell gives the bookmark, and leaves the carried stack alone.
+        ctx.clear_held_item(ctx.get_player())
+        ctx.set_carried_item(item_at(3))
+        ctx.assert(ctx.get_carried_item().has(), "The test should be able to put an item on the cursor.")
+        ctx.assert(ctx.click_screen(_bookmark_x(0), _bookmark_y(0), 0), "A press on a bookmarked cell should give its bookmark.")
+        ctx.assert(ctx.get_carried_item().has(), "A press on a bookmarked cell should not delete the stack on the cursor.")
+        ctx.clear_carried_item()
+        step = 1
+        ctx.not_done()
+        return
+    }
+
+    if step == 1 {
+        # A left press past the last bookmark deletes the stack on the cursor.
+        ctx.set_carried_item(item_at(3))
+        ctx.assert(ctx.get_carried_item().has(), "The test should be able to put an item on the cursor.")
+        ctx.assert(ctx.click_screen(_bookmark_x(1), _bookmark_y(0), 0), "A left press past the last bookmark should be taken to delete the stack on the cursor.")
+        ctx.assert(not ctx.get_carried_item().has(), "A left press past the last bookmark should delete the stack on the cursor.")
+        step = 2
+        ctx.not_done()
+        return
+    }
+
+    if step == 2 {
+        # A right press past the last bookmark deletes nothing, and is the screen's.
+        ctx.set_carried_item(item_at(3))
+        ctx.assert(not ctx.click_screen(_bookmark_x(1), _bookmark_y(0), 1), "A right press past the last bookmark should be left to the screen.")
+        ctx.assert(ctx.get_carried_item().has(), "A right press past the last bookmark should not delete the stack on the cursor.")
+        ctx.clear_carried_item()
+        step = 3
+        ctx.not_done()
+        return
+    }
+
+    # With nothing on the cursor there is nothing to delete, so the press is the screen's.
+    ctx.assert(not ctx.click_screen(_bookmark_x(1), _bookmark_y(0), 0), "A press past the last bookmark with an empty cursor should be left to the screen.")
+    # The file outlives the test, and a later test's capture must not have this list drawn over it,
+    # so the bookmark is cleared from it before the screen closes.
+    _write(ctx, "")
+    ctx.close_screen()
+}
+
+local _write(ctx: TestTickContext, text: string) {
+    files: File = File.open(r"files")
+    files.write_text(_path(ctx), text)
+}
+
+local _path(ctx: TestTickContext) string {
+    return String.concat("jei/bookmarks/", String.concat(ctx.get_client_level().name(), ".ini"))
+}
+
+local _bookmark_x(column: number) number {
+    return 6 + column * 18 + 9
+}
+
+local _bookmark_y(row: number) number {
+    return 28 + row * 18 + 9
+}

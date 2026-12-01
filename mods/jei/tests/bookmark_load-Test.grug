@@ -1,0 +1,261 @@
+# The bookmark file's load: BookmarkConfig.loadBookmarks reads one "O:<unique id>" line per
+# bookmark in file order, appends each at the end of the list without deduplicating, and skips a
+# line it cannot read. The port stores an item index instead of the reference's unique id, so a line
+# is "O:<index>" and one whose index is not a number or names no item is skipped (about.json records
+# the index). The list is paged with the wheel like the reference's grid, wrapping around at the
+# ends, and a removal saves the shorter list in the same format.
+# The file this test writes holds 60 lines of the fifth item, some lines the load must skip, and a
+# final line of the seventh item with no newline after it: the list is 61 entries, which is one full
+# page and one entry on the second page.
+# The smoketest estimates the page number's width and marks such a frame STUBBED, so this test
+# reports STUBBED with every assertion holding (search-Test does the same).
+
+started: bool = false
+opened: bool = false
+waited: number = 0
+step: number = 0
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(800)
+}
+
+export tick(ctx: TestTickContext) {
+    if not started {
+        started = true
+        if not me.overlay_supported() {
+            # This loader draws no overlays; the deviation is in about.json.
+            return
+        }
+        if me.on_dedicated_server() {
+            # The pointer the list is hovered with and the file are the client's, and the server's
+            # test has neither.
+            return
+        }
+        # The file is read on the first world frame after this tick.
+        _write(ctx, _load_text())
+        ctx.close_screen()
+        ctx.not_done()
+        return
+    }
+
+    if not opened {
+        waited = waited + 1
+        ctx.assert(waited < 1000, "The world should settle before the inventory opens.")
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        ctx.open_inventory(ctx.get_player())
+        opened = true
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    if not ctx.screen_open() {
+        waited = waited + 1
+        ctx.assert(waited < 100, "The player's inventory screen should open.")
+        ctx.not_done()
+        return
+    }
+
+    if not ctx.overlay_drawn() {
+        waited = waited + 1
+        ctx.assert(waited < 200, "A frame with the overlay should be drawn on the open screen.")
+        ctx.not_done()
+        return
+    }
+
+    per_page: number = _columns(ctx) * _rows(ctx)
+    ctx.assert(per_page == 60, "The window should hold the bookmark list's full 6 by 10 page.")
+
+    if step == 0 {
+        # The list was loaded from the file: its first page's first cell is the fifth item.
+        ctx.clear_carried_item()
+        ctx.clear_held_item(ctx.get_player())
+        _click(ctx, _bookmark_x(0), _bookmark_y(0), 1)
+        step = 1
+        ctx.not_done()
+        return
+    }
+
+    if step == 1 {
+        if not _arrived(ctx, 5) {
+            ctx.not_done()
+            return
+        }
+        ctx.clear_held_item(ctx.get_player())
+        # A wheel down shows the second page, which holds the file's last bookmark, the seventh item.
+        ctx.assert(ctx.scroll_screen(_bookmark_x(0), _bookmark_y(0), -1), "The bookmark list should take a wheel turned down over it.")
+        _click(ctx, _bookmark_x(0), _bookmark_y(0), 1)
+        step = 2
+        ctx.not_done()
+        return
+    }
+
+    if step == 2 {
+        if not _arrived(ctx, 7) {
+            ctx.not_done()
+            return
+        }
+        ctx.clear_held_item(ctx.get_player())
+        # A wheel down on the last page wraps around to the first.
+        ctx.assert(ctx.scroll_screen(_bookmark_x(0), _bookmark_y(0), -1), "The bookmark list should take a wheel turned down over it.")
+        _click(ctx, _bookmark_x(0), _bookmark_y(0), 1)
+        step = 3
+        ctx.not_done()
+        return
+    }
+
+    if step == 3 {
+        if not _arrived(ctx, 5) {
+            ctx.not_done()
+            return
+        }
+        ctx.clear_held_item(ctx.get_player())
+        # A wheel up on the first page wraps around to the last.
+        ctx.assert(ctx.scroll_screen(_bookmark_x(0), _bookmark_y(0), 1), "The bookmark list should take a wheel turned up over it.")
+        _click(ctx, _bookmark_x(0), _bookmark_y(0), 1)
+        step = 4
+        ctx.not_done()
+        return
+    }
+
+    if step == 4 {
+        if not _arrived(ctx, 7) {
+            ctx.not_done()
+            return
+        }
+        ctx.clear_held_item(ctx.get_player())
+        # A wheel that did not turn, or one over the GUI panel beside the list, is the screen's.
+        ctx.assert(not ctx.scroll_screen(_bookmark_x(0), _bookmark_y(0), 0), "A wheel that did not turn should be left to the screen.")
+        ctx.assert(not ctx.scroll_screen(ctx.gui_left() + 10, ctx.gui_top() + 10, -1), "A wheel over the GUI should be left to the screen.")
+        # The list is back on the second page; the wheel up returns it to the first.
+        ctx.assert(ctx.scroll_screen(_bookmark_x(0), _bookmark_y(0), 1), "The bookmark list should take a wheel turned up over it.")
+        _click(ctx, _bookmark_x(0), _bookmark_y(0), 1)
+        step = 5
+        ctx.not_done()
+        return
+    }
+
+    if step == 5 {
+        if not _arrived(ctx, 5) {
+            ctx.not_done()
+            return
+        }
+        ctx.clear_held_item(ctx.get_player())
+        # The key over the first cell removes its bookmark, and the shorter list is saved in the same
+        # format: 59 lines of the fifth item and the seventh item's line.
+        ctx.assert(ctx.press_screen_key(65, false, false, true), "The bookmark key should take the press over a bookmark.")
+        ctx.assert(_file(ctx) == _saved_text(59), "Removing a bookmark should save the list without it.")
+        step = 6
+        ctx.not_done()
+        return
+    }
+
+    # The file outlives the test, and a later test's capture must not have this list drawn over it,
+    # so the 59 bookmarks the removal left are cleared before the screen closes.
+    _write(ctx, "")
+    ctx.close_screen()
+}
+
+# The file a load reads: 60 lines of the fifth item with a line the load must skip among them, the
+# lines a load must skip, and the seventh item's line last with no newline after it.
+local _load_text() string {
+    text: string = ""
+    index: number = 0
+    while index < 30 {
+        text = String.concat(text, _line(5))
+        index = index + 1
+    }
+    text = String.concat(text, "O:x")
+    text = String.concat(text, String.from_character(10))
+    index = 0
+    while index < 30 {
+        text = String.concat(text, _line(5))
+        index = index + 1
+    }
+    text = String.concat(text, "O:")
+    text = String.concat(text, String.from_character(10))
+    text = String.concat(text, "O:-1")
+    text = String.concat(text, String.from_character(10))
+    text = String.concat(text, "O:9999")
+    text = String.concat(text, String.from_character(10))
+    text = String.concat(text, "X:5")
+    text = String.concat(text, String.from_character(10))
+    text = String.concat(text, "O:7")
+    return text
+}
+
+# The file a save writes for that many lines of the fifth item followed by the seventh item's line,
+# each line with the newline a save puts after it.
+local _saved_text(fifths: number) string {
+    text: string = ""
+    index: number = 0
+    while index < fifths {
+        text = String.concat(text, _line(5))
+        index = index + 1
+    }
+    return String.concat(text, _line(7))
+}
+
+local _write(ctx: TestTickContext, text: string) {
+    files: File = File.open(r"files")
+    files.write_text(_path(ctx), text)
+}
+
+local _path(ctx: TestTickContext) string {
+    return String.concat("jei/bookmarks/", String.concat(ctx.get_client_level().name(), ".ini"))
+}
+
+local _file(ctx: TestTickContext) string {
+    files: File = File.open(r"files")
+    text: Option[string] = files.read_text(_path(ctx))
+    ctx.assert(text.has(), "The bookmark file should exist once a change was saved.")
+    return text.unwrap()
+}
+
+local _line(index: number) string {
+    return String.concat("O:", String.concat(String.from_number(index), String.from_character(10)))
+}
+
+local _click(ctx: TestTickContext, x: number, y: number, button: number) {
+    ctx.assert(ctx.click_screen(x, y, button), "The overlay should take a press on its list.")
+}
+
+local _arrived(ctx: TestTickContext, index: number) bool {
+    waited = waited + 1
+    ctx.assert(waited < 200, "The item a press on the list gives should reach the player's hand.")
+    held: Option[Item] = ctx.get_player().get_held_item()
+    if not held.has() {
+        return false
+    }
+    ctx.assert(equals(held.unwrap(), item_at(index)), "A press on the list should give the item its cell holds.")
+    return true
+}
+
+local _bookmark_x(column: number) number {
+    return 6 + column * 18 + 9
+}
+
+local _bookmark_y(row: number) number {
+    return 28 + row * 18 + 9
+}
+
+local _columns(ctx: TestTickContext) number {
+    available_width: number = ctx.screen_width() - ctx.gui_left() - ctx.gui_width() - 12
+    columns: number = Math.floor(available_width / 18)
+    if columns > 9 {
+        columns = 9
+    }
+    return columns
+}
+
+local _rows(ctx: TestTickContext) number {
+    screen_height: number = ctx.gui_top() * 2 + ctx.gui_height()
+    rows: number = Math.floor((screen_height - 22 - 22 - 12) / 18)
+    if rows > 16 {
+        rows = 16
+    }
+    return rows
+}
