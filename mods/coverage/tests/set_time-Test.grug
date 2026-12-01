@@ -1,0 +1,211 @@
+# Covers Level.set_time reaching a joined client before the capture that follows it (#2111). A test
+# sets midnight (18000) and noon (6000) in turn, and every capture has to be drawn at the hour it
+# set. A server sends its own time packet every 20 of its ticks, and at the maximum game speed the
+# runner runs 10 ticks for each server tick on 1.2.5 and Beta, so a client that joined a server can
+# keep the previous hour for up to 200 test ticks after set_time. A test waits the documented 40
+# ticks after the call, so it captures the previous iteration's hour unless the server sends the
+# packet when the time is set, which the 1.2.5, 1.20.6 and two Beta servers do (#2108, #2111).
+# Alternating the two hours is the trigger: the hour a late client holds is the one the previous
+# iteration set, which is the opposite hour and differs from this iteration's golden, where two
+# captures of the same hour would agree and hide the gap. The game's own packet also lands inside
+# the 40-tick wait about one iteration in five, so a run without the send still draws the right hour
+# that often, and four iterations make such a run fail in 624 of 625 runs.
+
+# The fixture is the safesquares overlay's: a stone platform over the room's torch floor at the
+# player's feet, with one square of the room's roof opened and the column above it cleared, so the
+# sky lights a pool on the platform while the rest of it stays dark. Noon draws that pool bright and
+# midnight dim on every loader, and nothing else in the crop changes between the two hours.
+state: number = 0
+iteration: number = 0
+hour: number = 0
+waited: number = 0
+set_at: number = 0
+light_waited: number = 0
+settled_ticks: number = 0
+ready_waited: number = 0
+remeshed: bool = false
+px: number = 0
+py: number = 0
+pz: number = 0
+
+# The light phase keeps the 3000-tick bound its sibling overlay_crosses takes on 1.2.5, and each of
+# the four iterations adds its own 40-tick clock wait and bounded settle, remesh and frame waits, so
+# this budget holds every phase's own deadline with room to spare.
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(6000)
+}
+
+export tick(ctx: TestTickContext) {
+    waited = waited + 1
+    level: Level = ctx.get_client_level()
+
+    if state == 0 {
+        _setup(ctx)
+        state = 1
+        ctx.not_done()
+        return
+    }
+
+    if state == 1 {
+        if not _fixture_ready(ctx) {
+            ctx.not_done()
+            return
+        }
+        state = 2
+        ctx.not_done()
+        return
+    }
+
+    if state == 2 {
+        if iteration >= 4 {
+            return
+        }
+        if Math.remainder(iteration, 2) == 0 {
+            hour = 18000
+        } else {
+            hour = 6000
+        }
+        level.set_time(hour)
+        set_at = waited
+        settled_ticks = 0
+        ready_waited = 0
+        remeshed = false
+        state = 3
+        ctx.not_done()
+        return
+    }
+
+    if state == 3 {
+        # The documented wait after set_time: 40 ticks, which outlasts one game packet on Alpha,
+        # whose server ticks the runner once for each of its own ticks, and gives the other four
+        # loaders' clients the same wall time to apply the packet this run sends.
+        ctx.assert(waited - set_at < 200, "Wait 2: the 40-tick clock wait should end.")
+        if waited - set_at < 40 {
+            ctx.not_done()
+            return
+        }
+        state = 4
+        ctx.not_done()
+        return
+    }
+
+    if state == 4 {
+        if not _ready(ctx) {
+            ctx.not_done()
+            return
+        }
+        # The crop is the overlay's: the lit pool and the dark platform together, above the corner
+        # the first-person hand is drawn in, so the whole capture is the hour's own light.
+        if Math.remainder(iteration, 2) == 0 {
+            ctx.screenshot().equals(r"screenshots/set_time_midnight", 100, 430, 840, 640)
+        } else {
+            ctx.screenshot().equals(r"screenshots/set_time_noon", 100, 430, 840, 640)
+        }
+        iteration = iteration + 1
+        state = 2
+        ctx.not_done()
+    }
+}
+
+local _setup(ctx: TestTickContext) {
+    ctx.set_box_radius(6)
+    origin: Vec3 = ctx.get_origin()
+    px = Math.floor(origin.x())
+    # The origin is the eye plus 3, and the eye is 1.62 above the feet. The half block is the
+    # centre the runner snapped the player to, so the floor takes the feet block and not the one
+    # above it. See overlay_crosses-Test.grug.
+    py = Math.floor(origin.y() - 4.12)
+    pz = Math.floor(origin.z())
+
+    level: Level = ctx.get_client_level()
+    # A stone platform over the room's torch floor at the feet block, wide enough for the crop.
+    x: number = px - 6
+    while x <= px + 6 {
+        z: number = pz - 6
+        while z <= pz + 6 {
+            level.place_block(x, py - 1, z, "minecraft:stone")
+            z = z + 1
+        }
+        x = x + 1
+    }
+
+    # One block of the room's roof is opened five blocks to the left of the player, and the column
+    # above it is cleared to the top of the test area, so the sky reaches the platform under it.
+    hy: number = py + 13
+    while hy <= py + 45 {
+        level.place_block(px + 5, hy, pz + 5, "minecraft:air")
+        hy = hy + 1
+    }
+}
+
+# Whether the fixture's light has settled: the platform's block light is 0 on both the lit and the
+# dark side, the sky reaches the patch above the light level the overlay calls lit, the far square
+# stays dark, and the world has answered settled five times. The sky light does not depend on the
+# hour, so this wait runs once rather than per iteration.
+local _fixture_ready(ctx: TestTickContext) bool {
+    level: Level = ctx.get_client_level()
+    light_waited = light_waited + 1
+    ctx.assert(light_waited < 3000, "Wait 1: the platform's light should settle.")
+    if level.get_block_light(px + 5, py, pz + 5) != 0 {
+        return false
+    }
+    if level.get_block_light(px - 5, py, pz - 5) != 0 {
+        return false
+    }
+    if level.get_sky_light(px + 5, py, pz + 5) <= 7 {
+        return false
+    }
+    if level.get_sky_light(px - 5, py, pz - 5) > 7 {
+        return false
+    }
+    if not ctx.world_settled() {
+        settled_ticks = 0
+        return false
+    }
+    if settled_ticks < 5 {
+        settled_ticks = settled_ticks + 1
+        return false
+    }
+    return true
+}
+
+# Whether the frame about to be captured is the hour's own settled scene: the world is settled, the
+# crop's section has been meshed again from that settled light, and the mesh was drawn.
+local _ready(ctx: TestTickContext) bool {
+    ready_waited = ready_waited + 1
+    ctx.assert(ready_waited < 300, "Wait 3: the frame should settle at the hour the test set.")
+    if not ctx.world_settled() {
+        settled_ticks = 0
+        return false
+    }
+    if settled_ticks < 5 {
+        settled_ticks = settled_ticks + 1
+        return false
+    }
+    if not remeshed {
+        _force_remesh(ctx)
+        remeshed = true
+        return false
+    }
+    # The swap has to reach the client and the mesh it scheduled has to be drawn. See
+    # coverage_render-Test.grug and #259.
+    if not ctx.world_settled() {
+        return false
+    }
+    return true
+}
+
+# Meshes the crop's section again from the settled light by swapping one block of the room's wall
+# outside the crop and putting it back. Dirt and stone are both opaque and unlit at that corner, so
+# the swap changes no light and no compared pixel even if a joined client draws a frame between the
+# two packets; the capture waits for the stone to be back. See coverage_render-Test.grug.
+local _force_remesh(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y()
+    z: number = origin.z()
+    level.place_block(x - 6, y + 3, z + 6, "minecraft:dirt")
+    level.place_block(x - 6, y + 3, z + 6, "minecraft:stone")
+    ctx.assert(level.get_block(x - 6, y + 3, z + 6) == "minecraft:stone", "The remesh swap should have put the wall block back.")
+}
