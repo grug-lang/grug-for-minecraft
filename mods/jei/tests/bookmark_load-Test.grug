@@ -15,6 +15,9 @@ opened: bool = false
 waited: number = 0
 step: number = 0
 
+# The CI window's GUI scale, which turns a scaled point into the window pixel the cursor is set at.
+frame_scale: number = 3
+
 export init(ctx: TestInitContext) {
     ctx.set_max_ticks(800)
 }
@@ -221,6 +224,20 @@ local _line(index: number) string {
 
 local _click(ctx: TestTickContext, x: number, y: number, button: number) {
     ctx.assert(ctx.click_screen(x, y, button), "The overlay should take a press on its list.")
+    _park(ctx, x, y)
+}
+
+# The overlay reads the ingredient under the pointer from the game's own cursor, which a run parks in
+# the window's corner, so a press of the bookmark key has to park it over the cell first. The game
+# works in scaled pixels and the cursor is set in window pixels, so the point is multiplied back up
+# by the GUI scale; the smoketest has no cursor and moves its own pointer with the press instead.
+local _park(ctx: TestTickContext, x: number, y: number) {
+    ctx.set_mouse_position(x * frame_scale, y * frame_scale)
+    # A capture is served by a frame drawn after it was asked for, and the run draws up to ten ticks
+    # for every frame, so without this the tick after the park could press the key on a frame recorded
+    # from the old cursor. A one pixel capture is the cheapest way to wait for that frame.
+    sync: Screenshot = ctx.screenshot()
+    sync.capture(x, y, x + 1, y + 1)
 }
 
 local _arrived(ctx: TestTickContext, index: number) bool {
