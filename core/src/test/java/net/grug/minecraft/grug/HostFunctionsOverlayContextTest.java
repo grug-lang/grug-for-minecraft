@@ -605,6 +605,12 @@ class HostFunctionsOverlayContextTest {
         assertNull(
                 HostFunctions.overlayTextureFile("/coverage/assets/secret.png"),
                 "an absolute path is no file under the mods directory");
+        assertNull(
+                HostFunctions.overlayTextureFile("C:/coverage/assets/secret.png"),
+                "a drive letter is an absolute path on Windows");
+        assertNull(
+                HostFunctions.overlayTextureFile("coverage/assets/\u0000.png"),
+                "a path the filesystem cannot resolve is no file");
     }
 
     @Test

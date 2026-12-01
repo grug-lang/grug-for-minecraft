@@ -285,6 +285,87 @@ class GrugResourceIndexTest {
     }
 
     @Test
+    void assetsPathAcceptsAFileUnderAModsAssetsTree() throws IOException {
+        write("mymod/assets/grug/textures/block/tube.png", "png");
+
+        assertEquals(
+                mods.resolve("mymod/assets/grug/textures/block/tube.png").toFile(),
+                GrugResourceIndex.assetsPath(
+                        mods.toFile(), "mymod/assets/grug/textures/block/tube.png"),
+                "a resource names its mod first, so its own path finds the file");
+        assertEquals(
+                mods.resolve("mymod/assets/grug/textures/block/tube.png").toFile(),
+                GrugResourceIndex.assetsPath(
+                        mods.toFile(), "mymod\\assets\\grug\\textures\\block\\tube.png"),
+                "a backslash is a separator on the platforms that write it");
+        assertEquals(
+                mods.resolve("mymod/assets/grug/textures/block/tube.png").toFile(),
+                GrugResourceIndex.assetsPath(
+                        mods.toFile(),
+                        mods.resolve("mymod/assets/grug/textures/block/tube.png").toString()),
+                "a unit test names the same file by its absolute path");
+    }
+
+    @Test
+    void assetsPathAnswersAFileTheModDoesNotShip() {
+        // The caller still has to say that nothing is there, which is a different report from a
+        // path outside the tree.
+        assertEquals(
+                mods.resolve("mymod/assets/grug/textures/block/absent.png").toFile(),
+                GrugResourceIndex.assetsPath(
+                        mods.toFile(), "mymod/assets/grug/textures/block/absent.png"));
+    }
+
+    @Test
+    void assetsPathRefusesAPathThatLeavesTheTree() {
+        assertNull(GrugResourceIndex.assetsPath(mods.toFile(), null), "no path is no file");
+        assertNull(GrugResourceIndex.assetsPath(mods.toFile(), ""), "an empty path is no file");
+        assertNull(
+                GrugResourceIndex.assetsPath(mods.toFile(), "mymod/assets/../../secret.png"),
+                "a .. segment leaves the tree");
+        assertNull(
+                GrugResourceIndex.assetsPath(mods.toFile(), "/mymod/assets/secret.png"),
+                "an absolute path is not joined onto the mods directory");
+        assertNull(
+                GrugResourceIndex.assetsPath(mods.toFile(), "C:/mymod/assets/secret.png"),
+                "a drive letter is absolute on Windows");
+        assertNull(
+                GrugResourceIndex.assetsPath(mods.toFile(), "mymod/secret.png"),
+                "a path outside a mod's assets directory is not a resource");
+        assertNull(
+                GrugResourceIndex.assetsPath(mods.toFile(), "assets/secret.png"),
+                "the mod directory comes first");
+        assertNull(
+                GrugResourceIndex.assetsPath(mods.toFile(), "assets"),
+                "a path shorter than a mod and its assets directory is no resource");
+        assertNull(
+                GrugResourceIndex.assetsPath(mods.toFile(), "x"),
+                "a one-character path names no resource");
+        assertNull(
+                GrugResourceIndex.assetsPath(mods.toFile(), "1:/mymod/assets/secret.png"),
+                "a colon is only a drive letter after a letter");
+        assertNull(
+                GrugResourceIndex.assetsPath(mods.toFile(), "/tmp/elsewhere/secret.png"),
+                "an absolute path outside the mods directory is no resource");
+        assertNull(
+                GrugResourceIndex.assetsPath(mods.toFile(), "mymod/assets/secret\u0000.png"),
+                "a path the filesystem cannot resolve is no file");
+    }
+
+    @Test
+    void assetsPathRefusesALinkThatPointsOutOfTheTree() throws IOException {
+        Path secret = mods.resolve("secret.png");
+        Files.writeString(secret, "png");
+        Path link = mods.resolve("mymod/assets/grug/link.png");
+        Files.createDirectories(link.getParent());
+        Files.createSymbolicLink(link, secret);
+
+        assertNull(
+                GrugResourceIndex.assetsPath(mods.toFile(), "mymod/assets/grug/link.png"),
+                "a link inside the tree that names a file outside it is no resource");
+    }
+
+    @Test
     void findNamespacesReturnsEmptyForANonDirectory() {
         assertTrue(GrugResourceIndex.findNamespaces(new File(mods.toFile(), "missing")).isEmpty());
     }

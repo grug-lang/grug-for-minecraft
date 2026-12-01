@@ -1,0 +1,67 @@
+# Covers the flood's membership being the raw block a cell holds, as TilePump.addToPumpIfLiquid
+# compares the seed's block id with each visited cell's block id in BuildCraft 2.2.14: a pool seeded
+# on still water never grows through the flowing block beside it, even though both hold water and
+# both are the liquid's source, so the pump takes one cell rather than two.
+
+# Only 1.2.5 has the two blocks this pins: its still and flowing water are blocks 9 and 8, while
+# 1.20.6 has one water block whose source level is a fluid state, so there the raw block id the
+# reference compares cannot differ inside one pool. Alpha and Beta have the two blocks but spell the
+# flowing one themselves, and 1.2.5 is the reference's runtime, so this runs there.
+
+# 1.2.5 converts a still water block to the flowing one the moment a neighbour changes
+# (BlockStationary.onNeighborBlockChange), so the flowing cell is placed first and the seed last,
+# and the pump's first tick runs in the same game tick as the placements: both cells still hold the
+# block they were given when the flood reads them. The flowing cell has metadata 0, so
+# is_liquid_source answers true for it and the pump would take it if the flood joined it.
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "1.2.5-forge" {
+        return
+    }
+
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y()) + 20
+    z: number = Math.floor(origin.z())
+    a: number = y - 3
+
+    level.place_block(x, y, z, "grug:pump")
+    level.place_block(x + 1, y, z, "grug:tank")
+    # This version calls the flowing block waterMoving, and its name table matches a name by the
+    # words it holds rather than their order, so this spelling is the block the reference's flood
+    # key names.
+    level.place_block(x + 1, a, z, "minecraft:moving_water")
+    level.place_block(x, a, z, "minecraft:water")
+
+    pump: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    tank: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
+    level.set_time(0)
+    pump.set_saved_number("aim_y", a)
+    pump.set_saved_number("tube_y", a + 0.005)
+    ctx.assert(pump.receive_energy(100) == 100, "The pump should take the 100 energy it is offered.")
+
+    # The two cells hold one liquid under two raw blocks, and the pump's own eligibility check
+    # would take either of them.
+    ctx.assert(level.get_liquid(x, a, z).has(), "The seed should hold a liquid.")
+    ctx.assert(level.get_liquid(x + 1, a, z).has(), "The flowing cell should hold the same liquid.")
+    ctx.assert(level.get_liquid(x + 1, a, z).unwrap() == level.get_liquid(x, a, z).unwrap(), "Both cells should name the liquid water.")
+    ctx.assert(level.get_block(x, a, z) != level.get_block(x + 1, a, z), "The seed and the flowing cell should be different raw blocks.")
+    ctx.assert(level.is_liquid_source(x + 1, a, z), "The flowing cell is a source by its metadata, so the pump would take it if the flood joined it.")
+
+    # The tick that finds the pool fills its lists and pumps nothing, and the seed's layer holds
+    # only the seed: the flowing cell is a different raw block and is never even marked.
+    ctx.tick_block_entity(pump, 1)
+    ctx.assert(tank.get_liquid_amount() == 0, "Nothing should be in the tank before a cell is taken.")
+    ctx.assert(pump.get_saved_list_size(String.concat("cells_", String.from_number(a))) == 1, "The pool should hold the seed alone.")
+
+    # The seed is the only member, so the pump takes it and reaches nothing else.
+    ctx.tick_block_entity(pump, 1)
+    ctx.assert(level.get_block(x, a, z) == "minecraft:air", "The seed should be pumped.")
+    ctx.assert(tank.get_liquid_amount() == 1000, "Only the seed should be in the tank.")
+    ctx.assert(level.get_block(x + 1, a, z) != "minecraft:air", "The flood should not have taken the flowing cell.")
+
+    # The pool is gone, so a later tick takes nothing more.
+    ctx.tick_block_entity(pump, 1)
+    ctx.assert(tank.get_liquid_amount() == 1000, "The pump should not take the flowing cell on a later tick either.")
+    ctx.assert(pump.get_saved_number("internal_liquid") == 0, "The pump should have pushed the one cell it took.")
+}

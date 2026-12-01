@@ -6,6 +6,7 @@ import com.google.gson.JsonParser;
 
 import java.io.File;
 import java.io.FileInputStream;
+import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.Reader;
 import java.nio.charset.StandardCharsets;
@@ -47,6 +48,45 @@ public final class GrugResourceIndex {
             if (file.exists()) return file;
         }
         return null;
+    }
+
+    /**
+     * The file or directory a resource path names under a mod's {@code assets} tree, or null when
+     * the path is not one.
+     *
+     * <p>A resource names its mod first, {@code buildcraft/assets/grug/textures/block/tube.png},
+     * and the host joins it onto the mods directory, so the path is the containment rule: a {@code
+     * ..} segment or a drive letter would leave the tree, and a symbolic link inside it can leave
+     * too, so the resolved file has to stay under {@code <mod>/assets} for one of the mods there.
+     * An absolute path inside that tree is the same file as its relative spelling, which is what a
+     * unit test names a model by. A path that names a file the mod does not ship still answers its
+     * file, so the caller can say that nothing is there, while a path outside the tree answers
+     * null.
+     */
+    public static File assetsPath(File modsDir, String relativePath) {
+        if (relativePath == null || relativePath.isEmpty()) return null;
+        String path = relativePath.replace('\\', '/');
+        // A drive letter is absolute on Windows, where the mods directory is joined the same way.
+        if (path.length() >= 2 && path.charAt(1) == ':' && Character.isLetter(path.charAt(0))) {
+            return null;
+        }
+        for (String segment : path.split("/")) {
+            if (segment.equals("..")) return null;
+        }
+        try {
+            File mods = modsDir.getCanonicalFile();
+            File named = new File(path);
+            File file = (named.isAbsolute() ? named : new File(mods, path)).getCanonicalFile();
+            Path relative = mods.toPath().relativize(file.toPath());
+            if (relative.startsWith("..")
+                    || relative.getNameCount() < 3
+                    || !relative.getName(1).toString().equals("assets")) {
+                return null;
+            }
+            return file;
+        } catch (IOException e) {
+            return null;
+        }
     }
 
     /** Every namespace that has an {@code assets/} or {@code data/} directory under any mod. */

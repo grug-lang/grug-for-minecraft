@@ -4703,7 +4703,9 @@ public class HostFunctions {
      *
      * <p>The compiler rewrites {@code r"assets/..."} to {@code <mod>/assets/...}, so the resource
      * names its mod first and joining it onto the mods directory finds the file. The assets tree is
-     * the one a client reads as pictures, so a path outside it is refused rather than opened.
+     * the one a client reads as pictures, so a path outside it is refused rather than opened, and
+     * the resolved file has to stay under that mod's own {@code assets} directory, which refuses a
+     * link that points out of it too.
      */
     private static String boxTextureProblem(String texture) {
         String path = texture.replace('\\', '/');
@@ -4716,8 +4718,9 @@ public class HostFunctions {
         if (path.indexOf("/assets/") <= 0) {
             return "The texture " + texture + " is not a file under assets/.";
         }
-        File file = new File(GrugCore.getAdapter().getGrugModsDirectory(), path);
-        if (!file.isFile()) {
+        File file =
+                GrugResourceIndex.assetsPath(GrugCore.getAdapter().getGrugModsDirectory(), path);
+        if (file == null || !file.isFile()) {
             return "The texture " + texture + " is not a file the mod ships.";
         }
         return null;
@@ -5009,17 +5012,16 @@ public class HostFunctions {
      * <p>The compiler rewrites a resource literal to the mod's own path, {@code
      * jei/assets/grug/textures/gui/example.png}, and refuses one that climbs out of the tree, so
      * the file is that path under the mods directory, the same way a loader finds the texture a
-     * {@code GUI.open} named.
+     * {@code GUI.open} named. The resolved file has to stay in that mod's own {@code assets} tree,
+     * so a link that points out of it is refused as well.
      */
     static File overlayTextureFile(String path) {
         if (path == null || path.isEmpty()) {
             return null;
         }
-        if (pathEscapesAssets(path.replace('\\', '/'))) {
-            return null;
-        }
-        File file = new File(GrugCore.getAdapter().getGrugModsDirectory(), path);
-        return file.isFile() ? file : null;
+        File file =
+                GrugResourceIndex.assetsPath(GrugCore.getAdapter().getGrugModsDirectory(), path);
+        return file != null && file.isFile() ? file : null;
     }
 
     /**

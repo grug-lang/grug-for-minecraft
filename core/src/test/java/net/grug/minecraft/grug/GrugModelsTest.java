@@ -381,6 +381,28 @@ class GrugModelsTest {
     }
 
     @Test
+    void aModelPathOutsideAModsAssetsTreeIsRefused() throws Exception {
+        Path outside = mods.resolve("outside.json");
+        Files.write(outside, "{\"elements\": []}".getBytes(StandardCharsets.UTF_8));
+
+        assertTrue(
+                defect(outside.toString()).contains("not a file under a mod's assets directory"),
+                "an absolute model path is not a resource a mod ships");
+        assertTrue(
+                defect("testmod/assets/../outside.json")
+                        .contains("not a file under a mod's assets directory"),
+                "a path that climbs out is not a resource a mod ships");
+
+        Path link = mods.resolve("testmod/assets/grug/models/block/link.json");
+        Files.createDirectories(link.getParent());
+        Files.createSymbolicLink(link, outside);
+        assertTrue(
+                defect("testmod/assets/grug/models/block/link.json")
+                        .contains("not a file under a mod's assets directory"),
+                "a link that points out of the tree is not a resource a mod ships");
+    }
+
+    @Test
     void aQuadNamesItsTextureAndSide() throws Exception {
         String path =
                 oneElement(

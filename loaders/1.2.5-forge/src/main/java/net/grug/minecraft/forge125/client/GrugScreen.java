@@ -3,6 +3,7 @@ package net.grug.minecraft.forge125.client;
 import net.grug.minecraft.core.GrugCore;
 import net.grug.minecraft.forge125.GrugScreenPacket;
 import net.grug.minecraft.grug.Grug;
+import net.grug.minecraft.grug.GrugResourceIndex;
 import net.grug.minecraft.gui.GrugGuiBuilder;
 import net.minecraft.src.EntityPlayer;
 import net.minecraft.src.EntityPlayerSP;
@@ -142,9 +143,14 @@ public class GrugScreen extends GuiContainer {
         }
 
         try {
-            File file = new File(GrugCore.getAdapter().getGrugModsDirectory(), path);
-            if (!file.isFile()) {
-                GrugCore.getAdapter().logError("GUI texture not found: " + file);
+            // The resource names its mod first, and the file it resolves to has to stay inside
+            // that mod's assets tree, so a link that points out of it is refused as well as a
+            // path that climbs out.
+            File file =
+                    GrugResourceIndex.assetsPath(
+                            GrugCore.getAdapter().getGrugModsDirectory(), path);
+            if (file == null || !file.isFile()) {
+                GrugCore.getAdapter().logError("GUI texture not found: " + path);
                 return -1;
             }
             BufferedImage image = ImageIO.read(file);
