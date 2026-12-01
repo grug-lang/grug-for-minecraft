@@ -78,6 +78,35 @@ class GrugPngSizeTest {
     }
 
     @Test
+    void aHeaderWhoseChunkIsNotTheSizeHeaderAnswersNull() {
+        // The type IHDR is what makes the bytes after the length the width and height; another
+        // chunk type in its place is a file no decoder here reads, however plausible the sizes are.
+        byte[] wrongType = headerFor(4, 6);
+        wrongType[13] = 'X';
+
+        assertNull(GrugPngSize.sizeOf(wrongType), "a first chunk that is not IHDR names no size");
+    }
+
+    @Test
+    void aHeaderWhoseChunkIsNotTheLengthTheHeaderHoldsAnswersNull() {
+        byte[] wrongLength = headerFor(4, 6);
+        writeInt(wrongLength, 8, 12);
+
+        assertNull(
+                GrugPngSize.sizeOf(wrongLength), "an IHDR chunk of another length is not a header");
+    }
+
+    @Test
+    void aFileWhoseChunkIsNotTheSizeHeaderAnswersNull() throws IOException {
+        byte[] header = headerFor(4, 6);
+        header[12] = 'X';
+        File file = new File(directory, "not-ihdr.png");
+        Files.write(file.toPath(), header);
+
+        assertNull(GrugPngSize.of(file), "24 bytes whose first chunk is not IHDR are not a PNG");
+    }
+
+    @Test
     void aHeaderClaimingNoSizeAnswersNull() {
         assertNull(GrugPngSize.sizeOf(headerFor(0, 6)), "a width of no pixels");
         assertNull(GrugPngSize.sizeOf(headerFor(4, 0)), "a height of no pixels");
@@ -135,6 +164,8 @@ class GrugPngSizeTest {
     private static byte[] headerFor(int width, int height) {
         byte[] header = new byte[24];
         System.arraycopy(SIGNATURE, 0, header, 0, SIGNATURE.length);
+        // The header chunk's own length, 13 for the width, height and five bytes it carries.
+        writeInt(header, 8, 13);
         header[12] = 'I';
         header[13] = 'H';
         header[14] = 'D';
