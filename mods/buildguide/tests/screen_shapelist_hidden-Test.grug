@@ -239,13 +239,19 @@ export tick(ctx: TestTickContext) {
 # the test and names itself, instead of consuming its ticks. The crop is the golden's own, so what
 # the run compares is what the golden compares. See #1752.
 local _settled(ctx: TestTickContext, x1: number, y1: number, x2: number, y2: number) bool {
+    # Every read is one attempt, the read that creates the pair included, so this cap is the
+    # number of captures it names rather than one more.
+    settle_tries = settle_tries + 1
+    if settle_tries > 400 {
+        ctx.assert(false, "The capture's frame was still moving after 400 captures, so it cannot be pinned.")
+        return false
+    }
     if not settle_a.has() {
         # The pair is created once: a fresh ctx.screenshot() per attempt is a rooted image per
         # attempt, about 2.3 MB each, and a frame that never settles would leak one per tick (#2076).
         settle_a.set(ctx.screenshot().capture(x1, y1, x2, y2))
         settle_b.set(ctx.screenshot().capture(x1, y1, x2, y2))
         settle_run = 0
-        settle_tries = 0
         settle_flip = false
         return false
     }
@@ -267,10 +273,5 @@ local _settled(ctx: TestTickContext, x1: number, y1: number, x2: number, y2: num
         }
     }
     settle_flip = not settle_flip
-    settle_tries = settle_tries + 1
-    if settle_tries > 400 {
-        ctx.assert(false, "The capture's frame was still moving after 400 captures, so it cannot be pinned.")
-        return false
-    }
     return settle_run >= 39
 }
