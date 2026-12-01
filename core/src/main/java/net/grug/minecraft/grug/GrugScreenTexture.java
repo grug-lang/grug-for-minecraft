@@ -14,24 +14,10 @@ import java.util.List;
  */
 public final class GrugScreenTexture {
     private final String path;
-    private final double x;
-    private final double y;
-    private final double width;
-    private final double height;
     private final List<GrugTextureQuad> quads;
 
-    private GrugScreenTexture(
-            String path,
-            double x,
-            double y,
-            double width,
-            double height,
-            List<GrugTextureQuad> quads) {
+    private GrugScreenTexture(String path, List<GrugTextureQuad> quads) {
         this.path = path;
-        this.x = x;
-        this.y = y;
-        this.width = width;
-        this.height = height;
         this.quads = quads;
     }
 
@@ -40,10 +26,6 @@ public final class GrugScreenTexture {
             String path, double x, double y, double width, double height) {
         return new GrugScreenTexture(
                 path,
-                x,
-                y,
-                width,
-                height,
                 Collections.singletonList(
                         new GrugTextureQuad(x, y, width, height, 0.0, 0.0, 1.0, 1.0)));
     }
@@ -68,10 +50,6 @@ public final class GrugScreenTexture {
             int textureHeight) {
         return new GrugScreenTexture(
                 path,
-                x,
-                y,
-                width,
-                height,
                 GrugNineSlice.quads(
                         x,
                         y,
@@ -88,26 +66,6 @@ public final class GrugScreenTexture {
     /** The mod's PNG to bind, as the script named it. */
     public String path() {
         return path;
-    }
-
-    /** The rectangle's left edge, in screen pixels. */
-    public double x() {
-        return x;
-    }
-
-    /** The rectangle's top edge, in screen pixels. */
-    public double y() {
-        return y;
-    }
-
-    /** The rectangle's width, in screen pixels. */
-    public double width() {
-        return width;
-    }
-
-    /** The rectangle's height, in screen pixels. */
-    public double height() {
-        return height;
     }
 
     /** The quads to draw, in the order they are drawn. */
