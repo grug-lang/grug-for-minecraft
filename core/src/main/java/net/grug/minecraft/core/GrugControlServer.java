@@ -1354,7 +1354,10 @@ public final class GrugControlServer {
      * GrugWorldRevision} bumps on every change, so a wait that asks once per tick freezes the world
      * only when a host function has changed it since the last settled answer. A client that has not
      * seen the revision yet answers unsettled, so a test that places a block and asks in the same
-     * tick is told the client has not drawn it.
+     * tick is told the client has not drawn it. The answer is remembered for the screen too, which
+     * is what the screen revision counts: a frame that drew a screen says nothing about the world
+     * behind it, so a screen that opened, closed or was replaced since the answer is a new question
+     * even though the world has not moved (#2071).
      *
      * <p>The queued block changes are flushed once per revision, not once per ask: a wait that
      * polls while the client catches up would otherwise send every change again on every tick, and
@@ -1377,7 +1380,8 @@ public final class GrugControlServer {
                             + " settled. A client starts a run when its player starts one.");
         }
         long revision = GrugWorldRevision.current();
-        if (settled.answeredSettled(revision)) {
+        long screen = screenRevision.get();
+        if (settled.answeredSettled(revision, screen)) {
             return true;
         }
         if (settled.needsFlush(revision)) {
@@ -1401,7 +1405,7 @@ public final class GrugControlServer {
         if (result != 0 && result != 1) {
             throw failure("The client answered world_settled with " + result + ", not 0 or 1.");
         }
-        settled.record(revision, result == 1);
+        settled.record(revision, screen, result == 1);
         return result == 1;
     }
 

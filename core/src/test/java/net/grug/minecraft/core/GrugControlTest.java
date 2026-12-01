@@ -503,6 +503,8 @@ class GrugControlTest {
     private static final class Settled implements GrugControlClient.Caller {
         boolean settled;
         int forgotten;
+        int askedSettled;
+        long screen;
         boolean holds = true;
         GrugBlockRegion.Expected asked;
 
@@ -524,6 +526,7 @@ class GrugControlTest {
 
         @Override
         public boolean isWorldSettled() {
+            askedSettled++;
             return settled;
         }
 
@@ -534,7 +537,7 @@ class GrugControlTest {
 
         @Override
         public long screenIdentity() {
-            throw new AssertionError("no screen call was expected");
+            return screen;
         }
 
         @Override
@@ -4747,6 +4750,41 @@ class GrugControlTest {
         loop.flushed = false;
         assertFalse(loop.server.worldSettled());
         assertFalse(loop.flushed);
+    }
+
+    @Test
+    void aScreenThatMovedAsksTheClientForTheWorldAgain() throws Exception {
+        Settled settled = new Settled();
+        Loopback loop = wireCalls(1000, settled);
+        loop.client.beginRun();
+        settled.settled = true;
+        settled.screen = 41;
+
+        // The client has drawn frames with the screen up, and the world has settled.
+        assertTrue(loop.server.screenOpen());
+        assertFalse(loop.server.worldSettled());
+        assertTrue(loop.server.worldSettled());
+        int asked = settled.askedSettled;
+
+        // Neither the world nor the screen moved, so a poll is answered from the cache.
+        assertTrue(loop.server.worldSettled());
+        assertEquals(asked, settled.askedSettled);
+
+        // Escape closed the screen. The world has not moved, but the remembered answer was given
+        // for frames the screen was drawn over, which say nothing about the world behind it, so the
+        // client is asked again and its answer is the new one (#2071).
+        settled.screen = 0;
+        settled.settled = false;
+        assertFalse(loop.server.screenOpen());
+        assertFalse(loop.server.worldSettled());
+        assertEquals(asked + 1, settled.askedSettled);
+
+        // The closed world has drawn now, and its answer is remembered for that screen.
+        settled.settled = true;
+        assertTrue(loop.server.worldSettled());
+        assertEquals(asked + 2, settled.askedSettled);
+        assertTrue(loop.server.worldSettled());
+        assertEquals(asked + 2, settled.askedSettled);
     }
 
     @Test
