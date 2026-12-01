@@ -29,6 +29,7 @@ import net.minecraft.src.AchievementList;
 import net.minecraft.src.Block;
 import net.minecraft.src.EntityPlayer;
 import net.minecraft.src.EntityPlayerSP;
+import net.minecraft.src.GrugLightProbe;
 import net.minecraft.src.GuiAchievement;
 import net.minecraft.src.GuiContainer;
 import net.minecraft.src.GuiInventory;
@@ -1107,7 +1108,38 @@ public class Grug125ClientAdapter extends Grug125Adapter {
             return null;
         }
 
+        // Throwaway diagnostic for the capture-light investigation: one line per capture with the
+        // light the world holds and the lightmap the frame was drawn with.
+        GrugLightProbe.report(
+                mc, left + "," + top + "," + right + "," + bottom, pendingSummary(mc));
+
         return captureRectangle(operation, left, top, right, bottom, mc.displayHeight);
+    }
+
+    /**
+     * Throwaway summary of the renderer's pending rebuilds: the list's size, how many of those the
+     * frame could see, how many of those it compiles within its own distance, and how many lie
+     * within twenty blocks of the player.
+     */
+    private String pendingSummary(Minecraft minecraft) {
+        List<?> pending = pendingRenderers(minecraft);
+        int inView = 0;
+        int near = 0;
+        int close = 0;
+        for (Object entry : pending) {
+            WorldRenderer chunk = (WorldRenderer) entry;
+            if (chunk.isInFrustum) {
+                inView++;
+                if (chunk.distanceToEntitySquared(minecraft.thePlayer)
+                        <= COMPILE_DISTANCE_SQUARED) {
+                    near++;
+                }
+            }
+            if (chunk.distanceToEntitySquared(minecraft.thePlayer) <= 400.0D) {
+                close++;
+            }
+        }
+        return "pend=" + pending.size() + "," + inView + "," + near + "," + close;
     }
 
     /**
