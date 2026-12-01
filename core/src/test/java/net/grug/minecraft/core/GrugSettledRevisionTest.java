@@ -14,26 +14,40 @@ class GrugSettledRevisionTest {
     @Test
     void anAnswerHoldsOnlyForTheRevisionItWasGivenAt() {
         GrugSettledRevision settled = new GrugSettledRevision();
-        assertFalse(settled.answeredSettled(1), "nothing has been answered yet");
+        assertFalse(settled.answeredSettled(1, 0), "nothing has been answered yet");
 
-        settled.record(7, true);
-        assertTrue(settled.answeredSettled(7));
-        assertFalse(settled.answeredSettled(8), "a later revision has not been answered");
-        assertFalse(settled.answeredSettled(6), "an earlier revision has been left behind");
+        settled.record(7, 0, true);
+        assertTrue(settled.answeredSettled(7, 0));
+        assertFalse(settled.answeredSettled(8, 0), "a later revision has not been answered");
+        assertFalse(settled.answeredSettled(6, 0), "an earlier revision has been left behind");
 
-        settled.record(8, false);
-        assertFalse(settled.answeredSettled(8), "an unsettled answer is not a settled one");
-        assertFalse(settled.answeredSettled(7), "the revision moved with the answer");
+        settled.record(8, 0, false);
+        assertFalse(settled.answeredSettled(8, 0), "an unsettled answer is not a settled one");
+        assertFalse(settled.answeredSettled(7, 0), "the revision moved with the answer");
+    }
+
+    @Test
+    void anAnswerHoldsOnlyForTheScreenItWasGivenAt() {
+        GrugSettledRevision settled = new GrugSettledRevision();
+        settled.record(7, 2, true);
+
+        assertTrue(settled.answeredSettled(7, 2));
+        assertFalse(settled.answeredSettled(7, 3), "a screen that moved is a new question");
+        assertFalse(settled.answeredSettled(7, 1), "an earlier screen's answer is left behind");
+
+        settled.record(7, 3, true);
+        assertTrue(settled.answeredSettled(7, 3));
+        assertFalse(settled.answeredSettled(7, 2), "the screen moved with the answer");
     }
 
     @Test
     void forgettingAnAnswerAsksAgainAtTheSameRevision() {
         GrugSettledRevision settled = new GrugSettledRevision();
-        settled.record(3, true);
-        assertTrue(settled.answeredSettled(3));
+        settled.record(3, 0, true);
+        assertTrue(settled.answeredSettled(3, 0));
 
         settled.forget();
-        assertFalse(settled.answeredSettled(3));
+        assertFalse(settled.answeredSettled(3, 0));
     }
 
     @Test
@@ -46,9 +60,9 @@ class GrugSettledRevisionTest {
         assertTrue(settled.needsFlush(5), "a later revision's changes have not been sent");
 
         settled.flushed(5);
-        settled.record(5, false);
+        settled.record(5, 0, false);
         assertFalse(settled.needsFlush(5), "an unsettled answer still had its changes sent");
-        assertFalse(settled.answeredSettled(5));
+        assertFalse(settled.answeredSettled(5, 0));
     }
 
     @Test

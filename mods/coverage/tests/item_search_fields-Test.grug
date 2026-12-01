@@ -1,0 +1,48 @@
+# search_item_count's search prefixes (#865): a hash word is searched in the item's tooltip text, a
+# dollar word in the paths of its tags, and a caret or an ampersand stays part of the word, because
+# the reference's colour and resource location searches are off in its default configuration. A
+# lone prefix is no word, and a prefix word is never matched against the item's name alone. The
+# smoketest's toy items are the one host whose tooltip lines and tags this test can name exactly:
+# apple's tooltip says food, a bucket's holds fluid, and the ingots carry the ingots tag. A loader's
+# own tooltips and tags differ by version, so those are read through the search's own answers; on
+# 1.20.6 the vanilla item and block tags are named, and this version's block items answer the tags
+# of the block they place.
+export tick(ctx: TestTickContext) {
+    if ctx.current_tick() != 0 {
+        return
+    }
+    if not me.overlay_supported() {
+        # This loader lists no items.
+        return
+    }
+
+    total: number = item_count()
+    ctx.assert(search_item_count("#") == total, "A lone hash should be no word.")
+    ctx.assert(search_item_count("$") == total, "A lone dollar should be no word.")
+    ctx.assert(search_item_count("#zzzzqqqq") == 0, "A tooltip word no item has should list nothing.")
+    ctx.assert(search_item_count("$zzzzqqqq") == 0, "A tag path no item has should list nothing.")
+    ctx.assert(search_item_count("$zzzzqqqq|@minecraft") == search_item_count("@minecraft"), "A tag alternative that lists nothing should add nothing.")
+    ctx.assert(search_item_count("@minecraft -#zzzzqqqq") == search_item_count("@minecraft"), "A minus tooltip word no item has should remove nothing.")
+    ctx.assert(search_item_count("@minecraft -$zzzzqqqq") == search_item_count("@minecraft"), "A minus tag path no item has should remove nothing.")
+
+    if me.loader_name() == "1.20.6-forge" {
+        ctx.assert(search_item_count("$planks") > 0, "An item tag path should list the items in it.")
+        ctx.assert(search_item_count("$planks") < total, "An item tag should list only its own items.")
+        ctx.assert(search_item_count("$mineable/axe") > 0, "A block item should answer the tags of the block it places.")
+        ctx.assert(search_item_count("$minecraft") == 0, "A tag's namespace should not be searched, only its path.")
+    }
+
+    if me.loader_name() == "smoketest" {
+        ctx.assert(search_item_count("#food") == 1, "A hash word should be searched in the tooltip only.")
+        ctx.assert(search_item_count("food") == 1, "A plain word should be searched in the tooltip too.")
+        ctx.assert(search_item_count("#apple") == 0, "The item's own name should be removed from its tooltip search.")
+        ctx.assert(search_item_count("#food apple") == 1, "A tooltip word and a name word should both be required.")
+        ctx.assert(search_item_count("$ingots") == 3, "A dollar word should be searched in the tag paths.")
+        ctx.assert(search_item_count("$ores") == 1, "A tag path should list only the items in it.")
+        ctx.assert(search_item_count("ingots") == 0, "A tag path should not be searched without its dollar.")
+        ctx.assert(search_item_count("@minecraft food") == 1, "A mod word and a tooltip word should both be required.")
+        ctx.assert(search_item_count("$ingots -$ingots") == 0, "A minus tag word should remove what it matches.")
+        ctx.assert(search_item_count("^food") == 0, "A caret should stay part of the word, since the colour search is off.")
+        ctx.assert(search_item_count("&minecraft") == 0, "An ampersand should stay part of the word, since the location search is off.")
+    }
+}

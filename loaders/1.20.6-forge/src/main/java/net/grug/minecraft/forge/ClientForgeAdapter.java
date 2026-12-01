@@ -5,6 +5,7 @@ import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.platform.NativeImage;
 
 import net.grug.minecraft.core.GrugCaptureWait;
+import net.grug.minecraft.core.GrugCore;
 import net.grug.minecraft.core.GrugItemList;
 import net.grug.minecraft.core.GrugLightSync;
 import net.grug.minecraft.core.GrugLinkArms;
@@ -628,7 +629,8 @@ public class ClientForgeAdapter extends ForgeAdapter {
                         testPlayerSnapped | GrugModLoader.isControlRunActive(),
                         testPlayer(),
                         CAMERA_VIEW),
-                blocksPending);
+                blocksPending,
+                screenIdentityForTest());
     }
 
     /**
@@ -794,16 +796,17 @@ public class ClientForgeAdapter extends ForgeAdapter {
      * frames drawn meanwhile end idle before the client has seen a test's own setup, and a settled
      * answer built from them describes a world that is not there yet. See #328.
      */
-    private static boolean clientSettled(Minecraft minecraft, Object simulated) {
+    private boolean clientSettled(Minecraft minecraft, Object simulated) {
         // All four reads happen every time and the rule is GrugRenderSettle.clientSettled, a pure
         // function that its unit test covers in every combination, so this method has no branch of
-        // its own that only a poll landing while light packets are queued, or a frame landing while
-        // a test's block edit is owed, could meet. See #424 and #804.
+        // its own that only a poll landing while light packets are queued, a frame landing while a
+        // test's block edit is owed, or a screen closing between two frames could meet. See #424,
+        // #804 and #2071.
         return !GrugModLoader.isReloading()
                 && GrugRenderSettle.clientSettled(
                         minecraft.level.getChunkSource().getLightEngine().hasLightWork(),
                         minecraft.level.isLightUpdateQueueEmpty(),
-                        RENDER_SETTLE.settled(),
+                        RENDER_SETTLE.settledForScreen(screenIdentityForTest()),
                         // The client can be lit and idle while a test's own block is still a packet
                         // away: only its copy of the block says whether the frame a capture reads
                         // shows the edit. The answer refreshes from the simulated world first, so a
@@ -1780,7 +1783,10 @@ public class ClientForgeAdapter extends ForgeAdapter {
     /**
      * Whether a joined client's renderer has nothing left to show of what the server sent, for the
      * forwarded capture of the test-control channel (#1040): no resource reload, no light work, and
-     * frames drawn since that ended idle. The block half of {@link #clientSettled} is left out,
+     * frames drawn since that ended idle with the screen the client has now. The last part matters
+     * for the same reason it does in {@link #clientSettled}: a frame that drew an open screen says
+     * nothing about the world behind it, so a forwarded capture after the screen closed must wait
+     * for a frame drawn without it (#2071). The block half of {@link #clientSettled} is left out,
      * because it tracks edits made on a client's own side of an integrated server, and a joined
      * client makes none.
      */
@@ -1791,7 +1797,8 @@ public class ClientForgeAdapter extends ForgeAdapter {
                 && GrugRenderSettle.clientSettled(
                         minecraft.level.getChunkSource().getLightEngine().hasLightWork(),
                         minecraft.level.isLightUpdateQueueEmpty(),
-                        RENDER_SETTLE.settled(),
+                        RENDER_SETTLE.settledForScreen(
+                                GrugCore.getAdapter().screenIdentityForTest()),
                         true);
     }
 

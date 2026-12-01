@@ -54,6 +54,7 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.TransientCraftingContainer;
+import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -751,6 +752,28 @@ public abstract class ForgeAdapter implements ModLoaderAdapter {
     @GrugGenerated("asks the game for an item's own name: a unit test has no game")
     public String itemDisplayName(Object itemObj) {
         return new ItemStack((Item) itemObj).getHoverName().getString();
+    }
+
+    /**
+     * The tags the item is in, for the search's {@code $} words (#865): its item tags and, as the
+     * reference includes while its {@code lookupBlockTagsEnabled} option keeps its default, the
+     * tags of the block a block item places. The search reads only each tag's path, as the
+     * reference does, so the namespace is carried here and dropped there.
+     */
+    @Override
+    @GrugGenerated("reads the game's tags: a unit test has no game")
+    public List<String> itemTagIds(Object itemObj) {
+        Item item = (Item) itemObj;
+        List<String> tags = new ArrayList<>();
+        new ItemStack(item).getTags().forEach(tag -> tags.add(tag.location().toString()));
+        if (item instanceof BlockItem) {
+            ((BlockItem) item)
+                    .getBlock()
+                    .defaultBlockState()
+                    .getTags()
+                    .forEach(tag -> tags.add(tag.location().toString()));
+        }
+        return tags;
     }
 
     /**

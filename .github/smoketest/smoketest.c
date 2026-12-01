@@ -1708,18 +1708,54 @@ REGISTER("Player", "position", Player_position);
 #define TOY_ITEMS 512
 #define SEARCH_ALTERNATIVES 8
 #define SEARCH_TOKENS 8
-struct toy_item { char name[128], display[128], mod[32]; };
+// What the item list's search reads of one toy item, as the host's search reads it of a real one
+// (#865): its display name, the mod names and ids an @ word is searched in, the tooltip text a #
+// word and a plain word are searched in, and the tag paths a $ word is searched in. The tooltip is
+// the cleaned text, as HostFunctions.searchFields cleans the game's own tooltip lines, and the mod
+// and tag texts are what GrugItemSearch.modText and tagText build, so the C search below only has
+// to split and match.
+struct toy_item {
+    char name[128], display[128], mod[32];
+    char mods[128], tooltip[256], tags[128];
+};
 static struct toy_item toy_items[TOY_ITEMS];
 static size_t ntoy_items;
 static struct grug_files_slice* toy_files;
+static struct toy_item* toy_item_find(const char* name);
+
+// The mod text of a toy item, which is its mod name and its mod id in lower case with the spaces
+// removed and the duplicates dropped: every toy mod has a one-word name that is its id capitalized,
+// so "minecraft" and "grug" are the whole text. The name-plus-id and the short names of a multi-word
+// name are GrugItemSearch.modText's, which a Java test covers.
+static void toy_mod_text(const char* mod_id, char* out, size_t cap) {
+    size_t n = 0;
+    for (const char* p = mod_id; *p && n + 1 < cap; p++) {
+        if (*p == ' ' || *p == '_' || *p == '-') continue;
+        out[n++] = *p >= 'A' && *p <= 'Z' ? *p + 32 : *p;
+    }
+    out[n] = 0;
+}
 
 static void toy_item_add(const char* name, const char* display, const char* mod) {
     if (ntoy_items == TOY_ITEMS) return;  // SMOKETEST_EXCL: the mods and the fixed list stay under the cap
     for (size_t i = 0; i < ntoy_items; i++) if (!strcmp(toy_items[i].name, name)) return;  // SMOKETEST_EXCL_BRANCH: no compiled mod declares two items under one name, so the duplicate guard never fires
-    snprintf(toy_items[ntoy_items].name, sizeof toy_items[ntoy_items].name, "%s", name);
-    snprintf(toy_items[ntoy_items].display, sizeof toy_items[ntoy_items].display, "%s", display);
-    snprintf(toy_items[ntoy_items].mod, sizeof toy_items[ntoy_items].mod, "%s", mod);
+    struct toy_item* toy = &toy_items[ntoy_items];
+    snprintf(toy->name, sizeof toy->name, "%s", name);
+    snprintf(toy->display, sizeof toy->display, "%s", display);
+    snprintf(toy->mod, sizeof toy->mod, "%s", mod);
+    toy_mod_text(mod, toy->mods, sizeof toy->mods);
+    toy->tooltip[0] = 0;
+    toy->tags[0] = 0;
     ntoy_items++;
+}
+
+// What a toy item's tooltip says once the host has cleaned it: the lines a test adds here are
+// already the text that survives the host's removal of the name, mod and path.
+static void toy_item_data(const char* name, const char* tooltip, const char* tags) {
+    struct toy_item* toy = toy_item_find(name);
+    if (!toy) return;  // SMOKETEST_EXCL_BRANCH: the fixed table below names only items build_toy_items added
+    snprintf(toy->tooltip, sizeof toy->tooltip, "%s", tooltip);
+    snprintf(toy->tags, sizeof toy->tags, "%s", tags);
 }
 // A display name is a key's path with spaces for underscores: "minecraft:iron_ingot" is "iron ingot".
 static void toy_display(const char* name, char* out, size_t cap) {
@@ -1751,6 +1787,16 @@ static void build_toy_items(void) {
         toy_display(name, display, sizeof display);
         toy_item_add(name, display, "grug");
     }
+    // The tooltip lines and tag paths the search tests read (#865). A vanilla item's tooltip is its
+    // name and its mod line, both of which the host's cleaning removes, so only these added lines
+    // survive; a grug item has nothing to add.
+    toy_item_data("minecraft:apple", "food", "");
+    toy_item_data("minecraft:bucket", "holds fluid", "");
+    toy_item_data("minecraft:iron_ingot", "", "ingots");
+    toy_item_data("minecraft:gold_ingot", "", "ingots");
+    toy_item_data("minecraft:copper_ingot", "", "ingots");
+    toy_item_data("minecraft:iron_ore", "", "ores");
+    toy_item_data("minecraft:diamond", "", "gems");
 }
 
 // The largest stack a vanilla item comes in, as the game's own items answer it: a bucket, a filled
@@ -1831,10 +1877,14 @@ REGISTER(NULL, "item_mod_name", hf_item_mod_name);
 // GrugItemSearch's tokenizer: the text is lower cased and split on `|`, and an alternative is a run
 // of tokens of which the ones with a leading minus remove. A token is a quoted run or a run of
 // non-space characters, a lone prefix or a lone minus is no token, and an alternative with nothing
-// to keep is dropped. An item is listed when every keep token of an alternative matches and none of
-// its remove tokens does; a text with no alternative left lists every item.
+// to keep is dropped. A token's first character picks the text it is searched in: @ the mods, # the
+// tooltip and $ the tags; ^ and & are the reference's searches that are off by default, so they stay
+// part of the word. Any other token is searched in the name and the tooltip, since the reference's
+// tooltip search is on. An item is listed when every keep token of an alternative matches and none
+// of its remove tokens does; a text with no alternative left lists every item.
 #define QUOTE '"'  // a token's quote, which the search drops
-struct search_token { char text[128]; bool mod_id; };
+enum search_field { SEARCH_NAME, SEARCH_MODS, SEARCH_TOOLTIP, SEARCH_TAGS };
+struct search_token { char text[128]; enum search_field field; };
 struct search_alternative { size_t nkeep, nremove; struct search_token keep[SEARCH_TOKENS], remove[SEARCH_TOKENS]; };
 
 static void search_token_add(struct search_alternative* alt, bool negated, const char* raw) {
@@ -1844,14 +1894,22 @@ static void search_token_add(struct search_alternative* alt, bool negated, const
     text[n] = 0;
     if (!text[0]) return;
     struct search_token token;
+    token.field = SEARCH_NAME;
+    const char* body = text;
     if (text[0] == '@') {
         if (!text[1]) return;
-        snprintf(token.text, sizeof token.text, "%s", text + 1);
-        token.mod_id = true;
-    } else {
-        snprintf(token.text, sizeof token.text, "%s", text);
-        token.mod_id = false;
+        token.field = SEARCH_MODS;
+        body = text + 1;
+    } else if (text[0] == '#') {
+        if (!text[1]) return;
+        token.field = SEARCH_TOOLTIP;
+        body = text + 1;
+    } else if (text[0] == '$') {
+        if (!text[1]) return;
+        token.field = SEARCH_TAGS;
+        body = text + 1;
     }
+    snprintf(token.text, sizeof token.text, "%s", body);
     struct search_token* list = negated ? alt->remove : alt->keep;
     size_t* count = negated ? &alt->nremove : &alt->nkeep;
     if (*count == SEARCH_TOKENS) return;  // SMOKETEST_EXCL: no committed search text has this many tokens
@@ -1901,8 +1959,17 @@ static size_t search_parse(const char* text, struct search_alternative* alts) {
 }
 
 static bool search_token_matches(size_t item, const struct search_token* token) {
-    const char* haystack = token->mod_id ? toy_items[item].mod : toy_items[item].display;
-    return strstr(haystack, token->text) != NULL;
+    switch (token->field) {
+        case SEARCH_MODS:
+            return strstr(toy_items[item].mods, token->text) != NULL;
+        case SEARCH_TOOLTIP:
+            return strstr(toy_items[item].tooltip, token->text) != NULL;
+        case SEARCH_TAGS:
+            return strstr(toy_items[item].tags, token->text) != NULL;
+        default:
+            return strstr(toy_items[item].display, token->text) != NULL
+                || strstr(toy_items[item].tooltip, token->text) != NULL;
+    }
 }
 
 static bool search_lists(size_t item, const struct search_alternative* alts, size_t nalts) {

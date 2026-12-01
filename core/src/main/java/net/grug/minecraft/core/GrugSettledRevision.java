@@ -1,14 +1,19 @@
 package net.grug.minecraft.core;
 
 /**
- * The world revision a client last answered settled for, and the one whose queued block changes
- * were last flushed to it (#1086).
+ * The world revision and screen revision a client last answered settled for, and the world revision
+ * whose queued block changes were last flushed to it (#1086).
  *
  * <p>Every forwarded settle ask is a round trip that freezes the world for every player, and a test
  * that waits for the client to draw its edits asks once per tick. A settled answer therefore holds
  * until the world moves again, which is what {@link GrugWorldRevision} counts: the server answers
  * from here while its revision is the one the client answered, and asks the client again only after
  * a host function has changed the world.
+ *
+ * <p>The answer also holds only for the screen the client had when it answered, which is what the
+ * control server's screen revision counts: opening, closing or replacing a screen changes what the
+ * client's frames draw without moving the world, and a frame that drew a screen says nothing about
+ * the world behind it, so the same world revision is a new question after any screen move (#2071).
  *
  * <p>The block changes are flushed once per revision too. A repeat ask at a revision whose changes
  * were already sent must not broadcast them again: a wait of N ticks would otherwise send every
@@ -19,12 +24,13 @@ package net.grug.minecraft.core;
  */
 final class GrugSettledRevision {
     private long revision = Long.MIN_VALUE;
+    private long screen = Long.MIN_VALUE;
     private boolean settled;
     private long flushedRevision = Long.MIN_VALUE;
 
-    /** Whether the client already answered settled at {@code revision}. */
-    boolean answeredSettled(long revision) {
-        return settled && this.revision == revision;
+    /** Whether the client already answered settled at {@code revision} with {@code screen}. */
+    boolean answeredSettled(long revision, long screen) {
+        return settled && this.revision == revision && this.screen == screen;
     }
 
     /** Whether {@code revision}'s queued block changes have not been flushed yet. */
@@ -37,15 +43,20 @@ final class GrugSettledRevision {
         flushedRevision = revision;
     }
 
-    /** Records the client's answer for {@code revision}, which is what the next ask compares. */
-    void record(long revision, boolean settled) {
+    /**
+     * Records the client's answer for {@code revision} and {@code screen}, which is what the next
+     * ask compares.
+     */
+    void record(long revision, long screen, boolean settled) {
         this.revision = revision;
+        this.screen = screen;
         this.settled = settled;
     }
 
     /** Forgets the answer and the flush, so a run that follows this one asks and sends again. */
     void forget() {
         settled = false;
+        screen = Long.MIN_VALUE;
         flushedRevision = Long.MIN_VALUE;
     }
 }
