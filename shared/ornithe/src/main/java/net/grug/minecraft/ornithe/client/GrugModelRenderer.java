@@ -463,35 +463,43 @@ public final class GrugModelRenderer {
     }
 
     /**
-     * Draws the sprite {@code quads} names as a full 16 by 16 icon at {@code x} and {@code y}, the
-     * way the game's own flat item path draws a block item's icon, and answers whether it found the
-     * sprite's texture to draw.
+     * Draws every face of the sprite {@code quads} names as a full 16 by 16 icon at {@code x} and
+     * {@code y}, the way the game's own flat item path draws a block item's icon, and answers
+     * whether it found every texture to draw.
+     *
+     * <p>A whole-icon composite, such as the Land Mark's north and south planes, is more than one
+     * face of the same icon, so each is drawn rather than only the first: a face after the first
+     * would otherwise be missing from the slot. The faces are coplanar in the GUI, so the later one
+     * lands on the earlier one and a translucent layer composes over what is under it.
+     *
+     * <p>The baker's corners run counter-clockwise seen from outside the face, so corner 0 is the
+     * icon's top left, 1 its bottom left, 2 its bottom right and 3 its top right. Each corner keeps
+     * its own u and v, so a face whose uv runs right to left or bottom to top is mirrored, as the
+     * game draws it, rather than folded back on itself by a min and max.
      */
     private static boolean drawSpriteInGui(List<GrugQuad> quads, int x, int y) {
         TextureManager textures = MinecraftInstance.get().textureManager;
-        String path = quads.get(0).texturePath();
-        Integer texture = texture(textures, path);
-        if (texture == null) return false;
-
-        GrugQuad quad = quads.get(0);
-        double minU = Math.min(Math.min(quad.u(0), quad.u(1)), Math.min(quad.u(2), quad.u(3)));
-        double maxU = Math.max(Math.max(quad.u(0), quad.u(1)), Math.max(quad.u(2), quad.u(3)));
-        double minV = Math.min(Math.min(quad.v(0), quad.v(1)), Math.min(quad.v(2), quad.v(3)));
-        double maxV = Math.max(Math.max(quad.v(0), quad.v(1)), Math.max(quad.v(2), quad.v(3)));
+        int[] found = new int[quads.size()];
+        for (int i = 0; i < quads.size(); i++) {
+            Integer texture = texture(textures, quads.get(i).texturePath());
+            if (texture == null) return false;
+            found[i] = texture;
+        }
 
         Tesselator tesselator = Tesselator.INSTANCE;
         GL11.glPushAttrib(GL11.GL_TEXTURE_BIT | GL11.GL_ENABLE_BIT | GL11.GL_CURRENT_BIT);
         GL11.glDisable(GL11.GL_LIGHTING);
         GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
-        textures.bind(texture);
-        // The GUI's y runs down the screen where the texture's v runs down the image, so the top of
-        // the icon takes the smallest v, as drawTexture does.
-        tesselator.begin();
-        tesselator.vertex(x, y + 16, 0.0, minU, maxV);
-        tesselator.vertex(x + 16, y + 16, 0.0, maxU, maxV);
-        tesselator.vertex(x + 16, y, 0.0, maxU, minV);
-        tesselator.vertex(x, y, 0.0, minU, minV);
-        tesselator.end();
+        for (int i = 0; i < quads.size(); i++) {
+            GrugQuad quad = quads.get(i);
+            textures.bind(found[i]);
+            tesselator.begin();
+            tesselator.vertex(x, y, 0.0, quad.u(0), quad.v(0));
+            tesselator.vertex(x, y + 16, 0.0, quad.u(1), quad.v(1));
+            tesselator.vertex(x + 16, y + 16, 0.0, quad.u(2), quad.v(2));
+            tesselator.vertex(x + 16, y, 0.0, quad.u(3), quad.v(3));
+            tesselator.end();
+        }
         GL11.glPopAttrib();
         // Every path of the game's own renderGuiItem ends with the depth test on, and a caller that
         // left it off must not have that leak past the icon this call drew.
