@@ -86,9 +86,12 @@ export tick(ctx: TestTickContext) {
     ctx.assert(_bookmark_columns(ctx) >= 4, "The display area left of the GUI should leave room for the list's four columns.")
 
     if step == 0 {
-        # A key neither list handles makes this script read the file again, which is how the seeded
-        # list reaches a session that has already loaded once. The press is the screen's.
-        ctx.assert(not ctx.press_screen_key(66, false, false, true), "A key that is not the bookmark key should not be taken.")
+        # A press of the bookmark key over neither list makes this script read the file again, which
+        # is how the seeded list reaches a session that has already loaded once: an earlier container
+        # screen, such as a coverage test's, ran the session's own load with no file. The run parks
+        # the cursor in the window's corner while no test has parked it, and the corner is outside
+        # both lists, so the press falls through and the next frame loads the seeded file.
+        ctx.assert(not ctx.press_screen_key(bookmark_key, false, false, true), "The bookmark key over neither list should not be taken.")
         step = 1
         retries = 0
         ctx.not_done()
