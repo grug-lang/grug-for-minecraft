@@ -28,10 +28,11 @@ package net.grug.minecraft.core;
  * a different one through {@code TestTickContext.set_box_radius}, because a fixture that reaches
  * further than the default room needs a bigger one around it.
  *
- * <p>The build clears the whole test area, not just the room's box: {@link #AREA_RADIUS} blocks
- * around the player and {@link #AREA_TOP} above their feet, which covers the bands the tests build
- * their fixtures in. That is what lets every test start from the same empty world instead of from
- * what an earlier test, or an earlier suite pass, left behind. See #254.
+ * <p>The build clears the whole test area, {@link #AREA_RADIUS} blocks around the player and {@link
+ * #AREA_TOP} above their feet, which covers the bands the tests build their fixtures in, and the
+ * room's own box wherever that reaches past the area. That is what lets every test start from the
+ * same empty world instead of from what an earlier test, or an earlier suite pass, left behind. See
+ * #254.
  *
  * <p>The one block a caller may ask to keep is the one at the player's feet, which is where a
  * non-full floor such as a slab sits. Only the b1.7.3-ornithe server asks, and only for a block
@@ -127,15 +128,18 @@ public final class GrugTestBox {
         int areaMaxZ = pz + AREA_RADIUS;
         int areaTopY = py + AREA_TOP;
         // The room's own box is cleared too, which the test area alone does not reach once a test
-        // asks for a room wider than it (radius 27 in the far-wall tests). A hill, a tree or a
-        // fixture left standing inside a bigger room would fill the capture in front of the wall,
-        // block the torch floor's light from reaching it, and leave the crop showing unlit terrain
-        // instead of the room the test means to pin. The ring the shell is built in is cleared as
-        // well, so nothing stands on the block a wall replaces. See #2078.
+        // asks for a room wider or taller than it (radius 27 in the far-wall tests). A hill, a tree
+        // or a fixture left standing inside a bigger room would fill the capture in front of the
+        // wall, block the torch floor's light from reaching it, and leave the crop showing unlit
+        // terrain instead of the room the test means to pin. The ring the shell is built in is
+        // cleared as well, so nothing stands on the block a wall replaces. The top is the ceiling
+        // layer, one past the last interior layer the box has, and the block above the ceiling is
+        // left alone. See #2078.
         int clearMinX = Math.min(areaMinX, minX - 1);
         int clearMaxX = Math.max(areaMaxX, maxX + 1);
         int clearMinZ = Math.min(areaMinZ, minZ - 1);
         int clearMaxZ = Math.max(areaMaxZ, maxZ + 1);
+        int clearMaxY = Math.max(areaTopY, ceilingY);
         //
         // A room that is already whole is left in place and only what is not the room is cleared,
         // for a loader that can tell (see ModLoaderAdapter#isBlock), because rebuilding a room is
@@ -164,7 +168,7 @@ public final class GrugTestBox {
         // ModLoaderAdapter#beginBatch. The end state is the same, block for block.
         adapter.beginBatch(level);
         try {
-            for (int y = areaTopY; y >= wallBottomY; y--) {
+            for (int y = clearMaxY; y >= wallBottomY; y--) {
                 for (int z = clearMinZ; z <= clearMaxZ; z++) {
                     for (int x = clearMinX; x <= clearMaxX; x++) {
                         if (roomIsWhole && room.blockAt(x, y, z) != null) {
@@ -192,7 +196,7 @@ public final class GrugTestBox {
                     wallBottomY,
                     clearMinZ,
                     clearMaxX,
-                    areaTopY,
+                    clearMaxY,
                     clearMaxZ);
             oweLight(adapter, minX, wallBottomY, minZ, maxX, ceilingY, maxZ);
             if (changed) {
@@ -251,7 +255,7 @@ public final class GrugTestBox {
         // whatever else is in the area. The player picks up anything that lands near them, and an
         // item in the hotbar shows in every capture that has one in frame. See #254.
         clearItems(
-                adapter, level, clearMinX, wallBottomY, clearMinZ, clearMaxX, areaTopY, clearMaxZ);
+                adapter, level, clearMinX, wallBottomY, clearMinZ, clearMaxX, clearMaxY, clearMaxZ);
 
         // The light of a room built over the remains of another depends on the order the changes
         // came in, so a loader that lights incrementally settles it to the one field the blocks
