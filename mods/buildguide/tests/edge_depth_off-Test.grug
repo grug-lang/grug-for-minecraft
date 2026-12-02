@@ -235,9 +235,7 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 16 {
-        # W8: the enable box at (5, 5), 20 by 20, is off at the start of every test, so one click
-        # turns the guide on for the capture.
-        ctx.click_screen(15, 15, 0)
+        # This arm leaves the guide off, so the capture has the wall and no guide in it.
         step = 17
         ctx.not_done()
         return
