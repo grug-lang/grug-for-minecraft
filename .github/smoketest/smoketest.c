@@ -2326,12 +2326,15 @@ static void clear_bes(void) {
 // set_explosion_resistance, set_light, set_block_entity, set_inventory_size, set_shape and
 // set_drops_nothing the BlockInitContext entries the toy world records. Any other setter a block
 // calls leaves the test STUBBED, since nothing here reads what it set.
-struct blockdef { const char* name; long be_file; long slots; bool shape; bool drops_nothing; double resistance; double light; };
+// The host stores hardness, resistance and light as a float (HostFunctions.BlockInitContext_set_*),
+// and every loader computes the light level from that float, so the model keeps the same width: a
+// double 0.33333333 times 15 truncates to 4 where the game's float times 15 gives 5 (#2130).
+struct blockdef { const char* name; long be_file; long slots; bool shape; bool drops_nothing; float resistance; float light; };
 static struct blockdef* blockdefs;
 static size_t nblockdefs;
 // Block.init's own results. Block.init can place another undefined block, whose init nests inside
 // this one, so find_blockdef saves and restores it and keeps no pointer into `blockdefs`.
-struct binit { long be_file; long slots; const char* mod; bool shape; bool drops_nothing; double hardness; bool has_resistance; double resistance; double light; };
+struct binit { long be_file; long slots; const char* mod; bool shape; bool drops_nothing; float hardness; bool has_resistance; float resistance; float light; };
 static struct binit cur_binit;
 
 // An entity string without a mod prefix names an entity of the mod the script is in (the grug
@@ -2368,14 +2371,16 @@ static union grug_value BIC_set_inventory_size(ARGS) {
 }
 REGISTER("BlockInitContext", "set_inventory_size", BIC_set_inventory_size);
 // set_hardness (quarry_resistance-Test, set_explosion_resistance-Test): the strength, which every version
-// makes the blast resistance of a block that declares none, so the blast model below reads it.
-static union grug_value BIC_set_hardness(ARGS) { UNUSED; cur_binit.hardness = a[1]._number; return none(); }
+// makes the blast resistance of a block that declares none, so the blast model below reads it. The
+// host keeps it as a float, so the model narrows it the same way.
+static union grug_value BIC_set_hardness(ARGS) { UNUSED; cur_binit.hardness = (float)a[1]._number; return none(); }
 REGISTER("BlockInitContext", "set_hardness", BIC_set_hardness);
 // set_explosion_resistance (quarry_resistance-Test, set_explosion_resistance-Test): the number the game's
 // getExplosionResistance reports, which the blast model below reads. A block that never calls this
 // keeps the resistance its hardness gives it, as the loaders set it. A negative value is refused by
 // the host, because the four older loaders would report it back unchanged and 1.20.6's properties
-// clamp it to 0, so one declaration would be a different block there; such a call fails the run.
+// clamp it to 0, so one declaration would be a different block there; such a call fails the run. The
+// host stores it as a float, as it stores the light, so the model narrows it the same way.
 static union grug_value BIC_set_explosion_resistance(ARGS) {
     UNUSED;
     double value = a[1]._number;
@@ -2387,14 +2392,15 @@ static union grug_value BIC_set_explosion_resistance(ARGS) {
     }
     // SMOKETEST_EXCL_STOP
     cur_binit.has_resistance = true;
-    cur_binit.resistance = value;
+    cur_binit.resistance = (float)value;
     return none();
 }
 REGISTER("BlockInitContext", "set_explosion_resistance", BIC_set_explosion_resistance);
 // set_light (set_light-Test): the fraction of the game's 15 light levels the block emits, which the
 // light model above turns into the whole level every version stores. A fraction outside 0 to 1 is a
 // level the game does not have, which the host refuses and the older loaders would store, so such a
-// call fails the run.
+// call fails the run. The host keeps it as a float, so the model narrows it before the multiply the
+// loaders make: 0.33333333 is 5 levels from the float and 4 from the double (#2130).
 static union grug_value BIC_set_light(ARGS) {
     UNUSED;
     double value = a[1]._number;
@@ -2405,7 +2411,7 @@ static union grug_value BIC_set_light(ARGS) {
         return fail("BlockInitContext.set_light: the value has to be a fraction from 0 to 1, and the value was %s", text);
     }
     // SMOKETEST_EXCL_STOP
-    cur_binit.light = value;
+    cur_binit.light = (float)value;
     return none();
 }
 REGISTER("BlockInitContext", "set_light", BIC_set_light);
@@ -2455,10 +2461,10 @@ static long resolve_block(const char* name) {
         long result = cur_binit.be_file, slots = cur_binit.slots;
         bool shape = cur_binit.shape;
         bool drops_nothing = cur_binit.drops_nothing;
-        double hardness = cur_binit.hardness;
+        float hardness = cur_binit.hardness;
         bool has_resistance = cur_binit.has_resistance;
-        double resistance = cur_binit.resistance;
-        double light = cur_binit.light;
+        float resistance = cur_binit.resistance;
+        float light = cur_binit.light;
         cur_binit = outer;
         blockdefs[idx].be_file = result;
         blockdefs[idx].slots = slots;
@@ -2493,12 +2499,13 @@ static double explosion_resistance(const char* name) {
     return -1.0;  // SMOKETEST_EXCL: no committed test explodes a block neither the tree nor the table names
 }
 
-// The light level a placed grug block emits, which its init declared as a fraction of 15: 0.5 is the
-// whole level 7 that every version's setter stores, and a block whose init the host never ran is not
-// in the table and emits nothing.
+// The light level a placed grug block emits, which its init declared as a fraction of 15: 0.33333333
+// is the whole level 5, because every version multiplies the float the host kept, where the same
+// multiply on the double truncates to 4, and a block whose init the host never ran is not in the
+// table and emits nothing.
 static int declared_emission(const char* name) {
     for (size_t i = 0; i < nblockdefs; i++)
-        if (!strcmp(blockdefs[i].name, name)) return (int)(blockdefs[i].light * 15.0);
+        if (!strcmp(blockdefs[i].name, name)) return (int)(blockdefs[i].light * 15.0F);
     return 0;
 }
 
@@ -5094,7 +5101,10 @@ static union grug_value TTC_set_nbt_number(ARGS) {
         return fail("TestTickContext.set_nbt_number: The type has to be one of [byte, short, int, long, float, double], not \"%s\".", type);  // SMOKETEST_EXCL: no committed test stages a bad type
     if (nbt_value_problem(type, a[4]._number, msg, sizeof msg)) return fail("TestTickContext.set_nbt_number: %s", msg);  // SMOKETEST_EXCL: no committed test stages a bad value
     if (nbt_path_problem(a[2]._string, msg, sizeof msg)) return fail("TestTickContext.set_nbt_number: %s", msg);  // SMOKETEST_EXCL: no committed test stages a bad path
-    nbt_stage(b, a[2]._string, a[4]._number, false, 0);
+    // The loader's putFloat narrows a declared float to 32 bits, as Float.parseFloat does, so a
+    // saved number written as one reads back the float and not the double the script asked for.
+    double value = !strcmp(type, "float") ? (double)(float)a[4]._number : a[4]._number;
+    nbt_stage(b, a[2]._string, value, false, 0);
     return none();
 }
 REGISTER("TestTickContext", "set_nbt_number", TTC_set_nbt_number);
