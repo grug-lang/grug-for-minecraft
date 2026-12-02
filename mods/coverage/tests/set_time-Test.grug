@@ -7,9 +7,11 @@
 # times for each server tick, so a client that joined one of those servers can keep the previous
 # hour for up to 200 test ticks after set_time, and the 40 ticks the contract waits would capture
 # the previous iteration's hour unless the server sends the packet when the time is set, which both
-# do (#2108, #2111). Alpha's server ticks the runner once, and 1.20.6's runner and integrated server
-# tick in step, so there the game's own packet lands within 20 test ticks, inside the wait, and
-# neither sends anything extra.
+# do (#2108, #2111). Alpha's server ticks the runner once, so the game's packet is at most 20 test
+# ticks away. 1.20.6 holds its integrated server to the client's tick count
+# (GrugGameClock.LOCKSTEP), which lets the client lead by at most one frame's ten ticks, so forty
+# test ticks give the server at least thirty and one of its every-twenty-tick packets lands inside
+# the wait. Neither sends anything extra.
 
 # Alternating the two hours is the trigger: the hour a late client holds is the one the previous
 # iteration set, which is the opposite hour and differs from this iteration's golden, where two
@@ -90,9 +92,10 @@ export tick(ctx: TestTickContext) {
     }
 
     if state == 3 {
-        # The documented wait after set_time: 40 ticks, which outlasts two of the game's own packets
-        # on Alpha and 1.20.6, where one is at most 20 test ticks away, and gives the 1.2.5 and Beta
-        # clients the wall time to apply the packet those servers send at once.
+        # The documented wait after set_time: 40 ticks. On Alpha the game's own packet is at most 20
+        # test ticks away; on 1.20.6 the lockstep gives the server at least 30 of the 40 ticks, and
+        # so one of its every-twenty-tick packets. On 1.2.5 and Beta the servers send the packet at
+        # once, and the wait gives the client the wall time to apply it.
         ctx.assert(waited - set_at < 200, "Wait 2: the 40-tick clock wait should end.")
         if waited - set_at < 40 {
             ctx.not_done()
@@ -167,19 +170,20 @@ local _setup(ctx: TestTickContext) {
     }
 }
 
-# Whether the fixture's light has settled: the platform's block light is 0 on both the lit and the
-# dark side, the sky reaches the patch above the light level the overlay calls lit, the far square
-# stays dark, the client draws the same section light the world a test edits holds, and the world
-# has answered settled five times. The sky light does not depend on the hour, so this wait runs once
-# rather than per iteration.
+# Whether the fixture's light has settled: every platform square has lost the torch light it hides,
+# the sky reaches the patch above the light level the overlay calls lit, the far square stays dark,
+# the client draws the same section light the world a test edits holds, and the world has answered
+# settled five times. The sky light does not depend on the hour, so this wait runs once rather than
+# per iteration.
 local _fixture_ready(ctx: TestTickContext) bool {
     level: Level = ctx.get_client_level()
     light_waited = light_waited + 1
     ctx.assert(light_waited < 3000, "Wait 1: the platform's light should settle.")
-    if level.get_block_light(px + 5, py, pz + 5) != 0 {
-        return false
-    }
-    if level.get_block_light(px - 5, py, pz - 5) != 0 {
+    # Every square, not two probes: the platform hides the torch floor, and a client can keep the
+    # torch light of a square the probes miss for a while after they read right (#1550). A capture
+    # taken then keeps a brightness the next run does not reproduce, which is a flake however the
+    # hour is set.
+    if not _platform_dark(level, px, pz, py) {
         return false
     }
     if level.get_sky_light(px + 5, py, pz + 5) <= 7 {
@@ -188,12 +192,19 @@ local _fixture_ready(ctx: TestTickContext) bool {
     if level.get_sky_light(px - 5, py, pz - 5) > 7 {
         return false
     }
-    # The light the opened roof adds reaches a joined client's copy after the block changes, and on
-    # a dedicated server the reads above are the server's world rather than the copy the client
-    # draws. Waiting on the client's copy makes the room the same light on both legs; a client-only
-    # run shares one world, so it is already true there. See TestTickContext.light_applied.
-    if not ctx.light_applied(px + 5, py, pz + 5) {
-        return false
+    # The block changes reach a joined client's copy after the world is edited, and on a dedicated
+    # server the reads above are the server's world rather than the copy the client draws. Waiting
+    # on the client's copy at both the pool and the dark platform makes the room the same light on
+    # both legs. 1.20.6 takes no capture, so its room's light is not what the test is about, and its
+    # client's section light for this pit does not match the integrated server's within this wait;
+    # its proof is the clock read after it. See TestTickContext.light_applied.
+    if me.loader_name() != "1.20.6-forge" {
+        if not ctx.light_applied(px + 5, py, pz + 5) {
+            return false
+        }
+        if not ctx.light_applied(px - 5, py, pz - 5) {
+            return false
+        }
     }
     if not ctx.world_settled() {
         settled_ticks = 0
@@ -202,6 +213,25 @@ local _fixture_ready(ctx: TestTickContext) bool {
     if settled_ticks < 5 {
         settled_ticks = settled_ticks + 1
         return false
+    }
+    return true
+}
+
+# Whether every square of the platform's air layer has lost the torch light the platform hides. The
+# platform covers the whole torch floor, so the settled layer has no block light: a client can keep
+# a square's torch light after the probes read right (#1550), and a capture taken then keeps a
+# brightness the next run does not reproduce.
+local _platform_dark(level: Level, centre_x: number, centre_z: number, feet_y: number) bool {
+    x: number = centre_x - 6
+    while x <= centre_x + 6 {
+        z: number = centre_z - 6
+        while z <= centre_z + 6 {
+            if level.get_block_light(x, feet_y, z) != 0 {
+                return false
+            }
+            z = z + 1
+        }
+        x = x + 1
     }
     return true
 }
