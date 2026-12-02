@@ -306,7 +306,8 @@ class HostFunctionsOverlayContextTest {
 
         HostFunctions.OverlayRenderContext_draw_texture(
                 context, "coverage/assets/grug/textures/gui/garbage.txt", 0, 0, 20, 20);
-        HostFunctions.OverlayRenderContext_draw_texture(context, "not-shipped.png", 0, 0, 20, 20);
+        HostFunctions.OverlayRenderContext_draw_texture(
+                context, "coverage/assets/grug/textures/gui/not-shipped.png", 0, 0, 20, 20);
         HostFunctions.OverlayRenderContext_draw_texture(
                 context, writeBytes("broken.png", new byte[] {1, 2, 3}), 0, 0, 20, 20);
         HostFunctions.OverlayRenderContext_draw_texture(context, null, 0, 0, 20, 20);
@@ -350,17 +351,21 @@ class HostFunctionsOverlayContextTest {
     }
 
     @Test
-    void aTexturePathWithNoAssetsDirectoryIsNotCheckedAsAResourcePath() throws IOException {
-        // 1.20.6 builds no ResourceLocation for a path with no assets directory in it, so the name
-        // it holds is not refused there, and the drawing is recorded as it was before #2097.
+    void aTexturePathOutsideAModsAssetsTreeIsRefused() throws IOException {
+        // A resource name is rewritten into <mod>/assets/..., and every overlay texture is
+        // resolved under a mod's assets tree, so a runtime-built path with no assets segment names
+        // nothing even when a file sits at that name: it is refused rather than recorded, and no
+        // ResourceLocation is built from it.
         String noAssets = writeTextureAt("coverage/textures/gui/plain.png", 20, 20);
         openRender();
         long context = renderContext();
 
         HostFunctions.OverlayRenderContext_draw_texture(context, noAssets, 0, 0, 20, 20);
 
-        assertTrue(drain().isEmpty(), "A path with no assets directory is not refused.");
-        assertEquals(1, GrugOverlay.closeRender().textures().size());
+        List<String> reports = drain();
+        assertEquals(1, reports.size(), reports.toString());
+        assertTrue(reports.get(0).contains("not under a mod's assets directory"), reports.get(0));
+        assertTrue(GrugOverlay.closeRender().textures().isEmpty(), "nothing is drawn.");
     }
 
     @Test

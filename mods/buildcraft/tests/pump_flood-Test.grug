@@ -5,13 +5,14 @@
 # layer the cell pushed last, although the peek that decided a cell was a source is the cell pushed
 # first. That mismatch is the reference's LinkedList push/getLast/pop quirk, and the order below is
 # what it makes.
-# The pool is a plus at layer a with one cell above its seed:
-#   Above (x, a+1, z)
+# The pool is a plus at layer a:
 #   N (x, a, z-1)   S2 (x, a, z+1)   W (x-1, a, z)   E (x+1, a, z)   seed (x, a, z)
-# The flood visits the seed, finds E, W, S2, N and Above, then visits them in BlockIndex order (x,
-# then z, then y) and finds nothing new. Layer a+1 holds Above and layer a holds seed, E, W, S2, N in
-# that push order, so the pump takes Above, then N, S2, W, E and seed. A tank east of the pump takes
-# each 1000 mB, which lets the next tick pump the next cell.
+# The flood visits the seed, finds E, W, S2 and N, then visits them in BlockIndex order (x, then z,
+# then y) and finds nothing new. Layer a holds seed, E, W, S2, N in that push order, so the pump takes
+# N, S2, W, E and seed. A tank east of the pump takes each 1000 mB, which lets the next tick pump the
+# next cell. A cell above the seed is left out because every loader before 1.20.6 leaves it falling
+# water, which the reference never pumps; pump_flood_layer covers that higher layer on 1.20.6, where
+# a source above a source stays a source.
 export tick(ctx: TestTickContext) {
     level: Level = ctx.get_client_level()
     origin: Vec3 = ctx.get_origin()
@@ -23,7 +24,6 @@ export tick(ctx: TestTickContext) {
     level.place_block(x, y, z, "grug:pump")
     level.place_block(x + 1, y, z, "grug:tank")
     level.place_block(x, a, z, "minecraft:water")
-    level.place_block(x, a + 1, z, "minecraft:water")
     level.place_block(x - 1, a, z, "minecraft:water")
     level.place_block(x + 1, a, z, "minecraft:water")
     level.place_block(x, a, z - 1, "minecraft:water")
@@ -38,17 +38,13 @@ export tick(ctx: TestTickContext) {
 
     # The tick that finds the pool fills its lists and pumps nothing.
     ctx.tick_block_entity(pump, 1)
-    ctx.assert(level.get_block(x, a + 1, z) == "minecraft:water", "The flood should not pump on the tick it finds the pool.")
     ctx.assert(tank.get_liquid_amount() == 0, "Nothing should be in the tank before the first cell is taken.")
-
-    # The highest layer key comes first.
-    ctx.tick_block_entity(pump, 1)
-    ctx.assert(level.get_block(x, a + 1, z) == "minecraft:air", "The cell above the seed should be pumped first, as its layer key is the highest.")
-    ctx.assert(tank.get_liquid_amount() == 1000, "The first cell should put 1000 mB in the tank.")
 
     # Within the seed's layer, the cell pushed last is popped, while the cell pushed first was peeked.
     ctx.tick_block_entity(pump, 1)
-    ctx.assert(level.get_block(x, a, z - 1) == "minecraft:air", "The cell pushed last in the seed's layer should be pumped next.")
+    ctx.assert(level.get_block(x, a, z - 1) == "minecraft:air", "The cell pushed last in the seed's layer should be pumped first.")
+    ctx.assert(tank.get_liquid_amount() == 1000, "The first cell should put 1000 mB in the tank.")
+
     # The pump's eligibility rule is the liquid's source metadata, not the block id: a neighbour
     # change turns a still water block into this version's flowing one with the same metadata, so
     # 1.2.5-forge and b1.7.3-stationapi name the seed's block as flowing by now while it is still a
@@ -65,9 +61,9 @@ export tick(ctx: TestTickContext) {
     ctx.tick_block_entity(pump, 1)
     ctx.assert(level.get_block(x, a, z) == "minecraft:air", "The seed is the oldest cell, so it should be pumped last.")
 
-    ctx.assert(tank.get_liquid_amount() == 6000, "The tank should hold all six cells the flood found.")
+    ctx.assert(tank.get_liquid_amount() == 5000, "The tank should hold all five cells the flood found.")
     ctx.assert(tank.get_liquid().has(), "The tank should name the liquid it took.")
     ctx.assert(tank.get_liquid().unwrap() == "minecraft:water", "The tank should hold water.")
     ctx.assert(pump.get_saved_number("internal_liquid") == 0, "The pump should have pushed every cell it took.")
-    ctx.assert(pump.get_energy_stored() == 40, "Six cells should cost 60 of the 100 energy.")
+    ctx.assert(pump.get_energy_stored() == 50, "Five cells should cost 50 of the 100 energy.")
 }
