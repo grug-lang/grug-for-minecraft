@@ -12,7 +12,9 @@
         "ItemInHandRendererMixin",
         "ItemRendererMixin",
         "PlayerRendererMixin",
+        "SkinDiagMixin",
         "StaleBlockEntityMixin",
+        "TextureManagerDiagMixin",
         "TesselatorMixin",
         "UndeadMobRendererMixin"
     ],
