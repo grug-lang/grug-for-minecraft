@@ -258,6 +258,15 @@ public class GrugFrameRenderer extends TileEntitySpecialRenderer {
      * position plus the box's minimum corner, floored, plus the cube's index along the axis. Its
      * {@code f4} floor is the same cell's brightness on every face of the cube, because the
      * renderer is called once per cube.
+     *
+     * <p>The box is also multiplied by a lightmap, and the reference's box is an {@code
+     * EntityBlock} drawn by the entity renderer, so that lightmap is the one {@code
+     * Entity.getBrightnessForRender} asks for: the light at the entity's own position lifted by
+     * 0.66 of its height, not the light of the cell the box starts in. This pass is a tile entity
+     * renderer, whose inherited lightmap is the block entity's own cell; an opaque block leaves
+     * that cell dark, so a box inside one (the pump's tube, #2080) drew black while the reference
+     * drew it lit. Each cube's own cell is still the colour below, as the reference's {@code f4}
+     * multiplies it in on top.
      */
     private void drawBox(
             GrugBoxDraw draw, double dx, double dy, double dz, World world, TileEntity tile) {
@@ -281,6 +290,11 @@ public class GrugFrameRenderer extends TileEntitySpecialRenderer {
         int cellY = (int) Math.floor(tile.yCoord + y1);
         int cellZ = (int) Math.floor(tile.zCoord + z1);
 
+        // The lightmap RenderManager sets for the EntityBlock the reference's box is.
+        int light =
+                world.getLightBrightnessForSkyBlocks(
+                        cellX, frameLightY(tile.yCoord, y1, sizeY), cellZ, 0);
+
         Tessellator tessellator = Tessellator.instance;
         GL11.glPushAttrib(GL11.GL_ENABLE_BIT);
         // The reference's renderer leaves the game's own cull state, which draws the outside of
@@ -293,6 +307,8 @@ public class GrugFrameRenderer extends TileEntitySpecialRenderer {
         GL11.glBindTexture(GL11.GL_TEXTURE_2D, textureId);
         GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
         tessellator.startDrawingQuads();
+        // The lightmap for every vertex of this box, overriding the tile entity pass's own.
+        tessellator.setBrightness(light);
         double u0 = GrugModelRenderer.frameU(texture, 0.0, 0.0);
         double v0 = GrugModelRenderer.frameV(texture, 0.0, 0.0);
         for (int ix = 0; ix < cubesX; ix++) {
@@ -365,6 +381,19 @@ public class GrugFrameRenderer extends TileEntitySpecialRenderer {
         tessellator.draw();
         GL11.glPopMatrix();
         GL11.glPopAttrib();
+    }
+
+    /**
+     * The y cell of the lightmap {@code Entity.getBrightnessForRender} gives a frame's box: the
+     * box's own position lifted by 0.66 of the box's whole height. The reference's box is an {@code
+     * EntityBlock} drawn by the entity renderer, which takes the light of that cell, while this
+     * pass is a tile entity renderer whose inherited lightmap is the block entity's own cell. The
+     * two agree for a box inside an open block, and differ once the block is opaque: the pump's
+     * tube hangs in the lit cell below its pump, and the pump's own cell is dark (#2080). The box's
+     * x and z cells are the same either way, so only y needs its own answer.
+     */
+    static int frameLightY(int tileY, double y1, double sizeY) {
+        return (int) Math.floor(tileY + y1 + 0.66 * sizeY);
     }
 
     /** One face's colour: the game's shade for its side times the brightness of its cube. */
