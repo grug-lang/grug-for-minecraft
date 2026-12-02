@@ -387,8 +387,8 @@ class PullRequestTest(SelectionCase):
 
     def test_a_golden_pull_request_runs_every_loader(self):
         # All five fit the 20-job cap, and a golden differs per loader, so a pull request cannot
-        # narrow one to the loaders its source files name (#1088). Its installed job follows the
-        # capture instead: only the loader whose PNG changed has one to compare (#2118).
+        # narrow one to the loaders its source files name (#1088). Its installed jobs follow the
+        # mod's declarations instead: examplemod declares none, so it runs on every loader.
         outputs = self.answer(
             self.select(
                 "pull_request",
@@ -396,7 +396,7 @@ class PullRequestTest(SelectionCase):
             )
         )
         self.assertEqual(outputs["build"], {loader: "coverage,examplemod" for loader in ALL})
-        self.assertEqual(outputs["installed"], {"1.2.5-forge": "coverage,examplemod"})
+        self.assertEqual(outputs["installed"], {loader: "coverage,examplemod" for loader in ALL})
 
     def test_a_grug_pull_request_runs_no_installed_job(self):
         # A `.grug` change is exercised by the loader jobs, and a capture it moves is replaced in
@@ -459,13 +459,14 @@ class CapturedPullRequestTest(SelectionCase):
             )
         )
         # The loader jobs still run every loader, because a golden differs per loader (#1088),
-        # while the installed jobs run the two this mod says it supports (#2118).
+        # while the installed jobs run the two this mod says it supports (#2118), because a match
+        # against any reference in the directory satisfies either loader's test.
         self.assertEqual(outputs["build"], {loader: "coverage,examplemod" for loader in ALL})
         self.assertEqual(
             outputs["installed"],
             {loader: "coverage,examplemod" for loader in ("1.2.5-forge", "1.20.6-forge")},
         )
-        self.assertIn("can move the capture on 1.2.5-forge, 1.20.6-forge", self.reason)
+        self.assertIn("installed jobs on 1.2.5-forge, 1.20.6-forge", self.reason)
 
 
 class NoClassTest(SelectionCase):
@@ -486,6 +487,18 @@ class NoClassTest(SelectionCase):
         self.assertIn("the run is the scripts tier", self.reason)
         self.assertIn("no class changed, so no coverage can move", self.reason)
         self.assertIn("1.20.6-forge", self.reason)
+
+    def test_a_launcher_pull_request_runs_the_installed_jobs(self):
+        # The launcher is the CI's own machinery, but no development job runs it, so the scripts
+        # tier keeps its installed jobs on every loader (#2118).
+        outputs = self.answer(
+            self.select("pull_request", {".github/scripts/launcher.sh": "# changed\n"})
+        )
+        self.assertEqual(outputs["tier"], "scripts")
+        self.assertEqual(outputs["build"], {"1.20.6-forge": "coverage"})
+        self.assertEqual(outputs["installed"], {loader: "coverage" for loader in ALL})
+        self.assertIn("installed launch", self.reason)
+        self.assertIn("the run is the scripts tier", self.reason)
 
     def test_the_scripts_tier_is_the_ci_own_machinery(self):
         for path, content in (

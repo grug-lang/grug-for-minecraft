@@ -8,8 +8,8 @@ golden could merge into `main` without an installed launch ever drawing its fram
 loader legs and the installed legs take the same capture through different launchers, and one can
 differ by a few pixels while the other matches every reference, which reddens every later run of
 `main` on that capture (#2114, #2088). So a pull request that adds, replaces or removes a golden runs
-the installed jobs of the loaders that golden's mod supports, and one that changes no golden runs
-none.
+the installed jobs of the loaders that golden's mod supports, one that changes the installed launch
+runs every installed job, and one that changes neither runs none.
 
 The golden is ``mods/<mod>/screenshots/**/*.png``, in either the base or the head tree: a removed
 capture still changes what that loader's game compares, and a capture's own directory holds one PNG
@@ -18,10 +18,15 @@ no installed leg compares), and the script says so in the log rather than treati
 as one. A path that changes but names no PNG under a mod's ``screenshots/`` tree changes no capture:
 a `.grug` file, `core/` and a paragraph all answer ``false``.
 
+A changed path can also be the installed launch itself: ``launcher.sh``, ``launch-production.sh`` and
+a ``.github/launcher-profiles/`` entry are run only by an installed game, so no development leg can
+show that they still work, and they run every installed job.
+
 The loaders are the mod's own support set: its about.json ``loaders`` list, absent meaning every
 loader, read by affected-loaders.py so a mod's support set cannot disagree with the loaders its tests
-run on. They are narrowed to the loaders a capture exists on in either tree, since only a loader with
-a PNG has a frame to compare.
+run on. Every declared loader's installed job compares a changed golden, whatever the PNG is named:
+``GrugScreenshots.verify`` passes when the capture matches any reference in the directory, so a
+golden new or replaced in a directory can move the frame of every loader that draws that test.
 
 Only a pull request asks this question: a push to `main`, the schedule and a dispatch run the
 installed jobs as they always have, and main-selection.py consults this script to narrow the pull
@@ -44,6 +49,13 @@ MODS = "mods"
 # The tree whose PNGs are the goldens no installed leg compares from anywhere else.
 SCREENSHOTS = "screenshots"
 PNG = ".png"
+# The installed launch, which only an installed game runs: a change here has no development leg that
+# can show it still boots, so every installed job runs.
+LAUNCH_FILES = (
+    ".github/scripts/launcher.sh",
+    ".github/scripts/launch-production.sh",
+)
+LAUNCH_DIRS = (".github/launcher-profiles/",)
 
 
 def sibling(name: str):
@@ -63,16 +75,13 @@ def known_loaders(repo: Path, head: str) -> list[str]:
         return sorted(added.loader_dirs(repo))
 
 
-def capture_loaders(repo: Path, ref: str, mod: str, known: set[str]) -> set[str]:
-    """The loaders a mod has a golden for at ``ref``: each PNG's name is the loader that drew it."""
-    found = set()
-    for path, _ in sibling("affected-mods").tree_files(repo, ref).get(mod, []):
-        parts = PurePosixPath(path).parts
-        if len(parts) < 2 or parts[0] != SCREENSHOTS:
-            continue
-        if parts[-1].lower().endswith(PNG):
-            found.add(PurePosixPath(parts[-1]).stem)
-    return found & known
+def changed_launch(paths: list[str]) -> list[str]:
+    """The changed paths that are the installed launch itself, which only an installed game runs."""
+    return [
+        path
+        for path in paths
+        if path in LAUNCH_FILES or any(path.startswith(directory) for directory in LAUNCH_DIRS)
+    ]
 
 
 def changed_captures(paths: list[str]) -> tuple[set[str], list[str]]:
@@ -101,18 +110,31 @@ def needed(repo: Path, base: str, head: str) -> tuple[list[str], list[str]]:
             "the diff is empty, which is more likely a mistake than a no-op, so every installed job"
             " runs"
         ]
-    mods, lines = changed_captures(paths)
-    if not mods:
-        return [], lines + [
-            "no changed path is a golden under a mod's screenshots/ tree, so no installed job runs"
-        ]
 
     loaders = known_loaders(repo, head)
     known = set(loaders)
+    mods, lines = changed_captures(paths)
+    if not known:
+        return [], lines + ["no loaders/ directory names a loader, so no installed job can run"]
+    chosen: set[str] = set()
+    launch = changed_launch(paths)
+    if launch:
+        chosen.update(known)
+        lines.append(
+            f"the diff changes the installed launch ({', '.join(launch)}), which no development job"
+            " runs, so every installed job runs"
+        )
+    if not mods:
+        if not launch:
+            lines.append(
+                "no changed path is a golden under a mod's screenshots/ tree and none changes the"
+                " installed launch, so no installed job runs"
+            )
+        return sorted(chosen), lines
+
     # affected-loaders.py reads the same declarations for the loader axis, so a mod's support set
     # cannot disagree with the loaders its own tests run on.
     declarations, untrusted = sibling("affected-loaders").mod_loaders(repo, head, mods, known)
-    chosen: set[str] = set()
     for mod in sorted(mods):
         if mod in untrusted:
             lines.append(
@@ -121,24 +143,10 @@ def needed(repo: Path, base: str, head: str) -> tuple[list[str], list[str]]:
             )
         declared = declarations.get(mod)
         declared = known if declared is None else declared
-        captures = capture_loaders(repo, base, mod, known) | capture_loaders(repo, head, mod, known)
-        if not captures:
-            lines.append(
-                f"{mod} changes a golden, but it has no capture on any loader, so no installed job"
-                " compares it"
-            )
-            continue
-        run = declared & captures
-        if not run:
-            lines.append(
-                f"{mod} changes a golden with captures on {', '.join(sorted(captures))}, but it"
-                " declares none of those loaders, so no installed job compares it"
-            )
-            continue
-        chosen.update(run)
+        chosen.update(declared)
         lines.append(
-            f"{mod} changes a golden, which can move the capture on {', '.join(sorted(run))}, so"
-            " its installed jobs run"
+            f"{mod} changes a golden, which its installed jobs on {', '.join(sorted(declared))}"
+            " compare, so they run"
         )
     return sorted(chosen), lines
 
