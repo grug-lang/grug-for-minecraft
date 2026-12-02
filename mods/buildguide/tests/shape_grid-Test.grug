@@ -3,7 +3,7 @@
 # offset 3), twelve blocks ahead of the player and turned on, so the golden pins the three step
 # counts and the three offsets together. The room is built at radius 20 so that all three of the
 # grid's Z layers, which stand at twelve, fifteen and eighteen blocks, are in front of its far wall:
-# at the default radius the wall at thirteen blocks hid the last two, and the golden pinned only the
+# at the default radius the wall at fourteen blocks hid the last two, and the golden pinned only the
 # first (#2127). The panel itself is not part of this capture, because a world capture crops the
 # world around the crosshair. The set is built on the Shape list tab, whose Add appends iShapeNew at
 # the player's feet, and the origin is then shifted twelve blocks along Z with the Shape tab's own +
