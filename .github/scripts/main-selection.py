@@ -20,9 +20,10 @@ select, and the two narrower tiers select no coverage, dedicated, layer or refer
 go to stderr, so the discover job's log says why the run got the selection it did.
 
 A pull request's ``installed`` matrix is narrower than its ``build`` one: it holds the loaders whose
-installed jobs installed-needed.py says a changed golden can reach (#2118), and no loader when no
-golden changes, because a game installed the way a player's launcher installs one is only worth a
-runner when it draws a frame the diff can move.
+installed jobs installed-needed.py says a changed golden can reach (#2118), and no loader when the
+diff changes neither a golden nor the installed launch, because a game installed the way a player's
+launcher installs one is only worth a runner when it draws a frame the diff can move or runs the
+launch the diff changes.
 
 Three rules, from #707's design (#909):
 
@@ -259,11 +260,13 @@ def newest_loader(repo: Path, loaders: list[str]) -> str:
     return best
 
 
-def no_class(repo: Path, tier: str, reason: str) -> tuple[dict, list[str]]:
+def no_class(repo: Path, tier: str, reason: str, base: str = "") -> tuple[dict, list[str]]:
     """The outputs of a pull request whose diff cannot change a class, and the lines saying why."""
     loaders = sorted(sibling("added-loaders").tree_loaders(repo, "HEAD"))
     mods = ""
     build = []
+    installed = []
+    installed_lines = []
     if tier == "scripts":
         # One representative loader job proves the pipeline still runs. The gate's own mod is the
         # cheapest suite and no gate reads it, because the coverage job is skipped.
@@ -272,11 +275,23 @@ def no_class(repo: Path, tier: str, reason: str) -> tuple[dict, list[str]]:
         # A tree that names no loader has no job to run: the empty matrix is what the discover step
         # refuses, and its fallback runs everything, which is the failure today's run has too.
         build = [{"dir": representative, "mods": mods}] if representative else []
+        # The installed launch is a script the development job never runs, so the scripts tier runs
+        # the installed jobs it can break, as installed-needed.py decides (#2118).
+        try:
+            launch_loaders, installed_lines = sibling("installed-needed").needed(repo, base, "HEAD")
+        except Exception as e:  # noqa: BLE001 - a selection that cannot be narrowed runs more
+            launch_loaders = loaders
+            installed_lines = [f"the installed jobs cannot be narrowed ({e!r}), so every one runs"]
+        if launch_loaders:
+            installed = [{"dir": loader, "mods": mods} for loader in launch_loaders]
+        else:
+            installed_lines = []
     lines = [
         reason,
         "no class changed, so no coverage can move: the coverage, dedicated and layer jobs are"
         " skipped",
     ]
+    lines.extend(installed_lines)
     if tier == "docs":
         lines.append("the run is the docs tier: only discover, pre-commit and pr gate run")
     elif build:
@@ -288,7 +303,7 @@ def no_class(repo: Path, tier: str, reason: str) -> tuple[dict, list[str]]:
         lines.append("the scripts tier names no loader, so the run selects everything")
     return {
         "build": build,
-        "installed": [],
+        "installed": installed,
         "mods": mods,
         "smoke": "false",
         "reference": "false",
@@ -346,7 +361,7 @@ def decide(repo: Path, event: str, base: str = ""):
     if event == "pull_request":
         tier, tier_reason = diff_tier(paths)
         if tier != "code":
-            return no_class(repo, tier, tier_reason)
+            return no_class(repo, tier, tier_reason, base)
 
     # Rule 1: the mod axis, which is affected-mods.py's own answer.
     selection, lines = mod_axis(repo, base)

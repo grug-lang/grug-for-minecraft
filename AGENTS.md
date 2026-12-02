@@ -215,24 +215,34 @@ build batch with `./gradlew --stop` in that loader's directory.
   `pre-commit`, `core tests` and one loader job, and prose or an editor's configuration to
   `discover` and `pre-commit` alone (#1815). `.github/scripts/reference-needed.py` and
   `.github/scripts/no-tests.py` skip the `reference` and the test jobs a diff cannot reach, each
-  saying why in its log, and a golden also runs `reference`, which stages `screenshots/`, so a
-  buildcraft golden pull request runs 11. A pull request also runs the dedicated-server leg of each
-  loader whose own code its diff touches (`dedicated-needed.py --loaders`, #1601, #1656): none for a
-  diff that reaches no loader, one for a single loader, two for shared or Ornithe code and all five
-  for `core/`, the API, `mods/coverage`, a mod test that calls a host function the joined client
-  answers (#1706) or a doubt, since such a test can fail on a dedicated leg a client leg passes. A
-  pull request also builds `layer-<loader>`
-  for each Ornithe loader whose dedicated leg runs (`layer-selection.py`), since coverage analyses
-  that server from the jar (#169). The jar, installed and smoke jobs and two steps of the core tests
-  run only on push to `main`, the weekly schedule and `workflow_dispatch`, and the
-  request says nothing about them. The core tests job runs every `*_test.py` under
-  `.github/scripts`, subdirectories included, so a new test needs no list entry; one that reads an
-  artifact an earlier step of the job builds declares `RUNS_ALONE` with a reason, and that step runs
-  it by name. A push to `main` runs only the mods its merge touched, on the
-  loaders those reach, and leaves every other loader's job on `mods/coverage` alone, which is all
-  the coverage gate counts (#909), except that a golden or an asset merge runs that mod's tests on
-  every loader, `installed` included, which costs a push 21 jobs against the plan's 20; the Monday
-  schedule holds nothing back. `gh workflow run build.yml --ref <branch>` gives a
+  saying why in its log, and a golden also runs `reference`, which stages `screenshots/`.
+
+- A golden pull request is the expensive shape: its `build` matrix holds one job per loader, because
+  a capture is drawn per loader (#1088), and `.github/scripts/installed-needed.py` adds
+  `core-release`, `universal`, every loader's `layer` and one installed job per loader the golden's
+  mod declares (#2118). #2118's probe, on a branch that re-encoded one golden, ran 35 jobs: five
+  build, five layer, five installed and five dedicated-server legs, the last because the carried-over
+  server exec data predated a core change rather than because of the golden. Against the plan's 20
+  concurrent jobs the run's jobs queue, and none can be dropped: a capture is drawn per loader, and
+  `universal_jar.py check` needs a layer for every `loaders/` directory, so an installed job cannot
+  start without all five layers and the release jar.
+- A pull request also runs the dedicated-server leg of each loader whose own code its diff touches
+  (`dedicated-needed.py --loaders`, #1601, #1656): none for a diff that reaches no loader, one for a
+  single loader, two for shared or Ornithe code and all five for `core/`, the API, `mods/coverage`,
+  a mod test that calls a host function the joined client answers (#1706) or a doubt, since such a
+  test can fail on a dedicated leg a client leg passes. A pull request also builds
+  `layer-<loader>` for each Ornithe loader whose dedicated leg runs (`layer-selection.py`), since
+  coverage analyses that server from the jar (#169), or every loader's layer when its installed
+  matrix is not empty (#2118). The `smoketest` job and two steps of the core tests run only on push
+  to `main`, the weekly schedule and `workflow_dispatch`; the jar and installed jobs also run on a
+  pull request whose diff changes a golden or the installed launch (#2118). The core tests job runs
+  every `*_test.py` under `.github/scripts`, subdirectories included, so a new test needs no list
+  entry; one that reads an artifact an earlier step of the job builds declares `RUNS_ALONE` with a
+  reason, and that step runs it by name. A push to `main` runs only the mods its merge touched, on
+  the loaders those reach, and leaves every other loader's job on `mods/coverage` alone, which is
+  all the coverage gate counts (#909), except that a golden or an asset merge runs that mod's tests
+  on every loader, `installed` included, which costs a push 21 jobs against the plan's 20; the
+  Monday schedule holds nothing back. `gh workflow run build.yml --ref <branch>` gives a
   branch the full pipeline, with `-f repeats=<n>` to repeat the suite in one session and
   `-f base=<commit>` to compare the branch with the commit it started from, which drops the Windows
   boot jobs unless that diff reaches the native path or the installed jar (#826,

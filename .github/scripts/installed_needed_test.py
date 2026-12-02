@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests installed-needed.py: only a changed golden runs the installed jobs of its loaders."""
+"""Tests installed-needed.py: a changed golden or installed launch runs the installed jobs."""
 
 import contextlib
 import importlib.util
@@ -55,7 +55,7 @@ BASE = {
     "mods/everywhere/code/foo-Block.grug": "on_tick() {}\n",
     "mods/everywhere/screenshots/one/1.2.5-forge.png": "png",
     "mods/everywhere/screenshots/one/b1.7.3-ornithe.png": "png",
-    # A port that declares a loader it has no capture on: its capture is on another loader.
+    # A port that declares a loader it has no capture on: the capture is named for another loader.
     "mods/nowhere/about.json": '{"loaders": ["1.2.5-forge"]}',
     "mods/nowhere/code/foo-Block.grug": "on_tick() {}\n",
     "mods/nowhere/screenshots/one/b1.7.3-stationapi.png": "png",
@@ -92,8 +92,8 @@ class InstalledNeededTest(unittest.TestCase):
     # A capture runs the installed jobs of the mod's own loaders.
 
     def test_a_golden_added_runs_the_mod_s_declared_loaders(self):
-        # A capture on one of the mod's two loaders still covers the pair: the same frame is drawn
-        # on the other, and the mod says both are supported.
+        # A capture named for one of the mod's two loaders still runs both: the mod declares both,
+        # and a match against any reference in the directory satisfies the other loader's test.
         self.assertEqual(
             self.answer({"mods/twoloaders/screenshots/two/1.2.5-forge.png": "png\n"}),
             "true",
@@ -137,28 +137,62 @@ class InstalledNeededTest(unittest.TestCase):
         )
         self.assertIn("no changed path is a golden", self.reason)
 
-    def test_a_loader_without_a_capture_gets_no_job(self):
+    def test_a_mod_that_declares_nothing_runs_every_loader(self):
+        # Every declared loader compares a changed golden, so a mod that supports every loader runs
+        # every installed job even though its captures are named for two of them.
         self.assertEqual(
             self.answer({"mods/everywhere/screenshots/two/1.2.5-forge.png": "png\n"}, loaders=True),
-            '["1.2.5-forge", "b1.7.3-ornithe"]',
+            json.dumps(ALL),
         )
 
-    def test_a_mod_whose_capture_is_on_a_loader_it_does_not_declare_runs_none(self):
+    def test_a_golden_named_for_an_undeclared_loader_still_runs_the_declared_ones(self):
+        # GrugScreenshots.verify passes when the capture matches any reference in the directory, so
+        # the loader the mod declares compares the changed PNG even though another loader drew it.
         self.assertEqual(
             self.answer(
                 {"mods/nowhere/screenshots/two/b1.7.3-stationapi.png": "png\n"}, loaders=True
             ),
-            "[]",
+            '["1.2.5-forge"]',
         )
-        self.assertIn("declares none of those loaders", self.reason)
+        self.assertIn("installed jobs on 1.2.5-forge", self.reason)
 
-    def test_a_capture_named_after_no_loader_still_runs_the_known_ones(self):
-        # A PNG whose name is no loaders/ directory compares nothing, and the mod's own captures
-        # still say which installed legs can see its frame.
+    def test_a_capture_named_after_no_loader_still_runs_the_declared_loaders(self):
+        # A PNG whose name is no loaders/ directory compares nothing by itself, and the mod's
+        # declared loaders still compare the changed directory.
         self.assertEqual(
             self.answer({"mods/twoloaders/screenshots/two/9.9-nope.png": "png\n"}, loaders=True),
             '["1.2.5-forge", "1.20.6-forge"]',
         )
+
+    # The installed launch runs only in an installed game, so a change to it runs every installed job.
+
+    def test_a_change_to_the_launcher_runs_every_loader(self):
+        self.assertEqual(
+            self.answer({".github/scripts/launcher.sh": "# changed\n"}, loaders=True),
+            json.dumps(ALL),
+        )
+        self.assertIn("installed launch", self.reason)
+        self.assertIn(".github/scripts/launcher.sh", self.reason)
+
+    def test_a_change_to_the_production_launch_runs_every_loader(self):
+        self.assertEqual(
+            self.answer({".github/scripts/launch-production.sh": "# changed\n"}, loaders=True),
+            json.dumps(ALL),
+        )
+        self.assertIn("installed launch", self.reason)
+
+    def test_a_change_to_a_launcher_profile_runs_every_loader(self):
+        self.assertEqual(
+            self.answer(
+                {".github/launcher-profiles/fabric-loader-0.17.3-b1.7.3.json": "{}\n"}, loaders=True
+            ),
+            json.dumps(ALL),
+        )
+        self.assertIn("installed launch", self.reason)
+
+    def test_another_script_change_runs_none(self):
+        self.assertEqual(self.answer({".github/scripts/run-loader.sh": "# changed\n"}), "false")
+        self.assertIn("no installed job", self.reason)
 
     # A change that cannot draw a frame runs none.
 
@@ -216,8 +250,8 @@ class InstalledNeededTest(unittest.TestCase):
         self.assertIn("no installed job", self.reason)
 
     def test_an_error_in_the_script_runs_every_loader(self):
-        original = installed.capture_loaders
-        installed.capture_loaders = lambda *args: 1 / 0
+        original = installed.changed_captures
+        installed.changed_captures = lambda *args: 1 / 0
         try:
             self.repo.commit({"mods/twoloaders/screenshots/two/1.2.5-forge.png": "png\n"})
             with (
@@ -226,12 +260,14 @@ class InstalledNeededTest(unittest.TestCase):
             ):
                 status = installed.main([self.base, "HEAD", "--repo", str(self.repo.path)])
         finally:
-            installed.capture_loaders = original
+            installed.changed_captures = original
         self.assertEqual(status, 0)
         self.assertEqual(out.getvalue().strip(), "true")
         self.assertIn("every installed job runs", err.getvalue())
 
-    def test_a_mod_that_declares_a_loader_no_directory_provides_runs_every_capture_loader(self):
+    def test_a_mod_that_declares_a_loader_no_directory_provides_runs_every_loader(self):
+        # A declaration this cannot read is trusted no further than "every loader", and the declared
+        # set is every loader, so every installed job runs.
         self.assertEqual(
             self.answer(
                 {
@@ -240,7 +276,7 @@ class InstalledNeededTest(unittest.TestCase):
                 },
                 loaders=True,
             ),
-            '["1.2.5-forge", "1.20.6-forge"]',
+            json.dumps(ALL),
         )
         self.assertIn("no loaders/ directory", self.reason)
 
