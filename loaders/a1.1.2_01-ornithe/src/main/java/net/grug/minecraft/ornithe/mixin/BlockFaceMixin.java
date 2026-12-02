@@ -36,10 +36,12 @@ public class BlockFaceMixin {
     private void grug$customGeometryHidesNothing(
             WorldView world, int x, int y, int z, int side, CallbackInfoReturnable<Boolean> cir) {
         Block neighbour = Block.BY_ID[world.getBlock(x, y, z)];
-        if (neighbour instanceof GrugBlock grugNeighbour
-                && grugNeighbour.drawsCustomGeometryOnceDeclared()
-                && !grugNeighbour.declaresOpaqueCube()) {
-            cir.setReturnValue(true);
+        if (neighbour instanceof GrugBlock) {
+            GrugBlock grugNeighbour = (GrugBlock) neighbour;
+            if (grugNeighbour.drawsCustomGeometryOnceDeclared()
+                    && !grugNeighbour.declaresOpaqueCube()) {
+                cir.setReturnValue(true);
+            }
         }
     }
 }

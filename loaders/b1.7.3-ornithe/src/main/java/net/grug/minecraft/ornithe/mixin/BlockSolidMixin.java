@@ -32,10 +32,11 @@ public class BlockSolidMixin {
     @Inject(method = "isSolidRender", at = @At("HEAD"), cancellable = true)
     private void grug$customGeometryIsNotSolid(CallbackInfoReturnable<Boolean> cir) {
         Object self = this;
-        if (self instanceof GrugBlock grugBlock
-                && grugBlock.drawsCustomGeometryOnceDeclared()
-                && !grugBlock.declaresOpaqueCube()) {
-            cir.setReturnValue(false);
+        if (self instanceof GrugBlock) {
+            GrugBlock grugBlock = (GrugBlock) self;
+            if (grugBlock.drawsCustomGeometryOnceDeclared() && !grugBlock.declaresOpaqueCube()) {
+                cir.setReturnValue(false);
+            }
         }
     }
 }
