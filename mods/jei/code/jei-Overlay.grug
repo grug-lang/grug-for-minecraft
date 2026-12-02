@@ -928,8 +928,16 @@ local _toggle_bookmark(item: Item) {
         index = index + 1
     }
     count: number = total
-    if not found {
-        rebuilt = _joined(_bookmark_line(item), rebuilt)
+    if found {
+        count = total - 1
+    } else {
+        # The new line goes in front, and an empty list takes it alone: _joined puts its separator
+        # after a non-empty first argument, so the reversed order would leave a newline in the line.
+        if String.length(rebuilt) == 0 {
+            rebuilt = _bookmark_line(item)
+        } else {
+            rebuilt = _joined(_bookmark_line(item), rebuilt)
+        }
         count = total + 1
     }
     _write_bookmarks(rebuilt, count)
