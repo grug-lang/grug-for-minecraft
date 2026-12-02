@@ -166,16 +166,25 @@ public final class GrugOverlayHost {
         // capability, or the lighting, off for the rest of the session (#1144). The lighting is
         // turned on inside the try that turns it off, so a throw from turning it on is put back
         // the same way.
+        //
+        // The frame also leaves a current colour, which its own text can leave at 0.25, as the
+        // inventory's label does. This version's renderGuiItem sets white only on the branch that
+        // draws a block in 3D; a flat item is drawn with whatever colour the frame already has, so
+        // the first flat icon came out four times dark and every later one depended on what ran
+        // before (#2117). Set white before each icon, so no icon depends on the frame or on an
+        // earlier one, and put the frame's own colour back in the finally below.
         boolean normalized = GL11.glIsEnabled(GL11.GL_NORMALIZE);
         boolean rescaled = GL11.glIsEnabled(GL12.GL_RESCALE_NORMAL);
         GL11.glDisable(GL11.GL_NORMALIZE);
         GL11.glDisable(GL12.GL_RESCALE_NORMAL);
+        GL11.glPushAttrib(GL11.GL_CURRENT_BIT);
         try {
             try {
                 // Inside the try whose finally turns it off, so a throw from turning it on is
                 // put back too rather than leaving the GUI lighting off for the session.
                 Lighting.turnOn();
                 for (GrugScreenItemDraw item : geometry.items()) {
+                    GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
                     renderItem.renderGuiItem(
                             minecraft.textRenderer,
                             minecraft.textureManager,
@@ -189,6 +198,7 @@ public final class GrugOverlayHost {
         } finally {
             if (normalized) GL11.glEnable(GL11.GL_NORMALIZE);
             if (rescaled) GL11.glEnable(GL12.GL_RESCALE_NORMAL);
+            GL11.glPopAttrib();
         }
         drawTexts(minecraft, geometry.texts());
         for (GrugScreenBox box : geometry.boxes()) {
