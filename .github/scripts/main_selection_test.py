@@ -398,6 +398,35 @@ class PullRequestTest(SelectionCase):
         self.assertEqual(outputs["build"], {loader: "coverage,examplemod" for loader in ALL})
         self.assertEqual(outputs["installed"], {loader: "coverage,examplemod" for loader in ALL})
 
+    def test_a_launch_change_with_a_mod_change_runs_every_installed_job(self):
+        # A golden or launch change decides the installed jobs on its own, so a mod change beside it
+        # cannot narrow them to the loaders the axes picked (#2118).
+        outputs = self.answer(
+            self.select(
+                "pull_request",
+                {
+                    ".github/scripts/launcher.sh": "# changed\n",
+                    "mods/examplemod/code/foo-Block.grug": "on_tick() { x() }\n",
+                },
+            )
+        )
+        self.assertEqual(outputs["tier"], "code")
+        self.assertEqual(outputs["installed"], {loader: "" for loader in ALL})
+        self.assertIn("installed launch", self.reason)
+
+    def test_a_launcher_profile_pull_request_runs_every_installed_job(self):
+        # A profile is not under .github/scripts/, so this diff is the code tier, and the installed
+        # jobs still have to run on every loader (#2118).
+        outputs = self.answer(
+            self.select(
+                "pull_request",
+                {".github/launcher-profiles/fabric-loader-0.17.3-b1.7.3.json": "{}\n"},
+            )
+        )
+        self.assertEqual(outputs["tier"], "code")
+        self.assertEqual(outputs["installed"], {loader: "" for loader in ALL})
+        self.assertIn("installed launch", self.reason)
+
     def test_a_grug_pull_request_runs_no_installed_job(self):
         # A `.grug` change is exercised by the loader jobs, and a capture it moves is replaced in
         # the same pull request, whose golden path then runs the installed job (#2118).

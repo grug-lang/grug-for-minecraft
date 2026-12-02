@@ -233,14 +233,16 @@ build batch with `./gradlew --stop` in that loader's directory.
   test can fail on a dedicated leg a client leg passes. A pull request also builds
   `layer-<loader>` for each Ornithe loader whose dedicated leg runs (`layer-selection.py`), since
   coverage analyses that server from the jar (#169), or every loader's layer when its installed
-  matrix is not empty (#2118). The `smoketest` job and two steps of the core tests run only on push
-  to `main`, the weekly schedule and `workflow_dispatch`; the jar and installed jobs also run on a
-  pull request whose diff changes a golden or the installed launch (#2118). The core tests job runs
-  every `*_test.py` under `.github/scripts`, subdirectories included, so a new test needs no list
-  entry; one that reads an artifact an earlier step of the job builds declares `RUNS_ALONE` with a
-  reason, and that step runs it by name. A push to `main` runs only the mods its merge touched, on
-  the loaders those reach, and leaves every other loader's job on `mods/coverage` alone, which is
-  all the coverage gate counts (#909), except that a golden or an asset merge runs that mod's tests
+  matrix is not empty (#2118). The `smoketest` job runs on a pull request only when its diff
+  touches `.github/smoketest/` (`smoketest-needed.py`), and otherwise on push to `main`, the weekly
+  schedule and `workflow_dispatch`; two steps of the core tests run only on those three events, and
+  the jar and installed jobs also run on a pull request whose diff changes a golden or the installed
+  launch (#2118). The core tests job runs every `*_test.py` under `.github/scripts`, subdirectories
+  included, so a new test needs no list entry; one that reads an artifact an earlier step of the job
+  builds declares `RUNS_ALONE` with a reason, and that step runs it by name.
+  A push to `main` runs only the mods its merge touched, on the loaders those reach, and leaves
+  every other loader's job on `mods/coverage` alone, which is all the coverage gate counts (#909),
+  except that a golden or an asset merge runs that mod's tests
   on every loader, `installed` included, which costs a push 21 jobs against the plan's 20; the
   Monday schedule holds nothing back. `gh workflow run build.yml --ref <branch>` gives a
   branch the full pipeline, with `-f repeats=<n>` to repeat the suite in one session and
