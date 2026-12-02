@@ -57,7 +57,8 @@ class HostFunctionsItemListTest {
         assertNull(HostFunctions.overlayItemProblem(1, 319, 1));
         assertTrue(HostFunctions.overlayItemProblem(1, Double.NaN, 1).contains("finite"));
         assertTrue(
-                HostFunctions.overlayItemProblem(1, 1, Double.NEGATIVE_INFINITY).contains("finite"));
+                HostFunctions.overlayItemProblem(1, 1, Double.NEGATIVE_INFINITY)
+                        .contains("finite"));
     }
 
     @Test

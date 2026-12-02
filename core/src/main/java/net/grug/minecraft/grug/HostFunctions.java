@@ -4332,8 +4332,7 @@ public class HostFunctions {
     }
 
     /**
-     * The layout kind of a category, as the port names it, which decides how its recipes are
-     * drawn.
+     * The layout kind of a category, as the port names it, which decides how its recipes are drawn.
      */
     @GrugGenerated("reads the adapter's recipe index: a unit test has no game")
     public static String recipe_category_kind(double category) {
@@ -4410,9 +4409,7 @@ public class HostFunctions {
                 "item",
                 itemId,
                 item -> {
-                    int count =
-                            GrugCore.getAdapter()
-                                    .recipeCountFor((int) category, item, uses);
+                    int count = GrugCore.getAdapter().recipeCountFor((int) category, item, uses);
                     if (index == null) {
                         return (double) count;
                     }
@@ -4437,9 +4434,7 @@ public class HostFunctions {
         if (problem == null) {
             problem =
                     indexIntoProblem(
-                            recipe,
-                            GrugCore.getAdapter().recipeCount((int) category),
-                            "recipe");
+                            recipe, GrugCore.getAdapter().recipeCount((int) category), "recipe");
         }
         if (problem != null) {
             Grug.hostFunctionErrorHappened(Grug.statePtr, "recipe_slot_count: " + problem);
@@ -4463,8 +4458,7 @@ public class HostFunctions {
             Grug.hostFunctionErrorHappened(Grug.statePtr, "recipe_slot_item_count: " + problem);
             return 0.0;
         }
-        return GrugCore.getAdapter()
-                .recipeSlotItemCount((int) category, (int) recipe, (int) slot);
+        return GrugCore.getAdapter().recipeSlotItemCount((int) category, (int) recipe, (int) slot);
     }
 
     /** The item at one alternative among the items a recipe's slot accepts. */
@@ -4554,7 +4548,12 @@ public class HostFunctions {
     /** The recipe values the screen draws, which a name has to be one of. */
     static final List<String> RECIPE_VALUES =
             java.util.Arrays.asList(
-                    "experience", "cooking_time", "burn_time", "chance", "shapeless");
+                    "experience",
+                    "cooking_time",
+                    "burn_time",
+                    "chance",
+                    "shapeless",
+                    "brewing_steps");
 
     /** Why recipe_value refuses this name, or null when the screen draws a value for it. */
     static String recipeValueNameProblem(String name) {
@@ -4569,8 +4568,8 @@ public class HostFunctions {
     }
 
     /**
-     * Why a whole-number index into {@code count} entries is refused, or null when it names one.
-     * A count of 0 says there is nothing to read rather than naming an empty range, because a
+     * Why a whole-number index into {@code count} entries is refused, or null when it names one. A
+     * count of 0 says there is nothing to read rather than naming an empty range, because a
      * category with no recipes is a real answer and not a mistake the caller made.
      */
     static String indexIntoProblem(double value, int count, String what) {
@@ -4608,12 +4607,7 @@ public class HostFunctions {
      * counts the loader gave for it.
      */
     static String recipeSlotProblem(
-            double category,
-            double recipe,
-            double slot,
-            int categories,
-            int recipes,
-            int slots) {
+            double category, double recipe, double slot, int categories, int recipes, int slots) {
         String problem = recipeProblem(category, recipe, categories, recipes);
         if (problem != null) {
             return problem;
@@ -5316,7 +5310,9 @@ public class HostFunctions {
                 || count != Math.rint(count)
                 || count < 0
                 || count > Integer.MAX_VALUE) {
-            return "The count has to be a whole number from 0 to 2147483647, and was " + count + ".";
+            return "The count has to be a whole number from 0 to 2147483647, and was "
+                    + count
+                    + ".";
         }
         return overlayPositionProblem(x, y);
     }
@@ -5392,8 +5388,9 @@ public class HostFunctions {
      * recipe screen.
      *
      * <p>The fill goes in before everything else the pass draws, whatever order the script recorded
-     * it in, so it is a backdrop: a texture, an item, a text or a highlight lies over it. Its colour
-     * is the script's, alpha included, so 255 hides what is under it and a lower alpha shades it.
+     * it in, so it is a backdrop: a texture, an item, a text or a highlight lies over it. Its
+     * colour is the script's, alpha included, so 255 hides what is under it and a lower alpha
+     * shades it.
      */
     @GrugGenerated("reports an argument refusal through the VM, which a unit test has no game for")
     public static void OverlayRenderContext_draw_fill(
