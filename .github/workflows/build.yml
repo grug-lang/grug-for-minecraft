@@ -826,13 +826,14 @@ jobs:
   # universal jar once for every loader. A job of its own, not a step of the core job after its tests:
   # the jar needs only the grug-rs library, so the universal jar (and the 20 jobs that consume it)
   # does not wait for core's tests (#570). A pull request runs it only when its installed matrix
-  # names a loader, which is a changed golden the diff can move (#2118); every other run keeps the
-  # jar as it was.
+  # names a loader, which is a changed golden or the installed launch (#2118); every other run keeps
+  # the jar as it was. An empty matrix skips the job for every event, rather than starting a matrix
+  # with no entry in it.
   core-release:
     name: core release jar
     if: |
       needs.discover.outputs.no-tests != 'true'
-      && (github.event_name != 'pull_request' || needs.discover.outputs.installed != '[]')
+      && needs.discover.outputs.installed != '[]'
       && inputs.accept != true
     needs: [discover, grug-rs]
     permissions:
@@ -900,7 +901,9 @@ jobs:
   layer:
     name: layer ${{ matrix.dir }}
     # A pull request builds only the layers coverage reads (#169), and none when no Ornithe leg runs,
-    # since GitHub refuses an empty matrix.
+    # since GitHub refuses an empty matrix. It builds every loader's layer when its installed matrix
+    # is not empty (#2118): the universal jar it assembles is checked against every loaders/
+    # directory, so even a one-loader installed job needs all five layers.
     if: needs.discover.outputs.layer != '[]' && needs.discover.outputs.no-tests != 'true'
     needs: [discover, grug-rs]
     runs-on: ubuntu-24.04
@@ -2084,7 +2087,7 @@ jobs:
       && needs.core-release.result == 'success'
       && needs.layer.result == 'success'
       && (needs.native-windows.result == 'success' || needs.native-windows.result == 'skipped')
-      && (github.event_name != 'pull_request' || needs.discover.outputs.installed != '[]')
+      && needs.discover.outputs.installed != '[]'
       && needs.discover.outputs.no-tests != 'true'
       && inputs.accept != true
     needs: [discover, core-release, layer, native-windows]
@@ -2159,9 +2162,9 @@ jobs:
   # It is the same suite, so it runs the same selection (#909): the loaders the mod and loader axes
   # chose, on the mods they chose, and no other loader's job, since a loader the selection leaves out
   # runs its development job on the coverage mod alone for the gate. A pull request runs this job
-  # only when its diff adds, replaces or removes a golden, and only on the loaders that mod declares
-  # and has a capture for (#2118): that is the launch a golden accepted on a development client has
-  # to match before it merges.
+  # only when its diff changes a golden, or the installed launch itself, and for a golden only on the
+  # loaders that mod declares (#2118): that is the launch a golden accepted on a development client
+  # has to match before it merges. An empty matrix skips the job instead of failing, for every event.
   # See #487 and #488.
   production:
     name: ${{ matrix.dir }} installed
@@ -2174,7 +2177,7 @@ jobs:
       !cancelled()
       && needs.universal.result == 'success'
       && needs.discover.outputs.no-tests != 'true'
-      && (github.event_name != 'pull_request' || needs.discover.outputs.installed != '[]')
+      && needs.discover.outputs.installed != '[]'
       && inputs.accept != true
     needs: [discover, universal]
     permissions:

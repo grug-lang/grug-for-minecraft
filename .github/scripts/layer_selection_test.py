@@ -66,13 +66,14 @@ class WorkflowTest(unittest.TestCase):
         self.assertNotIn("pull_request", job["if"])
         self.assertIn("needs.discover.outputs.layer", job["strategy"]["matrix"]["dir"])
 
-    def test_the_jar_jobs_run_on_a_pull_request_that_needs_installed_jobs(self):
-        # A golden pull request runs the installed jobs and the jar they install (#2118). Every
-        # other run keeps the event it always had, so a push and a dispatch are unchanged.
-        clause = "github.event_name != 'pull_request' || needs.discover.outputs.installed != '[]'"
+    def test_the_jar_jobs_require_an_installed_matrix(self):
+        # A golden pull request runs the installed jobs and the jar they install (#2118). The guard
+        # is the matrix itself, so an empty one skips the job on every event instead of starting a
+        # matrix with no entry, which is what a non-pull-request path that yielded [] would do.
         for name in ("core-release", "universal", "production"):
             condition = self.jobs[name]["if"]
-            self.assertIn(clause, condition, name)
+            self.assertIn("needs.discover.outputs.installed != '[]'", condition, name)
+            self.assertNotIn("github.event_name != 'pull_request'", condition, name)
 
     def test_the_merge_gate_counts_the_installed_path(self):
         # A red installed job has to block the merge, so the gate waits for the jobs that assemble
