@@ -1,28 +1,49 @@
 # The bookmark list's own drawing, which is BookmarkOverlay's contents and its button at the display
-# area's bottom-left corner (JEI 18.0.0.66). The list is seeded with two bookmarks before the first
-# frame, so what the session loaded is what the crops hold: the slot background's corner with its
-# two item icons in the order the file has them, and the button's 20 by 20 nine-slice with the
-# toggled-on icon. Its own frame is waited for between captures taken 30 ticks apart, because the
-# older loaders read the back buffer. See #868.
+# area's bottom-left corner (JEI 18.0.0.66). This test fills the list itself with the bookmark key
+# over the ingredient list's first two cells, so the crops hold what this test put there: the slot
+# background's corner with the two item icons in the file's order, and the button's 20 by 20
+# nine-slice with the toggled-on icon. See #868.
 # The two crops hold only this port's pixels: the background and the button each cover their square
 # whole, where the world behind the overlay would differ per run. Screenshot.same_as does not exist
-# on this host, so a settle is change_from below the floor that counts a pixel as changed.
+# on this host, so a settle is a change_from below the floor that counts a pixel as changed, between
+# two captures taken 30 ticks apart, which is also how a loader that reads the back buffer is waited
+# for.
+# Every press is read back from the bookmark file, which is the one place a test can see both
+# scripts' work, and a press over an ingredient is asked again until an overlay takes it, because a
+# press uses the cell the last drawn frame held (#1144). The pointer is parked off both lists
+# between presses, which is what makes the second press a fresh cell rather than the one the frame
+# still shows.
+# The file is emptied at the first frame and again at the last, so the session is left holding the
+# empty list a fresh start loads and a later test's frame carries none of this one's row: on 1.1.2
+# the row's 3D icon also changes a later capture's frame colour (#2117).
 
 frame_scale: number = 3
 bookmark_key: number = 65
 
+# The longest a frame can take, in ticks: the run passes up to 10 ticks per frame (#677), so two
+# frames always pass within this many ticks. It is used only while the pointer is off both lists,
+# where a press cannot change a bookmark, to let a pointer move reach the drawn frame.
+frame_ticks: number = 20
+
 started: bool = false
 opened: bool = false
 parked: bool = false
-waited: number = 0
+moving: bool = false
+compared: bool = false
+added: number = 0
+clear_step: number = 0
+retries: number = 0
 settles: number = 0
+clear_attempts: number = 0
+waited: number = 0
+park_at: number = 0
 retry_at: number = 0
 last: Option[Screenshot] = Option.new()
 
 export init(ctx: TestInitContext) {
-    # A loader that reads the back buffer can serve a capture a frame drawn several ticks ago, so the
-    # frame is waited for in captures taken 30 ticks apart, up to eight times.
-    ctx.set_max_ticks(1200)
+    # The world settle, the screen, the two presses, the settle and the row's removal are each
+    # waited for by a bound of attempts, and a run that never draws a frame spends all of them.
+    ctx.set_max_ticks(1800)
 }
 
 export tick(ctx: TestTickContext) {
@@ -40,7 +61,9 @@ export tick(ctx: TestTickContext) {
             # The host paints nothing, so a capture there is not a frame it can vouch for.
             return
         }
-        File.open(r"files").write_text(_bookmark_path(), _first_two_lines())
+        # An empty list, so every bookmark the capture holds is one this test added.
+        File.open(r"files").write_text(_bookmark_path(), "")
+        ctx.set_mouse_position(0, 0)
         ctx.close_screen()
         ctx.not_done()
         return
@@ -82,11 +105,12 @@ export tick(ctx: TestTickContext) {
     ctx.assert(_bookmark_columns(ctx) >= 4, "The display area left of the GUI should leave room for the list's four columns.")
 
     if not parked {
-        # A press of the bookmark key over neither list makes this script read the seeded file again,
-        # which the session already loaded once with an empty one. The run parks the cursor in the
-        # window's corner while no test has parked it, so the press is over neither list and falls
-        # through. The back page button's middle then parks the pointer off the bookmark button, so
-        # the button draws its unlit toggled-on icon rather than the lit hover.
+        # A press of the bookmark key over neither list makes this script read the file again, which
+        # is how the empty list this test wrote reaches the session that loaded once when the game
+        # started. The run parks the cursor in the window's corner while no test has parked it, and
+        # the corner is outside both lists, so the press falls through. The back page button's middle
+        # then parks the pointer off the bookmark button, so the button draws its unlit toggled-on
+        # icon rather than the lit hover.
         ctx.assert(not ctx.press_screen_key(bookmark_key, false, false, true), "The bookmark key over neither list should not be taken.")
         ctx.set_mouse_position((6 + 10) * frame_scale, (6 + 10) * frame_scale)
         parked = true
@@ -95,45 +119,148 @@ export tick(ctx: TestTickContext) {
         return
     }
 
-    # The mouse reaches the frame the loader draws, not the one the call was made in, so the crops are
-    # waited for to stop changing between captures taken 30 ticks apart.
+    # The reference's frame is a measurement of real JEI, not a golden (#874), so the capture is read
+    # back without comparing it, which still checks that it lies inside the frame. Its list does not
+    # come from this port's file, so the presses below would not fill it.
+    if not me.is_reference() and added < 2 {
+        if moving {
+            # The next press must not use the cell the last drawn frame still shows, so the pointer
+            # is parked off both lists and two frames are let pass before the move to the other cell.
+            ctx.set_mouse_position((6 + 10) * frame_scale, (6 + 10) * frame_scale)
+            if ctx.current_tick() < park_at + frame_ticks {
+                ctx.not_done()
+                return
+            }
+            moving = false
+        }
+        # The second item of the host's list goes in front of the first, so the file ends in the
+        # order a load appends and the reference's add-to-front gives it.
+        ctx.set_mouse_position(_ingredient_cell_x(ctx, added) * frame_scale, _ingredient_cell_y() * frame_scale)
+        if not ctx.press_screen_key(bookmark_key, false, false, true) {
+            retries = retries + 1
+            ctx.assert(retries < 100, "The bookmark key over an ingredient should be taken once the pointer reaches the frame.")
+            ctx.not_done()
+            return
+        }
+        retries = 0
+        ctx.assert(_file_text() == _after(added), "The bookmark key over an ingredient should add its item at the front of the file.")
+        added = added + 1
+        if added < 2 {
+            moving = true
+            park_at = ctx.current_tick()
+        } else {
+            retry_at = ctx.current_tick()
+        }
+        ctx.not_done()
+        return
+    }
+
+    if not compared {
+        # The mouse reaches the frame the loader draws, not the one the call was made in, so the crops
+        # are waited for to stop changing between captures taken 30 ticks apart.
+        if ctx.current_tick() < retry_at + 30 {
+            ctx.not_done()
+            return
+        }
+        settled: Screenshot = ctx.screenshot().capture(_list_left(), _list_top(), _list_right(), _list_bottom())
+        if last.has() and settled.change_from(last.unwrap()) >= 1 {
+            settles = settles + 1
+            ctx.assert(settles < 8, "The bookmark list never stopped changing between frames.")
+            last.set(settled)
+            retry_at = ctx.current_tick()
+            ctx.not_done()
+            return
+        }
+        if not last.has() {
+            last.set(settled)
+            retry_at = ctx.current_tick()
+            ctx.not_done()
+            return
+        }
+        compared = true
+        park_at = ctx.current_tick()
+        if me.is_reference() {
+            File.open(r"files").write_text(_bookmark_path(), "")
+            ctx.close_screen()
+            return
+        }
+        ctx.screenshot().equals(r"screenshots/jei_bookmarks_list", _list_left(), _list_top(), _list_right(), _list_bottom())
+        # The bookmark button's own 20 by 20 square, its enabled nine-slice and the on icon, which no
+        # other crop holds, so a swapped texture or the wrong icon changes it.
+        ctx.screenshot().equals(r"screenshots/jei_bookmarks_button", _button_left(), _button_top(ctx), _button_right(), _button_bottom(ctx))
+        ctx.not_done()
+        return
+    }
+
+    if clear_step == 0 {
+        # The pointer is on an ingredient cell, so it is parked off both lists first and two frames
+        # are let pass before the press: a press at the cell would remove the bookmark it still
+        # shows. The back page button's middle is off both grids and off the bookmark button.
+        ctx.set_mouse_position((6 + 10) * frame_scale, (6 + 10) * frame_scale)
+        if ctx.current_tick() < park_at + frame_ticks {
+            ctx.not_done()
+            return
+        }
+        clear_step = 1
+        ctx.not_done()
+        return
+    }
+
+    if clear_step == 1 {
+        # An empty file and the reference's own reload leave the session holding the list a fresh
+        # start loads, so a later test's frame carries none of this row (#2117).
+        File.open(r"files").write_text(_bookmark_path(), "")
+        ctx.assert(not ctx.press_screen_key(bookmark_key, false, false, true), "The bookmark key over neither list should not be taken.")
+        clear_step = 2
+        retry_at = ctx.current_tick()
+        ctx.not_done()
+        return
+    }
+
     if ctx.current_tick() < retry_at + 30 {
         ctx.not_done()
         return
     }
-    settled: Screenshot = ctx.screenshot().capture(_list_left(), _list_top(), _list_right(), _list_bottom())
-    if last.has() and settled.change_from(last.unwrap()) >= 1 {
-        settles = settles + 1
-        ctx.assert(settles < 8, "The bookmark list never stopped changing between frames.")
-        last.set(settled)
+    emptied: Screenshot = ctx.screenshot().capture(_list_left(), _list_top(), _list_right(), _list_bottom())
+    if emptied.change_from(last.unwrap()) < 1 {
+        clear_attempts = clear_attempts + 1
+        ctx.assert(clear_attempts < 8, "The emptied bookmark list should leave the frame.")
         retry_at = ctx.current_tick()
         ctx.not_done()
         return
     }
-    if not last.has() {
-        last.set(settled)
-        retry_at = ctx.current_tick()
-        ctx.not_done()
-        return
-    }
-    if me.is_reference() {
-        # The reference's frame is a measurement of real JEI, not a golden (#874), so the capture is
-        # read back without comparing it, which still checks that it lies inside the frame.
-        ctx.close_screen()
-        return
-    }
-    ctx.screenshot().equals(r"screenshots/jei_bookmarks_list", _list_left(), _list_top(), _list_right(), _list_bottom())
-    # The bookmark button's own 20 by 20 square, its enabled nine-slice and the on icon, which no
-    # other crop holds, so a swapped texture or the wrong icon changes it.
-    ctx.screenshot().equals(r"screenshots/jei_bookmarks_button", _button_left(), _button_top(ctx), _button_right(), _button_bottom(ctx))
     ctx.close_screen()
+}
+
+# The file the presses leave: the item at a position alone, then the second in front of the first,
+# a newline after each because Files.write writes a line separator after every line.
+local _after(total: number) string {
+    if total == 0 {
+        return _one_line(0)
+    }
+    return _first_two_lines()
 }
 
 local _bookmark_path() string {
     return "config/jei/bookmarks.ini"
 }
 
-# The file the session loads: the second item in front of the first, a newline after each.
+# The bookmark file as the two scripts write it, or an empty string when it does not exist.
+local _file_text() string {
+    files: File = File.open(r"files")
+    text: Option[string] = files.read_text(_bookmark_path())
+    if not text.has() {
+        return ""
+    }
+    return text.unwrap()
+}
+
+# The file a change leaves when one bookmark is in it.
+local _one_line(position: number) string {
+    return String.concat(_line(position), _newline())
+}
+
+# The file the two presses leave: the second item in front of the first.
 local _first_two_lines() string {
     return String.concat(_line(1), String.concat(_newline(), String.concat(_line(0), _newline())))
 }
@@ -152,6 +279,30 @@ local _bookmark_columns(ctx: TestTickContext) number {
         return 9
     }
     return available
+}
+
+# The ingredient list's grid, which is right-aligned in the display area to the right of the GUI.
+local _ingredient_cell_x(ctx: TestTickContext, column: number) number {
+    return _ingredient_grid_x(ctx) + column * 18 + 9
+}
+
+local _ingredient_grid_x(ctx: TestTickContext) number {
+    display_left: number = ctx.gui_left() + ctx.gui_width()
+    available_width: number = ctx.screen_width() - display_left - 12
+    return display_left + 6 + (available_width - _ingredient_columns(ctx) * 18)
+}
+
+local _ingredient_columns(ctx: TestTickContext) number {
+    available_width: number = ctx.screen_width() - ctx.gui_left() - ctx.gui_width() - 12
+    columns: number = Math.floor(available_width / 18)
+    if columns > 9 {
+        columns = 9
+    }
+    return columns
+}
+
+local _ingredient_cell_y() number {
+    return 6 + 22 + 9
 }
 
 # The slot background's top-left corner and the first row's two cells, which hold the two item icons
