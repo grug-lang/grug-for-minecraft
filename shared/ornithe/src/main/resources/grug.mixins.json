@@ -9,6 +9,7 @@
         "WorldChunkMixin"
     ],
     "client": [
+        "ConnectScreenMixin",
         "GameGuiMixin",
         "GameOptionsMixin",
         "MinecraftMixin",

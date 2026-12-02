@@ -1,6 +1,8 @@
 package net.grug.minecraft.stationapi;
 
 import net.fabricmc.loader.api.FabricLoader;
+import net.grug.minecraft.grug.GrugJoinedLevel;
+import net.grug.minecraft.grug.GrugLevelKey;
 import net.grug.minecraft.grug.GrugOwnedScreen;
 import net.grug.minecraft.stationapi.client.GrugOwnedScreenHost;
 import net.minecraft.client.Minecraft;
@@ -18,6 +20,22 @@ import net.minecraft.client.Minecraft;
  * path.
  */
 public class ClientStationApiAdapter extends StationApiAdapter {
+
+    /**
+     * The address the join this world came from dialled, which {@link GrugDialledAddress} records
+     * when the game builds its join screen: both the launch path and the multiplayer screen
+     * construct that screen, so the one record is always the current join and an earlier launch
+     * cannot outrank a later one. A level that join did not produce is not a {@code ClientWorld}
+     * and keeps the save's own name, so the read falls back to the base answer. {@link
+     * GrugLevelKey#name} holds the choice, which every arm a unit test covers.
+     */
+    @Override
+    public String levelName(Object levelObj) {
+        String address = GrugDialledAddress.of(levelObj);
+        String name = GrugLevelKey.name(address, super.levelName(levelObj));
+        GrugJoinedLevel.observe(name, address);
+        return name;
+    }
 
     /**
      * The width the client's own font draws {@code text} at, which is what {@code

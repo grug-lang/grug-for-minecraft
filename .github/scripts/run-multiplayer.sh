@@ -373,6 +373,25 @@ require_server_coverage() {
   echo "==> The dedicated server of ${LOADER} recorded ${segments} coverage segment(s) in ${LOADER_DIR}/build/jacoco-server."
 }
 
+# Level.name answers the address a client dialled when it joined somebody else's server, so
+# buildguide keys its state file per server instead of under the server's shared copy of the world
+# (#2134). The joined client is the only client that can answer it and Level.name is not a
+# forwarded call, so the client prints the first name it gives and this asserts that line. A loader
+# whose wiring reads the shared copy name instead (1.2.5's MpServer, b1.7.3's or Alpha's world name)
+# fails here. 1.20.6 keeps its current-server read unchanged and prints nothing.
+require_joined_level_name() {
+  case "$LOADER" in
+    1.20.6-forge) return ;;
+  esac
+  local expected="[GRUG MULTIPLAYER] the joined client's first level name is 127.0.0.1:${PORT}"
+  if ! grep -qF "$expected" "$CLIENT_LOG"; then
+    echo "==> The joined client did not answer the address it dialled as its first Level.name." >&2
+    grep -F "[GRUG MULTIPLAYER] the joined client's first level name" "$CLIENT_LOG" >&2 || true
+    exit 1
+  fi
+  echo "==> The joined client answered 127.0.0.1:${PORT} as its first Level.name."
+}
+
 # The second player (#1027), asserted from the logs both clients and the server wrote, because those
 # are the only record of a real connection: exactly one starter from two real START messages, the
 # second player's answer ignored, its connection still there after the freezes, and the control
@@ -1055,6 +1074,7 @@ while :; do
       done
     fi
     require_server_coverage
+    require_joined_level_name
     if [ "$SECOND_CLIENT" = true ]; then
       # The second-player test's assertions are about the starter, and this is the only leg with a
       # second real player, so a leg that skipped it would pass with the property unproven.

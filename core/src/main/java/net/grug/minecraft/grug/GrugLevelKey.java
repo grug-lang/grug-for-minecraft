@@ -48,13 +48,32 @@ public final class GrugLevelKey {
     }
 
     /**
-     * The level's name: the address a client dialled when it joined somebody else's server, else
-     * the name the game gives the level, else {@code world} when the game holds no name at all.
+     * The level's name: the address the join this world came from dialled, else the name the game
+     * gives the level, else {@code world} when the game holds no name at all.
+     *
+     * <p>A loader passes only the address of the join this world came from. A later join replaces
+     * an earlier launch's address, and a loader whose version also starts singleplayer worlds
+     * clears the record when one starts, so a world the join did not produce answers its own save's
+     * name. Every arm is a unit test's to force, which no CI run can reach for a joined client on
+     * its own.
      */
     public static String name(String address, String saveName) {
         if (address != null && !address.isEmpty()) {
             return address;
         }
         return saveName == null || saveName.isEmpty() ? "world" : saveName;
+    }
+
+    /**
+     * The one address string of the host and port a join path passes separately, or empty when the
+     * host is empty. The port is always written, defaulting to the game's own 25565 when a path
+     * gives none, so the same server answers the same string on every path that dials it and a
+     * player who types a bare hostname and one who types it with the port agree.
+     */
+    public static String address(String host, int port) {
+        if (host == null || host.isEmpty()) {
+            return "";
+        }
+        return host + ":" + (port > 0 ? port : 25565);
     }
 }

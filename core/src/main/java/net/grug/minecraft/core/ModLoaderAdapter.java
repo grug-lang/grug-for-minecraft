@@ -828,14 +828,19 @@ public interface ModLoaderAdapter {
      * does not know the name.
      *
      * <p>On a dedicated server this is the save's name, the directory under {@code saves/}, which
-     * its joined client never learns: 1.20.6's client answers the address it dialled instead, so
-     * the two sides of one world answer differently there and a mod must not key shared per-world
-     * state on this call. In singleplayer the client has the integrated server, so both sides
-     * answer the same name.
+     * its joined client never learns: every client joined to another server answers the address it
+     * dialled instead, so the two sides of one world answer differently and a mod must not key
+     * shared per-world state on this call. In singleplayer the client has the integrated server, so
+     * both sides answer the same name.
      *
-     * <p>The versions that expose no address answer the name the game gives the client's own copy
-     * of the world, which does not identify the server ({@code MpServer} on Alpha), and a world
-     * whose name is empty answers {@code world} rather than an empty string.
+     * <p>Every loader answers the address the client dialled when it joined somebody else's server.
+     * 1.20.6 reads its current-server record; Alpha, 1.2.5 and b1.7.3 keep no such record, so each
+     * records the address its own join screen was given and hands it to {@link
+     * net.grug.minecraft.grug.GrugLevelKey#name}, which decides between the address and the save's
+     * name. Recording the join itself, rather than the launch address the game keeps, means a later
+     * join always replaces an earlier launch. A singleplayer world has no address, so both sides of
+     * it answer the save's name, and a world whose name is empty answers {@code world} rather than
+     * an empty string.
      */
     @GrugGenerated("no world name: a loader that has not added it keeps this default")
     default String levelName(Object levelObj) {

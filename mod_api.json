@@ -2895,7 +2895,7 @@
 					]
 				},
 				"name": {
-					"description": "The world's own name as the game stores it, or the address a client dialled when it joined somebody else's server and the loader exposes one. A dedicated server answers its save's name, the directory under saves/, which a client joined to it never learns; in singleplayer both sides answer the same name. On 1.20.6 a client joined to another server answers the address it dialled. Alpha, 1.2.5 and b1.7.3 expose no address there, so the call answers the name the game gives that client's own copy of the world (Alpha names it MpServer), which does not identify the server. A world whose name is empty answers world rather than an empty string. The answer can hold characters a filesystem refuses, so a mod that builds a path from it keeps only what it accepts; dimension is always path-safe.",
+					"description": "The world's own name as the game stores it, or the address a client dialled when it joined somebody else's server. A dedicated server answers its save's name, the directory under saves/, which a client joined to it never learns; in singleplayer both sides answer the same name. A client joined to another server answers the address it dialled on every loader: 1.20.6 reads its current-server record, and Alpha, 1.2.5 and b1.7.3 record the address the join they started was given, so a later join replaces an earlier launch address. A world whose name is empty answers world rather than an empty string. The answer can hold characters a filesystem refuses, so a mod that builds a path from it keeps only what it accepts; dimension is always path-safe.",
 					"return_type": {
 						"name": "string"
 					}

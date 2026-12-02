@@ -16,6 +16,7 @@
     "ServerCloseScreenMixin"
   ],
   "client": [
+    "ConnectScreenMixin",
     "GrugMixin",
     "GameOptionsMixin",
     "ArsenicItemRendererMixin",

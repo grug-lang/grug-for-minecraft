@@ -1,5 +1,7 @@
 package net.grug.minecraft.ornithe;
 
+import net.grug.minecraft.grug.GrugJoinedLevel;
+import net.grug.minecraft.grug.GrugLevelKey;
 import net.grug.minecraft.grug.GrugOwnedScreen;
 import net.grug.minecraft.ornithe.client.GrugOwnedScreenHost;
 import net.ornithemc.osl.lifecycle.api.client.MinecraftInstance;
@@ -15,6 +17,22 @@ import net.ornithemc.osl.lifecycle.api.client.MinecraftInstance;
  * off the server's path.
  */
 public class ClientOrnitheAdapter extends OrnitheAdapter {
+
+    /**
+     * The address the join this world came from dialled, which {@link GrugDialledAddress} records
+     * when the game builds its join screen: both the launch path and the multiplayer screen
+     * construct that screen, so the one record is always the current join and an earlier launch
+     * cannot outrank a later one. A level that join did not produce is not a {@code
+     * MultiplayerWorld} and keeps the save's own name, so the read falls back to the base answer.
+     * {@link GrugLevelKey#name} holds the choice, which every arm a unit test covers.
+     */
+    @Override
+    public String levelName(Object levelObj) {
+        String address = GrugDialledAddress.of(levelObj);
+        String name = GrugLevelKey.name(address, super.levelName(levelObj));
+        GrugJoinedLevel.observe(name, address);
+        return name;
+    }
 
     /**
      * The width the client's own font draws {@code text} at, which is what {@code
