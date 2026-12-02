@@ -1420,24 +1420,17 @@ public abstract class ForgeAdapter implements ModLoaderAdapter {
 
     @Override
     public void clearInventoryOf(Object playerObj) {
-        // Both copies start empty: the client's own is the one the HUD draws, and the server's is
-        // the one a test's clicks are answered with. A client's prediction of a click can put an
-        // item in a slot the server never had, and a per-slot diff never names a slot that did not
-        // change on the server, so the HUD keeps drawing that item under the next test's screen,
-        // whose paused world never corrects it (#2116).
-        Player given = (Player) playerObj;
-        net.minecraft.world.entity.player.Inventory inventory = given.getInventory();
+        // The server's copy is the one a test's clicks are answered with, and the one the container
+        // sync below sends from. The client's own copy is emptied by that packet on the client
+        // thread; clearing it here would write the same list while the client renders and ticks it,
+        // because this reset runs on the server thread even when the client is the local player.
+        Player server = serverSideOf((Player) playerObj);
+        net.minecraft.world.entity.player.Inventory inventory = server.getInventory();
         inventory.clearContent();
         inventory.selected = 0;
-        Player server = serverSideOf(given);
-        if (server != given) {
-            net.minecraft.world.entity.player.Inventory serverInventory = server.getInventory();
-            serverInventory.clearContent();
-            serverInventory.selected = 0;
-        }
-        // The whole menu, as the game itself sends after an item use, so a copy that is not this
-        // side's own (a dedicated server's joined client) is emptied too. A copy with no server
-        // behind it has no synchronizer and sends nothing.
+        // The whole menu, as the game itself sends after an item use. The client applies it to its
+        // own inventory menu, so the copy the HUD draws is emptied too, a dedicated server's joined
+        // client included. A copy with no server behind it has no synchronizer and sends nothing.
         server.inventoryMenu.sendAllDataToRemote();
     }
 
