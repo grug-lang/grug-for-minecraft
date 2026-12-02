@@ -13,6 +13,12 @@
 # next cell. A cell above the seed is left out because every loader before 1.20.6 leaves it falling
 # water, which the reference never pumps; pump_flood_layer covers that higher layer on 1.20.6, where
 # a source above a source stays a source.
+# Each cell is notified through the air under it after placement. A still water block that a
+# neighbour change reaches becomes this version's flowing block while keeping the metadata 0 that
+# makes it a source, so all five then hold one raw block, which is what the pump's flood compares,
+# and each is still a source. Without that, each placement would turn the cells already there
+# flowing and leave only the cell placed last still, so the flood, which compares the raw block,
+# would split the pool at whichever cell happened to be placed last.
 export tick(ctx: TestTickContext) {
     level: Level = ctx.get_client_level()
     origin: Vec3 = ctx.get_origin()
@@ -28,6 +34,11 @@ export tick(ctx: TestTickContext) {
     level.place_block(x + 1, a, z, "minecraft:water")
     level.place_block(x, a, z - 1, "minecraft:water")
     level.place_block(x, a, z + 1, "minecraft:water")
+    ctx.notify_neighbors(level, x, a - 1, z)
+    ctx.notify_neighbors(level, x - 1, a - 1, z)
+    ctx.notify_neighbors(level, x + 1, a - 1, z)
+    ctx.notify_neighbors(level, x, a - 1, z - 1)
+    ctx.notify_neighbors(level, x, a - 1, z + 1)
 
     pump: BlockEntity = level.get_block_entity(x, y, z).unwrap()
     tank: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()

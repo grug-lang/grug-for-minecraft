@@ -10,7 +10,8 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * Makes a block that draws its own geometry stop hiding its neighbours' faces.
+ * Makes a block that draws its own geometry stop hiding its neighbours' faces, unless it declared
+ * set_opaque_cube, whose full, opaque cube hides them as a model does.
  *
  * <p>This version culls a face by asking the world whether the block next to it is solid, and the
  * world asks the block's own {@code isSolidRender}, which answers true unless a subclass says
@@ -31,7 +32,9 @@ public class BlockSolidMixin {
     @Inject(method = "isSolidRender", at = @At("HEAD"), cancellable = true)
     private void grug$customGeometryIsNotSolid(CallbackInfoReturnable<Boolean> cir) {
         Object self = this;
-        if (self instanceof GrugBlock && ((GrugBlock) self).drawsCustomGeometryOnceDeclared()) {
+        if (self instanceof GrugBlock grugBlock
+                && grugBlock.drawsCustomGeometryOnceDeclared()
+                && !grugBlock.declaresOpaqueCube()) {
             cir.setReturnValue(false);
         }
     }

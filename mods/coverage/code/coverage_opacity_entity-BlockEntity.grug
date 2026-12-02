@@ -1,0 +1,5 @@
+# Draws the full cube the two opacity fixtures declare, so the geometry is a cube whether or not
+# the block hides its neighbours' faces and blocks light like one (#2080).
+export render(ctx: RenderContext) {
+    ctx.draw_box(0, 0, 0, 1, 1, 1)
+}

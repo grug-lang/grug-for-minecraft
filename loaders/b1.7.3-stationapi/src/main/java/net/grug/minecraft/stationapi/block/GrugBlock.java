@@ -138,7 +138,8 @@ public class GrugBlock extends TemplateBlockWithEntity {
 
     /**
      * A block that draws its own geometry is not a full cube, so it does not hide its neighbours'
-     * faces. The game culls a face by asking the world, which asks this method, and the {@code
+     * faces, unless it declared set_opaque_cube, which makes the cube it draws a full, opaque one.
+     * The game culls a face by asking the world, which asks this method, and the {@code
      * BLOCKS_OPAQUE} table the init listener clears is not what it reads (#577).
      *
      * <p>The Block constructor calls this before {@code blockFileId} is set, when there is no data
@@ -147,7 +148,7 @@ public class GrugBlock extends TemplateBlockWithEntity {
     @Override
     public boolean isOpaque() {
         GrugBlockData data = GrugDeclarations.blockDataByFileId.get(this.blockFileId);
-        return data == null || !data.customRender;
+        return data == null || !data.customRender || data.opaqueCube;
     }
 
     @Override

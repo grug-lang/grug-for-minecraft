@@ -91,9 +91,10 @@ public final class GrugBlocks {
             int blockId = blockIds.take();
             Material mat = stringToMaterial(blockData.material);
             GrugBlock block = new GrugBlock(blockId, blockFileId, mat, blockData.hardness);
-            if (block.drawsCustomGeometry()) {
+            if (block.drawsCustomGeometry() && !blockData.opaqueCube) {
                 // A block that draws its own geometry is not a full cube: it lets light through and
-                // does not hide its neighbours' faces.
+                // does not hide its neighbours' faces. One that declared set_opaque_cube keeps the
+                // cube's own opacity instead.
                 block.setOpacity(0);
                 Block.IS_SOLID_RENDER[blockId] = false;
             }

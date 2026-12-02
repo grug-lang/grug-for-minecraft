@@ -1,0 +1,8 @@
+# Fixture for the opaque_cube test: the same full cube drawn by its block entity, but without
+# set_opaque_cube, so it is a block that draws its own geometry and lets light through.
+export init(ctx: BlockInitContext) {
+    ctx.set_hardness(1)
+    ctx.set_material("stone")
+    ctx.set_block_entity(e"coverage_opacity_entity")
+    ctx.set_custom_render()
+}

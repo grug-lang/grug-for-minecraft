@@ -62,8 +62,10 @@ public class GrugBlock extends BlockContainer {
             this.setResistance(resistance * 5.0F / 3.0F);
         }
         // The game reads a block's opacity once, in the Block constructor, when the block's grug
-        // data is not reachable yet. A block that draws its own geometry is not a full cube.
-        if (drawsCustomGeometry()) {
+        // data is not reachable yet. A block that draws its own geometry is not a full cube, unless
+        // it declared set_opaque_cube, in which case the cube it draws blocks light as a model
+        // does.
+        if (drawsCustomGeometry() && !blockData().opaqueCube) {
             opaqueCubeLookup[id] = false;
             lightOpacity[id] = 0;
         }
@@ -79,7 +81,8 @@ public class GrugBlock extends BlockContainer {
 
     /**
      * A block that draws its own geometry is not a full cube, so it neither blocks light nor hides
-     * its neighbours' faces.
+     * its neighbours' faces, unless it declared set_opaque_cube: then the cube it draws is a full,
+     * opaque one.
      *
      * <p>The Block constructor calls this before {@code blockFileId} is set, when there is no data
      * to read yet, so a missing entry answers as an ordinary opaque cube.
@@ -87,12 +90,13 @@ public class GrugBlock extends BlockContainer {
     @Override
     public boolean isOpaqueCube() {
         GrugBlockData data = GrugDeclarations.blockDataByFileId.get(this.blockFileId);
-        return data == null || !data.customRender;
+        return data == null || !data.customRender || data.opaqueCube;
     }
 
     /**
      * A block that draws its own geometry is not a normal cube either, which is what the smooth
-     * lighting asks before it shades a neighbouring face.
+     * lighting asks before it shades a neighbouring face, unless it declared set_opaque_cube: a
+     * full, opaque cube is a normal cube too.
      *
      * <p>{@code World.isBlockNormalCube} is {@code blockMaterial.isOpaque() &&
      * renderAsNormalBlock()}, and this version's smooth lighting answers an occluded sample with
@@ -105,7 +109,7 @@ public class GrugBlock extends BlockContainer {
     @Override
     public boolean renderAsNormalBlock() {
         GrugBlockData data = GrugDeclarations.blockDataByFileId.get(this.blockFileId);
-        return data == null || !data.customRender;
+        return data == null || !data.customRender || data.opaqueCube;
     }
 
     public long getEntityFileId() {
