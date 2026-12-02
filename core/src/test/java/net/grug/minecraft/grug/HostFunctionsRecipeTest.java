@@ -48,7 +48,12 @@ class HostFunctionsRecipeTest {
     void everyValueNameTheScreenDrawsIsAcceptedAndAnotherIsRefused() {
         List<String> names =
                 Arrays.asList(
-                        "experience", "cooking_time", "burn_time", "chance", "shapeless");
+                        "experience",
+                        "cooking_time",
+                        "burn_time",
+                        "chance",
+                        "shapeless",
+                        "brewing_steps");
         for (String name : names) {
             assertNull(HostFunctions.recipeValueNameProblem(name), name);
         }

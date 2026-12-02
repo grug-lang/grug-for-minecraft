@@ -1,0 +1,258 @@
+# While the recipe screen is open it takes every key, as the reference's RecipesGui does by
+# replacing the inventory screen: back, the page keys with and without shift, the field's focus
+# chord, and a plain letter all reach it and none closes it. Escape and the inventory key close it,
+# and the inventory below is still open. Ctrl+O is the one chord the overlay handles before the
+# screen, so it hides and shows the item list behind an open recipe screen, and the list is left
+# hidden when the screen closes over a hidden list. See #867.
+
+# The recipe screen is drawn from the game's font, which the smoketest estimates and marks STUBBED
+# (OverlayRenderContext.text_width), so a pass here proves the keys and not their picture. Only the
+# loader's own run proves the picture.
+
+started: bool = false
+opened: bool = false
+waited: number = 0
+step: number = 0
+settled: number = 0
+
+export init(ctx: TestInitContext) {
+    # One frame per press, several presses deep, above the default 200 ticks.
+    ctx.set_max_ticks(600)
+}
+
+export tick(ctx: TestTickContext) {
+    if not started {
+        started = true
+        if not me.overlay_supported() {
+            # This loader draws no overlays; the deviation is in about.json.
+            return
+        }
+        ctx.close_screen()
+        ctx.not_done()
+        return
+    }
+
+    # A world frame has to be drawn before a screen that shows the player opens: the inventory
+    # draws the player with the entity renderer, whose texture manager and camera the world's own
+    # entity pass fills in, and a selection whose first test ticks before any frame has drawn (a
+    # `-f mods=jei` dispatch runs a jei test first) would otherwise crash the client (#1287).
+    if not opened {
+        waited = waited + 1
+        ctx.assert(waited < 1000, "The world should settle before the inventory opens.")
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        ctx.open_inventory(ctx.get_player())
+        opened = true
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    if not ctx.screen_open() {
+        waited = waited + 1
+        ctx.assert(waited < 100, "The player's inventory screen should open.")
+        ctx.not_done()
+        return
+    }
+
+    if not ctx.overlay_drawn() {
+        waited = waited + 1
+        ctx.assert(waited < 200, "A frame with the overlay should be drawn on the open screen.")
+        ctx.not_done()
+        return
+    }
+
+    # The pointer is put on the list's first cell by pressing it, which the hover then reads; the
+    # item the press gives is emptied from the hand once it arrives.
+    if step == 0 {
+        ctx.assert(ctx.click_screen(_cell_x(ctx), _cell_y(), 0), "The list should take a press on its first cell.")
+        step = 1
+        waited = 0
+        ctx.not_done()
+        return
+    }
+    if step == 1 {
+        waited = waited + 1
+        if ctx.get_held_count(ctx.get_player()) == 0 {
+            ctx.assert(waited < 100, "A press on a list cell should give the item to the player.")
+            ctx.not_done()
+            return
+        }
+        ctx.clear_held_item(ctx.get_player())
+        step = 2
+        ctx.not_done()
+        return
+    }
+    if step == 2 {
+        ctx.assert(ctx.press_screen_key(82, false, false, true), "R over a list item should open its recipes.")
+        step = 3
+        ctx.not_done()
+        return
+    }
+
+    # A plain page key is the probe of the open screen: the list does not take one, and the recipe
+    # screen takes every key, so a taken press that changes nothing else says the screen is open.
+    if step == 3 {
+        ctx.assert(_screen_open(ctx), "The item list should not be the one taking the page key.")
+        step = 4
+        ctx.not_done()
+        return
+    }
+
+    # Back is taken with no history to pop and leaves the screen open.
+    if step == 4 {
+        ctx.assert(ctx.press_screen_key(8, false, false, true), "The open recipe screen should take the back key.")
+        ctx.assert(_screen_open(ctx), "Back with no history should leave the recipe screen open.")
+        step = 5
+        ctx.not_done()
+        return
+    }
+    # The page keys page, with and without shift, and none of them closes the screen.
+    if step == 5 {
+        ctx.assert(ctx.press_screen_key(267, false, false, true), "The open recipe screen should take the next page key.")
+        ctx.assert(ctx.press_screen_key(266, false, false, true), "The open recipe screen should take the previous page key.")
+        ctx.assert(ctx.press_screen_key(267, false, true, true), "The open recipe screen should take shift and the next page key.")
+        ctx.assert(ctx.press_screen_key(266, false, true, true), "The open recipe screen should take shift and the previous page key.")
+        ctx.assert(_screen_open(ctx), "The page keys should leave the recipe screen open.")
+        step = 6
+        ctx.not_done()
+        return
+    }
+    # Ctrl+F would focus the search field of the list, and a plain O is not the list's hotkey: the
+    # open recipe screen takes both and neither reaches anything below it.
+    if step == 6 {
+        ctx.assert(ctx.press_screen_key(70, true, false, true), "The open recipe screen should take the field's focus chord.")
+        ctx.assert(ctx.press_screen_key(79, false, false, true), "The open recipe screen should take a plain letter.")
+        ctx.assert(_screen_open(ctx), "A chord and a plain letter should leave the recipe screen open.")
+        step = 7
+        ctx.not_done()
+        return
+    }
+    # Ctrl+O runs before the screen, as the reference's global handler does, and hides the list
+    # behind the open recipe screen.
+    if step == 7 {
+        ctx.assert(ctx.press_screen_key(79, true, false, true), "Ctrl+O should be taken while the recipe screen is open.")
+        ctx.assert(_screen_open(ctx), "Ctrl+O should leave the recipe screen open.")
+        step = 8
+        ctx.not_done()
+        return
+    }
+    # Escape closes the screen over the hidden list, so the list takes no page button after it.
+    if step == 8 {
+        ctx.assert(ctx.press_screen_key(256, false, false, true), "Escape should close the recipe screen.")
+        ctx.assert(ctx.screen_open(), "Closing the recipe screen should leave the inventory open.")
+        ctx.assert(not _list_open(ctx), "The list hidden behind the recipe screen should still be hidden.")
+        step = 9
+        ctx.not_done()
+        return
+    }
+    # The next Ctrl+O shows the list again, and it takes presses as before.
+    if step == 9 {
+        ctx.assert(ctx.press_screen_key(79, true, false, true), "Ctrl+O should show the list again.")
+        ctx.assert(_list_open(ctx), "The list should be shown after Ctrl+O.")
+        step = 10
+        ctx.not_done()
+        return
+    }
+    # The inventory key closes the screen too.
+    if step == 10 {
+        ctx.assert(ctx.click_screen(_cell_x(ctx), _cell_y(), 0), "The list should take a press on its first cell.")
+        step = 11
+        waited = 0
+        ctx.not_done()
+        return
+    }
+    if step == 11 {
+        waited = waited + 1
+        if ctx.get_held_count(ctx.get_player()) == 0 {
+            ctx.assert(waited < 100, "A press on a list cell should give the item to the player.")
+            ctx.not_done()
+            return
+        }
+        ctx.clear_held_item(ctx.get_player())
+        step = 12
+        ctx.not_done()
+        return
+    }
+    if step == 12 {
+        ctx.assert(ctx.press_screen_key(82, false, false, true), "R over a list item should open its recipes.")
+        ctx.assert(_screen_open(ctx), "The second R should open the recipe screen.")
+        step = 13
+        ctx.not_done()
+        return
+    }
+    if step == 13 {
+        ctx.assert(ctx.press_screen_key(69, false, false, true), "The open recipe screen should take the inventory key.")
+        ctx.assert(ctx.screen_open(), "The inventory key should close the recipe screen and leave the inventory open.")
+        ctx.assert(_list_open(ctx), "The list should be shown once the inventory key closed the recipe screen.")
+        step = 14
+        settled = 0
+        ctx.not_done()
+        return
+    }
+
+    # A give the client queued can land after the press, and the hand is what a later capture
+    # shows, so it is not believed empty until the time such a give would need has passed (#1144).
+    if ctx.get_held_count(ctx.get_player()) == 0 and settled < 40 {
+        settled = settled + 1
+        ctx.not_done()
+        return
+    }
+    ctx.assert(ctx.get_held_count(ctx.get_player()) == 0, "The empty hand should stay empty once the gives landed.")
+    ctx.close_screen()
+}
+
+# Whether the recipe screen takes a page key, which is what tells it from the item list below: the
+# list does not take one.
+local _screen_open(ctx: TestTickContext) bool {
+    return ctx.press_screen_key(267, false, false, true)
+}
+
+# Whether the item list takes a page button press, which it does only while shown. The next button
+# goes first and the back button after it, so the page the list shows is the one it showed before.
+local _list_open(ctx: TestTickContext) bool {
+    taken: bool = ctx.click_screen(_next_x(ctx), _button_y(), 0)
+    ctx.click_screen(_back_x(ctx), _button_y(), 0)
+    return taken
+}
+
+local _cell_x(ctx: TestTickContext) number {
+    return _grid_x(ctx) + 9
+}
+
+local _cell_y() number {
+    return 28 + 9
+}
+
+# The page buttons are 20 pixel squares at the top of the 22 pixels above the grid, back at the
+# grid's left edge and next at its right edge; the test presses their middles.
+local _button_y() number {
+    return 6 + 10
+}
+
+local _back_x(ctx: TestTickContext) number {
+    return _grid_x(ctx) + 10
+}
+
+local _next_x(ctx: TestTickContext) number {
+    return _grid_x(ctx) + _columns(ctx) * 18 - 10
+}
+
+# The grid starts after the panel's own width and its 6 pixel border, and at most nine columns of
+# 18 pixels fit the screen beside it.
+local _grid_x(ctx: TestTickContext) number {
+    display_left: number = ctx.gui_left() + ctx.gui_width()
+    available_width: number = ctx.screen_width() - display_left - 12
+    return display_left + 6 + (available_width - _columns(ctx) * 18)
+}
+
+local _columns(ctx: TestTickContext) number {
+    available_width: number = ctx.screen_width() - ctx.gui_left() - ctx.gui_width() - 12
+    columns: number = Math.floor(available_width / 18)
+    if columns > 9 {
+        columns = 9
+    }
+    return columns
+}

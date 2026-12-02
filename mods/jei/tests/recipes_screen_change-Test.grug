@@ -1,0 +1,192 @@
+# A screen that replaces the one the recipe screen is open over closes it, and the item list comes
+# back with the new screen unchanged: the reference loses its RecipesGui with the screen under it,
+# and only the open screen's own Escape or inventory key clears the history. See #867.
+
+# The recipe screen is drawn from the game's font, which the smoketest estimates and marks STUBBED
+# (OverlayRenderContext.text_width), so a pass here proves the screen change and not its picture.
+# Only the loader's own run proves the picture.
+
+started: bool = false
+opened: bool = false
+waited: number = 0
+step: number = 0
+settled: number = 0
+
+export init(ctx: TestInitContext) {
+    # Two screens open, each after its own settle, above the default 200 ticks.
+    ctx.set_max_ticks(600)
+}
+
+export tick(ctx: TestTickContext) {
+    if not started {
+        started = true
+        if not me.overlay_supported() {
+            # This loader draws no overlays; the deviation is in about.json.
+            return
+        }
+        ctx.close_screen()
+        ctx.not_done()
+        return
+    }
+
+    # A world frame has to be drawn before a screen that shows the player opens: the inventory
+    # draws the player with the entity renderer, whose texture manager and camera the world's own
+    # entity pass fills in, and a selection whose first test ticks before any frame has drawn (a
+    # `-f mods=jei` dispatch runs a jei test first) would otherwise crash the client (#1287).
+    if not opened {
+        waited = waited + 1
+        ctx.assert(waited < 1000, "The world should settle before the inventory opens.")
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        ctx.open_inventory(ctx.get_player())
+        opened = true
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    # The first screen's gates do not hold after the recipe screen's own screen is closed: the
+    # second screen is waited for by its own steps below.
+    if step <= 3 {
+        if not ctx.screen_open() {
+            waited = waited + 1
+            ctx.assert(waited < 100, "The player's inventory screen should open.")
+            ctx.not_done()
+            return
+        }
+        if not ctx.overlay_drawn() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "A frame with the overlay should be drawn on the open screen.")
+            ctx.not_done()
+            return
+        }
+    }
+
+    # The pointer is put on the list's first cell by pressing it, which the hover then reads; the
+    # item the press gives is emptied from the hand once it arrives.
+    if step == 0 {
+        ctx.assert(ctx.click_screen(_cell_x(ctx), _cell_y(), 0), "The list should take a press on its first cell.")
+        step = 1
+        waited = 0
+        ctx.not_done()
+        return
+    }
+    if step == 1 {
+        waited = waited + 1
+        if ctx.get_held_count(ctx.get_player()) == 0 {
+            ctx.assert(waited < 100, "A press on a list cell should give the item to the player.")
+            ctx.not_done()
+            return
+        }
+        ctx.clear_held_item(ctx.get_player())
+        step = 2
+        ctx.not_done()
+        return
+    }
+    if step == 2 {
+        ctx.assert(ctx.press_screen_key(82, false, false, true), "R over a list item should open its recipes.")
+        step = 3
+        ctx.not_done()
+        return
+    }
+    # The recipe screen takes a page key, which the list does not: this is the open screen's probe.
+    # Then the screen under the recipe screen is replaced while it is open, as a chest or a
+    # crafting table would replace the inventory.
+    if step == 3 {
+        ctx.assert(ctx.press_screen_key(267, false, false, true), "The open recipe screen should take the next page key.")
+        ctx.close_screen()
+        step = 4
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    if step == 4 {
+        ctx.open_inventory(ctx.get_player())
+        step = 5
+        waited = 0
+        ctx.not_done()
+        return
+    }
+    if step == 5 {
+        if not ctx.screen_open() {
+            waited = waited + 1
+            ctx.assert(waited < 100, "The player's inventory screen should open again.")
+            ctx.not_done()
+            return
+        }
+        if not ctx.overlay_drawn() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "A frame with the overlay should be drawn on the new screen.")
+            ctx.not_done()
+            return
+        }
+        # The new screen is a new screen to the overlay, so the recipe screen closes with the one it
+        # was drawn on, and the list is shown on the new one.
+        ctx.assert(not ctx.press_screen_key(267, false, false, true), "A new screen should not leave the recipe screen open.")
+        ctx.assert(_list_open(ctx), "The item list should be shown on the new screen.")
+        step = 6
+        settled = 0
+        ctx.not_done()
+        return
+    }
+
+    # A give the client queued can land after the press, and the hand is what a later capture
+    # shows, so it is not believed empty until the time such a give would need has passed (#1144).
+    if ctx.get_held_count(ctx.get_player()) == 0 and settled < 40 {
+        settled = settled + 1
+        ctx.not_done()
+        return
+    }
+    ctx.assert(ctx.get_held_count(ctx.get_player()) == 0, "The empty hand should stay empty once the gives landed.")
+    ctx.close_screen()
+}
+
+# Whether the item list takes a page button press, which it does only while shown. The next button
+# goes first and the back button after it, so the page the list shows is the one it showed before.
+local _list_open(ctx: TestTickContext) bool {
+    taken: bool = ctx.click_screen(_next_x(ctx), _button_y(), 0)
+    ctx.click_screen(_back_x(ctx), _button_y(), 0)
+    return taken
+}
+
+local _cell_x(ctx: TestTickContext) number {
+    return _grid_x(ctx) + 9
+}
+
+local _cell_y() number {
+    return 28 + 9
+}
+
+# The page buttons are 20 pixel squares at the top of the 22 pixels above the grid, back at the
+# grid's left edge and next at its right edge; the test presses their middles.
+local _button_y() number {
+    return 6 + 10
+}
+
+local _back_x(ctx: TestTickContext) number {
+    return _grid_x(ctx) + 10
+}
+
+local _next_x(ctx: TestTickContext) number {
+    return _grid_x(ctx) + _columns(ctx) * 18 - 10
+}
+
+# The grid starts after the panel's own width and its 6 pixel border, and at most nine columns of
+# 18 pixels fit the screen beside it.
+local _grid_x(ctx: TestTickContext) number {
+    display_left: number = ctx.gui_left() + ctx.gui_width()
+    available_width: number = ctx.screen_width() - display_left - 12
+    return display_left + 6 + (available_width - _columns(ctx) * 18)
+}
+
+local _columns(ctx: TestTickContext) number {
+    available_width: number = ctx.screen_width() - ctx.gui_left() - ctx.gui_width() - 12
+    columns: number = Math.floor(available_width / 18)
+    if columns > 9 {
+        columns = 9
+    }
+    return columns
+}

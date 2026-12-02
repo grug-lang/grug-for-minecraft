@@ -102,19 +102,89 @@ key_up: number = 265
 key_home: number = 268
 key_end: number = 269
 
+# The recipe screen, the reference's RecipesGui: 198 pixels wide and at most 350 tall, with a 32
+# pixel header under the tabs, the tabs' 24 pixel cells in a 194 pixel strip above the screen and
+# the tab page navigation 22 pixels above that. A tab page holds at most 8 cells (194 / 24), and a
+# recipe is drawn with a 16 pixel nine-slice border 4 pixels outside its category's own size.
+recipe_width: number = 198
+recipe_max_height: number = 350
+recipe_bottom_space: number = 68
+recipe_header: number = 32
+recipe_button: number = 13
+recipe_tab: number = 24
+recipe_tabs_width: number = 194
+recipe_tabs_per_page: number = 8
+recipe_tabs_y: number = 21
+recipe_nav_height: number = 20
+recipe_line: number = 14
+recipe_border: number = 16
+recipe_title_width: number = 132
+
+# The key codes the recipe screen reads: the game's backspace as its back key, the page keys, which
+# shift turns into the category keys, and the inventory key, which closes it like Escape. The two
+# letters that open it over a list item are the reference's recipe and uses binds.
+key_inventory: number = 69
+key_back: number = 8
+key_page_up: number = 266
+key_page_down: number = 267
+key_recipe: number = 82
+key_uses: number = 85
+
+# The recipe screen's state. The item it is focused on is the index of the hovered item in the list
+# item_at enumerates, or -1 for the reference's all-categories state, which the title's click makes
+# and which has every category. A focused state's category list is the categories that hold a recipe
+# with the item in them, kept as their global indexes in a comma separated line, because grug has no
+# arrays; the state's own category position indexes into that line. The recipe index is the position
+# of the first recipe shown on the page among the state's recipes, and the frame that drew the mode
+# records the hovered list item because a key press cannot ask where the pointer is.
+recipes_open: bool = false
+recipes_ever: bool = false
+recipe_item: number = -1
+recipe_uses: bool = false
+recipe_focus: string = ""
+recipe_focus_count: number = 0
+recipe_category: number = 0
+recipe_index: number = 0
+recipe_hover_item: number = -1
+recipe_history: string = ""
+recipe_history_count: number = 0
+recipe_tab_page: number = 0
+
+# The title's drawn width, which only a drawing context can ask the font for, and the area height,
+# which the last frame measured. A click on the title needs the width, so before a frame has drawn
+# the title takes no press; the page keys need only the height, which every frame of the list knows.
+recipe_title_size: number = 0
+recipe_area_height: number = 0
+
 export render(ctx: OverlayRenderContext) {
     # A new screen unfocuses the field before anything can return early, so a screen where the grid
-    # does not fit cannot leave an invisible field holding the keyboard.
+    # does not fit cannot leave an invisible field holding the keyboard. It also closes the recipe
+    # screen, which the reference loses with the screen it was opened over. Its history stays, as
+    # the reference's does when a screen is replaced rather than closed.
     if ctx.screen_serial() != seen_screen {
         _set_focused(false)
         seen_screen = ctx.screen_serial()
+        if recipes_open {
+            recipes_open = false
+            recipe_hover_item = -1
+        }
     }
     field_visible = false
+    recipe_hover_item = -1
+    # The recipe screen is drawn whatever Ctrl+O did to the item list, because the reference's
+    # RecipesGui is a screen of its own that the toggle runs under, not a part of the list.
+    if recipes_open {
+        _draw_recipes(ctx)
+        return
+    }
     if not shown {
         return
     }
     screen_width: number = ctx.screen_width()
     screen_height: number = ctx.screen_height()
+    # The recipe screen's area height is a function of the screen height alone, and it is kept
+    # current here so a key that reaches the recipe screen before its first frame knows it.
+    recipe_area_height = _recipe_area_height(screen_height)
     columns: number = _columns(screen_width, ctx.gui_left(), ctx.gui_width())
     rows: number = _rows(screen_height)
     if columns < min_columns or rows < min_rows {
@@ -155,6 +225,11 @@ export render(ctx: OverlayRenderContext) {
         delete_on_click = _deletes_carried(carried.unwrap(), page * columns * rows + hovered, count)
     }
     first: number = page * columns * rows
+    if hovered >= 0 and first + hovered < count {
+        # The focus is the item itself, which outlives the search's own order, so it is kept as the
+        # host list's index and resolved again by the press that opens the recipes.
+        recipe_hover_item = item_list_index(search_item_at(query, first + hovered))
+    }
     index: number = 0
     while index < columns * rows {
         if first + index < count {
@@ -192,6 +267,13 @@ export render(ctx: OverlayRenderContext) {
 }
 
 export click(ctx: OverlayClickContext) {
+    # The recipe screen takes every press, whichever key state the item list is in, because the
+    # reference's RecipesGui replaced the screen the list was drawn on and the inventory under it
+    # never sees a press.
+    if recipes_open {
+        _recipe_click(ctx)
+        return
+    }
     if not shown {
         return
     }
@@ -292,6 +374,20 @@ export key(ctx: OverlayKeyContext) {
         ctx.take()
         return
     }
+    # The recipe screen runs before the field, as the reference's screen does, and takes every key.
+    if recipes_open {
+        _recipe_key(ctx)
+        return
+    }
+    # R and U open the recipes and the uses of the item the list shows under the pointer, the
+    # reference's recipe and uses binds. Both are plain keys, and the box a press opens has to be
+    # open and the field unfocused, since a focused field would type the letter instead.
+    if shown and field_visible and not focused and not ctx.ctrl() and not ctx.shift() and recipe_hover_item >= 0 and (ctx.key() == key_recipe or ctx.key() == key_uses) {
+        if _open_recipes(recipe_hover_item, ctx.key() == key_uses) {
+            ctx.take()
+        }
+        return
+    }
     # Ctrl+F focuses the search field, the reference's focusSearch bind (InternalKeyMappings.java:
     # 69-73), which its TextFieldInputHandler handles before the field's own keys and takes only
     # when the focus changes (handleSetFocused), so a press while the field already has the keyboard
@@ -390,6 +486,12 @@ export key(ctx: OverlayKeyContext) {
 }
 
 export scroll(ctx: OverlayScrollContext) {
+    # The recipe screen takes the wheel whether or not the pointer is over its area, because a
+    # movement the reference's screen does not use goes nowhere rather than to the list behind it.
+    if recipes_open {
+        _recipe_scroll(ctx)
+        return
+    }
     if not shown {
         return
     }
@@ -794,4 +896,1331 @@ local _deletes_carried(carried: Item, index: number, count: number) bool {
         }
     }
     return true
+}
+
+# ===============================================================================================
+# The recipe screen, the reference's RecipesGui: an overlay mode rather than a screen of its own.
+# While it is open it replaces the item list's picture and takes every press, key and wheel turn,
+# which is what the reference does by swapping the screen. The catalyst column, the transfer
+# buttons and the click that opens the screen are not ported yet, so the recipe area is always 198
+# pixels wide and it opens on R or U over a list item only.
+# ===============================================================================================
+
+# The whole recipe screen in the reference's draw order, which the host keeps for what it can: the
+# dimmed screen, the area, its two junction strips, the title and page number, the four header
+# buttons, the recipes, the tabs, the tab page navigation, and the tooltips.
+local _draw_recipes(ctx: OverlayRenderContext) {
+    screen_width: number = ctx.screen_width()
+    screen_height: number = ctx.screen_height()
+    gui_left: number = _recipe_left(screen_width)
+    gui_top: number = _recipe_top(screen_height)
+    area_height: number = _recipe_area_height(screen_height)
+    recipe_area_height = area_height
+    mouse_x: number = ctx.mouse_x()
+    mouse_y: number = ctx.mouse_y()
+    ctx.draw_fill(0, 0, screen_width, screen_height, Color.rgba(16, 16, 16, 200))
+    ctx.draw_nine_slice(r"assets/grug/textures/gui/gui_background.png", gui_left, gui_top, recipe_width, area_height, 16, 16, 16, 16)
+    ctx.draw_texture(r"assets/grug/textures/gui/strip.png", gui_left + 19, gui_top + 4, 160, 13)
+    ctx.draw_texture(r"assets/grug/textures/gui/strip.png", gui_left + 19, gui_top + 19, 160, 13)
+    category: number = _category_global()
+    kind: string = recipe_category_kind(category)
+    width: number = _category_width(ctx, kind)
+    height: number = _category_height(kind)
+    title: string = _strip_styling(recipe_category_name(category))
+    if ctx.text_width(title) > recipe_title_width {
+        title = _truncate_title(ctx, title)
+    }
+    recipe_title_size = ctx.text_width(title)
+    ctx.draw_text(title, gui_left + 33 + _round((recipe_title_width - recipe_title_size) / 2), gui_top + 6, Color.rgb(255, 255, 255))
+    count: number = _recipe_count_current()
+    per_page: number = _recipe_per_page(area_height, height)
+    page_text: string = _recipe_page_string(count, per_page)
+    ctx.draw_text(page_text, gui_left + 6 + _round((186 - ctx.text_width(page_text)) / 2), gui_top + 21, Color.rgb(255, 255, 255))
+    _draw_header_button(ctx, gui_left + 179, gui_top + 4, true, _category_count() > 1, _rect(mouse_x, mouse_y, gui_left + 179, gui_top + 4, 13, 13))
+    _draw_header_button(ctx, gui_left + 6, gui_top + 4, false, _category_count() > 1, _rect(mouse_x, mouse_y, gui_left + 6, gui_top + 4, 13, 13))
+    _draw_header_button(ctx, gui_left + 179, gui_top + 19, true, count > per_page, _rect(mouse_x, mouse_y, gui_left + 179, gui_top + 19, 13, 13))
+    _draw_header_button(ctx, gui_left + 6, gui_top + 19, false, count > per_page, _rect(mouse_x, mouse_y, gui_left + 6, gui_top + 19, 13, 13))
+    start: number = _recipe_page_start(per_page)
+    drawn: number = count - start
+    if drawn > per_page {
+        drawn = per_page
+    }
+    if drawn < 0 {
+        drawn = 0
+    }
+    spacing: number = _recipe_spacing(area_height, height)
+    recipe_x: number = gui_left + _idiv(recipe_width - width, 2)
+    first_y: number = gui_top + recipe_header + spacing
+    index: number = 0
+    while index < drawn {
+        _draw_recipe(ctx, kind, category, _recipe_full_index(start + index), recipe_x, first_y + index * (height + spacing), width, height)
+        index = index + 1
+    }
+    _draw_tabs(ctx, gui_left, gui_top, mouse_x, mouse_y)
+    _draw_tab_nav(ctx, gui_left, gui_top, mouse_x, mouse_y)
+    hovered_tab: number = _tab_at(mouse_x, mouse_y, gui_left, gui_top)
+    if hovered_tab >= 0 {
+        ctx.draw_tooltip(_strip_styling(recipe_category_name(_category_global_at(hovered_tab))), mouse_x, mouse_y)
+    }
+    _draw_recipe_tooltips(ctx, kind, category, gui_left, gui_top, area_height, width, height, mouse_x, mouse_y)
+}
+
+# RecipesGui.handleInput's key order: close, back, the shift category keys, then the plain page
+# keys. Ctrl+O is handled before this by the overlay's own toggle. Every other key is taken and
+# does nothing, because the reference's screen replaced the inventory and nothing below it may see
+# the press.
+local _recipe_key(ctx: OverlayKeyContext) {
+    key: number = ctx.key()
+    if (key == key_escape or key == key_inventory) and not ctx.ctrl() and not ctx.shift() {
+        recipes_open = false
+        recipe_hover_item = -1
+        _rhistory_clear()
+        ctx.take()
+        return
+    }
+    if key == key_back and not ctx.ctrl() and not ctx.shift() {
+        _recipe_back()
+        ctx.take()
+        return
+    }
+    if (key == key_page_down or key == key_page_up) and ctx.shift() {
+        if key == key_page_down {
+            _recipe_next_category()
+        } else {
+            _recipe_previous_category()
+        }
+        ctx.take()
+        return
+    }
+    if (key == key_page_down or key == key_page_up) and not ctx.ctrl() and not ctx.shift() {
+        if key == key_page_down {
+            _recipe_next_page()
+        } else {
+            _recipe_previous_page()
+        }
+        ctx.take()
+        return
+    }
+    ctx.take()
+}
+
+# RecipesGui.handleInput's click order: the title's text, the recipes' own input (which no vanilla
+# category takes), the tabs, the tab page navigation, the four header buttons, then nothing.
+local _recipe_click(ctx: OverlayClickContext) {
+    if ctx.button() == 0 {
+        mouse_x: number = ctx.mouse_x()
+        mouse_y: number = ctx.mouse_y()
+        gui_left: number = _recipe_left(ctx.screen_width())
+        gui_top: number = _recipe_top(ctx.screen_height())
+        if _title_contains(mouse_x, mouse_y, gui_left, gui_top) {
+            _recipe_set_category_focus()
+            ctx.take()
+            return
+        }
+        tab: number = _tab_at(mouse_x, mouse_y, gui_left, gui_top)
+        if tab >= 0 {
+            _recipe_set_category(tab)
+            _play_click()
+            ctx.take()
+            return
+        }
+        step: number = _tab_nav_step(mouse_x, mouse_y, gui_left, gui_top)
+        if step != 0 {
+            _recipe_tab_page_step(step)
+            _play_click()
+            ctx.take()
+            return
+        }
+        button: number = _header_button_at(mouse_x, mouse_y, gui_left, gui_top)
+        if button == 1 {
+            if _category_count() > 1 {
+                _recipe_next_category()
+                _play_click()
+            }
+        } else if button == 2 {
+            if _category_count() > 1 {
+                _recipe_previous_category()
+                _play_click()
+            }
+        } else if button == 3 {
+            if _recipe_count_current() > _recipe_per_page_current() {
+                _recipe_next_page()
+                _play_click()
+            }
+        } else if button == 4 {
+            if _recipe_count_current() > _recipe_per_page_current() {
+                _recipe_previous_page()
+                _play_click()
+            }
+        }
+    }
+    ctx.take()
+}
+
+# RecipesGui.mouseScrolled: over the area the wheel pages, and a movement it does not use is still
+# taken, since the list behind the screen is not there to receive it.
+local _recipe_scroll(ctx: OverlayScrollContext) {
+    delta: number = ctx.delta()
+    if delta != 0 {
+        gui_left: number = _recipe_left(ctx.screen_width())
+        gui_top: number = _recipe_top(ctx.screen_height())
+        area_height: number = _recipe_area_height(ctx.screen_height())
+        if _over_recipe_area(ctx.mouse_x(), ctx.mouse_y(), gui_left, gui_top, area_height) {
+            if delta < 0 {
+                _recipe_next_page()
+            } else {
+                _recipe_previous_page()
+            }
+        }
+    }
+    ctx.take()
+}
+
+# The categories the state shows are the focus list's while a focused item is set and the host's
+# whole list otherwise; the reference's focus is the recipes that produce the item (R) or take it
+# (U), and only the categories with at least one of them are shown. A focus the host holds no
+# recipe for leaves the unfocused all-category state, which is what the reference answers when its
+# category list comes back empty: setFocus then opens nothing at all.
+local _open_recipes(item_index: number, uses: bool) bool {
+    previous_item: number = recipe_item
+    previous_uses: bool = recipe_uses
+    previous_category: number = recipe_category
+    previous_index: number = recipe_index
+    if not _focus_to(item_index, uses) {
+        _focus_to(previous_item, previous_uses)
+        return false
+    }
+    # The reference's setState pushes the state it replaces when it is not the GUI's first one, and
+    # its onClose clears the history but not the state, so a second open pushes the last state of
+    # the closed session: one back press then restores it. A first open pushes nothing. The line
+    # has to hold that replaced state, so it is put back before the push.
+    if recipes_ever {
+        _focus_to(previous_item, previous_uses)
+        recipe_category = previous_category
+        recipe_index = previous_index
+        _rhistory_push_current()
+        _focus_to(item_index, uses)
+    }
+    recipes_ever = true
+    recipe_category = 0
+    recipe_index = 0
+    _recipe_sync_tabs()
+    recipes_open = true
+    return true
+}
+
+# Point the lookup state at an item and the side it is looked up from, and build the focus list.
+# An item index of -1 is the unfocused all-category state, which has no focus list to build.
+# Answers whether the state can be shown: a focused item with no recipe in any category cannot.
+local _focus_to(item_index: number, uses: bool) bool {
+    if item_index < 0 {
+        recipe_item = -1
+        recipe_uses = false
+        recipe_focus = ""
+        recipe_focus_count = 0
+        return true
+    }
+    recipe_item = item_index
+    recipe_uses = uses
+    _rebuild_focus()
+    if recipe_focus_count > 0 {
+        return true
+    }
+    recipe_item = -1
+    recipe_uses = false
+    recipe_focus = ""
+    recipe_focus_count = 0
+    return false
+}
+
+local _recipe_set_category(position: number) {
+    count: number = _category_count()
+    if count <= 0 {
+        return
+    }
+    if position < 0 {
+        position = count - 1
+    }
+    if position >= count {
+        position = 0
+    }
+    recipe_category = position
+    recipe_index = 0
+    _recipe_sync_tabs()
+}
+
+local _recipe_set_category_focus() {
+    selected: number = _category_global()
+    _rhistory_push_current()
+    recipe_item = -1
+    recipe_uses = false
+    recipe_focus = ""
+    recipe_focus_count = 0
+    recipe_category = selected
+    recipe_index = 0
+    _recipe_sync_tabs()
+}
+
+local _recipe_next_category() {
+    _recipe_set_category(_focus_wrapped(recipe_category + 1, _category_count()))
+}
+
+local _recipe_previous_category() {
+    _recipe_set_category(_focus_wrapped(recipe_category - 1, _category_count()))
+}
+
+local _focus_wrapped(position: number, count: number) number {
+    if count <= 0 {
+        return 0
+    }
+    if position < 0 {
+        return count - 1
+    }
+    if position >= count {
+        return 0
+    }
+    return position
+}
+
+# The per-page size the current category and the last frame's area ask for.
+local _recipe_per_page_current() number {
+    height: number = _category_height(recipe_category_kind(_category_global()))
+    return _recipe_per_page(recipe_area_height, height)
+}
+
+local _recipe_next_page() {
+    per_page: number = _recipe_per_page_current()
+    count: number = _recipe_count_current()
+    recipe_index = recipe_index + per_page
+    if recipe_index >= count {
+        recipe_index = 0
+    }
+    _recipe_sync_tabs()
+}
+
+local _recipe_previous_page() {
+    per_page: number = _recipe_per_page_current()
+    count: number = _recipe_count_current()
+    recipe_index = recipe_index - per_page
+    if recipe_index < 0 {
+        recipe_index = (_recipe_page_count(count, per_page) - 1) * per_page
+    }
+    _recipe_sync_tabs()
+}
+
+local _recipe_tab_page_step(step: number) {
+    per_page: number = _tab_per_page()
+    if per_page <= 0 {
+        return
+    }
+    count: number = _category_count()
+    pages: number = _tab_page_count(per_page, count)
+    recipe_tab_page = recipe_tab_page + step
+    if recipe_tab_page >= pages {
+        recipe_tab_page = 0
+    }
+    if recipe_tab_page < 0 {
+        recipe_tab_page = pages - 1
+    }
+}
+
+# The reference's back: pop the last state and show it, or do nothing when the history is empty.
+# The press is taken either way.
+local _recipe_back() {
+    if recipe_history_count <= 0 {
+        return
+    }
+    line: string = _rline(recipe_history, recipe_history_count - 1)
+    rebuilt: string = ""
+    index: number = 0
+    while index < recipe_history_count - 1 {
+        if index == 0 {
+            rebuilt = _rline(recipe_history, index)
+        } else {
+            rebuilt = String.concat(rebuilt, String.concat(String.from_character(10), _rline(recipe_history, index)))
+        }
+        index = index + 1
+    }
+    recipe_history = rebuilt
+    recipe_history_count = recipe_history_count - 1
+    item_parsed: Option[number] = String.to_integer(_field(line, 0))
+    if item_parsed.has() {
+        recipe_item = item_parsed.unwrap()
+    } else {
+        recipe_item = -1
+    }
+    recipe_uses = _field(line, 1) == "1"
+    category_parsed: Option[number] = String.to_integer(_field(line, 2))
+    if category_parsed.has() {
+        recipe_category = category_parsed.unwrap()
+    } else {
+        recipe_category = 0
+    }
+    index_parsed: Option[number] = String.to_integer(_field(line, 3))
+    if index_parsed.has() {
+        recipe_index = index_parsed.unwrap()
+    } else {
+        recipe_index = 0
+    }
+    _focus_to(recipe_item, recipe_uses)
+    _recipe_sync_tabs()
+}
+
+local _rline(text: string, index: number) string {
+    start: number = 0
+    current: number = 0
+    while current < index {
+        rest: string = String.substring(text, start, String.length(text))
+        found: number = String.index_of(rest, String.from_character(10))
+        if found < 0 {
+            return ""
+        }
+        start = start + found + 1
+        current = current + 1
+    }
+    rest: string = String.substring(text, start, String.length(text))
+    found: number = String.index_of(rest, String.from_character(10))
+    if found < 0 {
+        return rest
+    }
+    return String.substring(rest, 0, found)
+}
+
+# The lookup state's history, one line per state: the list item's index or -1 for the all-category
+# state, whether it shows uses, the state's category position and its recipe index. The focus list
+# and the per-page size are rebuilt, since the host has not changed.
+local _field(text: string, index: number) string {
+    start: number = 0
+    current: number = 0
+    while current < index {
+        rest: string = String.substring(text, start, String.length(text))
+        comma: number = String.index_of(rest, ",")
+        if comma < 0 {
+            return ""
+        }
+        start = start + comma + 1
+        current = current + 1
+    }
+    rest: string = String.substring(text, start, String.length(text))
+    comma: number = String.index_of(rest, ",")
+    if comma >= 0 {
+        return String.substring(rest, 0, comma)
+    }
+    return rest
+}
+
+local _rhistory_push_current() {
+    uses_text: string = "0"
+    if recipe_uses {
+        uses_text = "1"
+    }
+    line: string = String.concat(String.from_number(recipe_item), String.concat(",", String.concat(uses_text, String.concat(",", String.concat(String.from_number(recipe_category), String.concat(",", String.from_number(recipe_index)))))))
+    if recipe_history_count == 0 {
+        recipe_history = line
+    } else {
+        recipe_history = String.concat(recipe_history, String.concat(String.from_character(10), line))
+    }
+    recipe_history_count = recipe_history_count + 1
+}
+
+local _rhistory_clear() {
+    recipe_history = ""
+    recipe_history_count = 0
+}
+
+local _recipe_area_height(screen_height: number) number {
+    available: number = screen_height - recipe_bottom_space
+    if available > recipe_max_height {
+        return recipe_max_height
+    }
+    return available
+}
+
+local _recipe_left(screen_width: number) number {
+    return _idiv(screen_width - recipe_width, 2)
+}
+
+local _recipe_top(screen_height: number) number {
+    return 45 + _idiv(_recipe_extra_space(screen_height), 2)
+}
+
+local _recipe_extra_space(screen_height: number) number {
+    available: number = screen_height - recipe_bottom_space
+    if available > recipe_max_height {
+        return available - recipe_max_height
+    }
+    return 0
+}
+
+# The area's height and place, the reference's RecipesGui.init with the centre-search-bar setting
+# off: 68 pixels shorter than the screen, at most 350 tall, and the unused space split above and
+# below it. Java's integer divisions truncate toward zero, which grug's floor does not for a
+# negative numerator, so _idiv is used wherever the reference divides an int.
+local _idiv(value: number, divisor: number) number {
+    if value >= 0 {
+        return Math.floor(value / divisor)
+    }
+    return 0 - Math.floor((0 - value) / divisor)
+}
+
+# Java's Math.round, which is floor(x + 0.5) for every double including the negative halves.
+local _round(value: number) number {
+    return Math.floor(value + 0.5)
+}
+
+local _rect(mouse_x: number, mouse_y: number, x: number, y: number, width: number, height: number) bool {
+    return mouse_x >= x and mouse_x < x + width and mouse_y >= y and mouse_y < y + height
+}
+
+# The category the state's own position names: its global index when the state shows every
+# category, and the position in the focus list when it shows a focused one.
+local _category_global() number {
+    if recipe_item >= 0 {
+        return _focus_at(recipe_category)
+    }
+    return recipe_category
+}
+
+local _category_global_at(position: number) number {
+    if recipe_item >= 0 {
+        return _focus_at(position)
+    }
+    return position
+}
+
+local _category_count() number {
+    if recipe_item >= 0 {
+        return recipe_focus_count
+    }
+    return recipe_category_count()
+}
+
+# The state's recipe list: a focused state's is the category's focus-filtered recipes, and an
+# unfocused state's is the category's whole list.
+local _recipe_count_current() number {
+    category: number = _category_global()
+    if recipe_item >= 0 {
+        return recipe_count_for(category, item_at(recipe_item), recipe_uses)
+    }
+    return recipe_count(category)
+}
+
+# The recipe's index among the category's own recipes, which the slot and value calls read. A
+# focused state's position counts only the recipes the item is part of.
+local _recipe_full_index(position: number) number {
+    if recipe_item >= 0 {
+        return recipe_index_for(_category_global(), item_at(recipe_item), position, recipe_uses)
+    }
+    return position
+}
+
+# RecipesGui.updateLayout's page size and the spacing between two recipes. The reference reassigns
+# availableHeight when no recipe fits whole, so the single recipe it then shows is laid out in its
+# own height plus the line it pads.
+local _recipe_per_page(area_height: number, category_height: number) number {
+    available: number = area_height - recipe_header
+    height_per_recipe: number = category_height + recipe_line
+    per_page: number = _idiv(available, height_per_recipe)
+    if per_page == 0 {
+        return 1
+    }
+    return per_page
+}
+
+local _recipe_spacing(area_height: number, category_height: number) number {
+    per_page: number = _recipe_per_page(area_height, category_height)
+    available: number = _recipe_available_height(area_height, category_height)
+    return _idiv(available - per_page * category_height, per_page + 1)
+}
+
+local _recipe_available_height(area_height: number, category_height: number) number {
+    available: number = area_height - recipe_header
+    height_per_recipe: number = category_height + recipe_line
+    if _idiv(available, height_per_recipe) == 0 {
+        return height_per_recipe
+    }
+    return available
+}
+
+local _recipe_page_count(count: number, per_page: number) number {
+    if count <= 1 {
+        return 1
+    }
+    return Math.ceil(count / per_page)
+}
+
+local _recipe_page_string(count: number, per_page: number) string {
+    page_part: string = String.from_number(Math.ceil((recipe_index + 1) / per_page))
+    count_part: string = String.from_number(_recipe_page_count(count, per_page))
+    return String.concat(page_part, String.concat("/", count_part))
+}
+
+local _recipe_page_start(per_page: number) number {
+    return recipe_index - Math.remainder(recipe_index, per_page)
+}
+
+# The category's padded size, its background's getWidth/getHeight after addPadding: the fuel
+# category is as wide as its longest smelt-count text, which only the font can measure.
+local _category_width(ctx: OverlayRenderContext, kind: string) number {
+    if kind == "crafting" {
+        return 116
+    }
+    if kind == "stonecutting" {
+        return 82
+    }
+    if kind == "cooking" {
+        return 82
+    }
+    if kind == "campfire" {
+        return 82
+    }
+    if kind == "smithing" {
+        return 108
+    }
+    if kind == "anvil" {
+        return 125
+    }
+    if kind == "composting" {
+        return 120
+    }
+    if kind == "fuel" {
+        return 38 + ctx.text_width(String.translate_with("gui.jei.category.fuel.smeltCount", "10,000,000"))
+    }
+    if kind == "brewing" {
+        return 114
+    }
+    if kind == "information" {
+        return 160
+    }
+    return 120
+}
+
+local _category_height(kind: string) number {
+    if kind == "crafting" {
+        return 54
+    }
+    if kind == "stonecutting" {
+        return 34
+    }
+    if kind == "cooking" {
+        return 54
+    }
+    if kind == "campfire" {
+        return 44
+    }
+    if kind == "smithing" {
+        return 18
+    }
+    if kind == "anvil" {
+        return 38
+    }
+    if kind == "composting" {
+        return 18
+    }
+    if kind == "fuel" {
+        return 34
+    }
+    if kind == "brewing" {
+        return 61
+    }
+    if kind == "information" {
+        return 125
+    }
+    return 18
+}
+
+# StringUtil.stripStyling with the legacy codes the game's fonts read: a section sign and the code
+# character after it are dropped. The host answers a category's title already translated, so a
+# styled block name is the only text that carries one here.
+local _strip_styling(text: string) string {
+    section: string = String.from_character(167)
+    out: string = ""
+    index: number = 0
+    length: number = String.length(text)
+    while index < length {
+        character: string = String.substring(text, index, index + 1)
+        if character == section {
+            index = index + 2
+        } else {
+            out = String.concat(out, character)
+            index = index + 1
+        }
+    }
+    return out
+}
+
+# StringUtil.truncateStringToWidth: the longest prefix that fits beside three dots, then the dots.
+local _truncate_title(ctx: OverlayRenderContext, text: string) string {
+    available: number = recipe_title_width - ctx.text_width("...")
+    kept: string = ""
+    index: number = 0
+    length: number = String.length(text)
+    keep: bool = true
+    while index < length and keep {
+        candidate: string = String.concat(kept, String.substring(text, index, index + 1))
+        if ctx.text_width(candidate) > available {
+            keep = false
+        } else {
+            kept = candidate
+            index = index + 1
+        }
+    }
+    return String.concat(kept, "...")
+}
+
+# One of the four header buttons, the reference's GuiIconButtonSmall: a 13 pixel nine-slice whose
+# arrow is not tinted here, because a texture cannot be tinted (a recorded deviation).
+local _draw_header_button(ctx: OverlayRenderContext, x: number, y: number, next: bool, active: bool, hovered: bool) {
+    if not active {
+        ctx.draw_nine_slice(r"assets/grug/textures/gui/button_disabled.png", x, y, recipe_button, recipe_button, 6, 6, 6, 6)
+    } else if hovered {
+        ctx.draw_nine_slice(r"assets/grug/textures/gui/button_highlight.png", x, y, recipe_button, recipe_button, 6, 6, 6, 6)
+    } else {
+        ctx.draw_nine_slice(r"assets/grug/textures/gui/button_enabled.png", x, y, recipe_button, recipe_button, 6, 6, 6, 6)
+    }
+    if next {
+        ctx.draw_texture(r"assets/grug/textures/gui/icons/arrow_next.png", x + 2, y + 2, 9, 9)
+    } else {
+        ctx.draw_texture(r"assets/grug/textures/gui/icons/arrow_previous.png", x + 2, y + 2, 9, 9)
+    }
+}
+
+# One recipe: its nine-slice border, the category's own background, its static art, the shapeless
+# icon, and its slots' backgrounds and items. The reference draws the border immediately before
+# the category, so a later recipe's border can never cover an earlier recipe's items there; this
+# port's renderer groups draws by kind, so every border and background goes down before every item
+# (a recorded deviation).
+local _draw_recipe(ctx: OverlayRenderContext, kind: string, category: number, recipe: number, x: number, y: number, width: number, height: number) {
+    ctx.draw_nine_slice(r"assets/grug/textures/gui/single_recipe_background.png", x - 4, y - 4, width + 8, height + 8, 16, 16, 16, 16)
+    _category_crop(ctx, kind, x, y)
+    _draw_category_art(ctx, kind, category, recipe, x, y, width)
+    if recipe_value(category, recipe, "shapeless") != 0 {
+        ctx.draw_texture(r"assets/grug/textures/gui/icons/shapeless_icon.png", x + width - 9, y, 9, 9)
+    }
+    slots: number = recipe_slot_count(category, recipe)
+    total: number = _recipe_slot_total(kind)
+    if slots > total {
+        slots = total
+    }
+    index: number = 0
+    while index < slots {
+        slot_x: number = x + _slot_x(kind, index)
+        slot_y: number = y + _slot_y(kind, index)
+        if _slot_has_background(kind, index) {
+            ctx.draw_texture(r"assets/grug/textures/gui/slot.png", slot_x - 1, slot_y - 1, 18, 18)
+        }
+        alternatives: number = recipe_slot_item_count(category, recipe, index)
+        if alternatives > 0 {
+            item: Item = recipe_slot_item(category, recipe, index, 0)
+            ctx.draw_item(item, recipe_slot_amount(category, recipe, index), slot_x, slot_y)
+        }
+        index = index + 1
+    }
+}
+
+# A category's static art and texts, the reference's category draw methods. The flame, the cooking
+# arrow and the brewing bubbles and arrow are drawn whole and still here, where the reference
+# animates them (a recorded deviation), and every text is drawn with a shadow, which the reference's
+# category texts do not use (a recorded deviation).
+local _draw_category_art(ctx: OverlayRenderContext, kind: string, category: number, recipe: number, x: number, y: number, width: number) {
+    grey: Color = Color.rgb(128, 128, 128)
+    if kind == "cooking" {
+        ctx.draw_texture(r"assets/grug/textures/gui/art/cooking_flame.png", x + 1, y + 20, 14, 14)
+        ctx.draw_texture(r"assets/grug/textures/gui/art/cooking_arrow.png", x + 24, y + 18, 24, 17)
+        experience: number = recipe_value(category, recipe, "experience")
+        if experience > 0 {
+            text: string = String.translate_with("gui.jei.category.smelting.experience", String.from_float(experience))
+            ctx.draw_text(text, x + width - ctx.text_width(text), y, grey)
+        }
+        cook_time: number = recipe_value(category, recipe, "cooking_time")
+        if cook_time > 0 {
+            text: string = String.translate_with("gui.jei.category.smelting.time.seconds", String.from_number(Math.floor(cook_time / 20)))
+            ctx.draw_text(text, x + width - ctx.text_width(text), y + 45, grey)
+        }
+        return
+    }
+    if kind == "campfire" {
+        ctx.draw_texture(r"assets/grug/textures/gui/art/cooking_flame.png", x + 1, y + 20, 14, 14)
+        ctx.draw_texture(r"assets/grug/textures/gui/art/cooking_arrow.png", x + 24, y + 8, 24, 17)
+        cook_time: number = recipe_value(category, recipe, "cooking_time")
+        if cook_time > 0 {
+            text: string = String.translate_with("gui.jei.category.smelting.time.seconds", String.from_number(Math.floor(cook_time / 20)))
+            ctx.draw_text(text, x + width - ctx.text_width(text), y + 35, grey)
+        }
+        return
+    }
+    if kind == "fuel" {
+        ctx.draw_texture(r"assets/grug/textures/gui/art/fuel_flame.png", x + 1, y, 14, 14)
+        text: string = _smelt_count_text(recipe_value(category, recipe, "burn_time"))
+        area_width: number = 20 + _fuel_max_width(ctx)
+        ctx.draw_text(text, x + 20 + _round((area_width - ctx.text_width(text)) / 2), y + 13, grey)
+        return
+    }
+    if kind == "composting" {
+        ctx.draw_texture(r"assets/grug/textures/gui/slot.png", x, y, 18, 18)
+        chance: number = recipe_value(category, recipe, "chance")
+        text: string = String.translate_with("gui.jei.category.compostable.chance", String.from_number(Math.floor(chance * 100)))
+        ctx.draw_text(text, x + 24, y + 5, grey)
+        return
+    }
+    if kind == "brewing" {
+        ctx.draw_texture(r"assets/grug/textures/gui/art/brewing_blaze.png", x + 5, y + 30, 18, 4)
+        ctx.draw_texture(r"assets/grug/textures/gui/art/brewing_bubbles.png", x + 8, y, 12, 29)
+        ctx.draw_texture(r"assets/grug/textures/gui/art/brewing_arrow.png", x + 42, y + 2, 9, 28)
+        steps: number = recipe_value(category, recipe, "brewing_steps")
+        steps_text: string = String.from_number(steps)
+        if steps >= 2147483647 {
+            steps_text = "?"
+        }
+        text: string = String.translate_with("gui.jei.category.brewing.steps", steps_text)
+        ctx.draw_text(text, x + 70, y + 28, grey)
+        return
+    }
+}
+
+local _smelt_count_text(burn_time: number) string {
+    if burn_time == 200 {
+        return String.translate("gui.jei.category.fuel.smeltCount.single")
+    }
+    hundredths: number = Math.floor(burn_time / 2 + 0.5)
+    whole: number = Math.floor(hundredths / 100)
+    fraction: number = Math.remainder(hundredths, 100)
+    number_text: string = _grouped(whole)
+    if fraction > 0 {
+        if Math.remainder(fraction, 10) == 0 {
+            number_text = String.concat(number_text, String.concat(".", String.from_number(fraction / 10)))
+        } else if fraction < 10 {
+            number_text = String.concat(number_text, String.concat(".0", String.from_number(fraction)))
+        } else {
+            number_text = String.concat(number_text, String.concat(".", String.from_number(fraction)))
+        }
+    }
+    return String.translate_with("gui.jei.category.fuel.smeltCount", number_text)
+}
+
+# The number a fuel's burn time smelts, formatted as NumberFormat.getNumberInstance with at most
+# two fraction digits and the game's grouping: 200 is the single-item text, and 1600 is 8.
+local _grouped(value: number) string {
+    text: string = String.from_number(value)
+    length: number = String.length(text)
+    out: string = ""
+    index: number = 0
+    while index < length {
+        left: number = length - index
+        if index > 0 and Math.remainder(left, 3) == 0 {
+            out = String.concat(out, ",")
+        }
+        out = String.concat(out, String.substring(text, index, index + 1))
+        index = index + 1
+    }
+    return out
+}
+
+local _fuel_max_width(ctx: OverlayRenderContext) number {
+    return ctx.text_width(String.translate_with("gui.jei.category.fuel.smeltCount", "10,000,000"))
+}
+
+# The tab cells, drawn at the area's top edge with their selected state, before the tab page
+# navigation and the tooltip. The tooltip is the category's title alone; the reference appends the
+# mod name, which the port does not have a call for (a recorded deviation).
+local _draw_tabs(ctx: OverlayRenderContext, gui_left: number, gui_top: number, mouse_x: number, mouse_y: number) {
+    count: number = _category_count()
+    per_page: number = _tab_per_page()
+    if per_page <= 0 {
+        return
+    }
+    start: number = recipe_tab_page * per_page
+    index: number = 0
+    while index < per_page and start + index < count {
+        cell_x: number = gui_left + 2 + index * recipe_tab
+        cell_y: number = gui_top - recipe_tabs_y
+        if start + index == recipe_category {
+            ctx.draw_texture(r"assets/grug/textures/gui/tab_selected.png", cell_x, cell_y, 24, 24)
+        } else {
+            ctx.draw_texture(r"assets/grug/textures/gui/tab_unselected.png", cell_x, cell_y, 24, 24)
+        }
+        _draw_tab_icon(ctx, _category_global_at(start + index), cell_x, cell_y)
+        index = index + 1
+    }
+}
+
+# A tab's icon: the reference's category icon, resolved here so the host needs no icon call. The
+# three cooking categories share a kind, so the one whose title the reference's name gives the
+# smoker or the blast furnace gets that block's icon; a client whose language the mod has no text
+# for falls back to the furnace (a recorded cosmetic deviation).
+local _draw_tab_icon(ctx: OverlayRenderContext, category: number, x: number, y: number) {
+    kind: string = recipe_category_kind(category)
+    if kind == "fuel" {
+        ctx.draw_texture(r"assets/grug/textures/gui/icons/flame.png", x + 5, y + 5, 14, 14)
+        return
+    }
+    if kind == "information" {
+        ctx.draw_texture(r"assets/grug/textures/gui/icons/info.png", x + 4, y + 4, 16, 16)
+        return
+    }
+    if kind == "cooking" {
+        name: string = recipe_category_name(category)
+        if name == String.translate("gui.jei.category.smoking") {
+            ctx.draw_item(item(resource_location("minecraft:smoker")), 1, x + 4, y + 4)
+        } else if name == String.translate("gui.jei.category.blasting") {
+            ctx.draw_item(item(resource_location("minecraft:blast_furnace")), 1, x + 4, y + 4)
+        } else {
+            ctx.draw_item(item(resource_location("minecraft:furnace")), 1, x + 4, y + 4)
+        }
+        return
+    }
+    if kind == "stonecutting" {
+        ctx.draw_item(item(resource_location("minecraft:stonecutter")), 1, x + 4, y + 4)
+        return
+    }
+    if kind == "smithing" {
+        ctx.draw_item(item(resource_location("minecraft:smithing_table")), 1, x + 4, y + 4)
+        return
+    }
+    if kind == "anvil" {
+        ctx.draw_item(item(resource_location("minecraft:anvil")), 1, x + 4, y + 4)
+        return
+    }
+    if kind == "campfire" {
+        ctx.draw_item(item(resource_location("minecraft:campfire")), 1, x + 4, y + 4)
+        return
+    }
+    if kind == "composting" {
+        ctx.draw_item(item(resource_location("minecraft:composter")), 1, x + 4, y + 4)
+        return
+    }
+    if kind == "brewing" {
+        ctx.draw_item(item(resource_location("minecraft:brewing_stand")), 1, x + 4, y + 4)
+        return
+    }
+    ctx.draw_item(item(resource_location("minecraft:crafting_table")), 1, x + 4, y + 4)
+}
+
+# RecipeGuiTabs.initLayout: at most 8 cells of 24 pixels across 194 pixels, and the page the
+# category sits on.
+local _tab_per_page() number {
+    count: number = _category_count()
+    if count <= 0 {
+        return 0
+    }
+    per_page: number = Math.floor(recipe_tabs_width / recipe_tab)
+    if per_page > count {
+        return count
+    }
+    return per_page
+}
+
+local _tab_page_count(per_page: number, count: number) number {
+    return Math.ceil(count / per_page)
+}
+
+# Every state change re-syncs the tab page to the selected category's page, which is what
+# RecipeGuiTabs.initLayout does from updateLayout; only the tab page navigation changes the page
+# without re-syncing.
+local _recipe_sync_tabs() {
+    count: number = _category_count()
+    per_page: number = _tab_per_page()
+    if per_page <= 0 {
+        recipe_tab_page = 0
+        return
+    }
+    pages: number = _tab_page_count(per_page, count)
+    wanted: number = _idiv(recipe_category, per_page)
+    if wanted >= pages {
+        wanted = pages - 1
+    }
+    if wanted < 0 {
+        wanted = 0
+    }
+    recipe_tab_page = wanted
+}
+
+# PageNavigation.draw: with hideOnSinglePage set, one page draws nothing but its buttons still take
+# a press and wrap.
+local _draw_tab_nav(ctx: OverlayRenderContext, gui_left: number, gui_top: number, mouse_x: number, mouse_y: number) {
+    count: number = _category_count()
+    per_page: number = _tab_per_page()
+    if per_page <= 0 {
+        return
+    }
+    pages: number = _tab_page_count(per_page, count)
+    if pages <= 1 {
+        return
+    }
+    nav_x: number = gui_left + 2
+    nav_y: number = gui_top - 43
+    ctx.draw_fill(nav_x + 20, nav_y, nav_x + 174, nav_y + 20, Color.rgba(0, 0, 0, 48))
+    text: string = String.concat(String.from_number(recipe_tab_page + 1), String.concat("/", String.from_number(pages)))
+    ctx.draw_text(text, nav_x + _round((194 - ctx.text_width(text)) / 2), nav_y + 6, Color.rgb(255, 255, 255))
+    _draw_tab_nav_button(ctx, nav_x + 174, nav_y, false, _rect(mouse_x, mouse_y, nav_x + 174, nav_y, 20, 20))
+    _draw_tab_nav_button(ctx, nav_x, nav_y, true, _rect(mouse_x, mouse_y, nav_x, nav_y, 20, 20))
+}
+
+# One tab page navigation button: a 20 by 20 nine-slice with the whole 9 by 9 arrow centred in it,
+# where the reference trims the arrow's top and bottom rows (a recorded deviation).
+local _draw_tab_nav_button(ctx: OverlayRenderContext, x: number, y: number, previous: bool, hovered: bool) {
+    if hovered {
+        ctx.draw_nine_slice(r"assets/grug/textures/gui/button_highlight.png", x, y, 20, 20, 6, 6, 6, 6)
+    } else {
+        ctx.draw_nine_slice(r"assets/grug/textures/gui/button_enabled.png", x, y, 20, 20, 6, 6, 6, 6)
+    }
+    if previous {
+        ctx.draw_texture(r"assets/grug/textures/gui/icons/arrow_previous.png", x + 5.5, y + 5.5, 9, 9)
+    } else {
+        ctx.draw_texture(r"assets/grug/textures/gui/icons/arrow_next.png", x + 5.5, y + 5.5, 9, 9)
+    }
+}
+
+local _tab_at(mouse_x: number, mouse_y: number, gui_left: number, gui_top: number) number {
+    count: number = _category_count()
+    per_page: number = _tab_per_page()
+    if per_page <= 0 {
+        return -1
+    }
+    start: number = recipe_tab_page * per_page
+    index: number = 0
+    while index < per_page and start + index < count {
+        if _rect(mouse_x, mouse_y, gui_left + 2 + index * recipe_tab, gui_top - recipe_tabs_y, 24, 24) {
+            return start + index
+        }
+        index = index + 1
+    }
+    return -1
+}
+
+local _tab_nav_step(mouse_x: number, mouse_y: number, gui_left: number, gui_top: number) number {
+    nav_x: number = gui_left + 2
+    nav_y: number = gui_top - 43
+    if _rect(mouse_x, mouse_y, nav_x, nav_y, 20, 20) {
+        return -1
+    }
+    if _rect(mouse_x, mouse_y, nav_x + 174, nav_y, 20, 20) {
+        return 1
+    }
+    return 0
+}
+
+local _header_button_at(mouse_x: number, mouse_y: number, gui_left: number, gui_top: number) number {
+    if _rect(mouse_x, mouse_y, gui_left + 179, gui_top + 4, 13, 13) {
+        return 1
+    }
+    if _rect(mouse_x, mouse_y, gui_left + 6, gui_top + 4, 13, 13) {
+        return 2
+    }
+    if _rect(mouse_x, mouse_y, gui_left + 179, gui_top + 19, 13, 13) {
+        return 3
+    }
+    if _rect(mouse_x, mouse_y, gui_left + 6, gui_top + 19, 13, 13) {
+        return 4
+    }
+    return 0
+}
+
+# The title's centred text rectangle, the reference's titleStringArea: the 132 wide title area at
+# x + 33 and the 9 high text two pixels down. Its drawn width comes from the last frame, since a
+# click cannot measure the font.
+local _title_contains(mouse_x: number, mouse_y: number, gui_left: number, gui_top: number) bool {
+    if recipe_title_size <= 0 {
+        return false
+    }
+    title_x: number = gui_left + 33 + _round((recipe_title_width - recipe_title_size) / 2)
+    return _rect(mouse_x, mouse_y, title_x, gui_top + 6, recipe_title_size, 9)
+}
+
+# Whether the pointer is over the area, which the reference's scroll and layout input ask about.
+local _over_recipe_area(mouse_x: number, mouse_y: number, gui_left: number, gui_top: number, area_height: number) bool {
+    return _rect(mouse_x, mouse_y, gui_left, gui_top, recipe_width, area_height)
+}
+
+# The tooltip pass: the hovered tab's title, then the hovered recipe's slot highlight and tooltip
+# or its shapeless tooltip, then the title's show-all tooltip. The reference draws them in this
+# order and only the last layout under the pointer answers.
+local _draw_recipe_tooltips(ctx: OverlayRenderContext, kind: string, category: number, gui_left: number, gui_top: number, area_height: number, width: number, height: number, mouse_x: number, mouse_y: number) {
+    count: number = _recipe_count_current()
+    per_page: number = _recipe_per_page(area_height, height)
+    start: number = _recipe_page_start(per_page)
+    drawn: number = count - start
+    if drawn > per_page {
+        drawn = per_page
+    }
+    if drawn < 0 {
+        drawn = 0
+    }
+    spacing: number = _recipe_spacing(area_height, height)
+    recipe_x: number = gui_left + _idiv(recipe_width - width, 2)
+    first_y: number = gui_top + recipe_header + spacing
+    hovered: number = -1
+    index: number = 0
+    while index < drawn {
+        if _rect(mouse_x, mouse_y, recipe_x, first_y + index * (height + spacing), width, height) {
+            hovered = index
+        }
+        index = index + 1
+    }
+    if hovered >= 0 {
+        recipe: number = _recipe_full_index(start + hovered)
+        recipe_y: number = first_y + hovered * (height + spacing)
+        slots: number = recipe_slot_count(category, recipe)
+        total: number = _recipe_slot_total(kind)
+        if slots > total {
+            slots = total
+        }
+        slot_index: number = -1
+        index = 0
+        while index < slots and slot_index < 0 {
+            if _rect(mouse_x, mouse_y, recipe_x + _slot_x(kind, index), recipe_y + _slot_y(kind, index), 16, 16) {
+                slot_index = index
+            }
+            index = index + 1
+        }
+        if slot_index >= 0 {
+            slot_x: number = recipe_x + _slot_x(kind, slot_index)
+            slot_y: number = recipe_y + _slot_y(kind, slot_index)
+            ctx.draw_box(slot_x, slot_y, slot_x + 16, slot_y + 16)
+            if recipe_slot_item_count(category, recipe, slot_index) > 0 {
+                item: Item = recipe_slot_item(category, recipe, slot_index, 0)
+                name: string = item_name(item)
+                if String.length(name) > 0 {
+                    tooltip: string = name
+                    extra: string = item_tooltip(item)
+                    if String.length(extra) > 0 {
+                        tooltip = String.concat(tooltip, String.concat(String.from_character(10), extra))
+                    }
+                    mod_name: string = item_mod_name(item)
+                    if String.length(mod_name) > 0 {
+                        tooltip = String.concat(tooltip, String.concat(String.from_character(10), _mod_line(mod_name)))
+                    }
+                    ctx.draw_tooltip(tooltip, mouse_x, mouse_y)
+                }
+            }
+        } else if recipe_value(category, recipe, "shapeless") != 0 {
+            if _rect(mouse_x, mouse_y, recipe_x + width - 9, recipe_y, 9, 9) {
+                ctx.draw_tooltip(String.translate("jei.tooltip.shapeless.recipe"), mouse_x, mouse_y)
+            }
+        }
+    }
+    if _category_count() != recipe_category_count() and _title_contains(mouse_x, mouse_y, gui_left, gui_top) {
+        ctx.draw_tooltip(String.translate("jei.tooltip.show.all.recipes"), mouse_x, mouse_y)
+    }
+}
+
+# The category's background crop, drawn at the padding's left and top offset. Each crop is its own
+# texture because draw_texture takes no source rectangle. The composting and information
+# categories have blank backgrounds.
+local _category_crop(ctx: OverlayRenderContext, kind: string, x: number, y: number) {
+    if kind == "crafting" {
+        ctx.draw_texture(r"assets/grug/textures/gui/categories/crafting.png", x, y, 116, 54)
+    } else if kind == "stonecutting" {
+        ctx.draw_texture(r"assets/grug/textures/gui/categories/stonecutting.png", x, y, 82, 34)
+    } else if kind == "cooking" {
+        ctx.draw_texture(r"assets/grug/textures/gui/categories/cooking.png", x, y, 82, 54)
+    } else if kind == "campfire" {
+        ctx.draw_texture(r"assets/grug/textures/gui/categories/campfire.png", x, y, 82, 34)
+    } else if kind == "smithing" {
+        ctx.draw_texture(r"assets/grug/textures/gui/categories/smithing.png", x, y, 108, 18)
+    } else if kind == "anvil" {
+        ctx.draw_texture(r"assets/grug/textures/gui/categories/anvil.png", x, y, 125, 18)
+    } else if kind == "fuel" {
+        ctx.draw_texture(r"assets/grug/textures/gui/categories/fuel.png", x, y, 18, 34)
+    } else if kind == "brewing" {
+        ctx.draw_texture(r"assets/grug/textures/gui/categories/brewing.png", x, y + 1, 64, 60)
+    }
+}
+
+# One slot's top left corner inside the category, in the host's slot order: the inputs first and
+# then the outputs, which is the order recipe_slot_count describes.
+local _slot_x(kind: string, index: number) number {
+    if kind == "crafting" {
+        if index >= 9 {
+            return 95
+        }
+        return Math.remainder(index, 3) * 18 + 1
+    }
+    if kind == "stonecutting" {
+        if index == 0 {
+            return 1
+        }
+        return 61
+    }
+    if kind == "cooking" {
+        if index == 0 {
+            return 1
+        }
+        return 61
+    }
+    if kind == "campfire" {
+        if index == 0 {
+            return 1
+        }
+        return 61
+    }
+    if kind == "smithing" {
+        if index == 0 {
+            return 1
+        }
+        if index == 1 {
+            return 19
+        }
+        if index == 2 {
+            return 37
+        }
+        return 91
+    }
+    if kind == "anvil" {
+        if index == 0 {
+            return 1
+        }
+        if index == 1 {
+            return 50
+        }
+        return 108
+    }
+    if kind == "fuel" {
+        return 1
+    }
+    if kind == "information" {
+        return 72
+    }
+    if kind == "brewing" {
+        if index == 0 {
+            return 1
+        }
+        if index == 1 {
+            return 24
+        }
+        if index == 2 {
+            return 47
+        }
+        if index == 3 {
+            return 24
+        }
+        return 81
+    }
+    return 1
+}
+
+local _slot_y(kind: string, index: number) number {
+    if kind == "crafting" {
+        if index >= 9 {
+            return 19
+        }
+        return Math.floor(index / 3) * 18 + 1
+    }
+    if kind == "cooking" {
+        if index == 0 {
+            return 1
+        }
+        return 19
+    }
+    if kind == "campfire" {
+        if index == 0 {
+            return 1
+        }
+        return 9
+    }
+    if kind == "fuel" {
+        return 17
+    }
+    if kind == "brewing" {
+        if index == 0 {
+            return 37
+        }
+        if index == 1 {
+            return 44
+        }
+        if index == 2 {
+            return 37
+        }
+        if index == 3 {
+            return 3
+        }
+        return 3
+    }
+    return 1
+}
+
+# How many slots a category's layout has room for, a guard against a host answer the port has no
+# position for.
+local _recipe_slot_total(kind: string) number {
+    if kind == "crafting" {
+        return 10
+    }
+    if kind == "stonecutting" {
+        return 2
+    }
+    if kind == "cooking" {
+        return 2
+    }
+    if kind == "campfire" {
+        return 2
+    }
+    if kind == "smithing" {
+        return 4
+    }
+    if kind == "anvil" {
+        return 3
+    }
+    if kind == "brewing" {
+        return 5
+    }
+    return 1
+}
+
+# Only the brewing output and the information input slot set a background, which an 18 by 18 slot
+# texture draws one pixel outside the 16 pixel slot.
+local _slot_has_background(kind: string, index: number) bool {
+    if kind == "brewing" and index == 4 {
+        return true
+    }
+    if kind == "information" and index == 0 {
+        return true
+    }
+    return false
+}
+
+# IngredientLookupState.createWithFocus's category list: the categories that hold a recipe with the
+# focused item, in the host's category order. The position the state keeps indexes this list.
+local _rebuild_focus() {
+    item: Item = item_at(recipe_item)
+    built: string = ""
+    built_count: number = 0
+    category: number = 0
+    total: number = recipe_category_count()
+    while category < total {
+        if recipe_count_for(category, item, recipe_uses) > 0 {
+            if built_count == 0 {
+                built = String.from_number(category)
+            } else {
+                built = String.concat(built, String.concat(",", String.from_number(category)))
+            }
+            built_count = built_count + 1
+        }
+        category = category + 1
+    }
+    recipe_focus = built
+    recipe_focus_count = built_count
+}
+
+local _focus_at(position: number) number {
+    start: number = 0
+    current: number = 0
+    while current < position {
+        rest: string = String.substring(recipe_focus, start, String.length(recipe_focus))
+        comma: number = String.index_of(rest, ",")
+        if comma < 0 {
+            return -1
+        }
+        start = start + comma + 1
+        current = current + 1
+    }
+    rest: string = String.substring(recipe_focus, start, String.length(recipe_focus))
+    comma: number = String.index_of(rest, ",")
+    if comma >= 0 {
+        rest = String.substring(rest, 0, comma)
+    }
+    parsed: Option[number] = String.to_integer(rest)
+    if parsed.has() {
+        return parsed.unwrap()
+    }
+    return -1
 }

@@ -198,7 +198,11 @@ public final class GrugOverlayHost {
     public static void drawGeometry(Minecraft minecraft, GrugOverlayGeometry geometry) {
         for (GrugScreenFill rect : geometry.fills()) {
             Gui.drawRect(
-                    (int) rect.x1(), (int) rect.y1(), (int) rect.x2(), (int) rect.y2(), rect.argb());
+                    (int) rect.x1(),
+                    (int) rect.y1(),
+                    (int) rect.x2(),
+                    (int) rect.y2(),
+                    rect.argb());
         }
         drawTextures(minecraft, geometry.textures());
         // The item draw scales its model by ten and shades it with the game's fixed-function

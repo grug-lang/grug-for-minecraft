@@ -1,0 +1,20 @@
+{
+    "gui.jei.category.blasting": "Blasting",
+    "gui.jei.category.brewing": "Brewing",
+    "gui.jei.category.brewing.steps": "Steps: %s",
+    "gui.jei.category.campfire": "Campfire Cooking",
+    "gui.jei.category.compostable": "Composting",
+    "gui.jei.category.compostable.chance": "Chance: %s%",
+    "gui.jei.category.craftingTable": "Crafting",
+    "gui.jei.category.fuel": "Fuel",
+    "gui.jei.category.fuel.smeltCount": "Smelts %s items",
+    "gui.jei.category.fuel.smeltCount.single": "Smelts 1 item",
+    "gui.jei.category.itemInformation": "Information",
+    "gui.jei.category.smelting": "Smelting",
+    "gui.jei.category.smelting.experience": "%s XP",
+    "gui.jei.category.smelting.time.seconds": "%ss",
+    "gui.jei.category.smoking": "Smoking",
+    "gui.jei.category.stoneCutter": "Stonecutting",
+    "jei.tooltip.shapeless.recipe": "Shapeless Recipe",
+    "jei.tooltip.show.all.recipes": "Show All Recipes"
+}

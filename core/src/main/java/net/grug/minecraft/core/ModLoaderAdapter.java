@@ -1979,9 +1979,9 @@ public interface ModLoaderAdapter {
 
     /**
      * The layout kind of a category, as the port names it: {@code crafting}, {@code stonecutting},
-     * {@code cooking}, {@code campfire}, {@code smithing}, {@code composting}, {@code fuel} or
-     * {@code information}. The category index has already been checked against {@link
-     * #recipeCategoryCount}.
+     * {@code cooking}, {@code campfire}, {@code smithing}, {@code anvil}, {@code composting},
+     * {@code fuel}, {@code brewing} or {@code information}. The category index has already been
+     * checked against {@link #recipeCategoryCount}.
      */
     @GrugGenerated("no recipe list: a loader without a recipe manager keeps this default")
     default String recipeCategoryKind(int category) {
@@ -2060,9 +2060,10 @@ public interface ModLoaderAdapter {
     }
 
     /**
-     * A number that describes the recipe, named by {@code experience}, {@code cooking_time},
-     * {@code burn_time}, {@code chance} or {@code shapeless}, as the recipe screen's own text asks
-     * for it. A name the category has no value for answers 0; the host checks the name itself.
+     * A number that describes the recipe, named by {@code experience}, {@code cooking_time}, {@code
+     * burn_time}, {@code chance}, {@code shapeless} or {@code brewing_steps}, as the recipe
+     * screen's own text asks for it. A name the category has no value for answers 0; the host
+     * checks the name itself.
      */
     @GrugGenerated("no recipe list: a loader without a recipe manager keeps this default")
     default double recipeValue(int category, int recipe, String name) {
