@@ -387,7 +387,8 @@ class PullRequestTest(SelectionCase):
 
     def test_a_golden_pull_request_runs_every_loader(self):
         # All five fit the 20-job cap, and a golden differs per loader, so a pull request cannot
-        # narrow one to the loaders its source files name (#1088).
+        # narrow one to the loaders its source files name (#1088). Its installed job follows the
+        # capture instead: only the loader whose PNG changed has one to compare (#2118).
         outputs = self.answer(
             self.select(
                 "pull_request",
@@ -395,12 +396,28 @@ class PullRequestTest(SelectionCase):
             )
         )
         self.assertEqual(outputs["build"], {loader: "coverage,examplemod" for loader in ALL})
+        self.assertEqual(outputs["installed"], {"1.2.5-forge": "coverage,examplemod"})
+
+    def test_a_grug_pull_request_runs_no_installed_job(self):
+        # A `.grug` change is exercised by the loader jobs, and a capture it moves is replaced in
+        # the same pull request, whose golden path then runs the installed job (#2118).
+        outputs = self.answer(
+            self.select(
+                "pull_request", {"mods/examplemod/code/foo-Block.grug": "on_tick() { x() }\n"}
+            )
+        )
+        self.assertEqual(
+            outputs["build"], {loader: "coverage,examplemod" for loader in REPRESENTATIVES}
+        )
+        self.assertEqual(outputs["installed"], {})
+        self.assertIn("no installed job", self.reason)
 
     def test_a_core_pull_request_runs_the_representatives_with_every_mod(self):
         outputs = self.answer(
             self.select("pull_request", {"core/src/Main.java": "class Main { int x; }\n"})
         )
         self.assertEqual(outputs["build"], {loader: "" for loader in REPRESENTATIVES})
+        self.assertEqual(outputs["installed"], {})
 
     def test_a_pull_request_that_touches_the_reference_harness_runs_the_reference_job(self):
         outputs = self.answer(
@@ -422,6 +439,33 @@ class PullRequestTest(SelectionCase):
             "pull_request", {"core/src/Main.java": "class Main { int y; }\n"}, base="1" * 40
         )
         self.assertEqual(self.answer(outputs), self.every())
+
+
+class CapturedPullRequestTest(SelectionCase):
+    """A golden pull request runs the installed jobs only of the loaders its mod supports."""
+
+    FIXTURE = {
+        **BASE,
+        "mods/examplemod/about.json": '{"name": "Example", "loaders": ["1.2.5-forge", "1.20.6-forge"]}',
+        "mods/examplemod/screenshots/capture/1.2.5-forge.png": "png",
+        "mods/examplemod/screenshots/capture/1.20.6-forge.png": "png",
+    }
+
+    def test_a_golden_pull_request_runs_the_installed_jobs_of_its_mod_s_loaders(self):
+        outputs = self.answer(
+            self.select(
+                "pull_request",
+                {"mods/examplemod/screenshots/capture/1.2.5-forge.png": "other\n"},
+            )
+        )
+        # The loader jobs still run every loader, because a golden differs per loader (#1088),
+        # while the installed jobs run the two this mod says it supports (#2118).
+        self.assertEqual(outputs["build"], {loader: "coverage,examplemod" for loader in ALL})
+        self.assertEqual(
+            outputs["installed"],
+            {loader: "coverage,examplemod" for loader in ("1.2.5-forge", "1.20.6-forge")},
+        )
+        self.assertIn("can move the capture on 1.2.5-forge, 1.20.6-forge", self.reason)
 
 
 class NoClassTest(SelectionCase):
