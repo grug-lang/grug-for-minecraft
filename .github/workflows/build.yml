@@ -119,7 +119,9 @@ jobs:
       # loader's own classes from that loader's own report.
       build: ${{ steps.selection.outputs.build }}
       # The matrix of the jobs that run the suite again in a player's install: the selected loaders,
-      # with the same mods, since it is the same suite (#909).
+      # with the same mods, since it is the same suite (#909). A pull request narrows it to the
+      # loaders whose installed game a changed golden can reach, and to nothing when no golden
+      # changes (#2118).
       installed: ${{ steps.selection.outputs.installed }}
       # The mods the selected loaders run, empty for every mod, for the jobs that run the suite once.
       mods: ${{ steps.selection.outputs.mods }}
@@ -443,6 +445,10 @@ jobs:
           BASE: ${{ steps.base.outputs.base || github.event.pull_request.base.sha || github.event.before }}
           REF: ${{ github.ref }}
           MATRIX: ${{ steps.discover.outputs.matrix }}
+          # The installed matrix (#2118): a pull request whose changed golden runs an installed
+          # job needs every loader's layer, since the jar check requires one per loaders/ directory,
+          # and layer-selection.py answers the whole matrix then.
+          INSTALLED: ${{ steps.selection.outputs.installed }}
           # The tier the selection answered (#1815): a diff of nothing a class reads runs no leg.
           TIER: ${{ steps.selection.outputs.tier }}
           # Listing the runs, their jobs and their artifacts needs the token, which a step only
@@ -489,7 +495,7 @@ jobs:
           fi
           echo "dedicated=$needed" >> "$GITHUB_OUTPUT"
           echo "loaders=$loaders" >> "$GITHUB_OUTPUT"
-          echo "layer=$(python3 .github/scripts/layer-selection.py "$EVENT" "$MATRIX" "$loaders")" >> "$GITHUB_OUTPUT"
+          echo "layer=$(python3 .github/scripts/layer-selection.py "$EVENT" "$MATRIX" "$loaders" "$INSTALLED")" >> "$GITHUB_OUTPUT"
       - name: Cancel this proof dispatch at its first failed job
         if: >-
           failure() && github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
@@ -819,10 +825,15 @@ jobs:
   # Core's release jar, with gson relocated, which the universal job puts at the root of the
   # universal jar once for every loader. A job of its own, not a step of the core job after its tests:
   # the jar needs only the grug-rs library, so the universal jar (and the 20 jobs that consume it)
-  # does not wait for core's tests (#570).
+  # does not wait for core's tests (#570). A pull request runs it only when its installed matrix
+  # names a loader, which is a changed golden the diff can move (#2118); every other run keeps the
+  # jar as it was.
   core-release:
     name: core release jar
-    if: github.event_name != 'pull_request' && needs.discover.outputs.no-tests != 'true' && inputs.accept != true
+    if: |
+      needs.discover.outputs.no-tests != 'true'
+      && (github.event_name != 'pull_request' || needs.discover.outputs.installed != '[]')
+      && inputs.accept != true
     needs: [discover, grug-rs]
     permissions:
       contents: read
@@ -2063,7 +2074,9 @@ jobs:
   # when the diff cannot reach the native path. The Linux jobs below run the jar as it is, and the
   # Windows ones run it only on a dispatch that built the native. The job therefore names each result
   # it needs instead of relying on the default, which a skipped native-windows would otherwise fail:
-  # it waits for that artifact when there is one and assembles without it when there is none.
+  # it waits for that artifact when there is one and assembles without it when there is none. A pull
+  # request assembles it only when its installed matrix names a loader (#2118), and its layer job
+  # then builds every loader's layer because the check requires one per loaders/ directory.
   universal:
     name: universal jar
     if: |
@@ -2071,7 +2084,7 @@ jobs:
       && needs.core-release.result == 'success'
       && needs.layer.result == 'success'
       && (needs.native-windows.result == 'success' || needs.native-windows.result == 'skipped')
-      && github.event_name != 'pull_request'
+      && (github.event_name != 'pull_request' || needs.discover.outputs.installed != '[]')
       && needs.discover.outputs.no-tests != 'true'
       && inputs.accept != true
     needs: [discover, core-release, layer, native-windows]
@@ -2145,7 +2158,10 @@ jobs:
   # the very same jar, which is the smoke test that the assembled jar works and not only its layers.
   # It is the same suite, so it runs the same selection (#909): the loaders the mod and loader axes
   # chose, on the mods they chose, and no other loader's job, since a loader the selection leaves out
-  # runs its development job on the coverage mod alone for the gate.
+  # runs its development job on the coverage mod alone for the gate. A pull request runs this job
+  # only when its diff adds, replaces or removes a golden, and only on the loaders that mod declares
+  # and has a capture for (#2118): that is the launch a golden accepted on a development client has
+  # to match before it merges.
   # See #487 and #488.
   production:
     name: ${{ matrix.dir }} installed
@@ -2157,9 +2173,8 @@ jobs:
     if: |
       !cancelled()
       && needs.universal.result == 'success'
-      && github.event_name != 'pull_request'
       && needs.discover.outputs.no-tests != 'true'
-      && needs.discover.outputs.installed != '[]'
+      && (github.event_name != 'pull_request' || needs.discover.outputs.installed != '[]')
       && inputs.accept != true
     needs: [discover, universal]
     permissions:
@@ -2857,7 +2872,21 @@ jobs:
   pr-gate:
     name: pr gate
     if: always() && github.event_name == 'pull_request' && inputs.accept != true
-    needs: [discover, grug-rs, core, build, multiplayer, reference, coverage, smoketest]
+    needs:
+      - discover
+      - grug-rs
+      - core
+      - build
+      - multiplayer
+      - reference
+      - coverage
+      - smoketest
+      # The installed path (#2118): a golden pull request assembles and launches the jar, and a red
+      # installed leg has to fail this check rather than only show as an unrequired job.
+      - core-release
+      - layer
+      - universal
+      - production
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:

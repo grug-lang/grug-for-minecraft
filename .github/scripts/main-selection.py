@@ -19,6 +19,11 @@ mod". ``smoke`` and ``reference`` say whether those two jobs can see anything th
 select, and the two narrower tiers select no coverage, dedicated, layer or reference job. The reasons
 go to stderr, so the discover job's log says why the run got the selection it did.
 
+A pull request's ``installed`` matrix is narrower than its ``build`` one: it holds the loaders whose
+installed jobs installed-needed.py says a changed golden can reach (#2118), and no loader when no
+golden changes, because a game installed the way a player's launcher installs one is only worth a
+runner when it draws a frame the diff can move.
+
 Three rules, from #707's design (#909):
 
 1. The mod axis is affected-mods.py's answer, the same one a pull request gets (#310, #628): the
@@ -374,6 +379,19 @@ def decide(repo: Path, event: str, base: str = ""):
         # A pull request runs only the loaders it selected (#637: the plan allows 20 concurrent jobs
         # shared by the whole organisation), so its matrix is the selection and not every loader.
         build = installed
+        # Its installed jobs are narrower still: installed-needed.py runs only the ones whose mod
+        # has a capture the diff can move (#2118), and none when no capture changes. The loader
+        # jobs keep the whole selection, since a `.grug` file can still change a test's result.
+        try:
+            capture_loaders, installed_lines = sibling("installed-needed").needed(
+                repo, base, "HEAD"
+            )
+        except Exception as e:  # noqa: BLE001 - a selection that cannot be narrowed runs more
+            capture_loaders = loaders
+            installed_lines = [f"the installed jobs cannot be narrowed ({e!r}), so every one runs"]
+        lines.extend(installed_lines)
+        kept = set(capture_loaders)
+        installed = [row for row in installed if row["dir"] in kept]
 
     # The smoke games boot the universal jar on games grug has no layer for, so a mod's own files
     # cannot change what they see. A file directly in mods/ belongs to no mod, so it is not inside
