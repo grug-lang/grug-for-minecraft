@@ -2491,6 +2491,20 @@ static union grug_value hf_item_at(ARGS) {
     return id(item_named(toy_items[index].name));
 }
 REGISTER(NULL, "item_at", hf_item_at);
+// item_list_index: where the list above holds an item, or -1 when it holds none. The recipe screen
+// keeps the item a focus was opened on as this index and resolves it again with item_at, because an
+// item a call answered with is rooted for that call only. Air and an item the list does not hold
+// answer -1, which is the host's normal "not listed" answer and not a report.
+static union grug_value hf_item_list_index(ARGS) {
+    UNUSED;
+    struct obj* item = get_obj(a[0]._id, K_ITEM);
+    if (!item) return fail("item_list_index: not an Item");  // SMOKETEST_EXCL_BRANCH: grug type-checks the argument, so a test cannot pass anything but an Item
+    for (size_t i = 0; i < ntoy_items; i++)
+        if (!strcmp(toy_items[i].name, item->str)) return num((double)i);
+    return num(-1);
+}
+REGISTER(NULL, "item_list_index", hf_item_list_index);
+
 static union grug_value hf_search_item_count(ARGS) {
     UNUSED;
     size_t* indexes = xmalloc(ntoy_items * sizeof *indexes);
@@ -2595,6 +2609,410 @@ static uint64_t draws_hash(const struct draw_list* l) {
     }
     return h;
 }
+// SECTION: Recipes
+// =============================================================================================
+// The recipe index the recipe screen reads (#867): the categories the running version answers, and
+// each category's recipes as numbers. A recipe is the index of the recipe in its category's own
+// list, and nothing here makes an object for one, because the screen only ever draws one recipe from
+// the numbers it asks for and a script cannot keep a host object past the call that made it.
+//
+// The data below mirrors 1.20.6's twelve categories, with a few recipes each: a crafting grid that
+// carries an empty cell and a slot with an alternative, a shapeless recipe, one recipe per cooking
+// kind with its experience and time, a smithing recipe, an anvil recipe with its two inputs, a fuel
+// with a burn time, composting with a chance, a brewing recipe whose output is three potions, and an
+// information category with no recipe, as vanilla's has none. A test that asks what a category holds reads this table,
+// which is the host's answer and not the game's: only a loader run tells the port's reading of the
+// game's recipes from its reading of this one.
+#define TOY_RECIPE_CATEGORIES 16
+#define TOY_RECIPES_PER_CATEGORY 8
+#define TOY_RECIPE_SLOTS 10
+#define TOY_RECIPE_ALTERNATIVES 4
+
+// One slot of a recipe: the items it accepts, in the order the reference cycles them, and the stack
+// size the icon shows, which is 1 for an ingredient and the produced count for an output.
+struct toy_recipe_slot {
+    int items;
+    const char* item[TOY_RECIPE_ALTERNATIVES];
+    double amount;
+};
+struct toy_recipe {
+    int slots;
+    struct toy_recipe_slot slot[TOY_RECIPE_SLOTS];
+    double experience, cooking_time, burn_time, chance;
+    int brewing_steps;
+    bool shapeless;
+};
+// A category with the number of outputs at the end of its slots, which is how the counting below
+// tells a recipe that produces an item from one that takes it.
+struct toy_recipe_category {
+    const char* kind;
+    const char* name;
+    int outputs;
+    int recipes;
+    struct toy_recipe recipe[TOY_RECIPES_PER_CATEGORY];
+};
+static struct toy_recipe_category toy_categories[TOY_RECIPE_CATEGORIES];
+static size_t ntoy_categories;
+
+static struct toy_recipe_category* toy_category(int category) {
+    return category >= 0 && (size_t)category < ntoy_categories ? &toy_categories[category] : NULL;
+}
+static struct toy_recipe* toy_recipe_at(int category, int recipe) {
+    struct toy_recipe_category* c = toy_category(category);
+    if (!c || recipe < 0 || recipe >= c->recipes) return NULL;  // SMOKETEST_EXCL_BRANCH: no committed test reads a recipe past its category's own count
+    return &c->recipe[recipe];
+}
+static int toy_category_new(const char* kind, const char* name, int outputs) {
+    if (ntoy_categories == TOY_RECIPE_CATEGORIES) return 0;  // SMOKETEST_EXCL: the fixed table below stays under the cap
+    struct toy_recipe_category* c = &toy_categories[ntoy_categories];
+    memset(c, 0, sizeof *c);
+    c->kind = kind;
+    c->name = name;
+    c->outputs = outputs;
+    return (int)ntoy_categories++;
+}
+static struct toy_recipe* toy_recipe_new(int category) {
+    struct toy_recipe_category* c = toy_category(category);
+    if (!c || c->recipes == TOY_RECIPES_PER_CATEGORY) return NULL;  // SMOKETEST_EXCL_BRANCH: the fixed table below stays under the cap
+    struct toy_recipe* r = &c->recipe[c->recipes++];
+    memset(r, 0, sizeof *r);
+    return r;
+}
+static struct toy_recipe_slot* toy_slot_new(struct toy_recipe* r) {
+    if (!r || r->slots == TOY_RECIPE_SLOTS) return NULL;  // SMOKETEST_EXCL_BRANCH: every fixed recipe stays under the slot cap
+    struct toy_recipe_slot* s = &r->slot[r->slots++];
+    s->items = 0;
+    s->amount = 1;
+    return s;
+}
+// An input slot that accepts one item, or two, which is the alternative list the reference cycles
+// through and the port draws the first of.
+static void toy_input(struct toy_recipe* r, const char* name) {
+    struct toy_recipe_slot* s = toy_slot_new(r);
+    if (!s) return;  // SMOKETEST_EXCL_BRANCH: the fixed recipes below fit the slot cap
+    s->items = 1;
+    s->item[0] = name;
+}
+static void toy_input2(struct toy_recipe* r, const char* first, const char* second) {
+    struct toy_recipe_slot* s = toy_slot_new(r);
+    if (!s) return;  // SMOKETEST_EXCL_BRANCH: the fixed recipes below fit the slot cap
+    s->items = 2;
+    s->item[0] = first;
+    s->item[1] = second;
+}
+// A slot the recipe leaves empty, such as a cell of a 2 by 2 crafting grid's 3 by 3 layout.
+static void toy_empty(struct toy_recipe* r) {
+    toy_slot_new(r);
+}
+static void toy_output(struct toy_recipe* r, const char* name, double amount) {
+    struct toy_recipe_slot* s = toy_slot_new(r);
+    if (!s) return;  // SMOKETEST_EXCL_BRANCH: the fixed recipes below fit the slot cap
+    s->items = 1;
+    s->item[0] = name;
+    s->amount = amount;
+}
+
+static void build_toy_recipes(void) {
+    int c;
+    struct toy_recipe* r;
+
+    c = toy_category_new("crafting", "Crafting", 1);
+    #define CRAFT_GRID(r, a, b, d, e) do { toy_input(r, a); toy_input(r, b); toy_empty(r); toy_input(r, d); toy_input(r, e); \
+        toy_empty(r); toy_empty(r); toy_empty(r); toy_empty(r); } while (0)
+    // A log in the middle of the grid makes four sticks, which is the output count an icon shows.
+    r = toy_recipe_new(c);
+    toy_empty(r); toy_empty(r); toy_empty(r); toy_empty(r);
+    toy_input(r, "minecraft:oak_log");
+    toy_empty(r); toy_empty(r); toy_empty(r); toy_empty(r);
+    toy_output(r, "minecraft:stick", 4);
+    // A shapeless recipe: nine ingots make a block, and the screen marks it with the shapeless icon.
+    r = toy_recipe_new(c);
+    for (int i = 0; i < 9; i++) toy_input(r, "minecraft:iron_ingot");
+    toy_output(r, "minecraft:iron_block", 1);
+    r->shapeless = true;
+    // Four cobblestone in a 2 by 2 grid make one stone, so five cells stay empty.
+    r = toy_recipe_new(c);
+    CRAFT_GRID(r, "minecraft:cobblestone", "minecraft:cobblestone", "minecraft:cobblestone", "minecraft:cobblestone");
+    toy_output(r, "minecraft:stone", 1);
+    // A shapeless recipe whose first slot accepts either item, and which takes a stick.
+    r = toy_recipe_new(c);
+    toy_input2(r, "minecraft:stick", "minecraft:iron_ingot");
+    toy_output(r, "minecraft:bucket", 1);
+    r->shapeless = true;
+    #undef CRAFT_GRID
+
+    // One input beside one output, whose input slot accepts two items.
+    c = toy_category_new("stonecutting", "Stonecutting", 1);
+    r = toy_recipe_new(c);
+    toy_input2(r, "minecraft:cobblestone", "minecraft:stone");
+    toy_output(r, "minecraft:stone", 1);
+
+    // The cooking kinds: input, output, experience and time. A furnace, a smoker and a blast furnace
+    // share the layout and differ in the title, which the host names after the block.
+    c = toy_category_new("cooking", "Furnace", 1);
+    r = toy_recipe_new(c);
+    toy_input(r, "minecraft:iron_ore");
+    toy_output(r, "minecraft:iron_ingot", 1);
+    r->experience = 0.7;
+    r->cooking_time = 200;
+    r = toy_recipe_new(c);
+    toy_input(r, "minecraft:sand");
+    toy_output(r, "minecraft:glass", 1);
+    r->experience = 0.1;
+    r->cooking_time = 200;
+    c = toy_category_new("cooking", "Smoker", 1);
+    r = toy_recipe_new(c);
+    toy_input(r, "minecraft:sand");
+    toy_output(r, "minecraft:glass", 1);
+    r->experience = 0.1;
+    r->cooking_time = 100;
+    c = toy_category_new("cooking", "Blast Furnace", 1);
+    r = toy_recipe_new(c);
+    toy_input(r, "minecraft:cobblestone");
+    toy_output(r, "minecraft:stone", 1);
+    r->experience = 0.1;
+    r->cooking_time = 100;
+
+    c = toy_category_new("campfire", "Campfire", 1);
+    r = toy_recipe_new(c);
+    toy_input(r, "minecraft:clay_ball");
+    toy_output(r, "minecraft:bucket", 1);
+    r->cooking_time = 600;
+
+    // The template, the base and the addition into the output.
+    c = toy_category_new("smithing", "Smithing Table", 1);
+    r = toy_recipe_new(c);
+    toy_input(r, "minecraft:stick");
+    toy_input(r, "minecraft:iron_ingot");
+    toy_input(r, "minecraft:coal");
+    toy_output(r, "minecraft:diamond", 1);
+
+    // An anvil's two inputs and its output, which the category draws without a cost, since the
+    // reference computes that cost from a player's inventory at draw time.
+    c = toy_category_new("anvil", "Anvil", 1);
+    r = toy_recipe_new(c);
+    toy_input(r, "minecraft:iron_ingot");
+    toy_input(r, "minecraft:diamond");
+    toy_output(r, "minecraft:diamond", 1);
+    r = toy_recipe_new(c);
+    toy_input(r, "minecraft:gold_ingot");
+    toy_input(r, "minecraft:coal");
+    toy_output(r, "minecraft:gold_ingot", 2);
+
+    // One compostable slot and the chance it turns into bonemeal, which no slot shows.
+    c = toy_category_new("composting", "Composting", 0);
+    r = toy_recipe_new(c);
+    toy_input(r, "minecraft:apple");
+    r->chance = 0.3;
+    r = toy_recipe_new(c);
+    toy_input(r, "minecraft:sand");
+    r->chance = 0.65;
+
+    // A fuel's burn time in ticks, which the category divides by 200 to count the items it smelts.
+    c = toy_category_new("fuel", "Fuel", 0);
+    r = toy_recipe_new(c);
+    toy_input(r, "minecraft:coal");
+    r->burn_time = 1600;
+    r = toy_recipe_new(c);
+    toy_input(r, "minecraft:oak_log");
+    r->burn_time = 300;
+
+    // The internal category, which has no recipe in vanilla either: a tab with nothing behind it.
+    toy_category_new("information", "Information", 0);
+
+    // A brewing stand's four input slots, in the reference's layout order, and its output: three
+    // potions, which one icon shows three of.
+    c = toy_category_new("brewing", "Brewing", 1);
+    r = toy_recipe_new(c);
+    toy_input(r, "minecraft:potion");
+    toy_input2(r, "minecraft:apple", "minecraft:coal");
+    toy_input(r, "minecraft:potion");
+    toy_input(r, "minecraft:coal");
+    toy_output(r, "minecraft:potion", 3);
+    r->brewing_steps = 3;
+}
+
+// What a table-driven answer owes a caller: the index checks are the host's own, whose messages a
+// committed test can match with expect_error, and they are the same as HostFunctions's pure helpers.
+static bool toy_index_into_problem(double value, int count, const char* what, char* out, size_t cap) {
+    bool whole = is_whole(value) && value >= 0 && value <= 2147483647.0;
+    if (whole && (int)value < count) return false;
+    if (count <= 0) {
+        snprintf(out, cap, "There is no %s to read: there are none.", what);
+        return true;
+    }
+    char text[400];
+    double_text(value, text, sizeof text);
+    snprintf(out, cap, "The %s has to be a whole number from 0 to %d, and was %s.", what, count - 1, text);
+    return true;
+}
+static bool toy_recipe_problem(double category, double recipe, char* out, size_t cap) {
+    struct toy_recipe_category* c = toy_category((int)category);
+    int recipes = 0;
+    if (toy_index_into_problem(category, (int)ntoy_categories, "category", out, cap)) return true;
+    recipes = c->recipes;
+    return toy_index_into_problem(recipe, recipes, "recipe", out, cap);
+}
+// Whether the recipe holds the item in the role asked for: an output when the caller wants what a
+// recipe produces, an input when it wants what the recipe takes.
+static bool toy_recipe_holds(const struct toy_recipe* r, int outputs, const char* name, bool uses) {
+    for (int slot = 0; slot < r->slots; slot++) {
+        bool output = slot >= r->slots - outputs;
+        if (uses == output) continue;
+        for (int i = 0; i < r->slot[slot].items; i++)
+            if (!strcmp(r->slot[slot].item[i], name)) return true;
+    }
+    return false;
+}
+// How many of a category's recipes the item is part of, counted once per recipe however many of its
+// slots hold the item, which is what the reference counts.
+static int toy_recipe_count_for(int category, const char* name, bool uses) {
+    struct toy_recipe_category* c = toy_category(category);
+    int count = 0;
+    for (int i = 0; i < c->recipes; i++) if (toy_recipe_holds(&c->recipe[i], c->outputs, name, uses)) count++;
+    return count;
+}
+static int toy_recipe_index_for(int category, const char* name, int index, bool uses) {
+    struct toy_recipe_category* c = toy_category(category);
+    int position = 0;
+    for (int i = 0; i < c->recipes; i++) {
+        if (!toy_recipe_holds(&c->recipe[i], c->outputs, name, uses)) continue;
+        if (position == index) return i;
+        position++;
+    }
+    return -1;  // SMOKETEST_EXCL_BRANCH: the host checks the position against the count it just read
+}
+// The item of a slot, or NULL when the name is not one the host interns (which a fixed table never
+// asks for).
+static const char* toy_item_name(const struct obj* item) { return item->str; }
+
+static union grug_value hf_recipe_category_count(ARGS) {
+    UNUSED;
+    return num((double)ntoy_categories);
+}
+REGISTER(NULL, "recipe_category_count", hf_recipe_category_count);
+
+static union grug_value hf_recipe_category_kind(ARGS) {
+    UNUSED;
+    char problem[512];
+    if (toy_index_into_problem(a[0]._number, (int)ntoy_categories, "category", problem, sizeof problem))
+        return fail("recipe_category_kind: %s", problem);
+    return str(toy_category((int)a[0]._number)->kind);
+}
+REGISTER(NULL, "recipe_category_kind", hf_recipe_category_kind);
+
+static union grug_value hf_recipe_category_name(ARGS) {
+    UNUSED;
+    char problem[512];
+    if (toy_index_into_problem(a[0]._number, (int)ntoy_categories, "category", problem, sizeof problem))
+        return fail("recipe_category_name: %s", problem);
+    return str(toy_category((int)a[0]._number)->name);
+}
+REGISTER(NULL, "recipe_category_name", hf_recipe_category_name);
+
+static union grug_value hf_recipe_count(ARGS) {
+    UNUSED;
+    char problem[512];
+    if (toy_index_into_problem(a[0]._number, (int)ntoy_categories, "category", problem, sizeof problem))
+        return fail("recipe_count: %s", problem);
+    return num((double)toy_category((int)a[0]._number)->recipes);
+}
+REGISTER(NULL, "recipe_count", hf_recipe_count);
+
+static union grug_value hf_recipe_count_for(ARGS) {
+    UNUSED;
+    char problem[512];
+    if (toy_index_into_problem(a[0]._number, (int)ntoy_categories, "category", problem, sizeof problem))
+        return fail("recipe_count_for: %s", problem);
+    struct obj* item = get_obj(a[1]._id, K_ITEM);
+    if (!item) return fail("recipe_count_for: not an Item");  // SMOKETEST_EXCL_BRANCH: grug type-checks the argument, so a test cannot pass anything but an Item
+    return num((double)toy_recipe_count_for((int)a[0]._number, toy_item_name(item), a[2]._bool));
+}
+REGISTER(NULL, "recipe_count_for", hf_recipe_count_for);
+
+static union grug_value hf_recipe_index_for(ARGS) {
+    UNUSED;
+    char problem[512];
+    if (toy_index_into_problem(a[0]._number, (int)ntoy_categories, "category", problem, sizeof problem))
+        return fail("recipe_index_for: %s", problem);
+    struct obj* item = get_obj(a[1]._id, K_ITEM);
+    if (!item) return fail("recipe_index_for: not an Item");  // SMOKETEST_EXCL_BRANCH: grug type-checks the argument, so a test cannot pass anything but an Item
+    int count = toy_recipe_count_for((int)a[0]._number, toy_item_name(item), a[3]._bool);
+    if (toy_index_into_problem(a[2]._number, count, "recipe", problem, sizeof problem))
+        return fail("recipe_index_for: %s", problem);
+    return num((double)toy_recipe_index_for((int)a[0]._number, toy_item_name(item), (int)a[2]._number, a[3]._bool));
+}
+REGISTER(NULL, "recipe_index_for", hf_recipe_index_for);
+
+static union grug_value hf_recipe_slot_count(ARGS) {
+    UNUSED;
+    char problem[512];
+    if (toy_recipe_problem(a[0]._number, a[1]._number, problem, sizeof problem))
+        return fail("recipe_slot_count: %s", problem);
+    return num((double)toy_recipe_at((int)a[0]._number, (int)a[1]._number)->slots);
+}
+REGISTER(NULL, "recipe_slot_count", hf_recipe_slot_count);
+
+// The category, recipe and slot checks of the three calls below, which read one slot. A slot that
+// does not check out answers NULL with the reason in problem, and the caller reports it, because a
+// host function reports its own error at the call it answers.
+static struct toy_recipe_slot* toy_slot_checked(const union grug_value a[], char* problem, size_t cap) {
+    struct toy_recipe* r;
+    if (toy_recipe_problem(a[0]._number, a[1]._number, problem, cap)) return NULL;
+    r = toy_recipe_at((int)a[0]._number, (int)a[1]._number);
+    if (toy_index_into_problem(a[2]._number, r->slots, "slot", problem, cap)) return NULL;
+    return &r->slot[(int)a[2]._number];
+}
+
+static union grug_value hf_recipe_slot_item_count(ARGS) {
+    UNUSED;
+    char problem[512];
+    struct toy_recipe_slot* s = toy_slot_checked(a, problem, sizeof problem);
+    if (!s) return fail("recipe_slot_item_count: %s", problem);
+    return num((double)s->items);
+}
+REGISTER(NULL, "recipe_slot_item_count", hf_recipe_slot_item_count);
+
+static union grug_value hf_recipe_slot_item(ARGS) {
+    UNUSED;
+    char problem[512];
+    struct toy_recipe_slot* s = toy_slot_checked(a, problem, sizeof problem);
+    if (!s) return fail("recipe_slot_item: %s", problem);
+    if (toy_index_into_problem(a[3]._number, s->items, "alternative", problem, sizeof problem))
+        return fail("recipe_slot_item: %s", problem);
+    return id(item_named(s->item[(int)a[3]._number]));
+}
+REGISTER(NULL, "recipe_slot_item", hf_recipe_slot_item);
+
+static union grug_value hf_recipe_slot_amount(ARGS) {
+    UNUSED;
+    char problem[512];
+    struct toy_recipe_slot* s = toy_slot_checked(a, problem, sizeof problem);
+    if (!s) return fail("recipe_slot_amount: %s", problem);
+    return num(s->amount);
+}
+REGISTER(NULL, "recipe_slot_amount", hf_recipe_slot_amount);
+
+static union grug_value hf_recipe_value(ARGS) {
+    UNUSED;
+    static const char* const names[] = {"experience", "cooking_time", "burn_time", "chance", "shapeless", "brewing_steps"};
+    char problem[512];
+    struct toy_recipe* r;
+    if (toy_recipe_problem(a[0]._number, a[1]._number, problem, sizeof problem))
+        return fail("recipe_value: %s", problem);
+    bool known = false;
+    for (size_t i = 0; i < sizeof names / sizeof names[0]; i++) if (!strcmp(a[2]._string, names[i])) known = true;
+    if (!known)
+        return fail("recipe_value: The value has to be one of experience, cooking_time, burn_time, chance, shapeless, brewing_steps, and was %s.", a[2]._string);
+    r = toy_recipe_at((int)a[0]._number, (int)a[1]._number);
+    if (!strcmp(a[2]._string, "experience")) return num(r->experience);
+    if (!strcmp(a[2]._string, "cooking_time")) return num(r->cooking_time);
+    if (!strcmp(a[2]._string, "burn_time")) return num(r->burn_time);
+    if (!strcmp(a[2]._string, "chance")) return num(r->chance);
+    if (!strcmp(a[2]._string, "brewing_steps")) return num((double)r->brewing_steps);
+    return num(r->shapeless ? 1 : 0);
+}
+REGISTER(NULL, "recipe_value", hf_recipe_value);
 
 // =============================================================================================
 // SECTION: BlockEntity
@@ -10130,6 +10548,7 @@ int main(int argc, char** argv) {
     G.f = files;
     toy_files = &G.f;
     build_toy_items();
+    build_toy_recipes();
     G.block_init = grug_get_on_fn_id(g_state, "Block", "init");
     block_use_fn = grug_get_on_fn_id(g_state, "Block", "use");
     block_placed_fn = grug_get_on_fn_id(g_state, "Block", "placed");

@@ -183,7 +183,11 @@ public final class GrugOverlayHost {
     public static void drawGeometry(GuiGraphics graphics, GrugOverlayGeometry geometry) {
         for (GrugScreenFill fill : geometry.fills()) {
             graphics.fill(
-                    (int) fill.x1(), (int) fill.y1(), (int) fill.x2(), (int) fill.y2(), fill.argb());
+                    (int) fill.x1(),
+                    (int) fill.y1(),
+                    (int) fill.x2(),
+                    (int) fill.y2(),
+                    fill.argb());
         }
         for (GrugScreenTexture texture : geometry.textures()) {
             drawTexture(graphics, texture);
