@@ -1,0 +1,965 @@
+# Four shapes captured face-on at origin twelve blocks ahead, each one chosen because its cell set
+# sits exactly on a clipping bound the reference compares inclusively, exclusively or through its
+# own epsilon, so a port that moves a comparison by one fails here and nowhere else.
+# The Sphere has radius 2.5, so the inner shell bound is (2.5 - 0.5)^2 = 4 and the outer one is
+# (2.5 + 0.5)^2 = 9, both exact in the double the port computes with. The golden pins the r2 = 4
+# cells, which an exclusive lower bound would drop, and the r2 = 9 cells, which an exclusive upper
+# bound would drop.
+# The Circle repeats those two bounds in one plane (Direction Z, radius 2.5, depth 1), so the ring's
+# inner and outer edges are both in frame at once.
+# The Cuboid has X 4, Y 2, Z 4 and the centred origin on. The reference's centred lower bound is
+# -abs(d) + 1 and its loops stop one before abs(d), so the box is 2*d - 1 cells on each axis, here
+# 7 by 3 by 7. A port that used -d for the lower bound would draw 8 by 4 by 8.
+# The Polygon has 4 sides, radius 1.5, Direction Z and rotation ROT0, an 8-cell 3x3 ring in the XY
+# plane. The corner whose local cell is (x -1, y -1) has (a, b) = (-1, -1) and an edge distance of
+# exactly -0.5 - 1e-16 in double arithmetic, below the inclusive bound; only the reference's
+# +1e-10 epsilon brings it inside, so dropping the epsilon removes that corner from the ring. The
+# same case pins the inclusive -0.5 side and the exclusive +0.5 side, which would add the four
+# on-axis cells one cell further out.
+# The room is the default radius 13, whose clear radius keeps mobs out of the whole room, and the
+# crop is the 480-pixel square around the crosshair the other shape captures use.
+step: number = 0
+# Whether the room and the GUI scale are already asked for. Step 0 repeats every tick until the
+# world settles, and asking for the room again rebuilds it, which schedules its light again, so the
+# settle answer would never be true.
+room: bool = false
+shifts: number = 0
+ox: number = 0
+oy: number = 0
+oz: number = 0
+
+# The pair of captures _settled reuses, how many captures in a row have matched, how many attempts
+# it has made, and which of the pair holds the older image. The pair is fixed because a fresh
+# ctx.screenshot() per attempt roots a new image in the session for the rest of the run (#2076).
+settle_a: Option[Screenshot] = Option.new()
+settle_b: Option[Screenshot] = Option.new()
+settle_run: number = 0
+settle_tries: number = 0
+settle_flip: bool = false
+
+# The guide-off crop of the golden's rectangle, taken once the room settled: the wait for the guide
+# compares against it, because a reference run draws a shape only when its own thread finished and
+# sets no overlay mark a grug test reads (#2066).
+baseline: Option[Screenshot] = Option.new()
+
+export init(ctx: TestInitContext) {
+    # Four captures, their screen clicks and the reset's sixteen deletes need more ticks than the
+    # default 200 on the older loaders; every wait ends on its own condition, so this only bounds
+    # the test.
+    ctx.set_max_ticks(2400)
+}
+
+export tick(ctx: TestTickContext) {
+    if step == 0 {
+        # W1: a world capture runs at GUI scale 1, where every widget sits at its stated GUI
+        # coordinate and the shape list's fifteen dropdown rows all fit the 720-pixel window. The
+        # runner snapped the player to the block centre, so floor() of the feet is the block the
+        # player stands in, which is the row a fresh set's origin lands on.
+        if not me.owned_screens_supported() or not me.world_overlay_supported() or me.on_dedicated_server() {
+            return
+        }
+        if not room {
+            ctx.set_gui_scale(1)
+            ctx.set_box_radius(13)
+            room = true
+        }
+        if not ctx.world_settled() {
+            # The room's 27x27x27 shell and its 33x33x60 clearing need more frames to reach the
+            # client than a fixed count allowed on the older loaders, so the wait ends on the
+            # condition and the test's own tick budget bounds it. See coverage_render-Test.grug.
+            ctx.not_done()
+            return
+        }
+        feet: Vec3 = ctx.get_player().position()
+        ox = Math.floor(feet.x())
+        oy = Math.floor(feet.y())
+        oz = Math.floor(feet.z())
+        # The guide-off crop the capture's own rectangle is compared against: a reference run draws
+        # a shape only after its own thread finished, and it sets no mark a grug test reads (#2066).
+        baseline.set(ctx.screenshot().capture(400, 120, 880, 600))
+        step = 1
+        ctx.not_done()
+        return
+    }
+
+    if step == 1 {
+        # W2: the port's about.json declares its open on B, so its run presses the world key,
+        # while the reference's opener is a Forge KeyMapping that only the game's own key handling
+        # reaches.
+        _open(ctx)
+        step = 2
+        ctx.not_done()
+        return
+    }
+
+    if step == 2 {
+        # W3: the screen has to be open and drawn before its tabs can be clicked.
+        if not ctx.screen_open() {
+            ctx.not_done()
+            return
+        }
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        ctx.assert(ctx.screen_width() == 1280, "GUI scale 1 should give a 1280-pixel window.")
+        step = 3
+        ctx.not_done()
+        return
+    }
+
+    if step == 3 {
+        # W4: the reset happens on the Shape list tab, which holds the dropdown, Delete and Add.
+        ctx.click_screen(315, 40, 0)
+        step = 4
+        ctx.not_done()
+        return
+    }
+
+    if step == 4 {
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        step = 5
+        ctx.not_done()
+        return
+    }
+
+    if step == 5 {
+        # W5: the dropdown's V is at (145, 70), 20 by 20. The list is the child screen
+        # Screen.open_over draws over this one: it starts at (5, 90), is 160 wide, and its
+        # 20-pixel rows are clicked at 100 + 20*i. The pick writes iShapeNew, so Add appends that
+        # shape at its registry defaults. Row 13 is Sphere.
+        ctx.click_screen(155, 80, 0)
+        step = 6
+        ctx.not_done()
+        return
+    }
+
+    if step == 6 {
+        ctx.click_screen(85, 360, 0)
+        step = 7
+        ctx.not_done()
+        return
+    }
+
+    if step == 7 {
+        # Delete at (5, 155), 160 wide, removes the current set; sixteen clicks leave no set even
+        # if the run arrived with several, and a click past the last set does nothing.
+        ctx.click_screen(85, 165, 0)
+        shifts = shifts + 1
+        if shifts < 16 {
+            ctx.not_done()
+            return
+        }
+        shifts = 0
+        step = 8
+        ctx.not_done()
+        return
+    }
+
+    if step == 8 {
+        # Add at (5, 90), 160 wide and 20 high, appends iShapeNew at the player's feet and selects
+        # it.
+        ctx.click_screen(85, 100, 0)
+        step = 9
+        ctx.not_done()
+        return
+    }
+
+    if step == 9 {
+        # W6: the Shape tab is where the set's origin row and its property panel are.
+        ctx.click_screen(65, 40, 0)
+        step = 10
+        ctx.not_done()
+        return
+    }
+
+    if step == 10 {
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        step = 11
+        ctx.not_done()
+        return
+    }
+
+    if step == 11 {
+        # W7: the origin Z row's + at (145, 175), 20 by 20, shifts the set one block ahead; 12
+        # clicks put the origin at oz + 12, the block the player's yaw 0 faces.
+        ctx.click_screen(155, 185, 0)
+        shifts = shifts + 1
+        if shifts < 12 {
+            ctx.not_done()
+            return
+        }
+        shifts = 0
+        step = 12
+        ctx.not_done()
+        return
+    }
+
+    if step == 12 {
+        # Sphere radius 2.5, property row 0. The typed value replaces the default 3.0, and its Set
+        # regenerates the shape with both band bounds exactly on whole squares.
+        _type_property(ctx, 0, "2.5")
+        step = 13
+        ctx.not_done()
+        return
+    }
+
+    if step == 13 {
+        # W8: the enable box at (5, 5), 20 by 20, is off at the start of every test, so one click
+        # turns the guide on for the capture.
+        ctx.click_screen(15, 15, 0)
+        step = 14
+        ctx.not_done()
+        return
+    }
+
+    if step == 14 {
+        ctx.press_screen_key(256, false, false, true)
+        step = 15
+        ctx.not_done()
+        return
+    }
+
+    if step == 15 {
+        # The reference fades a completed set from green to white for one second, so the stall
+        # waits that duration out rather than pinning a colour that depends on timing. The port
+        # generates in the drawing frame, so for it the stall only costs time.
+        ctx.stall(1200)
+        step = 16
+        ctx.not_done()
+        return
+    }
+
+    if step == 16 {
+        # The close lands on a later tick than the press.
+        if ctx.screen_open() {
+            ctx.not_done()
+            return
+        }
+        step = 17
+        ctx.not_done()
+        return
+    }
+
+    if step == 17 {
+        if not ctx.world_settled() {
+            # The settle is bounded by frames, not ticks, and the old loaders need more of them
+            # than a fixed 200-tick guard allows at the runner's clock speed: the wait ends on the
+            # condition and the test's own tick budget bounds it, as the room's settle at the top
+            # does. See coverage_render-Test.grug.
+            ctx.not_done()
+            return
+        }
+        step = 18
+        ctx.not_done()
+        return
+    }
+
+    if step == 18 {
+        if not ctx.world_overlay_drawn() {
+            ctx.not_done()
+            return
+        }
+        step = 19
+        ctx.not_done()
+        return
+    }
+
+    if step == 19 {
+        # W9: the first capture waits for the guide's own crop to differ from the guide-off
+        # baseline. A reference run computes a shape on a thread of its own and draws nothing until
+        # it is ready, and it sets no mark a grug test reads (#2066).
+        if not _guide_drawn(ctx, 400, 120, 880, 600) {
+            ctx.not_done()
+            return
+        }
+        settle_run = 0
+        settle_tries = 0
+        step = 20
+        ctx.not_done()
+        return
+    }
+
+    if step == 20 {
+        # The capture is taken from a state that has stopped moving: forty captures of this crop
+        # have to agree before the golden is compared, so a set whose block count is not final yet
+        # cannot be pinned. See _settled.
+        if not _settled(ctx, 400, 120, 880, 600) {
+            ctx.not_done()
+            return
+        }
+        ctx.screenshot().equals(r"screenshots/edge_shape_cutoff_sphere", 400, 120, 880, 600)
+        step = 21
+        ctx.not_done()
+        return
+    }
+
+    if step == 21 {
+        # The Circle replaces the Sphere in the same set, so the origin and the room stay put and
+        # only the property panel changes. The settled counters restart so this capture's own
+        # frames are what they count.
+        settle_run = 0
+        settle_tries = 0
+        _open(ctx)
+        step = 22
+        ctx.not_done()
+        return
+    }
+
+    if step == 22 {
+        if not ctx.screen_open() {
+            ctx.not_done()
+            return
+        }
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        step = 23
+        ctx.not_done()
+        return
+    }
+
+    if step == 23 {
+        # The tab press reopens the Shape tab at scale 1, where its property rows are the ones the
+        # clicks below name.
+        ctx.click_screen(65, 40, 0)
+        step = 24
+        ctx.not_done()
+        return
+    }
+
+    if step == 24 {
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        step = 25
+        ctx.not_done()
+        return
+    }
+
+    if step == 25 {
+        # The Shape tab's own dropdown, at the same (145, 70) V. Row 1 is Circle.
+        ctx.click_screen(155, 80, 0)
+        step = 26
+        ctx.not_done()
+        return
+    }
+
+    if step == 26 {
+        ctx.click_screen(85, 120, 0)
+        step = 27
+        ctx.not_done()
+        return
+    }
+
+    if step == 27 {
+        # Closing the dropdown re-initialises the parent, which lays out the Circle's own rows:
+        # Direction 0, Radius 1, Depth 2, Even mode 3.
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        step = 28
+        ctx.not_done()
+        return
+    }
+
+    if step == 28 {
+        # Circle radius 2.5, property row 1.
+        _type_property(ctx, 1, "2.5")
+        step = 29
+        ctx.not_done()
+        return
+    }
+
+    if step == 29 {
+        # The Direction enum's left arrow at (270, 70), 20 by 20, wraps X to Z in one click, so the
+        # ring lies in the XY plane facing the camera.
+        ctx.click_screen(280, 80, 0)
+        step = 30
+        ctx.not_done()
+        return
+    }
+
+    if step == 30 {
+        ctx.press_screen_key(256, false, false, true)
+        step = 31
+        ctx.not_done()
+        return
+    }
+
+    if step == 31 {
+        ctx.stall(1200)
+        step = 32
+        ctx.not_done()
+        return
+    }
+
+    if step == 32 {
+        if ctx.screen_open() {
+            ctx.not_done()
+            return
+        }
+        step = 33
+        ctx.not_done()
+        return
+    }
+
+    if step == 33 {
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        step = 34
+        ctx.not_done()
+        return
+    }
+
+    if step == 34 {
+        if not ctx.world_overlay_drawn() {
+            ctx.not_done()
+            return
+        }
+        step = 35
+        ctx.not_done()
+        return
+    }
+
+    if step == 35 {
+        if not _guide_drawn(ctx, 400, 120, 880, 600) {
+            ctx.not_done()
+            return
+        }
+        settle_run = 0
+        settle_tries = 0
+        step = 36
+        ctx.not_done()
+        return
+    }
+
+    if step == 36 {
+        if not _settled(ctx, 400, 120, 880, 600) {
+            ctx.not_done()
+            return
+        }
+        ctx.screenshot().equals(r"screenshots/edge_shape_cutoff_circle", 400, 120, 880, 600)
+        step = 37
+        ctx.not_done()
+        return
+    }
+
+    if step == 37 {
+        # The Cuboid replaces the Circle in the same set.
+        settle_run = 0
+        settle_tries = 0
+        _open(ctx)
+        step = 38
+        ctx.not_done()
+        return
+    }
+
+    if step == 38 {
+        if not ctx.screen_open() {
+            ctx.not_done()
+            return
+        }
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        step = 39
+        ctx.not_done()
+        return
+    }
+
+    if step == 39 {
+        ctx.click_screen(65, 40, 0)
+        step = 40
+        ctx.not_done()
+        return
+    }
+
+    if step == 40 {
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        step = 41
+        ctx.not_done()
+        return
+    }
+
+    if step == 41 {
+        # Row 3 is Cuboid.
+        ctx.click_screen(155, 80, 0)
+        step = 42
+        ctx.not_done()
+        return
+    }
+
+    if step == 42 {
+        ctx.click_screen(85, 160, 0)
+        step = 43
+        ctx.not_done()
+        return
+    }
+
+    if step == 43 {
+        # The Cuboid's rows: X 0, Y 1, Z 2, Walls 3, Centred origin 4.
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        step = 44
+        ctx.not_done()
+        return
+    }
+
+    if step == 44 {
+        # X 4.
+        _type_property(ctx, 0, "4")
+        step = 45
+        ctx.not_done()
+        return
+    }
+
+    if step == 45 {
+        # Y 2.
+        _type_property(ctx, 1, "2")
+        step = 46
+        ctx.not_done()
+        return
+    }
+
+    if step == 46 {
+        # Z 4.
+        _type_property(ctx, 2, "4")
+        step = 47
+        ctx.not_done()
+        return
+    }
+
+    if step == 47 {
+        # The Centred origin box at (320, 150), 20 by 20, turns the box from the origin corner to
+        # the origin cell's own centre.
+        ctx.click_screen(330, 160, 0)
+        step = 48
+        ctx.not_done()
+        return
+    }
+
+    if step == 48 {
+        ctx.press_screen_key(256, false, false, true)
+        step = 49
+        ctx.not_done()
+        return
+    }
+
+    if step == 49 {
+        ctx.stall(1200)
+        step = 50
+        ctx.not_done()
+        return
+    }
+
+    if step == 50 {
+        if ctx.screen_open() {
+            ctx.not_done()
+            return
+        }
+        step = 51
+        ctx.not_done()
+        return
+    }
+
+    if step == 51 {
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        step = 52
+        ctx.not_done()
+        return
+    }
+
+    if step == 52 {
+        if not ctx.world_overlay_drawn() {
+            ctx.not_done()
+            return
+        }
+        step = 53
+        ctx.not_done()
+        return
+    }
+
+    if step == 53 {
+        if not _guide_drawn(ctx, 400, 120, 880, 600) {
+            ctx.not_done()
+            return
+        }
+        settle_run = 0
+        settle_tries = 0
+        step = 54
+        ctx.not_done()
+        return
+    }
+
+    if step == 54 {
+        if not _settled(ctx, 400, 120, 880, 600) {
+            ctx.not_done()
+            return
+        }
+        ctx.screenshot().equals(r"screenshots/edge_shape_cutoff_cuboid", 400, 120, 880, 600)
+        step = 55
+        ctx.not_done()
+        return
+    }
+
+    if step == 55 {
+        # The Polygon replaces the Cuboid in the same set.
+        settle_run = 0
+        settle_tries = 0
+        _open(ctx)
+        step = 56
+        ctx.not_done()
+        return
+    }
+
+    if step == 56 {
+        if not ctx.screen_open() {
+            ctx.not_done()
+            return
+        }
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        step = 57
+        ctx.not_done()
+        return
+    }
+
+    if step == 57 {
+        ctx.click_screen(65, 40, 0)
+        step = 58
+        ctx.not_done()
+        return
+    }
+
+    if step == 58 {
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        step = 59
+        ctx.not_done()
+        return
+    }
+
+    if step == 59 {
+        # Row 11 is Polygon.
+        ctx.click_screen(155, 80, 0)
+        step = 60
+        ctx.not_done()
+        return
+    }
+
+    if step == 60 {
+        ctx.click_screen(85, 320, 0)
+        step = 61
+        ctx.not_done()
+        return
+    }
+
+    if step == 61 {
+        # The Polygon's rows: Sides 0, Radius 1, Direction 2, Rotation 3, Depth 4, Even mode 5.
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        step = 62
+        ctx.not_done()
+        return
+    }
+
+    if step == 62 {
+        # Sides 4.
+        _type_property(ctx, 0, "4")
+        step = 63
+        ctx.not_done()
+        return
+    }
+
+    if step == 63 {
+        # Radius 1.5, the value whose square ring puts one cell on the epsilon.
+        _type_property(ctx, 1, "1.5")
+        step = 64
+        ctx.not_done()
+        return
+    }
+
+    if step == 64 {
+        # The Direction enum's left arrow wraps X to Z, so the ring faces the camera.
+        ctx.click_screen(280, 120, 0)
+        step = 65
+        ctx.not_done()
+        return
+    }
+
+    if step == 65 {
+        ctx.press_screen_key(256, false, false, true)
+        step = 66
+        ctx.not_done()
+        return
+    }
+
+    if step == 66 {
+        ctx.stall(1200)
+        step = 67
+        ctx.not_done()
+        return
+    }
+
+    if step == 67 {
+        if ctx.screen_open() {
+            ctx.not_done()
+            return
+        }
+        step = 68
+        ctx.not_done()
+        return
+    }
+
+    if step == 68 {
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        step = 69
+        ctx.not_done()
+        return
+    }
+
+    if step == 69 {
+        if not ctx.world_overlay_drawn() {
+            ctx.not_done()
+            return
+        }
+        step = 70
+        ctx.not_done()
+        return
+    }
+
+    if step == 70 {
+        if not _guide_drawn(ctx, 400, 120, 880, 600) {
+            ctx.not_done()
+            return
+        }
+        settle_run = 0
+        settle_tries = 0
+        step = 71
+        ctx.not_done()
+        return
+    }
+
+    if step == 71 {
+        if not _settled(ctx, 400, 120, 880, 600) {
+            ctx.not_done()
+            return
+        }
+        ctx.screenshot().equals(r"screenshots/edge_shape_cutoff_polygon", 400, 120, 880, 600)
+        step = 72
+        ctx.not_done()
+        return
+    }
+
+    if step == 72 {
+        # W10: put the run back the way it was found, with the guide off.
+        _open(ctx)
+        step = 73
+        ctx.not_done()
+        return
+    }
+
+    if step == 73 {
+        if not ctx.screen_open() {
+            ctx.not_done()
+            return
+        }
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        step = 74
+        ctx.not_done()
+        return
+    }
+
+    if step == 74 {
+        ctx.click_screen(15, 15, 0)
+        step = 75
+        ctx.not_done()
+        return
+    }
+
+    if step == 75 {
+        ctx.press_screen_key(256, false, false, true)
+        step = 76
+        ctx.not_done()
+        return
+    }
+
+    if step == 76 {
+        if ctx.screen_open() {
+            ctx.not_done()
+            return
+        }
+        step = 77
+        ctx.not_done()
+        return
+    }
+
+    if step == 77 {
+        # Put the client's GUI scale back to the one its own automatic setting picks for the
+        # runner's 1280 by 720 window, so a later test that sets no scale finds the layout this
+        # one did. The captures above ran at the scale this test set.
+        ctx.set_gui_scale(3)
+    }
+}
+
+# Opens the screen: the port's open is on B, so its run presses the world key, while the
+# reference's opener is a Forge KeyMapping that only the game's own key handling reaches.
+
+local _open(ctx: TestTickContext) {
+    if me.is_reference() {
+        ctx.press_game_key(66)
+        return
+    }
+    ctx.press_world_key(66, false)
+}
+
+# Whether a frame has drawn the enabled guide: the golden's own crop now differs from the guide-off
+# baseline taken when the room settled. A reference run computes a shape on a thread of its own and
+# draws nothing until it is ready, and it sets no mark a grug test reads, so the crop is the signal
+# both runs share; the settle wait that follows pins the rest of the shape's generation (#2066).
+
+local _guide_drawn(ctx: TestTickContext, x1: number, y1: number, x2: number, y2: number) bool {
+    if not settle_b.has() {
+        settle_b.set(ctx.screenshot().capture(x1, y1, x2, y2))
+        return false
+    }
+    settle_b.set(settle_b.unwrap().capture(x1, y1, x2, y2))
+    return settle_b.unwrap().change_from(baseline.unwrap()) > 0
+}
+
+# True once forty captures of the golden's own crop in a row agree, so the golden is accepted from a
+# state that has stopped moving: a set's name fades from green to white over 20 ticks and its block
+# count is final only after the next world pass, so a capture taken on a tick count can catch either.
+# Forty captures span at least forty world ticks, which outlasts the fade, so a fade still running
+# changes one of them; a loader that shares the game thread may serve the same drawn frame to ten
+# ticks in a row, which is why two frames are not enough. The two entities are reused for the whole
+# wait because a fresh ctx.screenshot() per attempt is a rooted image per attempt, about 2.3 MB
+# each, and the one frame this waits on never settled before, which ran two loaders out of memory
+# after about six hundred attempts (#2076). A frame that still moves after 400 attempts now fails
+# the test and names itself, instead of consuming its ticks. The crop is the golden's own, so what
+# the run compares is what the golden compares. See #1752.
+local _settled(ctx: TestTickContext, x1: number, y1: number, x2: number, y2: number) bool {
+    # Every read is one attempt, the read that creates the pair included, so this cap is the
+    # number of captures it names rather than one more.
+    settle_tries = settle_tries + 1
+    if settle_tries > 400 {
+        ctx.assert(false, "The capture's frame was still moving after 400 captures, so it cannot be pinned.")
+        return false
+    }
+    if not settle_a.has() {
+        # The pair is created once: a fresh ctx.screenshot() per attempt is a rooted image per
+        # attempt, about 2.3 MB each, and a frame that never settles would leak one per tick (#2076).
+        settle_a.set(ctx.screenshot().capture(x1, y1, x2, y2))
+        settle_b.set(ctx.screenshot().capture(x1, y1, x2, y2))
+        settle_run = 0
+        settle_flip = false
+        return false
+    }
+    # The attempt captures into the older of the pair and compares it with the other, then the
+    # next attempt takes the other, so each attempt is still one capture of a newly drawn frame.
+    if settle_flip {
+        settle_b.set(settle_b.unwrap().capture(x1, y1, x2, y2))
+        if settle_b.unwrap().change_from(settle_a.unwrap()) > 0 {
+            settle_run = 0
+        } else {
+            settle_run = settle_run + 1
+        }
+    } else {
+        settle_a.set(settle_a.unwrap().capture(x1, y1, x2, y2))
+        if settle_a.unwrap().change_from(settle_b.unwrap()) > 0 {
+            settle_run = 0
+        } else {
+            settle_run = settle_run + 1
+        }
+    }
+    settle_flip = not settle_flip
+    return settle_run >= 39
+}
+
+# Types a number into a property row's field and presses its Set: the field at (290, 70 + 20*row)
+# is clicked, Home moves the caret before the old value, twenty Deletes empty a field of any width
+# the panel has, the digits are typed one key at a time, and Set at (340, 70 + 20*row) applies it.
+# One tick does the whole edit, as the config test does.
+
+local _type_property(ctx: TestTickContext, row: number, text: string) {
+    ctx.click_screen(315, 80 + row * 20, 0)
+    ctx.press_screen_key(268, false, false, true)
+    pressed: number = 0
+    while pressed < 20 {
+        ctx.press_screen_key(261, false, false, true)
+        pressed = pressed + 1
+    }
+    _type_keys(ctx, text)
+    ctx.click_screen(355, 80 + row * 20, 0)
+}
+
+# Types a text one key at a time, the way a player at the keyboard does: a letter is its key with
+# shift for a capital, and a digit, a lower-case letter or a period is the key that types it.
+
+local _type_keys(ctx: TestTickContext, text: string) {
+    i: number = 0
+    while i < String.length(text) {
+        character: string = String.substring(text, i, i + 1)
+        upper: number = String.index_of("ABCDEFGHIJKLMNOPQRSTUVWXYZ", character)
+        if upper >= 0 {
+            ctx.press_screen_key(65 + upper, false, true, true)
+        } else {
+            ctx.press_screen_key(_key_code(character), false, false, true)
+        }
+        i = i + 1
+    }
+}
+
+# The key code of a typed character: a digit is its ASCII code, and a lower-case letter is the code
+# of its capital. The period keys the 46 that types a decimal point.
+
+local _key_code(character: string) number {
+    digit: number = String.index_of("0123456789", character)
+    if digit >= 0 {
+        return 48 + digit
+    }
+    lower: number = String.index_of("abcdefghijklmnopqrstuvwxyz", character)
+    if lower >= 0 {
+        return 65 + lower
+    }
+    if character == "-" {
+        return 45
+    }
+    if character == "." {
+        return 46
+    }
+    return 0
+}

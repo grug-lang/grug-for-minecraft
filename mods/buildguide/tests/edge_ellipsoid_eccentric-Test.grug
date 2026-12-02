@@ -1,0 +1,591 @@
+# An Ellipsoid whose semi-axes are X 25, Y 1 and Z 1, captured in the world: the room is rebuilt at
+# radius 27 and the set's origin is shifted three blocks up and twenty-three ahead, so the long rod
+# lies across the view face-on against the room's far wall. The axis ratio is the extreme the
+# reference's own per-cell edge test shows: the body is three cells tall through the middle, tapers
+# to one cell where the semi-major axis outruns the two short ones, then stops four cells short of
+# each end, leaving a detached single-cell tip at x -25 and x +25. The golden pins that discretised
+# outline including the gaps and the tips, which is the reference's own high-eccentricity result and
+# not a smoother ideal ellipsoid.
+# The crop is the full window width and 400 pixels tall, which holds the whole rod and the room's
+# wall above the floor seam, so the floor where a mob can stand is out of frame (see W9). Radius 27
+# keeps the ceiling at y 125 in b1.7.3, whose save puts the feet at y 70 in a 128-high world; radius
+# 30 placed it at 131, outside the world. The clearing digs far below the ground a later room
+# leaves, so the test fills the area back before it ends; a later test that steps off its own room
+# would otherwise fall to its death.
+step: number = 0
+# Whether the room and the GUI scale are already asked for. Step 0 repeats every tick until the
+# world settles, and asking for the room again rebuilds it, which schedules its light again, so the
+# settle answer would never be true.
+room: bool = false
+# Whether the noon pin has been asked for. It is asked once, and the 40-tick wait that follows
+# lets the client learn it before the room is built, so the frame is captured at noon.
+timed: bool = false
+# Whether that wait is over. Step 0 repeats every tick until the world settles, so the wait has to
+# run once: re-arming it on every pass gave the settle poll 40 ticks of delay between two reads.
+delayed: bool = false
+# The 40-tick delay before the room is built: a joined client learns the server's time from its
+# packet, so the room waits for it. Every other wait in this test ends on its own condition.
+waited: number = 0
+shifts: number = 0
+fill_z: number = 0
+ox: number = 0
+oy: number = 0
+oz: number = 0
+
+# The pair of captures _settled reuses, how many captures in a row have matched, how many attempts
+# it has made, and which of the pair holds the older image. The pair is fixed because a fresh
+# ctx.screenshot() per attempt roots a new image in the session for the rest of the run (#2076).
+settle_a: Option[Screenshot] = Option.new()
+settle_b: Option[Screenshot] = Option.new()
+settle_run: number = 0
+settle_tries: number = 0
+settle_flip: bool = false
+
+# The guide-off crop of the capture's rectangle, taken once the room settled: the wait for the guide
+# compares against it, because a reference run draws a shape only when its own thread finished and
+# sets no overlay mark a grug test reads (#2066).
+baseline: Option[Screenshot] = Option.new()
+
+export init(ctx: TestInitContext) {
+    # The reset's sixteen deletes and the capture's own steps add more one-click ticks than the
+    # default 200 allows on the game's slower legs; every wait is condition-bounded.
+    ctx.set_max_ticks(2400)
+}
+
+export tick(ctx: TestTickContext) {
+    if step == 0 {
+        # W1: a world capture runs at GUI scale 1, where every widget sits at its stated GUI
+        # coordinate and the shape list's fifteen dropdown rows all fit the 720-pixel window. The
+        # runner snapped the player to the block centre, so floor() of the feet is the block the
+        # player stands in, which is the row a fresh set's origin lands on.
+        if not me.owned_screens_supported() or not me.world_overlay_supported() or me.on_dedicated_server() {
+            return
+        }
+        # The crop's wall is more than 25 blocks away, where the level's fog takes the sky's
+        # colour, so the hour the frames land on tints it. Noon is 6000, whose darkness stays 0 for
+        # about 5000 ticks either side, which covers the whole test budget. A joined client learns
+        # the time from the server's packet, so the room is built only after the 40 ticks.
+        if not timed {
+            level: Level = ctx.get_client_level()
+            level.set_time(6000)
+            timed = true
+        }
+        if not delayed {
+            if waited < 40 {
+                waited = waited + 1
+                ctx.not_done()
+                return
+            }
+            waited = 0
+            delayed = true
+        }
+        if not room {
+            ctx.set_gui_scale(1)
+            ctx.set_box_radius(27)
+            room = true
+        }
+        if not ctx.world_settled() {
+            # The room's 57 by 57 shell and its 33-wide clearing need more frames to reach the
+            # client than a fixed count allowed on the older loaders, so the wait ends on the
+            # condition and the test's own tick budget bounds it. See coverage_render-Test.grug.
+            ctx.not_done()
+            return
+        }
+        feet: Vec3 = ctx.get_player().position()
+        ox = Math.floor(feet.x())
+        oy = Math.floor(feet.y())
+        oz = Math.floor(feet.z())
+        # The guide-off crop the capture's own rectangle is compared against, taken at the pinned
+        # noon so a later clock change cannot read as a drawn shape on its own.
+        level2: Level = ctx.get_client_level()
+        level2.set_time(6000)
+        baseline.set(ctx.screenshot().capture(0, 120, 1280, 400))
+        step = 1
+        ctx.not_done()
+        return
+    }
+
+    if step == 1 {
+        # W2: the port's about.json declares its open on B, so its run presses the world key, while
+        # the reference's opener is a Forge KeyMapping that only the game's own key handling
+        # reaches.
+        _open(ctx)
+        step = 2
+        ctx.not_done()
+        return
+    }
+
+    if step == 2 {
+        # W3: the screen has to be open and drawn before its tabs can be clicked.
+        if not ctx.screen_open() {
+            ctx.not_done()
+            return
+        }
+        if not ctx.overlay_drawn() {
+            ctx.not_done()
+            return
+        }
+        ctx.assert(ctx.screen_width() == 1280, "GUI scale 1 should give a 1280-pixel window.")
+        step = 3
+        ctx.not_done()
+        return
+    }
+
+    if step == 3 {
+        # W4: the reset happens on the Shape list tab, which holds the dropdown, Delete and Add.
+        ctx.click_screen(315, 40, 0)
+        step = 4
+        ctx.not_done()
+        return
+    }
+
+    if step == 4 {
+        if not ctx.overlay_drawn() {
+            ctx.not_done()
+            return
+        }
+        step = 5
+        ctx.not_done()
+        return
+    }
+
+    if step == 5 {
+        # W5: the dropdown's V is at (145, 70), 20 by 20. The list is the child screen
+        # Screen.open_over draws over this one: it starts at (5, 90), is 160 wide, and its
+        # 20-pixel rows are clicked at 100 + 20*i. The pick writes iShapeNew, so Add appends that
+        # shape at its registry defaults. Row 5 is Ellipsoid.
+        ctx.click_screen(155, 80, 0)
+        step = 6
+        ctx.not_done()
+        return
+    }
+
+    if step == 6 {
+        ctx.click_screen(85, 200, 0)
+        step = 7
+        ctx.not_done()
+        return
+    }
+
+    if step == 7 {
+        # Delete at (5, 155), 160 wide, removes the current set; sixteen clicks leave no set even
+        # if the run arrived with several, and a click past the last set does nothing.
+        ctx.click_screen(85, 165, 0)
+        shifts = shifts + 1
+        if shifts < 16 {
+            ctx.not_done()
+            return
+        }
+        shifts = 0
+        step = 8
+        ctx.not_done()
+        return
+    }
+
+    if step == 8 {
+        # Add at (5, 90), 160 wide and 20 high, appends iShapeNew at the player's feet and selects
+        # it.
+        ctx.click_screen(85, 100, 0)
+        step = 9
+        ctx.not_done()
+        return
+    }
+
+    if step == 9 {
+        # W6: the Shape tab is where the set's origin row and its property panel are.
+        ctx.click_screen(65, 40, 0)
+        step = 10
+        ctx.not_done()
+        return
+    }
+
+    if step == 10 {
+        if not ctx.overlay_drawn() {
+            ctx.not_done()
+            return
+        }
+        step = 11
+        ctx.not_done()
+        return
+    }
+
+    if step == 11 {
+        # W7: the origin Y row's + at (145, 155), 20 by 20, shifts the set one block up; three
+        # clicks put the rod at eye level, away from the floor where a mob could stand.
+        ctx.click_screen(155, 165, 0)
+        shifts = shifts + 1
+        if shifts < 3 {
+            ctx.not_done()
+            return
+        }
+        shifts = 0
+        step = 12
+        ctx.not_done()
+        return
+    }
+
+    if step == 12 {
+        # The origin Z row's + at (145, 175) shifts the set one block ahead; 23 clicks put the
+        # origin at oz + 23, far enough that the 51-block rod fits a 1280-pixel crop.
+        ctx.click_screen(155, 185, 0)
+        shifts = shifts + 1
+        if shifts < 23 {
+            ctx.not_done()
+            return
+        }
+        shifts = 0
+        step = 13
+        ctx.not_done()
+        return
+    }
+
+    if step == 13 {
+        # The Ellipsoid's rows: semi-axis X 0, Y 1, Z 2, Dome 3, Even mode 4. The typed semi-major
+        # axis replaces the default 3.0, and its Set regenerates the rod.
+        _type_property(ctx, 0, "25")
+        step = 14
+        ctx.not_done()
+        return
+    }
+
+    if step == 14 {
+        _type_property(ctx, 1, "1")
+        step = 15
+        ctx.not_done()
+        return
+    }
+
+    if step == 15 {
+        _type_property(ctx, 2, "1")
+        step = 16
+        ctx.not_done()
+        return
+    }
+
+    if step == 16 {
+        # W8: the enable box at (5, 5), 20 by 20, is off at the start of every test, so one click
+        # turns the guide on for the capture.
+        ctx.click_screen(15, 15, 0)
+        step = 17
+        ctx.not_done()
+        return
+    }
+
+    if step == 17 {
+        ctx.press_screen_key(256, false, false, true)
+        step = 18
+        ctx.not_done()
+        return
+    }
+
+    if step == 18 {
+        # The reference fades a completed set from green to white for one second, so the stall
+        # waits that duration out rather than pinning a colour that depends on timing. The port
+        # generates in the drawing frame, so for it the stall only costs time.
+        ctx.stall(1200)
+        step = 19
+        ctx.not_done()
+        return
+    }
+
+    if step == 19 {
+        # The close lands on a later tick than the press.
+        if ctx.screen_open() {
+            ctx.not_done()
+            return
+        }
+        step = 20
+        ctx.not_done()
+        return
+    }
+
+    if step == 20 {
+        if not ctx.world_settled() {
+            # The settle is bounded by frames, not ticks, and the old loaders need more of them
+            # than a fixed 200-tick guard allows at the runner's clock speed: the wait ends on the
+            # condition and the test's own tick budget bounds it, as the room's settle at the top
+            # does. See coverage_render-Test.grug.
+            ctx.not_done()
+            return
+        }
+        step = 21
+        ctx.not_done()
+        return
+    }
+
+    if step == 21 {
+        if not ctx.world_overlay_drawn() {
+            ctx.not_done()
+            return
+        }
+        step = 22
+        ctx.not_done()
+        return
+    }
+
+    if step == 22 {
+        # W9: the crop first has to differ from the guide-off baseline, because a reference run
+        # computes a shape on a thread of its own and draws nothing until it is ready (#2066).
+        if not _guide_drawn(ctx, 0, 120, 1280, 400) {
+            ctx.not_done()
+            return
+        }
+        settle_run = 0
+        settle_tries = 0
+        step = 23
+        ctx.not_done()
+        return
+    }
+
+    if step == 23 {
+        # The capture is taken from a state that has stopped moving: forty captures of this crop
+        # have to agree before the golden is compared. The 400-pixel height keeps the floor seam
+        # and the mobs the runner does not clear out of frame, while the full width holds both
+        # detached tips.
+        if not _settled(ctx, 0, 120, 1280, 400) {
+            ctx.not_done()
+            return
+        }
+        ctx.screenshot().equals(r"screenshots/edge_ellipsoid_eccentric", 0, 120, 1280, 400)
+        step = 24
+        ctx.not_done()
+        return
+    }
+
+    if step == 24 {
+        # W10: put the run back the way it was found, with the guide off.
+        _open(ctx)
+        step = 25
+        ctx.not_done()
+        return
+    }
+
+    if step == 25 {
+        if not ctx.screen_open() {
+            ctx.not_done()
+            return
+        }
+        if not ctx.overlay_drawn() {
+            ctx.not_done()
+            return
+        }
+        step = 26
+        ctx.not_done()
+        return
+    }
+
+    if step == 26 {
+        ctx.click_screen(15, 15, 0)
+        step = 27
+        ctx.not_done()
+        return
+    }
+
+    if step == 27 {
+        ctx.press_screen_key(256, false, false, true)
+        step = 28
+        ctx.not_done()
+        return
+    }
+
+    if step == 28 {
+        if ctx.screen_open() {
+            ctx.not_done()
+            return
+        }
+        step = 29
+        ctx.not_done()
+        return
+    }
+
+    if step == 29 {
+        # The radius-27 room clears the test area down to oy - 29, far below the ground a later
+        # radius-3 room leaves (it clears only to oy - 5, and its floor at oy - 4 covers just its
+        # own seven blocks). Put the ground back at oy - 16, the top a radius-13 room's own clearing
+        # leaves, so a later test that steps off its room falls as far as it would after any of the
+        # other world captures instead of into this room's shaft. The later buildguide rooms use
+        # radius 13 or the default 3, whose clears stop at oy - 15 and oy - 5, so this layer
+        # survives them.
+        fill_z = oz - 16
+        step = 30
+        ctx.not_done()
+        return
+    }
+
+    if step == 30 {
+        # One 33-wide row per tick: 1.2.5 relights the neighbourhood after every placement outside a
+        # batch, and the whole layer at once is a long stall there.
+        level: Level = ctx.get_client_level()
+        x: number = ox - 16
+        while x <= ox + 16 {
+            level.place_block(x, oy - 16, fill_z, "minecraft:stone")
+            x = x + 1
+        }
+        fill_z = fill_z + 1
+        if fill_z <= oz + 16 {
+            ctx.not_done()
+            return
+        }
+        step = 31
+        ctx.not_done()
+        return
+    }
+
+    if step == 31 {
+        if not ctx.world_settled() {
+            # This layer is the largest edit any capture test makes, and on 1.20.6 the server
+            # computes its light. Run 46415669025 failed here at a fixed 200-tick guard with the
+            # server 2401 ticks behind, while the radius-27 room's own settle took about that long,
+            # so the wait now ends on the condition and the test's own 2400-tick budget (24000
+            # game ticks at the runner's 10x speed) is the only bound. See coverage_render-Test.grug.
+            ctx.not_done()
+            return
+        }
+        step = 32
+        ctx.not_done()
+        return
+    }
+
+    if step == 32 {
+        # Put the client's GUI scale back to the one its own automatic setting picks for the
+        # runner's 1280 by 720 window, so a later test that sets no scale finds the layout this
+        # one did. The capture above ran at the scale this test set.
+        ctx.set_gui_scale(3)
+    }
+}
+
+# Opens the screen: the port's open is on B, so its run presses the world key, while the
+# reference's opener is a Forge KeyMapping that only the game's own key handling reaches.
+
+local _open(ctx: TestTickContext) {
+    if me.is_reference() {
+        ctx.press_game_key(66)
+        return
+    }
+    ctx.press_world_key(66, false)
+}
+
+# Whether a frame has drawn the enabled guide: the capture's own crop now differs from the
+# guide-off baseline taken at the pinned noon. A reference run computes a shape on a thread of its
+# own and draws nothing until it is ready, and it sets no mark a grug test reads, so the crop is the
+# signal both runs share (#2066). The clock is pinned before every read for the same reason
+# _settled pins it: the crop holds the far wall's fog, whose colour follows the world clock.
+
+local _guide_drawn(ctx: TestTickContext, x1: number, y1: number, x2: number, y2: number) bool {
+    level: Level = ctx.get_client_level()
+    level.set_time(6000)
+    if not settle_b.has() {
+        settle_b.set(ctx.screenshot().capture(x1, y1, x2, y2))
+        return false
+    }
+    settle_b.set(settle_b.unwrap().capture(x1, y1, x2, y2))
+    return settle_b.unwrap().change_from(baseline.unwrap()) > 0
+}
+
+# True once forty captures of the golden's own crop in a row agree, so the golden is accepted from a
+# state that has stopped moving: a set's name fades from green to white over 20 ticks and its block
+# count is final only after the next world pass, so a capture taken on a tick count can catch either.
+# Forty captures span at least forty world ticks, which outlasts the fade, so a fade still running
+# changes one of them; a loader that shares the game thread may serve the same drawn frame to ten
+# ticks in a row, which is why two frames are not enough. The two entities are reused for the whole
+# wait because a fresh ctx.screenshot() per attempt is a rooted image per attempt, about 2.3 MB
+# each, and the one frame this waits on never settled before, which ran two loaders out of memory
+# after about six hundred attempts (#2076). A frame that still moves after 400 attempts now fails
+# the test and names itself, instead of consuming its ticks. This crop holds the room's fog, whose
+# colour follows the world clock, so the clock is pinned before every attempt: the pin at setup is
+# 40 ticks old by now, and the frame needs one clock state to settle in. The crop is the golden's
+# own, so what the run compares is what the golden compares. See #1752.
+local _settled(ctx: TestTickContext, x1: number, y1: number, x2: number, y2: number) bool {
+    # Every read is one attempt, the read that creates the pair included, so this cap is the
+    # number of captures it names rather than one more.
+    settle_tries = settle_tries + 1
+    if settle_tries > 400 {
+        ctx.assert(false, "The capture's frame was still moving after 400 captures, so it cannot be pinned.")
+        return false
+    }
+    # The crop holds the room's fog, whose colour follows the world clock, so the pin is repeated
+    # before every attempt: the one at setup is 40 ticks old by now, and the frame needs a single
+    # clock state to settle in.
+    level: Level = ctx.get_client_level()
+    level.set_time(6000)
+    if not settle_a.has() {
+        # The pair is created once: a fresh ctx.screenshot() per attempt is a rooted image per
+        # attempt, about 2.3 MB each, and a frame that never settles would leak one per tick (#2076).
+        settle_a.set(ctx.screenshot().capture(x1, y1, x2, y2))
+        settle_b.set(ctx.screenshot().capture(x1, y1, x2, y2))
+        settle_run = 0
+        settle_flip = false
+        return false
+    }
+    # The attempt captures into the older of the pair and compares it with the other, then the
+    # next attempt takes the other, so each attempt is still one capture of a newly drawn frame.
+    if settle_flip {
+        settle_b.set(settle_b.unwrap().capture(x1, y1, x2, y2))
+        if settle_b.unwrap().change_from(settle_a.unwrap()) > 0 {
+            settle_run = 0
+        } else {
+            settle_run = settle_run + 1
+        }
+    } else {
+        settle_a.set(settle_a.unwrap().capture(x1, y1, x2, y2))
+        if settle_a.unwrap().change_from(settle_b.unwrap()) > 0 {
+            settle_run = 0
+        } else {
+            settle_run = settle_run + 1
+        }
+    }
+    settle_flip = not settle_flip
+    return settle_run >= 39
+}
+
+# Types a number into a property row's field and presses its Set: the field at (290, 70 + 20*row)
+# is clicked, Home moves the caret before the old value, twenty Deletes empty a field of any width
+# the panel has, the digits are typed one key at a time, and Set at (340, 70 + 20*row) applies it.
+# One tick does the whole edit, as the config test does.
+
+local _type_property(ctx: TestTickContext, row: number, text: string) {
+    ctx.click_screen(315, 80 + row * 20, 0)
+    ctx.press_screen_key(268, false, false, true)
+    pressed: number = 0
+    while pressed < 20 {
+        ctx.press_screen_key(261, false, false, true)
+        pressed = pressed + 1
+    }
+    _type_keys(ctx, text)
+    ctx.click_screen(355, 80 + row * 20, 0)
+}
+
+# Types a text one key at a time, the way a player at the keyboard does: a digit or a lower-case
+# letter is the key that types it.
+
+local _type_keys(ctx: TestTickContext, text: string) {
+    i: number = 0
+    while i < String.length(text) {
+        character: string = String.substring(text, i, i + 1)
+        upper: number = String.index_of("ABCDEFGHIJKLMNOPQRSTUVWXYZ", character)
+        if upper >= 0 {
+            ctx.press_screen_key(65 + upper, false, true, true)
+        } else {
+            ctx.press_screen_key(_key_code(character), false, false, true)
+        }
+        i = i + 1
+    }
+}
+
+# The key code of a typed character: a digit is its ASCII code, and a lower-case letter is the code
+# of its capital.
+
+local _key_code(character: string) number {
+    digit: number = String.index_of("0123456789", character)
+    if digit >= 0 {
+        return 48 + digit
+    }
+    lower: number = String.index_of("abcdefghijklmnopqrstuvwxyz", character)
+    if lower >= 0 {
+        return 65 + lower
+    }
+    if character == "-" {
+        return 45
+    }
+    return 0
+}
