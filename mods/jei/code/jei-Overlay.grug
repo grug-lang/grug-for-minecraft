@@ -347,20 +347,18 @@ export key(ctx: OverlayKeyContext) {
         return
     }
     # The bookmark key toggles the ingredient under the pointer: the reference's BookmarkInputHandler
-    # removes it from the bookmark list and adds it at the front when it was not there. The pointer is
-    # not over the bookmark list, because that list's own script has already had the press and taken
-    # it. While the search field holds the keyboard a letter is the field's to type, which the
-    # reference's handler order gives it as well. A held key repeats, and only the first press
-    # toggles (#1741).
+    # removes it from the bookmark list and adds it at the front when it was not there, for every
+    # press event, a held key's repeat included. The pointer is not over the bookmark list, because
+    # that list's own script has already had the press and taken it. While the search field holds
+    # the keyboard a letter is the field's to type, which the reference's handler order gives it as
+    # well.
     if shown and ctx.key() == bookmark_key and not ctx.ctrl() and not (field_visible and focused) {
         index: number = _ingredient_index()
         if index < 0 {
             return
         }
         ctx.take()
-        if not ctx.repeat() {
-            _toggle_bookmark(search_item_at(query, index))
-        }
+        _toggle_bookmark(search_item_at(query, index))
         return
     }
     # A control chord is the screen's to handle, while a character the keyboard layout produces with

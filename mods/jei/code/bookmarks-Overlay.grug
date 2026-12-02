@@ -225,11 +225,9 @@ export key(ctx: OverlayKeyContext) {
             return
         }
         ctx.take()
-        if ctx.repeat() {
-            return
-        }
-        # BookmarkInputHandler removes the ingredient under the pointer before it adds one, and this
-        # list's item is always already bookmarked.
+        # BookmarkInputHandler handles every press event, a held key's repeat included, and removes
+        # the ingredient under the pointer each time: the list closes the gap, so the repeat finds
+        # the bookmark that shifted into the cell.
         _remove_at(position)
         _save()
         enabled = count > 0
