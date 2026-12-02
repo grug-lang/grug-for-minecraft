@@ -141,6 +141,7 @@ export tick(ctx: TestTickContext)
 .set_inventory_size(size: number)
 .set_light(value: number)
 .set_material(material_name: string)
+.set_opaque_cube()
 .set_shape()
 
 ## BlockPos

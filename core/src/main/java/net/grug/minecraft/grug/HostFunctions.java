@@ -6832,6 +6832,17 @@ public class HostFunctions {
             return;
         }
 
+        if (block.opaqueCube) {
+            // The two declarations contradict each other: an opaque cube is shaded per side, and a
+            // block drawn flat is lit as if it let light through. A bounded defect: the block
+            // keeps the opaque cube it declared.
+            GrugModTreeDefect.report(
+                    block.id
+                            + ": set_flat_lighting() cannot be declared on a block that declared"
+                            + " set_opaque_cube(), since an opaque cube is shaded per side.");
+            return;
+        }
+
         block.flatLighting = true;
     }
 
@@ -6842,7 +6853,8 @@ public class HostFunctions {
      * <p>That is for a machine the reference draws from a block entity renderer rather than from
      * the chunk's geometry, which is where a part that moves every tick and shares a plane with a
      * neighbour's part is drawn at the same precision the reference draws it. The block still has a
-     * model of its own, which is what its item form is drawn from, and it is still not a full cube.
+     * model of its own, which is what its item form is drawn from, and it is still not a full cube,
+     * unless it declared set_opaque_cube, whose cube blocks light and hides faces as a model does.
      */
     public static void BlockInitContext_set_frame_render(long contextId) {
         GrugBlockData block =
@@ -6926,6 +6938,43 @@ public class HostFunctions {
         if (block == null) return;
 
         block.material = materialName;
+    }
+
+    /**
+     * Declares that the block is a full, opaque cube even though it draws its own geometry: it
+     * blocks light and hides the faces of the blocks beside it, the way a block with a model does.
+     *
+     * <p>A block that draws its own geometry is otherwise not opaque, which is what lets a pipe or
+     * a machine be a shape no model JSON can express. A machine whose reference is a plain full
+     * cube, such as BuildCraft's pump, declares this so the cube it draws also behaves like one.
+     */
+    public static void BlockInitContext_set_opaque_cube(long contextId) {
+        GrugBlockData block =
+                requireBlockInitContext("BlockInitContext.set_opaque_cube", contextId);
+        if (block == null) return;
+
+        if (!block.customRender) {
+            // A bounded defect: a block that draws a model is already as opaque as its model says,
+            // so there is nothing for this call to change and the report names what to call first.
+            GrugModTreeDefect.report(
+                    block.id
+                            + ": set_opaque_cube() needs set_custom_render() or"
+                            + " set_frame_render() called before it, since a block that draws a"
+                            + " model is already as opaque as its model says.");
+            return;
+        }
+
+        if (block.flatLighting) {
+            // set_flat_lighting() refuses an opaque cube too, so whichever call came second is
+            // reported and the block keeps the declaration it had.
+            GrugModTreeDefect.report(
+                    block.id
+                            + ": set_opaque_cube() cannot be declared on a block that declared"
+                            + " set_flat_lighting(), since an opaque cube is shaded per side.");
+            return;
+        }
+
+        block.opaqueCube = true;
     }
 
     public static void BlockInitContext_set_display_tick(long contextId) {

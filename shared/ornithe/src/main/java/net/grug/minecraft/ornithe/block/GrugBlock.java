@@ -91,6 +91,18 @@ public class GrugBlock extends BlockWithBlockEntity {
     }
 
     /**
+     * Whether the block declared set_opaque_cube, so the cube it draws is a full, opaque one that
+     * hides its neighbours' faces and blocks light like a model does.
+     *
+     * <p>Like {@link #drawsCustomGeometryOnceDeclared}, this is readable while the {@code Block}
+     * constructor runs, before {@code blockFileId} is set: a missing entry answers false.
+     */
+    public boolean declaresOpaqueCube() {
+        GrugBlockData data = GrugDeclarations.blockDataByFileId.get(this.blockFileId);
+        return data != null && data.opaqueCube;
+    }
+
+    /**
      * Whether the custom geometry is drawn flat, declared by set_flat_lighting: every face at the
      * light of the block's own position, with no per-side shade.
      */

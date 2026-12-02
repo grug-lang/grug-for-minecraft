@@ -50,6 +50,13 @@ public class GrugBlockData {
     public boolean flatLighting = false;
 
     /**
+     * Whether the block is a full, opaque cube even though it draws its own geometry, declared by
+     * set_opaque_cube: it blocks light and hides the faces of the blocks beside it, the way a block
+     * with a model does.
+     */
+    public boolean opaqueCube = false;
+
+    /**
      * Whether the block's collision and selection boxes come from its shape export, declared by
      * set_shape. When it does, the loader asks the script for the boxes at a position rather than
      * using the full cube, which is what lets a shape follow its neighbours.

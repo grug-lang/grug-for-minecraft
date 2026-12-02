@@ -3,10 +3,12 @@
 # draws its own geometry, as the tank and the quarry do, because the tube is drawn in the frame pass
 # and a frame pass is only asked of a block that declares it draws its own geometry (#2035). The cube
 # itself is a plain model with no facing, so the block entity's render draws the same model on every
-# tick.
+# tick, and BlockPump is a plain full cube in the reference, so it blocks light and hides its
+# neighbours' faces as one (#2080).
 export init(ctx: BlockInitContext) {
     ctx.set_hardness(5.0)
     ctx.set_material("metal")
     ctx.set_block_entity(e"pump_entity")
     ctx.set_custom_render()
+    ctx.set_opaque_cube()
 }

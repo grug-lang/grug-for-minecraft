@@ -104,6 +104,72 @@ class HostFunctionsBlockInitContextTest {
     }
 
     @Test
+    void anOpaqueCubeIsDeclaredAfterCustomRender() {
+        GrugBlockData block = new GrugBlockData(BLOCK);
+        long context = contextId(block);
+
+        HostFunctions.BlockInitContext_set_custom_render(context);
+        HostFunctions.BlockInitContext_set_opaque_cube(context);
+
+        assertTrue(block.customRender, "It still draws its own geometry.");
+        assertTrue(block.opaqueCube, "The cube it draws also blocks light and hides faces.");
+        assertTrue(drain().isEmpty(), "A legal call reports nothing.");
+    }
+
+    @Test
+    void opaqueCubeBeforeCustomRenderIsReportedAndNotDeclared() {
+        GrugBlockData block = new GrugBlockData(BLOCK);
+
+        HostFunctions.BlockInitContext_set_opaque_cube(contextId(block));
+
+        assertFalse(block.opaqueCube, "Only a block that draws its own geometry can declare it.");
+        List<String> reports = drain();
+        assertEquals(1, reports.size(), "One report, for the author to fix.");
+        assertTrue(reports.get(0).contains(BLOCK), "It names the block: " + reports.get(0));
+        assertTrue(
+                reports.get(0).contains("set_custom_render"),
+                "It names the call that has to come first: " + reports.get(0));
+    }
+
+    @Test
+    void flatLightingAfterOpaqueCubeIsReportedAndNotDeclared() {
+        GrugBlockData block = new GrugBlockData(BLOCK);
+        long context = contextId(block);
+
+        HostFunctions.BlockInitContext_set_custom_render(context);
+        HostFunctions.BlockInitContext_set_opaque_cube(context);
+        HostFunctions.BlockInitContext_set_flat_lighting(context);
+
+        assertTrue(block.opaqueCube);
+        assertFalse(block.flatLighting, "An opaque cube is shaded per side, so it is not flat.");
+        List<String> reports = drain();
+        assertEquals(1, reports.size(), "One report, for the author to fix.");
+        assertTrue(reports.get(0).contains(BLOCK), "It names the block: " + reports.get(0));
+        assertTrue(
+                reports.get(0).contains("set_opaque_cube"),
+                "It names the declaration it contradicts: " + reports.get(0));
+    }
+
+    @Test
+    void opaqueCubeAfterFlatLightingIsReportedAndNotDeclared() {
+        GrugBlockData block = new GrugBlockData(BLOCK);
+        long context = contextId(block);
+
+        HostFunctions.BlockInitContext_set_custom_render(context);
+        HostFunctions.BlockInitContext_set_flat_lighting(context);
+        HostFunctions.BlockInitContext_set_opaque_cube(context);
+
+        assertTrue(block.flatLighting);
+        assertFalse(block.opaqueCube, "A flat block is lit as if it let light through.");
+        List<String> reports = drain();
+        assertEquals(1, reports.size(), "One report, for the author to fix.");
+        assertTrue(reports.get(0).contains(BLOCK), "It names the block: " + reports.get(0));
+        assertTrue(
+                reports.get(0).contains("set_flat_lighting"),
+                "It names the declaration it contradicts: " + reports.get(0));
+    }
+
+    @Test
     void flatLightingBeforeCustomRenderIsReportedAndNotDeclared() {
         GrugBlockData block = new GrugBlockData(BLOCK);
 

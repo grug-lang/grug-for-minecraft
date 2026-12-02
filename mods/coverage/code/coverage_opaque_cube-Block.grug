@@ -1,0 +1,9 @@
+# Fixture for the opaque_cube test: a full cube drawn by its block entity, which declared
+# set_opaque_cube, so it blocks light and hides its neighbours' faces like a block with a model.
+export init(ctx: BlockInitContext) {
+    ctx.set_hardness(1)
+    ctx.set_material("stone")
+    ctx.set_block_entity(e"coverage_opacity_entity")
+    ctx.set_custom_render()
+    ctx.set_opaque_cube()
+}

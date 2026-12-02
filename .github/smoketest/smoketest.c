@@ -382,13 +382,16 @@ static bool liquid_is_source(const char* name, int level) {
 static bool liquid_falls_into(const char* name) {
     return !toy_solid(name) && !toy_liquid(name);
 }
+// Whether a block stops light, which is not the same as being solid: a block that draws its own
+// geometry is solid to walk on, but it only blocks light when it declared set_opaque_cube (#2080).
+static bool toy_light_blocking(const char* name);
 // Block light as a real level holds it: the game spreads one level less per block through the six
-// neighbours and a solid block stops it. The scatter model this replaces (one level less per block of
-// Manhattan distance, whatever lay between) let a torch shine through the stone roof a fixture lays
-// over it, which no level does and which set_time-Test and overlay_crosses-Test both read (#1586). The
-// field is rebuilt over the world's own blocks when a read first follows a write, so a scan of
-// thousands of squares costs one walk of the world rather than one per square. A cell beyond the
-// field is more than a light's radius from every block the world holds, so it is dark.
+// neighbours and a block that blocks light stops it. The scatter model this replaces (one level less
+// per block of Manhattan distance, whatever lay between) let a torch shine through the stone roof a
+// fixture lays over it, which no level does and which set_time-Test and overlay_crosses-Test both read
+// (#1586). The field is rebuilt over the world's own blocks when a read first follows a write, so a
+// scan of thousands of squares costs one walk of the world rather than one per square. A cell beyond
+// the field is more than a light's radius from every block the world holds, so it is dark.
 #define LIGHT_RADIUS 15
 static signed char* light_field;
 static size_t* light_bucket[LIGHT_RADIUS + 1];
@@ -435,9 +438,10 @@ static void light_field_rebuild(void) {
     for (size_t i = 0; i < nworld; i++) {
         size_t c = light_index(world[i].x, world[i].y, world[i].z);
         int emission = toy_emission(world[i].name);
-        if (toy_solid(world[i].name)) {
-            // A solid cell is dark, which is what a read of it answers; an emitter that is itself
-            // solid (glowstone) still lights its neighbours, so its bucket starts here.
+        if (toy_light_blocking(world[i].name)) {
+            // A cell that blocks light is dark, which is what a read of it answers; an emitter that
+            // is itself such a block (glowstone) still lights its neighbours, so its bucket starts
+            // here.
             light_field[c] = -1;
             if (!emission) continue;
         } else if (emission) {
@@ -484,9 +488,9 @@ static int toy_block_light(long x, long y, long z) {
 }
 static int toy_sky_light(long x, long y, long z) {
     struct block* here = find_block(x, y, z);
-    if (here && toy_solid(here->name)) return 0;
+    if (here && toy_light_blocking(here->name)) return 0;
     for (size_t i = 0; i < nworld; i++)
-        if (world[i].x == x && world[i].z == z && world[i].y > y && toy_solid(world[i].name)) return 0;
+        if (world[i].x == x && world[i].z == z && world[i].y > y && toy_light_blocking(world[i].name)) return 0;
     return 15;
 }
 static bool toy_spawn_space(long x, long y, long z) {
@@ -2496,16 +2500,29 @@ static void clear_bes(void) {
 // set_explosion_resistance, set_light, set_block_entity, set_inventory_size, set_shape and
 // set_drops_nothing the BlockInitContext entries the toy world records. Any other setter a block
 // calls leaves the test STUBBED, since nothing here reads what it set.
+// Per-block registry: Block.init runs once per test on first placement, with set_hardness,
+// set_explosion_resistance, set_light, set_block_entity, set_inventory_size, set_shape and
+// set_drops_nothing the BlockInitContext entries the toy world records. Any other setter a block
+// calls leaves the test STUBBED, since nothing here reads what it set.
 // The host stores hardness, resistance and light as a float (HostFunctions.BlockInitContext_set_*),
 // and every loader computes the light level from that float, so the model keeps the same width: a
 // double 0.33333333 times 15 truncates to 4 where the game's float times 15 gives 5 (#2130).
-struct blockdef { const char* name; long be_file; long slots; bool shape; bool drops_nothing; float resistance; float light; };
+struct blockdef { const char* name; long be_file; long slots; bool shape; bool drops_nothing; bool custom_render; bool opaque_cube; float resistance; float light; };
 static struct blockdef* blockdefs;
 static size_t nblockdefs;
 // Block.init's own results. Block.init can place another undefined block, whose init nests inside
 // this one, so find_blockdef saves and restores it and keeps no pointer into `blockdefs`.
-struct binit { long be_file; long slots; const char* mod; bool shape; bool drops_nothing; float hardness; bool has_resistance; float resistance; float light; };
+struct binit { long be_file; long slots; const char* mod; bool shape; bool drops_nothing; bool custom_render; bool opaque_cube; float hardness; bool has_resistance; float resistance; float light; };
 static struct binit cur_binit;
+// A block that draws its own geometry is solid but see-through unless it declared set_opaque_cube;
+// a block with a model blocks light as its full cube does. The declarations are recorded here, so
+// the toy world's light reads answer what the real loaders do (#2080).
+static bool toy_light_blocking(const char* name) {
+    if (!toy_solid(name)) return false;
+    for (size_t i = 0; i < nblockdefs; i++)
+        if (!strcmp(blockdefs[i].name, name)) return !blockdefs[i].custom_render || blockdefs[i].opaque_cube;
+    return true;
+}
 
 // An entity string without a mod prefix names an entity of the mod the script is in (the grug
 // language's rule; coverage_fixture-Block.grug names "coverage_fixture_entity" that way).
@@ -2524,11 +2541,11 @@ static union grug_value BIC_set_block_entity(ARGS) {
     return none();
 }
 REGISTER("BlockInitContext", "set_block_entity", BIC_set_block_entity);
-// A declaration is not a request: set_material, set_display_tick, set_flat_lighting, set_frame_render
-// and set_custom_render say what the block is made of or how it would draw if the game asked, and the
-// toy world never asks because it draws no block. The request the host cannot answer is the capture,
-// which stubs at Screenshot.capture, so these record nothing and do not stub the test that places the
-// block. A declaration that no mod_api.json entry reads back costs a verdict and buys nothing (#1990).
+// A declaration is not a request: set_material, set_display_tick and set_flat_lighting say what the
+// block is made of or how it would draw if the game asked, and the toy world never asks because it
+// draws no block. The request the host cannot answer is the capture, which stubs at
+// Screenshot.capture, so these record nothing and do not stub the test that places the block. A
+// declaration that no mod_api.json entry reads back costs a verdict and buys nothing (#1990).
 static union grug_value BIC_declare(ARGS) { UNUSED; return none(); }
 // inventory_size-Test, set_item_out_of_range-Test and block_entity_me-Test read the size back. The
 // 1024 cap is this host's, not the game's, so a bigger size fails by name instead of allocating.
@@ -2594,8 +2611,16 @@ static union grug_value BIC_set_drops_nothing(ARGS) { UNUSED; cur_binit.drops_no
 REGISTER("BlockInitContext", "set_drops_nothing", BIC_set_drops_nothing);
 REGISTER("BlockInitContext", "set_display_tick", BIC_declare);
 REGISTER("BlockInitContext", "set_flat_lighting", BIC_declare);
-REGISTER("BlockInitContext", "set_frame_render", BIC_declare);
-REGISTER("BlockInitContext", "set_custom_render", BIC_declare);
+// set_custom_render and set_frame_render record that the block draws its own geometry, which is what
+// makes it see-through unless it also declared set_opaque_cube (#2080). set_material and
+// set_display_tick record nothing; see BIC_declare above.
+static union grug_value BIC_set_custom_render(ARGS) { UNUSED; cur_binit.custom_render = true; return none(); }
+REGISTER("BlockInitContext", "set_frame_render", BIC_set_custom_render);
+REGISTER("BlockInitContext", "set_custom_render", BIC_set_custom_render);
+// The cube a custom-rendered block draws is opaque only when this was declared, so the placement
+// records it; the opposite, a block that only draws its own geometry, stays see-through (#2080).
+static union grug_value BIC_set_opaque_cube(ARGS) { UNUSED; cur_binit.opaque_cube = true; return none(); }
+REGISTER("BlockInitContext", "set_opaque_cube", BIC_set_opaque_cube);
 
 enum { BLOCK_UNRESOLVED = -2, BLOCK_NO_ENTITY = -1 };  // anything else is the BlockEntity file's index
 // Runs Block.init once per name per test and answers the block's BlockEntity file. A "grug:" name
@@ -2614,6 +2639,8 @@ static long resolve_block(const char* name) {
         blockdefs[idx].name = keep(xstrdup(name));
         blockdefs[idx].be_file = BLOCK_NO_ENTITY;
         blockdefs[idx].shape = false;
+        blockdefs[idx].custom_render = false;
+        blockdefs[idx].opaque_cube = false;
         // Block.init has no entity to hold: create, run, drop.
         void* ent = grug_create_entity(g_state, fi->file_id);
         struct binit outer = cur_binit;
@@ -2621,6 +2648,8 @@ static long resolve_block(const char* name) {
         cur_binit.slots = 0;
         cur_binit.shape = false;
         cur_binit.drops_nothing = false;
+        cur_binit.custom_render = false;
+        cur_binit.opaque_cube = false;
         cur_binit.hardness = 0.0;
         cur_binit.has_resistance = false;
         cur_binit.resistance = 0.0;
@@ -2631,6 +2660,8 @@ static long resolve_block(const char* name) {
         long result = cur_binit.be_file, slots = cur_binit.slots;
         bool shape = cur_binit.shape;
         bool drops_nothing = cur_binit.drops_nothing;
+        bool custom_render = cur_binit.custom_render;
+        bool opaque_cube = cur_binit.opaque_cube;
         float hardness = cur_binit.hardness;
         bool has_resistance = cur_binit.has_resistance;
         float resistance = cur_binit.resistance;
@@ -2640,6 +2671,8 @@ static long resolve_block(const char* name) {
         blockdefs[idx].slots = slots;
         blockdefs[idx].shape = shape;
         blockdefs[idx].drops_nothing = drops_nothing;
+        blockdefs[idx].custom_render = custom_render;
+        blockdefs[idx].opaque_cube = opaque_cube;
         blockdefs[idx].light = light;
         // Every version's hardness setter makes the blast resistance at least the hardness, so a
         // block that never declared one reports its hardness; the loaders then apply the declaration.
