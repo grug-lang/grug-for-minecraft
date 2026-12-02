@@ -12,12 +12,14 @@
 # a block a tick, and the settle waits after it.
 # The reference's tube is a BuildCraft EntityBlock and not a grug block entity, so no saved number
 # can be read from it and it cannot be ticked through TestTickContext.tick_block_entity. The
-# reference branch writes TilePump's own NBT instead, and puts the tube one step above the value a
-# descended tube ends at: initialize() creates the tube there, and the tile's own first descent moves
-# it once, into the box the port's descent reaches, with the tube's top one hundredth below the
-# pump's bottom as setTubePosition leaves it. TilePump saves aimY as an int, tubeY as a float and
-# internalLiquid and liquidId as ints; a liquid id of 0 reads as empty, so the id is set with the
-# amount.
+# reference branch writes TilePump's own NBT instead, with tubeY one whole descent step above the
+# value a descended tube ends at (aimY + 0.01): initialize() creates the tube there, and the tile's
+# own first descent moves it once, into the exact box the port's descent reaches, with the tube's
+# top one hundredth below the pump's bottom as setTubePosition leaves it. tubeY is saved as a float,
+# so a hair above the end instead (aimY + 0.0101) survives the descent and leaves the reference a
+# hundredth of a block low, which moves the tube's bottom texture rows by a pixel against the port's
+# capture. TilePump saves aimY as an int, tubeY as a float and internalLiquid and liquidId as ints;
+# a liquid id of 0 reads as empty, so the id is set with the amount.
 # The world's clock is pinned before the room is built, as every world capture does now: a room is
 # lit by the level's sky light less the darkness that follows the clock, and noon holds darkness at 0
 # for about 5000 ticks, so the capture cannot depend on how many ticks the run took to reach it. A
@@ -135,7 +137,7 @@ local _setup(ctx: TestTickContext) {
         # above the value a descent ends at, so the tile's own first descent moves it once into the
         # box the port reaches, whose top is one hundredth below the pump's bottom face.
         ctx.set_nbt_number(pump.unwrap(), "aimY", "int", water_y)
-        ctx.set_nbt_number(pump.unwrap(), "tubeY", "float", water_y + 0.01 + 0.0001)
+        ctx.set_nbt_number(pump.unwrap(), "tubeY", "float", water_y + 0.02)
         ctx.set_nbt_number(pump.unwrap(), "internalLiquid", "int", 0)
         ctx.set_nbt_number(pump.unwrap(), "liquidId", "int", 9)
         ctx.load_nbt(pump.unwrap())
