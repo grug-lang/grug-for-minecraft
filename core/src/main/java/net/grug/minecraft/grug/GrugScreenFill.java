@@ -1,12 +1,12 @@
 package net.grug.minecraft.grug;
 
 /**
- * One flat rectangle an overlay's render() recorded for the loader to fill on the screen: the dim
- * a recipe screen lays over the whole window, or a strip of a part of it.
+ * One flat rectangle an overlay's render() recorded for the loader to fill on the screen: the dim a
+ * recipe screen lays over the whole window, or a strip of a part of it.
  *
- * <p>The colour is the script's, alpha included, so a fill at 255 hides what is under it and a lower
- * alpha shades it. The corners are screen pixels from the window's top-left, the first of each pair
- * no greater than the second, like a box.
+ * <p>The colour is the script's, alpha included, so a fill at 255 hides what is under it and a
+ * lower alpha shades it. The corners are screen pixels from the window's top-left, the first of
+ * each pair no greater than the second, like a box.
  */
 public final class GrugScreenFill {
     private final double x1;

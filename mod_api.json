@@ -7266,7 +7266,7 @@
 			}
 		},
 		"recipe_category_kind": {
-			"description": "Which layout the category's recipes are drawn with, as the name the port knows: `crafting` for the 3 by 3 grid and its output, `stonecutting` for one input beside one output, `cooking` for a furnace's input, fuel and output with its experience and time, `campfire` for the same without the experience, `smithing` for the template, base and addition into the output, `composting` for one input with its chance, `fuel` for one input with the number of items it smelts, and `information` for the internal category's one item and its text. A category whose kind the port has no layout for cannot be drawn, which is why the host names only the categories it can lay out.",
+			"description": "Which layout the category's recipes are drawn with, as the name the port knows: `crafting` for the 3 by 3 grid and its output, `stonecutting` for one input beside one output, `cooking` for a furnace's input, fuel and output with its experience and time, `campfire` for the same without the experience, `smithing` for the template, base and addition into the output, `anvil` for two inputs and the result beside their cost, `composting` for one input with its chance, `fuel` for one input with the number of items it smelts, `brewing` for four inputs, a blaze powder and three bottles into the output with its step count, and `information` for the internal category's one item and its text. A category whose kind the port has no layout for cannot be drawn, which is why the host names only the categories it can lay out.",
 			"return_type": {
 				"name": "string"
 			},
@@ -7470,7 +7470,7 @@
 			]
 		},
 		"recipe_value": {
-			"description": "A number that describes the recipe, named by what it is: `experience` for a cooking recipe's experience, which the category draws at its top right; `cooking_time` for its time in ticks, which it draws at the bottom right in whole seconds; `burn_time` for a fuel's burn time in ticks, which the category divides by 200 to say how many items it smelts; `chance` for a composting recipe's chance from 0 to 1, which the category draws as a whole percentage; and `shapeless` as 1 when a crafting recipe has no shaped pattern and 0 when it has one, which draws the reference's shapeless icon. A known name the category has no value for answers 0, so a caller may ask without first knowing the kind, and a name none of them has is reported.",
+			"description": "A number that describes the recipe, named by what it is: `experience` for a cooking recipe's experience, which the category draws at its top right; `cooking_time` for its time in ticks, which it draws at the bottom right in whole seconds; `burn_time` for a fuel's burn time in ticks, which the category divides by 200 to say how many items it smelts; `chance` for a composting recipe's chance from 0 to 1, which the category draws as a whole percentage; `brewing_steps` for how many brewing steps a brewing recipe takes, which the category draws; and `shapeless` as 1 when a crafting recipe has no shaped pattern and 0 when it has one, which draws the reference's shapeless icon. A known name the category has no value for answers 0, so a caller may ask without first knowing the kind, and a name none of them has is reported.",
 			"return_type": {
 				"name": "number"
 			},

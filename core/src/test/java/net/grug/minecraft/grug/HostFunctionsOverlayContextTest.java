@@ -173,8 +173,7 @@ class HostFunctionsOverlayContextTest {
 
         HostFunctions.OverlayRenderContext_draw_item(context, item, 1, 319, 1);
         HostFunctions.OverlayRenderContext_draw_box(context, 318, 0, 336, 18);
-        HostFunctions.OverlayRenderContext_draw_fill(
-                context, 0, 0, 426, 240, colour(0xD0101010));
+        HostFunctions.OverlayRenderContext_draw_fill(context, 0, 0, 426, 240, colour(0xD0101010));
         HostFunctions.OverlayRenderContext_draw_tooltip(context, "Click to delete.", 310, 12);
 
         assertTrue(drain().isEmpty(), "A legal pass reports nothing.");

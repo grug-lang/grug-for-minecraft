@@ -136,16 +136,20 @@ public final class GrugOverlayHost {
 
     /**
      * Draws what one render pass recorded: the flat fills, textures, item icons, texts, highlight
-     * boxes and tooltips, in the order it drew them. An overlay's pass on a container screen and a mod-owned
-     * screen's {@code screen_render} both land here, so the two draws look the same and a tooltip
-     * stays over everything else.
+     * boxes and tooltips, in the order it drew them. An overlay's pass on a container screen and a
+     * mod-owned screen's {@code screen_render} both land here, so the two draws look the same and a
+     * tooltip stays over everything else.
      */
     public static void drawGeometry(
             Screen screen, Minecraft minecraft, GrugOverlayGeometry geometry) {
         GrugFillInvoker fill = (GrugFillInvoker) screen;
         for (GrugScreenFill rect : geometry.fills()) {
             fill.grug$fill(
-                    (int) rect.x1(), (int) rect.y1(), (int) rect.x2(), (int) rect.y2(), rect.argb());
+                    (int) rect.x1(),
+                    (int) rect.y1(),
+                    (int) rect.x2(),
+                    (int) rect.y2(),
+                    rect.argb());
         }
         drawTextures(minecraft, geometry.textures());
         if (renderItem == null) {
