@@ -48,8 +48,15 @@ export tick(ctx: TestTickContext) {
             return
         }
         # The two bookmarks the session loads: the second item of the host's list in front of the
-        # first, in the order a load appends and the file keeps.
-        File.open(r"files").write_text(_bookmark_path(), _first_two_lines())
+        # first, in the order a load appends and the file keeps. The second line's name and mod name
+        # are from another client language than the one this run draws, which is what a client that
+        # changed language since the bookmarks were made leaves on disk: the line no longer matches
+        # any item's name, so a load that only matched names would drop it and the first press below
+        # would leave an empty file. The file this test writes lives under the run's own game
+        # directory, which CI creates fresh for every run and which is the loader's run directory
+        # locally, never the player's real game directory, so seeding it cannot replace a list
+        # someone plays with.
+        File.open(r"files").write_text(_bookmark_path(), _seeded_lines())
         # The first press below is asked before any frame names a pointer, so the corner it is meant
         # to be over is parked here and the run hands that point to the frame it draws.
         ctx.set_mouse_position(0, 0)
@@ -165,9 +172,11 @@ export tick(ctx: TestTickContext) {
     if step == 4 {
         # The reference's BookmarkInputHandler handles every press event, a held key's repeat
         # included. The first press holds the key down and removes the bookmark under the pointer;
-        # the list closes the gap, so the repeat below finds the next bookmark in the same cell.
+        # the list closes the gap, so the repeat below finds the next bookmark in the same cell. The
+        # second line is written back in this run's language, which is what proves the load resolved
+        # the other language's line by the position it holds instead of dropping it.
         ctx.assert(_hold_bookmark(ctx), "The list should take the held bookmark key over its first item.")
-        ctx.assert(_file_text() == _one_line(0), "The held bookmark key should remove the bookmark under the pointer.")
+        ctx.assert(_file_text() == _one_line(0), "The held bookmark key should remove the bookmark under the pointer and rewrite the other line in this run's language.")
         step = 5
         ctx.not_done()
         return
@@ -352,10 +361,24 @@ local _one_line(position: number) string {
     return String.concat(_line(position), _newline())
 }
 
-# The file the session loads and the first two presses leave: the second item in front of the first,
-# each on its own line and a newline after the last.
+# The file the session loads: the second item in front of the first, each on its own line and a
+# newline after the last, with the second line still naming the other language's text.
+local _seeded_lines() string {
+    return String.concat(_line(1), String.concat(_newline(), String.concat(_other_language_line(0), _newline())))
+}
+
+# The file two bookmark-key presses over the ingredient list leave: the second item in front of the
+# first, each in this run's language, on its own line and with a newline after the last. The seeded
+# other-language line is rewritten into the same _line(0) text, which is what the held-press check
+# reads back after the first bookmark is removed.
 local _first_two_lines() string {
     return String.concat(_line(1), String.concat(_newline(), String.concat(_line(0), _newline())))
+}
+
+# A line as a client in another language left it: the position it names, the name that language gave
+# the item and a mod name from that language, neither of which matches anything this run draws.
+local _other_language_line(position: number) string {
+    return String.concat("T:", String.concat(String.from_number(position), String.concat(_tab(), String.concat("Stein", String.concat(_tab(), "Andere Mod")))))
 }
 
 # The T: line the port writes for the item at a position of the host's list, which is the item's own

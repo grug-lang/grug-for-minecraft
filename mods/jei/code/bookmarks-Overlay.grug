@@ -135,6 +135,15 @@ export click(ctx: OverlayClickContext) {
     if button != 0 and button != 1 and button != 2 {
         return
     }
+    # The bookmark key over the ingredient list writes the file and this script reads it on the next
+    # frame, but a click can arrive before that frame: the reference's BookmarkList tells its
+    # listeners on the change itself, so its button sees the new count at once. The pending reload
+    # is taken here first, and the toggle below then wins over it because the frame that follows has
+    # nothing left to load.
+    if reload_pending or not loaded {
+        reload_pending = false
+        _load()
+    }
     gui_left: number = ctx.gui_left()
     screen_height: number = ctx.screen_height()
     columns: number = _columns(gui_left)
@@ -337,16 +346,19 @@ local _draw_items(ctx: OverlayRenderContext, columns: number, rows: number, mous
         delete_on_click = _deletes_carried(carried.unwrap(), page * columns * rows + hovered)
     }
     first: number = page * columns * rows
+    # The page is drawn in the order the list keeps, so the first visible line is found once and the
+    # rest are walked forward, not rescanned from the start for every cell.
+    offset: number = _line_start(first)
     index: number = 0
-    while index < columns * rows {
-        if first + index < count {
-            slot_x: number = _grid_x() + _column(index, columns) * slot
-            slot_y: number = _grid_y() + _row(index, columns) * slot
-            ctx.draw_item(_item_at(first + index), slot_x + 1, slot_y + 1)
-            if not delete_on_click and _inside(mouse_x, mouse_y, slot_x, slot_y) {
-                ctx.draw_box(slot_x, slot_y, slot_x + slot, slot_y + slot)
-            }
+    while index < columns * rows and first + index < count {
+        line: string = _line_from(offset)
+        slot_x: number = _grid_x() + _column(index, columns) * slot
+        slot_y: number = _grid_y() + _row(index, columns) * slot
+        ctx.draw_item(_item_of_line(line), slot_x + 1, slot_y + 1)
+        if not delete_on_click and _inside(mouse_x, mouse_y, slot_x, slot_y) {
+            ctx.draw_box(slot_x, slot_y, slot_x + slot, slot_y + slot)
         }
+        offset = offset + String.length(line) + 1
         index = index + 1
     }
     if delete_on_click {
@@ -515,7 +527,12 @@ local _inside(mouse_x: number, mouse_y: number, slot_x: number, slot_y: number) 
 # The item at a position of the list, which a normalised line always names by a position that is
 # still the item's own.
 local _item_at(position: number) Item {
-    return item_at(_line_index(_line(position)))
+    return _item_of_line(_line(position))
+}
+
+# The item a normalised line names.
+local _item_of_line(line: string) Item {
+    return item_at(_line_index(line))
 }
 
 local _deletes_carried(carried: Item, index: number) bool {
@@ -644,8 +661,12 @@ local _item_index(item: Item) number {
 }
 
 # The position a line resolves to: the position it names while that is still the same item, else the
-# first item the host lists that has the same name and mod name, else -1. A version with no item
-# names, Alpha, stores an empty name and resolves by position alone.
+# first item the host lists that has the same name and mod name, else the position again while it is
+# in range. The last step is what keeps a bookmark across a client language change: the host names an
+# item only in the language the game runs in, so after a change the saved name matches nothing, while
+# the position still names the same item. The reference needs no such step, because its line holds
+# the stack's NBT with the item's registry name. A version with no item names, Alpha, stores an empty
+# name and resolves by position alone.
 local _resolved_index(line: string) number {
     total: number = item_count()
     index: number = 0
@@ -663,6 +684,12 @@ local _resolved_index(line: string) number {
                 return index
             }
             index = index + 1
+        }
+    }
+    if position.has() {
+        index = position.unwrap()
+        if index >= 0 and index < total {
+            return index
         }
     }
     return -1
@@ -715,25 +742,37 @@ local _line_index(line: string) number {
     return -1
 }
 
-# The line at a position of the list, counted from 0.
-local _line(position: number) string {
+# The offset in bookmarks where the line at a position of the list starts, counted from 0, or the
+# string's length when the position is past the last line. A frame finds the first line it draws
+# once with this and walks forward with _line_from, instead of rescanning the list for every cell.
+local _line_start(position: number) number {
     start: number = 0
     current: number = 0
     while current < position {
         rest: string = String.substring(bookmarks, start, String.length(bookmarks))
         next: number = String.index_of(rest, _newline())
         if next < 0 {
-            return ""
+            return String.length(bookmarks)
         }
         start = start + next + 1
         current = current + 1
     }
+    return start
+}
+
+# The line that starts at an offset of bookmarks, without its newline.
+local _line_from(start: number) string {
     rest: string = String.substring(bookmarks, start, String.length(bookmarks))
     next: number = String.index_of(rest, _newline())
     if next < 0 {
         return rest
     }
     return String.substring(rest, 0, next)
+}
+
+# The line at a position of the list, counted from 0.
+local _line(position: number) string {
+    return _line_from(_line_start(position))
 }
 
 # The two texts in order, the first and then the second on its own line, which is how a list of lines

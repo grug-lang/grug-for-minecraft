@@ -580,7 +580,8 @@ local _delete_at_caret() {
 # Tells bookmarks-Overlay whether the bookmark key is the field's to type, so a letter pressed over
 # the bookmark list while the field has the keyboard is typed into the field rather than removing a
 # bookmark, which is what the reference's handler order does. One digit, written only when it
-# changes.
+# changes, and the change is recorded only once the write lands: a write the filesystem refuses
+# leaves the digit where it was, so the next render tries again.
 local _publish_focus() {
     value: number = 0
     if _field_can_consume() {
@@ -589,9 +590,10 @@ local _publish_focus() {
     if value == focus_published {
         return
     }
-    focus_published = value
     files: File = File.open(r"files")
-    files.write_text(focus_path, String.from_number(value))
+    if files.try_write_text(focus_path, String.from_number(value)) {
+        focus_published = value
+    }
 }
 
 # Whether the field would take a printable key: the reference's TextFieldInputHandler consumes one
@@ -607,7 +609,10 @@ local _field_can_consume() bool {
 
 # Takes or gives the keyboard, and gives the text the field showed to the history, which is what the
 # reference's setFocused does on every change of it. Taking the keyboard puts the caret at the end of
-# the text, as the reference's text field does (EditBox.setFocused).
+# the text, as the reference's text field does (EditBox.setFocused). The focus digit is published
+# here rather than left to the next render, because two presses can arrive in one tick and the other
+# script asks the digit before the bookmark key is routed: Ctrl+F followed by A must type the letter,
+# not remove the bookmark under the pointer.
 local _set_focused(value: bool) {
     if focused == value {
         return
@@ -617,6 +622,7 @@ local _set_focused(value: bool) {
         caret = String.length(query)
     }
     _history_add(query)
+    _publish_focus()
 }
 
 # Adds a non-empty search to the end of the history, taking an earlier copy out first, and drops the
@@ -885,7 +891,10 @@ local _deletes_carried(carried: Item, index: number, count: number) bool {
 # The cell of the ingredient grid the pointer was over on the last frame, as an absolute index into
 # the filtered list, or -1 when it was over no cell or over a cell past the last item. The
 # reference's CombinedRecipeFocusSource answers the same way for a point outside the grid or over an
-# empty cell, which is why a bookmark key there is left to the screen.
+# empty cell, which is why a bookmark key there is left to the screen. The cell is measured inside
+# the grid and is the same cell on the page a wheel just turned to, which is the ingredient the
+# reference's live pointer answers then: IngredientGridPaged re-sets the grid's slots inside the
+# scroll event, before the key event that follows it.
 local _ingredient_index() number {
     columns: number = _columns(frame_screen_width, frame_gui_left, frame_gui_width)
     rows: number = _rows(frame_screen_height)
@@ -1016,8 +1025,12 @@ local _line_item(line: string, item: Item) bool {
 }
 
 # The position a line resolves to: the position it names while that is still the same item, else the
-# first item the host lists that has the same name and mod name, else -1. A version with no item
-# names, Alpha, stores an empty name and resolves by position alone.
+# first item the host lists that has the same name and mod name, else the position again while it is
+# in range. The last step is what keeps a bookmark across a client language change: the host names an
+# item only in the language the game runs in, so after a change the saved name matches nothing, while
+# the position still names the same item. The reference needs no such step, because its line holds
+# the stack's NBT with the item's registry name. A version with no item names, Alpha, stores an empty
+# name and resolves by position alone.
 local _resolved_index(line: string) number {
     total: number = item_count()
     index: number = 0
@@ -1035,6 +1048,12 @@ local _resolved_index(line: string) number {
                 return index
             }
             index = index + 1
+        }
+    }
+    if position.has() {
+        index = position.unwrap()
+        if index >= 0 and index < total {
+            return index
         }
     }
     return -1
