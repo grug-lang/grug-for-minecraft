@@ -1,11 +1,18 @@
 # The Grid row of Build Guide's shape dropdown, captured in the world: the reset's fresh set is a
 # Grid at its registry defaults (X steps 3, Y steps 1, Z steps 3, X offset 3, Y offset 3 and Z
 # offset 3), twelve blocks ahead of the player and turned on, so the golden pins the three step
-# counts and the three offsets together. The panel itself is not part of this capture, because a
-# world capture crops the world around the crosshair. The set is built on the Shape list tab, whose
-# Add appends iShapeNew at the player's feet, and the origin is then shifted twelve blocks along Z
-# with the Shape tab's own + button.
+# counts and the three offsets together. The room is built at radius 20 so that all three of the
+# grid's Z layers, which stand at twelve, fifteen and eighteen blocks, are in front of its far wall:
+# at the default radius the wall at thirteen blocks hid the last two, and the golden pinned only the
+# first (#2127). The panel itself is not part of this capture, because a world capture crops the
+# world around the crosshair. The set is built on the Shape list tab, whose Add appends iShapeNew at
+# the player's feet, and the origin is then shifted twelve blocks along Z with the Shape tab's own +
+# button.
 step: number = 0
+# The room's radius. The grid's last Z layer stands at oz + 12 + 2 * 3 and its last X offset at
+# ox + 6, so the walls have to sit past both or the capture pins only the cells the walls leave in
+# front of them (#2127).
+room_radius: number = 20
 # Whether the room and the GUI scale are already asked for. Step 0 repeats every tick until the
 # world settles, and asking for the room again rebuilds it, which schedules its light again, so the
 # settle answer would never be true.
@@ -46,11 +53,11 @@ export tick(ctx: TestTickContext) {
         }
         if not room {
             ctx.set_gui_scale(1)
-            ctx.set_box_radius(13)
+            ctx.set_box_radius(room_radius)
             room = true
         }
         if not ctx.world_settled() {
-            # The room's 27x27x27 shell and its 33x33x60 clearing need more frames to reach the
+            # The room's 41x41x41 shell and the 43-wide clearing it needs more frames to reach the
             # client than a fixed count allowed on the older loaders, so the wait ends on the
             # condition and the test's own tick budget bounds it. See coverage_render-Test.grug.
             ctx.not_done()
@@ -183,6 +190,23 @@ export tick(ctx: TestTickContext) {
             return
         }
         shifts = 0
+        # The grid's nine cells, three Z layers by three X offsets at the registry defaults, all
+        # have to stand inside the room: a cell at the far wall or behind it is hidden by the wall,
+        # so the capture would not pin the layers the header says it does (#2127). This counts the
+        # fixture's own positions rather than trusting the capture to show what it claims.
+        positions: number = 0
+        layer: number = 0
+        while layer < 3 {
+            column: number = 0
+            while column < 3 {
+                if 12 + layer * 3 < room_radius and column * 3 < room_radius {
+                    positions = positions + 1
+                }
+                column = column + 1
+            }
+            layer = layer + 1
+        }
+        ctx.assert(positions == 9, "The room has to hold all nine grid cells, or a wall hides one.")
         step = 12
         ctx.not_done()
         return
