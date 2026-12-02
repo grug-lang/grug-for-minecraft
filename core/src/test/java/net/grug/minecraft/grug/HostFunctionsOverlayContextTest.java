@@ -512,6 +512,14 @@ class HostFunctionsOverlayContextTest {
         assertNull(
                 HostFunctions.overlayNineSliceQuadsProblem(0L, 0L, 20, 20, 6, 6, 10, 10),
                 "no middle row has nothing to tile");
+        assertEquals(
+                0L,
+                HostFunctions.overlayNineSliceQuadCount(20, 20, 20, 20, 10, 10, 6, 6),
+                "a count with no middle column has nothing to tile");
+        assertEquals(
+                0L,
+                HostFunctions.overlayNineSliceQuadCount(20, 20, 20, 20, 6, 6, 10, 10),
+                "a count with no middle row has nothing to tile");
         assertNull(
                 HostFunctions.overlayNineSliceQuadsProblem(
                         0L,
