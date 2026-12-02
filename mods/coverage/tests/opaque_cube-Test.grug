@@ -17,6 +17,10 @@ export tick(ctx: TestTickContext) {
         x = Math.floor(origin.x())
         y = Math.floor(origin.y()) + 20
         z = Math.floor(origin.z())
+        # A torch has to stand on something: these versions drop one whose support is missing, and
+        # a placement that reads back as air is refused. A stone under each torch is that support.
+        level.place_block(x, y - 1, z, "minecraft:stone")
+        level.place_block(x + 4, y - 1, z, "minecraft:stone")
         # Two fixtures four apart, each with its own torch, so the light around one cannot reach
         # the other.
         level.place_block(x, y, z, "minecraft:torch")

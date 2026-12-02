@@ -30,6 +30,11 @@ has_list_item: bool = false
 # A draw_box with an inverted pair is reported and not drawn, like the two above.
 refused_box: bool = false
 
+# Whether the frame has already asked for the box with a texture under textures/item. A refusal
+# raised while a capture renders the frame fails that capture on 1.20.6, so the call is made once
+# and the capture that follows compares the frame the refusal left behind.
+refused_bad_texture: bool = false
+
 # The list and energy tests save through the packet and the frame pass reads them, so this block
 # has to be a receiver. The number test does not need it, and the golden has an empty store.
 export init(ctx: BlockEntityInitContext) {
@@ -119,10 +124,12 @@ export render_frame(ctx: RenderFrameContext) {
 
     # A texture under the mod's textures/item is not one draw_box draws: the box's texture has to be
     # a PNG under textures/block, whose tree the loaders stitch a block atlas from, so the call is
-    # reported and nothing is drawn. It is asked for while coverage_frame_box saves "bad_box", and
-    # it comes after every other draw so the frame pass aborting on the report skips nothing: that
-    # test checks that the frame comes back to the empty one the box was added to.
-    if me.get_saved_number("bad_box") > 0 {
+    # reported and nothing is drawn. It is asked for once, while coverage_frame_box saves "bad_box",
+    # because a refusal raised while a capture renders the frame fails that capture on 1.20.6: the
+    # capture that follows then compares the frame the refusal left behind. It comes after every
+    # other draw so the frame pass aborting on the report skips nothing.
+    if me.get_saved_number("bad_box") > 0 and not refused_bad_texture {
+        refused_bad_texture = true
         ctx.draw_box(r"assets/grug/textures/item/coverage_item.png", -0.5, 0.0, -0.5, 1.5, 1.5, 1.5)
     }
 }

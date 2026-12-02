@@ -12,7 +12,8 @@
 # the box never arrives the frame looks like the one before and the test fails.
 # The second half is the other side of the same rule: a box whose texture is under the mod's
 # textures/item is refused, so asking for one has to bring the frame back to the empty one the
-# accepted box was added to, which is what an accepted bad texture would break.
+# accepted box was added to, which is what an accepted bad texture would break. The ask happens
+# once, because a refusal raised while a capture renders the frame fails that capture on 1.20.6.
 frame_block: Option[BlockEntity] = Option.new()
 before: Option[Screenshot] = Option.new()
 
