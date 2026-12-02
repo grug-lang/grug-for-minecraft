@@ -1420,10 +1420,25 @@ public abstract class ForgeAdapter implements ModLoaderAdapter {
 
     @Override
     public void clearInventoryOf(Object playerObj) {
-        net.minecraft.world.entity.player.Inventory inventory =
-                serverSideOf((Player) playerObj).getInventory();
+        // Both copies start empty: the client's own is the one the HUD draws, and the server's is
+        // the one a test's clicks are answered with. A client's prediction of a click can put an
+        // item in a slot the server never had, and a per-slot diff never names a slot that did not
+        // change on the server, so the HUD keeps drawing that item under the next test's screen,
+        // whose paused world never corrects it (#2116).
+        Player given = (Player) playerObj;
+        net.minecraft.world.entity.player.Inventory inventory = given.getInventory();
         inventory.clearContent();
         inventory.selected = 0;
+        Player server = serverSideOf(given);
+        if (server != given) {
+            net.minecraft.world.entity.player.Inventory serverInventory = server.getInventory();
+            serverInventory.clearContent();
+            serverInventory.selected = 0;
+        }
+        // The whole menu, as the game itself sends after an item use, so a copy that is not this
+        // side's own (a dedicated server's joined client) is emptied too. A copy with no server
+        // behind it has no synchronizer and sends nothing.
+        server.inventoryMenu.sendAllDataToRemote();
     }
 
     @Override
