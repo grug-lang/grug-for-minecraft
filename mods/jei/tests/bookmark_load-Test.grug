@@ -252,8 +252,33 @@ local _write(ctx: TestTickContext, text: string) {
     files.write_text(_path(ctx), text)
 }
 
+# PathUtil.sanitizePathName, which the port applies to the world's name to build its file name:
+# a run of characters outside ASCII letters, digits, underscore and minus becomes one underscore per
+# character, a leading run is kept and a trailing one dropped. The test reads and writes the path the
+# port does, and a world saved as "New World" is why the two have to agree.
 local _path(ctx: TestTickContext) string {
-    return String.concat("jei/bookmarks/", String.concat(ctx.get_client_level().name(), ".ini"))
+    return String.concat("jei/bookmarks/", String.concat(_sanitize(ctx.get_client_level().name()), ".ini"))
+}
+
+local _sanitize(name: string) string {
+    allowed: string = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-"
+    out: string = ""
+    pending: number = 0
+    index: number = 0
+    while index < String.length(name) {
+        piece: string = String.substring(name, index, index + 1)
+        if String.index_of(allowed, piece) >= 0 {
+            while pending > 0 {
+                out = String.concat(out, "_")
+                pending = pending - 1
+            }
+            out = String.concat(out, piece)
+        } else {
+            pending = pending + 1
+        }
+        index = index + 1
+    }
+    return out
 }
 
 local _file(ctx: TestTickContext) string {

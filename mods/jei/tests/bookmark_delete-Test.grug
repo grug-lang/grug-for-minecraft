@@ -87,10 +87,13 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 2 {
-        # A right press past the last bookmark deletes nothing, and is the screen's.
+        # A right press past the last bookmark is not the delete handler's: DeleteItemInputHandler
+        # asks for the left click only, so the overlay leaves this press to the screen, which owns
+        # what happens to the carried stack (1.2.5 drops a stack clicked outside its GUI). What the
+        # overlay does own is the list, which the press must leave alone.
         ctx.set_carried_item(item_at(3))
         ctx.assert(not ctx.click_screen(_bookmark_x(1), _bookmark_y(0), 1), "A right press past the last bookmark should be left to the screen.")
-        ctx.assert(ctx.get_carried_item().has(), "A right press past the last bookmark should not delete the stack on the cursor.")
+        ctx.assert(_file(ctx) == _line(0), "A right press past the last bookmark should leave the bookmark list alone.")
         ctx.clear_carried_item()
         step = 3
         ctx.not_done()
@@ -110,8 +113,44 @@ local _write(ctx: TestTickContext, text: string) {
     files.write_text(_path(ctx), text)
 }
 
+# PathUtil.sanitizePathName, which the port applies to the world's name to build its file name:
+# a run of characters outside ASCII letters, digits, underscore and minus becomes one underscore per
+# character, a leading run is kept and a trailing one dropped. The test reads and writes the path the
+# port does, and a world saved as "New World" is why the two have to agree.
 local _path(ctx: TestTickContext) string {
-    return String.concat("jei/bookmarks/", String.concat(ctx.get_client_level().name(), ".ini"))
+    return String.concat("jei/bookmarks/", String.concat(_sanitize(ctx.get_client_level().name()), ".ini"))
+}
+
+local _file(ctx: TestTickContext) string {
+    files: File = File.open(r"files")
+    text: Option[string] = files.read_text(_path(ctx))
+    ctx.assert(text.has(), "The bookmark file should exist once a change was saved.")
+    return text.unwrap()
+}
+
+local _line(index: number) string {
+    return String.concat("O:", String.concat(String.from_number(index), String.from_character(10)))
+}
+
+local _sanitize(name: string) string {
+    allowed: string = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-"
+    out: string = ""
+    pending: number = 0
+    index: number = 0
+    while index < String.length(name) {
+        piece: string = String.substring(name, index, index + 1)
+        if String.index_of(allowed, piece) >= 0 {
+            while pending > 0 {
+                out = String.concat(out, "_")
+                pending = pending - 1
+            }
+            out = String.concat(out, piece)
+        } else {
+            pending = pending + 1
+        }
+        index = index + 1
+    }
+    return out
 }
 
 local _bookmark_x(column: number) number {
