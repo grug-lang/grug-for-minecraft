@@ -154,9 +154,9 @@ local _bookmark_columns(ctx: TestTickContext) number {
     return available
 }
 
-# The slot background's top-left corner and the first column's two cells, which hold the two item
-# icons in the order the file has them: the background starts two pixels outside the grid, a cell is
-# 18 pixels, and the icons sit one pixel into their cell.
+# The slot background's top-left corner and the first row's two cells, which hold the two item icons
+# in the order the file has them: the grid fills a row before the next, the background starts two
+# pixels outside the cells, a cell is 18 pixels, and the icons sit one pixel into their cell.
 local _list_left() number {
     return (6 - 2) * frame_scale
 }
@@ -166,11 +166,11 @@ local _list_top() number {
 }
 
 local _list_right() number {
-    return (6 + 18) * frame_scale
+    return (6 + 2 * 18 + 2) * frame_scale
 }
 
 local _list_bottom() number {
-    return (6 + 22 + 2 * 18) * frame_scale
+    return (6 + 22 + 18 + 2) * frame_scale
 }
 
 # The button's own 20 by 20 square in the display area's bottom-left corner.
