@@ -21,9 +21,15 @@ settle_run: number = 0
 settle_tries: number = 0
 settle_flip: bool = false
 
-# The guide-off crop of the golden's rectangle, taken once the room settled: the wait for the guide
-# compares against it, because a reference run draws a shape only when its own thread finished and
-# sets no overlay mark a grug test reads (#2066).
+# How many captures the wait for the guide has taken. It is capped so a guide that never draws fails
+# with a message of its own instead of spending the test's whole tick budget.
+guide_tries: number = 0
+
+# The guide-off crop of the golden's rectangle, taken once the wall has settled and before the guide
+# is enabled: the wait for the guide compares against it, because a reference run draws a shape
+# only when its own thread finished and sets no overlay mark a grug test reads (#2066). It is taken
+# after the wall rather than at the room's settle, because the wall alone changes the crop, so a
+# baseline from before it would let a guide that never draws compare as a guide that did (#2125).
 baseline: Option[Screenshot] = Option.new()
 
 export init(ctx: TestInitContext) {
@@ -57,9 +63,6 @@ export tick(ctx: TestTickContext) {
         ox = Math.floor(feet.x())
         oy = Math.floor(feet.y())
         oz = Math.floor(feet.z())
-        # The guide-off crop the capture's own rectangle is compared against: a reference run draws
-        # a shape only after its own thread finished, and it sets no mark a grug test reads (#2066).
-        baseline.set(ctx.screenshot().capture(400, 120, 880, 600))
         step = 1
         ctx.not_done()
         return
@@ -211,6 +214,12 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
+        # The guide-off crop is taken here, once the wall has settled and before the guide is
+        # enabled at step 14: the wall itself changes the crop, so a baseline from before it would
+        # then differ from the wall-only frame even with no guide drawn (#2125). The screen is open
+        # here, and the panel's last widget ends at x 390, left of this crop, so the crop holds the
+        # same world the golden compares.
+        baseline.set(ctx.screenshot().capture(400, 120, 880, 600))
         step = 14
         ctx.not_done()
         return
@@ -358,10 +367,17 @@ local _open(ctx: TestTickContext) {
 }
 
 # Whether a frame has drawn the enabled guide: the golden's own crop now differs from the guide-off
-# baseline taken when the room settled. A reference run computes a shape on a thread of its own and
-# draws nothing until it is ready, and it sets no mark a grug test reads, so the crop is the signal
-# both runs share; the settle wait that follows pins the rest of the shape's generation (#2066).
+# baseline taken once the wall settled and before the enable click. A reference run computes a shape
+# on a thread of its own and draws nothing until it is ready, and it sets no mark a grug test reads,
+# so the crop is the signal both runs share; the settle wait that follows pins the rest of the
+# shape's generation (#2066). The baseline holds the wall as well as the room, so only the guide can
+# be what the crop gained (#2125).
 local _guide_drawn(ctx: TestTickContext, x1: number, y1: number, x2: number, y2: number) bool {
+    guide_tries = guide_tries + 1
+    if guide_tries > 400 {
+        ctx.assert(false, "The enabled guide drew nothing after 400 captures.")
+        return false
+    }
     if not settle_b.has() {
         settle_b.set(ctx.screenshot().capture(x1, y1, x2, y2))
         return false

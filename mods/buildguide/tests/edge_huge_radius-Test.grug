@@ -36,6 +36,18 @@ settle_run: number = 0
 settle_tries: number = 0
 settle_flip: bool = false
 
+# How many captures the wait for the guide has taken. It is capped so a guide that never draws fails
+# with a message of its own instead of spending the test's whole tick budget.
+guide_tries: number = 0
+
+# The guide-off crop of the golden's rectangle, taken once the room settled: a reference run draws
+# the Java guide and sets no overlay mark a grug test reads, so its run waits on this crop changing
+# instead (#2066, #2124). Only the reference path takes and reads it, because the port's own world
+# pass sets world_overlay_drawn, which is the exact signal. No world edit happens after the room
+# settles, so the baseline stays the frame the guide is added to; the depth tests take theirs later
+# because their wall is placed after the room.
+baseline: Option[Screenshot] = Option.new()
+
 export init(ctx: TestInitContext) {
     # The reset's sixteen deletes and the capture's own steps add more one-click ticks than the
     # default 200 allows on the game's slower legs; every wait is condition-bounded.
@@ -85,6 +97,12 @@ export tick(ctx: TestTickContext) {
         ox = Math.floor(feet.x())
         oy = Math.floor(feet.y())
         oz = Math.floor(feet.z())
+        # The guide-off crop a reference run compares against, taken from the settled room before
+        # any set exists: only the guide changes the crop after this, because the room is the last
+        # world edit this test makes before the capture (the fill at the end comes after it).
+        if me.is_reference() {
+            baseline.set(ctx.screenshot().capture(240, 0, 1040, 400))
+        }
         step = 1
         ctx.not_done()
         return
@@ -326,7 +344,16 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 24 {
-        if not ctx.world_overlay_drawn() {
+        # The guide has to be drawn before the frame is read. A port run sets world_overlay_drawn in
+        # its own world pass, which is the exact signal, so its path keeps waiting on that. A
+        # reference run draws the Java guide and sets no overlay mark a grug test reads, so its
+        # signal is the golden's own crop differing from the guide-off baseline (#2066, #2124).
+        if me.is_reference() {
+            if not _guide_drawn(ctx, 240, 0, 1040, 400) {
+                ctx.not_done()
+                return
+            }
+        } else if not ctx.world_overlay_drawn() {
             ctx.not_done()
             return
         }
@@ -468,6 +495,25 @@ local _open(ctx: TestTickContext) {
         return
     }
     ctx.press_world_key(66, false)
+}
+
+# Whether a frame has drawn the enabled guide, for a reference run: the golden's own crop now
+# differs from the guide-off baseline taken once the room settled. A reference run computes a shape
+# on a thread of its own and draws nothing until it is ready, and it sets no mark a grug test reads,
+# so the crop is the signal it has (#2066). The port does not use this: its own world pass sets
+# world_overlay_drawn, which is exact, and step 24 waits on that instead (#2124).
+local _guide_drawn(ctx: TestTickContext, x1: number, y1: number, x2: number, y2: number) bool {
+    guide_tries = guide_tries + 1
+    if guide_tries > 400 {
+        ctx.assert(false, "The enabled guide drew nothing after 400 captures.")
+        return false
+    }
+    if not settle_b.has() {
+        settle_b.set(ctx.screenshot().capture(x1, y1, x2, y2))
+        return false
+    }
+    settle_b.set(settle_b.unwrap().capture(x1, y1, x2, y2))
+    return settle_b.unwrap().change_from(baseline.unwrap()) > 0
 }
 
 # True once forty captures of the golden's own crop in a row agree, so the golden is accepted from a
