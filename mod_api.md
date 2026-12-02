@@ -434,6 +434,7 @@ String.trim(text: string) string
 .clear_carried_item()
 .clear_held_item(player: Player)
 .click_screen(x: number, y: number, button: number) bool
+.client_day_time() number
 .client_saved_number(block_entity: BlockEntity, name: string) number
 .close_screen()
 .current_tick() number

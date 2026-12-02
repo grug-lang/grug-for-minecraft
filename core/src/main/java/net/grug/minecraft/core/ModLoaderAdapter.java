@@ -512,6 +512,27 @@ public interface ModLoaderAdapter {
     }
 
     /**
+     * Test only: the hour the client's own copy of the world holds, which is the clock that copy's
+     * frame pass draws from: {@link #getDayTime} on 1.20.6, where the copy is a separate object
+     * from the simulated world, and the one world clock of Alpha, Beta and 1.2.5, where the two
+     * sides share the world. A dedicated server answers -1, because it holds only the simulated
+     * copy and does not ask the joined client for this one; a test that gets -1 knows the client's
+     * copy is not in its process and does not assert on it, as a test does when {@link #getDayTime}
+     * has no separate day time to read.
+     *
+     * <p>A test that sets an hour and then captures a sky-lit room needs this read where its pixels
+     * cannot answer: 1.20.6's capture pins the lightmap to noon, so the hour the client holds is
+     * invisible in a golden there even though it moves the sky every other loader bakes into a
+     * mesh. See #2111.
+     */
+    default double clientDayTime() {
+        if (getSide() != GrugSide.CLIENT) return -1;
+        Object level = clientLevel();
+        double day = getDayTime(level);
+        return day >= 0 ? day : getWorldTime(level);
+    }
+
+    /**
      * The level's own random's next whole number below {@code bound}, which is {@code
      * World.random.nextInt(bound)} in BuildCraft 2.2.14. It is the same random the game draws from
      * for everything else, so a mod that uses it changes what the game does on that seed exactly as

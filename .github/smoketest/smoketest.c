@@ -4845,6 +4845,11 @@ static union grug_value TTC_tick_level(ARGS) {
     return num((double)ticks);
 }
 REGISTER("TestTickContext", "tick_level", TTC_tick_level);
+// The toy world has one clock and no separate sky or client copy, so the client's hour is the same
+// clock Level.get_time reads. The real 1.20.6 client is the separate copy this exists to read
+// (#2111).
+static union grug_value TTC_client_day_time(ARGS) { UNUSED; return num((double)cur_tick + time_offset); }
+REGISTER("TestTickContext", "client_day_time", TTC_client_day_time);
 // The daylight cycle a test can stop to prove the two clocks apart (#1762). The toy world has no such
 // rule, so the test's arm is skipped and the run is STUBBED, which is honest: it is never PASSED
 // without the rule having had an effect. The toy world has no sky either, so it has no separate day
