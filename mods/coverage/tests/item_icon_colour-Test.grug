@@ -55,8 +55,8 @@ export tick(ctx: TestTickContext) {
             return
         }
         waited = 0
-        # B is the item colour overlay's open key, pressed with no screen open.
-        ctx.press_world_key(66, false)
+        # Control+A is the item colour overlay's open chord, pressed with no screen open.
+        ctx.press_world_key(65, true)
         step = 1
         ctx.not_done()
         return
@@ -65,7 +65,7 @@ export tick(ctx: TestTickContext) {
     if step == 1 {
         if not ctx.screen_open() {
             waited = waited + 1
-            ctx.assert(waited < 200, "B should open the item colour screen.")
+            ctx.assert(waited < 200, "Control+A should open the item colour screen.")
             ctx.not_done()
             return
         }
