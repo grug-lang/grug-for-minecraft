@@ -158,6 +158,32 @@ class HostFunctionsTestTickContextTest {
     }
 
     @Test
+    void aSavedClearInventoryContextIsRefused() {
+        long context = contextId();
+        GrugTestState.closeTickContext();
+
+        HostFunctions.TestTickContext_clear_inventory(context);
+
+        List<String> reports = drain();
+        assertEquals(1, reports.size());
+        assertTrue(reports.get(0).contains("TestTickContext.clear_inventory"), reports.get(0));
+        assertTrue(reports.get(0).contains("saved in a member variable"), reports.get(0));
+    }
+
+    @Test
+    void theInitContextIsNotTheTickContextForClearInventory() {
+        long init =
+                GrugEntities.addEntity(
+                        GrugEntityType.TestInitContext, GrugTestState.openInitContext());
+        GrugTestState.openTickContext();
+
+        HostFunctions.TestTickContext_clear_inventory(init);
+
+        assertEquals(1, drain().size());
+        GrugTestState.closeInitContext();
+    }
+
+    @Test
     void everyRefusalNamesTheMethodThatMadeIt() throws Exception {
         long context = contextId();
         GrugTestState.closeTickContext();

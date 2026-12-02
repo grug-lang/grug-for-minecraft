@@ -277,6 +277,21 @@ public class HostFunctions {
     }
 
     /**
+     * Test only: runs the same inventory reset the runner runs between tests, so one test can
+     * observe that reset itself instead of leaving it to the next test (#2136).
+     *
+     * <p>It is the adapter's own {@code resetPlayerInventoryForTest}, the call the runner makes
+     * before every test, so a loader's fix to the reset reaches both and this call cannot drift
+     * from it. A test calls it after it has put something in its own inventory and captures the
+     * hotbar, which shows what the reset left where.
+     */
+    public static void TestTickContext_clear_inventory(long contextId) {
+        if (!requireTickContext("TestTickContext.clear_inventory", contextId)) return;
+        worldChanged();
+        GrugCore.getAdapter().resetPlayerInventoryForTest();
+    }
+
+    /**
      * Test only: how many items the player's main hand holds, so a test can tell one item from a
      * full stack. The held item itself is what {@code Player.get_held_item} answers.
      */

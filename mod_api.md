@@ -439,6 +439,7 @@ String.trim(text: string) string
 .camera() Vec3
 .clear_carried_item()
 .clear_held_item(player: Player)
+.clear_inventory()
 .click_screen(x: number, y: number, button: number) bool
 .client_block_entity_present(x: number, y: number, z: number) bool
 .client_day_time() number
