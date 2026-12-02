@@ -2,12 +2,16 @@ name: netprobe
 
 # DIAGNOSTIC ONLY (#2114): what the runner's network returns for the dead skin URL that the game
 # asks for, and whether Java 8 decodes it into an image. Throwaway branch, never merged.
-on: workflow_dispatch
+on:
+  push:
+    paths:
+      - netprobe-marker
 
 jobs:
   probe:
     runs-on: ubuntu-24.04
     steps:
+      - uses: actions/checkout@v4
       - name: curl the skin url
         run: |
           set -x
