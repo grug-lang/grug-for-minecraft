@@ -4968,6 +4968,13 @@ public class HostFunctions {
                     + " climbs out of the assets tree, and a texture has to be"
                     + " a file inside a mod's assets/ directory.";
         }
+        if (GrugResourceIndex.assetsPath(GrugCore.getAdapter().getGrugModsDirectory(), path)
+                == null) {
+            return "The texture "
+                    + path
+                    + " is not under a mod's assets directory, and an overlay texture has to be"
+                    + " a file inside one.";
+        }
         if (!path.endsWith(".png")) {
             return "The texture " + path + " is not a PNG.";
         }
