@@ -3,22 +3,22 @@
 # inventory's own label had left 0.25, which made the first flat icon of a pass four times dark, and
 # every later icon depended on what had drawn before it.
 
-# The coverage item colour screen draws one flat icon, then a block icon, then the same flat icon
-# again. The block is the draw that sets the colour white, so the two flat icons are the same
-# rendering only while the host sets white for each icon itself. They are compared with same_as,
-# which is exact, so an icon that took the frame's colour cannot pass.
-# The screen declares one button whose label leaves its own colour (never white) as the frame's
-# colour, which is the draw the first icon has to survive.
+# The coverage item colour screen draws one flat icon over an opaque backdrop of its own and declares
+# one button, whose label is the last thing the host draws before screen_render and which leaves its
+# own colour as the frame's. This test captures that icon twice, the second frame with the button
+# hovered so its label answers another colour, and compares the two crops with same_as, which is
+# exact. Nothing else on the screen changes between the frames, so an icon that took the frame's
+# colour differs and an icon the host set white is the same rendering.
 
-# The icons sit on an opaque backdrop of the mod's own, because the screen's background is the game's
-# translucent gradient over the world: two icons at different x would otherwise be captured over
-# different world pixels and could never be the same rendering.
+# The backdrop is opaque because the screen's background is the game's translucent gradient over the
+# world: a crop around the icon would otherwise hold world pixels and could change between frames.
 
 # A loader that draws no owned screen, or a run with no captured pixels, returns before opening
 # anything; those deviations are in about.json and the logic smoketest's contract.
 started: bool = false
 step: number = 0
 waited: number = 0
+first: Option[Screenshot] = Option.new()
 
 # Settling, opening the screen and waiting for a frame passes the default 200 ticks.
 export init(ctx: TestInitContext) {
@@ -33,7 +33,7 @@ export tick(ctx: TestTickContext) {
         }
         if not me.screenshots_supported() {
             # The logic smoketest paints nothing, so every capture is blank and two of them are the
-            # same rendering however the icons are drawn.
+            # same rendering however the icon is drawn.
             return
         }
         ctx.close_screen()
@@ -55,6 +55,9 @@ export tick(ctx: TestTickContext) {
             return
         }
         waited = 0
+        # The pointer is parked away from the button before the first frame, so the button's label is
+        # the ordinary colour there and the hover is the only thing the second frame changes.
+        ctx.set_mouse_position(400, 200)
         # Control+A is the item colour overlay's open chord, pressed with no screen open.
         ctx.press_world_key(65, true)
         step = 1
@@ -75,19 +78,7 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
-        # The runner's window is 1280 by 720, whose GUI scale is 3, and the screen's own drawing
-        # coordinates are the scaled pixels the crop multiplies back up.
-        width: number = ctx.screen_width()
-        ctx.assert(width == 426 or width == 427, "The CI window should be 1280x720 at a GUI scale of 3.")
-        scale: number = Math.floor(1280 / width + 0.5)
-        # The screen draws the first flat icon over its own backdrop at 9..27 by 39..57 in scaled
-        # pixels, then the block from 27 to 69, then the second flat icon at 69..87. The two icons
-        # are the same rectangle on two identical backdrops, so the only difference a first icon
-        # that took the frame's colour can make is the one this compares.
-        first: Screenshot = ctx.screenshot().capture(9 * scale, 39 * scale, 27 * scale, 57 * scale)
-        second: Screenshot = ctx.screenshot().capture(69 * scale, 39 * scale, 87 * scale, 57 * scale)
-        ctx.assert(first.same_as(second), "The first flat icon should be the same rendering as the one drawn after a block icon.")
-        ctx.close_screen()
+        first.set(_shot(ctx))
         waited = 0
         step = 2
         ctx.not_done()
@@ -95,10 +86,37 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 2 {
+        ctx.set_mouse_position(10, 10)
+        # The host draws the widgets before screen_render and reads the parked pointer, so the next
+        # frame is the first whose button label answers the hovered colour.
+        if not ctx.overlay_drawn() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The hovered screen should draw a frame before it is captured.")
+            ctx.not_done()
+            return
+        }
+        second: Screenshot = _shot(ctx)
+        ctx.assert(first.unwrap().same_as(second), "The icon should be the same rendering whatever colour the button label left.")
+        ctx.set_mouse_position(400, 200)
+        ctx.close_screen()
+        step = 3
+        ctx.not_done()
+        return
+    }
+
+    if step == 3 {
         if ctx.screen_open() {
             waited = waited + 1
             ctx.assert(waited < 200, "The screen should close before the test ends.")
             ctx.not_done()
         }
     }
+}
+
+# The icon's 16 scaled pixels and a one-pixel border of its backdrop, from 9 to 27 and 39 to 57 in
+# the screen's own drawing coordinates.
+local _shot(ctx: TestTickContext) Screenshot {
+    width: number = ctx.screen_width()
+    scale: number = Math.floor(1280 / width + 0.5)
+    return ctx.screenshot().capture(9 * scale, 39 * scale, 27 * scale, 57 * scale)
 }
