@@ -1,9 +1,13 @@
-# Covers BlockInitContext.set_light: coverage_light declares 0.5 of the game's 15 light levels, which
-# is the level 7 that every version before 1.20.6 stores for that fraction and that 1.20.6 takes at
-# registration, and coverage_drops declares nothing, so it emits none. The air above the block and
-# the air beside it each hold one level less than it emits, and reading those cells avoids the
-# block's own cell, which the smoketest treats as solid while the game answers its emission. The
-# control block stands eight blocks away, past the six that a level 7 light reaches.
+# Covers BlockInitContext.set_light: coverage_light declares 0.33333333 of the game's 15 light
+# levels, which is the level 5 that every version before 1.20.6 stores for that fraction and that
+# 1.20.6 takes at registration, and coverage_drops declares nothing, so it emits none. The host
+# keeps the declared fraction as a float, and the fraction is just under a third, so the double
+# product stays below 5 and truncates to 4 where the float product rounds up to 5. A model that
+# multiplied the double instead would answer 4 here. The air above the block and the air beside it
+# each hold one level less than it emits, and reading those cells avoids the block's own cell, which
+# the smoketest treats as solid while the game answers its emission. The control block stands eight
+# blocks away, so the cell read above it is nine blocks past the emitter, beyond the four a level 5
+# light reaches.
 state: number = 0
 waited: number = 0
 x: number = 0
@@ -23,14 +27,15 @@ export tick(ctx: TestTickContext) {
         ctx.not_done()
     } else {
         # The light lands a tick or two after the block does, as the game relights a chunk.
-        if level.get_block_light(x, y + 1, z) != 6 {
+        above: number = level.get_block_light(x, y + 1, z)
+        if above != 4 {
             waited = waited + 1
-            ctx.assert(waited < 100, "A block that declared 0.5 should light the air above it to 6.")
+            ctx.assert(waited < 100, "A block that declared 0.33333333 should light the air above it to 4.")
             ctx.not_done()
             return
         }
         close: number = level.get_block_light(x + 1, y, z)
-        if close != 6 {
+        if close != 4 {
             waited = waited + 1
             ctx.assert(waited < 100, "The light should fall off by one a block away.")
             ctx.not_done()
