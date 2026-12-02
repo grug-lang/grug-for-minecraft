@@ -23,26 +23,34 @@ public class TextureManagerDiagMixin {
 
     @Inject(method = "load(Ljava/lang/String;)I", at = @At("HEAD"))
     private void grug$diagWhere(String path, CallbackInfoReturnable<Integer> info) {
-        boolean cached = this.textureIds.containsKey(path);
-        if (cached && !path.contains("char")) {
-            return;
+        try {
+            boolean cached = this.textureIds.containsKey(path);
+            if (cached && !path.contains("char")) {
+                return;
+            }
+            String pack =
+                    this.texturePacks.selected == null
+                            ? "null"
+                            : this.texturePacks.selected.getClass().getName();
+            String resource;
+            try {
+                resource =
+                        this.texturePacks.selected.getResource(path) == null ? "absent" : "present";
+            } catch (Throwable failure) {
+                resource = "threw " + failure;
+            }
+            System.out.println(
+                    "[TEX DIAG] head path="
+                            + path
+                            + " cached="
+                            + cached
+                            + " pack="
+                            + pack
+                            + " resource="
+                            + resource);
+        } catch (Throwable failure) {
+            System.out.println("[TEX DIAG] probe failed: " + failure);
         }
-        String pack =
-                this.texturePacks.selected == null
-                        ? "null"
-                        : this.texturePacks.selected.getClass().getName();
-        boolean present =
-                this.texturePacks.selected != null
-                        && this.texturePacks.selected.getResource(path) != null;
-        System.out.println(
-                "[TEX DIAG] head path="
-                        + path
-                        + " cached="
-                        + cached
-                        + " pack="
-                        + pack
-                        + " resource="
-                        + (present ? "present" : "absent"));
     }
 
     @Inject(method = "load(Ljava/lang/String;)I", at = @At("RETURN"))
