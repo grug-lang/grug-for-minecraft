@@ -25,11 +25,13 @@ settle_flip: bool = false
 # with a message of its own instead of spending the test's whole tick budget.
 guide_tries: number = 0
 
-# The guide-off crop of the golden's rectangle, taken once the wall has settled and before the guide
-# is enabled: the wait for the guide compares against it, because a reference run draws a shape
-# only when its own thread finished and sets no overlay mark a grug test reads (#2066). It is taken
-# after the wall rather than at the room's settle, because the wall alone changes the crop, so a
-# baseline from before it would let a guide that never draws compare as a guide that did (#2125).
+# The guide-off frame of the golden's rectangle, taken once the wall settled and before the screen
+# is opened: the wait for the guide compares against it, because a reference run draws a shape only
+# when its own thread finished and sets no overlay mark a grug test reads (#2066). The wall is
+# placed before the screen opens so this frame has the capture's screen state, since an open screen
+# hides the crosshair, and it is taken after the wall rather than at the room's settle, because the
+# wall alone changes the crop; a baseline without either would let a guide that never draws compare
+# as a guide that did (#2125).
 baseline: Option[Screenshot] = Option.new()
 
 export init(ctx: TestInitContext) {
@@ -63,12 +65,38 @@ export tick(ctx: TestTickContext) {
         ox = Math.floor(feet.x())
         oy = Math.floor(feet.y())
         oz = Math.floor(feet.z())
+        # W7: a 5 by 2 wall of stone six blocks ahead, at the rows the circle's origin faces. It is
+        # placed before the screen is opened at all, because its frame is the guide-off baseline and
+        # that has to be in the captured frame's screen state: an open screen hides the crosshair,
+        # so a baseline taken while one is open differs from the capture by the crosshair alone and
+        # would pass with no guide drawn (#2125).
+        level: Level = ctx.get_client_level()
+        x: number = ox - 2
+        while x <= ox + 2 {
+            y: number = oy
+            while y <= oy + 1 {
+                level.place_block(x, y, oz + 6, "minecraft:stone")
+                y = y + 1
+            }
+            x = x + 1
+        }
         step = 1
         ctx.not_done()
         return
     }
 
     if step == 1 {
+        # The placed blocks have to reach the client before the frame is read, and the settle is
+        # what covers that. The wait ends on the condition and the test's own tick budget bounds
+        # it: a settle is bounded by frames, not ticks, and the older loaders need more frames than
+        # a fixed 200-tick guard allows at the runner's clock speed, as the later waits say.
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        # The guide-off frame the wait compares against: the wall is in it and the guide is not,
+        # and the screen is closed, as it is for the capture, so the crosshair is in both (#2125).
+        baseline.set(ctx.screenshot().capture(400, 120, 880, 600))
         # W2: the port's about.json declares its open on B, so its run presses the world key,
         # while the reference's opener is a Forge KeyMapping that only the game's own key handling
         # reaches.
@@ -189,71 +217,58 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 12 {
-        # W7: a 5 by 2 wall of stone six blocks ahead, at the rows the circle's origin faces.
-        level: Level = ctx.get_client_level()
-        x: number = ox - 2
-        while x <= ox + 2 {
-            y: number = oy
-            while y <= oy + 1 {
-                level.place_block(x, y, oz + 6, "minecraft:stone")
-                y = y + 1
-            }
-            x = x + 1
-        }
+        # W8: the enable box at (5, 5), 20 by 20, is off at the start of every test, so one click
+        # turns the guide on for the capture.
+        ctx.click_screen(15, 15, 0)
         step = 13
         ctx.not_done()
         return
     }
 
     if step == 13 {
-        # The placed blocks have to reach the client before the frame is read, and the settle wait
-        # is what covers that. The wait ends on the condition and the test's own tick budget bounds
-        # it: a settle is bounded by frames, not ticks, and the older loaders need more frames than
-        # a fixed 200-tick guard allows at the runner's clock speed, as the later waits say.
-        if not ctx.world_settled() {
-            ctx.not_done()
-            return
-        }
-        # The guide-off crop is taken here, once the wall has settled and before the guide is
-        # enabled at step 14: the wall itself changes the crop, so a baseline from before it would
-        # then differ from the wall-only frame even with no guide drawn (#2125). The screen is open
-        # here, and the panel's last widget ends at x 390, left of this crop, so the crop holds the
-        # same world the golden compares.
-        baseline.set(ctx.screenshot().capture(400, 120, 880, 600))
+        ctx.press_screen_key(256, false, false, true)
         step = 14
         ctx.not_done()
         return
     }
 
     if step == 14 {
-        # W8: the enable box at (5, 5), 20 by 20, is off at the start of every test, so one click
-        # turns the guide on for the capture.
-        ctx.click_screen(15, 15, 0)
+        # The reference fades a completed set from green to white for one second, so the stall
+        # waits that duration out rather than pinning a colour that depends on timing. The port
+        # generates in the drawing frame, so for it the stall only costs time.
+        ctx.stall(1200)
         step = 15
         ctx.not_done()
         return
     }
 
     if step == 15 {
-        ctx.press_screen_key(256, false, false, true)
+        # The close lands on a later tick than the press.
+        if ctx.screen_open() {
+            ctx.not_done()
+            return
+        }
         step = 16
         ctx.not_done()
         return
     }
 
     if step == 16 {
-        # The reference fades a completed set from green to white for one second, so the stall
-        # waits that duration out rather than pinning a colour that depends on timing. The port
-        # generates in the drawing frame, so for it the stall only costs time.
-        ctx.stall(1200)
+        if not ctx.world_settled() {
+            # The settle is bounded by frames, not ticks, and the old loaders need more of them
+            # than a fixed 200-tick guard allows at the runner's clock speed: the wait ends on the
+            # condition and the test's own tick budget bounds it, as the room's settle at the top
+            # does. See coverage_render-Test.grug.
+            ctx.not_done()
+            return
+        }
         step = 17
         ctx.not_done()
         return
     }
 
     if step == 17 {
-        # The close lands on a later tick than the press.
-        if ctx.screen_open() {
+        if not _guide_drawn(ctx, 400, 120, 880, 600) {
             ctx.not_done()
             return
         }
@@ -263,30 +278,6 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 18 {
-        if not ctx.world_settled() {
-            # The settle is bounded by frames, not ticks, and the old loaders need more of them
-            # than a fixed 200-tick guard allows at the runner's clock speed: the wait ends on the
-            # condition and the test's own tick budget bounds it, as the room's settle at the top
-            # does. See coverage_render-Test.grug.
-            ctx.not_done()
-            return
-        }
-        step = 19
-        ctx.not_done()
-        return
-    }
-
-    if step == 19 {
-        if not _guide_drawn(ctx, 400, 120, 880, 600) {
-            ctx.not_done()
-            return
-        }
-        step = 20
-        ctx.not_done()
-        return
-    }
-
-    if step == 20 {
         # W9: the 480-pixel square around the crosshair at (640, 360).
         # The capture is taken from a state that has stopped moving: forty captures of this crop have
         # to agree before the golden is compared, so a name still fading from green to white or a set
@@ -296,20 +287,20 @@ export tick(ctx: TestTickContext) {
             return
         }
         ctx.screenshot().equals(r"screenshots/edge_depth_on", 400, 120, 880, 600)
-        step = 21
+        step = 19
         ctx.not_done()
         return
     }
 
-    if step == 21 {
+    if step == 19 {
         # W10: put the run back the way it was found, with the guide off.
         _open(ctx)
-        step = 22
+        step = 20
         ctx.not_done()
         return
     }
 
-    if step == 22 {
+    if step == 20 {
         if not ctx.screen_open() {
             ctx.not_done()
             return
@@ -318,36 +309,36 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
+        step = 21
+        ctx.not_done()
+        return
+    }
+
+    if step == 21 {
+        ctx.click_screen(15, 15, 0)
+        step = 22
+        ctx.not_done()
+        return
+    }
+
+    if step == 22 {
+        ctx.press_screen_key(256, false, false, true)
         step = 23
         ctx.not_done()
         return
     }
 
     if step == 23 {
-        ctx.click_screen(15, 15, 0)
+        if ctx.screen_open() {
+            ctx.not_done()
+            return
+        }
         step = 24
         ctx.not_done()
         return
     }
 
     if step == 24 {
-        ctx.press_screen_key(256, false, false, true)
-        step = 25
-        ctx.not_done()
-        return
-    }
-
-    if step == 25 {
-        if ctx.screen_open() {
-            ctx.not_done()
-            return
-        }
-        step = 26
-        ctx.not_done()
-        return
-    }
-
-    if step == 26 {
         # Put the client's GUI scale back to the one its own automatic setting picks for the
         # runner's 1280 by 720 window, so a later test that sets no scale finds the layout this
         # one did. The capture above ran at the scale this test set.
@@ -367,11 +358,11 @@ local _open(ctx: TestTickContext) {
 }
 
 # Whether a frame has drawn the enabled guide: the golden's own crop now differs from the guide-off
-# baseline taken once the wall settled and before the enable click. A reference run computes a shape
-# on a thread of its own and draws nothing until it is ready, and it sets no mark a grug test reads,
-# so the crop is the signal both runs share; the settle wait that follows pins the rest of the
-# shape's generation (#2066). The baseline holds the wall as well as the room, so only the guide can
-# be what the crop gained (#2125).
+# baseline taken once the wall settled, before the screen was opened. A reference run computes a
+# shape on a thread of its own and draws nothing until it is ready, and it sets no mark a grug test
+# reads, so the crop is the signal both runs share; the settle wait that follows pins the rest of
+# the shape's generation (#2066). The baseline holds the wall and the crosshair, the same screen
+# state as the capture, so only the guide can be what the crop gained (#2125).
 local _guide_drawn(ctx: TestTickContext, x1: number, y1: number, x2: number, y2: number) bool {
     guide_tries = guide_tries + 1
     if guide_tries > 400 {
