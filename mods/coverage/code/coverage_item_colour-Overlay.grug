@@ -1,19 +1,17 @@
-# A screen of the coverage mod's own that draws one flat icon, then a block icon, then the same flat
-# icon again, which is what proves an overlay icon no longer takes the screen's current colour
-# (#2117). 1.1.2's renderGuiItem sets white only on the branch that draws a block in 3D, so a flat
-# icon drew with whatever colour the frame had: the inventory's label left 0.25 there, which made the
-# first icon of a pass four times dark, and every later icon depended on what had drawn before it.
-# The block between the two icons is the draw that sets the colour white, so the two flat icons are
-# the same rendering only when the host sets white for each of them.
+# A screen of the coverage mod's own that draws one flat icon over an opaque backdrop, which is what
+# proves an overlay icon no longer takes the screen's current colour (#2117). 1.1.2's renderGuiItem
+# sets white only on the branch that draws a block in 3D, so a flat icon drew with whatever colour
+# the frame had: the inventory's label left 0.25 there, which made the first icon of a pass four
+# times dark, and every later icon depended on what had drawn before it.
 
 # The screen declares one button, which the host draws before screen_render and whose label leaves
-# its own colour (never white) as the frame's current colour. That is the draw the first icon must
-# survive, the same way the inventory's label set it in the JEI captures.
+# its own colour as the frame's current colour. A test compares two frames of this one icon, the
+# second with the button hovered, so the label's colour is the only thing that changed and an icon
+# that took it cannot be the same rendering.
 
-# Both icons sit on the block's own texture, stretched to a quad: this screen's background is the
-# game's translucent gradient over the world, so a crop around an icon would otherwise hold the world
-# behind it, and two icons at different x would hold different world pixels. The texture is fully
-# opaque, so the crop holds only the backdrop and the icon.
+# The icon sits on the block's own texture, stretched to a quad: this screen's background is the
+# game's translucent gradient over the world, so a crop around the icon would otherwise hold the
+# world behind it. The texture is fully opaque, so the crop holds only the backdrop and the icon.
 
 # Control+A opens the screen. A on its own is the press overlay_binding-Test uses for a key that is
 # not the coverage toggle's binding, and every other letter is read by one of this mod's world keys,
@@ -33,10 +31,5 @@ export screen_init(ctx: ScreenInitContext) {
 
 export screen_render(ctx: OverlayRenderContext) {
     ctx.draw_texture(r"assets/grug/textures/block/coverage_block.png", 9, 39, 18, 18)
-    ctx.draw_texture(r"assets/grug/textures/block/coverage_block.png", 27, 39, 42, 18)
-    ctx.draw_texture(r"assets/grug/textures/block/coverage_block.png", 69, 39, 18, 18)
-    flat: Item = item(resource_location("grug:coverage_item"))
-    ctx.draw_item(flat, 10, 40)
-    ctx.draw_item(item(resource_location("grug:coverage_block")), 40, 40)
-    ctx.draw_item(flat, 70, 40)
+    ctx.draw_item(item(resource_location("grug:coverage_item")), 10, 40)
 }
