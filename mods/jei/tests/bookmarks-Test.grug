@@ -7,11 +7,13 @@
 # See #868.
 # The file is seeded before the first frame, so the session load is what the first click reads, and
 # every later change is read back from the file: it is the one place a test can see both scripts'
-# work, and the file's shape is the reference's one line per bookmark. A press is asked again until
-# an overlay takes it, which is how a test waits for the parked pointer to reach the frame the
-# script caches. The pointer is parked in the window's corner before every ingredient list press,
-# and the screen is reopened there, because a press uses the cell the last drawn frame held: a move
-# straight from one cell to another would toggle the cell the frame still showed.
+# work, and the file's shape is the reference's one line per bookmark. The list's own press holds
+# the key down: a held key's repeat is another press to the reference's BookmarkInputHandler, and
+# the bookmark that shifts into the pointer's cell is removed by it. An ingredient list press is
+# asked again until an overlay takes it, which is how a test waits for the parked pointer to reach
+# the frame the script caches. The pointer is parked in the window's corner before every ingredient
+# list press, and the screen is reopened there, because a press uses the cell the last drawn frame
+# held: a move straight from one cell to another would toggle the cell the frame still showed.
 
 bookmark_key: number = 65
 toggle_key: number = 79
@@ -148,48 +150,53 @@ export tick(ctx: TestTickContext) {
         }
         ctx.assert(ctx.get_held_count(ctx.get_player()) == 0, "The cleared hand should stay empty.")
         waited = 0
+        # The bookmark key reads the item under the pointer from the last drawn frame, and the three
+        # presses below are one held key, so a retry would itself be a repeat. The pointer is parked
+        # over the list's first cell before the screen is reopened, so the first frame of the
+        # reopened screen draws it there and the first press needs no wait.
+        ctx.set_mouse_position(_cell_centre_x(0) * frame_scale, _cell_centre_y() * frame_scale)
+        ctx.close_screen()
+        opened = false
         step = 4
-        retries = 0
         ctx.not_done()
         return
     }
 
     if step == 4 {
-        # The bookmark key over this list removes the item under the pointer, which is the
-        # reference's BookmarkInputHandler seeing an ingredient that is already bookmarked.
-        if not _press_bookmark(ctx, 0) {
-            retries = retries + 1
-            ctx.assert(retries < 100, "The list should take the bookmark key over its first item.")
-            ctx.not_done()
-            return
-        }
-        ctx.assert(_file_text() == _one_line(0), "The bookmark key over the list should remove the bookmark under the pointer.")
-        retries = 0
+        # The reference's BookmarkInputHandler handles every press event, a held key's repeat
+        # included. The first press holds the key down and removes the bookmark under the pointer;
+        # the list closes the gap, so the repeat below finds the next bookmark in the same cell.
+        ctx.assert(_hold_bookmark(ctx), "The list should take the held bookmark key over its first item.")
+        ctx.assert(_file_text() == _one_line(0), "The held bookmark key should remove the bookmark under the pointer.")
         step = 5
         ctx.not_done()
         return
     }
 
     if step == 5 {
-        if not _press_bookmark(ctx, 0) {
-            retries = retries + 1
-            ctx.assert(retries < 100, "The list should take the bookmark key over its last item.")
-            ctx.not_done()
-            return
-        }
-        ctx.assert(String.length(_file_text()) == 0, "The last bookmark key over the list should empty the bookmarks file.")
-        retries = 0
+        ctx.assert(_repeat_bookmark(ctx), "The list should take the repeat of the held bookmark key.")
+        ctx.assert(String.length(_file_text()) == 0, "The repeat should remove the next bookmark the pointer now finds.")
         step = 6
         ctx.not_done()
         return
     }
 
     if step == 6 {
+        # The press that lets the key go is the held key's last repeat. The list is empty, so no
+        # ingredient is under the pointer, and the reference leaves that press to the screen.
+        ctx.assert(not _release_bookmark(ctx), "The bookmark key over an empty list should not be taken.")
+        ctx.assert(String.length(_file_text()) == 0, "The release of the held key should change nothing.")
+        step = 7
+        ctx.not_done()
+        return
+    }
+
+    if step == 7 {
         # BookmarkButton.onMouseClicked toggles only a list that holds something, so an empty one
         # leaves the press to the screen and adds nothing.
         ctx.assert(not ctx.click_screen(_button_x(), _button_y(ctx), 0), "The button should not take a press with an empty list.")
         ctx.assert(String.length(_file_text()) == 0, "The button should not change an empty list.")
-        step = 7
+        step = 8
         ctx.not_done()
         return
     }
@@ -199,7 +206,7 @@ export tick(ctx: TestTickContext) {
     # held, not the cell the park just named, so a move straight from one cell to another would
     # toggle the cell the frame still holds. From the corner, a press before the frame catches up
     # falls outside both lists and changes nothing.
-    if step == 7 or step == 9 or step == 13 or step == 15 {
+    if step == 8 or step == 10 or step == 14 or step == 16 {
         ctx.set_mouse_position(0, 0)
         ctx.close_screen()
         opened = false
@@ -210,7 +217,7 @@ export tick(ctx: TestTickContext) {
         return
     }
 
-    if step == 8 {
+    if step == 9 {
         # The bookmark key over the ingredient list adds that item at the front, which is
         # AddBookmarksToFrontEnabled's default, and the other script writes the file.
         if not _press_ingredient(ctx, 0) {
@@ -220,12 +227,12 @@ export tick(ctx: TestTickContext) {
             return
         }
         ctx.assert(_file_text() == _one_line(0), "The bookmark key should add the item to the bookmarks file.")
-        step = 9
+        step = 10
         ctx.not_done()
         return
     }
 
-    if step == 10 {
+    if step == 11 {
         # A second item goes to the front of the list the first one is already in.
         if not _press_ingredient(ctx, 1) {
             retries = retries + 1
@@ -234,31 +241,31 @@ export tick(ctx: TestTickContext) {
             return
         }
         ctx.assert(_file_text() == _first_two_lines(), "A new bookmark should go to the front of the file, in front of the one before it.")
-        step = 11
-        ctx.not_done()
-        return
-    }
-
-    if step == 11 {
-        # The button toggles a non-empty list: the click handler checks the count, not whether the
-        # list is drawn, so the press is taken and the list hides.
-        ctx.assert(ctx.click_screen(_button_x(), _button_y(ctx), 0), "The button should take a press with a non-empty list.")
-        ctx.assert(_file_text() == _first_two_lines(), "The button should not change the bookmarks.")
         step = 12
         ctx.not_done()
         return
     }
 
     if step == 12 {
-        # A second press shows the list again, so both directions of the toggle are taken.
-        ctx.assert(ctx.click_screen(_button_x(), _button_y(ctx), 0), "The button should take a second press as well.")
+        # The button toggles a non-empty list: the click handler checks the count, not whether the
+        # list is drawn, so the press is taken and the list hides.
+        ctx.assert(ctx.click_screen(_button_x(), _button_y(ctx), 0), "The button should take a press with a non-empty list.")
         ctx.assert(_file_text() == _first_two_lines(), "The button should not change the bookmarks.")
         step = 13
         ctx.not_done()
         return
     }
 
-    if step == 14 {
+    if step == 13 {
+        # A second press shows the list again, so both directions of the toggle are taken.
+        ctx.assert(ctx.click_screen(_button_x(), _button_y(ctx), 0), "The button should take a second press as well.")
+        ctx.assert(_file_text() == _first_two_lines(), "The button should not change the bookmarks.")
+        step = 14
+        ctx.not_done()
+        return
+    }
+
+    if step == 15 {
         # A press of the bookmark key over the same ingredient toggles it off again, which is the
         # reference's remove-first-then-add rule.
         if not _press_ingredient(ctx, 0) {
@@ -268,12 +275,12 @@ export tick(ctx: TestTickContext) {
             return
         }
         ctx.assert(_file_text() == _one_line(1), "A second bookmark key over the same item should remove it and leave the other.")
-        step = 15
+        step = 16
         ctx.not_done()
         return
     }
 
-    if step == 16 {
+    if step == 17 {
         if not _press_ingredient(ctx, 1) {
             retries = retries + 1
             ctx.assert(retries < 100, "The bookmark key over the last ingredient should be taken.")
@@ -281,12 +288,12 @@ export tick(ctx: TestTickContext) {
             return
         }
         ctx.assert(String.length(_file_text()) == 0, "The last bookmark key should empty the bookmarks file.")
-        step = 17
+        step = 18
         ctx.not_done()
         return
     }
 
-    if step == 17 {
+    if step == 18 {
         # A control chord is the screen's, as the ingredient list's own keys are, and neither is the
         # bookmark key, so the list is left alone.
         ctx.assert(not ctx.press_screen_key(bookmark_key, true, false, true), "Ctrl+A should not be taken as the bookmark key.")
@@ -295,10 +302,20 @@ export tick(ctx: TestTickContext) {
     }
 }
 
-# Whether the pointer was over the bookmark list's cell and the press was taken, which needs a frame
-# drawn since the park: the press otherwise falls to the screen and is safe to ask again.
-local _press_bookmark(ctx: TestTickContext, column: number) bool {
-    ctx.set_mouse_position(_cell_centre_x(column) * frame_scale, _cell_centre_y() * frame_scale)
+# The first press of the held bookmark key over the list's first cell. The key stays down, so the
+# next press is its repeat.
+local _hold_bookmark(ctx: TestTickContext) bool {
+    return ctx.press_screen_key(bookmark_key, false, false, false)
+}
+
+# The held bookmark key's repeat, which the reference handles exactly like a fresh press.
+local _repeat_bookmark(ctx: TestTickContext) bool {
+    return ctx.press_screen_key(bookmark_key, false, false, false)
+}
+
+# The press that lets the held key go; its press is a repeat as well, and the reference handles it
+# the same.
+local _release_bookmark(ctx: TestTickContext) bool {
     return ctx.press_screen_key(bookmark_key, false, false, true)
 }
 
