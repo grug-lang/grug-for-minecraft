@@ -25,12 +25,24 @@ export tick(ctx: TestTickContext) {
     z: number = Math.floor(origin.z())
 
     if phase == 0 {
-        # A floor of stone under the row, then three sources, then the middle one cleared. The
-        # sources are placed before the clear, so only the clear has to tell the row that a
-        # neighbour changed.
+        # The row sits in a trench of stone: a floor under it and a wall at its two ends and along
+        # both sides. A wall is what makes the cleared cell the only cell a side source can flow
+        # into. On an open strip the engine's flow cost prefers the drop at an end or beside the
+        # row, so the sources spill away from the cleared cell and it stays air even when the write
+        # told them about it.
+        level.place_block(x - 2, y, z, "minecraft:stone")
+        level.place_block(x + 2, y, z, "minecraft:stone")
+        level.place_block(x - 1, y, z - 1, "minecraft:stone")
+        level.place_block(x, y, z - 1, "minecraft:stone")
+        level.place_block(x + 1, y, z - 1, "minecraft:stone")
+        level.place_block(x - 1, y, z + 1, "minecraft:stone")
+        level.place_block(x, y, z + 1, "minecraft:stone")
+        level.place_block(x + 1, y, z + 1, "minecraft:stone")
         level.place_block(x - 1, y - 1, z, "minecraft:stone")
         level.place_block(x, y - 1, z, "minecraft:stone")
         level.place_block(x + 1, y - 1, z, "minecraft:stone")
+        # Three sources, then the middle one cleared. The sources are placed before the clear, so
+        # only the clear has to tell the row that a neighbour changed.
         level.place_block(x - 1, y, z, "minecraft:water")
         level.place_block(x, y, z, "minecraft:water")
         level.place_block(x + 1, y, z, "minecraft:water")
