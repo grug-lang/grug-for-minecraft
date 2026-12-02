@@ -28,9 +28,10 @@
 
 # The fixture is the safesquares overlay's: a stone platform over the room's torch floor at the
 # player's feet, with one square of the room's roof opened and the column above it cleared, so the
-# sky lights a pool on the platform while the rest of it stays dark. Noon draws that pool bright and
-# midnight dim on the four loaders that bake the hour into their meshes, and nothing else in the
-# crop changes between the two hours.
+# sky lights a pool on the platform. Noon draws that pool bright and midnight dim on the four
+# loaders that bake the hour into their meshes. The capture keeps the pool alone: the platform's
+# block-lit floor around it is one light level darker in a dedicated server's simulated light than
+# in a client's own world, which is not an hour and not the test's business.
 state: number = 0
 iteration: number = 0
 hour: number = 0
@@ -122,15 +123,18 @@ export tick(ctx: TestTickContext) {
             behind: number = Math.remainder(client_hour - hour, 24000)
             ctx.assert(Math.abs(behind) < 1000, "The client should hold the hour this iteration set, not the previous one.")
         }
-        # The crop is the overlay's: the lit pool and the dark platform together, above the corner
-        # the first-person hand is drawn in, so the whole capture is the hour's own light. 1.20.6's
-        # pinned lightmap draws the same noon-lit room at either hour (#253), so it takes no capture
-        # there and the client clock read above is its proof.
+        # The crop is the lit pool alone, above the corner the first-person hand is drawn in: every
+        # pixel it keeps is one the hour lights, so the capture is the hour's own light. The room's
+        # block-lit floor, which a dedicated server's simulated light draws one level darker than a
+        # client's own, is left out of the left of the frame rather than waited on: neither copy is
+        # wrong, and the test is about the hour. 1.20.6's pinned lightmap draws the same noon-lit
+        # room at either hour (#253), so it takes no capture there and the client clock read above
+        # is its proof.
         if me.loader_name() != "1.20.6-forge" {
             if Math.remainder(iteration, 2) == 0 {
-                ctx.screenshot().equals(r"screenshots/set_time_midnight", 100, 430, 840, 640)
+                ctx.screenshot().equals(r"screenshots/set_time_midnight", 500, 430, 840, 640)
             } else {
-                ctx.screenshot().equals(r"screenshots/set_time_noon", 100, 430, 840, 640)
+                ctx.screenshot().equals(r"screenshots/set_time_noon", 500, 430, 840, 640)
             }
         }
         iteration = iteration + 1
