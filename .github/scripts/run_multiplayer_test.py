@@ -1006,6 +1006,9 @@ case "$*" in
       fi
       : > "${FAKE_CLIENT_STARTED:?}"
     fi
+    # The joined client's own first Level.name answer, which the real client prints once it is in
+    # the world (#2134). A case that wants the shared copy's name instead sets this.
+    printf "[GRUG MULTIPLAYER] the joined client's first level name is %s\n" "${FAKE_CLIENT_LEVEL_NAME:-127.0.0.1:25565}"
     exec sleep 600
     ;;
 esac
@@ -1224,6 +1227,19 @@ class ServerUnlistedTest(unittest.TestCase):
 
                 self.assertEqual(1, result.returncode, result.stdout)
                 self.assertIn("its server printed no test origin line", result.stderr)
+
+    def test_a_joined_client_that_names_the_shared_world_copy_fails_the_run(self):
+        # A wiring that reads the server's copy of the world still prints a name, so the leg has to
+        # fail on the wrong one and not only on a missing line (#2134). Alpha and 1.2.5 answered
+        # MpServer there before the join record decided.
+        self.lines_file.write_text(self.server_lines())
+        result = self.run_script({"FAKE_CLIENT_LEVEL_NAME": "MpServer"})
+
+        self.assertEqual(1, result.returncode, result.stdout)
+        self.assertIn(
+            "did not answer the address it dialled as its first Level.name", result.stderr
+        )
+        self.assertIn("MpServer", result.stderr)
 
     def test_a_server_that_writes_its_last_line_and_exits_inside_a_pass_passes(self):
         # The poll read the log and then tested the server, so a line that landed between the two was
