@@ -106,4 +106,14 @@ export tick(ctx: TestTickContext) {
     } else {
         ctx.assert(not shelf.has(), "Alpha and Beta's bookshelf should leave no drop.")
     }
+
+    # 1.20.6 is the one loader whose block drop reads the game's loot tables, and this mod overrides
+    # the honeycomb block's own table with a single air entry, which its data pack serves for the
+    # minecraft namespace. Vanilla would answer the block itself, so answering nothing proves the
+    # override reached the game, and the answer is the empty stack the port skips rather than a drop
+    # whose item is air.
+    if me.loader_name() == "1.20.6-forge" {
+        level.place_block(x + 7, y, z, "minecraft:honeycomb_block")
+        ctx.assert(not level.get_block_drop(x + 7, y, z).has(), "A loot table whose only entry is air should leave no drop.")
+    }
 }
