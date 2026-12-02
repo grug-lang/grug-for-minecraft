@@ -30,8 +30,10 @@ attempts: number = 0
 refused_attempts: number = 0
 
 export init(ctx: TestInitContext) {
-    # Eight captures 30 ticks apart, beside the setup, pass the default 200.
-    ctx.set_max_ticks(400)
+    # Eight captures 30 ticks apart for the accepted box, beside the setup, pass the default 200,
+    # and the second phase waits for the refused texture's frame after that, so the budget covers
+    # both phases and the slowest leg.
+    ctx.set_max_ticks(800)
 }
 
 export tick(ctx: TestTickContext) {
