@@ -1,5 +1,6 @@
 package net.grug.minecraft.ornithe.mixin;
 
+import net.minecraft.client.render.texture.HttpImageProcessor;
 import net.minecraft.client.render.texture.HttpTexture;
 import net.minecraft.client.render.texture.TextureManager;
 import net.minecraft.client.resource.pack.TexturePacks;
@@ -85,7 +86,7 @@ public class TextureManagerDiagMixin {
 
     @Inject(method = "addHttpTexture", at = @At("RETURN"))
     private void grug$diagAdded(
-            String url, Object processor, CallbackInfoReturnable<HttpTexture> info) {
+            String url, HttpImageProcessor processor, CallbackInfoReturnable<HttpTexture> info) {
         try {
             StringBuilder stack = new StringBuilder();
             StackTraceElement[] frames = new Throwable().getStackTrace();
