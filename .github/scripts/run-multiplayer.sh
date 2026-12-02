@@ -772,9 +772,13 @@ while :; do
     # a block that draws into the chunk mesh and per frame for the number a save wrote with no
     # redraw, which is the change send #1162 adds, and the one fact a capture cannot tell from a
     # frame drawn too early (#1179). coverage_mesh_frame_saved_number runs there too, and its
-    # captures wait on that same read.
+    # captures wait on that same read. client_block_entity_cleared runs there because only a
+    # dedicated leg's joined client keeps a gone grug block's tile until this fix removes it
+    # (#2107): the test places one, clears it, reads that the client's own chunk map holds no tile
+    # there, then places it again and reads that it holds a live one. A client leg's world is the
+    # client's own, where the game already removes the tile, so it cannot fail without the fix.
     if [ "$LOADER" = "1.20.6-forge" ] || [ "$LOADER" = "1.2.5-forge" ] || [ "$LOADER" = "a1.1.2_01-ornithe" ] || [ "$LOADER" = "b1.7.3-ornithe" ] || [ "$LOADER" = "b1.7.3-stationapi" ]; then
-      for required in forwarded_capture forwarded_capture_dropped forwarded_capture_late forwarded_capture_late_then forwarded_capture_same_tick forwarded_world_settled forwarded_screen_open forwarded_screen_width forwarded_gui_left forwarded_gui_top forwarded_gui_width forwarded_gui_height forwarded_close_screen forwarded_open_inventory client_saved_number coverage_frame_saved_number coverage_frame_saved_list_energy coverage_mesh_saved_number coverage_mesh_saved_reinit coverage_mesh_frame_saved_number; do
+      for required in forwarded_capture forwarded_capture_dropped forwarded_capture_late forwarded_capture_late_then forwarded_capture_same_tick forwarded_world_settled forwarded_screen_open forwarded_screen_width forwarded_gui_left forwarded_gui_top forwarded_gui_width forwarded_gui_height forwarded_close_screen forwarded_open_inventory client_block_entity_cleared client_saved_number coverage_frame_saved_number coverage_frame_saved_list_energy coverage_mesh_saved_number coverage_mesh_saved_reinit coverage_mesh_frame_saved_number; do
         if ! grep -qF "[GRUG CI] PASS coverage/tests/${required}-Test.grug" "$SERVER_LOG"; then
           echo "==> The run passed, but coverage/tests/${required}-Test.grug did not run on the dedicated server." >&2
           exit 1

@@ -338,6 +338,20 @@ public final class GrugControlWire {
     /** The {@link #CALL_WORLD_OVERLAY} order to press one letter or digit key in the world. */
     public static final int WORLD_OVERLAY_PRESS_KEY = 2;
 
+    /**
+     * The call: whether the joined client's own copy of the chunk at the position holds a block
+     * entity there, read from the chunk's block-entity map rather than through the game's lookup,
+     * which is {@code TestTickContext.client_block_entity_present} (#2107). The three numbers are
+     * the position's x, y and z, and the answer is 1 or 0. The lookup is not a read: it makes a
+     * block entity for a block that has none, so a tile a client kept after its block went would
+     * answer absent from the lookup the moment it was asked. The map is the one fact a re-place
+     * cannot overwrite, so this is the read a test of the stale tile has to make.
+     *
+     * <p>The code is 24 and the loader's channel version is 18, above the 23 and 17 already in
+     * main, so a pair built either side of this call refuses each other.
+     */
+    public static final byte CALL_CLIENT_BLOCK_ENTITY = 24;
+
     /** The number of measurements a {@link #CALL_SCREEN_GEOMETRY} answers, in its one message. */
     public static final int GEOMETRY_COUNT = 5;
 
@@ -580,7 +594,7 @@ public final class GrugControlWire {
 
     /** Whether {@code call} is one of the calls this wire carries. */
     public static boolean isCall(byte call) {
-        return call >= CALL_HAS_SOUND && call <= CALL_WORLD_OVERLAY;
+        return call >= CALL_HAS_SOUND && call <= CALL_CLIENT_BLOCK_ENTITY;
     }
 
     /**

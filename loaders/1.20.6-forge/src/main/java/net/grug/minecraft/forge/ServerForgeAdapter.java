@@ -457,6 +457,12 @@ public class ServerForgeAdapter extends ForgeAdapter {
         return savedNumbers.savedNumber(x, y, z, name);
     }
 
+    /** The tile is the joined client's own copy, which its chunk map holds without the lookup. */
+    @Override
+    public boolean clientBlockEntityPresent(double x, double y, double z) {
+        return clientTestCalls.clientBlockEntityPresent(x, y, z);
+    }
+
     /**
      * Whether the joined client draws overlays at all, which a server's own answer would deny
      * (#1099): the loader marks support where it registers the screen hooks, and a server has none.

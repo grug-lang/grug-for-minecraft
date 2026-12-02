@@ -515,6 +515,12 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
         return savedNumbers.savedNumber(x, y, z, name);
     }
 
+    /** The tile is the joined client's own copy, which its chunk map holds without the lookup. */
+    @Override
+    public boolean clientBlockEntityPresent(double x, double y, double z) {
+        return clientTestCalls.clientBlockEntityPresent(x, y, z);
+    }
+
     /**
      * Whether the joined client's copy holds the light this server's world has in the section the
      * position falls in (#1240). The client's light is the copy its frame pass draws, and this

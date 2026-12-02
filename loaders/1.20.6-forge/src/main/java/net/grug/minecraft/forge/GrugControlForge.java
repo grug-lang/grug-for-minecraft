@@ -82,8 +82,10 @@ public final class GrugControlForge {
                         // shift flag in the press call's fourth slot, and #1906 takes 17 for the
                         // AltGr flag in its fifth: an older client ignores that slot and presses
                         // control alone, which types nothing, so a pair built either side of it
-                        // must refuse each other rather than half-work.
-                        .networkProtocolVersion(17)
+                        // must refuse each other rather than half-work. #2107 took 18 with the call
+                        // code 24 for the client block-entity read, which an older client has no
+                        // arm for.
+                        .networkProtocolVersion(18)
                         .optional()
                         .simpleChannel()
                         .messageBuilder(Packet.class, NetworkProtocol.PLAY)

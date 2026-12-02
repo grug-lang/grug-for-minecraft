@@ -94,6 +94,7 @@ JOINED_CLIENT_CALLS = (
     "camera",
     "clear_carried_item",
     "click_screen",
+    "client_block_entity_present",
     "client_saved_number",
     "close_screen",
     "get_carried_item",
