@@ -334,8 +334,12 @@ build batch with `./gradlew --stop` in that loader's directory.
   are green, and 3 when GitHub could not be reached (no verdict); the harness hands the session its
   output when it exits, so end the turn rather than poll. Right after a push the run does not exist
   for a few seconds, and the run list has lagged minutes, so poll
-  `gh run list --branch <branch> --limit 5 --json databaseId,headSha` for up to five minutes until
-  the pushed commit's id is listed, then start the watch once. Read a job's whole log with
+  `gh run list --branch <branch> --limit 5 --json databaseId,headSha,name` for up to five minutes
+  until the pushed commit's id is listed, then start the watch once. One head starts more than one
+  run (`Build`, `Pre-commit` and `Validate Mod Metadata`), so pick the `.name` of `Build`: a green
+  `Pre-commit` on the same sha says nothing about the build, and reading it as the branch's verdict
+  cost a red pump branch a whole turn (46858054857 is Pre-commit, 46858054480 is its red Build). Read
+  a job's whole log with
   `gh api repos/grug-lang/grug-for-minecraft/actions/jobs/<id>/logs`. Pushing freely to check a
   pipeline is fine; a push that shows no CI run usually means a conflict (`gh pr view <n> --json
   mergeable`).
