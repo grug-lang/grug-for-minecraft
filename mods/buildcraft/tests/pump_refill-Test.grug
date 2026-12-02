@@ -19,6 +19,11 @@ export tick(ctx: TestTickContext) {
     level.place_block(x + 1, y, z, "grug:tank")
     level.place_block(x, a, z, "minecraft:water")
     level.place_block(x + 1, a, z, "minecraft:water")
+    # Each cell is notified through the air under it after placement, as pump_flood explains: the
+    # second placement turns the seed into the version's flowing block, so without this the seed
+    # would be flowing and the east cell still, and the flood would take only the seed.
+    ctx.notify_neighbors(level, x, a - 1, z)
+    ctx.notify_neighbors(level, x + 1, a - 1, z)
     pump: BlockEntity = level.get_block_entity(x, y, z).unwrap()
     tank: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
     level.set_time(0)
