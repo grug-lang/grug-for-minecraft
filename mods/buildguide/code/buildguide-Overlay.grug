@@ -6446,3 +6446,5 @@ local _dropdown_row(ctx: ListRowResponse, list: Widget) {
     }
     ctx.set_text(_shape_name(ctx.index()))
 }
+
+# The probe branch changes this comment and no golden, so its installed jobs stay off (#2118).
