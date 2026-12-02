@@ -15,6 +15,7 @@ def load(name: str, file: str):
 selection = load("layer_selection", "layer-selection.py")
 combine = load("combine_coverage", "combine-coverage.py")
 MATRIX = ["1.2.5-forge", "1.20.6-forge", "a1.1.2_01-ornithe", "b1.7.3-ornithe", "b1.7.3-stationapi"]
+INSTALLED = [{"dir": "1.20.6-forge", "mods": "examplemod,coverage"}]
 
 
 class LayerSelectionTest(unittest.TestCase):
@@ -39,6 +40,11 @@ class LayerSelectionTest(unittest.TestCase):
     def test_non_ornithe_leg_builds_nothing(self):
         self.assertEqual(selection.select("pull_request", MATRIX, ["b1.7.3-stationapi"]), [])
 
+    def test_a_pull_request_that_runs_installed_jobs_builds_every_layer(self):
+        # The universal jar is checked against every loaders/ directory, so its layer per loader is
+        # required even when only one loader's installed job runs (#2118).
+        self.assertEqual(selection.select("pull_request", MATRIX, [], INSTALLED), MATRIX)
+
     def test_push_and_dispatch_build_every_layer(self):
         for event in ("push", "workflow_dispatch", "schedule"):
             self.assertEqual(selection.select(event, MATRIX, []), MATRIX)
@@ -60,9 +66,20 @@ class WorkflowTest(unittest.TestCase):
         self.assertNotIn("pull_request", job["if"])
         self.assertIn("needs.discover.outputs.layer", job["strategy"]["matrix"]["dir"])
 
-    def test_jobs_that_build_for_the_jar_stay_off_pull_requests(self):
-        for name in ("core-release", "universal"):
-            self.assertIn("!= 'pull_request'", self.jobs[name]["if"], name)
+    def test_the_jar_jobs_run_on_a_pull_request_that_needs_installed_jobs(self):
+        # A golden pull request runs the installed jobs and the jar they install (#2118). Every
+        # other run keeps the event it always had, so a push and a dispatch are unchanged.
+        clause = "github.event_name != 'pull_request' || needs.discover.outputs.installed != '[]'"
+        for name in ("core-release", "universal", "production"):
+            condition = self.jobs[name]["if"]
+            self.assertIn(clause, condition, name)
+
+    def test_the_merge_gate_counts_the_installed_path(self):
+        # A red installed job has to block the merge, so the gate waits for the jobs that assemble
+        # and launch the jar, not only the development ones.
+        needs = self.jobs["pr-gate"]["needs"]
+        for name in ("core-release", "layer", "universal", "production"):
+            self.assertIn(name, needs)
 
 
 if __name__ == "__main__":
