@@ -799,6 +799,38 @@ public class HostFunctions {
     }
 
     /**
+     * Test only: whether the joined client's own copy of the world holds a block entity at the
+     * position, read from its chunk's block-entity map rather than through the game's lookup
+     * (#2107).
+     *
+     * <p>The lookup is not a read: {@code World.getBlockEntity} makes a block entity for a block
+     * that has none, so a tile the client kept after its block went would answer as absent from the
+     * lookup the moment a test asked. The map is the one fact a later placement cannot overwrite,
+     * which is what a test of the stale tile has to read. A dedicated server asks the client of the
+     * player who started the run.
+     */
+    public static boolean TestTickContext_client_block_entity_present(
+            long contextId, double x, double y, double z) {
+        if (!requireTickContext("TestTickContext.client_block_entity_present", contextId)) {
+            return false;
+        }
+        if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z)) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr,
+                    "TestTickContext.client_block_entity_present: The position has to be finite,"
+                            + " and was "
+                            + x
+                            + ", "
+                            + y
+                            + ", "
+                            + z
+                            + ".");
+            return false;
+        }
+        return GrugCore.getAdapter().clientBlockEntityPresent(x, y, z);
+    }
+
+    /**
      * Test only: asks the JVM for a full garbage collection.
      *
      * <p>Host entities are weakly held, so a test that proves an entity is still rooted has to make

@@ -1,0 +1,69 @@
+# A block that goes leaves no block entity in a joined client's chunk, and a block placed where it
+# stood gets a live one (#2107). The room build clears the test area's blocks before every test, and
+# a client joined to a server is told only that a block changed: this version's chunk skips the gone
+# block's own removal for a remote world, so the tile outlived its block, its client-side script
+# kept ticking and its grug entity was never freed (#2086). A later block placed at the position
+# gets a fresh tile from its own onAdded, which hides the leak, so the read has to be the chunk's own
+# map rather than the game's lookup: that lookup makes a tile for a block that has none, and asking
+# it is the lazy drop the leak would otherwise need before it could be seen.
+# The block goes in, the test waits for the change to reach the joined client, clears it, waits
+# again and asks the map. The position has to hold no tile. The same block is then placed there and
+# the position has to hold a live one again, so a read that answers absent for everything fails too.
+# In singleplayer the copy is this process's own and clearing the block removes its tile there, so
+# the server legs are the ones that prove the fix. The waits are the ones client_saved_number-Test
+# uses: the settle wait says the client has drawn a frame from the world the change made, and the
+# extra ticks are the packet's own flight.
+placed_tick: number = 0
+cleared: bool = false
+cleared_tick: number = 0
+replaced: bool = false
+replaced_tick: number = 0
+
+export init(ctx: TestInitContext) {
+    # A read of the joined client's map is one round trip, and thirty ticks at the game's own speed
+    # are more than a send that works has ever needed.
+    ctx.set_max_ticks(900)
+}
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y() - 1.88
+    z: number = origin.z() + 4
+
+    if ctx.current_tick() == 0 {
+        level.place_block(x, y, z, "grug:coverage_mesh_saved")
+        be_opt: Option[BlockEntity] = level.get_block_entity(x, y, z)
+        ctx.assert(be_opt.has(), "The chunk-mesh block should have a block entity.")
+        placed_tick = ctx.current_tick()
+        ctx.not_done()
+    } else if not ctx.world_settled() {
+        ctx.not_done()
+    } else if ctx.current_tick() < placed_tick + 30 {
+        ctx.not_done()
+    } else if not cleared {
+        level.place_block(x, y, z, "minecraft:air")
+        cleared = true
+        cleared_tick = ctx.current_tick()
+        ctx.not_done()
+    } else if not ctx.world_settled() {
+        ctx.not_done()
+    } else if ctx.current_tick() < cleared_tick + 30 {
+        ctx.not_done()
+    } else if not replaced {
+        ctx.assert(not ctx.client_block_entity_present(x, y, z), "A cleared block's tile is still in the joined client's chunk.")
+        level.place_block(x, y, z, "grug:coverage_mesh_saved")
+        be_opt: Option[BlockEntity] = level.get_block_entity(x, y, z)
+        ctx.assert(be_opt.has(), "The chunk-mesh block should have a block entity again.")
+        replaced = true
+        replaced_tick = ctx.current_tick()
+        ctx.not_done()
+    } else if not ctx.world_settled() {
+        ctx.not_done()
+    } else if ctx.current_tick() < replaced_tick + 30 {
+        ctx.not_done()
+    } else {
+        ctx.assert(ctx.client_block_entity_present(x, y, z), "The block placed where a cleared one stood has no tile in the joined client's chunk.")
+    }
+}

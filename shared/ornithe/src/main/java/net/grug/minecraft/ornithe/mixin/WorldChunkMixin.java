@@ -1,14 +1,20 @@
 package net.grug.minecraft.ornithe.mixin;
 
+import net.grug.minecraft.ornithe.block.GrugBlock;
 import net.grug.minecraft.ornithe.block.entity.GrugBlockEntity;
+import net.minecraft.block.Block;
 import net.minecraft.block.entity.BlockEntity;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.world.World;
 import net.minecraft.world.chunk.WorldChunk;
 
+import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import java.util.ArrayList;
 import java.util.Map;
@@ -30,13 +36,52 @@ import java.util.Map;
  * for: Alpha's unload does not remove its block entities, so without this a chunk that unloads
  * leaves a grug entity pointing at a block entity the game has dropped, which the next hot reload
  * reads members from and crashes on.
+ *
+ * <p>A joined client is told only that a block changed, and this chunk skips the gone block's own
+ * removal for a remote world, so the block's tile outlives it and the game hands it to whatever is
+ * placed at the position next. A block placed where another stood therefore takes the gone one's
+ * tile, its grug entity and the data that entity holds, so a later test's pipe inherited an earlier
+ * pipe's travelling item and drew it (#2086). The tile is dropped here, at the change to another
+ * block, together with the data this client last received for the position, so the next block
+ * starts from nothing. A change of the block's metadata alone keeps the tile, because it is still
+ * the same block.
  */
 @Mixin(WorldChunk.class)
 public abstract class WorldChunkMixin {
 
     @Shadow public boolean loaded;
 
+    @Shadow public World world;
+
+    @Shadow @Final public int chunkX;
+
+    @Shadow @Final public int chunkZ;
+
     @Shadow public Map<?, ?> blockEntities;
+
+    @Shadow
+    public abstract int getBlockAt(int x, int y, int z);
+
+    @Shadow
+    public abstract void removeBlockEntityAt(int x, int y, int z);
+
+    @Inject(method = "setBlockWithMetadataAt", at = @At("HEAD"))
+    private void grug$forgetTheBlockThatWent(
+            int x, int y, int z, int block, int metadata, CallbackInfoReturnable<Boolean> cir) {
+        if (world == null || !world.isMultiplayer) {
+            return;
+        }
+        int went = getBlockAt(x, y, z);
+        if (went == 0 || went == block || !(Block.BY_ID[went] instanceof GrugBlock)) {
+            return;
+        }
+        GrugBlockEntity.forgetReceivedData(world, chunkX * 16 + x, y, chunkZ * 16 + z);
+        BlockEntity tile = (BlockEntity) blockEntities.get(new BlockPos(x, y, z));
+        if (tile instanceof GrugBlockEntity) {
+            ((GrugBlockEntity) tile).destroyGrugEntity();
+        }
+        removeBlockEntityAt(x, y, z);
+    }
 
     @Inject(method = "setBlockEntityAt", at = @At("RETURN"))
     private void grug$initOnPlacement(

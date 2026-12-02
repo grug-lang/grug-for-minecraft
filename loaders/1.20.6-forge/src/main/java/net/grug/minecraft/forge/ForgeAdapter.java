@@ -72,6 +72,8 @@ import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.DataLayer;
+import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.level.lighting.LayerLightEventListener;
 import net.minecraft.world.level.lighting.LayerLightSectionStorage;
 import net.minecraft.world.level.lighting.LightEngine;
@@ -423,6 +425,32 @@ public abstract class ForgeAdapter implements ModLoaderAdapter {
                 .getBlockEntity(
                         new net.minecraft.core.BlockPos(
                                 (int) Math.floor(x), (int) Math.floor(y), (int) Math.floor(z)));
+    }
+
+    /**
+     * Whether this client's own chunk map holds a block entity at the position (#2107). The map is
+     * read directly because {@code Level.getBlockEntity} calls the chunk's lazy lookup, which makes
+     * and registers a block entity for a block that has none, so the lookup would answer absent for
+     * the stale tile this read exists to see.
+     */
+    @Override
+    public boolean clientBlockEntityPresent(double x, double y, double z) {
+        Object levelObj = clientLevel();
+        if (levelObj == null) {
+            return false;
+        }
+        Level level = (Level) levelObj;
+        int posX = (int) Math.floor(x);
+        int posY = (int) Math.floor(y);
+        int posZ = (int) Math.floor(z);
+        net.minecraft.world.level.chunk.ChunkAccess chunk =
+                level.getChunkSource().getChunk(posX >> 4, posZ >> 4, ChunkStatus.FULL, false);
+        if (!(chunk instanceof LevelChunk levelChunk)) {
+            return false;
+        }
+        return levelChunk
+                .getBlockEntities()
+                .containsKey(new net.minecraft.core.BlockPos(posX, posY, posZ));
     }
 
     @Override

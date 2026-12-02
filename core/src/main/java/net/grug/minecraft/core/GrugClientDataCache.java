@@ -12,8 +12,10 @@ import java.util.WeakHashMap;
  * the game drops and asks the chunk to make again would wait for an update that never comes and
  * draw nothing. Entries are kept per world object, so leaving or joining a world starts clean, and
  * an entry only answers for the block id it was received for, so a position whose block changed
- * never hands out the earlier block's data. Each world holds a bounded number of positions, the
- * least recently used one leaving first.
+ * never hands out the earlier block's data. A loader also forgets an entry when the block there
+ * goes, because a block placed at the same position later is a different block even when it has the
+ * same id, and the earlier one's data would otherwise be handed to it (#2086). Each world holds a
+ * bounded number of positions, the least recently used one leaving first.
  *
  * @param <D> the loader's own form of the data, which this never looks into
  */
@@ -74,5 +76,18 @@ public final class GrugClientDataCache<D> {
     /** Forgets everything held for a world. */
     public synchronized void clear(Object world) {
         worlds.remove(world);
+    }
+
+    /**
+     * Forgets what was received at a position, so a block placed there later starts from no data
+     * even when it is the same block id. The loader calls this when the block at the position goes,
+     * which is the one moment that tells a block made again for the same block (a copy the game
+     * dropped) from a different block that happens to use the same id (#2086).
+     */
+    public synchronized void remove(Object world, int x, int y, int z) {
+        Map<Long, Held<D>> positions = worlds.get(world);
+        if (positions != null) {
+            positions.remove(pack(x, y, z));
+        }
     }
 }

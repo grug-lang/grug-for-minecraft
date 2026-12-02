@@ -63,6 +63,19 @@ public final class GrugClientTestCalls {
         }
 
         /**
+         * Whether the joined client's own chunk map holds a block entity at the position, false
+         * when it could not be asked (#2107).
+         */
+        public boolean clientBlockEntityPresent(double x, double y, double z) {
+            try {
+                return server.get().clientBlockEntityPresent(x, y, z);
+            } catch (GrugControlServer.ControlException e) {
+                failed.accept("TestTickContext.client_block_entity_present: " + e.getMessage());
+                return false;
+            }
+        }
+
+        /**
          * Whether the box the joined client's game targets and outlines for the block contains the
          * block-local point, false when it could not be asked (#1441).
          */

@@ -21,6 +21,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtList;
 import net.minecraft.network.packet.Packet;
+import net.minecraft.world.World;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -224,6 +225,16 @@ public class GrugBlockEntity extends BlockEntity
                 GrugCore.getAdapter().redraw(this);
             }
         }
+    }
+
+    /**
+     * Forgets the saved data this client last received for a position, so a block placed there
+     * later starts from none even when it is the same block id (#2086). The chunk calls this when
+     * the block at the position goes, because a joined client is told only that the block changed
+     * and {@link #onRegistered} would otherwise give the next block there the gone one's data.
+     */
+    public static void forgetReceivedData(World world, int x, int y, int z) {
+        GrugSavedDataPacket.forget(world, x, y, z);
     }
 
     /**
