@@ -1,0 +1,160 @@
+# The runner empties the player's whole inventory before every test (#930), and this test runs that
+# same reset in the middle of itself and looks at the hotbar afterwards, so the reset is observed
+# instead of inferred from what the next test happens to find (#2136). It replaces #2116's
+# buildguide arm, which needed a trigger test to run immediately before its capture test.
+
+# A 1.20.6 client predicts a block use before its click reaches the server: an empty bucket clicked
+# on water fills the client's own inventory copy, and in creative that copy gains the water bucket
+# in its first free slot, slot 1, while the hand keeps the empty bucket. The click above is made
+# against the client's copy of the world, and this test clears the server's hand before the click
+# is handled, so the server's inventory never gains the bucket. The reset must therefore empty a
+# client slot the server never wrote, which is what #2122's ForgeAdapter.clearInventoryOf does by
+# sending the whole inventory menu. Without that sync the predicted water bucket stays in slot 1 and
+# the capture below differs from its golden. The other four loaders have no client-side block-use
+# prediction, so there the test proves the same reset empties the client's own hotbar after
+# set_held_item wrote it, through the same call; it is not a no-op there.
+
+# The capture is the hotbar row of the player's own inventory screen rather than the HUD strip: it
+# is the same hotbar slots drawn from the same client inventory copy, and the screen's panel is
+# opaque, where the HUD's translucent bar would show the water this test placed behind it, whose
+# still texture animates. The panel is 176 by 166 at the GUI scale 3 the runner's 1280 by 720 window
+# picks, so its top left is at (376, 111), and the hotbar row at panel (7, 141) to (169, 159) is the
+# rectangle below. gui_builder-Test captures the same row of its own 176 by 166 panel.
+
+# A dedicated server has no client HUD or screen, so it runs the same reset on its own player and
+# asserts the hand it just filled is empty instead.
+started: bool = false
+step: number = 0
+before: Option[Screenshot] = Option.new()
+after: Option[Screenshot] = Option.new()
+attempts: number = 0
+
+export init(ctx: TestInitContext) {
+    # The settle and the capture wait end on their own conditions, so this only bounds the test.
+    ctx.set_max_ticks(2400)
+}
+
+export tick(ctx: TestTickContext) {
+    if not started {
+        started = true
+        if me.on_dedicated_server() {
+            _dedicated(ctx)
+            return
+        }
+        if me.loader_name() == "1.20.6-forge" {
+            _place_water(ctx)
+        } else {
+            ctx.set_held_item(ctx.get_player(), item(resource_location("minecraft:diamond")))
+            ctx.assert(ctx.get_held_count(ctx.get_player()) == 1, "The diamond the capture needs should be in the hand.")
+        }
+        step = 1
+        ctx.not_done()
+        return
+    }
+
+    if me.on_dedicated_server() {
+        return
+    }
+
+    if step == 1 {
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        if me.loader_name() == "1.20.6-forge" {
+            _predict_bucket(ctx)
+        }
+        ctx.open_inventory(ctx.get_player())
+        step = 2
+        ctx.not_done()
+        return
+    }
+
+    if step == 2 {
+        if not ctx.screen_open() {
+            ctx.not_done()
+            return
+        }
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        before.set(ctx.screenshot())
+        after.set(ctx.screenshot())
+        before.set(before.unwrap().capture(397, 534, 883, 588))
+        ctx.clear_inventory()
+        step = 3
+        attempts = 0
+        ctx.not_done()
+        return
+    }
+
+    if step == 3 {
+        # The reset's packet is applied on the client thread, so the row is polled until the frame
+        # itself shows it empty rather than waiting a tick count. capture() requests a frame.
+        after.set(after.unwrap().capture(397, 534, 883, 588))
+        share: number = after.unwrap().change_from(before.unwrap())
+        if share < 1 {
+            attempts = attempts + 1
+            ctx.assert(attempts < 200, "The reset should empty the hotbar row the before capture holds.")
+            ctx.not_done()
+            return
+        }
+        after.unwrap().differs_from(before.unwrap(), 1)
+        after.unwrap().equals(r"screenshots/inventory_reset", 397, 534, 883, 588)
+        ctx.close_screen()
+        step = 4
+        ctx.not_done()
+        return
+    }
+
+    if step == 4 {
+        if ctx.screen_open() {
+            ctx.not_done()
+            return
+        }
+        step = 5
+        ctx.not_done()
+        return
+    }
+}
+
+local _place_water(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    player: Player = ctx.get_player()
+    feet: Vec3 = player.position()
+    # The eye is 1.62 above the feet on 1.20.6, so this is the block row the levelled view runs
+    # through. The click's use raycasts from the eye, so the water has to sit on that ray: a block
+    # beside the player at the feet's row is not on it and predicts nothing. The block is written to
+    # the client's copy only, which is the copy the click is made against.
+    x: number = Math.floor(feet.x())
+    y: number = Math.floor(feet.y() + 1.62)
+    z: number = Math.floor(feet.z()) + 2
+    level.place_block(x, y, z, "minecraft:water")
+}
+
+local _predict_bucket(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    player: Player = ctx.get_player()
+    feet: Vec3 = player.position()
+    x: number = Math.floor(feet.x())
+    y: number = Math.floor(feet.y() + 1.62)
+    z: number = Math.floor(feet.z()) + 2
+    # The use answers the click on the client before it returns, so the prediction has added the
+    # water bucket to slot 1 by the time the hand is cleared. The server reads the empty hand when
+    # the click comes up and never gains the bucket.
+    ctx.set_held_item(player, item(resource_location("minecraft:bucket")))
+    ctx.assert(ctx.get_held_count(player) == 1, "The empty bucket the prediction needs should be in the hand.")
+    ctx.use_block(level, x, y, z)
+    ctx.clear_held_item(player)
+    ctx.assert(ctx.get_held_count(player) == 0, "The hand should be empty when the server handles the click.")
+}
+
+local _dedicated(ctx: TestTickContext) {
+    player: Player = ctx.get_player()
+    ctx.set_held_item(player, item(resource_location("minecraft:diamond")))
+    ctx.assert(ctx.get_held_count(player) == 1, "The diamond just put in the hand should be held.")
+    ctx.clear_inventory()
+    ctx.assert(ctx.get_held_count(player) == 0, "The reset should empty the hand it just filled.")
+    ctx.assert(not player.get_held_item().has(), "The reset should leave no held item.")
+}
