@@ -397,6 +397,9 @@ def decide(repo: Path, event: str, base: str = ""):
         # Its installed jobs are narrower still: installed-needed.py runs only the ones whose mod
         # has a capture the diff can move (#2118), and none when no capture changes. The loader
         # jobs keep the whole selection, since a `.grug` file can still change a test's result.
+        # The installed rows are built from installed-needed's own set and not from that selection,
+        # because a launch change runs every installed job even beside a mod change whose loaders
+        # the axes leave out (#2118).
         try:
             capture_loaders, installed_lines = sibling("installed-needed").needed(
                 repo, base, "HEAD"
@@ -406,7 +409,9 @@ def decide(repo: Path, event: str, base: str = ""):
             installed_lines = [f"the installed jobs cannot be narrowed ({e!r}), so every one runs"]
         lines.extend(installed_lines)
         kept = set(capture_loaders)
-        installed = [row for row in installed if row["dir"] in kept]
+        installed = [
+            {"dir": loader, "mods": selection_text} for loader in loaders if loader in kept
+        ]
 
     # The smoke games boot the universal jar on games grug has no layer for, so a mod's own files
     # cannot change what they see. A file directly in mods/ belongs to no mod, so it is not inside
