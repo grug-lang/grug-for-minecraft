@@ -1,23 +1,28 @@
 # Covers Level.set_time reaching a joined client before the capture that follows it (#2111). A test
 # sets midnight (18000) and noon (6000) in turn, and every capture has to be drawn at the hour it
-# set. A server sends its own time packet every 20 of its ticks, and at the maximum game speed the
-# runner runs 10 ticks for each server tick on 1.2.5 and Beta, so a client that joined a server can
-# keep the previous hour for up to 200 test ticks after set_time. A test waits the documented 40
-# ticks after the call, so it captures the previous iteration's hour unless the server sends the
-# packet when the time is set, which the 1.2.5, 1.20.6 and two Beta servers do (#2108, #2111).
+# set; on 1.20.6 the client's own clock is read instead, because its pinned lightmap draws the same
+# noon-lit room at either hour (see below).
+
+# A server sends its own time packet every 20 of its ticks. On 1.2.5 and Beta the runner ticks 10
+# times for each server tick, so a client that joined one of those servers can keep the previous
+# hour for up to 200 test ticks after set_time, and the 40 ticks the contract waits would capture
+# the previous iteration's hour unless the server sends the packet when the time is set, which both
+# do (#2108, #2111). Alpha's server ticks the runner once, and 1.20.6's runner and integrated server
+# tick in step, so there the game's own packet lands within 20 test ticks, inside the wait, and
+# neither sends anything extra.
+
 # Alternating the two hours is the trigger: the hour a late client holds is the one the previous
 # iteration set, which is the opposite hour and differs from this iteration's golden, where two
 # captures of the same hour would agree and hide the gap. The game's own packet also lands inside
-# the 40-tick wait about one iteration in five, so a run without the send still draws the right hour
-# that often, and four iterations make such a run fail in 624 of 625 runs.
+# the 40-tick wait about one iteration in five, so a run without the send still draws the right
+# hour that often, and four iterations make such a run fail in 624 of 625 runs.
 
 # 1.20.6's capture cannot show the hour: its lightmap pins the sky light to the clear noon value
 # through the whole run (#253), because a suite's clock otherwise drifts a sky-lit capture between
-# runs, so both its goldens are the same noon-lit room. The arm that catches the gap there is the
-# client's own clock, read after the wait: without the send the client still holds the previous
-# hour, which is 12000 ticks away from the one this iteration set. On a dedicated server the read
-# answers -1, because the server holds only the simulated copy, and the arm is skipped there rather
-# than passed without a second copy.
+# runs. So this test takes no capture there and reads the client's own clock after the wait
+# instead: a joined client holds the hour this iteration set, and the other hour is 12000 away. On
+# a dedicated server that read answers -1, because the server holds only the simulated copy, and
+# the arm is skipped there rather than passed without a second copy.
 
 # The fixture is the safesquares overlay's: a stone platform over the room's torch floor at the
 # player's feet, with one square of the room's roof opened and the column above it cleared, so the
@@ -85,9 +90,9 @@ export tick(ctx: TestTickContext) {
     }
 
     if state == 3 {
-        # The documented wait after set_time: 40 ticks, which outlasts one game packet on Alpha,
-        # whose server ticks the runner once for each of its own ticks, and gives the other four
-        # loaders' clients the same wall time to apply the packet this run sends.
+        # The documented wait after set_time: 40 ticks, which outlasts two of the game's own packets
+        # on Alpha and 1.20.6, where one is at most 20 test ticks away, and gives the 1.2.5 and Beta
+        # clients the wall time to apply the packet those servers send at once.
         ctx.assert(waited - set_at < 200, "Wait 2: the 40-tick clock wait should end.")
         if waited - set_at < 40 {
             ctx.not_done()
@@ -103,20 +108,27 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
-        # The client's own clock, which 1.20.6's pinned lightmap hides from the capture. The wait
-        # above is 40 test ticks, four server ticks at the maximum speed, so the client's clock has
-        # moved on only a few ticks from the hour it was sent; the other hour is 12000 away.
+        # The client's own clock, which 1.20.6's capture cannot show because its pinned lightmap
+        # hides the hour (#253). It is also a second check on the loaders whose runner is
+        # the client, and the two Beta servers answer -1, where the capture is the proof. The wait
+        # above is 40 test ticks, four server ticks at the maximum speed on 1.2.5 and Beta, so the
+        # clock has moved on only a few ticks from the hour it was sent; the other hour is 12000
+        # away.
         client_hour: number = ctx.client_day_time()
         if client_hour >= 0 {
             behind: number = Math.remainder(client_hour - hour, 24000)
             ctx.assert(Math.abs(behind) < 1000, "The client should hold the hour this iteration set, not the previous one.")
         }
         # The crop is the overlay's: the lit pool and the dark platform together, above the corner
-        # the first-person hand is drawn in, so the whole capture is the hour's own light.
-        if Math.remainder(iteration, 2) == 0 {
-            ctx.screenshot().equals(r"screenshots/set_time_midnight", 100, 430, 840, 640)
-        } else {
-            ctx.screenshot().equals(r"screenshots/set_time_noon", 100, 430, 840, 640)
+        # the first-person hand is drawn in, so the whole capture is the hour's own light. 1.20.6's
+        # pinned lightmap draws the same noon-lit room at either hour (#253), so it takes no capture
+        # there and the client clock read above is its proof.
+        if me.loader_name() != "1.20.6-forge" {
+            if Math.remainder(iteration, 2) == 0 {
+                ctx.screenshot().equals(r"screenshots/set_time_midnight", 100, 430, 840, 640)
+            } else {
+                ctx.screenshot().equals(r"screenshots/set_time_noon", 100, 430, 840, 640)
+            }
         }
         iteration = iteration + 1
         state = 2
@@ -157,8 +169,9 @@ local _setup(ctx: TestTickContext) {
 
 # Whether the fixture's light has settled: the platform's block light is 0 on both the lit and the
 # dark side, the sky reaches the patch above the light level the overlay calls lit, the far square
-# stays dark, and the world has answered settled five times. The sky light does not depend on the
-# hour, so this wait runs once rather than per iteration.
+# stays dark, the client draws the same section light the world a test edits holds, and the world
+# has answered settled five times. The sky light does not depend on the hour, so this wait runs once
+# rather than per iteration.
 local _fixture_ready(ctx: TestTickContext) bool {
     level: Level = ctx.get_client_level()
     light_waited = light_waited + 1
@@ -173,6 +186,13 @@ local _fixture_ready(ctx: TestTickContext) bool {
         return false
     }
     if level.get_sky_light(px - 5, py, pz - 5) > 7 {
+        return false
+    }
+    # The light the opened roof adds reaches a joined client's copy after the block changes, and on
+    # a dedicated server the reads above are the server's world rather than the copy the client
+    # draws. Waiting on the client's copy makes the room the same light on both legs; a client-only
+    # run shares one world, so it is already true there. See TestTickContext.light_applied.
+    if not ctx.light_applied(px + 5, py, pz + 5) {
         return false
     }
     if not ctx.world_settled() {
