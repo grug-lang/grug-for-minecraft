@@ -15,11 +15,14 @@
 # behind it, and two icons at different x would hold different world pixels. The texture is fully
 # opaque, so the crop holds only the backdrop and the icon.
 
-# B opens the screen and no other coverage overlay reads that key with no screen open.
+# Control+A opens the screen. A on its own is the press overlay_binding-Test uses for a key that is
+# not the coverage toggle's binding, and every other letter is read by one of this mod's world keys,
+# so the chord is what keeps this open from answering a press another test makes. The overlay's key
+# export takes Control+A only when it repeats, so this screen's first press is left alone there.
 screen: Screen = Screen.new()
 
 export world_key(ctx: OverlayWorldKeyContext) {
-    if ctx.key() == 66 {
+    if ctx.key() == 65 and ctx.ctrl() {
         screen.open()
     }
 }
