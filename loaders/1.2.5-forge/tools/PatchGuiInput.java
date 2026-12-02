@@ -53,7 +53,13 @@ import java.util.zip.ZipOutputStream;
 public final class PatchGuiInput {
 
     private static final String GUI_SCREEN = "net/minecraft/src/GuiScreen";
+    private static final String GUI_CONNECTING = "net/minecraft/src/GuiConnecting";
     private static final String MINECRAFT = "net/minecraft/client/Minecraft";
+
+    // The host and port the game's join screen was given, added to GuiConnecting. The mod reads
+    // them by reflection because its compile-time class is the unpatched one.
+    private static final String SERVER_HOST = "grugServerHost";
+    private static final String SERVER_PORT = "grugServerPort";
 
     private static final String MOUSE_HOOK = "grugMouseHook";
     private static final String KEY_HOOK = "grugKeyHook";
@@ -82,6 +88,9 @@ public final class PatchGuiInput {
         }
 
         entries.put(GUI_SCREEN + ".class", patchGuiScreen(entries.get(GUI_SCREEN + ".class")));
+        entries.put(
+                GUI_CONNECTING + ".class",
+                patchGuiConnecting(entries.get(GUI_CONNECTING + ".class")));
         entries.put(MINECRAFT + ".class", patchMinecraft(entries.get(MINECRAFT + ".class")));
 
         try (ZipOutputStream out = new ZipOutputStream(new FileOutputStream(outJar))) {
@@ -170,6 +179,46 @@ public final class PatchGuiInput {
         input.instructions.insertBefore(selfRead, check);
     }
 
+    /**
+     * Records the host and port the join screen was given, which is the only place a 1.2.5 client
+     * learns the server it dialled: the launch keeps the address and port in private fields for its
+     * own connect, and the multiplayer screen keeps nothing after the screen is built. Both paths
+     * construct this screen, so one hook catches every join. The patched class cannot see the mod's
+     * classes, so it writes two public static fields and the mod reads them by reflection.
+     */
+    private static byte[] patchGuiConnecting(byte[] original) {
+        if (original == null) {
+            throw new IllegalStateException("No " + GUI_CONNECTING + " in the runtime jar");
+        }
+        ClassNode node = new ClassNode();
+        new ClassReader(original).accept(node, ClassReader.SKIP_FRAMES);
+
+        node.fields.add(
+                new FieldNode(
+                        Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC,
+                        SERVER_HOST,
+                        "Ljava/lang/String;",
+                        null,
+                        null));
+        node.fields.add(
+                new FieldNode(
+                        Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, SERVER_PORT, "I", null, null));
+
+        MethodNode constructor =
+                findMethod(
+                        node, "<init>", "(Lnet/minecraft/client/Minecraft;Ljava/lang/String;I)V");
+        InsnList remembered = new InsnList();
+        remembered.add(new VarInsnNode(Opcodes.ALOAD, 2));
+        remembered.add(
+                new FieldInsnNode(
+                        Opcodes.PUTSTATIC, GUI_CONNECTING, SERVER_HOST, "Ljava/lang/String;"));
+        remembered.add(new VarInsnNode(Opcodes.ILOAD, 3));
+        remembered.add(new FieldInsnNode(Opcodes.PUTSTATIC, GUI_CONNECTING, SERVER_PORT, "I"));
+        constructor.instructions.insert(remembered);
+
+        return write(node);
+    }
+
     private static byte[] patchMinecraft(byte[] original) {
         if (original == null) {
             throw new IllegalStateException("No " + MINECRAFT + " in the runtime jar");
@@ -183,6 +232,27 @@ public final class PatchGuiInput {
                 new FieldNode(
                         Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, WORLD_HOOK, CONSUMER, null, null));
         node.methods.add(worldHelper());
+
+        // A singleplayer world is a plain World that startWorld creates, not the WorldClient a
+        // login or respawn creates, so the class check in Grug125ClientAdapter already keeps it
+        // from answering a join's address. startWorld is still where the record ends: clearing
+        // both fields there means the address of the server this client last joined cannot outlive
+        // that join, whatever reads the record later (#2134). startWorld is the path every
+        // singleplayer launch runs (GuiSelectWorld, GuiCreateWorld and convertMapFormat), and a
+        // join constructs GuiConnecting instead, which writes both fields again.
+        MethodNode startWorld =
+                findMethod(
+                        node,
+                        "startWorld",
+                        "(Ljava/lang/String;Ljava/lang/String;Lnet/minecraft/src/WorldSettings;)V");
+        InsnList forgetting = new InsnList();
+        forgetting.add(new InsnNode(Opcodes.ACONST_NULL));
+        forgetting.add(
+                new FieldInsnNode(
+                        Opcodes.PUTSTATIC, GUI_CONNECTING, SERVER_HOST, "Ljava/lang/String;"));
+        forgetting.add(new InsnNode(Opcodes.ICONST_0));
+        forgetting.add(new FieldInsnNode(Opcodes.PUTSTATIC, GUI_CONNECTING, SERVER_PORT, "I"));
+        startWorld.instructions.insert(forgetting);
 
         MethodNode display = findMethod(node, "displayGuiScreen", "(L" + GUI_SCREEN + ";)V");
         AbstractInsnNode assignment = null;

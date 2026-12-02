@@ -65,4 +65,38 @@ class GrugLevelKeyTest {
         assertEquals("world", GrugLevelKey.name(null, null));
         assertEquals("world", GrugLevelKey.name("", null));
     }
+
+    @Test
+    void anAddressJoinsTheHostAndPortAPathDialledSeparately() {
+        assertEquals("1.2.3.4:25565", GrugLevelKey.address("1.2.3.4", 25565));
+        assertEquals("example.com:25566", GrugLevelKey.address("example.com", 25566));
+        assertEquals("", GrugLevelKey.address("", 25565));
+        assertEquals("", GrugLevelKey.address(null, 25565));
+    }
+
+    @Test
+    void aMissingPortIsTheGamesOwnSoABareHostnameAgreesWithTheLaunch() {
+        assertEquals("example.com:25565", GrugLevelKey.address("example.com", 0));
+        assertEquals("example.com:25565", GrugLevelKey.address("example.com", -1));
+        assertEquals(
+                GrugLevelKey.address("example.com", 25565), GrugLevelKey.address("example.com", 0));
+    }
+
+    @Test
+    void everyCombinationOfAnAddressAndANameFollowsTheChoice() {
+        String[] values = {null, "", "1.2.3.4:25565", "a save"};
+        for (String address : values) {
+            for (String save : values) {
+                String expected;
+                if (address != null && !address.isEmpty()) {
+                    expected = address;
+                } else if (save != null && !save.isEmpty()) {
+                    expected = save;
+                } else {
+                    expected = "world";
+                }
+                assertEquals(expected, GrugLevelKey.name(address, save), address + " / " + save);
+            }
+        }
+    }
 }

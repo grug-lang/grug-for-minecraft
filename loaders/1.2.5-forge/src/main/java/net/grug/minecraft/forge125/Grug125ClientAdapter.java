@@ -20,6 +20,8 @@ import net.grug.minecraft.forge125.client.GrugOwnedScreenHost;
 import net.grug.minecraft.forge125.client.GrugScreen;
 import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugGenerated;
+import net.grug.minecraft.grug.GrugJoinedLevel;
+import net.grug.minecraft.grug.GrugLevelKey;
 import net.grug.minecraft.grug.GrugOwnedScreen;
 import net.grug.minecraft.grug.GrugScreenshots;
 import net.grug.minecraft.gui.GrugGuiBuilder;
@@ -30,6 +32,7 @@ import net.minecraft.src.Block;
 import net.minecraft.src.EntityPlayer;
 import net.minecraft.src.EntityPlayerSP;
 import net.minecraft.src.GuiAchievement;
+import net.minecraft.src.GuiConnecting;
 import net.minecraft.src.GuiContainer;
 import net.minecraft.src.GuiInventory;
 import net.minecraft.src.GuiScreen;
@@ -44,6 +47,7 @@ import net.minecraft.src.ScaledResolution;
 import net.minecraft.src.Timer;
 import net.minecraft.src.Vec3D;
 import net.minecraft.src.World;
+import net.minecraft.src.WorldClient;
 import net.minecraft.src.WorldRenderer;
 
 import org.lwjgl.input.Keyboard;
@@ -70,6 +74,54 @@ public class Grug125ClientAdapter extends Grug125Adapter {
     public GrugSide getSide() {
         return GrugSide.CLIENT;
     }
+
+    /**
+     * The address the join this world came from dialled, which this version's join screen reports
+     * through the two fields {@code tools/PatchGuiInput.java} adds to {@code GuiConnecting}. The
+     * launch path and the multiplayer screen both construct that screen, so the fields name the
+     * newest join.
+     *
+     * <p>Two guards keep a world the join did not produce from answering that address. A
+     * singleplayer world is a plain {@code World} ({@code Minecraft.startWorld} creates it), while
+     * a {@code WorldClient} comes only from {@code NetClientHandler} on login or respawn, so the
+     * class check excludes singleplayer; and the patch also clears both fields at the head of
+     * {@code startWorld}, so the record itself does not outlive the server it joined. {@link
+     * GrugLevelKey#name} holds the choice, its every arm a unit test's to force, and {@link
+     * GrugLevelKey#address} the string the record makes.
+     */
+    @Override
+    public String levelName(Object levelObj) {
+        String address = dialledAddress(levelObj);
+        String name = GrugLevelKey.name(address, super.levelName(levelObj));
+        GrugJoinedLevel.observe(name, address);
+        return name;
+    }
+
+    /**
+     * The host and port the join record holds, read reflectively because the patched game class
+     * cannot see the mod's classes, or empty for a level that is not the remote world the record
+     * belongs to, before any join, and in a unit test, whose classpath holds the unpatched {@code
+     * GuiConnecting} with no such fields.
+     */
+    @GrugGenerated("the fields exist only in the patched game class, which a unit test cannot load")
+    private static String dialledAddress(Object levelObj) {
+        if (!(levelObj instanceof WorldClient)) {
+            return "";
+        }
+        try {
+            if (serverHostField == null) {
+                serverHostField = GuiConnecting.class.getField("grugServerHost");
+                serverPortField = GuiConnecting.class.getField("grugServerPort");
+            }
+            return GrugLevelKey.address(
+                    (String) serverHostField.get(null), serverPortField.getInt(null));
+        } catch (NoSuchFieldException | IllegalAccessException e) {
+            return "";
+        }
+    }
+
+    private static Field serverHostField;
+    private static Field serverPortField;
 
     /**
      * The game's own item tooltip for a stack built from the item, exactly the lines {@code
