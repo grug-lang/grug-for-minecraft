@@ -1,0 +1,53 @@
+name: netprobe
+
+# DIAGNOSTIC ONLY (#2114): what the runner's network returns for the dead skin URL that the game
+# asks for, and whether Java 8 decodes it into an image. Throwaway branch, never merged.
+on: workflow_dispatch
+
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: curl the skin url
+        run: |
+          set -x
+          curl -sS -D headers.txt -o body.bin "http://s3.amazonaws.com/MinecraftSkins/Player.png" || echo "curl exit $?"
+          cat headers.txt
+          file body.bin
+          wc -c body.bin
+          sha256sum body.bin
+          head -c 300 body.bin | strings | head -5
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "8"
+      - name: fetch it the way the game does
+        run: |
+          cat > Fetch.java <<'EOF'
+          import java.awt.image.BufferedImage;
+          import java.io.InputStream;
+          import java.net.HttpURLConnection;
+          import java.net.URL;
+          import javax.imageio.ImageIO;
+
+          public class Fetch {
+              public static void main(String[] args) throws Exception {
+                  for (String spec : args) {
+                      HttpURLConnection connection = (HttpURLConnection) new URL(spec).openConnection();
+                      connection.setDoInput(true);
+                      connection.setDoOutput(false);
+                      connection.connect();
+                      int code = connection.getResponseCode();
+                      System.out.println(spec + " code=" + code + " type=" + connection.getContentType());
+                      if (code / 100 != 4) {
+                          try (InputStream in = connection.getInputStream()) {
+                              BufferedImage image = ImageIO.read(in);
+                              System.out.println("  image=" + (image == null ? "null" : image.getWidth() + "x" + image.getHeight()));
+                          }
+                      }
+                      connection.disconnect();
+                  }
+              }
+          }
+          EOF
+          java Fetch.java "http://s3.amazonaws.com/MinecraftSkins/Player.png" "https://s3.amazonaws.com/MinecraftSkins/Player.png" "http://s3.amazonaws.com/MinecraftCloaks/Player.png"
