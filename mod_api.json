@@ -5549,6 +5549,12 @@
 						}
 					]
 				},
+				"client_day_time": {
+					"description": "Test only: the hour the client's own copy of the world holds, which is the clock its frame pass draws from: the day time on 1.20.6, where the copy is a separate object from the world a test simulates, and the one clock of Alpha, Beta and Release 1.2.5, where both sides share the world, so the number is that world's time. A dedicated server answers -1, because it holds only the simulated copy and does not ask the joined client for this one; -1 is a documented no-op rather than an err, so a test knows the client's copy is not in its process and does not assert on it. A test that sets an hour and captures a sky-lit room reads this where the pixels cannot answer: 1.20.6's capture pins the lightmap to noon, so the hour the client holds is invisible in a golden there even though it moves the sky every other loader bakes into a mesh. See #2111. Only legal on the context tick() was passed, while that call is running: a context saved for later is refused.",
+					"return_type": {
+						"name": "number"
+					}
+				},
 				"client_saved_number": {
 					"description": "Test only: the number saved under a name by the client's own copy of a block entity, which is the copy its render_frame pass reads. A test that saves a number and waits for its frame to change can only see that something moved, which a section being built again or a light step can do too; this says whether the save reached the copy the frame is drawn from, so a test can wait for the data itself and then ask what the frame shows. On a client that copy is its own, and a dedicated server asks the joined client of the player who started the run over the test-control channel. The answer is 0 when the client holds no block entity there or the number was never saved, which is also a number a script may have saved, so a test whose number starts at 0 cannot tell the two apart and saves a value that is not the starting one. See #1162. Only legal on the context tick() was passed, while that call is running: a context saved for later is refused.",
 					"parameters": [

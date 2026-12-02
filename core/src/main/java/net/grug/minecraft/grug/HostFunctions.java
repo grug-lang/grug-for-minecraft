@@ -592,6 +592,17 @@ public class HostFunctions {
     }
 
     /**
+     * Test only: the hour the client's own copy of the world holds, which is the clock its frame
+     * pass draws from. It answers -1 on a dedicated server, which holds only the simulated copy, so
+     * a test skips the arm there rather than passing it without a second copy. See {@link
+     * ModLoaderAdapter#clientDayTime} and #2111.
+     */
+    public static double TestTickContext_client_day_time(long contextId) {
+        if (!requireTickContext("TestTickContext.client_day_time", contextId)) return -1;
+        return GrugCore.getAdapter().clientDayTime();
+    }
+
+    /**
      * Test only: turns the level's daylight cycle on or off and answers whether this loader did so,
      * so a test can prove that {@code Level.get_time} keeps counting while the sky stands still.
      * False on a loader with no such rule (Alpha, Beta and 1.2.5) is a documented no-op and not an

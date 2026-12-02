@@ -11,10 +11,19 @@
 # the 40-tick wait about one iteration in five, so a run without the send still draws the right hour
 # that often, and four iterations make such a run fail in 624 of 625 runs.
 
+# 1.20.6's capture cannot show the hour: its lightmap pins the sky light to the clear noon value
+# through the whole run (#253), because a suite's clock otherwise drifts a sky-lit capture between
+# runs, so both its goldens are the same noon-lit room. The arm that catches the gap there is the
+# client's own clock, read after the wait: without the send the client still holds the previous
+# hour, which is 12000 ticks away from the one this iteration set. On a dedicated server the read
+# answers -1, because the server holds only the simulated copy, and the arm is skipped there rather
+# than passed without a second copy.
+
 # The fixture is the safesquares overlay's: a stone platform over the room's torch floor at the
 # player's feet, with one square of the room's roof opened and the column above it cleared, so the
 # sky lights a pool on the platform while the rest of it stays dark. Noon draws that pool bright and
-# midnight dim on every loader, and nothing else in the crop changes between the two hours.
+# midnight dim on the four loaders that bake the hour into their meshes, and nothing else in the
+# crop changes between the two hours.
 state: number = 0
 iteration: number = 0
 hour: number = 0
@@ -93,6 +102,14 @@ export tick(ctx: TestTickContext) {
         if not _ready(ctx) {
             ctx.not_done()
             return
+        }
+        # The client's own clock, which 1.20.6's pinned lightmap hides from the capture. The wait
+        # above is 40 test ticks, four server ticks at the maximum speed, so the client's clock has
+        # moved on only a few ticks from the hour it was sent; the other hour is 12000 away.
+        client_hour: number = ctx.client_day_time()
+        if client_hour >= 0 {
+            behind: number = Math.remainder(client_hour - hour, 24000)
+            ctx.assert(Math.abs(behind) < 1000, "The client should hold the hour this iteration set, not the previous one.")
         }
         # The crop is the overlay's: the lit pool and the dark platform together, above the corner
         # the first-person hand is drawn in, so the whole capture is the hour's own light.
