@@ -1242,6 +1242,21 @@ public interface ModLoaderAdapter {
     }
 
     /**
+     * Test only: whether the joined client's own copy of the world holds a block entity at the
+     * position, read from the chunk's own block-entity map rather than through the game's lookup
+     * (#2107).
+     *
+     * <p>The game's lookup is not a read: {@code World.getBlockEntity} calls the chunk's {@code
+     * getBlockEntityAt}, which makes and registers a block entity for a block that has none when
+     * the lazily loaded form above finds the map empty. A block this client was never sent again
+     * would therefore answer as present from the lookup itself, so a test of a stale tile has to
+     * ask the map. A client answers from its own copy, {@link #clientLevel()}, and a dedicated
+     * server overrides this to ask the client of the player who started the run, because a server's
+     * own copy is the world it simulates.
+     */
+    boolean clientBlockEntityPresent(double x, double y, double z);
+
+    /**
      * Puts the player where every test starts: the centre of the block they stand in, with their
      * yaw and pitch at 0, so a fixture lands in the same place relative to every loader's camera
      * and a test need not set a camera up itself. The player stays in their own block, and so

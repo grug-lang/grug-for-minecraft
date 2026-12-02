@@ -5549,6 +5549,32 @@
 						}
 					]
 				},
+				"client_block_entity_present": {
+					"description": "Test only: whether the client's own copy of the world holds a block entity at that position, read from the chunk's block-entity map rather than through the game's own lookup. The lookup is not a read: it makes and registers a block entity for a block that has none, so a tile the client kept after its block went answers absent from the lookup the moment it is asked. The map is the one fact a later placement cannot overwrite, so this is the read a test of a stale tile has to make. On a client the copy is its own, and a dedicated server asks the joined client of the player who started the run over the test-control channel. See #2107. Only legal on the context tick() was passed, while that call is running: a context saved for later is refused.",
+					"parameters": [
+						{
+							"name": "x",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "y",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "z",
+							"type": {
+								"name": "number"
+							}
+						}
+					],
+					"return_type": {
+						"name": "bool"
+					}
+				},
 				"client_day_time": {
 					"description": "Test only: the hour the client's own copy of the world holds, which is the clock its frame pass draws from: the day time on 1.20.6, where the copy is a separate object from the world a test simulates, and the one clock of Alpha, Beta and Release 1.2.5, where both sides share the world, so the number is that world's time. A dedicated server answers -1, because it holds only the simulated copy and does not ask the joined client for this one; -1 is a documented no-op rather than an err, so a test knows the client's copy is not in its process and does not assert on it. A test that sets an hour and captures a sky-lit room reads this where the pixels cannot answer: 1.20.6's capture pins the lightmap to noon, so the hour the client holds is invisible in a golden there even though it moves the sky every other loader bakes into a mesh. See #2111. Only legal on the context tick() was passed, while that call is running: a context saved for later is refused.",
 					"return_type": {

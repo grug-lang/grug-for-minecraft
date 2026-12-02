@@ -45,6 +45,7 @@ import net.minecraft.src.AnvilChunkLoader;
 import net.minecraft.src.AxisAlignedBB;
 import net.minecraft.src.Block;
 import net.minecraft.src.Chunk;
+import net.minecraft.src.ChunkPosition;
 import net.minecraft.src.CraftingManager;
 import net.minecraft.src.Entity;
 import net.minecraft.src.EntityItem;
@@ -919,6 +920,28 @@ public abstract class Grug125Adapter implements ModLoaderAdapter {
     public Object getBlockEntity(Object levelObj, double x, double y, double z) {
         return ((World) levelObj)
                 .getBlockTileEntity((int) Math.floor(x), (int) Math.floor(y), (int) Math.floor(z));
+    }
+
+    /**
+     * Whether this client's own chunk map holds a block entity at the position (#2107). The map is
+     * read directly because {@code World.getBlockTileEntity} calls the chunk's lazy lookup, which
+     * makes and registers a block entity for a block that has none, so the lookup would answer
+     * absent for the stale tile this read exists to see.
+     */
+    @Override
+    public boolean clientBlockEntityPresent(double x, double y, double z) {
+        Object levelObj = clientLevel();
+        if (levelObj == null) {
+            return false;
+        }
+        World world = (World) levelObj;
+        int posX = (int) Math.floor(x);
+        int posY = (int) Math.floor(y);
+        int posZ = (int) Math.floor(z);
+        Chunk chunk = world.getChunkFromChunkCoords(posX >> 4, posZ >> 4);
+        return chunk != null
+                && chunk.chunkTileEntityMap.get(new ChunkPosition(posX & 15, posY, posZ & 15))
+                        != null;
     }
 
     @Override

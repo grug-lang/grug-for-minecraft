@@ -84,6 +84,16 @@ public class GrugSavedDataPacket extends Packet {
         }
     }
 
+    /**
+     * Forgets what this client received at a position, so a block placed there later starts with no
+     * data even when it is the same block id (#2086). The loader calls this when the block at the
+     * position goes, which is what tells a block made again for the same block from a different
+     * block that uses the same id.
+     */
+    public static void forget(World world, int x, int y, int z) {
+        RECEIVED.remove(world, x, y, z);
+    }
+
     /** Empty, for the game's packet table, which makes one of each packet to read it into. */
     public GrugSavedDataPacket() {}
 

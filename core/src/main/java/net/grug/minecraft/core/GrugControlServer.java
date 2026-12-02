@@ -1189,6 +1189,27 @@ public final class GrugControlServer {
     }
 
     /**
+     * Asks the starter's client whether its own chunk map holds a block entity at the position,
+     * which is {@code TestTickContext.client_block_entity_present} (#2107). The map is asked rather
+     * than the game's lookup, because the lookup makes a block entity for a block that has none, so
+     * a tile the client kept would answer absent from the lookup the moment it was asked.
+     *
+     * <p>The world is flushed first, as {@link #blockSelectionContains} flushes it, because a
+     * test's block placements are queued until the tick ends: without the flush the client would
+     * read the chunk as it was before the test cleared the block.
+     */
+    public boolean clientBlockEntityPresent(double x, double y, double z) throws ControlException {
+        if (starter.get() == null) {
+            throw new ControlException(
+                    "No client has started a run, so there is no client block entity to read. A"
+                            + " client starts a run when its player starts one.");
+        }
+        link.flushWorld();
+        byte result = call(GrugControlWire.CALL_CLIENT_BLOCK_ENTITY, "", x, y, z);
+        return yesOrNo(result, "client_block_entity_present");
+    }
+
+    /**
      * Asks the starter's client whether it draws overlays at all, which is what {@code
      * Test.overlay_supported} answers (#1099): a server's own answer is always false, because the
      * loader marks support when it registers the screen hooks it only has on a client.
@@ -1454,6 +1475,7 @@ public final class GrugControlServer {
             case GrugControlWire.CALL_SAVED_NUMBER:
                 return savedNumberProblem(name, volume, pitch, third);
             case GrugControlWire.CALL_CLIENT_LIGHT:
+            case GrugControlWire.CALL_CLIENT_BLOCK_ENTITY:
                 return positionProblem(volume, pitch, third);
             case GrugControlWire.CALL_OVERLAY_SUPPORTED:
                 return null;
@@ -1839,6 +1861,9 @@ public final class GrugControlServer {
         }
         if (call == GrugControlWire.CALL_CLIENT_LIGHT) {
             return "client light section";
+        }
+        if (call == GrugControlWire.CALL_CLIENT_BLOCK_ENTITY) {
+            return "client block entity present";
         }
         if (call == GrugControlWire.CALL_OVERLAY_DRAWN) {
             return "overlay drawn of \"" + name + "\"";

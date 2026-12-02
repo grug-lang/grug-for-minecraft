@@ -77,6 +77,7 @@ import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.LightType;
 import net.minecraft.world.World;
+import net.minecraft.world.chunk.Chunk;
 import net.modificationstation.stationapi.api.gui.screen.container.GuiHelper;
 import net.modificationstation.stationapi.api.network.packet.MessagePacket;
 import net.modificationstation.stationapi.api.registry.BlockRegistry;
@@ -429,6 +430,31 @@ public class StationApiAdapter implements ModLoaderAdapter {
     public Object getBlockEntity(Object levelObj, double x, double y, double z) {
         return ((World) levelObj)
                 .getBlockEntity((int) Math.floor(x), (int) Math.floor(y), (int) Math.floor(z));
+    }
+
+    /**
+     * Whether this client's own chunk map holds a block entity at the position (#2107). The map is
+     * read directly because {@code World.getBlockEntity} calls the chunk's lazy lookup, which makes
+     * and registers a block entity for a block that has none, so the lookup would answer absent for
+     * the stale tile this read exists to see.
+     */
+    @Override
+    public boolean clientBlockEntityPresent(double x, double y, double z) {
+        Object levelObj = clientLevel();
+        if (levelObj == null) {
+            return false;
+        }
+        World world = (World) levelObj;
+        int posX = (int) Math.floor(x);
+        int posY = (int) Math.floor(y);
+        int posZ = (int) Math.floor(z);
+        Chunk chunk = world.getChunk(posX >> 4, posZ >> 4);
+        if (chunk == null) {
+            return false;
+        }
+        net.minecraft.util.math.BlockPos key =
+                new net.minecraft.util.math.BlockPos(posX & 15, posY, posZ & 15);
+        return chunk.blockEntities.get(key) != null;
     }
 
     @Override

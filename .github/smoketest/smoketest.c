@@ -3488,6 +3488,22 @@ static union grug_value TTC_client_saved_number(ARGS) {
     return num(v);
 }
 REGISTER("TestTickContext", "client_saved_number", TTC_client_saved_number);
+// Whether the toy world's one copy holds a block entity at the position, which is the read the real
+// client makes of its chunk's map (#2107). The toy world has one copy, so its list of live block
+// entities is that map: a cleared position has none. The lookup that would make a block entity for
+// a block that has none is not modelled here either, so nothing answers present by being asked.
+static union grug_value TTC_client_block_entity_present(ARGS) {
+    UNUSED;
+    for (int i = 0; i < 3; i++) {
+        if (!isfinite(a[1 + i]._number)) {
+            return fail("TestTickContext.client_block_entity_present: The position has to be finite, and was %g, %g, %g.", a[1]._number, a[2]._number, a[3]._number);
+        }
+    }
+    long p[3];
+    pos_arg(a, p);
+    return boolean(be_at(p[0], p[1], p[2]) != NULL);
+}
+REGISTER("TestTickContext", "client_block_entity_present", TTC_client_block_entity_present);
 static struct list* find_list(struct be* b, const char* name) {
     for (size_t i = 0; i < b->nlists; i++) if (!strcmp(b->lists[i].name, name)) return &b->lists[i];
     return NULL;

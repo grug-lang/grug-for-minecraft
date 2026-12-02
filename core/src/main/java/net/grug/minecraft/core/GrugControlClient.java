@@ -140,6 +140,14 @@ public final class GrugControlClient {
         double savedNumber(double x, double y, double z, String name);
 
         /**
+         * Whether this client's own chunk map holds a block entity at the position, which is what a
+         * server-run {@code TestTickContext.client_block_entity_present} asks (#2107). The read
+         * does not go through the game's lookup, which makes a block entity for a block that has
+         * none, so a tile kept after its block went would not hide itself from this answer.
+         */
+        boolean clientBlockEntityPresent(double x, double y, double z);
+
+        /**
          * The fingerprint of the block light of the section the position falls in, in this client's
          * own copy of the world, which is the copy its mesher bakes the room from (#1207).
          */
@@ -313,6 +321,11 @@ public final class GrugControlClient {
             @Override
             public double savedNumber(double x, double y, double z, String name) {
                 return adapter.get().savedNumberOnClient(x, y, z, name);
+            }
+
+            @Override
+            public boolean clientBlockEntityPresent(double x, double y, double z) {
+                return adapter.get().clientBlockEntityPresent(x, y, z);
             }
 
             @Override
@@ -746,6 +759,11 @@ public final class GrugControlClient {
                                         message.pitch,
                                         message.third,
                                         message.text)));
+            } else if (message.call == GrugControlWire.CALL_CLIENT_BLOCK_ENTITY) {
+                boolean present =
+                        caller.clientBlockEntityPresent(
+                                message.volume, message.pitch, message.third);
+                link.send(GrugControlWire.answerValue(message.id, (byte) (present ? 1 : 0)));
             } else if (message.call == GrugControlWire.CALL_CLIENT_LIGHT) {
                 link.send(
                         GrugControlWire.answerNumber(

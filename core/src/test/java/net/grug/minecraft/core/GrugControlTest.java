@@ -215,6 +215,11 @@ class GrugControlTest {
                 }
 
                 @Override
+                public boolean clientBlockEntityPresent(double x, double y, double z) {
+                    throw new AssertionError("no client block entity call was expected");
+                }
+
+                @Override
                 public long clientLightFingerprint(double x, double y, double z) {
                     throw new AssertionError("no light call was expected");
                 }
@@ -438,6 +443,11 @@ class GrugControlTest {
         }
 
         @Override
+        public boolean clientBlockEntityPresent(double x, double y, double z) {
+            throw new AssertionError("no client block entity call was expected");
+        }
+
+        @Override
         public long clientLightFingerprint(double x, double y, double z) {
             throw new AssertionError("no light call was expected");
         }
@@ -586,6 +596,11 @@ class GrugControlTest {
         }
 
         @Override
+        public boolean clientBlockEntityPresent(double x, double y, double z) {
+            throw new AssertionError("no client block entity call was expected");
+        }
+
+        @Override
         public long clientLightFingerprint(double x, double y, double z) {
             throw new AssertionError("no light call was expected");
         }
@@ -670,6 +685,7 @@ class GrugControlTest {
         boolean overlayDrawn = true;
         boolean overlayFirstFrameCleared = true;
         boolean miningCrackAnswer = true;
+        boolean blockEntityPresent = true;
         boolean overlayFails;
         boolean closed;
         boolean opened;
@@ -776,6 +792,12 @@ class GrugControlTest {
             }
             seen.add("savedNumber " + x + " " + y + " " + z + " " + name);
             return saved;
+        }
+
+        @Override
+        public boolean clientBlockEntityPresent(double x, double y, double z) {
+            seen.add("clientBlockEntityPresent " + x + " " + y + " " + z);
+            return blockEntityPresent;
         }
 
         @Override
@@ -2086,6 +2108,7 @@ class GrugControlTest {
         assertTrue(GrugControlWire.isCall(GrugControlWire.CALL_OPEN_INVENTORY));
         assertTrue(GrugControlWire.isCall(GrugControlWire.CALL_SAVED_NUMBER));
         assertTrue(GrugControlWire.isCall(GrugControlWire.CALL_CLIENT_LIGHT));
+        assertTrue(GrugControlWire.isCall(GrugControlWire.CALL_CLIENT_BLOCK_ENTITY));
         assertTrue(GrugControlWire.isCall(GrugControlWire.CALL_OVERLAY_SUPPORTED));
         assertTrue(GrugControlWire.isCall(GrugControlWire.CALL_OVERLAY_DRAWN));
         assertTrue(GrugControlWire.isCall(GrugControlWire.CALL_SCREEN_GEOMETRY));
@@ -2095,7 +2118,7 @@ class GrugControlTest {
         assertFalse(GrugControlWire.isCall((byte) 0));
         // Above the last call the wire carries, so a code added there is not silently accepted as
         // one of these.
-        assertFalse(GrugControlWire.isCall((byte) (GrugControlWire.CALL_WORLD_OVERLAY + 1)));
+        assertFalse(GrugControlWire.isCall((byte) (GrugControlWire.CALL_CLIENT_BLOCK_ENTITY + 1)));
 
         // A give names its item and the count the client computed, and a count no host function
         // can ask for, or a message that names no item, is refused rather than applied.
@@ -2176,7 +2199,7 @@ class GrugControlTest {
 
         byte[] unknown =
                 GrugControlWire.callRequest(
-                        1, (byte) (GrugControlWire.CALL_WORLD_OVERLAY + 1), "x", 0, 0, 0);
+                        1, (byte) (GrugControlWire.CALL_CLIENT_BLOCK_ENTITY + 1), "x", 0, 0, 0);
         assertThrows(IllegalArgumentException.class, () -> GrugControlWire.decode(unknown));
         byte[] nan =
                 GrugControlWire.callRequest(
@@ -2280,6 +2303,7 @@ class GrugControlTest {
         // world has and still goes through the adapter's own savedNumberOnClient.
         assertEquals(0.0, caller.savedNumber(1, 2, 3, "frame_marker"));
         assertEquals(0L, caller.clientLightFingerprint(7, 8, 9));
+        assertTrue(caller.clientBlockEntityPresent(4, 5, 6));
         assertTrue(caller.overlaySupported());
         assertTrue(caller.overlayDrawn("coverage"));
         assertTrue(caller.overlayFirstFrameCleared("coverage"));
@@ -2320,6 +2344,7 @@ class GrugControlTest {
                         "testCamera",
                         "savedNumberOnClient 1.0",
                         "clientLightFingerprint 7.0",
+                        "clientBlockEntityPresent 4.0",
                         "overlaySupportedForTest",
                         "overlayDrawnForTest coverage",
                         "overlayFirstFrameClearedForTest coverage",
@@ -2692,6 +2717,44 @@ class GrugControlTest {
     }
 
     @Test
+    void aClientBlockEntityReadIsAskedOfTheJoinedClientAndAnswered() throws Exception {
+        ScreenCalls client = new ScreenCalls();
+        Loopback loop = wireCalls(1000, client);
+        loop.client.beginRun();
+
+        client.blockEntityPresent = false;
+        assertFalse(loop.server.clientBlockEntityPresent(1, 2, 3));
+        client.blockEntityPresent = true;
+        assertTrue(loop.server.clientBlockEntityPresent(4, 5, 6));
+
+        assertTrue(loop.flushed);
+        assertEquals(
+                List.of(
+                        "clientBlockEntityPresent 1.0 2.0 3.0",
+                        "clientBlockEntityPresent 4.0 5.0 6.0"),
+                client.seen);
+    }
+
+    @Test
+    void aClientBlockEntityReadThatCannotBeAskedIsReportedAndAnswersFalse() {
+        ScreenCalls client = new ScreenCalls();
+        Loopback idle = wireCalls(1000, client);
+        List<String> reports = new ArrayList<>();
+        GrugClientTestCalls.Forwarded refused =
+                new GrugClientTestCalls.Forwarded(() -> idle.server, reports::add);
+
+        assertFalse(refused.clientBlockEntityPresent(1, 2, 3));
+        assertEquals(
+                List.of(
+                        "TestTickContext.client_block_entity_present: No client has started a run,"
+                            + " so there is no client block entity to read. A client starts a run"
+                            + " when its player starts one."),
+                reports);
+        assertFalse(idle.flushed);
+        assertTrue(client.seen.isEmpty(), client.seen.toString());
+    }
+
+    @Test
     void theNormalizationQuestionsAreAskedOfTheJoinedClientAndAnswered() {
         ScreenCalls client = new ScreenCalls();
         Loopback loop = wireCalls(1000, client);
@@ -2864,6 +2927,14 @@ class GrugControlTest {
                         0.25,
                         Double.POSITIVE_INFINITY,
                         0.75));
+        // The client block entity read is a position, so only a finite one is a call.
+        assertTrue(GrugControlWire.isCall(GrugControlWire.CALL_CLIENT_BLOCK_ENTITY));
+        assertNull(
+                GrugControlServer.callProblem(
+                        GrugControlWire.CALL_CLIENT_BLOCK_ENTITY, "", 1, 2, 3));
+        assertNotNull(
+                GrugControlServer.callProblem(
+                        GrugControlWire.CALL_CLIENT_BLOCK_ENTITY, "", Double.NaN, 2, 3));
         assertNull(
                 GrugControlServer.callProblem(
                         GrugControlWire.CALL_MOD_FILE_STATE, "a/assets/b", 4, 0, 0));
@@ -4237,7 +4308,7 @@ class GrugControlTest {
                         0,
                         new byte[0],
                         "ui.button.click",
-                        (byte) (GrugControlWire.CALL_WORLD_OVERLAY + 1),
+                        (byte) (GrugControlWire.CALL_CLIENT_BLOCK_ENTITY + 1),
                         0,
                         0,
                         0,
@@ -4256,7 +4327,8 @@ class GrugControlTest {
         assertEquals(GrugControlWire.ANSWER_ERROR, answer.type);
         assertEquals(7, answer.id);
         assertTrue(
-                answer.text.contains("unknown call " + (GrugControlWire.CALL_WORLD_OVERLAY + 1)),
+                answer.text.contains(
+                        "unknown call " + (GrugControlWire.CALL_CLIENT_BLOCK_ENTITY + 1)),
                 answer.text);
     }
 
@@ -4476,6 +4548,12 @@ class GrugControlTest {
                             @Override
                             public double savedNumber(double x, double y, double z, String name) {
                                 throw new AssertionError("no saved-number call was expected");
+                            }
+
+                            @Override
+                            public boolean clientBlockEntityPresent(double x, double y, double z) {
+                                throw new AssertionError(
+                                        "no client block entity call was expected");
                             }
 
                             @Override
