@@ -1,0 +1,61 @@
+# Leaves the coverage overlay's texture toggle on for the test that runs next (#2129).
+
+# The toggle is a member of the overlay entity, which outlives a test, so a run that ends between the
+# press that turns the textures on and the press that turns them off leaves them on for whatever runs
+# next in the same client. That is the state a local rerun of the suite meets after a failed run. The
+# next test in path order is overlay_texture-Test.grug, which recreates the overlay entity at its
+# start, and this is what makes that reset load-bearing in CI: without it the next test's baseline
+# has the textures on, its chord turns them off, and the frame after the texture reload never draws
+# the new image. This test itself asserts nothing about the toggle; it presses the chord once and
+# leaves the state that way on purpose, so it must stay the file immediately before overlay_texture
+# in path order.
+started: bool = false
+opened: bool = false
+waited: number = 0
+
+export tick(ctx: TestTickContext) {
+    if not started {
+        started = true
+        if not me.overlay_supported() {
+            # This loader draws no overlays; the deviation is in about.json.
+            return
+        }
+        ctx.close_screen()
+        ctx.not_done()
+        return
+    }
+
+    # A world frame has to be drawn before a screen that shows the player opens (#1287).
+    if not opened {
+        waited = waited + 1
+        ctx.assert(waited < 1000, "The world should settle before the inventory opens.")
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        ctx.open_inventory(ctx.get_player())
+        opened = true
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    if not ctx.screen_open() {
+        waited = waited + 1
+        ctx.assert(waited < 100, "The player's inventory screen should open.")
+        ctx.not_done()
+        return
+    }
+
+    if not ctx.overlay_drawn() {
+        waited = waited + 1
+        ctx.assert(waited < 200, "A frame with the overlay should be drawn on the open screen.")
+        ctx.not_done()
+        return
+    }
+
+    # One press turns the textures on, and nothing presses the chord again: this is the state an
+    # aborted overlay_texture run leaves behind.
+    ctx.assert(ctx.press_screen_key(88, true, true, true), "The overlay should take Ctrl+Shift+X.")
+    ctx.close_screen()
+}
