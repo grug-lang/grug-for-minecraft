@@ -5,7 +5,7 @@
 
 # A 1.20.6 client predicts a block use before its click reaches the server: an empty bucket clicked
 # on water fills the client's own inventory copy, and in creative that copy gains the water bucket
-# in its first free slot, slot 1, while the hand keeps the empty bucket. The click above is made
+# in its first free slot, slot 1, while the hand keeps the empty bucket. The click below is made
 # against the client's copy of the world, and this test clears the server's hand before the click
 # is handled, so the server's inventory never gains the bucket. The reset must therefore empty a
 # client slot the server never wrote, which is what #2122's ForgeAdapter.clearInventoryOf does by
@@ -14,17 +14,24 @@
 # prediction, so there the test proves the same reset empties the client's own hotbar after
 # set_held_item wrote it, through the same call; it is not a no-op there.
 
-# The capture is the hotbar row of the player's own inventory screen rather than the HUD strip: it
-# is the same hotbar slots drawn from the same client inventory copy, and the screen's panel is
-# opaque, where the HUD's translucent bar would show the water this test placed behind it, whose
-# still texture animates. The panel is 176 by 166 at the GUI scale 3 the runner's 1280 by 720 window
-# picks, so its top left is at (376, 111), and the hotbar row at panel (7, 141) to (169, 159) is the
-# rectangle below. gui_builder-Test captures the same row of its own 176 by 166 panel.
+# The capture is the hotbar row of the inventory screen the game itself opens, so it shows the slots
+# the reset clears rather than a copy the test drew. The runner's player is creative on 1.20.6, where
+# the game swaps the inventory screen for the 195 by 136 creative screen and its hotbar row sits at
+# panel (8, 111) to (170, 129); the other four loaders are in survival, where the 176 by 166
+# inventory screen has its row at panel (7, 141) to (169, 159), as gui_builder-Test measures it.
+# Both rows are 162 by 18 panel pixels, 486 by 54 at the scale 3 the 1280 by 720 window gives, so
+# one reference directory holds one PNG per shape. The panel is opaque, so the water placed for the
+# 1.20.6 prediction does not show through it; the HUD's hotbar bar is translucent and would show
+# that animating water, which is why the capture is the screen.
 
 # A dedicated server has no client HUD or screen, so it runs the same reset on its own player and
 # asserts the hand it just filled is empty instead.
 started: bool = false
 step: number = 0
+crop_x1: number = 0
+crop_y1: number = 0
+crop_x2: number = 0
+crop_y2: number = 0
 before: Option[Screenshot] = Option.new()
 after: Option[Screenshot] = Option.new()
 attempts: number = 0
@@ -41,9 +48,27 @@ export tick(ctx: TestTickContext) {
             _dedicated(ctx)
             return
         }
+        if not me.screenshots_supported() {
+            # The logic smoketest paints nothing, so every capture is blank and the two halves of
+            # this test would compare the same rendering; the contract asks this before a test
+            # asserts on a capture.
+            return
+        }
         if me.loader_name() == "1.20.6-forge" {
+            # The creative screen at the runner's scale 3 is centered at (348, 156), and its hotbar
+            # row is panel (8, 111) to (170, 129).
+            crop_x1 = 372
+            crop_y1 = 489
+            crop_x2 = 858
+            crop_y2 = 543
             _place_water(ctx)
         } else {
+            # The survival screen is centered at (376, 111), as gui_builder-Test has it, and its
+            # hotbar row is panel (7, 141) to (169, 159).
+            crop_x1 = 397
+            crop_y1 = 534
+            crop_x2 = 883
+            crop_y2 = 588
             ctx.set_held_item(ctx.get_player(), item(resource_location("minecraft:diamond")))
             ctx.assert(ctx.get_held_count(ctx.get_player()) == 1, "The diamond the capture needs should be in the hand.")
         }
@@ -81,7 +106,7 @@ export tick(ctx: TestTickContext) {
         }
         before.set(ctx.screenshot())
         after.set(ctx.screenshot())
-        before.set(before.unwrap().capture(397, 534, 883, 588))
+        before.set(before.unwrap().capture(crop_x1, crop_y1, crop_x2, crop_y2))
         ctx.clear_inventory()
         step = 3
         attempts = 0
@@ -92,7 +117,7 @@ export tick(ctx: TestTickContext) {
     if step == 3 {
         # The reset's packet is applied on the client thread, so the row is polled until the frame
         # itself shows it empty rather than waiting a tick count. capture() requests a frame.
-        after.set(after.unwrap().capture(397, 534, 883, 588))
+        after.set(after.unwrap().capture(crop_x1, crop_y1, crop_x2, crop_y2))
         share: number = after.unwrap().change_from(before.unwrap())
         if share < 1 {
             attempts = attempts + 1
@@ -101,7 +126,7 @@ export tick(ctx: TestTickContext) {
             return
         }
         after.unwrap().differs_from(before.unwrap(), 1)
-        after.unwrap().equals(r"screenshots/inventory_reset", 397, 534, 883, 588)
+        after.unwrap().equals(r"screenshots/inventory_reset", crop_x1, crop_y1, crop_x2, crop_y2)
         ctx.close_screen()
         step = 4
         ctx.not_done()
