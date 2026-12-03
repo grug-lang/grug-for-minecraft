@@ -361,6 +361,60 @@ if [ -n "${GRUG_CI_COVERAGE_CARRY_OVER//[[:space:]]/}" ]; then
     echo "==> GRUG_CI_COVERAGE_CARRY_OVER carries over ${carried_total} coverage test(s) from the base commit's recorded coverage, whose assertions do not rerun:${carried_tests# }"
   fi
 fi
+
+# GRUG_CI_TESTS, a comma separated list of test paths, runs only those tests, as the runner in core
+# reads the same variable for (#2145). A run that cannot execute every test of its mods selection
+# names the ones it can, and the count the game prints as passed is then the count of these, not of
+# the mods selection: a one-test launch under GRUG_CI_MODS=buildguide would otherwise wait for the
+# whole mod's count. The names are checked against the tree and against the selected mods first, so
+# a name the run cannot execute stops the script before the game starts instead of passing a run
+# that quietly ran less than its launch was asked to.
+GRUG_CI_TESTS="${GRUG_CI_TESTS:-}"
+if [ -n "${GRUG_CI_TESTS//[[:space:]]/}" ]; then
+  selected_tests=" "
+  selected_test_count=0
+  # The comma appended here keeps read from dropping a last empty entry, such as the one in "a,".
+  IFS=, read -r -a requested_tests <<< "${GRUG_CI_TESTS},"
+  for test in "${requested_tests[@]}"; do
+    test="${test#"${test%%[![:space:]]*}"}"
+    test="${test%"${test##*[![:space:]]}"}"
+    if [ -z "$test" ]; then
+      echo "==> ERROR: GRUG_CI_TESTS has an empty entry, but each has to name a test: '${GRUG_CI_TESTS}'" >&2
+      exit 2
+    fi
+    case "$test" in
+      */tests/*-Test.grug) ;;
+      *)
+        echo "==> ERROR: GRUG_CI_TESTS names '${test}', which is not a mod test path such as buildguide/tests/restart_state-Test.grug." >&2
+        exit 2
+        ;;
+    esac
+    if [ ! -f "${MODS_DIR}/${test}" ]; then
+      echo "==> ERROR: GRUG_CI_TESTS names '${test}', but ${MODS_DIR#"${REPO_ROOT}/"}/${test} does not exist." >&2
+      exit 2
+    fi
+    case " ${running_mods[*]} " in
+      *" ${test%%/*} "*) ;;
+      *)
+        echo "==> ERROR: GRUG_CI_TESTS names '${test}', but its mod is not in this launch's mods selection." >&2
+        exit 2
+        ;;
+    esac
+    # A name repeated in the list counts once, as the runner treats it.
+    case "$selected_tests" in *" ${test} "*) continue ;; esac
+    selected_tests="${selected_tests}${test} "
+    # A carried-over test is not run at all, so a selection that names one cannot count it.
+    case "${carried_tests:-}" in *" ${test} "*) continue ;; esac
+    # A forwarded_ test runs only on a dedicated server that forwards client calls, as the initial
+    # count above says.
+    case "$test" in
+      */forwarded_*-Test.grug) continue ;;
+    esac
+    selected_test_count=$((selected_test_count + 1))
+  done
+  EXPECTED_TESTS=$selected_test_count
+  echo "==> GRUG_CI_TESTS selects the tests of:${selected_tests}(${EXPECTED_TESTS} tests)"
+fi
 SUCCESS_MSG="[GRUG CI] ALL ${EXPECTED_TESTS} TESTS PASSED"
 BOOT_MSG="[GRUG CI] BOOT TO TITLE SCREEN SUCCESSFUL"
 GRUG_LOADED_MSG="[GRUG CI] GRUG LOADED"
