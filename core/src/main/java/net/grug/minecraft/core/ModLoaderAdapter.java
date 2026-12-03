@@ -673,6 +673,17 @@ public interface ModLoaderAdapter {
     }
 
     /**
+     * Creates a mob by its saved id at the position and adds it to the level exactly as {@link
+     * #spawnMob} does, but leaves it out of the list the room build sweeps with the items, so only
+     * that build's own sweep of its area can remove it. A test uses it to tell the area's sweep
+     * from the item sweep, and removes it itself when it may outlive the area (#2128).
+     */
+    @GrugGenerated("no mob spawn: a loader that has not added it keeps this default")
+    default boolean spawnWorldMob(Object levelObj, String id, double x, double y, double z) {
+        throw Grug.fatal("TestTickContext.spawn_world_mob is not supported on this loader");
+    }
+
+    /**
      * Removes every entity of the kind from the whole level, through the same removal {@link
      * #clearItemEntities} uses for the items in a box: a mob category from {@code
      * GrugMobCap.CATEGORIES}, or {@code item} for item entities (#1252).

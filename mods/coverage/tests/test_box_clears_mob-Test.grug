@@ -7,9 +7,15 @@
 # area, and once with a mob while the room is already whole, because the build sweeps on both of its
 # paths.
 
-# The mob outside the area goes too: the item sweep takes every mob the test itself spawned that the
-# mob sweep did not, wherever it stands, so a mob never outlives its test. Everything happens in the
-# one tick, so the game's own spawner cannot add a mob the counts would see.
+# The mob inside the area is spawned with spawn_world_mob, which leaves it out of the list the build
+# sweeps with the items wherever it stands. A mob spawn_mob added, as the one outside the area is,
+# would be removed by that item sweep even if the build never swept its own area, so only a mob the
+# item sweep does not know about tells the two sweeps apart (#2128). The outside mob proves the item
+# sweep still takes what the area's sweep did not, wherever it stands.
+# Everything happens in the one tick, so the game's own spawner cannot add a mob the counts would
+# see, and the area's sweep removes every mob this test leaves in it. The explicit removal at the
+# end is the belt to that braces: a loader whose area sweep is broken fails its assertion first, and
+# this is what takes the mob on the paths that reach it.
 export tick(ctx: TestTickContext) {
     if ctx.current_tick() == 0 {
         level: Level = ctx.get_client_level()
@@ -35,12 +41,13 @@ export tick(ctx: TestTickContext) {
         # column was taken by the mob sweep, and this proves the item sweep's half instead.
         px: number = Math.floor(origin.x())
         pz: number = Math.floor(origin.z())
-        ctx.spawn_mob(level, mob_id, px + 3.5, origin.y(), pz + 0.5)
+        ctx.spawn_world_mob(level, mob_id, px + 3.5, origin.y(), pz + 0.5)
         ctx.spawn_mob(level, mob_id, px + 20.5, origin.y(), pz + 0.5)
         ctx.assert(level.count_mobs("hostile") == 2, "Both spawned mobs should exist before the room is rebuilt.")
 
         # A different radius, so the room is rebuilt in full and its area cleared, which is the
         # sweep that has to take the mob standing in it before the ground goes out from under it.
+        # Only that sweep can take the mob spawn_world_mob added.
         ctx.set_box_radius(4)
         ctx.assert(level.count_mobs("hostile") == 0, "The rebuild should leave no mob of the two behind.")
         ctx.assert(level.count_item_entities(px + 0.5, origin.y(), pz + 0.5, 20) == 0, "Removing a mob should leave no drop on the room's floor.")
@@ -52,10 +59,16 @@ export tick(ctx: TestTickContext) {
 
         # The same radius again, so a loader that can read its blocks finds the room whole and takes
         # the path that leaves it in place: a mob that got into a whole room has to go from that
-        # path too, or it outlives the sweep.
-        ctx.spawn_mob(level, mob_id, px + 3.5, origin.y(), pz + 0.5)
+        # path too, or it outlives the sweep. It is spawned with spawn_world_mob again, so only the
+        # area's sweep can take it here as well.
+        ctx.spawn_world_mob(level, mob_id, px + 3.5, origin.y(), pz + 0.5)
         ctx.assert(level.count_mobs("hostile") == 1, "The mob spawned in the whole room should exist before its rebuild.")
         ctx.set_box_radius(5)
         ctx.assert(level.count_mobs("hostile") == 0, "The build's sweep should also remove the mob from a room it found whole.")
+
+        # The mobs stood in the area the build clears, so the sweeps above are expected to have taken
+        # them all. Removing them again costs nothing and leaves nothing for the runner's own sweep
+        # at the end of the test to find.
+        ctx.remove_entities(level, "hostile")
     }
 }

@@ -2955,6 +2955,26 @@ public class HostFunctions {
         }
     }
 
+    public static void TestTickContext_spawn_world_mob(
+            long contextId, long levelId, String id, double x, double y, double z) {
+        if (!requireTickContext("TestTickContext.spawn_world_mob", contextId)) return;
+        withEntity(
+                "TestTickContext.spawn_world_mob",
+                "level",
+                levelId,
+                level -> spawnWorldMobOrReport(level, id, x, y, z));
+    }
+
+    @GrugGenerated("reports an argument refusal through the VM, which a unit test has no game for")
+    private static void spawnWorldMobOrReport(
+            Object level, String id, double x, double y, double z) {
+        if (!GrugCore.getAdapter().spawnWorldMob(level, id, x, y, z)) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr,
+                    "TestTickContext.spawn_world_mob: \"" + id + "\" is not a mob id.");
+        }
+    }
+
     public static void TestTickContext_remove_entities(long contextId, long levelId, String kind) {
         if (!requireTickContext("TestTickContext.remove_entities", contextId)) return;
         if (!"item".equals(kind) && rejectMobCategory("TestTickContext.remove_entities", kind)) {

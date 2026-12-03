@@ -500,6 +500,7 @@ String.trim(text: string) string
 .set_nbt_number(block_entity: BlockEntity, path: string, type: string, value: number)
 .set_player_position(x: number, y: number, z: number)
 .spawn_mob(level: Level, id: string, x: number, y: number, z: number)
+.spawn_world_mob(level: Level, id: string, x: number, y: number, z: number)
 .stall(milliseconds: number)
 .tick_block_entity(block_entity: BlockEntity, ticks: number)
 .tick_level(level: Level, ticks: number) number

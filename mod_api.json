@@ -6346,6 +6346,41 @@
 						}
 					]
 				},
+				"spawn_world_mob": {
+					"description": "Test only: creates the mob the saved id names (the id the game writes in a world save: \"Zombie\", \"Creeper\", \"Pig\", \"Squid\" and the like) at the specified coordinates and adds it to the Level, exactly as `spawn_mob` does, but does not record it as a mob the test spawned. The room build sweeps every mob `spawn_mob` added out of the whole world with its items, wherever it stands, so a mob from that entry cannot tell whether the build's own sweep of its area ran; a mob from this entry is left to the area's sweep alone. Nothing removes it for the test, so the test removes it with `remove_entities` if it may outlive the area, and the runner's next room build is what takes one an aborted test left inside. An id that is not a mob reports an error. Only legal on the context tick() was passed, while that call is running: a context saved for later is refused.",
+					"parameters": [
+						{
+							"name": "level",
+							"type": {
+								"name": "Level"
+							}
+						},
+						{
+							"name": "id",
+							"type": {
+								"name": "string"
+							}
+						},
+						{
+							"name": "x",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "y",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "z",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
 				"stall": {
 					"description": "Blocks the thread the test runs on for the given number of milliseconds, the way a garbage collection pause or a world save does, and returns once they have passed. On 1.20.6 the game keeps ticking its client while the integrated server's thread is blocked, so a stall leaves the client with ticks the server has not acted on; the runner coalesces them to at most one frame's worth, but a test that waits for a packet or a frame calls this to prove it waits for the condition and not for a number of ticks. The time has to be from 0 to 10000, and anything else is reported without stalling. Only legal on the context tick() was passed, while that call is running: a context saved for later is refused.",
 					"parameters": [

@@ -15,9 +15,19 @@
 # another mod ships too would be drawn from that mod's copy, and the file this test replaces would
 # not be the one on the screen. The shipped image is put back at the end, so a run that dies later
 # cannot leave the swap for the next one.
-# The smoketest paints nothing, so it makes the two calls and skips the captures.
+# The toggle is a member of the overlay entity, which outlives the test, so a run that ends before
+# its last step leaves the textures on for a rerun in the same client (#2129). The test therefore
+# recreates the overlay entity at its start, by swapping the overlay script and restoring it, before
+# it captures anything. It also waits 30 ticks after the open inventory's overlay first draws for
+# the baseline capture, as it waits for the frame after the chord, so a back-buffer loader cannot
+# serve a frame drawn before the inventory opened.
+# The smoketest paints nothing, so it makes the two calls and skips the captures and the reset,
+# whose reload counts and file states it does not model.
 started: bool = false
 opened: bool = false
+resetting: number = 0
+reset_baseline: number = -1
+frame_at: number = -1
 waited: number = 0
 step: number = 0
 attempts: number = 0
@@ -31,14 +41,21 @@ reload_baseline: number = -1
 # other mod ships this name, so 1.20.6's shared namespace serves this mod's copy of it too.
 texture: string = "coverage/assets/grug/textures/gui/overlay_draw.png"
 
+# The overlay script whose entity holds the texture toggle, which the reset at the start makes
+# again. Its "swapped" text draws nothing, and restoring it makes the entity with its member scope
+# run again, so texture_on is back to false before the test captures the baseline (#2129).
+overlay_path: string = "coverage/code/coverage_overlay-Overlay.grug"
+
 # The window is 1280 by 720 at a GUI scale of 3, which the crop below assumes, as the item list's
 # own capture test explains.
 frame_scale: number = 3
 
 export init(ctx: TestInitContext) {
     # A loader that reads the back buffer can serve a capture a frame drawn several ticks ago, so
-    # the textures are waited for in captures taken 30 ticks apart, up to eight times, twice.
-    ctx.set_max_ticks(900)
+    # the textures are waited for in captures taken 30 ticks apart, up to eight times, twice. The
+    # reset at the start waits on the engine's own report for two edits, which a slow filesystem can
+    # hold for a while, so the budget covers that as well.
+    ctx.set_max_ticks(1500)
 }
 
 export tick(ctx: TestTickContext) {
@@ -49,6 +66,37 @@ export tick(ctx: TestTickContext) {
             return
         }
         ctx.close_screen()
+        if me.loader_name() != "smoketest" {
+            # The overlay entity outlives the test, so a toggle a run that ended early left on would
+            # make the chord below turn the drawing off and the change check never pass. Swapping
+            # the script and restoring it makes the entity again, with texture_on false (#2129).
+            reset_baseline = ctx.hot_reload_count(overlay_path)
+            ctx.set_mod_file_state(overlay_path, "swapped")
+            resetting = 1
+        }
+        ctx.not_done()
+        return
+    }
+
+    if resetting != 0 {
+        # The engine's report says it compiled the edit, not that the overlay was made again: the
+        # entity is made on the next frame a screen draws, which the inventory below opens.
+        if ctx.hot_reload_count(overlay_path) <= reset_baseline {
+            waited = waited + 1
+            ctx.assert(waited < 400, "The swapped overlay script should be reported.")
+            ctx.not_done()
+            return
+        }
+        if resetting == 1 {
+            reset_baseline = ctx.hot_reload_count(overlay_path)
+            ctx.set_mod_file_state(overlay_path, "normal")
+            resetting = 2
+            waited = 0
+            ctx.not_done()
+            return
+        }
+        resetting = 0
+        waited = 0
         ctx.not_done()
         return
     }
@@ -94,6 +142,18 @@ export tick(ctx: TestTickContext) {
             return
         }
         ctx.close_screen()
+        return
+    }
+
+    # A back-buffer loader can serve a capture a frame drawn several ticks earlier, so the baseline
+    # is taken once the open inventory has had the same 30 ticks the frame after the chord gets,
+    # counted from the first frame that drew the overlay. Otherwise it can be the world frame from
+    # before the inventory opened, which the later capture would differ from for the wrong reason.
+    if frame_at < 0 {
+        frame_at = ctx.current_tick()
+    }
+    if ctx.current_tick() < frame_at + 30 {
+        ctx.not_done()
         return
     }
 
