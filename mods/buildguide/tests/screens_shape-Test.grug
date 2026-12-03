@@ -2381,8 +2381,7 @@ export tick(ctx: TestTickContext) {
 # one. A test that runs before the first save has no such file and fails the assertion.
 
 local _saved_state(ctx: TestTickContext) string {
-    level: Level = ctx.get_client_level()
-    path: string = _state_file(level.name(), level.dimension())
+    path: string = _state_file()
     files: File = File.open(r"files")
     text: Option[string] = files.read_text(path)
     ctx.assert(text.has(), "The close should have saved this world's state file.")
@@ -2392,76 +2391,20 @@ local _saved_state(ctx: TestTickContext) string {
     return text.unwrap()
 }
 
-# AbstractStateManager.getPersistenceFile in this test's own words: the world and the dimension
-# joined by an at sign, every character a Windows file name refuses replaced by a dot, then ".dat".
-# The reference falls back to "unknown" for a world with no name, as the mod does, and a dimension
-# is written as the resource location the reference's location().toString() gives.
+# The state text the mod saved for this world. The mod names the file from the world and its
+# dimension, so the name here is the literal one the reference's AbstractStateManager builds for this
+# test save, not the same derivation the port runs: a port that renames the file, or keys it on a
+# different world name, fails to read it. The test save is named World1 on a1.1.2_01 and 1.2.5 and
+# New World on both b1.7.3 loaders and 1.20.6, and every loader answers the overworld's dimension key
+# as overworld, whose ":" the mod's sanitiser turns into a dot. A test that runs before the first save
+# has no such file and fails the assertion.
 
-local _state_file(name: string, dimension: string) string {
-    host: string = name
-    if String.length(host) == 0 {
-        host = "unknown"
+local _state_file() string {
+    world: string = "New World"
+    if me.loader_name() == "a1.1.2_01-ornithe" or me.loader_name() == "1.2.5-forge" {
+        world = "World1"
     }
-    key: string = String.concat(String.concat(host, "@"), _dimension_text(dimension))
-    return String.concat("buildguide/", String.concat(_sanitise(key), ".dat"))
-}
-
-local _dimension_text(dimension: string) string {
-    if dimension == "overworld" {
-        return "minecraft:overworld"
-    }
-    if dimension == "the_nether" {
-        return "minecraft:the_nether"
-    }
-    if dimension == "the_end" {
-        return "minecraft:the_end"
-    }
-    if _has_prefix(dimension, "dimension_") {
-        key: string = String.substring(dimension, 10, String.length(dimension))
-        tilde: number = String.index_of(key, "~")
-        if tilde > 0 {
-            namespace: string = String.substring(key, 0, tilde)
-            path: string = String.substring(key, tilde + 1, String.length(key))
-            return String.concat(String.concat(namespace, ":"), _replace_all(path, "+", "/"))
-        }
-    }
-    return dimension
-}
-
-# AbstractStateManager's sanitiser: each of / < > : " \ | ? * becomes a dot.
-
-local _sanitise(text: string) string {
-    out: string = text
-    out = _replace_all(out, "/", ".")
-    out = _replace_all(out, "<", ".")
-    out = _replace_all(out, ">", ".")
-    out = _replace_all(out, ":", ".")
-    out = _replace_all(out, "\"", ".")
-    out = _replace_all(out, "\\", ".")
-    out = _replace_all(out, "|", ".")
-    out = _replace_all(out, "?", ".")
-    out = _replace_all(out, "*", ".")
-    return out
-}
-
-local _has_prefix(text: string, prefix: string) bool {
-    return String.length(text) >= String.length(prefix) and String.substring(text, 0, String.length(prefix)) == prefix
-}
-
-local _replace_all(text: string, needle: string, replacement: string) string {
-    if String.length(needle) == 0 {
-        return text
-    }
-    out: string = ""
-    rest: string = text
-    at: number = String.index_of(rest, needle)
-    while at >= 0 {
-        out = String.concat(out, String.substring(rest, 0, at))
-        out = String.concat(out, replacement)
-        rest = String.substring(rest, at + String.length(needle), String.length(rest))
-        at = String.index_of(rest, needle)
-    }
-    return String.concat(out, rest)
+    return String.concat("buildguide/", String.concat(world, "@minecraft.overworld.dat"))
 }
 
 # The current set's origin X, from its origin=x,y,z; field, which the load writes on every set.

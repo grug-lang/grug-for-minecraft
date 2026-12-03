@@ -244,6 +244,249 @@ export tick(ctx: TestTickContext) {
         ctx.assert(r >= 0, "The saved state should still hold the set's shape colour.")
         ctx.assert(r < 0.2, "A slider click without Set should leave the saved colour alone.")
         ctx.assert(String.index_of(state, "depthTest=false") >= 0, "A slider click should leave the depth test alone.")
+        step = 100
+        ctx.press_world_key(66, false)
+        ctx.not_done()
+        return
+    }
+
+    if step == 100 {
+        # Origin colour, cube size and the two random buttons: the controls the audit found drawn
+        # but never pressed (#2121 section 4). Every assertion below is a saved number read back
+        # after an Escape close, so it names what the control wrote, and no press needs a golden.
+        # The tab is clicked rather than taken from the one the last open left, as every screen
+        # test here does.
+        if not ctx.screen_open() {
+            ctx.not_done()
+            return
+        }
+        if not ctx.overlay_drawn() {
+            ctx.not_done()
+            return
+        }
+        ctx.click_screen(140, 40, 0)
+        step = 101
+        ctx.not_done()
+        return
+    }
+
+    if step == 101 {
+        if not ctx.overlay_drawn() {
+            ctx.not_done()
+            return
+        }
+        # The origin R slider is at x 140, y 70, 120 wide, so a click at its left end moves the
+        # handle to the bottom of the track. The shape sliders at x 5 stay where they are.
+        ctx.click_screen(145, 80, 0)
+        step = 102
+        ctx.not_done()
+        return
+    }
+
+    if step == 102 {
+        # The origin G slider at (140, 90): its right end.
+        ctx.click_screen(255, 90, 0)
+        step = 103
+        ctx.not_done()
+        return
+    }
+
+    if step == 103 {
+        # The origin B slider at (140, 110): its left end.
+        ctx.click_screen(145, 110, 0)
+        step = 104
+        ctx.not_done()
+        return
+    }
+
+    if step == 104 {
+        # The origin A slider at (140, 130): its right end.
+        ctx.click_screen(255, 130, 0)
+        step = 105
+        ctx.not_done()
+        return
+    }
+
+    if step == 105 {
+        # Set origin at (140, 150), 120 wide, writes the four origin sliders at once.
+        ctx.click_screen(200, 160, 0)
+        step = 106
+        ctx.not_done()
+        return
+    }
+
+    if step == 106 {
+        ctx.press_screen_key(256, false, false, true)
+        step = 107
+        ctx.not_done()
+        return
+    }
+
+    if step == 107 {
+        if ctx.screen_open() {
+            ctx.not_done()
+            return
+        }
+        state: string = _saved_state(ctx)
+        origin: string = _field(state, "originColour")
+        ctx.assert(origin != "", "The saved state should hold the set's origin colour.")
+        ctx.assert(_channel(origin, 0) < 0.2, "The origin R slider's left end and Set should write a small red channel.")
+        ctx.assert(_channel(origin, 1) > 0.8, "The origin G slider's right end and Set should write a large green channel.")
+        ctx.assert(_channel(origin, 2) < 0.2, "The origin B slider's left end and Set should write a small blue channel.")
+        ctx.assert(_channel(origin, 3) > 0.8, "The origin A slider's right end and Set should write an opaque alpha.")
+        step = 108
+        ctx.press_world_key(66, false)
+        ctx.not_done()
+        return
+    }
+
+    if step == 108 {
+        if not ctx.screen_open() {
+            ctx.not_done()
+            return
+        }
+        if not ctx.overlay_drawn() {
+            ctx.not_done()
+            return
+        }
+        ctx.click_screen(140, 40, 0)
+        step = 109
+        ctx.not_done()
+        return
+    }
+
+    if step == 109 {
+        # Default origin at (140, 190) puts the four sliders back to 1, 0, 0, 0.5 after the clicks
+        # above, and writes that colour.
+        ctx.click_screen(200, 200, 0)
+        step = 110
+        ctx.not_done()
+        return
+    }
+
+    if step == 110 {
+        # The shape cube slider at (140, 235): its left end. The origin cube slider at (140, 255):
+        # its right end. Set at (140, 275) writes both sizes at once.
+        ctx.click_screen(145, 245, 0)
+        step = 111
+        ctx.not_done()
+        return
+    }
+
+    if step == 111 {
+        ctx.click_screen(255, 265, 0)
+        step = 112
+        ctx.not_done()
+        return
+    }
+
+    if step == 112 {
+        ctx.click_screen(200, 285, 0)
+        step = 113
+        ctx.not_done()
+        return
+    }
+
+    if step == 113 {
+        ctx.press_screen_key(256, false, false, true)
+        step = 114
+        ctx.not_done()
+        return
+    }
+
+    if step == 114 {
+        if ctx.screen_open() {
+            ctx.not_done()
+            return
+        }
+        state: string = _saved_state(ctx)
+        ctx.assert(_field(state, "originColour") == "1.0,0.0,0.0,0.5", "The origin Default button should write the default origin colour.")
+        ctx.assert(_number_field(state, "shapeCubeSize") < 0.2, "The shape cube slider's left end and Set should write a small shape cube size.")
+        ctx.assert(_number_field(state, "originCubeSize") > 0.8, "The origin cube slider's right end and Set should write a large origin cube size.")
+        step = 115
+        ctx.press_world_key(66, false)
+        ctx.not_done()
+        return
+    }
+
+    if step == 115 {
+        if not ctx.screen_open() {
+            ctx.not_done()
+            return
+        }
+        if not ctx.overlay_drawn() {
+            ctx.not_done()
+            return
+        }
+        ctx.click_screen(140, 40, 0)
+        step = 116
+        ctx.not_done()
+        return
+    }
+
+    if step == 116 {
+        if not ctx.overlay_drawn() {
+            ctx.not_done()
+            return
+        }
+        # Set random origin at (140, 170), after Default origin left R at 1. Random.nextDouble() is
+        # below 1, so a red channel below 1 proves the button drew and wrote.
+        ctx.click_screen(200, 180, 0)
+        step = 117
+        ctx.not_done()
+        return
+    }
+
+    if step == 117 {
+        # Default cube at (140, 295) puts the two sizes back to 0.6 and 0.2 after the sliders above.
+        ctx.click_screen(200, 305, 0)
+        step = 118
+        ctx.not_done()
+        return
+    }
+
+    if step == 118 {
+        # Default shape at (5, 190) puts R at 1 before Set random shape at (5, 170) draws again.
+        ctx.click_screen(65, 200, 0)
+        step = 119
+        ctx.not_done()
+        return
+    }
+
+    if step == 119 {
+        ctx.click_screen(65, 180, 0)
+        step = 120
+        ctx.not_done()
+        return
+    }
+
+    if step == 120 {
+        ctx.press_screen_key(256, false, false, true)
+        step = 121
+        ctx.not_done()
+        return
+    }
+
+    if step == 121 {
+        if ctx.screen_open() {
+            ctx.not_done()
+            return
+        }
+        state: string = _saved_state(ctx)
+        origin: string = _field(state, "originColour")
+        ctx.assert(origin != "", "The saved state should hold the set's origin colour.")
+        ctx.assert(_channel(origin, 0) < 1.0, "Set random origin should draw a red channel below 1 after Default origin set it to 1.")
+        ctx.assert(_channel(origin, 1) < 1.0, "Set random origin should draw a green channel below 1.")
+        ctx.assert(_channel(origin, 2) < 1.0, "Set random origin should draw a blue channel below 1.")
+        ctx.assert(_channel(origin, 3) == 0.5, "Set random origin should leave the alpha slider's 0.5 in place.")
+        ctx.assert(_number_field(state, "shapeCubeSize") == 0.6, "The cube Default button should write the default shape cube size.")
+        ctx.assert(_number_field(state, "originCubeSize") == 0.2, "The cube Default button should write the default origin cube size.")
+        shape: string = _shape_colour(state)
+        ctx.assert(shape != "", "The saved state should hold the set's shape colour.")
+        ctx.assert(_channel(shape, 0) < 1.0, "Set random shape should draw a red channel below 1 after Default shape set it to 1.")
+        ctx.assert(_channel(shape, 1) < 1.0, "Set random shape should draw a green channel below 1.")
+        ctx.assert(_channel(shape, 2) < 1.0, "Set random shape should draw a blue channel below 1.")
+        ctx.assert(_channel(shape, 3) == 0.5, "Set random shape should leave the alpha slider's 0.5 in place.")
         step = 18
         ctx.press_world_key(66, false)
         ctx.not_done()
@@ -251,7 +494,8 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 18 {
-        # Put the colour and the depth test back to ShapeSet's defaults for the tests after this one.
+        # Put the colours, the cube sizes and the depth test back to ShapeSet's defaults for the
+        # tests after this one.
         if not ctx.screen_open() {
             ctx.not_done()
             return
@@ -271,7 +515,24 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
+        # Default shape at (5, 190), Default origin at (140, 190) and Default cube at (140, 295):
+        # the random presses above left a colour in both sets, and the cube sizes were changed.
+        # One press per tick, as everywhere else in this test.
         ctx.click_screen(65, 200, 0)
+        step = 30
+        ctx.not_done()
+        return
+    }
+
+    if step == 30 {
+        ctx.click_screen(200, 200, 0)
+        step = 31
+        ctx.not_done()
+        return
+    }
+
+    if step == 31 {
+        ctx.click_screen(200, 305, 0)
         step = 20
         ctx.not_done()
         return
@@ -298,6 +559,9 @@ export tick(ctx: TestTickContext) {
         }
         state: string = _saved_state(ctx)
         ctx.assert(_shape_colour(state) == "1.0,1.0,1.0,0.5", "The restore should write the default shape colour.")
+        ctx.assert(_field(state, "originColour") == "1.0,0.0,0.0,0.5", "The restore should write the default origin colour.")
+        ctx.assert(_number_field(state, "shapeCubeSize") == 0.6, "The restore should write the default shape cube size.")
+        ctx.assert(_number_field(state, "originCubeSize") == 0.2, "The restore should write the default origin cube size.")
         ctx.assert(String.index_of(state, "depthTest=true") >= 0, "The restore should tick the depth test again.")
         if was_persistent {
             return
@@ -384,16 +648,64 @@ local _saved_state(ctx: TestTickContext) string {
 # The shapeColour field's four values, from the saved state, as one text.
 
 local _shape_colour(state: string) string {
-    at: number = String.index_of(state, "shapeColour=")
+    return _field(state, "shapeColour")
+}
+
+# One field of the saved set, by the name the state carries before its "=", or "" when the state
+# holds none.
+
+local _field(state: string, key: string) string {
+    field: string = String.concat(key, "=")
+    at: number = String.index_of(state, field)
     if at < 0 {
         return ""
     }
-    rest: string = String.substring(state, at + 12, String.length(state))
+    rest: string = String.substring(state, at + String.length(field), String.length(state))
     semicolon: number = String.index_of(rest, ";")
     if semicolon < 0 {
         return ""
     }
     return String.substring(rest, 0, semicolon)
+}
+
+# One of a colour text's four comma-separated channels, or -1 when the text holds none.
+
+local _channel(text: string, index: number) number {
+    start: number = 0
+    i: number = 0
+    while i < index {
+        rest: string = String.substring(text, start, String.length(text))
+        comma: number = String.index_of(rest, ",")
+        if comma < 0 {
+            return -1
+        }
+        start = start + comma + 1
+        i = i + 1
+    }
+    rest: string = String.substring(text, start, String.length(text))
+    comma: number = String.index_of(rest, ",")
+    if comma >= 0 {
+        rest = String.substring(rest, 0, comma)
+    }
+    parsed: Option[number] = String.to_float(rest)
+    if parsed.has() {
+        return parsed.unwrap()
+    }
+    return -1
+}
+
+# One number field of the saved set, or -1 when the state holds none.
+
+local _number_field(state: string, key: string) number {
+    text: string = _field(state, key)
+    if text == "" {
+        return -1
+    }
+    parsed: Option[number] = String.to_number(text)
+    if parsed.has() {
+        return parsed.unwrap()
+    }
+    return -1
 }
 
 # The shape colour's red channel, or -1 when the state holds none.
