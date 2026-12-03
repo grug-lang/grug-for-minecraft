@@ -49,7 +49,14 @@ portablemc() {
 # (launch-production.sh sets it per loader); everything else keeps the name the launcher always used.
 start() {
   install_portablemc
-  exec "${VENV_BIN}/portablemc${EXE}" --main-dir "$MAIN_DIR" start --mc-dir "$GAME_DIR" -u "${GRUG_LAUNCH_USERNAME:-Player}" "$@"
+  # An installed launch must draw the same player as the development client the golden was accepted
+  # from. An old version's client fetches its skin from a service that has been dead for years, and
+  # the development client, which requests it directly, falls back to the game's own default
+  # texture. PortableMC's legacy proxy, on by default, answers that request through a proxy with a
+  # placeholder skin instead, so an installed Ornithe or StationAPI game drew a blank arm (#2114).
+  # Refusing the substitution keeps the installed launch on the client's own fallback.
+  exec "${VENV_BIN}/portablemc${EXE}" --main-dir "$MAIN_DIR" start --no-fix-legacy-proxy \
+    --mc-dir "$GAME_DIR" -u "${GRUG_LAUNCH_USERNAME:-Player}" "$@"
 }
 
 # Writes a launcher profile under versions/, as an installer would.
