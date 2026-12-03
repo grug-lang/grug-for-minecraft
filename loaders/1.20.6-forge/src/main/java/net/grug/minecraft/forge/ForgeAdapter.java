@@ -1137,6 +1137,20 @@ public abstract class ForgeAdapter implements ModLoaderAdapter {
 
     @Override
     public boolean spawnMob(Object levelObj, String id, double x, double y, double z) {
+        return spawnMob(levelObj, id, x, y, z, true);
+    }
+
+    @Override
+    public boolean spawnWorldMob(Object levelObj, String id, double x, double y, double z) {
+        return spawnMob(levelObj, id, x, y, z, false);
+    }
+
+    /**
+     * Creates the mob and adds it to the level, recording it for the room build's item sweep only
+     * when {@code track} is set, which is what {@link #spawnWorldMob} leaves off (#2128).
+     */
+    private boolean spawnMob(
+            Object levelObj, String id, double x, double y, double z, boolean track) {
         Level level = (Level) levelObj;
         return Optional.ofNullable(ResourceLocation.tryParse(id))
                 .flatMap(BuiltInRegistries.ENTITY_TYPE::getOptional)
@@ -1146,7 +1160,9 @@ public abstract class ForgeAdapter implements ModLoaderAdapter {
                         mob -> {
                             mob.moveTo(x, y, z, 0.0F, 0.0F);
                             level.addFreshEntity(mob);
-                            spawnedMobs.add(mob);
+                            if (track) {
+                                spawnedMobs.add(mob);
+                            }
                             return true;
                         })
                 .orElse(false);
