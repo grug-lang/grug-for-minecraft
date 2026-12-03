@@ -3,17 +3,21 @@
 # answers, and run-loader.sh replaces only run/saves, so a second launch of the same loader starts
 # from a pristine copy of the test save and finds the file the first one left. That is the
 # reference's restart scenario, and one game session cannot show it: the load it exists for happens
-# on the first world frame, before any test tick.
-# The first pass, which is any launch that finds no marker, writes the armed state and the config
-# that asks the next launch to read it, then reads both back: that is the half a normal single-launch
-# run proves. A later pass finds the marker, which holds the armed text. The world-entry load has
-# already run, so the state the mod holds is that file's; the test wipes the file, opens the screen
-# and presses Escape, and the close saves the state the mod is holding. A save that comes back with
-# the armed circle's radius, thickness and origin can only have come from the load: a state that was
-# never loaded is a fresh circle at the default 3.0, 1 and the player's own position, and a file that
-# was never written comes back empty.
-# The armed state is disabled, so nothing this mod draws reaches another test's capture, and the
-# state's persistence is the config's third value, which the first pass leaves on.
+# on the first world frame, before any test tick, and only when the config asks for persistence.
+# The CI step that starts the first launch writes that config, because the mod reads it before any
+# test can, and a sentinel that marks the store as the dedicated flow's; the test itself does not
+# touch the config, so a normal single-launch run leaves it exactly as it found it and every other
+# test sees the same file it would have seen. A repeated full-suite launch has no sentinel and skips
+# the check rather than reading a load it cannot see.
+# The first pass, which is any launch that finds no marker, writes the armed state and the marker,
+# then reads both back: that is the half a normal single-launch run proves. A later pass finds the
+# marker, which holds the armed text. The world-entry load has already run, so the state the mod
+# holds is that file's; the test wipes the file, opens the screen and presses Escape, and the close
+# saves the state the mod is holding. A save that comes back with the armed circle's radius,
+# thickness and origin can only have come from the load: a state that was never loaded is a fresh
+# circle at the default 3.0, 1 and the player's own position, and a file that was never written
+# comes back empty.
+# The armed state is disabled, so nothing this mod draws reaches another test's capture.
 step: number = 0
 state_path: string = ""
 expected: string = ""
@@ -41,6 +45,12 @@ export tick(ctx: TestTickContext) {
             return
         }
         expected = files.read_text(_marker_path()).unwrap()
+        if not files.exists(_proof_path()) {
+            # A full-suite launch on a machine that kept the file store from an earlier run finds a
+            # marker but no proof sentinel. Only the dedicated two-launch flow writes it, and only
+            # that flow can say what the world-entry load read.
+            return
+        }
         if not files.exists(state_path) {
             ctx.assert(false, "The state file the first launch wrote is gone, so the second launch had nothing to load.")
             return
@@ -89,17 +99,14 @@ export tick(ctx: TestTickContext) {
     }
 }
 
-# The half a launch with no marker proves: write the state the next launch must find, and the config
-# that makes it read the file, then check both landed. The marker is written last, so a failed write
-# never leaves the next launch a state to expect that this one did not save.
+# The half a launch with no marker proves: write the state the next launch must find, then check it
+# landed. The marker is written last, so a failed write never leaves the next launch a state to
+# expect that this one did not save.
 local _arm(ctx: TestTickContext) {
     files: File = File.open(r"files")
     files.write_text(state_path, _armed_state())
-    files.write_text("config/buildguide.cfg", _armed_config())
     written: string = files.read_text(state_path).unwrap()
     ctx.assert(written == _armed_state(), "The first launch must write the state file the next one loads.")
-    config: string = files.read_text("config/buildguide.cfg").unwrap()
-    ctx.assert(String.index_of(config, "persistenceEnabled = true") >= 0, "The first launch must leave the config asking the next one to read the state file.")
     files.write_text(_marker_path(), _armed_state())
     marker: string = files.read_text(_marker_path()).unwrap()
     ctx.assert(marker == _armed_state(), "The marker the next launch reads must hold the state it should find.")
@@ -109,6 +116,13 @@ local _arm(ctx: TestTickContext) {
 # a control the marker survives.
 local _marker_path() string {
     return "config/restart_state.txt"
+}
+
+# The sentinel the CI step writes with the config, so the second launch of the dedicated flow is the
+# only one that checks. A full-suite launch that kept an earlier run's store has the marker too, and
+# it cannot prove what its world-entry load read, so it skips.
+local _proof_path() string {
+    return "config/restart_proof.txt"
 }
 
 # The state a fresh load would not produce: one circle of radius 7.0 and thickness 3 at origin 1,2,3,
@@ -121,14 +135,6 @@ local _armed_state() string {
     out = String.concat(out, String.concat("iShapeSet=0", _newline()))
     out = String.concat(out, String.concat("iShapeNew=1", _newline()))
     return out
-}
-
-# The config with the three keys, persistence on. The mod's own writer adds a translated comment
-# line per key, which the loader skips, so the file without them is one Config.load reads whole.
-local _armed_config() string {
-    out: string = String.concat("asyncEnabled = true", _newline())
-    out = String.concat(out, String.concat("shapeListRandomColorsDefaultEnabled = false", _newline()))
-    return String.concat(out, String.concat("persistenceEnabled = true", _newline()))
 }
 
 local _newline() string {
