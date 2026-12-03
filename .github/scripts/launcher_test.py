@@ -48,7 +48,9 @@ class LauncherTest(unittest.TestCase):
     def test_the_launch_refuses_portablemcs_legacy_skin_proxy(self):
         args = self.start()
         self.assertIn("--no-fix-legacy-proxy", args)
-        self.assertIn("start", args)
+        # PortableMC takes this option on its `start` subcommand only, so a launch that put it
+        # before `start` would be refused by the real launcher and never reach the game.
+        self.assertLess(args.index("start"), args.index("--no-fix-legacy-proxy"))
 
     def test_the_launch_signs_in_with_the_username_the_caller_chose(self):
         args = self.start(GRUG_LAUNCH_USERNAME="Dev")
