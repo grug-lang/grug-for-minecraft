@@ -161,6 +161,7 @@ EXCLUDED_CLASSES = {
     "BlockEntityAccess",
     "BlockWithEntityMixin",
     "ChunkMixin",
+    "FlattenedChunkMixin",
     "GrugMixin",
     "GuiMixin",
     "GameGuiMixin",

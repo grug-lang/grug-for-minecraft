@@ -814,20 +814,31 @@ public class HostFunctions {
         if (!requireTickContext("TestTickContext.client_block_entity_present", contextId)) {
             return false;
         }
-        if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z)) {
-            Grug.hostFunctionErrorHappened(
-                    Grug.statePtr,
-                    "TestTickContext.client_block_entity_present: The position has to be finite,"
-                            + " and was "
-                            + x
-                            + ", "
-                            + y
-                            + ", "
-                            + z
-                            + ".");
+        String problem = clientBlockEntityPresentProblem(x, y, z);
+        if (problem != null) {
+            Grug.hostFunctionErrorHappened(Grug.statePtr, problem);
             return false;
         }
         return GrugCore.getAdapter().clientBlockEntityPresent(x, y, z);
+    }
+
+    /**
+     * Why TestTickContext.client_block_entity_present refuses this position, or null when it can.
+     */
+    static String clientBlockEntityPresentProblem(double x, double y, double z) {
+        for (double position : new double[] {x, y, z}) {
+            if (!Double.isFinite(position)) {
+                return "TestTickContext.client_block_entity_present: The position has to be finite,"
+                        + " and was ("
+                        + x
+                        + ", "
+                        + y
+                        + ", "
+                        + z
+                        + ").";
+            }
+        }
+        return null;
     }
 
     /**

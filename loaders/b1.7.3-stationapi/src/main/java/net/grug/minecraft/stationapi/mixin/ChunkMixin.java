@@ -8,7 +8,6 @@ import net.minecraft.block.entity.BlockEntity;
 import net.minecraft.world.World;
 import net.minecraft.world.chunk.Chunk;
 
-import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
@@ -40,10 +39,6 @@ public abstract class ChunkMixin {
     @Shadow public Map<?, ?> blockEntities;
 
     @Shadow public World world;
-
-    @Shadow @Final public int x;
-
-    @Shadow @Final public int z;
 
     @Inject(method = "setBlockEntity", at = @At("RETURN"))
     private void grug$initOnPlacement(

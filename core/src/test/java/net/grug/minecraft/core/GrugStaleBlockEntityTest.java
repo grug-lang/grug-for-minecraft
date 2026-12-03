@@ -75,6 +75,18 @@ class GrugStaleBlockEntityTest {
     }
 
     @Test
+    void onlyAGrugBlockThatAnotherBlockReplacesOnAClientIsForgotten() {
+        assertTrue(GrugStaleBlockEntity.shouldForgetOnBlockChange(true, true, false));
+        assertFalse(GrugStaleBlockEntity.shouldForgetOnBlockChange(true, true, true));
+        assertFalse(GrugStaleBlockEntity.shouldForgetOnBlockChange(true, false, false));
+        assertFalse(GrugStaleBlockEntity.shouldForgetOnBlockChange(true, false, true));
+        assertFalse(GrugStaleBlockEntity.shouldForgetOnBlockChange(false, true, false));
+        assertFalse(GrugStaleBlockEntity.shouldForgetOnBlockChange(false, true, true));
+        assertFalse(GrugStaleBlockEntity.shouldForgetOnBlockChange(false, false, false));
+        assertFalse(GrugStaleBlockEntity.shouldForgetOnBlockChange(false, false, true));
+    }
+
+    @Test
     void aGrugEntityMadeForAnotherBlockIsMadeAgain() {
         assertTrue(GrugStaleBlockEntity.shouldReinit(331L, 334L));
     }
