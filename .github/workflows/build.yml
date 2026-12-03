@@ -1132,6 +1132,41 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+      # The restart proof (#2145): the same loader in two separate launches, which no single game
+      # session can do, so one launch writes a Build Guide state file and the next loads it at world
+      # entry. run-loader.sh replaces only run/saves, so the second launch starts from the pristine
+      # world while run/grug_mod_files keeps the file; the first launch wipes that directory, since
+      # the suite above has written into it. Each launch runs only the restart test, because a full
+      # second suite would save over the file before the test could say what the world-entry load
+      # read. This sits after the coverage and test-order uploads: a launch deletes build/jacoco's
+      # segments when it starts, and the data this job's gate counts has already been uploaded. It
+      # runs only where the mods selection includes buildguide, which is what a buildguide-reaching
+      # diff, a full-mod dispatch and the schedule all do, and only on a single-pass run, because a
+      # repeats run already sits near its wall.
+      - name: "Restart proof (${{ matrix.dir }}): first launch writes the state file"
+        if: ((inputs.repeats || vars.GRUG_CI_REPEATS || '1') == '1') && inputs.accept != true && ((matrix.mods || inputs.mods) == '' || contains(format(',{0},', matrix.mods || inputs.mods), ',buildguide,'))
+        run: |
+          rm -rf "loaders/${{ matrix.dir }}/run/grug_mod_files"
+          xvfb-run -a -s "-screen 0 1280x720x24 +extension RANDR +extension GLX" .github/scripts/run-loader.sh "${{ matrix.dir }}" run
+        env:
+          GRUG_JAVA8: ${{ steps.java8.outputs.path }}
+          GRUG_PREBUILT_GRUG_RS: ${{ github.workspace }}/.grug-ci/libgruggers.a
+          GRUG_CI_MODS: buildguide
+          GRUG_CI_TESTS: buildguide/tests/restart_state-Test.grug
+          # A one-test launch is a game boot and that test, so the cap is a hang detector well above
+          # the measured boot rather than a second budget.
+          GRUG_CI_RUN_TIMEOUT: '600'
+
+      - name: "Restart proof (${{ matrix.dir }}): second launch loads it"
+        if: ((inputs.repeats || vars.GRUG_CI_REPEATS || '1') == '1') && inputs.accept != true && ((matrix.mods || inputs.mods) == '' || contains(format(',{0},', matrix.mods || inputs.mods), ',buildguide,'))
+        run: xvfb-run -a -s "-screen 0 1280x720x24 +extension RANDR +extension GLX" .github/scripts/run-loader.sh "${{ matrix.dir }}" run
+        env:
+          GRUG_JAVA8: ${{ steps.java8.outputs.path }}
+          GRUG_PREBUILT_GRUG_RS: ${{ github.workspace }}/.grug-ci/libgruggers.a
+          GRUG_CI_MODS: buildguide
+          GRUG_CI_TESTS: buildguide/tests/restart_state-Test.grug
+          GRUG_CI_RUN_TIMEOUT: '600'
+
       # The first failure with its context, on the run's summary page, so nobody opens a log of
       # thousands of lines to find it. run-loader.sh tees the game log to ci-run-loader.log; a
       # failure before the game starts (a compile error) is not in it, so fall back to its tail.

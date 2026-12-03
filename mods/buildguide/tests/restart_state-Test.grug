@@ -1,0 +1,204 @@
+# Proves the state file one client launch writes is loaded by the next (#2145). The mod keeps a
+# world's state at `buildguide/<world>@<dimension>.dat` under the directory File.open(r"files")
+# answers, and run-loader.sh replaces only run/saves, so a second launch of the same loader starts
+# from a pristine copy of the test save and finds the file the first one left. That is the
+# reference's restart scenario, and one game session cannot show it: the load it exists for happens
+# on the first world frame, before any test tick.
+# The first pass, which is any launch that finds no marker, writes the armed state and the config
+# that asks the next launch to read it, then reads both back: that is the half a normal single-launch
+# run proves. A later pass finds the marker, which holds the armed text. The world-entry load has
+# already run, so the state the mod holds is that file's; the test wipes the file, opens the screen
+# and presses Escape, and the close saves the state the mod is holding. A save that comes back with
+# the armed circle's radius, thickness and origin can only have come from the load: a state that was
+# never loaded is a fresh circle at the default 3.0, 1 and the player's own position, and a file that
+# was never written comes back empty.
+# The armed state is disabled, so nothing this mod draws reaches another test's capture, and the
+# state's persistence is the config's third value, which the first pass leaves on.
+step: number = 0
+state_path: string = ""
+expected: string = ""
+
+export init(ctx: TestInitContext) {
+    # The world settle and the screen wait end on their own conditions; this only bounds a world that
+    # never settles or a screen that never opens or closes, as the other screen tests bound theirs.
+    ctx.set_max_ticks(2400)
+}
+
+export tick(ctx: TestTickContext) {
+    if not me.owned_screens_supported() or not me.world_overlay_supported() or me.on_dedicated_server() {
+        return
+    }
+    if step == 0 {
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        level: Level = ctx.get_client_level()
+        state_path = _state_file(level.name(), level.dimension())
+        files: File = File.open(r"files")
+        if not files.exists(_marker_path()) {
+            _arm(ctx)
+            return
+        }
+        expected = files.read_text(_marker_path()).unwrap()
+        if not files.exists(state_path) {
+            ctx.assert(false, "The state file the first launch wrote is gone, so the second launch had nothing to load.")
+            return
+        }
+        found: string = files.read_text(state_path).unwrap()
+        if found != expected {
+            # Another test in this launch saved over the file after the world-entry load, so this
+            # launch cannot say what that load read. The restart proof runs this test alone.
+            return
+        }
+        config: Option[string] = files.read_text("config/buildguide.cfg")
+        ctx.assert(config.has() and String.index_of(config.unwrap(), "persistenceEnabled = true") >= 0, "The world-entry load reads the state file only when the config asks for persistence.")
+        # An empty file makes the close below write the state the launch holds: a load that never
+        # happened leaves it empty and fails the check, where a save over an agreeing file could
+        # report a pass without writing anything.
+        files.write_text(state_path, "")
+        step = 1
+        ctx.press_world_key(66, false)
+        ctx.not_done()
+        return
+    }
+    if step == 1 {
+        if not ctx.screen_open() {
+            ctx.not_done()
+            return
+        }
+        if not ctx.overlay_drawn() {
+            ctx.not_done()
+            return
+        }
+        ctx.press_screen_key(256, false, false, true)
+        step = 2
+        ctx.not_done()
+        return
+    }
+    if step == 2 {
+        if ctx.screen_open() {
+            ctx.not_done()
+            return
+        }
+        files: File = File.open(r"files")
+        saved: string = files.read_text(state_path).unwrap()
+        ctx.assert(String.length(saved) > 0, "The close should have saved the state the launch is holding.")
+        ctx.assert(saved == expected, "The close should save the state the first launch wrote; a fresh circle at the default radius means the file was not loaded at world entry.")
+        return
+    }
+}
+
+# The half a launch with no marker proves: write the state the next launch must find, and the config
+# that makes it read the file, then check both landed. The marker is written last, so a failed write
+# never leaves the next launch a state to expect that this one did not save.
+local _arm(ctx: TestTickContext) {
+    files: File = File.open(r"files")
+    files.write_text(state_path, _armed_state())
+    files.write_text("config/buildguide.cfg", _armed_config())
+    written: string = files.read_text(state_path).unwrap()
+    ctx.assert(written == _armed_state(), "The first launch must write the state file the next one loads.")
+    config: string = files.read_text("config/buildguide.cfg").unwrap()
+    ctx.assert(String.index_of(config, "persistenceEnabled = true") >= 0, "The first launch must leave the config asking the next one to read the state file.")
+    files.write_text(_marker_path(), _armed_state())
+    marker: string = files.read_text(_marker_path()).unwrap()
+    ctx.assert(marker == _armed_state(), "The marker the next launch reads must hold the state it should find.")
+}
+
+# Where the armed text waits between launches, apart from the state file so wiping the state file is
+# a control the marker survives.
+local _marker_path() string {
+    return "config/restart_state.txt"
+}
+
+# The state a fresh load would not produce: one circle of radius 7.0 and thickness 3 at origin 1,2,3,
+# disabled, with the depth test on. Every value is in the form the mod's own save prints, so a load
+# followed by a save writes this text back byte for byte.
+local _armed_state() string {
+    out: string = String.concat("enabled=false", _newline())
+    out = String.concat(out, String.concat("depthTest=true", _newline()))
+    out = String.concat(out, String.concat("shapeSet=index=1;origin=1,2,3;visible=true;shapeColour=1.0,1.0,1.0,0.5;originColour=1.0,0.0,0.0,0.5;shapeCubeSize=0.6;originCubeSize=0.2;brentmaas.buildguide.common.shape.ShapeCircle=X,7.0,3,false;", _newline()))
+    out = String.concat(out, String.concat("iShapeSet=0", _newline()))
+    out = String.concat(out, String.concat("iShapeNew=1", _newline()))
+    return out
+}
+
+# The config with the three keys, persistence on. The mod's own writer adds a translated comment
+# line per key, which the loader skips, so the file without them is one Config.load reads whole.
+local _armed_config() string {
+    out: string = String.concat("asyncEnabled = true", _newline())
+    out = String.concat(out, String.concat("shapeListRandomColorsDefaultEnabled = false", _newline()))
+    return String.concat(out, String.concat("persistenceEnabled = true", _newline()))
+}
+
+local _newline() string {
+    return String.from_character(10)
+}
+
+# AbstractStateManager.getPersistenceFile in this test's own words: the world and the dimension
+# joined by an at sign, every character a Windows file name refuses replaced by a dot, then ".dat".
+local _state_file(name: string, dimension: string) string {
+    host: string = name
+    if String.length(host) == 0 {
+        host = "unknown"
+    }
+    key: string = String.concat(String.concat(host, "@"), _dimension_text(dimension))
+    return String.concat("buildguide/", String.concat(_sanitise(key), ".dat"))
+}
+
+local _dimension_text(dimension: string) string {
+    if dimension == "overworld" {
+        return "minecraft:overworld"
+    }
+    if dimension == "the_nether" {
+        return "minecraft:the_nether"
+    }
+    if dimension == "the_end" {
+        return "minecraft:the_end"
+    }
+    if _has_prefix(dimension, "dimension_") {
+        key: string = String.substring(dimension, 10, String.length(dimension))
+        tilde: number = String.index_of(key, "~")
+        if tilde > 0 {
+            namespace: string = String.substring(key, 0, tilde)
+            path: string = String.substring(key, tilde + 1, String.length(key))
+            return String.concat(String.concat(namespace, ":"), _replace_all(path, "+", "/"))
+        }
+    }
+    return dimension
+}
+
+# AbstractStateManager's sanitiser: each of / < > : " \ | ? * becomes a dot.
+local _sanitise(text: string) string {
+    out: string = text
+    out = _replace_all(out, "/", ".")
+    out = _replace_all(out, "<", ".")
+    out = _replace_all(out, ">", ".")
+    out = _replace_all(out, ":", ".")
+    out = _replace_all(out, "\"", ".")
+    out = _replace_all(out, "\\", ".")
+    out = _replace_all(out, "|", ".")
+    out = _replace_all(out, "?", ".")
+    out = _replace_all(out, "*", ".")
+    return out
+}
+
+local _has_prefix(text: string, prefix: string) bool {
+    return String.length(text) >= String.length(prefix) and String.substring(text, 0, String.length(prefix)) == prefix
+}
+
+local _replace_all(text: string, needle: string, replacement: string) string {
+    if String.length(needle) == 0 {
+        return text
+    }
+    out: string = ""
+    rest: string = text
+    at: number = String.index_of(rest, needle)
+    while at >= 0 {
+        out = String.concat(out, String.substring(rest, 0, at))
+        out = String.concat(out, replacement)
+        rest = String.substring(rest, at + String.length(needle), String.length(rest))
+        at = String.index_of(rest, needle)
+    }
+    return String.concat(out, rest)
+}
