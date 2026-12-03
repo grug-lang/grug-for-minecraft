@@ -63,6 +63,19 @@ public final class GrugStaleBlockEntity {
     }
 
     /**
+     * Whether a joined client's chunk has to forget the tile of the block at a position because the
+     * block there is changing (#2107): the world is remote, the block that goes is a grug block,
+     * and a different block arrives.
+     *
+     * <p>A change of the block's metadata alone keeps the tile, because it is still the same block,
+     * and a client that is not remote removes the tile in the gone block's own removal already.
+     */
+    public static boolean shouldForgetOnBlockChange(
+            boolean remoteWorld, boolean wentIsGrugBlock, boolean sameBlock) {
+        return remoteWorld && wentIsGrugBlock && !sameBlock;
+    }
+
+    /**
      * Whether the grug entity a block entity holds was attempted for another block than the one now
      * at its position, so it is the previous block's script with the previous block's members.
      *

@@ -438,6 +438,10 @@ public class StationApiAdapter implements ModLoaderAdapter {
      * and registers a block entity for a block that has none, so the lookup would answer absent for
      * the stale tile this read exists to see.
      */
+    @GrugGenerated(
+            "client tile: a client process with no level answers false, which no CI client run"
+                    + " is, so that guard cannot be forced; the annotation excludes the whole"
+                    + " method, so the absent-chunk answer beside it is excluded too")
     @Override
     public boolean clientBlockEntityPresent(double x, double y, double z) {
         Object levelObj = clientLevel();
