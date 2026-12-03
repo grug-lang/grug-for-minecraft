@@ -1140,11 +1140,17 @@ jobs:
       # segments when it starts, and the data this job's gate counts has already been uploaded. It
       # runs only where the mods selection includes buildguide, which is what a buildguide-reaching
       # diff, a full-mod dispatch and the schedule all do, and only on a single-pass run, because a
-      # repeats run already sits near its wall.
+      # repeats run already sits near its wall. The first launch starts from an empty file store with
+      # the config that asks for persistence: the mod reads it on the first world frame, before any
+      # test tick, so the step writes it rather than the test, which leaves the config alone.
       - name: "Restart proof (${{ matrix.dir }}): first launch writes the state file"
         if: ((inputs.repeats || vars.GRUG_CI_REPEATS || '1') == '1') && inputs.accept != true && ((matrix.mods || inputs.mods) == '' || contains(format(',{0},', matrix.mods || inputs.mods), ',buildguide,'))
         run: |
+          store="loaders/${{ matrix.dir }}/run/grug_mod_files/buildguide/files"
           rm -rf "loaders/${{ matrix.dir }}/run/grug_mod_files"
+          mkdir -p "$store/config"
+          printf 'asyncEnabled = true\nshapeListRandomColorsDefaultEnabled = false\npersistenceEnabled = true\n' > "$store/config/buildguide.cfg"
+          : > "$store/config/restart_proof.txt"
           xvfb-run -a -s "-screen 0 1280x720x24 +extension RANDR +extension GLX" .github/scripts/run-loader.sh "${{ matrix.dir }}" run
         env:
           GRUG_JAVA8: ${{ steps.java8.outputs.path }}
