@@ -3,6 +3,11 @@
 # box at the wrong y fails here. Nothing on the tab is clicked before the capture. The whole window
 # is captured at GUI scale 2 with the shared chrome.
 step: number = 0
+# Absolute entry (#2126): the reset below, so a capture test that a mismatch ended before its own
+# restore cannot hand the next one a flipped config, a turned-on guide or a depth test that is off.
+reset_step: number = 0
+reset_baseline: number = -1
+overlay_path: string = "buildguide/code/buildguide-Overlay.grug"
 # Whether the GUI scale is already set. Step 0 repeats every tick until the world settles, and a
 # setting is not something the settle wait itself should apply again.
 scaled: bool = false
@@ -29,6 +34,45 @@ export tick(ctx: TestTickContext) {
         # area and the window is 1280 by 720 pixels.
         if not me.owned_screens_supported() or not me.world_overlay_supported() or me.on_dedicated_server() {
             return
+        }
+        # Absolute entry (#2126): a mismatch throws and ends the suite before this test's own
+        # restore runs, so a later local rerun would start from whatever it had flipped. Writing the
+        # reference's default config and reloading the overlay makes the config values, the guide
+        # and the depth test absolute at entry instead of found. The reference run has no grug
+        # overlay to reload, so it keeps the state its own client starts with.
+        if not me.is_reference() {
+            if reset_step == 0 {
+                files: File = File.open(r"files")
+                files.write_text("config/buildguide.cfg", _entry_config())
+                reset_baseline = ctx.hot_reload_count(overlay_path)
+                ctx.set_mod_file_state(overlay_path, "invalid")
+                reset_step = 1
+                ctx.not_done()
+                return
+            }
+            if reset_step == 1 {
+                if ctx.hot_reload_count(overlay_path) <= reset_baseline {
+                    ctx.not_done()
+                    return
+                }
+                reset_baseline = ctx.hot_reload_count(overlay_path)
+                ctx.set_mod_file_state(overlay_path, "normal")
+                reset_step = 2
+                ctx.not_done()
+                return
+            }
+            if reset_step == 2 {
+                if ctx.hot_reload_count(overlay_path) <= reset_baseline {
+                    ctx.not_done()
+                    return
+                }
+                # A drawn frame after the reload is what makes the loader ask for the new overlay
+                # script and run its member scope again, and its world pass loads the config and
+                # this world's state, so the press that follows is not lost to a script the reload
+                # dropped. A capture is served at a frame's end, where the world pass has run.
+                ctx.screenshot().capture(0, 0, 1, 1)
+                reset_step = 3
+            }
         }
         if not scaled {
             ctx.set_gui_scale(2)
@@ -254,4 +298,11 @@ local _settled(ctx: TestTickContext, x1: number, y1: number, x2: number, y2: num
     }
     settle_flip = not settle_flip
     return settle_run >= 39
+}
+
+# The config the reset writes: the three values the reference's Config starts with, with no comment
+# lines, which _config_parse skips and _config_missing only checks the keys of. A file with all three
+# keys is never rewritten, so the values the module reload reads are these defaults.
+local _entry_config() string {
+    return "asyncEnabled = true\nshapeListRandomColorsDefaultEnabled = false\npersistenceEnabled = false"
 }

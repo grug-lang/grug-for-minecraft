@@ -117,6 +117,18 @@
 					"what": "AbstractScreenHandler times the shape list's `| / - \\` indicator and the row's green to white fade from System.currentTimeMillis() (AbstractScreenHandler.java:28-40, and Shape.java:162 for the completion time): the indicator takes its next character every 100 ms of wall time, and the fade runs over the 1000 ms after a shape completes, whether or not the world is ticking. A row visible after a pause has therefore kept fading and its indicator has kept turning, and a client whose ticks run slower than 20 a second sees both at the reference's speed rather than slower.",
 					"why": "A grug mod has no wall clock; its only clock is the level's tick counter, Level.get_time() plus the frame's partial tick. The port therefore steps the indicator on two ticks and fades the row over twenty, and both follow the world: a world that is not ticking, as in a paused singleplayer game, freezes them, so a shape that completed while the game was paused has finished fading when the player returns in the reference and is still green here, and a client whose ticks run slower than 20 a second stretches the indicator and the fade where the reference's are unaffected. Under the test runner's maximum game speed the world clock runs about ten times faster, so the fade finishes in about a tenth of the wall time a player would see. A host wall clock would close it and mod_api.json has none. #1752 tracks the platform question.",
 					"tracking_issue": 1752
+				},
+				{
+					"rule": "mod-key-input-is-a-press",
+					"what": "The reference polls each key mapping with KeyMapping.isDown() at the end of every client tick: fabric1.20.6/src/main/java/brentmaas/buildguide/fabric/InputHandler.java:16-33 registers onKeyInputProxy on ClientTickEvents.END_CLIENT_TICK, which calls AbstractInputHandler.onKeyInput. A key that is held is therefore read on every tick it is held, so toggle_enable flips the guide's enabled flag again on each of those ticks, where a grug binding fires once per press.",
+					"why": "A grug key binding delivers one press edge and exposes no held state, and mod_api.json has no held-key or per-frame key query for a mod to poll, so the port cannot read the reference's isDown() at all. A player who holds toggle_enable sees the reference flip the guide repeatedly and the port flip it once. #2141 tracks whether the host should offer a held-key answer and whether the port should reproduce the repeated toggle rather than record only this difference.",
+					"tracking_issue": 2141
+				},
+				{
+					"rule": "mod-key-input-is-a-press",
+					"what": "The reference's poll runs at the end of every client tick whatever screen is open, because the client tick handler in fabric1.20.6/src/main/java/brentmaas/buildguide/fabric/InputHandler.java:16-33 is not gated on a screen, so toggle_enable, set_origin and set_global_origin still act while one of Build Guide's own screens is open.",
+					"why": "A grug key binding's world export is not asked while a screen is open, so no press reaches the mod there and the port has no screen-open key query to poll instead. A player who presses toggle_enable on the Visualisation screen sees the reference's guide change and the port's not. #2141 tracks the platform question.",
+					"tracking_issue": 2141
 				}
 			]
 		}
