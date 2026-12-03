@@ -1660,11 +1660,11 @@ REGISTER("BlockPos", "center", BlockPos_center);
 // The player and their inventory, as held_item-Test, hotbar_reset_a-Test and overlay-Test assert them:
 // one local player with 36 slots, the first of them the hotbar slot the game has selected, which is
 // what Player.get_held_item and TestTickContext.get_held_count read as the hand. The runner empties
-// the inventory before every test, set_held_item and clear_held_item write the hand, and a give fills
-// the first free slot, so a give lands in the hand only because the test starts with an empty
-// inventory, as it does in the game. The hotbar selection never moves and nothing else about the
-// player is modelled (position, the hotbar keys and the use of items each wait for a committed test
-// that needs them).
+// the inventory before every test, set_held_item and clear_held_item write the hand, clear_inventory
+// empties the whole inventory through the same reset the runner runs, and a give fills the first
+// free slot, so a give lands in the hand only because the test starts with an empty inventory, as it
+// does in the game. The hotbar selection never moves and nothing else about the player is modelled
+// (position, the hotbar keys and the use of items each wait for a committed test that needs them).
 #define INV_SLOTS 36
 static struct inv_slot { bool has; uint64_t item; double count; } inv[INV_SLOTS];
 static union grug_value TTC_get_player(ARGS) { UNUSED; return id(new_obj(K_PLAYER)); }
@@ -1690,6 +1690,15 @@ static union grug_value TTC_clear_held_item(ARGS) {
     return none();
 }
 REGISTER("TestTickContext", "clear_held_item", TTC_clear_held_item);
+// The reset the runner runs between tests, so a coverage test can observe it itself (#2136): every
+// slot empties, not only the hand, and the hand eases back down as an empty hand does.
+static union grug_value TTC_clear_inventory(ARGS) {
+    UNUSED;
+    if (inv[0].has) world_written(8);
+    memset(inv, 0, sizeof inv);
+    return none();
+}
+REGISTER("TestTickContext", "clear_inventory", TTC_clear_inventory);
 // hotbar_reset_a-Test and overlay-Test: one item in the hand after set_held_item, none after clear_held_item.
 static union grug_value TTC_get_held_count(ARGS) {
     UNUSED;
