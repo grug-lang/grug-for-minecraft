@@ -1,0 +1,11 @@
+# A two-slot inventory for the reference's 2-slot side rule (inventory_insert_side-Test): slot 1
+# from a horizontal side, slot 0 from above or below. The block entity is the quiet one, so the
+# inventory is the only thing this block has. The zz_ name sorts it after every ordinary block but
+# before zz_coverage_high_id, so adding this fixture moves neither another block's id nor its Alpha
+# atlas slot, and no other mod's golden has to move with it (#1575).
+export init(ctx: BlockInitContext) {
+    ctx.set_hardness(1)
+    ctx.set_material("stone")
+    ctx.set_block_entity(e"coverage_block_entity")
+    ctx.set_inventory_size(2)
+}

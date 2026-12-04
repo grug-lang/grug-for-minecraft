@@ -14,7 +14,7 @@ export tick(ctx: TestTickContext) {
     # A filled bucket stacks to one, so the nine empty slots hold nine of 200 and a dry run says so.
     # A host that answers a generic 64 to item_max_stack would say the whole 200 fits (#2039).
     water_bucket: Item = item(resource_location("minecraft:water_bucket"))
-    buckets_fit: number = be.insert_item_into_inventory(water_bucket, 0, 200, false)
+    buckets_fit: number = be.insert_item_into_inventory(water_bucket, 0, 200, 2, false)
     ctx.assert(buckets_fit == 9, "A dry run of 200 water buckets should say nine fit, one per slot.")
     ctx.assert(be.get_item_count_in_slot(0) == 0, "The water bucket dry run should insert nothing.")
 
@@ -22,42 +22,42 @@ export tick(ctx: TestTickContext) {
 
     # A dry run answers what would fit and changes nothing, which is how the pipe asks whether a
     # neighbour has room before it chooses it as an exit.
-    dry: number = be.insert_item_into_inventory(diamond, 0, 100, false)
+    dry: number = be.insert_item_into_inventory(diamond, 0, 100, 2, false)
     ctx.assert(dry == 100, "A dry run should say all 100 would fit.")
     ctx.assert(be.get_item_count_in_slot(0) == 0, "A dry run should insert nothing.")
 
     # The coverage block has 9 slots, so 100 diamonds fill one 64 stack and part of the next.
-    inserted: number = be.insert_item_into_inventory(diamond, 0, 100, true)
+    inserted: number = be.insert_item_into_inventory(diamond, 0, 100, 2, true)
     ctx.assert(inserted == 100, "All 100 diamonds should fit.")
     ctx.assert(be.get_item_count_in_slot(0) == 64, "The first slot should be full.")
     ctx.assert(be.get_item_count_in_slot(1) == 36, "The second slot should hold the rest.")
 
     # A dry run counts a partial stack's room as well as empty slots, and changes neither, which is
     # the branch the pipe takes when it asks whether a neighbour has room.
-    dry_topped: number = be.insert_item_into_inventory(diamond, 0, 100, false)
+    dry_topped: number = be.insert_item_into_inventory(diamond, 0, 100, 2, false)
     ctx.assert(dry_topped == 100, "A dry run should count the partial stack and the empty slots.")
     ctx.assert(be.get_item_count_in_slot(1) == 36, "A dry run should not fill the partial stack.")
 
     # Topping up exactly the partial stack's remaining room consumes the whole amount, so the insert
     # loop exits on remaining == 0 rather than only ever running out of slots.
-    topped: number = be.insert_item_into_inventory(diamond, 0, 28, true)
+    topped: number = be.insert_item_into_inventory(diamond, 0, 28, 2, true)
     ctx.assert(topped == 28, "The partial stack should take exactly its remaining room.")
     ctx.assert(be.get_item_count_in_slot(1) == 64, "The second slot should then be full.")
 
     # Filling the rest reports exactly the remaining capacity: 9 * 64 - 128.
-    inserted_rest: number = be.insert_item_into_inventory(diamond, 0, 1000, true)
+    inserted_rest: number = be.insert_item_into_inventory(diamond, 0, 1000, 2, true)
     ctx.assert(inserted_rest == 448, "Only the remaining capacity should accept diamonds.")
     ctx.assert(be.get_item_count_in_slot(8) == 64, "The last slot should be full.")
 
     # A full inventory takes nothing more.
-    inserted_full: number = be.insert_item_into_inventory(diamond, 0, 10, true)
+    inserted_full: number = be.insert_item_into_inventory(diamond, 0, 10, 2, true)
     ctx.assert(inserted_full == 0, "A full inventory should take nothing.")
 
     # A different item, or the same item at a different damage, is not the stack to top up, so the
     # adapters' non-matching comparison branches are exercised rather than only the matching path.
     other: Item = item(resource_location("grug:coverage_item"))
-    ctx.assert(be.insert_item_into_inventory(other, 0, 1, true) == 0, "A different item should not top up.")
+    ctx.assert(be.insert_item_into_inventory(other, 0, 1, 2, true) == 0, "A different item should not top up.")
 
     damaged: Item = item(resource_location("minecraft:diamond"))
-    ctx.assert(be.insert_item_into_inventory(damaged, 1, 1, true) == 0, "A different damage should not top up.")
+    ctx.assert(be.insert_item_into_inventory(damaged, 1, 1, 2, true) == 0, "A different damage should not top up.")
 }

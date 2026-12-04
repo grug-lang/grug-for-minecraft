@@ -338,7 +338,7 @@ class HostFunctionsStaleIdTest {
 
         reports.clear();
         assertEquals(
-                0.0, HostFunctions.BlockEntity_insert_item_into_inventory(0, item, 0, 1, true));
+                0.0, HostFunctions.BlockEntity_insert_item_into_inventory(0, item, 0, 1, 0, true));
         assertEquals(
                 List.of(staleMessage("BlockEntity.insert_item_into_inventory", "item", item)),
                 reports);

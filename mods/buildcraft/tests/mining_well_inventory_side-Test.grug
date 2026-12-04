@@ -1,0 +1,56 @@
+# Covers StackUtil.addToRandomInventory's candidate test when a neighbour is a vanilla furnace, which
+# the reference treats as a sided three-slot tile. checkAvailableSlot tests ISidedInventory before it
+# reads the inventory's size, so a furnace beside the well takes the item into its result slot from a
+# horizontal side and is a candidate, and the chest on the other side is one too. The search then
+# picks between the two with the world's random, so the coal lands in exactly one of them and neither
+# the other furnace slot nor the world receives it. The test asks the furnace the side the well really
+# meets it on: the furnace stands at z-1, which is BuildCraft's north (2), and a neighbour is offered
+# _reverse(2), which is south (3).
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    # Band 52, clear of the bands the other tests use.
+    y: number = Math.floor(origin.y()) + 52
+    z: number = Math.floor(origin.z())
+
+    level.place_block(x, y, z, "grug:mining_well")
+    level.place_block(x, y - 1, z, "minecraft:coal_ore")
+    # Both neighbours are horizontal. The furnace takes its result slot from any horizontal side, so
+    # both it and the chest are candidates.
+    level.place_block(x, y, z - 1, "minecraft:furnace")
+    level.place_block(x, y, z + 1, "minecraft:chest")
+
+    well: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    furnace: BlockEntity = level.get_block_entity(x, y, z - 1).unwrap()
+    chest: BlockEntity = level.get_block_entity(x, y, z + 1).unwrap()
+    original_time: number = level.get_time()
+
+    coal: Item = item(resource_location("minecraft:coal"))
+
+    # The furnace is asked the way the well's search asks a neighbour, from south (3), and answers
+    # that it takes the item into its result slot, so it is a candidate even though its input and
+    # fuel slots are empty.
+    ctx.assert(furnace.insert_item_into_inventory(coal, 0, 1, 3, false) == 1, "A furnace should take the item from a horizontal side into its result slot.")
+    ctx.assert(furnace.get_item_count_in_slot(0) == 0, "The probe should leave the input slot empty.")
+    ctx.assert(furnace.get_item_count_in_slot(1) == 0, "The probe should leave the fuel slot empty.")
+    ctx.assert(furnace.get_item_count_in_slot(2) == 0, "The dry run should leave the result slot empty.")
+
+    level.set_time(50)
+    well.receive_energy(25)
+    ctx.tick_block_entity(well, 1)
+
+    ctx.assert(level.get_block(x, y - 1, z) == "grug:mining_pipe", "The ore below the well should become a mining pipe.")
+    # The search picks one candidate with the world's random and no host call seeds that, so the test
+    # asserts the set the coal can land in rather than one of them: exactly one of the furnace's
+    # result slot and the chest holds it. Adding the two counts and asserting one covers both
+    # outcomes without making the choice deterministic.
+    in_furnace: number = furnace.get_item_count_in_slot(2)
+    in_chest: number = chest.count_item_in_inventory(coal, 0)
+    ctx.assert(in_furnace + in_chest == 1, "Exactly one candidate should receive the coal.")
+    ctx.assert(furnace.get_item_count_in_slot(0) == 0, "The furnace's input slot should hold nothing.")
+    ctx.assert(furnace.get_item_count_in_slot(1) == 0, "The furnace's fuel slot should hold nothing.")
+    ctx.assert(level.count_item_entities(x + 0.5, y + 0.5, z + 0.5, 2.0) == 0, "No item should be dropped into the world.")
+
+    level.set_time(original_time)
+}

@@ -27,6 +27,7 @@ import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugBlockEntityNbt;
 import net.grug.minecraft.grug.GrugBlockUse;
 import net.grug.minecraft.grug.GrugGenerated;
+import net.grug.minecraft.grug.GrugInsertSlots;
 import net.grug.minecraft.grug.GrugLevelKey;
 import net.grug.minecraft.grug.GrugLiquids;
 import net.grug.minecraft.grug.GrugMobCap;
@@ -70,6 +71,8 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.BrewingStandBlockEntity;
+import net.minecraft.world.level.block.entity.FurnaceBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.DataLayer;
 import net.minecraft.world.level.chunk.LevelChunk;
@@ -281,7 +284,12 @@ public abstract class ForgeAdapter implements ModLoaderAdapter {
 
     @Override
     public double insertItemIntoInventory(
-            Object blockEntityObj, Object itemObj, double damage, double amount, boolean insert) {
+            Object blockEntityObj,
+            Object itemObj,
+            double damage,
+            double amount,
+            double fromSide,
+            boolean insert) {
         // The caller offers the item to every neighbour that holds a block entity, and a sign or a
         // spawner holds one without being an inventory. The reference only ever casts an io
         // (StackUtil.checkAvailableSlot), so a neighbour that is no inventory takes nothing rather
@@ -295,12 +303,29 @@ public abstract class ForgeAdapter implements ModLoaderAdapter {
         int maxSize = new ItemStack(item).getMaxStackSize();
         int remaining = (int) amount;
 
+        // The reference tests ISidedInventory before it reads the size, and its 1.2.5 runtime has a
+        // sided furnace and brewing stand. Following this version's WorldlyContainer instead would
+        // put an item into the furnace's fuel slot from a horizontal side and its result slot from
+        // below, and offer the brewing stand's fifth fuel slot, none of which the reference does,
+        // so the two vanilla tiles take the reference's mapping and every other inventory its size
+        // arms. GrugInsertSlots names the rule.
+        GrugInsertSlots offered;
+        if (blockEntityObj instanceof FurnaceBlockEntity) {
+            offered = GrugInsertSlots.forTile(GrugInsertSlots.VanillaTile.FURNACE, (int) fromSide);
+        } else if (blockEntityObj instanceof BrewingStandBlockEntity) {
+            offered =
+                    GrugInsertSlots.forTile(
+                            GrugInsertSlots.VanillaTile.BREWING_STAND, (int) fromSide);
+        } else {
+            offered = GrugInsertSlots.forSide(inv.getContainerSize(), (int) fromSide);
+        }
+
         // Top up existing stacks first, then use empty slots, like a player's inventory fills. A
         // block entity that declares a rule only has its insertable slots filled, which for an
         // inventory declaring none is all of them. With insert false the count that would fit is
         // answered and nothing is changed, which is how a caller asks whether the inventory has
         // room.
-        for (int i = 0; i < inv.getContainerSize() && remaining > 0; i++) {
+        for (int i = offered.first(); i < offered.first() + offered.count() && remaining > 0; i++) {
             if (!GrugSlotAccess.isInsertable(blockEntityObj, i)) continue;
             ItemStack stack = inv.getItem(i);
             if (!stack.isEmpty() && stack.is(item) && stack.getDamageValue() == meta) {
@@ -315,7 +340,7 @@ public abstract class ForgeAdapter implements ModLoaderAdapter {
             }
         }
 
-        for (int i = 0; i < inv.getContainerSize() && remaining > 0; i++) {
+        for (int i = offered.first(); i < offered.first() + offered.count() && remaining > 0; i++) {
             if (!GrugSlotAccess.isInsertable(blockEntityObj, i)) continue;
             if (inv.getItem(i).isEmpty()) {
                 int add = Math.min(maxSize, remaining);
