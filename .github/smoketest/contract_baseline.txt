@@ -16,9 +16,9 @@ Level.get_mob_cap temporary: the per-category mob cap a test would read; no comm
 Level.has_mob_category temporary: the category membership beside it; no committed test asks the host yet, #1252
 OverlayHudContext.add_text graphics: drawn text, and the host paints nothing
 OverlayHudContext.get_level temporary: the level an overlay draws for; no committed test reads it on the host yet
-OverlayHudContext.screen_height graphics: a GUI metric of a window the host does not draw
-OverlayHudContext.screen_width graphics: a GUI metric of a window the host does not draw
-OverlayHudContext.top_inset graphics: a GUI metric of a window the host does not draw
+OverlayHudContext.screen_height graphics: a metric of a window the host does not draw; a toy size would claim a frame it never rendered
+OverlayHudContext.screen_width graphics: a metric of a window the host does not draw; a toy size would claim a frame it never rendered
+OverlayHudContext.top_inset graphics: a metric of a window the host does not draw; a toy size would claim a frame it never rendered
 RenderContext.draw_box graphics: the host paints nothing, so no test can observe the box
 RenderContext.draw_model graphics: the host paints nothing, so no test can observe the model
 RenderFrameContext.camera_yaw graphics: a frame's camera angle, which the host does not draw
