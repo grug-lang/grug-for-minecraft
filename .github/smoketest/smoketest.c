@@ -5815,10 +5815,18 @@ static const char* shot_rectangle_problem(double x1, double y1, double x2, doubl
     snprintf(out, cap, "the rectangle is empty, since (%d,%d) is not below and right of (%d,%d)", right, bottom, left, top);
     return out;
 }
+// Why two captures cannot be compared for either question, or NULL when they can: both have to have
+// been captured. Two different sizes are a problem only for the share `change_from` answers, which is
+// why the size check stays in `shot_comparison_problem` and not here (same_as answers "no" instead).
+static const char* shot_captured_problem(const struct obj* one, const struct obj* other) {
+    if (!one->shot.captured || !other->shot.captured) return "both screenshots have to be captured first, with Screenshot.capture, before they can be compared.";
+    return NULL;
+}
 // Why two captures cannot be compared, or NULL when they can: both have to have been captured, and
 // then GrugScreenshots.changedPercent refuses two rectangles of different sizes.
 static const char* shot_comparison_problem(const struct obj* one, const struct obj* other, char* out, size_t cap) {
-    if (!one->shot.captured || !other->shot.captured) return "both screenshots have to be captured first, with Screenshot.capture, before they can be compared.";
+    const char* problem = shot_captured_problem(one, other);
+    if (problem) return problem;
     int one_w = one->shot.right - one->shot.left, one_h = one->shot.bottom - one->shot.top;
     int other_w = other->shot.right - other->shot.left, other_h = other->shot.bottom - other->shot.top;
     if (one_w == other_w && one_h == other_h) return NULL;
@@ -5895,6 +5903,23 @@ static union grug_value Shot_change_from(ARGS) {
     return num(shot_changed_share(s, o));
 }
 REGISTER("Screenshot", "change_from", Shot_change_from);
+// The exact comparison a golden makes, answered from the recorded drawn state the way change_from
+// answers its share: two captures of one rectangle are the same rendering when the state they
+// recorded is the same, and two sizes are "not the same rendering" rather than an error, because the
+// question is answered by "no". A host that paints nothing cannot compare pixels, so the answer is
+// marked STUBBED as change_from's is.
+static union grug_value Shot_same_as(ARGS) {
+    UNUSED;
+    struct obj* s = get_obj(a[0]._id, K_SHOT);
+    struct obj* o = get_obj(a[1]._id, K_SHOT);
+    const char* problem = shot_captured_problem(s, o);
+    if (problem) return fail("Screenshot.same_as: %s", problem);
+    int one_w = s->shot.right - s->shot.left, one_h = s->shot.bottom - s->shot.top;
+    int other_w = o->shot.right - o->shot.left, other_h = o->shot.bottom - o->shot.top;
+    stubbed = true;
+    return boolean(one_w == other_w && one_h == other_h && s->shot.content == o->shot.content);
+}
+REGISTER("Screenshot", "same_as", Shot_same_as);
 static union grug_value Shot_differs_from(ARGS) {
     UNUSED;
     double percent = a[2]._number;

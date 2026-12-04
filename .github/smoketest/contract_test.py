@@ -118,6 +118,38 @@ class CheckTest(unittest.TestCase):
         only_graphics = self.entries("RenderContext.draw_box graphics: the host paints nothing\n")
         self.assertEqual(contract.check(["RenderContext.draw_box"], only_graphics, final=True), [])
 
+    def test_a_line_for_an_entry_the_base_did_not_list_fails(self):
+        # The entry was implemented at base, so this change removed its implementation.
+        problems = contract.check(
+            ["Level.get_mob_cap", "RenderContext.draw_box"],
+            self.entries(),
+            final=False,
+            base_entries={"RenderContext.draw_box"},
+        )
+        self.assertEqual(len(problems), 1)
+        self.assertIn("Level.get_mob_cap", problems[0])
+        self.assertIn("implemented at base", problems[0])
+
+    def test_a_new_entry_may_be_listed_without_the_base_listing_it(self):
+        missing = ["Level.get_mob_cap", "RenderContext.draw_box", "Something.new"]
+        entries = self.entries(BASELINE + "Something.new graphics: a frame call\n")
+        self.assertEqual(
+            contract.check(
+                missing,
+                entries,
+                final=False,
+                new_entries={"Something.new"},
+                base_entries={"Level.get_mob_cap", "RenderContext.draw_box"},
+            ),
+            [],
+        )
+
+    def test_the_base_baseline_names_skip_comments_and_reasons(self):
+        names = contract.baseline_names(
+            "# a comment\nLevel.get_mob_cap temporary: nobody asks, #1252\nRenderContext.draw_box graphics: none\n"
+        )
+        self.assertEqual(names, {"Level.get_mob_cap", "RenderContext.draw_box"})
+
 
 class EntryNamesTest(unittest.TestCase):
     def test_names_match_what_the_contract_prints(self):

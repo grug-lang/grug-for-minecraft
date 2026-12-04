@@ -1,0 +1,14 @@
+# Two captures of different rectangles are not the same rendering, and same_as answers false rather
+# than reporting the mismatch the way change_from does: a test asking about two rectangles is asked a
+# question whose answer is "no". One capture is wider and one is taller, because a comparison that
+# kept only one of the two dimensions would pass a single pair.
+export tick(ctx: TestTickContext) {
+    if ctx.current_tick() == 0 {
+        small: Screenshot = ctx.screenshot().capture(590, 310, 690, 410)
+        wide: Screenshot = ctx.screenshot().capture(590, 310, 710, 410)
+        tall: Screenshot = ctx.screenshot().capture(590, 310, 690, 430)
+        ctx.assert(not small.same_as(wide), "A wider capture should not be the same rendering.")
+        ctx.assert(not small.same_as(tall), "A taller capture should not be the same rendering.")
+        ctx.assert(not wide.same_as(small), "The answer should not depend on which capture is the receiver.")
+    }
+}

@@ -24,7 +24,6 @@ RenderFrameContext.camera_yaw graphics: a frame's camera angle, which the host d
 RenderFrameContext.draw_item graphics: the host paints nothing
 RenderFrameContext.draw_model graphics: the host paints nothing
 RenderFrameContext.partial_tick graphics: the drawing-time interpolation between two ticks
-Screenshot.same_as graphics: a pixel comparison, and the host paints nothing
 TestTickContext.force_gc temporary: a collection pass over the entity store, #1586 item 1
 TestTickContext.mining_crack temporary: the crack stage a break records, #1586 item 1
 TestTickContext.reload_count temporary: the reloads a test asked for, #1586 item 1

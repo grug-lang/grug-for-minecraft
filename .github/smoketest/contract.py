@@ -2,7 +2,7 @@
 """Check the smoketest's contract against contract_baseline.txt (#1548, #1589).
 
     contract.py <contract-log> <contract_baseline.txt> [--base-mod-api <mod_api.json>]
-                [--assert-final]
+                [--base-baseline <contract_baseline.txt>] [--assert-final]
 
 The first argument is the output of ``smoketest --contract``, which lists every ``mod_api.json``
 entry with no implementation and then a ``contract:`` summary line. The baseline names the entries
@@ -21,7 +21,13 @@ change introduced, and such an entry may be missing only when it is listed as ``
 logic entry must be implemented in the same change, and a new graphics entry carries a reason a
 reviewer reads. Without that option, an entry missing and not listed still fails, so the gate never
 passes silently. A line whose entry is now implemented also fails, so the baseline stays exactly the
-host's current gap and a later removal of that implementation cannot hide behind a stale line.
+host's current gap.
+
+``--base-baseline`` (the base commit's ``contract_baseline.txt``) closes the opposite direction: a
+line is then legal only for an entry the base commit's baseline already listed, or for an entry this
+change adds to ``mod_api.json``. A change that deletes an implementation and lists the entry as a
+deliberate gap was implemented at base, so its line is new here and fails. The option is left out
+only by a caller that cannot read the base, and the removal rule is skipped then rather than guessed.
 ``--assert-final`` is the closure check: it also fails while any ``temporary`` entry is listed, so it
 passes only when every gap left is graphical.
 """
@@ -110,11 +116,23 @@ def parse_baseline(text: str) -> tuple[dict[str, tuple[str, str]], list[str]]:
     return entries, problems
 
 
+def baseline_names(text: str) -> set[str]:
+    """The entry names a baseline file lists, without judging its kinds or reasons."""
+    names: set[str] = set()
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        names.add(line.split(" ", 1)[0])
+    return names
+
+
 def check(
     missing: list[str],
     entries: dict[str, tuple[str, str]],
     final: bool,
     new_entries: set[str] | None = None,
+    base_entries: set[str] | None = None,
 ) -> list[str]:
     """Every way the contract and the baseline disagree, as lines to print."""
     problems: list[str] = []
@@ -142,6 +160,16 @@ def check(
             " implement it in smoketest.c in this change, or, when the host cannot answer it at"
             f" all, mark it {GRAPHICS} with the reason why"
         )
+    if base_entries is not None:
+        for name in sorted(entries):
+            if name in base_entries or name in new_entries:
+                continue
+            problems.append(
+                f"{name} is listed in contract_baseline.txt, but the base commit's baseline did"
+                " not list it and this change does not add it to mod_api.json, so the entry was"
+                " implemented at base: implement it in smoketest.c again, rather than listing a"
+                " removed implementation as a deliberate gap"
+            )
     if final:
         for name, (kind, _) in entries.items():
             if kind != GRAPHICS:
@@ -166,6 +194,12 @@ def main(argv: list[str]) -> int:
         metavar="PATH",
         help="the base commit's mod_api.json, so a newly added entry is judged as new",
     )
+    parser.add_argument(
+        "--base-baseline",
+        metavar="PATH",
+        help="the base commit's contract_baseline.txt, so a line for an entry that was"
+        " implemented at base fails",
+    )
     parser.add_argument("--assert-final", dest="final", action="store_true")
     args = parser.parse_args(argv)
     log = sys.stdin.read() if args.contract_log == "-" else Path(args.contract_log).read_text()
@@ -185,13 +219,16 @@ def main(argv: list[str]) -> int:
         )
     else:
         new_entries = set()
+    base_entries: set[str] | None = None
+    if args.base_baseline:
+        base_entries = baseline_names(Path(args.base_baseline).read_text())
     if summary is None:
         problems.append("the contract log has no 'contract:' summary line")
     elif summary != len(missing):
         problems.append(
             f"the contract summary says {summary} entries are missing, but {len(missing)} are listed"
         )
-    problems.extend(check(missing, entries, args.final, new_entries))
+    problems.extend(check(missing, entries, args.final, new_entries, base_entries))
     print(
         f"contract baseline: {len(missing)} missing, {len(entries)} listed,"
         f" {len(set(missing) - entries.keys())} unlisted, {len(entries.keys() - set(missing))} stale"
