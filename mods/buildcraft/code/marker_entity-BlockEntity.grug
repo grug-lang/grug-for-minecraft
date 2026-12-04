@@ -11,3 +11,156 @@
 export render(ctx: RenderContext) {
     ctx.draw_model(r"assets/grug/models/block/marker.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
 }
+
+# A publish that could not read a place leaves it in the source's "pending" list, because the
+# reference's shared Origin reaches a member whatever its chunk is doing. This tick retries each
+# one and hands it the table the moment the place can be read again, so a member whose chunk was
+# unloaded during a change never keeps the stale table it would publish to the group later.
+# The copy is written here as well as in marker-Block.grug because grug cannot call one file from
+# another, so the two copies have to stay in step.
+export tick() {
+    if me.get_saved_number("linked") == 0 {
+        _clear_pending()
+        return
+    }
+    count: number = me.get_saved_list_size("pending")
+    if count == 0 {
+        return
+    }
+    level: Level = me.level()
+
+    # Backwards, so removing a record does not move one that has not been read yet.
+    index: number = count - 1
+    while index >= 0 {
+        x: number = me.get_saved_list_number("pending", index, "x")
+        y: number = me.get_saved_list_number("pending", index, "y")
+        z: number = me.get_saved_list_number("pending", index, "z")
+        if _settle(level, x, y, z) {
+            me.remove_saved_list_record("pending", index)
+        }
+        index = index - 1
+    }
+}
+
+# Whether a place the table names is settled. False while the block or its block entity cannot be
+# read, which is what an unloaded chunk answers, so the pending record stays for a later tick. Once
+# the place can be read it is either copied or found not to be a member any more, and either way it
+# needs no retry.
+local _settle(level: Level, x: number, y: number, z: number) bool {
+    if level.get_block(x, y, z) != "grug:marker" {
+        return false
+    }
+    target_opt: Option[BlockEntity] = level.get_block_entity(x, y, z)
+    if not target_opt.has() {
+        return false
+    }
+    axis: number = _axis_of(x, y, z)
+    if axis < 0 {
+        return true
+    }
+    target: BlockEntity = target_opt.unwrap()
+    if _member(target) {
+        _copy(target, axis)
+    }
+    return true
+}
+
+# The role the place has in this marker's own table: the origin is axis 3, a vector is its own
+# axis, and an orphan keeps the axis it was remembered with. -1 means the table no longer names it.
+local _axis_of(x: number, y: number, z: number) number {
+    if me.get_saved_number("origin_x") == x and me.get_saved_number("origin_y") == y and me.get_saved_number("origin_z") == z {
+        return 3
+    }
+    if me.get_saved_number("v0set") != 0 and me.get_saved_number("v0x") == x and me.get_saved_number("v0y") == y and me.get_saved_number("v0z") == z {
+        return 0
+    }
+    if me.get_saved_number("v1set") != 0 and me.get_saved_number("v1x") == x and me.get_saved_number("v1y") == y and me.get_saved_number("v1z") == z {
+        return 1
+    }
+    if me.get_saved_number("v2set") != 0 and me.get_saved_number("v2x") == x and me.get_saved_number("v2y") == y and me.get_saved_number("v2z") == z {
+        return 2
+    }
+    count: number = me.get_saved_list_size("orphans")
+    index: number = 0
+    while index < count {
+        if me.get_saved_list_number("orphans", index, "x") == x and me.get_saved_list_number("orphans", index, "y") == y and me.get_saved_list_number("orphans", index, "z") == z {
+            return me.get_saved_list_number("orphans", index, "axis")
+        }
+        index = index + 1
+    }
+    return -1
+}
+
+# Whether the place is still a member of this marker's group, which _publish_at in marker-Block.grug
+# decides before it copies.
+local _member(target: BlockEntity) bool {
+    if target.get_saved_number("linked") == 0 {
+        return false
+    }
+    if target.get_saved_number("origin_x") != me.get_saved_number("origin_x") or target.get_saved_number("origin_y") != me.get_saved_number("origin_y") or target.get_saved_number("origin_z") != me.get_saved_number("origin_z") {
+        return false
+    }
+    return target.get_saved_number("group") == me.get_saved_number("group")
+}
+
+# The group table, as every marker saves it: the copy in marker-Block.grug, repeated here because
+# grug cannot call one file from another.
+local _copy(target: BlockEntity, axis: number) {
+    target.set_saved_number("linked", 1)
+    target.set_saved_number("axis", axis)
+    target.set_saved_number("group", me.get_saved_number("group"))
+    target.set_saved_number("origin_x", me.get_saved_number("origin_x"))
+    target.set_saved_number("origin_y", me.get_saved_number("origin_y"))
+    target.set_saved_number("origin_z", me.get_saved_number("origin_z"))
+    target.set_saved_number("v0set", me.get_saved_number("v0set"))
+    target.set_saved_number("v0x", me.get_saved_number("v0x"))
+    target.set_saved_number("v0y", me.get_saved_number("v0y"))
+    target.set_saved_number("v0z", me.get_saved_number("v0z"))
+    target.set_saved_number("v1set", me.get_saved_number("v1set"))
+    target.set_saved_number("v1x", me.get_saved_number("v1x"))
+    target.set_saved_number("v1y", me.get_saved_number("v1y"))
+    target.set_saved_number("v1z", me.get_saved_number("v1z"))
+    target.set_saved_number("v2set", me.get_saved_number("v2set"))
+    target.set_saved_number("v2x", me.get_saved_number("v2x"))
+    target.set_saved_number("v2y", me.get_saved_number("v2y"))
+    target.set_saved_number("v2z", me.get_saved_number("v2z"))
+    target.set_saved_number("x_min", me.get_saved_number("x_min"))
+    target.set_saved_number("y_min", me.get_saved_number("y_min"))
+    target.set_saved_number("z_min", me.get_saved_number("z_min"))
+    target.set_saved_number("x_max", me.get_saved_number("x_max"))
+    target.set_saved_number("y_max", me.get_saved_number("y_max"))
+    target.set_saved_number("z_max", me.get_saved_number("z_max"))
+    _copy_orphans(target)
+}
+
+# The places no vector names any more, record for record, so the member can publish the whole list
+# on later.
+local _copy_orphans(target: BlockEntity) {
+    count: number = me.get_saved_list_size("orphans")
+    held: number = target.get_saved_list_size("orphans")
+    while held > count {
+        target.remove_saved_list_record("orphans", held - 1)
+        held = held - 1
+    }
+    index: number = 0
+    while index < count {
+        if index >= held {
+            target.append_saved_list_record("orphans")
+        }
+        target.set_saved_list_number("orphans", index, "x", me.get_saved_list_number("orphans", index, "x"))
+        target.set_saved_list_number("orphans", index, "y", me.get_saved_list_number("orphans", index, "y"))
+        target.set_saved_list_number("orphans", index, "z", me.get_saved_list_number("orphans", index, "z"))
+        target.set_saved_list_number("orphans", index, "axis", me.get_saved_list_number("orphans", index, "axis"))
+        index = index + 1
+    }
+}
+
+# The places a publish could not read, all of them, because a marker that leaves the group has no
+# table left to deliver.
+local _clear_pending() {
+    count: number = me.get_saved_list_size("pending")
+    while count > 0 {
+        me.remove_saved_list_record("pending", count - 1)
+        count = count - 1
+    }
+}

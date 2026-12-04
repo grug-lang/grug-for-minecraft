@@ -1,0 +1,12 @@
+# TestTickContext.set_block_entity_unloaded hides a block entity, so a position with none has
+# nothing to hide and must be reported rather than remembered.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y() + 20
+    z: number = origin.z()
+
+    ctx.expect_error("TestTickContext.set_block_entity_unloaded: There is no block entity at that position.")
+    ctx.set_block_entity_unloaded(level, x, y, z, true)
+}

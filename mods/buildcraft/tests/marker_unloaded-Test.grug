@@ -1,0 +1,116 @@
+# Covers a publish that could not reach a marker whose chunk is unloaded, from BuildCraft 2.2.14
+# (#2166). The reference shares one Origin object between the markers of a group, so a member sees a
+# changed table however its chunk is doing, while the port copies the table and can read only a
+# loaded chunk.
+# O and P link on x, P is then made unloaded, which is what a real unload leaves for the calls that
+# reach it, and O adopts Q on y. O's publish cannot reach P, so O remembers it; when P answers again
+# the marker entity's tick hands P the table the publish missed. Then the origin itself stops
+# answering, P adopts R on z, and P's publish cannot reach O; the tick delivers that table to O once
+# O answers again. Without the replay the place a publish missed keeps the stale table for good, and
+# a marker that publishes it later hands the group's own members the old vectors.
+step: number = 0
+waited: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+
+    if step == 0 {
+        level.place_block(x, y, z + 2, "grug:marker")
+        level.place_block(x + 2, y, z + 2, "grug:marker")
+        ctx.use_block(level, x, y, z + 2)
+        step = 1
+        ctx.not_done()
+    } else if step == 1 {
+        origin_marker: BlockEntity = _entity(ctx, level, x, y, z + 2)
+        if origin_marker.get_saved_number("v0set") == 0 {
+            waited = waited + 1
+            ctx.assert(waited < 100, "The first click should link the x axis.")
+            ctx.not_done()
+            return
+        }
+
+        # The member stops answering, as it does while its chunk is unloaded, while its block and
+        # saved data stay. The origin then adopts a new member on y, a publish P cannot take.
+        ctx.set_block_entity_unloaded(level, x + 2, y, z + 2, true)
+        level.place_block(x, y + 2, z + 2, "grug:marker")
+        ctx.use_block(level, x, y, z + 2)
+        step = 2
+        waited = 0
+        ctx.not_done()
+    } else if step == 2 {
+        origin_marker: BlockEntity = _entity(ctx, level, x, y, z + 2)
+        if origin_marker.get_saved_number("v1set") == 0 {
+            waited = waited + 1
+            ctx.assert(waited < 100, "The origin should adopt the marker on the y axis.")
+            ctx.not_done()
+            return
+        }
+
+        # The member answers again, and the origin's tick delivers the table the publish missed.
+        ctx.set_block_entity_unloaded(level, x + 2, y, z + 2, false)
+        step = 3
+        waited = 0
+        ctx.not_done()
+    } else if step == 3 {
+        origin_marker: BlockEntity = _entity(ctx, level, x, y, z + 2)
+        member: BlockEntity = _entity(ctx, level, x + 2, y, z + 2)
+        if member.get_saved_number("v1set") == 0 {
+            waited = waited + 1
+            ctx.assert(waited < 100, "The reloaded member should be handed the table the publish could not deliver.")
+            ctx.not_done()
+            return
+        }
+        ctx.assert(member.get_saved_number("v1y") == y + 2, "The reloaded member should hold the new y vector.")
+        ctx.assert(member.get_saved_number("v1z") == z + 2, "The reloaded member should hold the new y vector.")
+        ctx.assert(member.get_saved_number("y_max") == y + 2, "The reloaded member's box should include the new y vector.")
+        ctx.assert(member.get_saved_number("group") == origin_marker.get_saved_number("group"), "The reloaded member should stay in the same group.")
+        ctx.assert(origin_marker.get_saved_list_size("pending") == 0, "The delivered publish should leave nothing to replay.")
+
+        # The origin stops answering, and the member adopts R on z. The member's publish cannot
+        # reach the origin, which is the case the issue names, so the member remembers it.
+        ctx.set_block_entity_unloaded(level, x, y, z + 2, true)
+        level.place_block(x + 2, y, z + 4, "grug:marker")
+        ctx.use_block(level, x + 2, y, z + 2)
+        step = 4
+        waited = 0
+        ctx.not_done()
+    } else if step == 4 {
+        member: BlockEntity = _entity(ctx, level, x + 2, y, z + 2)
+        if member.get_saved_number("v2set") == 0 {
+            waited = waited + 1
+            ctx.assert(waited < 100, "The member should adopt the marker on z.")
+            ctx.not_done()
+            return
+        }
+        ctx.assert(member.get_saved_number("v2z") == z + 4, "The member should hold the new z vector.")
+
+        # The origin answers again, and the member's tick delivers the table its publish missed.
+        ctx.set_block_entity_unloaded(level, x, y, z + 2, false)
+        step = 5
+        waited = 0
+        ctx.not_done()
+    } else {
+        origin_marker: BlockEntity = _entity(ctx, level, x, y, z + 2)
+        member: BlockEntity = _entity(ctx, level, x + 2, y, z + 2)
+        if origin_marker.get_saved_number("v2set") == 0 {
+            waited = waited + 1
+            ctx.assert(waited < 100, "The reloaded origin should be handed the table the publish could not deliver.")
+            ctx.not_done()
+            return
+        }
+        ctx.assert(origin_marker.get_saved_number("v2z") == z + 4, "The reloaded origin should hold the new z vector.")
+        ctx.assert(origin_marker.get_saved_number("y_max") == y + 2, "The reloaded origin's box should include the y vector.")
+        ctx.assert(origin_marker.get_saved_number("group") == member.get_saved_number("group"), "The reloaded origin should stay in the same group.")
+        ctx.assert(member.get_saved_list_size("pending") == 0, "The delivered publish should leave nothing to replay.")
+    }
+}
+
+local _entity(ctx: TestTickContext, level: Level, x: number, y: number, z: number) BlockEntity {
+    block_entity: Option[BlockEntity] = level.get_block_entity(x, y, z)
+    ctx.assert(block_entity.has(), "A placed marker should have a block entity.")
+    return block_entity.unwrap()
+}

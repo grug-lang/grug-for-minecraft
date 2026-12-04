@@ -497,6 +497,7 @@ String.trim(text: string) string
 .screen_width() number
 .screenshot() Screenshot
 .scroll_screen(x: number, y: number, delta: number) bool
+.set_block_entity_unloaded(level: Level, x: number, y: number, z: number, unloaded: bool)
 .set_box_radius(radius: number)
 .set_carried_item(item: Item)
 .set_daylight_cycle(level: Level, on: bool) bool

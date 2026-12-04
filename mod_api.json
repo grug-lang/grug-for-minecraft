@@ -6274,6 +6274,41 @@
 						}
 					]
 				},
+				"set_block_entity_unloaded": {
+					"description": "Test only: makes the world read a block entity as one whose chunk is not loaded, so a test can drive what a real unload leaves. Level.get_block_entity answers none at that position while the block and the block entity's saved data stay as they are, and the same entity answers again when this is called with false. A position that is not finite, or that has no block entity, is reported. Only legal on the context tick() was passed, while that call is running: a context saved for later is refused.",
+					"parameters": [
+						{
+							"name": "level",
+							"type": {
+								"name": "Level"
+							}
+						},
+						{
+							"name": "x",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "y",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "z",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "unloaded",
+							"type": {
+								"name": "bool"
+							}
+						}
+					]
+				},
 				"set_box_radius": {
 					"description": "Rebuilds the sealed room the runner builds around the player before every test, with the given radius. The room is a hollow box of stone with a torch on every floor tile, so its light comes from torches rather than the sky, and a screenshot does not change with the time of day. The default room is small; a test whose fixture reaches further than that asks for a bigger one, up to a radius of 30: a wider room would reach chunks the client never receives. See #253 and #948. Only legal on the context tick() was passed, while that call is running: a context saved for later is refused.",
 					"parameters": [
