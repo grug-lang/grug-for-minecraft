@@ -23,12 +23,8 @@ OverlayHudContext.get_level temporary: the level an overlay draws for; no commit
 OverlayHudContext.screen_height graphics: a metric of a window the host does not draw; a toy size would claim a frame it never rendered
 OverlayHudContext.screen_width graphics: a metric of a window the host does not draw; a toy size would claim a frame it never rendered
 OverlayHudContext.top_inset graphics: a metric of a window the host does not draw; a toy size would claim a frame it never rendered
-RenderContext.draw_box graphics: the host paints nothing, so no test can observe the box
 RenderContext.draw_model graphics: the host paints nothing, so no test can observe the model
 RenderFrameContext.camera_yaw graphics: a frame's camera angle, which the host does not draw
 RenderFrameContext.draw_item graphics: the host paints nothing
 RenderFrameContext.draw_model graphics: the host paints nothing
 RenderFrameContext.partial_tick graphics: the drawing-time interpolation between two ticks
-TestTickContext.force_gc temporary: a collection pass over the entity store, #1586 item 1
-TestTickContext.mining_crack temporary: the crack stage a break records, #1586 item 1
-TestTickContext.reload_count temporary: the reloads a test asked for, #1586 item 1
