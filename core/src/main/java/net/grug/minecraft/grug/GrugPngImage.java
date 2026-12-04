@@ -19,10 +19,11 @@ import javax.imageio.ImageIO;
  * hands the image to a loader or answers null so the caller reports the mod-tree defect and draws
  * nothing.
  *
- * <p>Readability is kept per file, keyed by the length and modification time like {@link
- * GrugPngSize}, so a texture a draw asks about every frame is decoded once and a replaced file is
- * read again. A file that cannot be read is answered like one whose image does not decode: the
- * caller's report is the same defect.
+ * <p>Readability is kept per file, keyed by the path, byte length and modification time, so a
+ * texture a draw asks about every frame is decoded once and a replaced file is read again. That key
+ * keeps the collision #2168 describes, since two images of one byte length written in the same
+ * timestamp tick share an answer, so this cache is a separate follow-up. A file that cannot be read
+ * is answered like one whose image does not decode: the caller's report is the same defect.
  */
 public final class GrugPngImage {
     private GrugPngImage() {}
