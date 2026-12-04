@@ -31,6 +31,7 @@
 #include <ctype.h>
 #include <dirent.h>
 #include <errno.h>
+#include <limits.h>
 #include <math.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -8288,6 +8289,47 @@ static int model_elements(const char* mod, const char* path, int depth) {
     return model_elements(mod, keep(xstrdup(built)), depth + 1);
     // SMOKETEST_EXCL_STOP
 }
+// The cubes one axis of a box covers, as GrugBoxDraw.cubes counts it: the reference's loop runs
+// while its index is below the size, so a fractional remainder is one more cube showing that part
+// of the image, and an axis of no extent covers none. The corners are finite and ordered by the
+// time this is asked, so the size is never negative. Java narrows the ceiled size to an int, which
+// saturates instead of wrapping, so a size an int cannot hold answers INT_MAX.
+static long box_axis_cubes(double from, double to) {
+    double size = ceil(to - from);
+    return size >= (double)INT_MAX ? (long)INT_MAX : (long)size;  // SMOKETEST_EXCL_BRANCH: no committed box has an axis an int cannot count
+}
+// How many unit cubes a box covers in all, exactly as GrugBoxDraw.cubeCount counts it: 0 when any
+// axis covers none, whatever the others are, and a product that saturates at LONG_MAX instead of
+// wrapping, so a box far past the limit cannot pass the check by overflowing to a small count.
+static long box_cube_count(double x1, double y1, double z1, double x2, double y2, double z2) {
+    long x = box_axis_cubes(x1, x2), y = box_axis_cubes(y1, y2), z = box_axis_cubes(z1, z2);
+    if (x == 0 || y == 0 || z == 0) return 0;  // SMOKETEST_EXCL_BRANCH: no committed box has an axis of no extent
+    long xy = x * y;
+    if (xy > LONG_MAX / z) return LONG_MAX;  // SMOKETEST_EXCL_BRANCH: no committed box has axes that multiply past a long, and coverage_frame_box_cubes only reaches the per-call limit
+    return xy * z;
+}
+// What GrugRenderPass.recordBox answers when a box passes one of its two limits, or NULL when the
+// box is recorded. The text is that method's own, so a loader and this host refuse a box with the
+// same words; `cubes` is the box's own count and `frame` what the pass already covered.
+static const char* box_cube_refusal(long cubes, long frame) {
+    static char text[256];
+    if (cubes > 4096) {
+        if (cubes == LONG_MAX) {  // SMOKETEST_EXCL_BRANCH: no committed box comes near the int limit on an axis
+            // SMOKETEST_EXCL_START: no committed box has an axis an int cannot count, so the saturated wording has no caller here; selftest.c checks the text
+            return "The box was not recorded. It covers more unit cubes than the 4096 a draw_box call may cover, which is 16 by 16 by 16 cubes.";
+            // SMOKETEST_EXCL_STOP
+        }
+        snprintf(text, sizeof text, "The box was not recorded. It covers %ld unit cubes, and a draw_box call may cover at most 4096, which is 16 by 16 by 16 cubes.", cubes);
+        return text;
+    }
+    // SMOKETEST_EXCL_START: no committed render_frame draws two boxes past 4096 in all
+    if (frame + cubes > 4096) {
+        snprintf(text, sizeof text, "The box was not recorded. This render_frame() has already covered %ld unit cubes, and a frame may cover at most 4096 in all, because every loader draws a box one cube at a time on every frame.", frame);
+        return text;
+    }
+    // SMOKETEST_EXCL_STOP
+    return NULL;
+}
 // RenderFrameContext.draw_box: a box with one of the mod's own block textures drawn on top of the
 // chunk geometry, recorded for the frame. Every corner has to be finite and the first of each pair
 // the near one, and the box is split into the unit cubes it covers, at most 4096 of them per call and
@@ -8310,11 +8352,10 @@ static union grug_value RFC_draw_box(ARGS) {
             return fail("RenderFrameContext.draw_box: %s1 has to be at most %s2, and %g is past %g, so the box was not recorded.", axes[i], axes[i], a[2 + i]._number, a[5 + i]._number);
     for (int i = 2; i <= 7; i++)  // SMOKETEST_EXCL_BRANCH: every committed box has finite corners
         if (!isfinite(a[i]._number)) return fail("RenderFrameContext.draw_box: Every corner has to be finite, and one was not.");  // SMOKETEST_EXCL: as above
-    double cubes = 1;
-    for (int i = 0; i < 3; i++) cubes *= ceil(a[5 + i]._number) - floor(a[2 + i]._number);
-    if (cubes > 4096) return fail("RenderFrameContext.draw_box: The box covers %g unit cubes, and at most 4096 are drawn at once.", cubes);  // SMOKETEST_EXCL: no committed box covers more than 27 unit cubes
-    if (frame_box_cubes + cubes > 4096) return fail("RenderFrameContext.draw_box: This render_frame has covered more than 4096 unit cubes in all, and the rest was not drawn.");  // SMOKETEST_EXCL: no committed render_frame draws that many boxes
-    frame_box_cubes += (long)cubes;
+    long cubes = box_cube_count(a[2]._number, a[3]._number, a[4]._number, a[5]._number, a[6]._number, a[7]._number);
+    const char* refusal = box_cube_refusal(cubes, frame_box_cubes);
+    if (refusal) return fail("RenderFrameContext.draw_box: %s", refusal);
+    frame_box_cubes += cubes;
     double v[6] = {a[2]._number, a[3]._number, a[4]._number, a[5]._number, a[6]._number, a[7]._number};
     draws_add(&frame_draws, DRAW_BOX, resource, v, 6);
     return none();

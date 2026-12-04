@@ -35,6 +35,10 @@ refused_box: bool = false
 # and the capture that follows compares the frame the refusal left behind.
 refused_bad_texture: bool = false
 
+# Whether the frame has already asked for the box past the per-call limit, for the same once-only
+# reason as refused_bad_texture.
+refused_box_cubes: bool = false
+
 # Whether the host accepted that box, which it must not. A refusal aborts the export at the call,
 # so only an accepted call reaches the line that sets this, and the frame then keeps drawing the
 # box: the capture after it shows the box instead of the empty frame, which is how the test tells
@@ -143,5 +147,20 @@ export render_frame(ctx: RenderFrameContext) {
         # Reached only when the host accepted the box above: keep it in the frame, so the capture
         # that follows sees a box where the test expects the empty frame and fails.
         ctx.draw_box(r"assets/grug/textures/item/coverage_item.png", -0.5, 0.0, -0.5, 1.5, 1.5, 1.5)
+    }
+
+    # A box of exactly the 4096 unit cubes a draw_box call may cover, and a box past it. The corners
+    # are not whole numbers, so ceil(to) - floor(from) on each axis would count 17 by 16 by 17 for
+    # the exact box and refuse it, while GrugBoxDraw counts ceil(to - from), which is 16 by 16 by 16
+    # and draws it. The past-limit box adds a whole row of 16 by 16 cubes on its last axis.
+    # coverage_frame_box_cubes saves "box_cubes" as 1 for the limit and 2 for the box past it. That
+    # box is asked for once, because a refusal raised while a capture renders the frame fails that
+    # capture on 1.20.6, and the capture after compares the frame it left behind.
+    box_cubes: number = me.get_saved_number("box_cubes")
+    if box_cubes == 1 {
+        ctx.draw_box(r"assets/grug/textures/block/coverage_block.png", -0.5, 0.0, -0.5, 15.5, 16.0, 15.5)
+    } else if box_cubes == 2 and not refused_box_cubes {
+        refused_box_cubes = true
+        ctx.draw_box(r"assets/grug/textures/block/coverage_block.png", -0.5, 0.0, -0.5, 15.5, 16.0, 16.5)
     }
 }

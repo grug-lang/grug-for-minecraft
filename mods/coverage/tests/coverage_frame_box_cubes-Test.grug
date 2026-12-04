@@ -1,0 +1,117 @@
+# A box covers ceil(to - from) unit cubes on each axis, as GrugBoxDraw.cubeCount counts them, so a
+# box whose corners are not whole numbers can cover exactly the 4096 cubes a draw_box call may cover
+# and has to be recorded, while a box past the limit is refused. A host that counted
+# ceil(to) - floor(from) instead would count 17 by 16 by 17 for the exact box and refuse a box
+# every loader draws. The coverage_frame block draws one box of each size once a test saves
+# "box_cubes": 1 for the exact 4096 and 2 for the box past it. The exact box is compared against the
+# frame before it and has to change; the past-limit box is refused, so the frame after it has to
+# come back to the one before the exact box. Both are captures of one session, so this needs no
+# golden and holds on every loader. A refusal raised while a capture renders the frame fails that
+# capture on 1.20.6, so the past-limit box is asked for once and the capture that follows compares
+# the frame it left behind.
+frame_block: Option[BlockEntity] = Option.new()
+before: Option[Screenshot] = Option.new()
+exact: Option[Screenshot] = Option.new()
+
+# 0 before the exact box is asked for, 1 while its frame is waited for, 2 while the refused box's
+# frame is waited for.
+phase: number = 0
+
+# The runner tick the last number was saved on.
+saved_tick: number = 0
+
+# How many captures have already shown the frame from before the exact box.
+attempts: number = 0
+
+# How many captures have already shown the exact box where the refused one should have left it.
+refused_attempts: number = 0
+
+export init(ctx: TestInitContext) {
+    # Two waits of up to eight captures 30 ticks apart, beside the setup and the frames a 4096-cube
+    # box makes slow, pass the default 200, so the budget covers both phases and the slowest leg.
+    ctx.set_max_ticks(800)
+}
+
+export tick(ctx: TestTickContext) {
+    if ctx.current_tick() == 0 {
+        _setup(ctx)
+        ctx.not_done()
+    } else if not ctx.world_settled() {
+        ctx.not_done()
+    } else if phase == 0 {
+        before.set(ctx.screenshot().capture(400, 120, 880, 600))
+        frame_block.unwrap().set_saved_number("box_cubes", 1)
+        saved_tick = ctx.current_tick()
+        phase = 1
+        ctx.not_done()
+    } else if phase == 1 {
+        if ctx.current_tick() < saved_tick + 30 {
+            # Nothing marks the world unsettled for a saved-number change: a script saves numbers as
+            # it runs, so a world that settled only between those would never settle. This short
+            # wait keeps the captures from spinning; whether the change arrived is decided by the
+            # capture below.
+            ctx.not_done()
+        } else {
+            drawn: Screenshot = ctx.screenshot().capture(400, 120, 880, 600)
+            # The box is sixteen blocks on each axis and the camera sits inside it, so it covers far
+            # more than that share of the crop, while a box the host refused leaves the frame as it
+            # was.
+            if drawn.change_from(before.unwrap()) < 3 {
+                attempts = attempts + 1
+                ctx.assert(attempts < 8, "The box of exactly 4096 unit cubes was refused, but every loader draws it.")
+                saved_tick = ctx.current_tick()
+                ctx.not_done()
+            } else {
+                exact.set(drawn)
+                frame_block.unwrap().set_saved_number("box_cubes", 2)
+                saved_tick = ctx.current_tick()
+                phase = 2
+                ctx.not_done()
+            }
+        }
+    } else {
+        if ctx.current_tick() < saved_tick + 30 {
+            ctx.not_done()
+        } else {
+            refused: Screenshot = ctx.screenshot().capture(400, 120, 880, 600)
+            # A box past the limit is refused, so the frame goes back to the one before the exact
+            # box; a box drawn there instead would keep the crop changed.
+            if refused.change_from(before.unwrap()) >= 3 {
+                refused_attempts = refused_attempts + 1
+                ctx.assert(refused_attempts < 8, "The box past the limit was drawn, but a draw_box call may cover at most 4096.")
+                saved_tick = ctx.current_tick()
+                ctx.not_done()
+            } else {
+                ctx.assert(refused.change_from(exact.unwrap()) >= 3, "The exact box should have left the frame once the box past the limit was refused.")
+            }
+        }
+    }
+}
+
+local _setup(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    ctx.set_box_radius(6)
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y()
+    z: number = origin.z()
+
+    level.place_block(x, y - 1.88, z + 3, "grug:coverage_frame")
+
+    # The wall behind the block, thirteen across and thirteen high, the size the other frame tests
+    # use. It covers the crop completely, and the crop keeps well clear of its edges so a block of
+    # shift between the server's copy of the player and the joined client's does not expose sky.
+    wy: number = y - 9
+    while wy < y + 4 {
+        wx: number = x - 6
+        while wx < x + 7 {
+            level.place_block(wx, wy, z + 5, "minecraft:stone")
+            wx = wx + 1
+        }
+        wy = wy + 1
+    }
+
+    be_opt: Option[BlockEntity] = level.get_block_entity(x, y - 1.88, z + 3)
+    ctx.assert(be_opt.has(), "The frame-rendered block should have a block entity.")
+    frame_block.set(be_opt.unwrap())
+}
