@@ -3023,7 +3023,6 @@ public class HostFunctions {
                 level -> spawnMobOrReport(level, id, x, y, z));
     }
 
-    @GrugGenerated("reports an argument refusal through the VM, which a unit test has no game for")
     private static void spawnMobOrReport(Object level, String id, double x, double y, double z) {
         if (!GrugCore.getAdapter().spawnMob(level, id, x, y, z)) {
             Grug.hostFunctionErrorHappened(
@@ -3045,7 +3044,6 @@ public class HostFunctions {
                 level -> spawnWorldMobOrReport(level, id, x, y, z));
     }
 
-    @GrugGenerated("reports an argument refusal through the VM, which a unit test has no game for")
     private static void spawnWorldMobOrReport(
             Object level, String id, double x, double y, double z) {
         if (!GrugCore.getAdapter().spawnWorldMob(level, id, x, y, z)) {
@@ -3068,7 +3066,12 @@ public class HostFunctions {
                 "TestTickContext.remove_entities",
                 "level",
                 levelId,
-                level -> GrugCore.getAdapter().removeEntities(level, kind));
+                level -> {
+                    GrugCore.getAdapter().removeEntities(level, kind);
+                    // The removed entities are gone from the world the next capture reads, so a
+                    // settle answer taken before the removal cannot outlive it (#2169).
+                    worldChanged();
+                });
     }
 
     public static double Level_count_item_entities(

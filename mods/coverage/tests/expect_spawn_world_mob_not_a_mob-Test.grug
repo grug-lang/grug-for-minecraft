@@ -1,0 +1,14 @@
+# spawn_world_mob refuses an id that names no mob, so a test that misspells one fails there instead
+# of spawning nothing and counting wrongly later. The call exists on the two Beta 1.7.3 loaders,
+# 1.2.5-forge, 1.20.6 and Alpha 1.1.2_01 so far, and on the smoketest host, so every other loader
+# returns before it asks. See #2169.
+
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "b1.7.3-ornithe" and me.loader_name() != "b1.7.3-stationapi" and me.loader_name() != "1.20.6-forge" and me.loader_name() != "1.2.5-forge" and me.loader_name() != "a1.1.2_01-ornithe" and me.loader_name() != "smoketest" {
+        return
+    }
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    ctx.expect_error("is not a mob id")
+    ctx.spawn_world_mob(level, "Ghost", origin.x(), origin.y(), origin.z())
+}
