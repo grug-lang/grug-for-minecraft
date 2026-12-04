@@ -24,7 +24,8 @@
 #   inside the ring; no cell sits exactly on those rows' own boundary comparisons, see below. The
 #   inner `r2_inner <= 1` bound has no cell on it at any semi-axis the frame can hold.
 # - pyramid: the registry defaults (4 sides, radius 3, Direction Y, height 4) put twelve cells on the
-#   lower angle-window comparison `theta >= (2i - 1) * pi / 4`, the four side edges of every row.
+#   lower angle-window comparison `theta >= (2i - 1) * pi / 4`, the four side edges of each of its
+#   three lower rows.
 # - cuboid: X at -2147483648 with the centred origin. The reference's -Math.abs(X) + 1 and
 #   Math.abs(X) bounds invert, the loop walks nothing, and it finishes with no shape cells. The port
 #   computes the same span in a double, refuses the 2^32 walk, and stalls with no cells. Neither can
@@ -37,9 +38,10 @@
 #   because about.json records the difference, so its own 1 is not compared with the port's 0.
 
 # What no capture here pins, and why:
-# - the ellipse's inner `r2_inner <= 1` bound: no semi-axis up to 7 in 0.05 steps puts an integer
-#   cell on it, and the first larger one, 9.5, is a ring wider than the frame.
-# - the ellipse's two axis rows' own comparisons: the row is pinned by the twenty-one cells that
+# - the ellipse's inner `r2_inner <= 1` bound: no pair of semi-axes from 0.5 to 9.0 in 0.05 steps
+#   puts an off-axis integer cell on it, and a 9.5 semi-axis draws 21 blocks across that dimension,
+#   wider than the crop.
+# - the ellipse's two axis rows' own comparisons: the row is pinned by the twenty cells that
 #   disappear when it is dropped, but no cell of this ellipse sits exactly on the `o2 >= 1`,
 #   `i2 <= 1` or inside `< 1` comparisons inside the row, so moving one of those changes nothing.
 # - the ellipse's `a == 0` or `b == 0` case with a zero semi-axis: the reference's positive-float
@@ -60,6 +62,7 @@ overlay_path: string = "buildguide/code/buildguide-Overlay.grug"
 # settle answer would never be true.
 room: bool = false
 shifts: number = 0
+yshifts: number = 0
 ox: number = 0
 oy: number = 0
 oz: number = 0
@@ -143,7 +146,7 @@ export tick(ctx: TestTickContext) {
         }
         if not room {
             ctx.set_gui_scale(1)
-            ctx.set_box_radius(13)
+            ctx.set_box_radius(22)
             room = true
         }
         if not ctx.world_settled() {
@@ -154,7 +157,7 @@ export tick(ctx: TestTickContext) {
         ox = Math.floor(feet.x())
         oy = Math.floor(feet.y())
         oz = Math.floor(feet.z())
-        baseline.set(ctx.screenshot().capture(400, 120, 880, 600))
+        baseline.set(ctx.screenshot().capture(400, 60, 880, 580))
         step = 1
         ctx.not_done()
         return
@@ -263,9 +266,21 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 11 {
-        # W7: the origin Z row's + at (155, 185), 20 by 20, shifts the set one block ahead; 18 clicks put
-        # the origin at oz + 18, the block the player's yaw 0 faces. The torus is seven blocks across at
-        # that distance, 156 pixels, so it and every later shape fit the 480-pixel crop.
+        # W7: the room is 22 blocks in radius, so a set 18 blocks ahead, whose cone and pyramid reach
+        # three blocks further, stands inside it, and the ceiling at feet + 45 stays under b1.7.3's
+        # 128-high world. The origin Y row's + at (145, 155) is clicked at (155, 165); four clicks
+        # lift the set so the ellipse, which reaches six cells below its origin, clears the room's
+        # floor and the torches on it. The origin Z row's + at (145, 175) is clicked at (155, 185)
+        # and shifts the set one block ahead; 18 clicks put the origin at oz + 18, the block the
+        # player's yaw 0 faces. The torus is seven blocks across at that distance, about 200 pixels,
+        # so it and every later shape fit the 480 by 520-pixel crop, which starts high enough to
+        # hold the lifted ellipse.
+        if yshifts < 4 {
+            ctx.click_screen(155, 165, 0)
+            yshifts = yshifts + 1
+            ctx.not_done()
+            return
+        }
         ctx.click_screen(155, 185, 0)
         shifts = shifts + 1
         if shifts < 18 {
@@ -384,7 +399,7 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 24 {
-        if not _guide_drawn(ctx, 400, 120, 880, 600) {
+        if not _guide_drawn(ctx, 400, 60, 880, 580) {
             ctx.not_done()
             return
         }
@@ -396,13 +411,13 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 25 {
-        if not _settled(ctx, 400, 120, 880, 600) {
+        if not _settled(ctx, 400, 60, 880, 580) {
             ctx.not_done()
             return
         }
         # W11: the torus capture. An off-by-one on either rim changes eight cells, and with the depth test
         # off every one of them is painted.
-        ctx.screenshot().equals(r"screenshots/edge_shape_cutoff_torus_rim", 400, 120, 880, 600)
+        ctx.screenshot().equals(r"screenshots/edge_shape_cutoff_torus_rim", 400, 60, 880, 580)
         step = 26
         ctx.not_done()
         return
@@ -515,7 +530,7 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 38 {
-        if not _guide_drawn(ctx, 400, 120, 880, 600) {
+        if not _guide_drawn(ctx, 400, 60, 880, 580) {
             ctx.not_done()
             return
         }
@@ -527,12 +542,14 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 39 {
-        if not _settled(ctx, 400, 120, 880, 600) {
+        if not _settled(ctx, 400, 60, 880, 580) {
             ctx.not_done()
             return
         }
-        # W13: the cone capture at the radius bound.
-        ctx.screenshot().equals(r"screenshots/edge_shape_cutoff_cone_radius", 400, 120, 880, 600)
+        # W13: the cone capture at radius 2.5, height 2.5. A strict `<` on `r <= radius + 0.5` drops the
+        # four cells at r = 3.0; `>` on the second arm's inner bound drops four, and `<=` on either upper
+        # bound adds five.
+        ctx.screenshot().equals(r"screenshots/edge_shape_cutoff_cone_radius", 400, 60, 880, 580)
         step = 40
         ctx.not_done()
         return
@@ -611,7 +628,7 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 48 {
-        if not _guide_drawn(ctx, 400, 120, 880, 600) {
+        if not _guide_drawn(ctx, 400, 60, 880, 580) {
             ctx.not_done()
             return
         }
@@ -623,14 +640,14 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 49 {
-        if not _settled(ctx, 400, 120, 880, 600) {
+        if not _settled(ctx, 400, 60, 880, 580) {
             ctx.not_done()
             return
         }
         # W14: radius 2, height 1. The first edge arm is `edge >= |z| - 0.5` and `edge < |z| + 0.5`, and
         # four cells sit on each. The second arm has no cell on either bound here, so this capture pins the
         # first arm alone and the one above pins the radius and the second arm.
-        ctx.screenshot().equals(r"screenshots/edge_shape_cutoff_cone_edge", 400, 120, 880, 600)
+        ctx.screenshot().equals(r"screenshots/edge_shape_cutoff_cone_edge", 400, 60, 880, 580)
         step = 50
         ctx.not_done()
         return
@@ -750,7 +767,7 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 63 {
-        if not _guide_drawn(ctx, 400, 120, 880, 600) {
+        if not _guide_drawn(ctx, 400, 60, 880, 580) {
             ctx.not_done()
             return
         }
@@ -762,13 +779,13 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 64 {
-        if not _settled(ctx, 400, 120, 880, 600) {
+        if not _settled(ctx, 400, 60, 880, 580) {
             ctx.not_done()
             return
         }
-        # W16: the paraboloid capture. `term >= c` decides nine cells, and each of the three arms decides
-        # its own; a port that moved any of the four comparisons changes the set.
-        ctx.screenshot().equals(r"screenshots/edge_shape_cutoff_paraboloid_term", 400, 120, 880, 600)
+        # W16: the paraboloid capture. `term >= c` holds nine cells, the along-a and along-b arms twelve
+        # each and `term < c + 1` eight, so moving any of the four comparisons changes the set.
+        ctx.screenshot().equals(r"screenshots/edge_shape_cutoff_paraboloid_term", 400, 60, 880, 580)
         step = 65
         ctx.not_done()
         return
@@ -840,8 +857,8 @@ export tick(ctx: TestTickContext) {
 
     if step == 72 {
         # W17: the Ellipse rows are Direction 0, Semi Y 1, Semi Z 2, Depth 3, Even mode 4. Direction X
-        # steps back to Z, which faces the camera with Semi Y across and Semi Z up. Both axes 5.5 put eight
-        # cells exactly on r2_outer = 1.
+        # steps back to Z, which faces the camera with Semi X across and Semi Y up. Both axes 5.5 put
+        # eight cells exactly on r2_outer = 1.
         ctx.click_screen(280, 80, 0)
         step = 73
         ctx.not_done()
@@ -881,7 +898,7 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 77 {
-        if not _guide_drawn(ctx, 400, 120, 880, 600) {
+        if not _guide_drawn(ctx, 400, 60, 880, 580) {
             ctx.not_done()
             return
         }
@@ -893,14 +910,15 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 78 {
-        if not _settled(ctx, 400, 120, 880, 600) {
+        if not _settled(ctx, 400, 60, 880, 580) {
             ctx.not_done()
             return
         }
         # W18: the ellipse capture. The inverted `r2_outer >= 1` test keeps the eight cells on the outer
-        # boundary; `>` would drop them. The ring is 11 blocks across, 246 pixels at this distance, so the
-        # same 480-pixel crop holds it.
-        ctx.screenshot().equals(r"screenshots/edge_shape_cutoff_ellipse_rim", 400, 120, 880, 600)
+        # boundary; `>` would drop them. The drawn cells span thirteen blocks, about 380 pixels at this
+        # distance, so the crop holds the ring with about fifty pixels either side and twice as much
+        # below it as above.
+        ctx.screenshot().equals(r"screenshots/edge_shape_cutoff_ellipse_rim", 400, 60, 880, 580)
         step = 79
         ctx.not_done()
         return
@@ -991,7 +1009,7 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 88 {
-        if not _guide_drawn(ctx, 400, 120, 880, 600) {
+        if not _guide_drawn(ctx, 400, 60, 880, 580) {
             ctx.not_done()
             return
         }
@@ -1003,13 +1021,13 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 89 {
-        if not _settled(ctx, 400, 120, 880, 600) {
+        if not _settled(ctx, 400, 60, 880, 580) {
             ctx.not_done()
             return
         }
         # W20: the pyramid capture. The lower angle window is inclusive; the twelve cells on it are the
-        # four side edges of each of the four rows. An exclusive lower bound drops all twelve.
-        ctx.screenshot().equals(r"screenshots/edge_shape_cutoff_pyramid_angle", 400, 120, 880, 600)
+        # four side edges of each of the three rows. An exclusive lower bound drops all twelve.
+        ctx.screenshot().equals(r"screenshots/edge_shape_cutoff_pyramid_angle", 400, 60, 880, 580)
         step = 90
         ctx.not_done()
         return
@@ -1200,8 +1218,7 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 110 {
-        # W26: put the run back the way it was found: the guide off, the depth test on and the Shape tab
-        # showing.
+        # W26: put the run back the way it was found: the guide off and the depth test on.
         ctx.click_screen(15, 15, 0)
         step = 111
         ctx.not_done()
@@ -1334,7 +1351,7 @@ local _settled(ctx: TestTickContext, x1: number, y1: number, x2: number, y2: num
 local _strip_settled(ctx: TestTickContext) bool {
     strip_tries = strip_tries + 1
     if strip_tries > 400 {
-        ctx.assert(false, "The chrome's count strip was still moving after 400 captures, so it cannot be pinned.")
+        ctx.assert(false, "The count strip was still moving after 400 captures, so it cannot be pinned.")
         return false
     }
     if not strip_a.has() {
@@ -1363,9 +1380,9 @@ local _strip_settled(ctx: TestTickContext) bool {
     return strip_run >= 39
 }
 
-# Types a number into a property row's field and presses its Set: the field at (290, 70 + 20*row) is
+# Types a number into a property row's field and presses its Set: the field at (315, 80 + 20*row) is
 # clicked, Home moves the caret before the old value, twenty Deletes empty a field of any width the
-# panel has, the digits are typed one key at a time, and Set at (340, 70 + 20*row) applies it. One
+# panel has, the digits are typed one key at a time, and Set at (355, 80 + 20*row) applies it. One
 # tick does the whole edit, as the config test does.
 
 local _type_property(ctx: TestTickContext, row: number, text: string) {
