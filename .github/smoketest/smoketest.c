@@ -154,6 +154,7 @@ enum kind {
     K_RANDOM,
     K_BLOCKDROP,
     K_RENDER_CTX,
+    K_FRAME_CTX,
 };
 // What a Screenshot's capture recorded, as GrugScreenshot holds it: the rectangle it read and a
 // token of the drawn state the frame had. Capturing replaces the entity in the game, so the fields
@@ -2317,6 +2318,63 @@ static union grug_value hf_give_item_stack(ARGS) {
 REGISTER(NULL, "give_item_stack", hf_give_item_stack);
 
 // =============================================================================================
+// SECTION: Recorded draws
+// =============================================================================================
+// The smoketest paints nothing, so a chunk or frame pass records what a mod asked to draw: the kind
+// of draw, the resource, item or liquid it names, and its coordinates or arguments. Two captures of
+// one session compare this record instead of pixels (#2183). A call the game would refuse rather
+// than draw raises a grug error, which stops the export at that call and records nothing for it, so
+// the draws made before it stay in the frame.
+enum draw_kind { DRAW_BOX, DRAW_MODEL, DRAW_ITEM, DRAW_LIQUID, DRAW_LINE, DRAW_TRIANGLE };
+struct draw {
+    enum draw_kind kind;
+    const char* name;  // a texture, model, item or liquid name, or NULL for a line or triangle
+    double v[10];      // a triangle's three corners and its colour, the most any draw carries
+    int nv;
+};
+struct draw_list { struct draw* d; size_t n, cap; };
+// The draws of the chunk pass or frame pass being built, and the hash of the last completed frame's
+// draws (chunk geometry included), which a capture reads. `recording` is on only while a frame is
+// being built, so a world pass of another kind, such as a screen's, cannot add a draw to it.
+static struct draw_list frame_draws, chunk_draws;
+static bool frame_recording;
+static uint64_t last_frame_draws;
+// A per-render_frame budget of the unit cubes its draw_box calls cover.
+static long frame_box_cubes;
+static struct draw_list* cur_chunk;  // the list a chunk pass records into, NULL outside one
+
+static struct obj* pass_ctx(const union grug_value a[], enum kind kind, const char* method, const char* pass);
+static void draws_clear(struct draw_list* l) { l->n = 0; }
+static void draws_add(struct draw_list* l, enum draw_kind kind, const char* name, const double* v, int nv) {
+    if (l->n == l->cap) { l->cap = l->cap ? l->cap * 2 : 16; l->d = xrealloc(l->d, l->cap * sizeof *l->d); }
+    struct draw* d = &l->d[l->n++];
+    d->kind = kind;
+    // The name outlives the call that named it, as every string the host keeps does, because the
+    // list is hashed after the pass has returned.
+    d->name = name ? keep(xstrdup(name)) : NULL;
+    d->nv = nv;
+    for (int i = 0; i < nv; i++) d->v[i] = v[i];
+}
+static uint64_t draws_mix(uint64_t h, uint64_t v) { h ^= v; return h * 1099511628211ULL; }
+static uint64_t draws_mix_double(uint64_t h, double d) { uint64_t bits; memcpy(&bits, &d, sizeof bits); return draws_mix(h, bits); }
+static uint64_t draws_mix_text(uint64_t h, const char* s) {
+    for (; s && *s; s++) h = draws_mix(h, (unsigned char)*s);  // SMOKETEST_EXCL_BRANCH: draws_hash passes "" for a draw with no name, so no caller passes NULL and the NULL arm has no test
+    return draws_mix(h, 0xff);
+}
+static uint64_t draws_hash(const struct draw_list* l) {
+    uint64_t h = 1469598103934665603ULL;
+    h = draws_mix(h, l->n);
+    for (size_t i = 0; i < l->n; i++) {
+        const struct draw* d = &l->d[i];
+        h = draws_mix(h, (uint64_t)d->kind);
+        h = draws_mix_text(h, d->name ? d->name : "");
+        h = draws_mix(h, (uint64_t)d->nv);
+        for (int j = 0; j < d->nv; j++) h = draws_mix_double(h, d->v[j]);
+    }
+    return h;
+}
+
+// =============================================================================================
 // SECTION: BlockEntity
 // =============================================================================================
 // Block entities. A block with a BlockEntity script gets a grug entity when it is placed, whose
@@ -2345,6 +2403,12 @@ struct be {
     bool output_taken;    // the script declares an output_taken export, which a take of the cached result runs
     bool has_result; const char* res_name; double res_count, res_damage;  // the cached crafting result
     bool has_insertable, has_extractable; double ins_first, ins_last, ext_first, ext_last;  // declared slot ranges
+    // The chunk mesh a custom render builds, cached as the hash of what its render() drew, and the
+    // frame hook the entity has.
+    bool custom_render, has_render, has_render_frame;
+    bool chunk_dirty;         // a rebuild is owed: the entity is new or its script asked for one
+    long built_world_rev;     // the world revision the cached draws were built from
+    uint64_t chunk_hash;      // what the cached chunk draws hashed to
 };
 static struct be* bes;
 static size_t nbes, capbes;
@@ -2416,6 +2480,7 @@ static void call_contained(void* entity, uint64_t fn, const union grug_value* ar
 // refused, as the game refuses it.
 static double world_pass_serial;  // 0 while no pass is open
 static double world_pass_count;   // the serial the last opened pass took, which never repeats
+static double frame_pass_serial;  // 0 while no render_frame pass is open
 static bool world_depth_test;     // what the open world pass asked its geometry to be drawn with
 static double overlay_key_code;
 static bool overlay_ctrl;
@@ -2687,11 +2752,15 @@ enum { BLOCK_UNRESOLVED = -2, BLOCK_NO_ENTITY = -1 };  // anything else is the B
 // Runs Block.init once per name per test and answers the block's BlockEntity file. A "grug:" name
 // that no Block script declares is unresolved (expect_place_block_unknown-Test); a name of another
 // namespace has no table here and is taken as given.
+static uint64_t be_render_fn = UINT64_MAX;
+static uint64_t be_frame_fn = UINT64_MAX;
 static long resolved_slots;  // the inventory size of the block resolve_block last answered
+static bool resolved_custom_render;  // whether that block draws its own chunk geometry
 static long resolve_block(const char* name) {
     resolved_slots = 0;
+    resolved_custom_render = false;
     if (strncmp(name, "grug:", 5)) return BLOCK_NO_ENTITY;
-    for (size_t i = 0; i < nblockdefs; i++) if (!strcmp(blockdefs[i].name, name)) { resolved_slots = blockdefs[i].slots; return blockdefs[i].be_file; }
+    for (size_t i = 0; i < nblockdefs; i++) if (!strcmp(blockdefs[i].name, name)) { resolved_slots = blockdefs[i].slots; resolved_custom_render = blockdefs[i].custom_render; return blockdefs[i].be_file; }
     for (size_t i = 0; i < G.f.len; i++) {
         struct grug_file_info* fi = &G.f.ptr[i];
         if (fi->file_id == UINT64_MAX || !fi->entity_type || strcmp(fi->entity_type, "Block") || strcmp(fi->entity_name, name + 5)) continue;
@@ -2739,6 +2808,7 @@ static long resolve_block(const char* name) {
         // block that never declared one reports its hardness; the loaders then apply the declaration.
         blockdefs[idx].resistance = has_resistance ? resistance : hardness;
         resolved_slots = slots;
+        resolved_custom_render = custom_render;
         grug_deinit_entity(g_state, ent);
         return result;
     }
@@ -2814,12 +2884,16 @@ static bool file_has_export(long file, const char* name) {
     buf[n] = 0;
     return strstr(buf, needle) != NULL;
 }
-static void make_be(long x, long y, long z, long file, long slots) {
+static void make_be(long x, long y, long z, long file, long slots, bool custom_render) {
     if (nbes == capbes) { capbes = capbes ? capbes * 2 : 32; bes = xrealloc(bes, capbes * sizeof *bes); }
     size_t idx = nbes++;  // an index, not a pointer: the member scope below can place blocks
     memset(&bes[idx], 0, sizeof bes[idx]);
     bes[idx].live = true; bes[idx].x = x; bes[idx].y = y; bes[idx].z = z;
     give_slots(&bes[idx], slots);
+    bes[idx].custom_render = custom_render;
+    bes[idx].has_render = file_has_export(file, "render");
+    bes[idx].has_render_frame = file_has_export(file, "render_frame");
+    bes[idx].chunk_dirty = true;  // the mesh of a new block entity is built on its first frame
     bes[idx].item_extracted = file_has_export(file, "item_extracted");
     bes[idx].item_inserted = file_has_export(file, "item_inserted");
     bes[idx].output_taken = file_has_export(file, "output_taken");
@@ -2841,7 +2915,7 @@ static void on_block_placed(long x, long y, long z, const char* name) {
     if (old) free_be(old);
     long file = resolve_block(name);
     long slots = resolved_slots;
-    if (file >= 0) make_be(x, y, z, file, slots);
+    if (file >= 0) make_be(x, y, z, file, slots, resolved_custom_render);
     else if (!strcmp(name, "minecraft:chest") || !strcmp(name, "minecraft:spawner") || (file == BLOCK_NO_ENTITY && !strncmp(name, "grug:", 5))) {
         // The vanilla chest (chest_inventory-Test and inventory_size-Test assert its 27 slots,
         // power-Test and expect_receive_energy_not_a_receiver-Test that it is no receiver), the
@@ -3657,16 +3731,62 @@ static union grug_value BE_get_liquid_capacity(ARGS) {
 }
 REGISTER("BlockEntity", "get_liquid_capacity", BE_get_liquid_capacity);
 
-// The frame pass is not modelled (RenderFrameContext.draw_item has no entry here either), so no
-// committed test can call this; the entry exists so the contract counts it and a script that calls
-// it by mistake is told what is missing rather than silently drawing nothing.
-// SMOKETEST_EXCL_START: only a render_frame can call this, and the smoketest runs no frame pass
+// RenderFrameContext.draw_liquid: a liquid's own still texture on a box, recorded for the frame the
+// way the tank's column is. The name has to be a liquid the game knows and the box's corners have to
+// be the right way round, as RenderContext.draw_box's do.
 static union grug_value RFC_draw_liquid(ARGS) {
     UNUSED;
-    return fail("RenderFrameContext.draw_liquid: the smoketest models no frame pass");
+    if (!pass_ctx(a, K_FRAME_CTX, "RenderFrameContext.draw_liquid", "render_frame")) return none();  // SMOKETEST_EXCL_BRANCH: no committed test saves a frame context and calls it after the pass, which is the only way this refuses; the Java unit test covers it
+    const char* liquid = canonical_liquid(a[1]._string);
+    if (!liquid) return fail("RenderFrameContext.draw_liquid: %s is not a liquid.", a[1]._string);  // SMOKETEST_EXCL: every committed draw_liquid names water or the liquid a tank holds, so no test asks for a name that is not a liquid
+    if (!(a[2]._number <= a[5]._number && a[3]._number <= a[6]._number && a[4]._number <= a[7]._number))  // SMOKETEST_EXCL_BRANCH: every committed draw_liquid draws a box the right way round; a test for this refusal would be a new fixture, not a port
+        return fail("RenderFrameContext.draw_liquid: The box was not recorded. Its corners have to be the right way round: the first of each pair is the near corner and must be no greater than the second.");  // SMOKETEST_EXCL: as above
+    for (int i = 2; i <= 7; i++)  // SMOKETEST_EXCL_BRANCH: a committed test would have to draw a liquid at a non-finite corner, which no mod does
+        if (!isfinite(a[i]._number)) return fail("RenderFrameContext.draw_liquid: The corners have to be finite, and one was not.");  // SMOKETEST_EXCL: as above
+    double v[6] = {a[2]._number, a[3]._number, a[4]._number, a[5]._number, a[6]._number, a[7]._number};
+    draws_add(&frame_draws, DRAW_LIQUID, liquid, v, 6);
+    return none();
 }
-// SMOKETEST_EXCL_STOP
 REGISTER("RenderFrameContext", "draw_liquid", RFC_draw_liquid);
+
+// RenderFrameContext.camera_yaw and .partial_tick: the direction the camera looks in and how much of
+// the tick has passed, which a frame that turns a sprite or interpolates a moving part reads. The
+// smoketest has one camera and no sub-tick motion, so both answers are fixed: the camera looks
+// towards positive z, and half the tick has passed.
+static union grug_value RFC_camera_yaw(ARGS) {
+    UNUSED;
+    if (!pass_ctx(a, K_FRAME_CTX, "RenderFrameContext.camera_yaw", "render_frame")) return num(0);  // SMOKETEST_EXCL_BRANCH: a saved frame context is refused, and no committed test saves one for later
+    return num(0);
+}
+REGISTER("RenderFrameContext", "camera_yaw", RFC_camera_yaw);
+static union grug_value RFC_partial_tick(ARGS) {
+    UNUSED;
+    if (!pass_ctx(a, K_FRAME_CTX, "RenderFrameContext.partial_tick", "render_frame")) return num(0);  // SMOKETEST_EXCL_BRANCH: a saved frame context is refused, and no committed test saves one for later
+    return num(0.5);
+}
+REGISTER("RenderFrameContext", "partial_tick", RFC_partial_tick);
+
+// RenderFrameContext.draw_item: one stack drawn the way the game draws a dropped item, recorded for
+// the frame. A count of 0 draws nothing at all, and a count or damage that is not a whole number from
+// 0 up, or a position that is not finite, is reported and nothing is drawn.
+static union grug_value RFC_draw_item(ARGS) {
+    UNUSED;
+    if (!pass_ctx(a, K_FRAME_CTX, "RenderFrameContext.draw_item", "render_frame")) return none();  // SMOKETEST_EXCL_BRANCH: a saved frame context is refused, and no committed test saves one for later
+    struct obj* item = get_obj(a[1]._id, K_ITEM);
+    if (!item) return fail("RenderFrameContext.draw_item: not an Item");  // SMOKETEST_EXCL_BRANCH: grug type-checks the argument, so a test cannot pass anything but an Item
+    double damage = a[2]._number, count = a[3]._number;
+    if (!is_whole(damage) || damage < 0 || damage > 2147483647.0)  // SMOKETEST_EXCL_BRANCH: every committed draw_item passes a damage of 0, so no test asks for a refused one
+        return fail("RenderFrameContext.draw_item: The damage has to be a whole number from 0 to 2147483647, and %g is not one.", damage);  // SMOKETEST_EXCL: as above
+    if (!is_whole(count) || count < 0 || count > 2147483647.0)  // SMOKETEST_EXCL_BRANCH: the only refused count a committed test asks for is 1.5 (coverage_frame_box), so the negative and above-maximum arms have no test
+        return fail("RenderFrameContext.draw_item: The count has to be a whole number from 0 to 2147483647, and %g is not one.", count);
+    for (int i = 4; i <= 6; i++)  // SMOKETEST_EXCL_BRANCH: every committed draw_item passes a finite position, so no test asks for a refused one
+        if (!isfinite(a[i]._number)) return fail("RenderFrameContext.draw_item: The position has to be finite, and one of its coordinates was not.");  // SMOKETEST_EXCL: as above
+    if (count == 0) return none();  // SMOKETEST_EXCL_BRANCH: every committed draw_item that runs at all asks for at least one copy
+    double v[6] = {damage, count, a[4]._number, a[5]._number, a[6]._number, 0};
+    draws_add(&frame_draws, DRAW_ITEM, item->str, v, 5);
+    return none();
+}
+REGISTER("RenderFrameContext", "draw_item", RFC_draw_item);
 
 static union grug_value TTC_tick_block_entity(ARGS) {
     UNUSED;
@@ -3762,15 +3882,17 @@ static union grug_value BE_get_saved_number(ARGS) {
 }
 REGISTER("BlockEntity", "get_saved_number", BE_get_saved_number);
 // redraw asks the client to build the block's geometry again on its next frame, after the host marks
-// the world changed. The toy draws no frame, so there is no geometry to rebuild and no state it can
-// alter, but the frame the game owes is the same work world_written marks, so a test that waits for
-// the world to settle after a redraw waits for that frame as it would on a loader. Only a grug block
-// entity has a render function (expect_redraw_on_a_chest-Test).
+// the world changed. The toy builds a block entity's chunk geometry in its frame pass, so redraw marks
+// the cached draws for a rebuild and the next frame runs render() again; world_written marks the same
+// wait a loader owes, so a test that waits for the world to settle after a redraw waits for that
+// frame as it would on a loader. Only a grug block entity has a render function
+// (expect_redraw_on_a_chest-Test).
 static union grug_value BE_redraw(ARGS) {
     UNUSED;
     struct be* b = be_of(a[0]._id);
     if (!b) return fail("BlockEntity.redraw: not a live block entity");  // SMOKETEST_EXCL: no committed test
     if (!b->entity) return fail("redraw: Only a grug block entity has a render function to draw again.");
+    b->chunk_dirty = true;  // the client builds the block's geometry again on its next frame
     world_written(2);
     return none();
 }
@@ -5068,7 +5190,10 @@ REGISTER("Color", "rgba", Color_rgba);
 static struct obj* pass_ctx(const union grug_value a[], enum kind kind, const char* method, const char* pass) {
     struct obj* o = get_obj(a[0]._id, kind);
     if (!o) { fail("%s: The context is not one this host made.", method); return NULL; }
-    if (world_pass_serial == 0 || o->x != world_pass_serial) {
+    // A frame pass has its own serial: a render_frame export can place a block and so run a chunk
+    // pass inside the frame's own, and the two must not accept each other's saved contexts.
+    double serial = kind == K_FRAME_CTX ? frame_pass_serial : world_pass_serial;
+    if (serial == 0 || o->x != serial) {  // SMOKETEST_EXCL_BRANCH: no committed test saves a context and uses it after its pass, which is the only way to reach the refusal; the Java unit test covers it
         fail("%s: Only legal on the context %s() was passed, while that call is running: a context saved for later is refused.", method, pass);
         return NULL;
     }
@@ -5145,6 +5270,10 @@ static union grug_value OverlayWorldContext_draw_line(ARGS) {
     for (int i = 1; i <= 6; i++)
         if (!isfinite(a[i]._number)) return fail("OverlayWorldContext.draw_line: The endpoints have to be finite, and one was not.");
     world_overlay_drawn_flag = true;
+    if (frame_recording) {  // SMOKETEST_EXCL_BRANCH: the host renders the world overlay only inside the frame pass, which sets frame_recording, so no committed test reaches the false arm
+        double v[7] = {a[1]._number, a[2]._number, a[3]._number, a[4]._number, a[5]._number, a[6]._number, get_obj(a[7]._id, K_COLOR)->x};
+        draws_add(&frame_draws, DRAW_LINE, NULL, v, 7);
+    }
     return none();
 }
 REGISTER("OverlayWorldContext", "draw_line", OverlayWorldContext_draw_line);
@@ -5155,6 +5284,11 @@ static union grug_value OverlayWorldContext_draw_triangle(ARGS) {
     for (int i = 1; i <= 9; i++)
         if (!isfinite(a[i]._number)) return fail("OverlayWorldContext.draw_triangle: The corners have to be finite, and one was not.");
     world_overlay_drawn_flag = true;
+    if (frame_recording) {  // SMOKETEST_EXCL_BRANCH: as draw_line, the world overlay runs only inside the frame pass, so no committed test reaches the false arm
+        double v[10] = {a[1]._number, a[2]._number, a[3]._number, a[4]._number, a[5]._number, a[6]._number,
+                        a[7]._number, a[8]._number, a[9]._number, get_obj(a[10]._id, K_COLOR)->x};
+        draws_add(&frame_draws, DRAW_TRIANGLE, NULL, v, 10);
+    }
     return none();
 }
 REGISTER("OverlayWorldContext", "draw_triangle", OverlayWorldContext_draw_triangle);
@@ -5790,7 +5924,6 @@ REGISTER("TestTickContext", "set_box_radius", TTC_set_box_radius);
 // No committed test asserts that refusal: 1.20.6's mining_crack asks the baked model instead of
 // running the block's render, so a mods/coverage test would redden that loader, and the branch stays
 // because a mod can draw a reversed box and mod_api.json requires the report.
-static uint64_t be_render_fn = UINT64_MAX;
 static long render_boxes;  // the boxes the render pass mining_crack is running has drawn so far
 static union grug_value RenderContext_draw_box(ARGS) {
     UNUSED;
@@ -5798,6 +5931,10 @@ static union grug_value RenderContext_draw_box(ARGS) {
     if (!(a[1]._number <= a[4]._number && a[2]._number <= a[5]._number && a[3]._number <= a[6]._number))  // SMOKETEST_EXCL_BRANCH: 1.20.6's mining_crack asks the baked model instead of running the block's render, so a committed test for this refusal would redden that loader; the valid-box path is coverage_render_mining's
         return fail("RenderContext.draw_box: The box was not recorded. Its corners have to be the right way round: the first of each pair is the near corner and must be no greater than the second, so draw_box(0, 0, 0, 1, 1, 1) and not draw_box(1, 0, 0, 0, 1, 1).");  // SMOKETEST_EXCL: 1.20.6's mining_crack asks the baked model instead of running the block's render, so a committed test for this refusal would redden that loader
     render_boxes++;
+    if (cur_chunk) {
+        double v[6] = {a[1]._number, a[2]._number, a[3]._number, a[4]._number, a[5]._number, a[6]._number};
+        draws_add(cur_chunk, DRAW_BOX, NULL, v, 6);
+    }
     return none();
 }
 REGISTER("RenderContext", "draw_box", RenderContext_draw_box);
@@ -5838,25 +5975,22 @@ static union grug_value TTC_mining_crack(ARGS) {
 }
 REGISTER("TestTickContext", "mining_crack", TTC_mining_crack);
 
-// Screenshots (#1548, #1586). This host paints nothing, so a capture holds the rectangle it was
-// asked for and a token of the drawn state the frame had: the screen that is up, whether the test
-// mod's world overlay drew, and where the player stands. Two captures of one state are 0% changed
-// and a state that differs is 100%. A placed block is not in the token, because no world is drawn
-// here, so the rendering tests that need a real frame still fail rather than passing on a change
-// nothing drew.
+// Screenshots (#1548, #1586, #2183). This host paints nothing, so a capture holds the rectangle it
+// was asked for and the record of what the last frame was asked to draw: the chunk geometry a
+// custom render built and each block entity's render_frame, with the screen that is up, whether the
+// test mod's world overlay drew, and where the player stands. Two captures of one record are 0%
+// changed and a record that differs is 100%. A plainer block still is not in the record, because
+// the game draws it from its baked model and no mod asked for anything, so the rendering tests that
+// need a real frame still fail rather than passing on a change nothing drew.
 #define SHOT_FRAME_W 1280
 #define SHOT_FRAME_H 720
 static uint64_t shot_mix(uint64_t h, uint64_t v) { h ^= v; return h * 1099511628211ULL; }
 static uint64_t shot_mix_double(uint64_t h, double d) { uint64_t bits; memcpy(&bits, &d, sizeof bits); return shot_mix(h, bits); }
-static uint64_t shot_mix_string(uint64_t h, const char* s) {
-    for (; s && *s; s++) h = shot_mix(h, (unsigned char)*s);
-    return shot_mix(h, 0xff);  // a terminator, so "a" and "ab" do not mix the same
-}
-// The drawn state a capture reads: which screen is up, whether the test mod's world overlay drew
-// the last frame, and where the player stands. A block entity's saved numbers and strings are its
-// renderer's inputs too (the tank's column is drawn from its saved liquid and amount), so they are
-// part of the state a world frame shows; a test that fills a tank between two captures then sees a
-// difference, though a host that paints nothing cannot say which pixels differ.
+// The drawn record a capture reads: what the last completed frame's passes were asked to draw,
+// with which screen is up, whether the test mod's world overlay drew, and where the player stands.
+// The flags and the position are read now rather than at the frame, because a screen opens or the
+// camera moves inside the tick that captures. The draws are the frame's own, because a capture
+// taken now shows the frame already drawn, not one the tick has yet to build.
 static uint64_t shot_content(void) {
     uint64_t h = 1469598103934665603ULL;
     h = shot_mix(h, screen_is_open ? 1u : 0u);
@@ -5865,28 +5999,77 @@ static uint64_t shot_content(void) {
     h = shot_mix_double(h, player_x);
     h = shot_mix_double(h, player_y);
     h = shot_mix_double(h, player_z);
+    h = shot_mix(h, last_frame_draws);
+    return h;
+}
+// Builds one block entity's chunk geometry: runs its render() with a context of its own and keeps
+// the hash of what it drew. A rebuild is owed when the entity is new, when the world changed (the
+// render may read a neighbour, so any change could be its own block's), and when redraw() asked for
+// one; a saved-number write alone leaves the cache, which is what a both-kind block's frame pass
+// reads without a rebuild (#1162). An error a render raises is contained and records the draws made
+// before it, as the game's chunk build keeps the geometry it already tesselated. The render can
+// place a block and so replace this entity or move `bes`, so no pointer is held across the call.
+static void build_chunk(size_t idx) {
+    if (idx >= nbes || !bes[idx].live || !bes[idx].entity) return;  // SMOKETEST_EXCL_BRANCH: no committed test makes a render() place a block that replaces its own entity, so the guard has no test
+    draws_clear(&chunk_draws);
+    frame_box_cubes = 0;
+    // The pass is built from the world as it stands now, and the request is cleared before the call
+    // so a redraw() the render raises survives it. A block the render places moves the revision, so
+    // the mesh is stale and the next frame rebuilds it.
+    long rev = world_rev;
+    bes[idx].chunk_dirty = false;
+    cur_chunk = &chunk_draws;
+    world_pass_serial = ++world_pass_count;
+    uint64_t ctx = new_obj(K_RENDER_CTX);
+    objs[ctx - 1].x = world_pass_serial;
+    union grug_value arg = id(ctx);
+    call_contained(bes[idx].entity, be_render_fn, &arg, 1);
+    cur_chunk = NULL;
+    world_pass_serial = 0;
+    if (idx < nbes && bes[idx].live) {  // SMOKETEST_EXCL_BRANCH: as above, the re-check after the call has no committed test that removes the entity
+        bes[idx].chunk_hash = draws_hash(&chunk_draws);
+        bes[idx].built_world_rev = rev;
+    }
+}
+
+// The chunk meshes and then the frame hooks of every live block entity, which is the frame's own
+// pass after the test's tick. Each render_frame gets a fresh context of its own, with a fixed camera
+// yaw and partial tick so a frame is a pure function of the block entity's state, and an error it
+// raises is contained and stops that entity's draws at the call. The chunk hashes join the content
+// after the passes, because a rebuild reads the state the tick left.
+static void frame_pass(void) {
+    for (size_t i = 0; i < nbes; i++) {
+        struct be* b = &bes[i];
+        if (!b->live || !b->entity || !b->custom_render || !b->has_render) continue;
+        if (!b->chunk_dirty && b->built_world_rev == world_rev) continue;
+        build_chunk(i);
+    }
+    for (size_t i = 0; i < nbes; i++) {
+        struct be* b = &bes[i];
+        if (!b->live || !b->entity || !b->has_render_frame) continue;
+        void* entity = b->entity;
+        frame_box_cubes = 0;
+        frame_pass_serial = ++world_pass_count;
+        uint64_t ctx = new_obj(K_FRAME_CTX);
+        objs[ctx - 1].x = frame_pass_serial;
+        union grug_value arg = id(ctx);
+        call_contained(entity, be_frame_fn, &arg, 1);
+        frame_pass_serial = 0;
+    }
+    last_frame_draws = draws_hash(&frame_draws);
+    // A block entity is a block the frame shows, so where each one stands is part of the content: a
+    // wall a test places changes the frame even when the mod draws nothing for it, as it changes
+    // pixels on a loader. Its chunk geometry joins that when render() drew some, which is the only
+    // world geometry this host can name; a block with no block entity draws vanilla geometry it
+    // cannot model and is left out, as the drawn state it replaced was.
     for (size_t i = 0; i < nbes; i++) {
         struct be* b = &bes[i];
         if (!b->live) continue;
-        h = shot_mix(h, (uint64_t)b->x);
-        h = shot_mix(h, (uint64_t)b->y);
-        h = shot_mix(h, (uint64_t)b->z);
-        h = shot_mix_double(h, b->energy);
-        for (size_t j = 0; j < b->nnums; j++) {
-            h = shot_mix_string(h, b->nums[j].k);
-            h = shot_mix_double(h, b->nums[j].v);
-        }
-        for (size_t j = 0; j < b->nstrs; j++) {
-            h = shot_mix_string(h, b->strs[j].k);
-            h = shot_mix_string(h, b->strs[j].v);
-        }
-        for (size_t j = 0; j < b->nslots; j++) {
-            h = shot_mix(h, b->slots[j].has ? b->slots[j].item : 0);
-            h = shot_mix_double(h, b->slots[j].count);
-            h = shot_mix_double(h, b->slots[j].damage);
-        }
+        last_frame_draws = draws_mix(last_frame_draws, (uint64_t)b->x);
+        last_frame_draws = draws_mix(last_frame_draws, (uint64_t)b->y);
+        last_frame_draws = draws_mix(last_frame_draws, (uint64_t)b->z);
+        last_frame_draws = draws_mix(last_frame_draws, b->chunk_hash);
     }
-    return h;
 }
 // GrugScreenshots.rectangleProblem: the frame's coordinate range first, in x1, y1, x2, y2 order,
 // then the rectangle the truncated values leave, with the host's wording. The truncation is the
@@ -8026,32 +8209,145 @@ static int read_asset(const char* mod, const char* path, const char* who, const 
     // SMOKETEST_EXCL_STOP
     return read_regular(full, who, out);
 }
-// A frame draw still cannot model the frame pass, but RenderFrameContext.draw_box's arguments are
-// checked first, as the game checks them, so a texture the mod does not ship and a box whose corners
-// are the wrong way round are reported as the entry promises rather than as a missing pass. It lives
-// here because that check reads the mod's assets, and this is where the asset reader is.
-// SMOKETEST_EXCL_START: only a render_frame can call this, and the smoketest runs no frame pass
+// A draw's resource names a file the mod ships, as grug writes one: <mod>/assets/<namespace>/ followed
+// by the tree the entry reads, textures/block/ or models/. A resource that names no file there, or one
+// that climbs out of the tree with .., is refused rather than read, so a mod draws no texture or model
+// from outside its own assets, as the game refuses it. The named mod and the path inside it come back
+// separately, because the asset reader takes the two.
+static const char* asset_mod_path(const char* resource, const char* tree, const char** path) {
+    const char* assets = strstr(resource, "/assets/");
+    if (!assets || assets == resource) return NULL;  // SMOKETEST_EXCL_BRANCH: every committed draw names a file under a mod's assets/
+    const char* ns = assets + 8;
+    const char* slash = strchr(ns, '/');
+    if (!slash || slash == ns) return NULL;  // SMOKETEST_EXCL_BRANCH: every committed draw names a namespace before its path
+    if (strstr(resource, "..")) return NULL;  // SMOKETEST_EXCL_BRANCH: no committed draw climbs out of the assets tree
+    if (strncmp(slash + 1, tree, strlen(tree))) return NULL;
+    size_t len = (size_t)(assets - resource);
+    char* mod = xmalloc(len + 1);
+    memcpy(mod, resource, len);
+    mod[len] = 0;
+    *path = assets + 1;
+    return keep(mod);
+}
+// A PNG starts with its fixed eight-byte signature. A block texture that is not one cannot be
+// stitched into the atlas, so the draw is reported and nothing is drawn, as the entry promises.
+static bool png_header_ok(const char* bytes) {
+    static const unsigned char magic[8] = {0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'};
+    return !memcmp(bytes, magic, sizeof magic);
+}
+// The quote is a named constant, so a line that compares against it holds no quote character and
+// can carry a coverage marker.
+static const char JSON_QUOTE = '"';
+static const char* skip_json_space(const char* p);
+// The value after a model JSON's top-level key, or NULL when the model names no such key. A shipped
+// model names its keys once, at its top level, so the first occurrence is the one that counts.
+static const char* model_value(const char* text, const char* key) {
+    char needle[40];
+    snprintf(needle, sizeof needle, "\"%s\"", key);
+    const char* at = strstr(text, needle);
+    if (!at) return NULL;
+    const char* p = skip_json_space(at + strlen(needle));
+    if (*p != ':') return NULL;  // SMOKETEST_EXCL_BRANCH: every shipped model puts a colon after each of its keys
+    return skip_json_space(p + 1);
+}
+// Whether a model names any elements of its own: an "elements" array that is not empty.
+static bool model_own_elements(const char* text) {
+    const char* at = model_value(text, "elements");
+    if (!at) return false;
+    if (*at != '[') return false;  // SMOKETEST_EXCL_BRANCH: every shipped model's elements value is an array
+    at = skip_json_space(at + 1);
+    return *at != ']';  // SMOKETEST_EXCL_BRANCH: no shipped model has an empty elements array
+}
+// How many elements a model names: one or more, 0 when it and every parent it can reach name none,
+// and -1 when its own file cannot be read. A model that only swaps a texture of its parent's names
+// no elements of its own, so the parent chain is followed the way the game merges the two.
+static int model_elements(const char* mod, const char* path, int depth) {
+    const char* text = NULL;
+    if (read_asset(mod, path, "RenderContext.draw_model", &text) != TREE_FILE) return -1;  // SMOKETEST_EXCL_BRANCH: a committed draw names a model the mod ships, and so does every parent chain it reaches
+    if (model_own_elements(text)) return 1;
+    // SMOKETEST_EXCL_START: the parent chain is followed only by a model that names no elements of
+    // its own, and no committed coverage test draws one: mods/coverage/'s tests draw a model with
+    // its own elements or coverage_model_empty.json, which names no parent either. Only buildcraft's
+    // redstone engine models inherit their elements from a parent in the mod's own tree.
+    const char* parent = model_value(text, "parent");
+    if (!parent) return 0;
+    if (depth >= 16) return 0;
+    if (*parent != JSON_QUOTE) return 0;
+    const char* name = parent + 1;
+    const char* end = strchr(name, JSON_QUOTE);
+    if (!end) return 0;
+    const char* colon = memchr(name, ':', (size_t)(end - name));
+    if (*name == 'm' && !strncmp(name, "minecraft:", 10) && colon) return 0;  // the game's own tree is not shipped here
+    const char* name_path = colon ? colon + 1 : name;
+    char built[512];
+    int n = colon
+        ? snprintf(built, sizeof built, "assets/%.*s/models/%.*s.json", (int)(colon - name), name, (int)(end - name_path), name_path)
+        : snprintf(built, sizeof built, "assets/minecraft/models/%.*s.json", (int)(end - name_path), name_path);
+    if (n < 0 || (size_t)n >= sizeof built) return 0;
+    return model_elements(mod, keep(xstrdup(built)), depth + 1);
+    // SMOKETEST_EXCL_STOP
+}
+// RenderFrameContext.draw_box: a box with one of the mod's own block textures drawn on top of the
+// chunk geometry, recorded for the frame. Every corner has to be finite and the first of each pair
+// the near one, and the box is split into the unit cubes it covers, at most 4096 of them per call and
+// per frame, which is what the loaders' own cube loops bound the work with.
 static union grug_value RFC_draw_box(ARGS) {
     UNUSED;
+    if (!pass_ctx(a, K_FRAME_CTX, "RenderFrameContext.draw_box", "render_frame")) return none();  // SMOKETEST_EXCL_BRANCH: a saved frame context is refused, and no committed test saves one for later
     const char* resource = a[1]._string;
-    const char* assets = strstr(resource, "/assets/");
-    if (!assets || assets == resource) return fail("RenderFrameContext.draw_box: the texture %s is not a file under assets/", resource);
-    size_t mod_length = (size_t)(assets - resource);
-    char* mod_text = xmalloc(mod_length + 1);
-    memcpy(mod_text, resource, mod_length);
-    mod_text[mod_length] = 0;
-    const char* mod = keep(mod_text);
+    const char* path = NULL;
+    const char* mod = asset_mod_path(resource, "textures/block/", &path);
+    if (!mod) return fail("RenderFrameContext.draw_box: %s is not a PNG under the mod's textures/block.", resource);
     const char* bytes = NULL;
-    if (read_asset(mod, assets + 1, "RenderFrameContext.draw_box", &bytes) != TREE_FILE)
-        return fail("RenderFrameContext.draw_box: the texture %s is not a file the mod ships", resource);
+    if (read_asset(mod, path, "RenderFrameContext.draw_box", &bytes) != TREE_FILE)  // SMOKETEST_EXCL_BRANCH: every committed box names a texture the mod ships
+        return fail("RenderFrameContext.draw_box: the texture %s is not a file the mod ships.", resource);  // SMOKETEST_EXCL: as above
+    if (!png_header_ok(bytes))  // SMOKETEST_EXCL_BRANCH: every committed box names a real PNG
+        return fail("RenderFrameContext.draw_box: the texture %s does not hold a PNG image.", resource);  // SMOKETEST_EXCL: as above
     static const char* const axes[3] = {"x", "y", "z"};
     for (int i = 0; i < 3; i++)
         if (a[2 + i]._number > a[5 + i]._number)
-            return fail("RenderFrameContext.draw_box: %s1 has to be at most %s2, and %g is past %g", axes[i], axes[i], a[2 + i]._number, a[5 + i]._number);
-    return fail("RenderFrameContext.draw_box: the smoketest models no frame pass");
+            return fail("RenderFrameContext.draw_box: %s1 has to be at most %s2, and %g is past %g, so the box was not recorded.", axes[i], axes[i], a[2 + i]._number, a[5 + i]._number);
+    for (int i = 2; i <= 7; i++)  // SMOKETEST_EXCL_BRANCH: every committed box has finite corners
+        if (!isfinite(a[i]._number)) return fail("RenderFrameContext.draw_box: Every corner has to be finite, and one was not.");  // SMOKETEST_EXCL: as above
+    double cubes = 1;
+    for (int i = 0; i < 3; i++) cubes *= ceil(a[5 + i]._number) - floor(a[2 + i]._number);
+    if (cubes > 4096) return fail("RenderFrameContext.draw_box: The box covers %g unit cubes, and at most 4096 are drawn at once.", cubes);  // SMOKETEST_EXCL: no committed box covers more than 27 unit cubes
+    if (frame_box_cubes + cubes > 4096) return fail("RenderFrameContext.draw_box: This render_frame has covered more than 4096 unit cubes in all, and the rest was not drawn.");  // SMOKETEST_EXCL: no committed render_frame draws that many boxes
+    frame_box_cubes += (long)cubes;
+    double v[6] = {a[2]._number, a[3]._number, a[4]._number, a[5]._number, a[6]._number, a[7]._number};
+    draws_add(&frame_draws, DRAW_BOX, resource, v, 6);
+    return none();
 }
-// SMOKETEST_EXCL_STOP
 REGISTER("RenderFrameContext", "draw_box", RFC_draw_box);
+// RenderContext.draw_model and RenderFrameContext.draw_model: a model JSON's elements, turned by
+// multiples of 90 degrees about the block's centre and then moved by the offsets, recorded for the
+// chunk mesh or the frame. A model the mod does not ship, one with no elements to draw, a turn that
+// is not a multiple of 90 and an offset that is not finite are each reported and nothing is drawn.
+static union grug_value draw_model_entry(const union grug_value a[], enum kind ctx_kind, const char* method, const char* pass) {
+    if (!pass_ctx(a, ctx_kind, method, pass)) return none();  // SMOKETEST_EXCL_BRANCH: a saved render context is refused, and no committed test saves one for later
+    const char* resource = a[1]._string;
+    const char* path = NULL;
+    const char* mod = asset_mod_path(resource, "models/", &path);
+    if (!mod) return fail("%s: %s is not a file under the mod's models tree.", method, resource);  // SMOKETEST_EXCL_BRANCH: every committed draw_model names a file under models/, so no test asks for this refusal
+    int elements = model_elements(mod, path, 0);
+    if (elements < 0) return fail("%s: the model %s is not a file the mod ships.", method, resource);  // SMOKETEST_EXCL: every committed draw_model names a model the mod ships
+    if (elements == 0)
+        return fail("%s: the model %s has no elements to draw, and a model grug cannot draw is reported and not drawn, as the entry promises.", method, resource);
+    for (int i = 2; i <= 4; i++)
+        if (!isfinite(a[i]._number) || fmod(a[i]._number, 90) != 0)  // SMOKETEST_EXCL_BRANCH: every committed draw_model turns its model by multiples of 90, so no test asks for this refusal
+            return fail("%s: The angles have to be multiples of 90 degrees, and one was not, so the model was not drawn.", method);  // SMOKETEST_EXCL: as above
+    for (int i = 5; i <= 7; i++)  // SMOKETEST_EXCL_BRANCH: every committed draw_model passes finite offsets
+        if (!isfinite(a[i]._number)) return fail("%s: The offsets have to be finite numbers, and one was not, so the model was not drawn.", method);  // SMOKETEST_EXCL: as above
+    struct draw_list* out = ctx_kind == K_FRAME_CTX ? &frame_draws : cur_chunk;
+    if (!out) return none();  // SMOKETEST_EXCL_BRANCH: the mining_crack pass keeps no geometry of its own, and no committed test draws a model in it
+    double v[6] = {a[2]._number, a[3]._number, a[4]._number, a[5]._number, a[6]._number, a[7]._number};
+    draws_add(out, DRAW_MODEL, resource, v, 6);
+    return none();
+}
+static union grug_value RFC_draw_model(ARGS) { UNUSED; return draw_model_entry(a, K_FRAME_CTX, "RenderFrameContext.draw_model", "render_frame"); }
+REGISTER("RenderFrameContext", "draw_model", RFC_draw_model);
+static union grug_value RenderContext_draw_model(ARGS) { UNUSED; return draw_model_entry(a, K_RENDER_CTX, "RenderContext.draw_model", "render"); }
+REGISTER("RenderContext", "draw_model", RenderContext_draw_model);
 static union grug_value some_text(const char* text) {
     uint64_t v = new_obj(K_OPTION);
     objs[v - 1].has = true;
@@ -8438,11 +8734,7 @@ static void remove_game_dir(void) {
 // smoketest has no client language manager, so the language is always en_us, which every mod that
 // translates a key ships, and no game's language selection is modelled. The file is the reference's
 // flat JSON object of "key": "text" pairs, which this scans for the key: a value the reference ships
-// holds no escape, so the first quote after the value's opening one ends it. The quote is a named
-// constant, so a line that compares against it holds no quote character and can carry a coverage
-// marker.
-static const char JSON_QUOTE = '"';
-
+// holds no escape, so the first quote after the value's opening one ends it.
 static const char* skip_json_space(const char* p) {
     while (isspace((unsigned char)*p)) p++;
     return p;
@@ -8618,6 +8910,10 @@ static const char* mod_of_file(uint64_t file_id) {
 static int run_test(const char* label, uint64_t file_id, uint64_t tick_fn, uint64_t init_fn) {
     clear_bes();
     free_test_state();
+    draws_clear(&frame_draws);
+    // A capture taken before the test's first frame reads the empty frame, so it compares equal to
+    // one taken after a frame that drew nothing.
+    last_frame_draws = draws_hash(&frame_draws);
     clear_world();
     clear_entities();
     clear_mobs();
@@ -8683,9 +8979,15 @@ static int run_test(const char* label, uint64_t file_id, uint64_t tick_fn, uint6
             else report("FAIL", label, "%s", last_error[0] ? last_error : contained_error);
             rc = 1;
         } else if (not_done_called) {
+            // One runner tick is one frame. The overlay draws first, then the test's world moves,
+            // and then the frame's chunk and render_frame passes record what the frame shows.
+            draws_clear(&frame_draws);
+            frame_recording = true;
             overlay_render_world();
             flow_pending();
             tick_bes();
+            frame_pass();
+            frame_recording = false;
             settle_after_tick();  // one tick is one frame, which is the work a settle count pictures
             long budget = (long)max_ticks * toy_game_speed;
             if (++cur_tick >= budget) {
@@ -8821,6 +9123,7 @@ int main(int argc, char** argv) {
     G.be_init = grug_get_on_fn_id(g_state, "BlockEntity", "init");
     G.be_tick = grug_get_on_fn_id(g_state, "BlockEntity", "tick");
     be_render_fn = grug_get_on_fn_id(g_state, "BlockEntity", "render");
+    be_frame_fn = grug_get_on_fn_id(g_state, "BlockEntity", "render_frame");
     be_inserted_fn = grug_get_on_fn_id(g_state, "BlockEntity", "item_inserted");
     be_output_taken_fn = grug_get_on_fn_id(g_state, "BlockEntity", "output_taken");
     be_neighbor_fn = grug_get_on_fn_id(g_state, "BlockEntity", "on_neighbor_change");
