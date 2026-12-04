@@ -7,6 +7,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
+import java.lang.ref.Reference;
+
 /**
  * Covers the Option host functions' lifetime behavior. A member Option must keep the entity it
  * points at alive across a collection, and overwriting it must release the old value, so a tick()
@@ -28,8 +30,7 @@ class HostFunctionsOptionTest {
     @Test
     void anOptionKeepsTheEntityItPointsAtAlive() throws InterruptedException {
         long optionId = HostFunctions.Option_new();
-        GrugEntities.entityData.put(INNER, new GrugObject(GrugEntityType.Item, "inner"));
-        HostFunctions.Option_set(optionId, INNER);
+        fabricateRootedByOption(optionId, INNER, "inner");
 
         assertFalse(collected(INNER), "the Option roots its value across a collection");
     }
@@ -37,13 +38,29 @@ class HostFunctionsOptionTest {
     @Test
     void overwritingAnOptionReleasesTheOldEntity() throws InterruptedException {
         long optionId = HostFunctions.Option_new();
-        GrugEntities.entityData.put(INNER, new GrugObject(GrugEntityType.Item, "old"));
-        HostFunctions.Option_set(optionId, INNER);
-        GrugEntities.entityData.put(OTHER, new GrugObject(GrugEntityType.Item, "new"));
-        HostFunctions.Option_set(optionId, OTHER);
+        fabricateRootedByOption(optionId, INNER, "old");
+        fabricateRootedByOption(optionId, OTHER, "new");
 
         assertTrue(collected(INNER), "the overwritten value is released");
         assertFalse(collected(OTHER), "the new value is still rooted");
+    }
+
+    /**
+     * Puts an entity the Option is meant to root and sets the Option to it, with a reachability
+     * fence so the JVM cannot collect it before {@link HostFunctions#Option_set} has resolved it.
+     *
+     * <p>{@code entityData} holds its values weakly, so an entity fabricated by a bare {@code
+     * entityData.put} has no strong reference at all: a collection between the put and the set
+     * removes it, the Option roots null, and the assertion above fails. That race reddened {@code
+     * main} (#2185). In a grug run the entity an id names is rooted by {@code fnEntities} or an
+     * owner list for the call, which is the rule the test's own helper restores. After it returns,
+     * the Option's root is the only strong reference, which is what the collection check is about.
+     */
+    private static void fabricateRootedByOption(long optionId, long entityId, String name) {
+        GrugObject value = new GrugObject(GrugEntityType.Item, name);
+        GrugEntities.entityData.put(entityId, value);
+        HostFunctions.Option_set(optionId, entityId);
+        Reference.reachabilityFence(value);
     }
 
     @Test
