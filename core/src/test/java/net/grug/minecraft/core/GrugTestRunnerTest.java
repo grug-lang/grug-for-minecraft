@@ -224,6 +224,10 @@ class GrugTestRunnerTest {
 
         assertTrue(runner.isFinished(), "an abandoned run is over");
         assertFalse(
+                runner.isPassed(),
+                "an abandoned run is not a pass, even though no test failed: its tests did not all"
+                        + " run");
+        assertFalse(
                 GrugTestState.testRunActive,
                 "an abandoned run no longer owns the reports a live run would");
     }
