@@ -296,8 +296,10 @@ build batch with `./gradlew --stop` in that loader's directory.
   skips some of them, and which ones can change with the workflow, so a green push is not this
   check. A dispatch with `-f mods=` or `-f base=` is the exception: it counts as the newest dispatch
   even though it ran fewer jobs, because the runs API does not expose a dispatch's inputs, so a
-  partial dispatch can hold a full check off; that is a known limit. The dispatch is the check
-  itself: a red one is a red `main`, attributed and fixed forward as usual. A release dispatch
+  partial dispatch can hold a full check off; that is a known limit. A cancelled dispatch counts as
+  the newest too, so cancelling the check's own dispatch costs the next four hours' check while
+  giving no verdict, and only a second dispatch of `main` makes one a duplicate. The dispatch is the
+  check itself: a red one is a red `main`, attributed and fixed forward as usual. A release dispatch
   satisfies it for the next four hours.
 - A release is published every Sunday at 12:00 CET (11:00 UTC) from `main`'s head, and every Sunday
   gets a new tag, so the orchestrator merges the `mod_version` bump before 11:00Z: a patch bump by
