@@ -33,8 +33,11 @@ settle_flip: bool = false
 baseline: Option[Screenshot] = Option.new()
 # The band of the golden's crop that only the second set draws into, taken once the first Circle was
 # drawn and settled and before the second was appended. The wait for the second Circle compares
-# against it instead of the whole crop, which the first Circle alone already changes (#2165).
+# against it instead of the whole crop, which the first Circle alone already changes (#2165). Its
+# working capture is separate from _settled's pair: the band is 120 by 350 where the pair is 600 by
+# 480, and the host refuses to compare two sizes, so a band image must never reach _settled.
 second_baseline: Option[Screenshot] = Option.new()
+band: Option[Screenshot] = Option.new()
 
 export init(ctx: TestInitContext) {
     # The reset's sixteen deletes and the capture's own steps add more one-click ticks than the
@@ -498,6 +501,9 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 38 {
+        # The first _settled spent this cap on its own wait. The second wait counts a fresh 400
+        # captures, so neither wait's attempts can cut the other's short.
+        settle_tries = 0
         # Only the second Circle draws into this band, so this wait cannot end on the first Circle.
         if not _second_drawn(ctx, 340, 240, 460, 590) {
             ctx.not_done()
@@ -609,14 +615,16 @@ local _guide_drawn(ctx: TestTickContext, x1: number, y1: number, x2: number, y2:
 # origin cube draw into that band, so neither the first Circle nor a change in the rest of the crop
 # can end this wait, which is what a crop-wide comparison against the guide-off baseline did (#2165).
 # A reference run computes each set on a thread of its own and draws nothing until one is ready, so
-# this is the signal both runs share for the set whose thread is the slower one.
+# this is the signal both runs share for the set whose thread is the slower one. The capture is
+# band's own: handing a 120 by 350 band to _settled, whose pair is 600 by 480, would compare two
+# sizes that the host refuses, so the band never touches that pair.
 local _second_drawn(ctx: TestTickContext, x1: number, y1: number, x2: number, y2: number) bool {
-    if not settle_b.has() {
-        settle_b.set(ctx.screenshot().capture(x1, y1, x2, y2))
+    if not band.has() {
+        band.set(ctx.screenshot().capture(x1, y1, x2, y2))
         return false
     }
-    settle_b.set(settle_b.unwrap().capture(x1, y1, x2, y2))
-    return settle_b.unwrap().change_from(second_baseline.unwrap()) > 0
+    band.set(band.unwrap().capture(x1, y1, x2, y2))
+    return band.unwrap().change_from(second_baseline.unwrap()) > 0
 }
 
 # True once forty captures of the golden's own crop in a row agree, so the golden is accepted from a
