@@ -79,9 +79,12 @@ export tick(ctx: TestTickContext) {
 
         over_x: BlockEntity = _entity(ctx, level, x + 2, y, z + 2)
         over_y: BlockEntity = _entity(ctx, level, x, y + 2, z + 2)
-        ctx.assert(over_x.get_saved_number("linked") == 1, "The x vector the overwrite left out should still hold the group.")
-        ctx.assert(over_y.get_saved_number("linked") == 1, "The y vector the overwrite left out should still hold the group.")
-        ctx.assert(over_x.get_saved_number("v1y") == y + 3, "The left-out marker should see the table's y vector.")
+        if over_x.get_saved_number("linked") == 0 or over_y.get_saved_number("linked") == 0 or over_x.get_saved_number("v1y") != y + 3 {
+            waited = waited + 1
+            ctx.assert(waited < 100, "The markers the overwrite left out should still hold the group and its y vector.")
+            ctx.not_done()
+            return
+        }
         ctx.break_block(level, x, y, z + 2)
         step = 5
         waited = 0
@@ -98,14 +101,12 @@ export tick(ctx: TestTickContext) {
         over_y: BlockEntity = _entity(ctx, level, x, y + 2, z + 2)
         far_x: BlockEntity = _entity(ctx, level, x + 3, y, z + 2)
         far_y: BlockEntity = _entity(ctx, level, x, y + 3, z + 2)
-        if over_x.get_saved_number("linked") == 0 or over_y.get_saved_number("linked") == 0 {
+        if over_x.get_saved_number("linked") == 0 or over_y.get_saved_number("linked") == 0 or far_x.get_saved_number("linked") != 0 or far_y.get_saved_number("linked") != 0 {
             waited = waited + 1
-            ctx.assert(waited < 100, "The markers the table left out should survive the origin's break.")
+            ctx.assert(waited < 100, "Breaking the origin should unlink the markers it named and leave the ones it did not.")
             ctx.not_done()
             return
         }
-        ctx.assert(far_x.get_saved_number("linked") == 0, "The broken origin's x vector should lose the group.")
-        ctx.assert(far_y.get_saved_number("linked") == 0, "The broken origin's y vector should lose the group.")
 
         # The two markers the table named now hold no group; breaking them clears the new origin's
         # scan so that the only markers it can reach are its fresh partner and the old survivors,
