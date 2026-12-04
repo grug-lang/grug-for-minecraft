@@ -7,6 +7,18 @@
 # depth test are restored to their defaults, so a later capture test sees the default white guide.
 step: number = 0
 was_persistent: bool = false
+# Absolute entry (#2121): the depth box below is clicked once as the untick that writes its state
+# line, so it has to start on. A reload with the reference's default config gives this test a fresh
+# script whose state is new, with the depth test on and no set loaded, where a box a failed earlier
+# run left off would be ticked on and then read as if that were the untick.
+reset_step: number = 0
+reset_baseline: number = -1
+overlay_path: string = "buildguide/code/buildguide-Overlay.grug"
+# The origin colour's green and blue channels as the Set press before Set random origin left them,
+# so the random press has to move both off a known nonzero value rather than off Default's zero,
+# which a button that did nothing would leave alone and pass.
+random_g: number = 0
+random_b: number = 0
 
 export init(ctx: TestInitContext) {
     # Every wait below ends on its own condition, so this only bounds a screen that never opens or
@@ -19,6 +31,45 @@ export tick(ctx: TestTickContext) {
     if step == 0 {
         if not me.owned_screens_supported() or not me.world_overlay_supported() or me.on_dedicated_server() {
             return
+        }
+        # Absolute entry (#2121): a mismatch ends the suite before this test's restore runs, so a
+        # later local rerun would start from whatever the depth box had been left at. Writing the
+        # reference's default config and reloading the overlay makes the config, the guide and the
+        # depth test absolute at entry instead of found. The reference run has no grug overlay to
+        # reload, so it keeps the state its own client starts with.
+        if not me.is_reference() {
+            if reset_step == 0 {
+                files: File = File.open(r"files")
+                files.write_text("config/buildguide.cfg", _entry_config())
+                reset_baseline = ctx.hot_reload_count(overlay_path)
+                ctx.set_mod_file_state(overlay_path, "invalid")
+                reset_step = 1
+                ctx.not_done()
+                return
+            }
+            if reset_step == 1 {
+                if ctx.hot_reload_count(overlay_path) <= reset_baseline {
+                    ctx.not_done()
+                    return
+                }
+                reset_baseline = ctx.hot_reload_count(overlay_path)
+                ctx.set_mod_file_state(overlay_path, "normal")
+                reset_step = 2
+                ctx.not_done()
+                return
+            }
+            if reset_step == 2 {
+                if ctx.hot_reload_count(overlay_path) <= reset_baseline {
+                    ctx.not_done()
+                    return
+                }
+                # A drawn frame after the reload is what makes the loader ask for the new overlay
+                # script and run its member scope again, and its world pass loads the config and
+                # this world's state, so the depth box below reads the fresh state this reset
+                # wanted. A capture is served at a frame's end, where the world pass has run.
+                ctx.screenshot().capture(0, 0, 1, 1)
+                reset_step = 3
+            }
         }
         if not ctx.world_settled() {
             ctx.not_done()
@@ -424,6 +475,80 @@ export tick(ctx: TestTickContext) {
             return
         }
         ctx.click_screen(140, 40, 0)
+        step = 200
+        ctx.not_done()
+        return
+    }
+
+    if step == 200 {
+        # Default origin left G and B at 0, which a random press that wrote nothing would also
+        # leave there, so the random assertion below needs both channels on a known nonzero value
+        # first: the origin G slider at (140, 90) and B slider at (140, 110) each go to the middle
+        # of their track, and Set writes the four values.
+        if not ctx.overlay_drawn() {
+            ctx.not_done()
+            return
+        }
+        ctx.click_screen(200, 90, 0)
+        step = 201
+        ctx.not_done()
+        return
+    }
+
+    if step == 201 {
+        ctx.click_screen(200, 110, 0)
+        step = 202
+        ctx.not_done()
+        return
+    }
+
+    if step == 202 {
+        # Set origin at (140, 150), 120 wide, writes the four origin sliders at once.
+        ctx.click_screen(200, 160, 0)
+        step = 203
+        ctx.not_done()
+        return
+    }
+
+    if step == 203 {
+        ctx.press_screen_key(256, false, false, true)
+        step = 204
+        ctx.not_done()
+        return
+    }
+
+    if step == 204 {
+        if ctx.screen_open() {
+            ctx.not_done()
+            return
+        }
+        state: string = _saved_state(ctx)
+        origin: string = _field(state, "originColour")
+        ctx.assert(origin != "", "The saved state should hold the set's origin colour.")
+        random_g = _channel(origin, 1)
+        random_b = _channel(origin, 2)
+        # A click at the middle of a 120-wide track is near 0.5, so this is a known nonzero value
+        # and not Default's zero, whatever pixel the handle landed on.
+        ctx.assert(random_g > 0.2, "The origin G slider's middle and Set should write a green channel above 0.2.")
+        ctx.assert(random_g < 0.8, "The origin G slider's middle and Set should write a green channel below 0.8.")
+        ctx.assert(random_b > 0.2, "The origin B slider's middle and Set should write a blue channel above 0.2.")
+        ctx.assert(random_b < 0.8, "The origin B slider's middle and Set should write a blue channel below 0.8.")
+        step = 205
+        ctx.press_world_key(66, false)
+        ctx.not_done()
+        return
+    }
+
+    if step == 205 {
+        if not ctx.screen_open() {
+            ctx.not_done()
+            return
+        }
+        if not ctx.overlay_drawn() {
+            ctx.not_done()
+            return
+        }
+        ctx.click_screen(140, 40, 0)
         step = 116
         ctx.not_done()
         return
@@ -434,8 +559,10 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
-        # Set random origin at (140, 170), after Default origin left R at 1. Random.nextDouble() is
-        # below 1, so a red channel below 1 proves the button drew and wrote.
+        # Set random origin at (140, 170), after the Set above left R at 1 and G and B near 0.5.
+        # Random.nextDouble() is below 1, so a red channel below 1 proves the button drew and wrote,
+        # and G and B have to move off the nonzero values the assertion above recorded, which a
+        # button that did nothing would leave alone and pass.
         ctx.click_screen(200, 180, 0)
         step = 117
         ctx.not_done()
@@ -481,8 +608,8 @@ export tick(ctx: TestTickContext) {
         origin: string = _field(state, "originColour")
         ctx.assert(origin != "", "The saved state should hold the set's origin colour.")
         ctx.assert(_channel(origin, 0) < 1.0, "Set random origin should draw a red channel below 1 after Default origin set it to 1.")
-        ctx.assert(_channel(origin, 1) < 1.0, "Set random origin should draw a green channel below 1.")
-        ctx.assert(_channel(origin, 2) < 1.0, "Set random origin should draw a blue channel below 1.")
+        ctx.assert(_channel(origin, 1) != random_g, "Set random origin should move the green channel off the value Set wrote before it.")
+        ctx.assert(_channel(origin, 2) != random_b, "Set random origin should move the blue channel off the value Set wrote before it.")
         ctx.assert(_channel(origin, 3) == 0.5, "Set random origin should leave the alpha slider's 0.5 in place.")
         ctx.assert(_number_field(state, "shapeCubeSize") == 0.6, "The cube Default button should write the default shape cube size.")
         ctx.assert(_number_field(state, "originCubeSize") == 0.2, "The cube Default button should write the default origin cube size.")
@@ -729,4 +856,11 @@ local _colour_r(state: string) number {
         return parsed.unwrap()
     }
     return -1
+}
+
+# The config the reset writes: the three values the reference's Config starts with, with no comment
+# lines, which _config_parse skips and _config_missing only checks the keys of. A file with all three
+# keys is never rewritten, so the values the module reload reads are these defaults.
+local _entry_config() string {
+    return "asyncEnabled = true\nshapeListRandomColorsDefaultEnabled = false\npersistenceEnabled = false"
 }
