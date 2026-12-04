@@ -374,7 +374,8 @@ jobs:
       # Whether the smoketest job (#1589) runs on a pull request: when its diff touches
       # .github/smoketest/, which smoketest-needed.py explains in this log, so a change to the tool
       # is checked, or touches mod_api.json, because a new entry needs its smoketest implementation
-      # (or a reasoned line in contract_baseline.txt) in the same change (#1548). An explicit false
+      # (or a reasoned line in contract_baseline.txt) in the same change (#1548), or touches any
+      # mod, so the host cannot drift green against that mod's own logic tests. An explicit false
       # from the script skips it, so a porting agent runs it locally before pushing. Any doubt runs
       # it instead: the gate fails when the base commit cannot be read, and a skipped need counts as
       # green, so defaulting to false would pass exactly the change the gate refuses.
@@ -1668,12 +1669,14 @@ jobs:
   # The smoketest (#1589, part of #1548): the C host under .github/smoketest/ runs the mods/coverage/
   # logic tests on grug-rs's C API in about a second, so a porting agent gets a hint before the real
   # game runs. A porting agent runs it locally before pushing, so a pull request runs this job when
-  # its diff touches .github/smoketest/ or mod_api.json: the tool itself is checked, and a new
-  # mod_api.json entry without its smoketest implementation fails through `pr gate`, as an
+  # its diff touches .github/smoketest/ or mod_api.json, or any mod: the tool itself is checked, a
+  # new mod_api.json entry without its smoketest implementation fails through `pr gate` (as an
   # orphaned or duplicate implementation, a build or sanitizer failure, a failing selftest or a host
-  # that does not start already does. How many tests pass and the coverage are reported and never
-  # fail it, until the host has its core (#1586); run.sh names the variables that turn each into a
-  # failure. A dispatch and the weekly schedule run it too, as a report that cannot fail the run
+  # that does not start already does), and the changed mods' own logic tests run as a report so the
+  # host cannot drift green against them (smoketest-needed.py names the reason in this log). How
+  # many tests pass and the coverage are reported and never fail it, until the host has its core
+  # (#1586); run.sh names the variables that turn each into a failure. A dispatch and the weekly
+  # schedule run it too, over every mod, as a report that cannot fail the run
   # (continue-on-error), so drift against the mods shows up as a number. Nothing in it is cached:
   # the whole run takes about a second, so a cache would cost more in stale results than it saves.
   smoketest:
@@ -1722,8 +1725,13 @@ jobs:
           SMOKETEST_ASSERT_TESTS: ${{ vars.SMOKETEST_ASSERT_TESTS }}
           # A pull request judges an entry it added as new: such an entry may be missing only when
           # contract_baseline.txt calls it graphics, which is #1548's rule for a port that adds a
-          # drawing call.
+          # drawing call. The base also names the mods the pull request changed, whose tests run as
+          # a report; a dispatch or the weekly schedule has no base and reports every mod instead.
           SMOKETEST_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          # The condition is the other way round because an empty string is falsy in a GitHub
+          # expression: `pull_request && '' || 'all'` evaluates to 'all', which would report every
+          # mod on a pull request instead of the ones its diff names.
+          SMOKETEST_MOD_NAMES: ${{ github.event_name != 'pull_request' && 'all' || '' }}
         run: .github/smoketest/run.sh
 
   # The reference run (#574, #832): the reference named by the mod under test's first derived_from

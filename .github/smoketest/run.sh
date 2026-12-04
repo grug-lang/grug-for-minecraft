@@ -10,6 +10,13 @@
 #
 #   GRUG_RS=<grug-rs checkout holding target/release/libgruggers.a> .github/smoketest/run.sh
 #
+#   SMOKETEST_MOD_NAMES=<mod>[,<mod>...|all]
+#       Also run these mods' logic tests and report the counts. A failing one never fails the run:
+#       the host approximates some subsystems, so a FAIL says nothing about the port, and the real
+#       loader stays the oracle (#1589). A host crash or a sanitizer finding still fails. On a pull
+#       request the job passes no value and the mods are the ones SMOKETEST_BASE_SHA's diff
+#       changed; the weekly dispatch passes `all`; a porting agent passes the one mod it works on.
+#
 # Switches, each off by default until the host has its core (#1586), on only when set to exactly
 # `true` (so `false`, `0` and empty are off):
 #   SMOKETEST_ASSERT_CONTRACT   fail unless the only entries still missing are the graphical ones
@@ -79,6 +86,65 @@ run "$build/cov" coverage
 cov_args=()
 [ "${SMOKETEST_ASSERT_COVERAGE:-}" = true ] && cov_args=(--assert)
 python3 "$here/line_coverage.py" "$build/gcov.json" "$here/smoketest.c" "${cov_args[@]}" || status=1
+
+# A pull request runs the mods it changed as a report, never a gate (#1589): the host stubs every
+# graphics call and cannot open a second process, so a FAIL there says nothing about the port. A
+# silent drift the other way is what costs a porting agent a CI round trip, so the counts are
+# printed whichever they are, and only a crash or a sanitizer finding fails the job.
+mods=${SMOKETEST_MOD_NAMES:-}
+if [ -z "$mods" ] && [ -n "${SMOKETEST_BASE_SHA:-}" ]; then
+    # The mods the diff itself names, not affected-mods.py's answer: that one widens to every mod
+    # for a change outside mods/, and a diff that changed no mod has nothing for this report to say.
+    # A base that cannot be read fails the contract check below, so the report is skipped here
+    # rather than failing the same job twice.
+    if git -C "$root" fetch --quiet --no-tags --depth=1 origin "$SMOKETEST_BASE_SHA" 2>/dev/null; then
+        # A rename names both paths, as affected-mods.py asks for, so the mod a file left still runs
+        # its remaining tests rather than being dropped from the report.
+        if ! changed=$(git -C "$root" diff --no-renames --name-only "$SMOKETEST_BASE_SHA" HEAD -- 'mods/*'); then
+            echo "::error::the diff against $SMOKETEST_BASE_SHA could not be read, so the mods this change touched are unknown"
+            status=1
+            changed=
+        fi
+        mods=$(printf '%s\n' "$changed" | cut -d/ -f2 | sort -u | paste -sd, -)
+    fi
+fi
+if [ "$mods" = all ]; then
+    mods=$(cd "$root/mods" && ls -d */tests 2>/dev/null | cut -d/ -f1 | paste -sd, -)
+fi
+extra=()
+ran=
+for mod in ${mods//,/ }; do
+    [ "$mod" = coverage ] && continue
+    before=${#extra[@]}
+    for f in "$root/mods/$mod"/tests/*-Test.grug; do
+        [ -e "$f" ] || continue
+        extra+=("$mod/tests/$(basename "$f")")
+    done
+    if [ ${#extra[@]} -eq "$before" ]; then
+        # A mistyped name would otherwise read as "that mod has no tests", the false-green direction
+        # this report exists to close, so it is named.
+        echo "no logic tests to report for '$mod': there is no mods/$mod/tests/*-Test.grug"
+    else
+        ran="${ran:+$ran,}$mod"
+    fi
+done
+if [ ${#extra[@]} -gt 0 ]; then
+    echo "== the changed mods' logic tests, reported only =="
+    "$build/asan" "$root" "${extra[@]}" >"$build/mods.log" 2>&1
+    mods_rc=$?
+    passed=$(grep -c '^PASS' "$build/mods.log")
+    stubbed=$(grep -c '^STUBBED' "$build/mods.log")
+    failed=$(grep -c '^FAIL' "$build/mods.log")
+    echo "$ran: $passed passed, $failed failed, $stubbed stubbed (exit $mods_rc)"
+    # A FAIL line carries the source position and the reason sits on the two lines after it, so print
+    # them too: a report that names only the position cannot say what drifted.
+    grep -A2 '^FAIL' "$build/mods.log" | head -60
+    if [ "$mods_rc" -gt 1 ]; then
+        echo "::error::the changed-mod run crashed or a sanitizer found something (exit $mods_rc)"
+        tail -40 "$build/mods.log"
+        status=1
+    fi
+fi
 
 echo "== contract: every mod_api.json entry needs an implementation =="
 "$build/asan" --contract >"$build/contract.log"
