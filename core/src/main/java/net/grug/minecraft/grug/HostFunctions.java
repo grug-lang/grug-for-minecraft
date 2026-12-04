@@ -4982,7 +4982,8 @@ public class HostFunctions {
         if (file == null) {
             return "No mod ships the texture " + path + ".";
         }
-        char refused = overlayTextureRefusedCharacter(path);
+        int assets = path.indexOf("/assets/");
+        char refused = overlayTextureRefusedCharacter(path.substring(assets + "/assets/".length()));
         if (refused != 0) {
             return "The texture "
                     + path
@@ -5005,21 +5006,18 @@ public class HostFunctions {
             "abcdefghijklmnopqrstuvwxyz0123456789/._-";
 
     /**
-     * The first character in the part of {@code path} a resource path is built from that 1.20.6
-     * refuses, or {@code 0} when it refuses none.
+     * The first character in the resource part of a texture path, after its {@code /assets/}, that
+     * 1.20.6 refuses, or {@code 0} when it refuses none.
      *
      * <p>1.20.6 turns the part after {@code /assets/} into a {@code ResourceLocation}, whose
      * namespace and path allow only lower case letters, digits, {@code _}, {@code -}, {@code .} and
-     * {@code /}. A path with no assets directory in it never reaches that constructor, and the
-     * compiler rewrites a resource literal to one that does.
+     * {@code /}. The caller has already established that the path holds {@code /assets/}, since it
+     * is called only once {@link GrugResourceIndex#assetsPath} has found the file under a mod's
+     * tree.
      */
-    private static char overlayTextureRefusedCharacter(String path) {
-        int assets = path.indexOf("/assets/");
-        if (assets < 0) {
-            return 0;
-        }
-        for (int i = assets + 8; i < path.length(); i++) {
-            char c = path.charAt(i);
+    private static char overlayTextureRefusedCharacter(String resource) {
+        for (int i = 0; i < resource.length(); i++) {
+            char c = resource.charAt(i);
             if (RESOURCE_PATH_CHARACTERS.indexOf(c) < 0) {
                 return c;
             }

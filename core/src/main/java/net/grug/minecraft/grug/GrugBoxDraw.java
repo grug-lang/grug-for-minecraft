@@ -106,9 +106,11 @@ public final class GrugBoxDraw implements GrugFrameDraw {
      * How many unit cubes the box covers in all, which is the loop every loader runs for it.
      *
      * <p>Each axis is widened to a long before multiplying, and the product saturates at {@link
-     * Long#MAX_VALUE} instead of wrapping. A box whose axes each saturate the int cast would
-     * otherwise overflow to a small or negative count and pass a limit check it is far past. A box
-     * with a zero axis covers no cube, so its answer is 0 however large the others are.
+     * Long#MAX_VALUE} instead of wrapping. Two int-sized axes cannot overflow a long, so the
+     * product of the first two is exact; a box whose axes each saturate the int cast would still
+     * overflow the third multiplication to a small or negative count and pass a limit check it is
+     * far past. A box with a zero axis covers no cube, so its answer is 0 however large the others
+     * are.
      */
     public long cubeCount() {
         long x = cubesX();
@@ -116,9 +118,6 @@ public final class GrugBoxDraw implements GrugFrameDraw {
         long z = cubesZ();
         if (x == 0 || y == 0 || z == 0) {
             return 0;
-        }
-        if (x > Long.MAX_VALUE / y) {
-            return Long.MAX_VALUE;
         }
         long xy = x * y;
         if (xy > Long.MAX_VALUE / z) {
