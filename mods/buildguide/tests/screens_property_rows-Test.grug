@@ -1,0 +1,405 @@
+# The Shape tab's property panel for the row layouts no earlier golden drew. Every property is one
+# 20-pixel row from y 70: a number row draws its label at x 185 plus a decrease button at x 270, a
+# 50-wide field at 290, Set at 340 and an increase button at 370; an enum row draws the label and its
+# value centred at x 330 between arrows at 270 and 370; a boolean row draws only the label and a
+# checkbox at 320; and a runnable row draws no label but one 210-wide button at x 180 carrying its
+# own name. The only golden the panel had was the Circle's four rows, so the runnable row, a row 5
+# and a row 8 were never rendered.
+# Each capture below is one distinct row layout rather than one shape: the panel's drawing is the row
+# kind's widgets at 20-pixel steps plus the rows a later shape hides, and a second golden of a shape
+# that uses the same kinds would pin only its own label and value strings. So the Catenary's six
+# rows carry the runnable row at row 3 with number rows above and below and the Invert checkbox last;
+# the Ellipsoid's five rows put the Dome enum at row 3 and the Even mode checkbox at row 4, away from
+# row 0 where the Circle's Direction enum sits; and the Helix's eight rows are the longest list in
+# the registry, ending with two checkboxes and carrying the Degrees offset label composed from two
+# translations. The three captures together also pin that rows past a shape's count are hidden: the
+# Ellipsoid leaves rows 5 to 7 empty after the Catenary filled six of them.
+step: number = 0
+# Absolute entry (#2126): the reset below, so a capture test that a mismatch ended before its own
+# restore cannot hand the next one a flipped config, a turned-on guide or a depth test that is off.
+reset_step: number = 0
+reset_baseline: number = -1
+overlay_path: string = "buildguide/code/buildguide-Overlay.grug"
+# Whether the GUI scale is already set. Step 0 repeats every tick until the world settles, and a
+# setting is not something the settle wait itself should apply again.
+scaled: bool = false
+shifts: number = 0
+# The pair of captures _settled reuses, how many captures in a row have matched, how many attempts
+# it has made, and which of the pair holds the older image. The pair is fixed because a fresh
+# ctx.screenshot() per attempt roots a new image in the session for the rest of the run (#2076).
+settle_a: Option[Screenshot] = Option.new()
+settle_b: Option[Screenshot] = Option.new()
+settle_run: number = 0
+settle_tries: number = 0
+settle_flip: bool = false
+
+export init(ctx: TestInitContext) {
+    # Three settle waits, their screen clicks and the reset's sixteen deletes can take more ticks
+    # than the default 200 on the older loaders; every wait ends on its own condition, so this only
+    # bounds the test.
+    ctx.set_max_ticks(2400)
+}
+
+export tick(ctx: TestTickContext) {
+    if step == 0 {
+        # S1: a screen capture runs at GUI scale 2, where the whole panel fits the 640-pixel GUI
+        # area and the window is 1280 by 720 pixels.
+        if not me.owned_screens_supported() or not me.world_overlay_supported() or me.on_dedicated_server() {
+            return
+        }
+        # Absolute entry (#2126): a mismatch throws and ends the suite before this test's own
+        # restore runs, so a later local rerun would start from whatever it had flipped. Writing the
+        # reference's default config and reloading the overlay makes the config values, the guide
+        # and the depth test absolute at entry instead of found. The reference run has no grug
+        # overlay to reload, so it keeps the state its own client starts with.
+        if not me.is_reference() {
+            if reset_step == 0 {
+                files: File = File.open(r"files")
+                files.write_text("config/buildguide.cfg", _entry_config())
+                reset_baseline = ctx.hot_reload_count(overlay_path)
+                ctx.set_mod_file_state(overlay_path, "invalid")
+                reset_step = 1
+                ctx.not_done()
+                return
+            }
+            if reset_step == 1 {
+                if ctx.hot_reload_count(overlay_path) <= reset_baseline {
+                    ctx.not_done()
+                    return
+                }
+                reset_baseline = ctx.hot_reload_count(overlay_path)
+                ctx.set_mod_file_state(overlay_path, "normal")
+                reset_step = 2
+                ctx.not_done()
+                return
+            }
+            if reset_step == 2 {
+                if ctx.hot_reload_count(overlay_path) <= reset_baseline {
+                    ctx.not_done()
+                    return
+                }
+                # A drawn frame after the reload is what makes the loader ask for the new overlay
+                # script and run its member scope again, and its world pass loads the config and
+                # this world's state, so the press that follows is not lost to a script the reload
+                # dropped. A capture is served at a frame's end, where the world pass has run.
+                ctx.screenshot().capture(0, 0, 1, 1)
+                reset_step = 3
+            }
+        }
+        if not scaled {
+            ctx.set_gui_scale(2)
+            scaled = true
+        }
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        step = 1
+        ctx.not_done()
+        return
+    }
+
+    if step == 1 {
+        # S1: the port's about.json declares its open on B, so its run presses the world key, while
+        # the reference's opener is a Forge KeyMapping that only the game's own key handling
+        # reaches.
+        if me.is_reference() {
+            ctx.press_game_key(66)
+        } else {
+            ctx.press_world_key(66, false)
+        }
+        step = 2
+        ctx.not_done()
+        return
+    }
+
+    if step == 2 {
+        if not ctx.screen_open() {
+            ctx.not_done()
+            return
+        }
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        ctx.assert(ctx.screen_width() == 640, "GUI scale 2 should give a 640-pixel GUI area.")
+        step = 3
+        ctx.not_done()
+        return
+    }
+
+    if step == 3 {
+        # S2: the Shape list tab holds the dropdown, Delete and Add, so the run starts from one fresh
+        # set whatever the run before it left.
+        ctx.click_screen(315, 40, 0)
+        step = 4
+        ctx.not_done()
+        return
+    }
+
+    if step == 4 {
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        step = 5
+        ctx.not_done()
+        return
+    }
+
+    if step == 5 {
+        # The dropdown's V is at (145, 70), 20 by 20. The list is the child screen Screen.open_over
+        # draws over this one: it starts at (5, 90), is 160 wide and its rows are 20 tall.
+        ctx.click_screen(155, 80, 0)
+        step = 6
+        ctx.not_done()
+        return
+    }
+
+    if step == 6 {
+        # Dropdown row 1, so Add appends a Circle whatever shape the run arrived on.
+        ctx.click_screen(85, 120, 0)
+        step = 7
+        ctx.not_done()
+        return
+    }
+
+    if step == 7 {
+        # Delete at (5, 155), 160 wide, removes the current set; sixteen clicks leave no set, and a
+        # click past the last set does nothing.
+        ctx.click_screen(85, 165, 0)
+        shifts = shifts + 1
+        if shifts < 16 {
+            ctx.not_done()
+            return
+        }
+        shifts = 0
+        step = 8
+        ctx.not_done()
+        return
+    }
+
+    if step == 8 {
+        # Add at (5, 90), 160 wide, appends the Circle at the player's feet and selects it.
+        ctx.click_screen(85, 100, 0)
+        step = 9
+        ctx.not_done()
+        return
+    }
+
+    if step == 9 {
+        # S3: the capture's own tab.
+        ctx.click_screen(65, 40, 0)
+        step = 10
+        ctx.not_done()
+        return
+    }
+
+    if step == 10 {
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        step = 11
+        ctx.not_done()
+        return
+    }
+
+    if step == 11 {
+        # S4: the Shape tab's own dropdown, at the same (145, 70) V.
+        ctx.click_screen(155, 80, 0)
+        step = 12
+        ctx.not_done()
+        return
+    }
+
+    if step == 12 {
+        # Row 0 is the Catenary, the layout whose row 3 is the registry's only runnable property.
+        ctx.click_screen(85, 100, 0)
+        step = 13
+        ctx.not_done()
+        return
+    }
+
+    if step == 13 {
+        # A shape the set does not hold yet starts at the registry defaults on the first click, and
+        # the settle below outlasts its generation and the name's fade from green to white.
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        settle_run = 0
+        settle_tries = 0
+        step = 14
+        ctx.not_done()
+        return
+    }
+
+    if step == 14 {
+        # S5: forty captures of the whole window have to agree before the golden is compared. See
+        # _settled.
+        if not _settled(ctx, 0, 0, 1280, 720) {
+            ctx.not_done()
+            return
+        }
+        ctx.screenshot().equals(r"screenshots/screen_property_runnable", 0, 0, 1280, 720)
+        step = 15
+        ctx.not_done()
+        return
+    }
+
+    if step == 15 {
+        # S6: the same set takes the Ellipsoid, so the origin stays and only the panel and the
+        # guide behind the blur change. The settled counters restart so this capture's own frames
+        # are what they count.
+        settle_run = 0
+        settle_tries = 0
+        ctx.click_screen(155, 80, 0)
+        step = 16
+        ctx.not_done()
+        return
+    }
+
+    if step == 16 {
+        # Row 5 is the Ellipsoid, whose Dome enum is at row 3 and whose Even mode checkbox is last.
+        ctx.click_screen(85, 200, 0)
+        step = 17
+        ctx.not_done()
+        return
+    }
+
+    if step == 17 {
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        step = 18
+        ctx.not_done()
+        return
+    }
+
+    if step == 18 {
+        if not _settled(ctx, 0, 0, 1280, 720) {
+            ctx.not_done()
+            return
+        }
+        ctx.screenshot().equals(r"screenshots/screen_property_five_rows", 0, 0, 1280, 720)
+        step = 19
+        ctx.not_done()
+        return
+    }
+
+    if step == 19 {
+        # S6: the Helix replaces the Ellipsoid in the same set.
+        settle_run = 0
+        settle_tries = 0
+        ctx.click_screen(155, 80, 0)
+        step = 20
+        ctx.not_done()
+        return
+    }
+
+    if step == 20 {
+        # Row 7 is the Helix, the registry's longest property list at eight rows.
+        ctx.click_screen(85, 240, 0)
+        step = 21
+        ctx.not_done()
+        return
+    }
+
+    if step == 21 {
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        step = 22
+        ctx.not_done()
+        return
+    }
+
+    if step == 22 {
+        if not _settled(ctx, 0, 0, 1280, 720) {
+            ctx.not_done()
+            return
+        }
+        ctx.screenshot().equals(r"screenshots/screen_property_eight_rows", 0, 0, 1280, 720)
+        step = 23
+        ctx.not_done()
+        return
+    }
+
+    if step == 23 {
+        # S7: Escape closes the screen, so the next test's press reaches the world.
+        ctx.press_screen_key(256, false, false, true)
+        step = 24
+        ctx.not_done()
+        return
+    }
+
+    if step == 24 {
+        if ctx.screen_open() {
+            ctx.not_done()
+            return
+        }
+        # Put the client's GUI scale back to the one its own automatic setting picks for the
+        # runner's 1280 by 720 window, so a later test that sets no scale finds the layout this one
+        # did. The captures above ran at the scale this test set.
+        ctx.set_gui_scale(3)
+    }
+}
+
+# True once forty captures of the golden's own crop in a row agree, so the golden is accepted from a
+# state that has stopped moving: a set's name fades from green to white over 20 ticks and its block
+# count is final only after the next world pass, so a capture taken on a tick count can catch either.
+# Forty captures span at least forty world ticks, which outlasts the fade, so a fade still running
+# changes one of them; a loader that shares the game thread may serve the same drawn frame to ten
+# ticks in a row, which is why two frames are not enough. The two entities are reused for the whole
+# wait because a fresh ctx.screenshot() per attempt is a rooted image per attempt, about 2.3 MB
+# each, and the one frame this waits on never settled before, which ran two loaders out of memory
+# after about six hundred attempts (#2076). A frame that still moves after 400 attempts now fails
+# the test and names itself, instead of consuming its ticks. The crop is the golden's own, so what
+# the run compares is what the golden compares. See #1752.
+local _settled(ctx: TestTickContext, x1: number, y1: number, x2: number, y2: number) bool {
+    # Every read is one attempt, the read that creates the pair included, so this cap is the
+    # number of captures it names rather than one more.
+    settle_tries = settle_tries + 1
+    if settle_tries > 400 {
+        ctx.assert(false, "The capture's frame was still moving after 400 captures, so it cannot be pinned.")
+        return false
+    }
+    if not settle_a.has() {
+        # The pair is created once: a fresh ctx.screenshot() per attempt is a rooted image per
+        # attempt, about 2.3 MB each, and a frame that never settles would leak one per tick (#2076).
+        settle_a.set(ctx.screenshot().capture(x1, y1, x2, y2))
+        settle_b.set(ctx.screenshot().capture(x1, y1, x2, y2))
+        settle_run = 0
+        settle_flip = false
+        return false
+    }
+    # The attempt captures into the older of the pair and compares it with the other, then the
+    # next attempt takes the other, so each attempt is still one capture of a newly drawn frame.
+    if settle_flip {
+        settle_b.set(settle_b.unwrap().capture(x1, y1, x2, y2))
+        if settle_b.unwrap().change_from(settle_a.unwrap()) > 0 {
+            settle_run = 0
+        } else {
+            settle_run = settle_run + 1
+        }
+    } else {
+        settle_a.set(settle_a.unwrap().capture(x1, y1, x2, y2))
+        if settle_a.unwrap().change_from(settle_b.unwrap()) > 0 {
+            settle_run = 0
+        } else {
+            settle_run = settle_run + 1
+        }
+    }
+    settle_flip = not settle_flip
+    return settle_run >= 39
+}
+
+# The config the reset writes: the three values the reference's Config starts with, with no comment
+# lines, which _config_parse skips and _config_missing only checks the keys of. A file with all three
+# keys is never rewritten, so the values the module reload reads are these defaults.
+local _entry_config() string {
+    return "asyncEnabled = true\nshapeListRandomColorsDefaultEnabled = false\npersistenceEnabled = false"
+}
