@@ -8,10 +8,12 @@
 # point at keeps the metadata 1 it was placed with. The block entity's tick is run by hand after each
 # click, because the wrench only sets the request and the tick acts on it. On 1.20.6 the click
 # reaches the block by a packet, so each wait is for the side to change, run until it does. A click
-# without the wrench has no condition of its own to wait for, so it waits a fixed 20 ticks, and the
-# wrench click that follows is what proves a click on this pipe arrived: it goes down the same
-# ordered connection, and its rotation is waited for, so a rotation the wrenchless click had caused
-# would have moved the side the wrench click then lands on.
+# without the wrench changes nothing on the pipe it clicks, so that pipe has no positive state to
+# wait for: a click on a marker pair is what proves the server handled it (#2131). The two clicks go
+# out on the same ordered connection, so a linked pair means the wrenchless click came first. The
+# pair is on a different block, and a marker's click needs no held item, so it can be clicked with
+# the same empty hand the wrenchless click uses: the server reads the hand when it handles the
+# packet, not when the client sends it.
 # The fixture sits at the player's feet, as wooden_pipe_wrench's does, so the wrench click reaches it.
 step: number = 0
 waited: number = 0
@@ -19,9 +21,9 @@ waited: number = 0
 export tick(ctx: TestTickContext) {
     level: Level = ctx.get_client_level()
     origin: Vec3 = ctx.get_origin()
-    x: number = origin.x()
-    y: number = origin.y()
-    z: number = origin.z()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
     player: Player = ctx.get_player()
     wrench: Item = item(resource_location("grug:wrench"))
 
@@ -44,6 +46,12 @@ export tick(ctx: TestTickContext) {
         ctx.tick_block_entity(_pipe(ctx, level, x + 4, y, z), 1)
         ctx.assert(_side(ctx, level, x + 4, y, z) == 2, "A pipe with nothing to point at should keep metadata 1, saved as 2.")
 
+        # The proof pair, off the pipe's own axes and inside the room, and inside the server's
+        # roughly 4.5-block reach, so it accepts the click. A click on the nearer marker links it to
+        # the other along z.
+        level.place_block(x + 2, y, z + 1, "grug:marker")
+        level.place_block(x + 2, y, z, "grug:marker")
+
         ctx.set_held_item(player, wrench)
         ctx.use_block(level, x, y, z)
         step = 1
@@ -58,39 +66,31 @@ export tick(ctx: TestTickContext) {
     } else if step == 2 {
         ctx.tick_block_entity(_pipe(ctx, level, x, y, z), 1)
         if _side(ctx, level, x, y, z) == 5 {
+            # The wrenchless click, then the proof click on the marker pair. The packets travel the
+            # same ordered connection, so the pair's link says the server handled the wrenchless
+            # click before it.
             ctx.clear_held_item(player)
             ctx.use_block(level, x, y, z)
-            step = 3
+            ctx.use_block(level, x + 2, y, z + 1)
             waited = 0
+            step = 3
         }
-        ctx.not_done()
-    } else if step == 3 {
-        ctx.tick_block_entity(_pipe(ctx, level, x, y, z), 1)
-        waited = waited + 1
-        if waited < 20 {
-            ctx.not_done()
-            return
-        }
-        ctx.assert(_side(ctx, level, x, y, z) == 5, "A click without the wrench should leave the side at 4.")
-
-        # The negative check above cannot prove that click arrived. This wrench click can: it is
-        # sent on the same ordered connection after the wrenchless one, so the rotation this waits
-        # for happens only after the server handled both. Had the wrenchless click turned the pipe,
-        # the pipe would be at east when the wrench click landed and this one would turn it back to
-        # west, so the wait below ends on the assertion instead of on a rotation.
-        ctx.set_held_item(player, wrench)
-        ctx.use_block(level, x, y, z)
-        waited = 0
-        step = 4
         ctx.not_done()
     } else {
         ctx.tick_block_entity(_pipe(ctx, level, x, y, z), 1)
-        if _side(ctx, level, x, y, z) == 6 {
+        proof_opt: Option[BlockEntity] = level.get_block_entity(x + 2, y, z + 1)
+        ctx.assert(proof_opt.has(), "The proof marker should have a block entity.")
+        proof: BlockEntity = proof_opt.unwrap()
+        if proof.get_saved_number("linked") == 0 {
+            waited = waited + 1
+            ctx.assert(waited < 100, "The proof click should link the marker pair.")
+            ctx.not_done()
             return
         }
-        waited = waited + 1
-        ctx.assert(waited < 100, "The wrench click should have turned the pipe from west to east, side 5 saved as 6.")
-        ctx.not_done()
+        # The pair linked, so the wrenchless click was handled before it. The tick above has applied
+        # any rotation a wrongly accepted click set on this pipe, and this is its side after both
+        # clicks.
+        ctx.assert(_side(ctx, level, x, y, z) == 5, "A click without the wrench should leave the side at 4.")
     }
 }
 
