@@ -1,0 +1,12 @@
+# Fixture block for coverage: its use export replaces the block at its own position with stone and then
+# declines the click, so the click is still left to the game after the block and its name are gone.
+# A mod that toggles a block id on a click does this, and the host must not read the old block's name
+# after the export returned.
+export init(ctx: BlockInitContext) {
+    ctx.set_material("stone")
+}
+
+export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, player: Player) {
+    world.place_block(x, y, z, "minecraft:stone")
+    ctx.decline_use()
+}

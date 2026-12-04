@@ -4272,8 +4272,13 @@ static union grug_value TTC_use_block(ARGS) {
     }
     // A vanilla container block opens its own screen on a right-click with nothing in hand; the
     // forwarded screen tests use a chest as the game's own screen because a loader does not ask
-    // overlays on a mod's GrugScreen (#1094). See open_vanilla_container.
-    if (!handled && !inv[0].has && open_vanilla_container(name)) return none();
+    // overlays on a mod's GrugScreen (#1094). See open_vanilla_container. The export may have
+    // replaced the block at its own position, which frees the name read above, so the position is
+    // looked up again for the name this reads (decline_use_replaces_own_block-Test).
+    if (!handled && !inv[0].has) {
+        struct block* now = find_block(p[0], p[1], p[2]);
+        if (open_vanilla_container(now ? now->name : "minecraft:air")) return none();
+    }
     if (handled || !inv[0].has) return none();
     long at[3];
     use_face(p[0], p[1], p[2], at);
