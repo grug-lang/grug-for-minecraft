@@ -7,8 +7,9 @@
 # interior has to be cleared, which is a step of its own; a stone block on a frame cell is cleared
 # and then replaced by a frame, two steps; and bedrock on a frame cell is a block the quarry may not
 # break, so that cell never gets a frame. The frame has 40 cells at the bottom, 40 at the top and 12 on
-# the three heights between the corner columns, 92 in all, one of which is bedrock, so 91 frames and 2 clears:
-# the quarry takes 93 steps, and a 94th finds nothing left to do and costs no energy.
+# the three heights between the corner columns, 92 in all, one of which is bedrock, so 91 frames and 2
+# clears: the quarry takes 93 steps, and the test stops there. A step past the frame makes the arm
+# and starts the mining quarry_mine-Test covers.
 # The quarry stands 12 blocks south of the player so that its box and frame lie inside the 16 blocks the
 # runner clears around the player before every test, and the world's clock goes back where it was at the end:
 # a frame left outside the cleared area, or a clock left at 100000, kept camera_pose-Test's world from settling.
@@ -70,14 +71,6 @@ export tick(ctx: TestTickContext) {
     ctx.assert(level.get_block(box_x + 6, y + 4, box_z + 10) == "grug:frame", "The top's far edge should be frames.")
     ctx.assert(level.get_block(box_x + 6, y + 2, box_z + 10) == "minecraft:air", "Between the corner columns, a side should be open at the middle heights.")
     ctx.assert(level.get_block(box_x + 5, y + 2, box_z + 5) == "minecraft:air", "The inside of the box should stay empty.")
-
-    # Nothing is left to do, so another step costs nothing; only the energy's slow loss can show.
-    energy = quarry.get_energy_stored()
-    time = time + 20
-    level.set_time(time)
-    ctx.tick_block_entity(quarry, 1)
-    after: number = quarry.get_energy_stored()
-    ctx.assert(after == energy or after == energy - 1, "A quarry with a finished frame should spend no energy on a step.")
 
     # The clock goes back where it was, so a later test's sky and light are not this test's.
     level.set_time(original_time)

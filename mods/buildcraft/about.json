@@ -115,6 +115,16 @@
 					"tracking_issue": 1543
 				},
 				{
+					"what": "A quarry's mechanical arm is not drawn: the reference's EntityMechanicalArm draws a head and three arms with its drill texture, and the box draws moving laser stripes while the quarry works. The port mines with no visible arm, head or stripes.",
+					"why": "The arm and its frame are separate entities in the reference, and the port has no block-entity renderer that moves a model with a block entity's own numbers; the arm's drawing is step 5 of #1543.",
+					"tracking_issue": 1543
+				},
+				{
+					"what": "A quarry's arm position, angle and size are not saved, and neither are its target coordinates nor its provider's 50-energy activation once it mines, so a reloaded quarry starts its arm again at the box's corner and loses the block it was mining, where the reference saves the arm's NBT, its target coordinates and the provider's configuration.",
+					"why": "The arm's numbers are block-entity members, and the host saves only the stored energy, so the arm and the provider's activation start over; the persistence and the reload test are step 6 of #1543.",
+					"tracking_issue": 1543
+				},
+				{
 					"what": "A machine beside a power pipe is asked for 25 energy whether or not it is asking for any, so an idle or finished quarry takes a share of the energy a running machine would have taken, and a machine that is not asking still receives.",
 					"why": "The reference's TileMachine.powerRequest answers its provider's maxEnergyReceived, 25, only while isActive() is true, and no host function gives a machine's own power request to a neighbouring block entity; a grug entity cannot read another entity's saved numbers either, so the pipe cannot ask. The receptor numbers this needs are #1567's gap.",
 					"tracking_issue": 1567
