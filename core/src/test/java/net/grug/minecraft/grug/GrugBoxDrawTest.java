@@ -86,6 +86,19 @@ class GrugBoxDrawTest {
     }
 
     @Test
+    void aPlatesCubeCountIsZeroOnEveryAxis() {
+        // A plate is a shape, so the call is accepted, and the pass records nothing on the axis
+        // with no extent whichever of the three it is.
+        GrugBoxDraw xPlate = new GrugBoxDraw("a/assets/box.png", 0.5, 0.5, 0.5, 0.5, 1.0, 1.0);
+        GrugBoxDraw yPlate = new GrugBoxDraw("a/assets/box.png", 0.5, 0.5, 0.5, 1.0, 0.5, 1.0);
+        GrugBoxDraw zPlate = new GrugBoxDraw("a/assets/box.png", 0.5, 0.5, 0.5, 1.0, 1.0, 0.5);
+
+        assertEquals(0L, xPlate.cubeCount());
+        assertEquals(0L, yPlate.cubeCount());
+        assertEquals(0L, zPlate.cubeCount());
+    }
+
+    @Test
     void aPlatesCubeCountIsZeroAndStaysComparableWithTheLimit() {
         GrugBoxDraw plate = new GrugBoxDraw("a/assets/box.png", 0.5, 0.5, 0.5, 0.5, 1.0, 1.0);
         assertEquals(0L, plate.cubeCount());

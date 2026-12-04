@@ -614,6 +614,35 @@ class GrugRenderPassTest {
     }
 
     @Test
+    void aLiquidBoxWithANonFiniteCornerIsRefusedAndNotRecorded() {
+        GrugRenderPass.openFrame(0.0, 0.0);
+
+        String problem = GrugRenderPass.recordLiquid("minecraft:water", 0, 0, 0, 1, 1, Double.NaN);
+        assertTrue(problem.contains("corners have to be finite"), problem);
+        assertTrue(GrugRenderPass.closeFrame().draws().isEmpty());
+    }
+
+    @Test
+    void aBoxWithANonFiniteMiddleCornerIsRefusedAndNotRecorded() {
+        GrugRenderPass.openFrame(0.0, 0.0);
+
+        String problem = GrugRenderPass.recordBox("a/assets/box.png", 0, 0, 0, 1, Double.NaN, 1);
+        assertTrue(problem.contains("corners have to be finite"), problem);
+        assertTrue(GrugRenderPass.closeFrame().draws().isEmpty());
+    }
+
+    @Test
+    void aBoxWhoseAxesSaturateTheirProductIsRefusedAsPastTheLimit() {
+        GrugRenderPass.openFrame(0.0, 0.0);
+
+        // Each axis saturates the int cast, so the count saturates a long rather than wrapping to
+        // a negative number the limit check would accept.
+        String problem = GrugRenderPass.recordBox("a/assets/box.png", 0, 0, 0, 1e30, 1e30, 1e30);
+        assertTrue(problem.contains("more unit cubes than the"), problem);
+        assertTrue(GrugRenderPass.closeFrame().draws().isEmpty());
+    }
+
+    @Test
     void aFramePassRecordsABoxWithItsTextureInTheOrderItWasDrawn() {
         GrugRenderPass.openFrame(0.0, 0.0);
         assertEquals(

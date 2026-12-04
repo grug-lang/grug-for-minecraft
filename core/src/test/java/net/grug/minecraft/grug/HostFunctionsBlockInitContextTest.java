@@ -274,16 +274,18 @@ class HostFunctionsBlockInitContextTest {
         HostFunctions.BlockInitContext_set_custom_render(context);
         HostFunctions.BlockInitContext_set_frame_render(context);
         HostFunctions.BlockInitContext_set_flat_lighting(context);
+        HostFunctions.BlockInitContext_set_opaque_cube(context);
         HostFunctions.BlockInitContext_set_shape(context);
         HostFunctions.BlockInitContext_set_display_tick(context);
         HostFunctions.BlockInitContext_set_drops_nothing(context);
 
-        assertEquals(12, drain().size(), "Each refused call is reported.");
+        assertEquals(13, drain().size(), "Each refused call is reported.");
         assertEquals(new GrugBlockData(BLOCK).hardness, block.hardness);
         assertEquals(null, block.explosionResistance);
         assertEquals(new GrugBlockData(BLOCK).light, block.light);
         assertEquals(new GrugBlockData(BLOCK).material, block.material);
         assertFalse(block.customRender);
+        assertFalse(block.opaqueCube);
         assertFalse(block.hasShape);
         assertFalse(block.hasDisplayTick);
         assertFalse(block.dropsNothing);

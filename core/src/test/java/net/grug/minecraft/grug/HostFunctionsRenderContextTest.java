@@ -197,6 +197,24 @@ class HostFunctionsRenderContextTest {
     }
 
     @Test
+    void aFrameBoxTextureNeedsANamespaceAndABlockTexturesDirectory() {
+        GrugRenderPass.openFrame(0.0, 0.0);
+        long context = contextId();
+
+        // No namespace after assets/, so there is no mod tree to look the file up in.
+        HostFunctions.RenderFrameContext_draw_box(context, "grug/assets/box.png", 0, 0, 0, 1, 1, 1);
+        // A namespace whose texture sits outside textures/block, which no block atlas stitches.
+        HostFunctions.RenderFrameContext_draw_box(
+                context, "grug/assets/textures/model/box.png", 0, 0, 0, 1, 1, 1);
+
+        List<String> reports = drain();
+        assertEquals(2, reports.size(), "Every refused texture is reported.");
+        assertTrue(reports.get(0).contains("textures/block"), reports.get(0));
+        assertTrue(reports.get(1).contains("textures/block"), reports.get(1));
+        assertTrue(GrugRenderPass.closeFrame().draws().isEmpty(), "A refused box draws nothing.");
+    }
+
+    @Test
     void aFrameBoxWithANonFiniteCornerIsRefusedAndNamesTheCorner() {
         GrugRenderPass.openFrame(0.0, 0.0);
         long context = contextId();

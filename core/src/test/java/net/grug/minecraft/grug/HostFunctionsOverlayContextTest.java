@@ -607,6 +607,14 @@ class HostFunctionsOverlayContextTest {
         assertTrue(
                 HostFunctions.overlayTextureProblem(climbing).contains("assets tree"),
                 HostFunctions.overlayTextureProblem(climbing));
+        assertTrue(
+                HostFunctions.overlayTextureProblem("/coverage/assets/secret.png")
+                        .contains("assets tree"),
+                "an absolute path is no file under the mods directory");
+        assertTrue(
+                HostFunctions.overlayTextureProblem("C:/coverage/assets/secret.png")
+                        .contains("assets tree"),
+                "a drive letter is an absolute path on Windows");
         assertNull(
                 HostFunctions.overlayTextureFile("/coverage/assets/secret.png"),
                 "an absolute path is no file under the mods directory");
@@ -616,6 +624,19 @@ class HostFunctionsOverlayContextTest {
         assertNull(
                 HostFunctions.overlayTextureFile("coverage/assets/\u0000.png"),
                 "a path the filesystem cannot resolve is no file");
+    }
+
+    @Test
+    void aPathThatOnlyLooksLikeADriveLetterIsLookedUpUnderTheModsDirectory() {
+        // A colon at the second character is only a drive on a name that starts with a letter, and
+        // a one-character name has no second character at all, so both fall through to the mods
+        // directory rather than being refused as absolute.
+        assertTrue(
+                HostFunctions.overlayTextureProblem("1:/coverage/assets/secret.png")
+                        .contains("not under a mod's assets directory"));
+        assertTrue(
+                HostFunctions.overlayTextureProblem("x")
+                        .contains("not under a mod's assets directory"));
     }
 
     @Test
