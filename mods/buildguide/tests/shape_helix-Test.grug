@@ -5,12 +5,18 @@
 # capture, because a world capture crops the world around the crosshair. The set is built on the
 # Shape list tab, whose Add appends iShapeNew at the player's feet, and the origin is then shifted
 # twelve blocks along Z with the Shape tab's own + button.
+# The room is built at radius 17 instead of the default 13: the helix's furthest cell
+# stands at oz + 16 and the radius-13 wall at oz + 14 stood in front of it, so the old
+# golden pinned only the near turn (#2140).
 step: number = 0
 # Absolute entry (#2126): the reset below, so a capture test that a mismatch ended before its own
 # restore cannot hand the next one a flipped config, a turned-on guide or a depth test that is off.
 reset_step: number = 0
 reset_baseline: number = -1
 overlay_path: string = "buildguide/code/buildguide-Overlay.grug"
+# The helix's furthest cell stands at 12 + floor(5.0 - 0.5) from the player, and a room's
+# wall is one block past its radius, so 17 is the cheapest radius that leaves it air.
+room_radius: number = 17
 # Whether the room and the GUI scale are already asked for. Step 0 repeats every tick until the
 # world settles, and asking for the room again rebuilds it, which schedules its light again, so the
 # settle answer would never be true.
@@ -90,13 +96,14 @@ export tick(ctx: TestTickContext) {
         }
         if not room {
             ctx.set_gui_scale(1)
-            ctx.set_box_radius(13)
+            ctx.set_box_radius(room_radius)
             room = true
         }
         if not ctx.world_settled() {
-            # The room's 27x27x27 shell and its 33x33x60 clearing need more frames to reach the
-            # client than a fixed count allowed on the older loaders, so the wait ends on the
-            # condition and the test's own tick budget bounds it. See coverage_render-Test.grug.
+            # The room's 35x35x35 shell and the clearing that grew with it need more
+            # frames to reach the client than a fixed count allowed on the older loaders, so the
+            # wait ends on the condition and the test's own tick budget bounds it. See
+            # coverage_render-Test.grug.
             ctx.not_done()
             return
         }
@@ -227,6 +234,11 @@ export tick(ctx: TestTickContext) {
             return
         }
         shifts = 0
+        # The helix's cells stand no further than its outer radius less the half tube, the
+        # default 5.0 - 0.5, from its axis, so the furthest is at oz + 12 + 4 and the old
+        # radius-13 wall at oz + 14 stood in front of it (#2140). This asserts the room holds it,
+        # from the emitter's own annulus rather than from a measured cell.
+        ctx.assert(12 + Math.floor(5.0 - 0.5) < room_radius, "The room must hold the furthest cell.")
         step = 12
         ctx.not_done()
         return
