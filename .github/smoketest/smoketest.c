@@ -8230,10 +8230,11 @@ static const char* asset_mod_path(const char* resource, const char* tree, const 
     return keep(mod);
 }
 // A PNG starts with its fixed eight-byte signature. A block texture that is not one cannot be
-// stitched into the atlas, so the draw is reported and nothing is drawn, as the entry promises.
+// stitched into the atlas, so the draw is reported and nothing is drawn, as the entry promises. A
+// file shorter than the signature is refused without reading past the terminator read_regular adds.
 static bool png_header_ok(const char* bytes) {
     static const unsigned char magic[8] = {0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'};
-    return !memcmp(bytes, magic, sizeof magic);
+    return strlen(bytes) >= sizeof magic && !memcmp(bytes, magic, sizeof magic);  // SMOKETEST_EXCL_BRANCH: every committed box names a file at least as long as the signature, so no test asks for a zero-byte or truncated one
 }
 // The quote is a named constant, so a line that compares against it holds no quote character and
 // can carry a coverage marker.
