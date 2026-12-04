@@ -1,0 +1,134 @@
+# Covers TileQuarry.positionReached's drop order (#1543), as BuildCraft 2.2.14 routes a mined block:
+# StackUtil.addToRandomInventory first, Utils.addToRandomPipeEntry second, and an item entity at the
+# quarry when neither takes the stack. Each of the three stations has a complete frame from the start,
+# so its builder is done on the first tick and its arm goes straight at one coal ore in the layer below
+# the box. All three quarries face south (metadata 3), so each box is 5 blocks west and 11 north of its
+# quarry.
+# The first station has a chest and a pipe beside it: the chest has to take the coal, because the
+# reference asks the inventories before the pipes. The second has a pipe alone, which takes the whole
+# stack into its travelling list. The third has neither, so the coal becomes an item entity at the
+# quarry's own corner, half a block up plus its random offsets.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y()) + 10
+    qz: number = Math.floor(origin.z()) + 12
+    box_z: number = qz - 11
+
+    # The first column of the layer below each box, in findTarget's snake order: x 0 and z 0 when the
+    # layer is even, x 8 and z 8 when it is odd.
+    first_x: number = 0
+    first_z: number = 0
+    if Math.remainder(y - 1, 2) != 0 {
+        first_x = 8
+        first_z = 8
+    }
+
+    # Three 9-wide interiors and their frames fit inside the 33 blocks the runner clears: A from
+    # x-16 to x-6, B from x-5 to x+5 and C from x+6 to x+16.
+    ax: number = x - 11
+    bx: number = x
+    cx: number = x + 11
+    a_box_x: number = ax - 5
+    b_box_x: number = bx - 5
+    c_box_x: number = cx - 5
+    _frame(level, a_box_x, y, box_z)
+    _frame(level, b_box_x, y, box_z)
+    _frame(level, c_box_x, y, box_z)
+
+    level.place_block(ax, y, qz, "grug:quarry")
+    level.place_block(bx, y, qz, "grug:quarry")
+    level.place_block(cx, y, qz, "grug:quarry")
+    quarry_a: BlockEntity = level.get_block_entity(ax, y, qz).unwrap()
+    quarry_b: BlockEntity = level.get_block_entity(bx, y, qz).unwrap()
+    quarry_c: BlockEntity = level.get_block_entity(cx, y, qz).unwrap()
+    quarry_a.set_saved_number("meta", 3)
+    quarry_b.set_saved_number("meta", 3)
+    quarry_c.set_saved_number("meta", 3)
+
+    a_target_x: number = a_box_x + first_x + 1
+    b_target_x: number = b_box_x + first_x + 1
+    c_target_x: number = c_box_x + first_x + 1
+    target_z: number = box_z + first_z + 1
+    level.place_block(a_target_x, y - 1, target_z, "minecraft:coal_ore")
+    level.place_block(b_target_x, y - 1, target_z, "minecraft:coal_ore")
+    level.place_block(c_target_x, y - 1, target_z, "minecraft:coal_ore")
+
+    level.place_block(ax + 1, y, qz, "minecraft:chest")
+    level.place_block(ax - 1, y, qz, "grug:cobblestone_pipe")
+    level.place_block(bx + 1, y, qz, "grug:cobblestone_pipe")
+    chest: BlockEntity = level.get_block_entity(ax + 1, y, qz).unwrap()
+    pipe_a: BlockEntity = level.get_block_entity(ax - 1, y, qz).unwrap()
+    pipe_b: BlockEntity = level.get_block_entity(bx + 1, y, qz).unwrap()
+
+    quarry_a.receive_energy(7000)
+    quarry_b.receive_energy(7000)
+    quarry_c.receive_energy(7000)
+    original_time: number = level.get_time()
+    time: number = 50
+    level.set_time(time)
+    ctx.tick_block_entity(quarry_a, 1)
+    ctx.tick_block_entity(quarry_b, 1)
+    ctx.tick_block_entity(quarry_c, 1)
+
+    # Each quarry's first target is one block below the box, which the arm reaches in about a hundred
+    # ticks; the clock advances so the next search is due as soon as the arm arrives.
+    ticks: number = 0
+    while ticks < 600 and level.get_block(a_target_x, y - 1, target_z) != "minecraft:air" {
+        time = time + 20
+        level.set_time(time)
+        ctx.tick_block_entity(quarry_a, 1)
+        ticks = ticks + 1
+    }
+    ctx.assert(level.get_block(a_target_x, y - 1, target_z) == "minecraft:air", "The first quarry should mine its coal ore.")
+    coal: Item = item(resource_location("minecraft:coal"))
+    ctx.assert(chest.count_item_in_inventory(coal, 0) == 1, "The chest beside the quarry should take the coal.")
+    ctx.assert(pipe_a.get_saved_list_size("traveling") == 0, "The pipe should get nothing while the chest takes the drop.")
+    ctx.assert(level.count_item_entities(ax + 0.5, y + 0.5, qz + 0.5, 2.0) == 0, "Nothing should fall into the world beside the chest.")
+
+    ticks = 0
+    while ticks < 600 and level.get_block(b_target_x, y - 1, target_z) != "minecraft:air" {
+        time = time + 20
+        level.set_time(time)
+        ctx.tick_block_entity(quarry_b, 1)
+        ticks = ticks + 1
+    }
+    ctx.assert(level.get_block(b_target_x, y - 1, target_z) == "minecraft:air", "The second quarry should mine its coal ore.")
+    ctx.assert(pipe_b.get_saved_list_size("traveling") == 1, "A pipe alone beside the quarry should take the coal.")
+    ctx.assert(level.count_item_entities(bx + 0.5, y + 0.5, qz + 0.5, 2.0) == 0, "Nothing should fall into the world beside the pipe.")
+
+    ticks = 0
+    while ticks < 600 and level.get_block(c_target_x, y - 1, target_z) != "minecraft:air" {
+        time = time + 20
+        level.set_time(time)
+        ctx.tick_block_entity(quarry_c, 1)
+        ticks = ticks + 1
+    }
+    ctx.assert(level.get_block(c_target_x, y - 1, target_z) == "minecraft:air", "The third quarry should mine its coal ore.")
+    ctx.assert(level.count_item_entities_of(cx + 0.5, y + 1.0, qz + 0.5, 0.71, coal) == 1, "With no inventory or pipe the coal should fall at the quarry.")
+
+    # The clock goes back where it was, so a later test's sky and light are not this test's.
+    level.set_time(original_time)
+}
+
+# The frame of the box: every corner column, and the rectangle of its bottom and top heights.
+local _frame(level: Level, box_x: number, y: number, box_z: number) {
+    j: number = 0
+    while j < 5 {
+        i: number = 0
+        while i < 11 {
+            k: number = 0
+            while k < 11 {
+                on_x: bool = i == 0 or i == 10
+                on_z: bool = k == 0 or k == 10
+                if (on_x and on_z) or ((on_x or on_z) and (j == 0 or j == 4)) {
+                    level.place_block(box_x + i, y + j, box_z + k, "grug:frame")
+                }
+                k = k + 1
+            }
+            i = i + 1
+        }
+        j = j + 1
+    }
+}

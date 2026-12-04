@@ -1,5 +1,6 @@
-# BuildCraft 2.2.14's TileQuarry, as far as its facing, its box, its energy and the frame it builds
-# around its box go: the arm and the mining are later pieces of #1543.
+# BuildCraft 2.2.14's TileQuarry, as far as its facing, its box, its energy, the frame it builds
+# around its box and the mining its arm does inside it go: the arm's drawing and its saving are later
+# pieces of #1543.
 # The block's placed export saves the metadata as "meta", 2 to 5 as Orientations numbers the side the
 # front faces, and 0 for a quarry nothing placed, which BlockQuarry.a(side, meta) draws like a 3.
 
@@ -20,6 +21,39 @@ digging: bool = false
 done: bool = false
 builder_ready: bool = false
 work_mark: number = 0
+
+# PowerProvider.configure's minimum activation energy: TileQuarry.doWork sets 25 while it builds the
+# frame and 50 once it mines, and the receptor's doWork runs only with at least that much stored.
+# configure's two received-energy numbers are the host's business, as the power pipes' own gap says.
+min_activation: number = 25
+
+# TileQuarry.createUtilsIfNeeded makes the arm once the frame is done, and loadArm joins it to the
+# world on the same call. inProcess is the arm moving towards its target, in which case doWork waits.
+# next_found is whether the builder found a block this time.
+arm_made: bool = false
+load_arm: bool = false
+in_process: bool = false
+next_found: bool = false
+
+# EntityMechanicalArm: the head's position, its target, the angle towards it and whether it is still
+# moving across (xz) or up and down (y). sizeX is the number findTarget falls back to when the box has
+# no block to mine. None of it is saved yet, so a reloaded quarry starts its arm over.
+head_x: number = 0
+head_y: number = 0
+head_z: number = 0
+arm_target_x: number = 0
+arm_target_y: number = 0
+arm_target_z: number = 0
+arm_angle: number = 0
+arm_size: number = 0
+arm_xz: bool = false
+arm_y: bool = false
+
+# TileQuarry.targetX, targetY and targetZ, which findTarget sets and positionReached mines: whole
+# numbers, and 0 until a target was set.
+tile_target_x: number = 0
+tile_target_y: number = 0
+tile_target_z: number = 0
 
 # The block BluePrintBuilder.findNextBlock found: its coordinates, and whether it is a frame to be
 # placed rather than a block to be cleared.
@@ -57,14 +91,14 @@ export tick() {
         _set_default_box()
     }
     if not builder_ready {
-        _create_utils()
+        _create_utils_if_needed()
     }
 
     # PowerProvider.update, which TileBuildCraft.n_ runs before the quarry's own tick: with at least
-    # the minimum activation energy of 25, and once every latency of 20 ticks of the world's clock,
-    # the receptor's doWork runs. SafeTimeTracker.markTimeIfDelay: a clock that went backwards moves
-    # the mark and does not fire.
-    if me.get_energy_stored() >= 25 {
+    # the minimum activation energy, and once every latency of 20 ticks of the world's clock, the
+    # receptor's doWork runs. SafeTimeTracker.markTimeIfDelay: a clock that went backwards moves the
+    # mark and does not fire.
+    if me.get_energy_stored() >= min_activation {
         now: number = level.get_time()
         if now < work_mark {
             work_mark = now
@@ -83,6 +117,17 @@ export tick() {
     } else if loss_mark + 100 <= time {
         loss_mark = time
         me.extract_energy(1)
+    }
+
+    # TileQuarry.n_ after the provider's update: a moving arm takes 2 energy plus 1 for every 1000
+    # stored, and moves its head by 0.015 plus the energy over 200 for it. PowerProvider's
+    # useEnergy(e, e, true) gives e only when e is stored.
+    if in_process and arm_made {
+        energy_to_use: number = 2 + Math.floor(me.get_energy_stored() / 1000)
+        if me.get_energy_stored() >= energy_to_use {
+            me.extract_energy(energy_to_use)
+            _do_move(0.015 + energy_to_use / 200)
+        }
     }
 }
 
@@ -114,49 +159,227 @@ local _set_default_box() {
     me.redraw()
 }
 
-# TileQuarry.createUtilsIfNeeded, the server's half, which TileEntity.initialize runs once: the
-# box is set by now, so the blueprint builder is made from it, and the quarry digs when the builder
-# has a block to place or clear. The reference then takes the arm and the mining branch for a builder
-# that has nothing to do, which is a later piece.
-local _create_utils() {
+# TileQuarry.createUtilsIfNeeded, the server's half, which TileEntity.initialize runs once and doWork
+# runs again: the blueprint builder asks for the next block, and a builder with nothing left stays
+# done, makes the arm and joins it to the world. The quarry digs when the builder has a block to place
+# or clear, and when the arm has a block to mine.
+local _create_utils_if_needed() {
     builder_ready = true
-    done = false
-    if _find_next_block() {
-        digging = true
+    next_found = _find_next_block()
+    # BluePrintBuilder.findNextBlock sets done only when nothing is left, and TileQuarry.doWork asks
+    # again after this call, so a frame broken after the builder was done sets done back to false and
+    # is placed again before any mining starts.
+    done = not next_found
+
+    if done {
+        if not arm_made {
+            _create_arm()
+        }
+        if load_arm {
+            load_arm = false
+            if _find_target(false) {
+                digging = true
+            }
+        }
     } else {
-        done = true
+        digging = true
     }
 }
 
-# TileQuarry.doWork as far as the frame goes. Each step costs 25 energy and either clears the one
-# block the builder found, when the world holds a block that is not soft, or places the frame there.
-# A builder that has nothing left makes the reference configure the arm's power and look for a
-# target, which is a later piece, so the quarry then waits.
+# TileQuarry.createArm: the arm hangs from the top of the box at the box's first corner, 0.75 in
+# from both sides, with its head two blocks below. The constructor points it at its own head and then
+# clears both progression flags, so it does not move until findTarget sets a target.
+local _create_arm() {
+    arm_made = true
+    load_arm = true
+    arm_size = 11 - 2 + 0.5
+    head_x = me.get_saved_number("box_x") + 0.75
+    head_y = y + 5 - 1 + 0.25 - 2
+    head_z = me.get_saved_number("box_z") + 0.75
+    _set_arm_target(head_x, head_y, head_z)
+    arm_xz = false
+    arm_y = false
+}
+
+# EntityMechanicalArm.setTarget: the angle is that of the direction across the ground to the target,
+# and both axes are still to travel.
+local _set_arm_target(target_x: number, target_y: number, target_z: number) {
+    arm_target_x = target_x
+    arm_target_y = target_y
+    arm_target_z = target_z
+    arm_angle = Math.atan2(target_z - head_z, target_x - head_x)
+    arm_xz = true
+    arm_y = true
+}
+
+# TileQuarry.doWork. While the arm moves nothing happens. Otherwise the builder is asked again, and
+# one that was done but has a block again (a frame was broken) starts over. A builder with work left
+# costs 25 energy a step to clear the block it found or to place the frame there. A done builder
+# raises the minimum activation to 50 and sends the arm to the first block it can mine, or to the
+# middle of the box, two above the quarry, when there is none, and the quarry stops digging.
 local _do_work() {
-    if not digging {
+    if in_process or not digging {
         return
     }
 
-    # createUtilsIfNeeded runs again, which asks the builder for its next block and so sets done.
-    # A builder that was done and finds a block again (the player broke a frame) starts over.
-    next_found: bool = _find_next_block()
-    done = not next_found
-    if done {
-        return
-    }
+    _create_utils_if_needed()
 
-    # PowerProvider.configure(20, 25, 25, 25, 7000) and useEnergy(25, 25, true) == 25: a store of at
-    # least 25 gives 25. The quarry's min activation is the same 25, so this always succeeds here.
-    if me.get_energy_stored() >= 25 {
-        me.extract_energy(25)
-        block: string = level.get_block(found_x, found_y, found_z)
-        liquid: Option[string] = level.get_liquid(found_x, found_y, found_z)
-        if not _is_soft(block, liquid) {
-            level.place_block(found_x, found_y, found_z, "minecraft:air")
-        } else if found_frame {
-            level.place_block(found_x, found_y, found_z, "grug:frame")
+    if not done {
+        min_activation = 25
+        # PowerProvider.configure(20, 25, 25, 25, 7000) and useEnergy(25, 25, true) == 25: a store of
+        # at least 25 gives 25.
+        if me.get_energy_stored() >= 25 {
+            me.extract_energy(25)
+            block: string = level.get_block(found_x, found_y, found_z)
+            liquid: Option[string] = level.get_liquid(found_x, found_y, found_z)
+            if not _is_soft(block, liquid) {
+                level.place_block(found_x, found_y, found_z, "minecraft:air")
+            } else if found_frame {
+                level.place_block(found_x, found_y, found_z, "grug:frame")
+            }
+        }
+    } else {
+        # PowerProvider.configure(20, 30, 200, 50, 7000).
+        min_activation = 50
+        if not _find_target(true) {
+            half: number = arm_size / 2
+            _set_arm_target(me.get_saved_number("box_x") + half, y + 2, me.get_saved_number("box_z") + half)
+            digging = false
+        }
+        in_process = true
+    }
+}
+
+# TileQuarry.findTarget: the blocks inside the frame, from three above the quarry down to the bottom of
+# the world, one layer at a time, in columns that snake back and forth. A column holding a block the
+# quarry cannot break is blocked from there down, which is why the reference remembers it: here a
+# column is blocked when some cell above the one looked at cannot be broken. The first block that can
+# be mined in a column that is not blocked is the target, which the arm goes to one above it.
+local _find_target(do_set: bool) bool {
+    size_x: number = 11 - 2
+    size_z: number = 11 - 2
+    box_x: number = me.get_saved_number("box_x")
+    box_z: number = me.get_saved_number("box_z")
+
+    search_y: number = y + 3
+    while search_y >= 0 {
+        start_x: number = 0
+        end_x: number = size_x
+        step_x: number = 1
+        if Math.remainder(search_y, 2) != 0 {
+            start_x = size_x - 1
+            end_x = -1
+            step_x = -1
+        }
+
+        search_x: number = start_x
+        while search_x != end_x {
+            start_z: number = 0
+            end_z: number = size_z
+            step_z: number = 1
+            if Math.remainder(search_x, 2) != Math.remainder(search_y, 2) {
+                start_z = size_z - 1
+                end_z = -1
+                step_z = -1
+            }
+
+            search_z: number = start_z
+            while search_z != end_z {
+                bx: number = box_x + search_x + 1
+                bz: number = box_z + search_z + 1
+                block: string = level.get_block(bx, search_y, bz)
+                liquid: Option[string] = level.get_liquid(bx, search_y, bz)
+                if _can_dig(block, liquid) and not _column_blocked(bx, bz, search_y) {
+                    if do_set {
+                        _set_arm_target(bx, search_y + 1, bz)
+                        tile_target_x = bx
+                        tile_target_y = search_y + 1
+                        tile_target_z = bz
+                    }
+                    return true
+                }
+                search_z = search_z + step_z
+            }
+            search_x = search_x + step_x
+        }
+        search_y = search_y - 1
+    }
+    return false
+}
+
+# Whether a block the quarry cannot break sits above the cell, in the column's layers the search has
+# gone through: from one above it up to three above the quarry.
+local _column_blocked(bx: number, bz: number, from_y: number) bool {
+    scan_y: number = from_y + 1
+    top: number = y + 3
+    while scan_y <= top {
+        block: string = level.get_block(bx, scan_y, bz)
+        liquid: Option[string] = level.get_liquid(bx, scan_y, bz)
+        if _is_unbreakable(block, liquid) {
+            return true
+        }
+        scan_y = scan_y + 1
+    }
+    return false
+}
+
+# EntityMechanicalArm.doMove: the head moves across along the angle, and up or down at half the speed,
+# and snaps to the target once it is within two steps of it. Arriving on both axes tells the quarry.
+local _do_move(instant_speed: number) {
+    if arm_xz {
+        if Math.abs(arm_target_x - head_x) < instant_speed * 2 and Math.abs(arm_target_z - head_z) < instant_speed * 2 {
+            head_x = arm_target_x
+            head_z = arm_target_z
+            arm_xz = false
+            if not arm_y {
+                _position_reached()
+            }
+        } else {
+            head_x = head_x + Math.cos(arm_angle) * instant_speed
+            head_z = head_z + Math.sin(arm_angle) * instant_speed
         }
     }
+
+    if arm_y {
+        if Math.abs(arm_target_y - head_y) < instant_speed * 2 {
+            head_y = arm_target_y
+            arm_y = false
+            if not arm_xz {
+                _position_reached()
+            }
+        } else if arm_target_y > head_y {
+            head_y = head_y + instant_speed / 2
+        } else {
+            head_y = head_y - instant_speed / 2
+        }
+    }
+}
+
+# TileQuarry.positionReached: the quarry is free to work again, and a block it can mine at the target
+# is read for its drop, handed to an inventory, a pipe or the world, and then removed. The time mark
+# makes the next target wait a full latency from the arrival, as the reference does.
+local _position_reached() {
+    in_process = false
+    tx: number = tile_target_x
+    ty: number = tile_target_y - 1
+    tz: number = tile_target_z
+    block: string = level.get_block(tx, ty, tz)
+    liquid: Option[string] = level.get_liquid(tx, ty, tz)
+    if _can_dig(block, liquid) {
+        work_mark = level.get_time()
+        drop_opt: Option[BlockDrop] = level.get_block_drop(tx, ty, tz)
+        if drop_opt.has() {
+            drop: BlockDrop = drop_opt.unwrap()
+            _route_drop(drop.item(), drop.damage(), drop.count())
+        }
+        level.place_block(tx, ty, tz, "minecraft:air")
+    }
+}
+
+# TileQuarry.canDig: not a block it may not break, not a soft block and not snow, which a pipe also
+# treats as nothing.
+local _can_dig(block: string, liquid: Option[string]) bool {
+    return not _is_unbreakable(block, liquid) and not _is_soft(block, liquid) and block != "minecraft:snow"
 }
 
 # BluePrintBuilder.findNextBlock in its simple mode, over the blueprint TileQuarry.initializeBluePrintBuilder
@@ -243,4 +466,355 @@ local _is_unbreakable(block: string, liquid: Option[string]) bool {
         return false
     }
     return liquid.unwrap() == "minecraft:lava"
+}
+
+# TileQuarry.positionReached's routing of the stack: StackUtil.addToRandomInventory first, then
+# Utils.addToRandomPipeEntry, and otherwise an item entity at the quarry. Both searches are tried with
+# the stack that is left, so a chest that takes part of a stack sends the rest on.
+local _route_drop(item: Item, damage: number, count: number) {
+    inserted: number = _add_to_random_inventory(x, y, z, item, damage, count)
+    remaining: number = count - inserted
+    if remaining <= 0 {
+        return
+    }
+    if _add_to_random_pipe_entry(item, damage, remaining) {
+        return
+    }
+    _drop_at(item, damage, remaining)
+}
+
+# StackUtil.addToRandomInventory from the quarry, with Orientations.Unknown as `from`, so every side is
+# a candidate. Each candidate entry a side adds is counted, one is picked with the level's own random,
+# and the stack is offered to that side. What it does not take is offered again from that inventory's
+# own position, exactly as the reference recurses from the tile it just filled, and the answer is how
+# many items the whole search placed.
+# The reference tests a neighbour twice, once as an ISpecialInventory and once as an io, and
+# ISpecialInventory extends io, so a tile that is both contributes two entries: the autocrafting
+# table exports add_item and has slots, so with it and a chest beside the quarry the reference picks
+# the table two times in three. Both entries do the same thing once picked, because checkAvailableSlot
+# dispatches to addItem for a special tile, which is the insertion path below.
+local _add_to_random_inventory(bx: number, by: number, bz: number, item: Item, damage: number, count: number) number {
+    if count <= 0 {
+        return 0
+    }
+
+    candidates: number = 0
+    side: number = 0
+    while side < 6 {
+        candidates = candidates + _inventory_contribution(bx, by, bz, side, item, damage, count)
+        side = side + 1
+    }
+    if candidates == 0 {
+        return 0
+    }
+
+    choice: number = level.random_int(candidates)
+    chosen: number = -1
+    side = 0
+    while side < 6 {
+        contribution: number = _inventory_contribution(bx, by, bz, side, item, damage, count)
+        if chosen < 0 and choice < contribution {
+            chosen = side
+        }
+        choice = choice - contribution
+        side = side + 1
+    }
+
+    nx: number = bx + _dir_x(chosen)
+    ny: number = by + _dir_y(chosen)
+    nz: number = bz + _dir_z(chosen)
+    neighbor_opt: Option[BlockEntity] = level.get_block_entity(nx, ny, nz)
+    if not neighbor_opt.has() {
+        return 0
+    }
+
+    neighbor: BlockEntity = neighbor_opt.unwrap()
+    inserted: number = neighbor.add_item(item, damage, count, _reverse(chosen), true)
+    if inserted < 0 {
+        inserted = neighbor.insert_item_into_inventory(item, damage, count, true)
+    }
+    if inserted <= 0 {
+        return 0
+    }
+    if inserted >= count {
+        return inserted
+    }
+    return inserted + _add_to_random_inventory(nx, ny, nz, item, damage, count - inserted)
+}
+
+# StackUtil.addToRandomInventory's two candidate tests for one side, as the number of entries the side
+# adds: 2 for a tile that is both an ISpecialInventory and an io, 1 for one role, 0 for neither. The
+# special test is ungated and asks addItem; the io test needs Utils.checkPipesConnections as well.
+# checkAvailableSlot dispatches to addItem for a special tile, so a special tile's io entry asks the
+# same question as its special entry, and a special tile that refuses contributes nothing. The
+# special test comes first, as the reference orders them. The reference passes its own `from` to it,
+# which is Unknown at the quarry, while a host from_side is one of the six sides, so the port asks it
+# with the side the neighbour faces the quarry; the ported special blocks read only the item and their
+# slots, so this changes nothing today.
+# A pipe contributes nothing, whichever side it is on. TileGenericPipe is an ISpecialInventory whose
+# addItem answers 0 through PipeLogic.addItem, and it is no io, so neither test counts it; the
+# reference could never hand a pipe a stack this way. The port's pipes declare one slot, the
+# extraction inbox a machine hands over through extract_item_into, and only a pull empties it, so an
+# item inserted there would sit for ever while the stack the quarry meant to send was lost.
+local _inventory_contribution(bx: number, by: number, bz: number, side: number, item: Item, damage: number, count: number) number {
+    nx: number = bx + _dir_x(side)
+    ny: number = by + _dir_y(side)
+    nz: number = bz + _dir_z(side)
+    if _pipe_kind(nx, ny, nz) != 0 {
+        return 0
+    }
+    neighbor_opt: Option[BlockEntity] = level.get_block_entity(nx, ny, nz)
+    if not neighbor_opt.has() {
+        return 0
+    }
+
+    neighbor: BlockEntity = neighbor_opt.unwrap()
+    offered: number = neighbor.add_item(item, damage, count, _reverse(side), false)
+    if offered > 0 {
+        if _pipes_connect(bx, by, bz, nx, ny, nz) {
+            return 2
+        }
+        return 1
+    }
+    if offered == 0 {
+        return 0
+    }
+    if not _pipes_connect(bx, by, bz, nx, ny, nz) {
+        return 0
+    }
+    if neighbor.insert_item_into_inventory(item, damage, count, false) > 0 {
+        return 1
+    }
+    return 0
+}
+
+# Utils.checkPipesConnections for the tile a search is at and one neighbour: a candidate needs at
+# least one of the two to be one of the mod's pipes, and every side that is a pipe has to accept the
+# other. The port asks the two pipe kinds only, where the reference also asks a neighbour that is
+# itself an IPipeConnection for its own isPipeConnected (Utils.checkPipesConnections,
+# core/Utils.java:319-321); the quarry's own tile is the one place the port answers without asking the
+# other side, and it answers true, as BlockQuarry.isPipeConnected does, so the search's first call
+# accepts every side. That unasked answer cannot change a count, because no other IPipeConnection of
+# the mod's holds an item here: the frame and the mining pipe declare no inventory, matching
+# BlockFrame and BlockPlainPipe, which override no u_() and so have no tile entity to hold one, the
+# quarry is no io (TileMachine is not one), and the redstone engine's single slot stays undeclared,
+# as redstone_engine_entity-BlockEntity.grug says, which is how the port keeps an EngineWood's
+# refusal. A chest the search recursed into is not a pipe and neither is the chest behind it, so that
+# second chest is never a candidate and the remainder leaves the first one.
+local _pipes_connect(ax: number, ay: number, az: number, bx: number, by: number, bz: number) bool {
+    if ax == x and ay == y and az == z {
+        return true
+    }
+    a_kind: number = _pipe_kind(ax, ay, az)
+    b_kind: number = _pipe_kind(bx, by, bz)
+    if a_kind == 0 and b_kind == 0 {
+        return false
+    }
+    return _pipe_connects(a_kind, b_kind) and _pipe_connects(b_kind, a_kind)
+}
+
+# Pipe.isPipeConnected from one side: the pipe's logic and its transport both have to accept the tile,
+# and BlockGenericPipe refuses two pipes whose transports are different classes, so a power pipe never
+# meets an item pipe. A non-pipe (kind 0) does not object. Among the item pipes, PipeLogicCobblestone
+# and PipeLogicStone refuse each other, PipeLogicWood refuses another wooden pipe and PipeItemsGold
+# refuses another golden one; the iron and the other kinds accept every tile.
+local _pipe_connects(kind: number, other: number) bool {
+    if kind == 0 {
+        return true
+    }
+    if kind >= 6 {
+        return other >= 6
+    }
+    if other >= 6 {
+        return false
+    }
+    if other == 0 {
+        return true
+    }
+    if kind == 2 and other == 3 {
+        return false
+    }
+    if kind == 3 and other == 2 {
+        return false
+    }
+    if kind == 1 and other == 1 {
+        return false
+    }
+    if kind == 4 and other == 4 {
+        return false
+    }
+    return true
+}
+
+# Utils.addToRandomPipeEntry from the quarry, with Orientations.Unknown as `from`, so every side is a
+# candidate. Only an item pipe takes the stack, because PipeTransport.acceptItems answers false and
+# PipeTransportItems overrides it to true; the power pipes and the mining pipe itself answer false,
+# and an inventory is not an IPipeEntry at all. The entity enters at the quarry's corner plus half a
+# block on x and z and a quarter on y, moved half a block towards the chosen pipe, and the receiving
+# pipe reads the rest as PipeTransportItems.entityEntering does. The stack is always taken whole.
+local _add_to_random_pipe_entry(item: Item, damage: number, count: number) bool {
+    candidates: number = 0
+    side: number = 0
+    while side < 6 {
+        if _item_pipe_at(side) {
+            candidates = candidates + 1
+        }
+        side = side + 1
+    }
+    if candidates == 0 {
+        return false
+    }
+
+    choice: number = level.random_int(candidates)
+    chosen: number = -1
+    side = 0
+    while side < 6 {
+        if _item_pipe_at(side) {
+            if choice == 0 {
+                chosen = side
+            }
+            choice = choice - 1
+        }
+        side = side + 1
+    }
+
+    px: number = x + 0.5 + _dir_x(chosen) * 0.5
+    py: number = y + 0.25 + _dir_y(chosen) * 0.5
+    pz: number = z + 0.5 + _dir_z(chosen) * 0.5
+    # The receiving pipe's centre, which floors to its block for the block entity and its signal.
+    nx: number = x + 0.5 + _dir_x(chosen)
+    ny: number = y + 0.5 + _dir_y(chosen)
+    nz: number = z + 0.5 + _dir_z(chosen)
+    neighbor_opt: Option[BlockEntity] = level.get_block_entity(nx, ny, nz)
+    if not neighbor_opt.has() {
+        return false
+    }
+
+    # PipeTransportItems.entityEntering's readjustSpeed: the entity is made at Utils.pipeNormalSpeed,
+    # 0.01, which is already normal. PipeItemsGold.entityEntered then makes a powered golden pipe
+    # twenty times as fast, after the readjust and before the item starts moving again.
+    entering: number = 0.01
+    if _pipe_kind_at(chosen) == 4 and level.has_neighbor_signal(nx, ny, nz) {
+        entering = 0.2
+    }
+    # A horizontal entry puts the item at the receiving pipe's floor, a quarter above its block.
+    entry_y: number = py
+    if chosen != 0 and chosen != 1 {
+        entry_y = ny - 0.25
+    }
+
+    neighbor: BlockEntity = neighbor_opt.unwrap()
+    index: number = neighbor.append_saved_list_record("traveling")
+    neighbor.set_saved_list_number("traveling", index, "x", px)
+    neighbor.set_saved_list_number("traveling", index, "y", entry_y)
+    neighbor.set_saved_list_number("traveling", index, "z", pz)
+    neighbor.set_saved_list_number("traveling", index, "speed", entering)
+    neighbor.set_saved_list_number("traveling", index, "direction", chosen)
+    neighbor.set_saved_list_number("traveling", index, "to_center", 1)
+    neighbor.set_saved_list_number("traveling", index, "count", count)
+    neighbor.set_saved_list_number("traveling", index, "damage", damage)
+    neighbor.set_saved_list_item("traveling", index, item)
+    return true
+}
+
+# TileQuarry.positionReached's item entity: the quarry's own block coordinates, each offset by a
+# random 0.1 to 0.9, with the y a further half block up, and the reference's small velocity, drawn
+# after the position's three floats. The EntityItem constructor's own hop comes from Math.random and
+# is then overwritten by these three draws, so it does not move the world's random.
+local _drop_at(item: Item, damage: number, count: number) {
+    fx: number = level.random_float() * 0.8 + 0.1
+    fy: number = level.random_float() * 0.8 + 0.1
+    fz: number = level.random_float() * 0.8 + 0.1
+    stack: ItemStack = item_stack(item, damage, count)
+    dropped: ItemEntity = item_entity(level, x + fx, y + fy + 0.5, z + fz, stack)
+    vx: number = level.random_gaussian() * 0.05
+    vy: number = level.random_gaussian() * 0.05 + 1.0
+    vz: number = level.random_gaussian() * 0.05
+    dropped.entity().set_delta_movement(Vec3.new(vx, vy, vz))
+    dropped.entity().spawn(level)
+}
+
+# The kind of pipe on one side of the quarry, whether that kind takes an item: 1 wooden, 2 cobblestone,
+# 3 stone, 4 golden and 5 iron. See _pipe_kind.
+local _item_pipe_at(side: number) bool {
+    kind: number = _pipe_kind_at(side)
+    return kind >= 1 and kind <= 5
+}
+
+local _pipe_kind_at(side: number) number {
+    return _pipe_kind(x + _dir_x(side), y + _dir_y(side), z + _dir_z(side))
+}
+
+# Which kind of pipe stands at a position: 0 for none, 1 for a wooden pipe, 2 for a cobblestone pipe,
+# 3 for a stone pipe, 4 for a golden pipe, 5 for an iron pipe, 6 for a wooden power pipe, 7 for a
+# stone power pipe and 8 for a golden power pipe, as the pipes' own copies of this say. Every pipe's
+# copy of this has to agree.
+local _pipe_kind(nx: number, ny: number, nz: number) number {
+    name: string = level.get_block(nx, ny, nz)
+    if name == "grug:wooden_pipe" {
+        return 1
+    }
+    if name == "grug:cobblestone_pipe" {
+        return 2
+    }
+    if name == "grug:stone_pipe" {
+        return 3
+    }
+    if name == "grug:golden_pipe" {
+        return 4
+    }
+    if name == "grug:iron_pipe" {
+        return 5
+    }
+    if name == "grug:wooden_power_pipe" {
+        return 6
+    }
+    if name == "grug:stone_power_pipe" {
+        return 7
+    }
+    if name == "grug:golden_power_pipe" {
+        return 8
+    }
+    return 0
+}
+
+# The side of a neighbour that faces the tile a search started from, given the side the neighbour is
+# on. The sides pair up as 0 and 1, 2 and 3, 4 and 5, like Orientations.reverse.
+local _reverse(side: number) number {
+    if Math.remainder(side, 2) == 0 {
+        return side + 1
+    }
+    return side - 1
+}
+
+# A side's move on one axis, which is Position.moveForwards: 0 down, 1 up, 2 north, 3 south, 4 west
+# and 5 east, as BuildCraft's Orientations numbers them.
+local _dir_x(direction: number) number {
+    if direction == 4 {
+        return -1
+    }
+    if direction == 5 {
+        return 1
+    }
+    return 0
+}
+
+local _dir_y(direction: number) number {
+    if direction == 0 {
+        return -1
+    }
+    if direction == 1 {
+        return 1
+    }
+    return 0
+}
+
+local _dir_z(direction: number) number {
+    if direction == 2 {
+        return -1
+    }
+    if direction == 3 {
+        return 1
+    }
+    return 0
 }
