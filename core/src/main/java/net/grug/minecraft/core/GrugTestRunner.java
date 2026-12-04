@@ -1869,9 +1869,14 @@ public class GrugTestRunner {
      * world reload leaves the client in until the new world is ready. A loader cannot advance the
      * runner then, because a tick with no player is not a test's tick, so without this call the
      * deadline never fires and only the job's run timeout ends a reload that never comes back. A
-     * no-op when no reload is pending, so a loader may call it on every playerless tick. See #2145.
+     * no-op when no reload is pending or the run has already ended, so a loader may call it on
+     * every playerless tick: the deadline failure ends the run, and a later tick of the same paused
+     * world must not print the failure again. See #2145.
      */
     public void checkLevelReloadDeadline() {
+        if (finished) {
+            return;
+        }
         if (boxBuilder.levelReloadPending()) {
             holdForLevelReload();
         }

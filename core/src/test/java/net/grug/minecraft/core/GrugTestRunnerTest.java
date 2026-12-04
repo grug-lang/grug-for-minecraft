@@ -599,6 +599,21 @@ class GrugTestRunnerTest {
         assertTrue(runner.isFinished());
         assertTrue(printed.contains("never finished"), printed);
         assertFalse(runner.isPassed());
+        assertEquals(
+                1,
+                printed.split("\\[GRUG CI\\] FAIL", -1).length - 1,
+                "The deadline failure is reported once, not on every playerless tick");
+
+        String after =
+                capture(
+                        () -> {
+                            now[0] += GrugTestRunner.RELOAD_DEADLINE_NANOS + 1;
+                            runner.checkLevelReloadDeadline();
+                            now[0] += GrugTestRunner.RELOAD_DEADLINE_NANOS + 1;
+                            runner.checkLevelReloadDeadline();
+                        });
+        assertEquals("", after, "A finished run's playerless ticks do nothing");
+        assertTrue(runner.isFinished());
     }
 
     @Test

@@ -1105,8 +1105,13 @@ public class GrugModLoader {
                 // A requested world reload has no player until the new world is ready, so there is
                 // no test tick to give the runner. It still checks the reload's own deadline, so a
                 // world that never comes back fails the run instead of waiting for the job's
-                // timeout with no line naming the reload. See #2145.
+                // timeout with no line naming the reload. A run that deadline ends has no player
+                // tick left to notice it, so it is cleared here, which is what puts the window and
+                // the client back. See #2145.
                 runner.checkLevelReloadDeadline();
+                if (runner.isFinished()) {
+                    noteRunnerEnded(mc, runner);
+                }
                 return;
             }
             if (runner.startedTests() != grug$clicksTestMark) {
