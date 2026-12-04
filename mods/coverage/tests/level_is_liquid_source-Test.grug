@@ -1,76 +1,180 @@
 # Covers Level.is_liquid_source, the read a pump makes to tell a source from a liquid that only
 # flows (#2035): Level.get_liquid names both alike, so a pump cannot key its flood on it. A stone
 # block and air are not liquids and are never a source. The four loaders before 1.20.6 have a
-# separate flowing block, and letting a source fall into the air beside it gives one whose metadata
+# separate flowing block, and letting a source fall into the air below it gives one whose metadata
 # is not zero, while 1.20.6's fluid state says the falling water is not the source either. The
-# source itself stays a source, and lava is one too.
-# The height the climb settled on, kept for every later tick. The offset alone is not the spot:
+# source itself stays a source, and lava is one too. The fall starts the way a player's world
+# starts it: a neighbour of the still water changes. The four loaders before 1.20.6 swap the still
+# block for the flowing one and schedule its flow for a later level tick, so a wait that ends on a
+# tick count can end before that update has had its chance. The trigger is therefore replayed every
+# twenty runner ticks, at least four of the flow's five-tick delays even at real time, until the
+# cell below holds a liquid. The wait fails only after eighty runner ticks, four chances, with the
+# source and the cell below named as the world has them then, so an occurrence names its cause
+# instead of only its timeout (#2193). The fall lands in a one-block shaft: a stone floor stops the
+# column there instead of letting it run down through the room, and stone walls on the other sides
+# keep the liquid from spreading away between the fall and the read. The trigger is replayed four
+# times, so a rare ordering shows up in one run rather than one run in many.
+
+# Whether the spot has been chosen, and the cell it settled on. The offset alone is not the spot:
 # terrain can reach above it, so the first tick climbs, and a later tick that recomputed the offset
-# would read a different cell from the one the water was placed in.
-chosen_y: number = -1
+# would read a different cell from the one the water was placed in. x and z are kept with y, so a
+# player that moves between ticks cannot make a later tick read a column beside the water.
+chosen: bool = false
+chosen_x: number = 0
+chosen_y: number = 0
+chosen_z: number = 0
+
+# Whether the current round's fall is in flight, how many runner ticks it has waited, how many of
+# those have passed since the last trigger, and how many rounds have finished.
+waiting: bool = false
+waited: number = 0
+stalled: number = 0
+finished: number = 0
 
 export init(ctx: TestInitContext) {
-    # Four hundred ticks is far more than falling water needs, and covers the frames the wait costs.
+    # Four hundred ticks is far more than four falls need, and covers the frames each wait costs.
     ctx.set_max_ticks(400)
 }
 
 export tick(ctx: TestTickContext) {
     level: Level = ctx.get_client_level()
-    origin: Vec3 = ctx.get_origin()
-    x: number = Math.floor(origin.x())
-    y: number = Math.floor(origin.y()) + 20
-    z: number = Math.floor(origin.z())
 
-    if chosen_y >= 0 {
-        y = chosen_y
-    } else {
-        # Terrain can reach 20 blocks above the origin, so climb until the spot is air instead of
-        # trusting the offset, as level_get_liquid-Test does.
-        steps: number = 0
-        while not level.is_air(x, y, z) and steps < 64 {
-            y = y + 1
-            steps = steps + 1
-        }
-        chosen_y = y
-    }
-
-    if ctx.current_tick() == 0 {
-        ctx.assert(level.is_air(x, y, z), "The test spot should start as air.")
+    if not chosen {
+        _choose(ctx, level)
+        _build_shaft(level)
+        ctx.assert(level.is_air(chosen_x, chosen_y, chosen_z), "The test spot should start as air.")
 
         # A non-liquid is never a source, and neither is the empty space above it.
-        level.place_block(x, y, z, "minecraft:stone")
-        ctx.assert(not level.is_liquid_source(x, y, z), "Stone should not be a liquid source.")
-        ctx.assert(not level.is_liquid_source(x, y + 1, z), "Air should not be a liquid source.")
+        level.place_block(chosen_x, chosen_y, chosen_z, "minecraft:stone")
+        ctx.assert(not level.is_liquid_source(chosen_x, chosen_y, chosen_z), "Stone should not be a liquid source.")
+        ctx.assert(not level.is_liquid_source(chosen_x, chosen_y + 1, chosen_z), "Air should not be a liquid source.")
+    }
 
-        # The water is placed so it falls into the air below, which is not a source on any loader.
-        # The four older loaders only start that fall when a neighbour of the still block changes,
-        # so the air over the water is notified, as notify_liquid-Test does; 1.20.6 falls on its own.
-        level.place_block(x, y - 1, z, "minecraft:air")
-        level.place_block(x, y + 1, z, "minecraft:air")
-        level.place_block(x, y, z, "minecraft:water")
-        ctx.notify_neighbors(level, x, y + 1, z)
-        ctx.assert(level.is_liquid_source(x, y, z), "A placed water block should be a source.")
-        ctx.not_done()
-    } else if ctx.current_tick() < 80 {
-        falling: Option[string] = level.get_liquid(x, y - 1, z)
-        if not falling.has() {
-            ctx.not_done()
-        } else {
+    if waiting {
+        falling: Option[string] = level.get_liquid(chosen_x, chosen_y - 1, chosen_z)
+        if falling.has() {
             ctx.assert(falling.unwrap() == "minecraft:water", "Falling water is still named minecraft:water.")
-            ctx.assert(not level.is_liquid_source(x, y - 1, z), "Falling water should not be a source.")
-            ctx.assert(level.is_liquid_source(x, y, z), "The source above should still be a source.")
+            ctx.assert(not level.is_liquid_source(chosen_x, chosen_y - 1, chosen_z), "Falling water should not be a source.")
+            ctx.assert(level.is_liquid_source(chosen_x, chosen_y, chosen_z), "The source above should still be a source.")
 
             # Lava is the other liquid the reference pumps, and its still block is a source too. It is
-            # placed away from the water, because a lava block that touches water hardens to stone
-            # and would answer as no liquid at all.
-            level.place_block(x + 2, y + 1, z, "minecraft:lava")
-            ctx.assert(level.is_liquid_source(x + 2, y + 1, z), "A placed lava block should be a source.")
+            # placed away from the water, with the shaft's wall between them, because a lava block
+            # that touches water hardens to stone and would answer as no liquid at all.
+            level.place_block(chosen_x + 2, chosen_y + 1, chosen_z, "minecraft:lava")
+            ctx.assert(level.is_liquid_source(chosen_x + 2, chosen_y + 1, chosen_z), "A placed lava block should be a source.")
 
-            level.place_block(x, y, z, "minecraft:air")
-            level.place_block(x, y + 1, z, "minecraft:air")
-            ctx.assert(not level.is_liquid_source(x, y, z), "The cleared cell should not be a source.")
+            level.place_block(chosen_x, chosen_y, chosen_z, "minecraft:air")
+            level.place_block(chosen_x, chosen_y + 1, chosen_z, "minecraft:air")
+            ctx.assert(not level.is_liquid_source(chosen_x, chosen_y, chosen_z), "The cleared cell should not be a source.")
+
+            # The round's own cell goes back to air too, so the next round starts from the shaft the
+            # first one did and its fall is the only liquid that can arrive there.
+            level.place_block(chosen_x, chosen_y - 1, chosen_z, "minecraft:air")
+            waiting = false
+            waited = 0
+            stalled = 0
+            finished = finished + 1
+            if finished < 4 {
+                ctx.not_done()
+            }
+            return
         }
-    } else {
-        ctx.assert(false, "The water never fell into the cell below the source.")
+
+        waited = waited + 1
+        if waited >= 80 {
+            ctx.assert(false, _missing(level))
+            return
+        }
+        stalled = stalled + 1
+        if stalled >= 20 {
+            _start_fall(ctx, level)
+            stalled = 0
+        }
+        ctx.not_done()
+        return
     }
+
+    _start_fall(ctx, level)
+    waiting = true
+    waited = 0
+    stalled = 0
+    ctx.not_done()
+}
+
+# The block the climb settles on, and the column it stands in.
+local _choose(ctx: TestTickContext, level: Level) {
+    origin: Vec3 = ctx.get_origin()
+    chosen_x = Math.floor(origin.x())
+    chosen_y = Math.floor(origin.y()) + 20
+    chosen_z = Math.floor(origin.z())
+    chosen = true
+
+    # Terrain can reach 20 blocks above the origin, so climb until the spot is air instead of
+    # trusting the offset, as level_get_liquid-Test does.
+    steps: number = 0
+    while not level.is_air(chosen_x, chosen_y, chosen_z) and steps < 64 {
+        chosen_y = chosen_y + 1
+        steps = steps + 1
+    }
+}
+
+# A stone floor under the fall's cell and a stone wall on each of its other sides, up through the
+# source's own cell, so the liquid falls into one cell and stays in it.
+local _build_shaft(level: Level) {
+    level.place_block(chosen_x, chosen_y - 2, chosen_z, "minecraft:stone")
+    level.place_block(chosen_x - 1, chosen_y - 1, chosen_z, "minecraft:stone")
+    level.place_block(chosen_x + 1, chosen_y - 1, chosen_z, "minecraft:stone")
+    level.place_block(chosen_x, chosen_y - 1, chosen_z - 1, "minecraft:stone")
+    level.place_block(chosen_x, chosen_y - 1, chosen_z + 1, "minecraft:stone")
+    level.place_block(chosen_x - 1, chosen_y, chosen_z, "minecraft:stone")
+    level.place_block(chosen_x + 1, chosen_y, chosen_z, "minecraft:stone")
+    level.place_block(chosen_x, chosen_y, chosen_z - 1, "minecraft:stone")
+    level.place_block(chosen_x, chosen_y, chosen_z + 1, "minecraft:stone")
+}
+
+# Starts a fall the way a player's world does: air under a still water source, and a neighbour
+# change on the space over it, which the four loaders before 1.20.6 turn into the flowing block and
+# a scheduled flow. The source an earlier attempt left is cleared first, because writing the water
+# the cell already holds is not a change and starts nothing.
+local _start_fall(ctx: TestTickContext, level: Level) {
+    level.place_block(chosen_x, chosen_y - 1, chosen_z, "minecraft:air")
+    level.place_block(chosen_x, chosen_y + 1, chosen_z, "minecraft:air")
+    level.place_block(chosen_x, chosen_y, chosen_z, "minecraft:air")
+    level.place_block(chosen_x, chosen_y, chosen_z, "minecraft:water")
+    ctx.assert(level.is_liquid_source(chosen_x, chosen_y, chosen_z), "A placed water block should be a source.")
+    ctx.notify_neighbors(level, chosen_x, chosen_y + 1, chosen_z)
+}
+
+# What the wait saw, so an occurrence names its cause instead of only its timeout: the source and
+# the cell below it by name, and whether that cell is air or holds a liquid.
+local _missing(level: Level) string {
+    below: Option[string] = level.get_liquid(chosen_x, chosen_y - 1, chosen_z)
+    liquid: string = "none"
+    if below.has() {
+        liquid = below.unwrap()
+    }
+    air: string = "not air"
+    if level.is_air(chosen_x, chosen_y - 1, chosen_z) {
+        air = "air"
+    }
+    source: string = "not a source"
+    if level.is_liquid_source(chosen_x, chosen_y, chosen_z) {
+        source = "a source"
+    }
+    message: string = "The water never fell into the cell below the source in round "
+    message = String.concat(message, String.from_number(finished))
+    message = String.concat(message, " after ")
+    message = String.concat(message, String.from_number(waited))
+    message = String.concat(message, " ticks: the source is ")
+    message = String.concat(message, level.get_block(chosen_x, chosen_y, chosen_z))
+    message = String.concat(message, ", which is ")
+    message = String.concat(message, source)
+    message = String.concat(message, "; the cell below is ")
+    message = String.concat(message, level.get_block(chosen_x, chosen_y - 1, chosen_z))
+    message = String.concat(message, ", which is ")
+    message = String.concat(message, air)
+    message = String.concat(message, " and holds liquid ")
+    message = String.concat(message, liquid)
+    message = String.concat(message, ".")
+    return message
 }
