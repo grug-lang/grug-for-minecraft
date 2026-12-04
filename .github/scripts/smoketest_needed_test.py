@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Tests smoketest-needed.py: only a diff of the smoketest itself runs the job on a pull request."""
+"""Tests smoketest-needed.py: a diff of the smoketest or of mod_api.json runs the job on a pull
+request."""
 
 import importlib.util
 import subprocess
@@ -46,7 +47,7 @@ class SmoketestNeededTest(unittest.TestCase):
         return result.stdout.strip()
 
     def test_a_change_to_the_smoketest_runs_it(self):
-        for path in (".github/smoketest/smoketest.c", ".github/smoketest/new.py"):
+        for path in (".github/smoketest/smoketest.c", ".github/smoketest/new.py", "mod_api.json"):
             with self.subTest(path=path):
                 self.assertEqual(self.answer({path: "changed\n"}), "true")
                 self.assertIn("running", self.reason)
@@ -57,7 +58,7 @@ class SmoketestNeededTest(unittest.TestCase):
             "core/src/Main.java",
             "mods/examplemod/code/foo-Block.grug",
             "mods/coverage/tests/frame-Test.grug",
-            "mod_api.json",
+            "mod_api.md",
             ".github/smoketest.md",
         ):
             with self.subTest(path=path):

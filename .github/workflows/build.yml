@@ -361,10 +361,12 @@ jobs:
           fi
           echo "no-tests=$no_tests" >> "$GITHUB_OUTPUT"
 
-      # Whether the smoketest job (#1589) runs on a pull request: only when its diff touches
+      # Whether the smoketest job (#1589) runs on a pull request: when its diff touches
       # .github/smoketest/, which smoketest-needed.py explains in this log, so a change to the tool
-      # is checked. Every other pull request and any doubt skips it: a porting agent runs it locally
-      # before pushing. Only an explicit true runs it.
+      # is checked, or touches mod_api.json, because a new entry needs its smoketest implementation
+      # (or a reasoned line in contract_baseline.txt) in the same change (#1548). Every other pull
+      # request and any doubt skips it: a porting agent runs it locally before pushing. Only an
+      # explicit true runs it.
       - name: Choose whether the smoketest job runs
         id: smoketest
         env:
@@ -1514,15 +1516,15 @@ jobs:
 
   # The smoketest (#1589, part of #1548): the C host under .github/smoketest/ runs the mods/coverage/
   # logic tests on grug-rs's C API in about a second, so a porting agent gets a hint before the real
-  # game runs. A porting agent runs it locally before pushing, so a pull request runs this job only
-  # when its diff touches .github/smoketest/, to check the tool itself: a build or sanitizer
-  # failure, a failing selftest, an orphaned or duplicate implementation or a host that does not
-  # start fails the pull request, through `pr gate`. How many tests pass, how many entries are
-  # missing and the coverage are reported and never fail it, until the host has its core (#1586);
-  # run.sh names the variables that turn each into a failure. A dispatch and the weekly schedule run
-  # it too, as a report that cannot fail the run (continue-on-error), so drift against the mods shows
-  # up as a number. Nothing in it is cached: the whole run takes about a second, so a cache would
-  # cost more in stale results than it saves.
+  # game runs. A porting agent runs it locally before pushing, so a pull request runs this job when
+  # its diff touches .github/smoketest/ or mod_api.json: the tool itself is checked, and a new
+  # mod_api.json entry without its smoketest implementation fails through `pr gate`, as an
+  # orphaned or duplicate implementation, a build or sanitizer failure, a failing selftest or a host
+  # that does not start already does. How many tests pass and the coverage are reported and never
+  # fail it, until the host has its core (#1586); run.sh names the variables that turn each into a
+  # failure. A dispatch and the weekly schedule run it too, as a report that cannot fail the run
+  # (continue-on-error), so drift against the mods shows up as a number. Nothing in it is cached:
+  # the whole run takes about a second, so a cache would cost more in stale results than it saves.
   smoketest:
     name: smoketest
     if: >-
@@ -1550,17 +1552,27 @@ jobs:
       - name: Test the recipe generator
         run: python3 .github/smoketest/gen_recipes_test.py
 
+      - name: Test the contract baseline check
+        run: python3 .github/smoketest/contract_test.py
+
       # Set a repository variable to exactly `true` (`false`, `0` and empty leave it off) to make
       # that check a failure: SMOKETEST_ASSERT_CONTRACT (an entry of mod_api.json with no
-      # implementation), SMOKETEST_ASSERT_COVERAGE (below 100% line coverage of smoketest.c from
-      # mods/coverage/'s tests) and SMOKETEST_ASSERT_TESTS (a failing test). All three are off until
-      # the host's core exists (#1586). A run that prints no PASS or FAIL line always fails.
+      # implementation and not in contract_baseline.txt, and, with the variable on, any entry there
+      # still marked temporary rather than graphical), SMOKETEST_ASSERT_COVERAGE (below 100% line
+      # coverage of smoketest.c from mods/coverage/'s tests) and SMOKETEST_ASSERT_TESTS (a failing
+      # test). The contract baseline always fails a new gap or a stale line, whatever the variables;
+      # the other two are off until the host's core exists (#1586). A run that prints no PASS or
+      # FAIL line always fails.
       - name: Run the smoketest with sanitizers and line coverage
         env:
           GRUG_RS: ${{ github.workspace }}/.grug-ci
           SMOKETEST_ASSERT_CONTRACT: ${{ vars.SMOKETEST_ASSERT_CONTRACT }}
           SMOKETEST_ASSERT_COVERAGE: ${{ vars.SMOKETEST_ASSERT_COVERAGE }}
           SMOKETEST_ASSERT_TESTS: ${{ vars.SMOKETEST_ASSERT_TESTS }}
+          # A pull request judges an entry it added as new: such an entry may be missing only when
+          # contract_baseline.txt calls it graphics, which is #1548's rule for a port that adds a
+          # drawing call.
+          SMOKETEST_BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: .github/smoketest/run.sh
 
   # The reference run (#574, #832): the reference named by the mod under test's first derived_from

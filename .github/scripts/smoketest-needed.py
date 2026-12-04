@@ -6,10 +6,12 @@
 The smoketest job builds the C host under .github/smoketest/ on grug-rs's C API and runs the
 ``mods/coverage/`` logic tests on it. A porting agent runs it locally before pushing, so a pull
 request runs it only to check the tool itself: when the diff touches ``.github/smoketest/``, whose
-build, selftest and contract check then fail the pull request. Any other diff answers ``false``,
-and the weekly dispatch reports how far the host has come. Every doubt answers ``false`` too: an
-empty diff, a diff that cannot be computed and any error in this script. The reasons go to stderr,
-so the CI log says why.
+build, selftest and contract check then fail the pull request, or ``mod_api.json``, because a new
+entry needs its implementation in ``smoketest.c`` (or a line in ``contract_baseline.txt`` saying why
+the host cannot answer it) in the same change. Any other diff answers ``false``, and the weekly
+dispatch reports how far the host has come. Every doubt answers ``false`` too: an empty diff, a diff
+that cannot be computed and any error in this script. The reasons go to stderr, so the CI log says
+why.
 """
 
 from __future__ import annotations
@@ -20,6 +22,8 @@ import sys
 from pathlib import Path
 
 READ = ".github/smoketest/"
+# A new entry here needs an implementation in smoketest.c, or contract_baseline.txt says why not.
+CONTRACT = "mod_api.json"
 
 
 def sibling(name: str):
@@ -38,6 +42,8 @@ def needed(repo: Path, base: str, head: str) -> tuple[bool, str]:
     for path in paths:
         if path.startswith(READ):
             return True, f"{path} is part of the smoketest"
+        if path == CONTRACT:
+            return True, f"{path} is the contract the smoketest checks"
     return False, f"none of the {len(paths)} changed paths is part of the smoketest"
 
 

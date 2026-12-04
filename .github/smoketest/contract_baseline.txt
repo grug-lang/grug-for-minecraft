@@ -1,0 +1,32 @@
+# Every mod_api.json entry the smoketest deliberately does not implement, with the kind of gap and
+# the reason it is one (#1548). contract.py fails when an entry is missing and not listed here, and
+# when a line here names an entry the smoketest implements, so this file is exactly the host's
+# current gap. A pull request that adds a mod_api.json entry must implement it in smoketest.c in the
+# same change; only an entry the host cannot answer at all may be added here instead, and the reason
+# then says why.
+#
+# `graphics` is the only kind allowed to remain when #1548 closes: the host runs logic, so a call
+# that draws or measures a frame is out of its scope. `temporary` is work this issue still owes, and
+# `contract.py --assert-final` fails while any is left, which is what SMOKETEST_ASSERT_CONTRACT
+# turns on. Remove a line whenever its entry gains an implementation.
+#
+# The list is ordered as `smoketest --contract` prints it.
+Level.count_mobs temporary: the mob store #2147 adds to the room build
+Level.get_mob_cap temporary: the per-category mob cap a test would read; no committed test asks the host yet, #1252
+Level.has_mob_category temporary: the category membership beside it; no committed test asks the host yet, #1252
+OverlayHudContext.add_text graphics: drawn text, and the host paints nothing
+OverlayHudContext.get_level temporary: the level an overlay draws for; no committed test reads it on the host yet
+OverlayHudContext.screen_height graphics: a GUI metric of a window the host does not draw
+OverlayHudContext.screen_width graphics: a GUI metric of a window the host does not draw
+OverlayHudContext.top_inset graphics: a GUI metric of a window the host does not draw
+RenderContext.draw_box graphics: the host paints nothing, so no test can observe the box
+RenderContext.draw_model graphics: the host paints nothing, so no test can observe the model
+RenderFrameContext.camera_yaw graphics: a frame's camera angle, which the host does not draw
+RenderFrameContext.draw_item graphics: the host paints nothing
+RenderFrameContext.draw_model graphics: the host paints nothing
+RenderFrameContext.partial_tick graphics: the drawing-time interpolation between two ticks
+Screenshot.same_as graphics: a pixel comparison, and the host paints nothing
+TestTickContext.force_gc temporary: a collection pass over the entity store, #1586 item 1
+TestTickContext.mining_crack temporary: the crack stage a break records, #1586 item 1
+TestTickContext.reload_count temporary: the reloads a test asked for, #1586 item 1
+TestTickContext.spawn_mob temporary: the mob store #2147 adds to the room build
