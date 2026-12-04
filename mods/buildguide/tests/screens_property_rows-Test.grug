@@ -3,8 +3,8 @@
 # 50-wide field at 290, Set at 340 and an increase button at 370; an enum row draws the label and its
 # value centred at x 330 between arrows at 270 and 370; a boolean row draws only the label and a
 # checkbox at 320; and a runnable row draws no label but one 210-wide button at x 180 carrying its
-# own name. The only golden the panel had was the Circle's four rows, so the runnable row, a row 5
-# and a row 8 were never rendered.
+# own name. The only golden the panel had was the Circle's four rows, so the runnable kind, a fifth
+# row and an eighth row were never rendered.
 # Each capture below is one distinct row layout rather than one shape: the panel's drawing is the row
 # kind's widgets at 20-pixel steps plus the rows a later shape hides, and a second golden of a shape
 # that uses the same kinds would pin only its own label and value strings. So the Catenary's six
