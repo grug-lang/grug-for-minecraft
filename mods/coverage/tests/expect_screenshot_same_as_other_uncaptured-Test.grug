@@ -1,0 +1,10 @@
+# The screenshot asking for the answer is captured and the one it is compared with never was, which
+# is the other way the capture check can be true (the previous test is the receiver's).
+export tick(ctx: TestTickContext) {
+    if ctx.current_tick() == 0 {
+        ctx.expect_error("have to be captured first")
+        never_read: Screenshot = ctx.screenshot()
+        captured: Screenshot = ctx.screenshot().capture(590, 310, 690, 410)
+        captured.same_as(never_read)
+    }
+}

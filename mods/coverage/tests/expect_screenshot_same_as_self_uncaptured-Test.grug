@@ -1,0 +1,11 @@
+# Screenshot.same_as checks both operands for a capture, as change_from does, and this is the half
+# where the receiver is the one that never captured. The other half is the next test, where the
+# argument is: a check written as "either capture is missing" has two ways to be true.
+export tick(ctx: TestTickContext) {
+    if ctx.current_tick() == 0 {
+        ctx.expect_error("have to be captured first")
+        never_read: Screenshot = ctx.screenshot()
+        captured: Screenshot = ctx.screenshot().capture(590, 310, 690, 410)
+        never_read.same_as(captured)
+    }
+}

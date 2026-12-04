@@ -234,9 +234,10 @@ build batch with `./gradlew --stop` in that loader's directory.
   `layer-<loader>` for each Ornithe loader whose dedicated leg runs (`layer-selection.py`), since
   coverage analyses that server from the jar (#169), or every loader's layer when its installed
   matrix is not empty (#2118). The `smoketest` job runs on a pull request only when its diff
-  touches `.github/smoketest/` (`smoketest-needed.py`), and otherwise on push to `main`, the weekly
-  schedule and `workflow_dispatch`; two steps of the core tests run only on those three events, and
-  the jar and installed jobs also run on a pull request whose diff changes a golden or the installed
+  touches `.github/smoketest/` or `mod_api.json` (`smoketest-needed.py`), and otherwise on the
+  weekly schedule and `workflow_dispatch` alone, never on a push to `main`; two steps of the core
+  tests run on those two events and on a push to `main`, and the jar and installed jobs also run on
+  a pull request whose diff changes a golden or the installed
   launch (#2118). The core tests job runs every `*_test.py` under `.github/scripts`, subdirectories
   included, so a new test needs no list entry; one that reads an artifact an earlier step of the job
   builds declares `RUNS_ALONE` with a reason, and that step runs it by name.
@@ -521,14 +522,15 @@ failure really is. `LOGGER.info` and `LOGGER.debug` are diagnostics, never a def
 | `recreation.py`, `about_schema.py`, `dead_links.py` | metadata validation, each with its own tests |
 | `.github/smoketest/` | the local logic smoketest (#1548): a C host on grug-rs that runs a mod's logic tests in about a second, without the game |
 
-- The smoketest is a hint for porting agents and never a merge gate: the real loader stays the oracle
-  and the only source of goldens, and a green smoketest means only that the tests we wrote pass. It
-  covers logic and stubs every graphics call. A behaviour enters it only when a committed test asserts
-  it and the real loader passes that test, and `mod_api.json` is its contract (`smoketest --contract`
-  lists the entries it lacks). A new `mod_api.json` entry lands with its implementation in
-  `smoketest.c`, or, when the call draws or measures a frame the host cannot observe, with a
-  `graphics` line in `contract_baseline.txt` saying why: the smoketest job runs on any pull request
-  that touches `mod_api.json`, and a missing entry with neither fails `pr gate`. Its hand-written
+- The smoketest is a hint for porting agents rather than a verdict on a mod's behaviour: the real
+  loader stays the oracle and the only source of goldens, and a green smoketest means only that the
+  tests we wrote pass. Its one gate is the contract below. It covers logic and stubs every graphics
+  call. A behaviour enters it only when a committed test asserts it and the real loader passes that
+  test, and `mod_api.json` is its contract (`smoketest --contract` lists the entries it lacks). A new
+  `mod_api.json` entry lands with its implementation in `smoketest.c`, or, when the call draws or
+  measures a frame the host cannot observe, with a `graphics` line in `contract_baseline.txt` saying
+  why: the smoketest job runs on any pull request that touches `mod_api.json`, and a missing entry
+  with neither fails `pr gate`. Its hand-written
   code stays in one file, `smoketest.c`, in
   banner-commented sections, with generated code beside it. Its coverage (lines and branches, 100%
   eventually) comes from `mods/coverage/` tests alone; C tests of pure helpers go in a separate

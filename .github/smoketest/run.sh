@@ -92,11 +92,21 @@ if [ "$contract_rc" -ge 2 ]; then
 else
     base_args=()
     if [ -n "${SMOKETEST_BASE_SHA:-}" ]; then
-        if git -C "$root" fetch --quiet --no-tags --depth=1 origin "$SMOKETEST_BASE_SHA" 2>/dev/null &&
-            git -C "$root" show "$SMOKETEST_BASE_SHA:mod_api.json" >"$build/base_mod_api.json"; then
-            base_args=(--base-mod-api "$build/base_mod_api.json")
+        # A base commit that cannot be read is the gate's own failure, not a warning: without it
+        # neither a new entry nor a line for an entry that was implemented at base can be judged,
+        # and the gate would pass exactly the change it exists to refuse.
+        if ! git -C "$root" fetch --quiet --no-tags --depth=1 origin "$SMOKETEST_BASE_SHA" 2>/dev/null ||
+            ! git -C "$root" show "$SMOKETEST_BASE_SHA:mod_api.json" >"$build/base_mod_api.json"; then
+            echo "::error::the base commit $SMOKETEST_BASE_SHA could not be read, so an entry this change added and a line for an entry that was implemented at base cannot be judged against it"
+            status=1
         else
-            echo "::warning::the base commit $SMOKETEST_BASE_SHA could not be read, so an entry this change added is not told apart from one that was already there"
+            base_args=(--base-mod-api "$build/base_mod_api.json")
+            # The base predates the gate in the change that introduced it, which has no baseline
+            # there; any later base has one, and then a line for an entry it did not list is a
+            # removed implementation.
+            if git -C "$root" show "$SMOKETEST_BASE_SHA:.github/smoketest/contract_baseline.txt" >"$build/base_baseline.txt" 2>/dev/null; then
+                base_args+=(--base-baseline "$build/base_baseline.txt")
+            fi
         fi
     fi
     contract_args=()
