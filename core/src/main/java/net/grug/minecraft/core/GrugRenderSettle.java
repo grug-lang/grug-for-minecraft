@@ -331,6 +331,36 @@ public final class GrugRenderSettle {
     }
 
     /**
+     * Whether a chunk rebuild the renderer still owes is one the frame just drawn shows, so the
+     * frame is not one a capture may read.
+     *
+     * <p>The frame's own cull answers it: the renderer keeps a dirty chunk it clipped away in its
+     * list, and that chunk is in no frame, so waiting for it would wait for a camera move a test
+     * never makes. A chunk the cull kept is drawn from the mesh it had, which is the state the
+     * rebuild would replace, so it counts however far away it is.
+     *
+     * <p>The distance is passed and deliberately not consulted. The rule used to stop at the
+     * distance the engine's own pass compiles within, 16 blocks on 1.2.5 and b1.7.3 and 32 on
+     * Alpha, because a farther chunk stayed in the dirty list forever while the camera stood still.
+     * The force pass #2079 added compiles every chunk the cull kept before the next frame draws, so
+     * a farther chunk is one busy frame rather than a permanent one, and the old distance let a
+     * frame that drew a chunk 20 blocks away report itself settled after never having rebuilt it
+     * (#2087). The value stays an input so the unit test can pin that it changes nothing: the
+     * combinations with a chunk past each old limit are the ones the old rule got wrong.
+     *
+     * <p>Pure, so its unit test covers every combination instead of a loader carrying a condition
+     * whose far arm only a room built past the engine's distance meets.
+     *
+     * @param drawn whether the frame's cull kept the chunk, which is the renderer's own visible
+     *     flag
+     * @param squaredDistance the chunk's squared distance from the player, which the rule no longer
+     *     reads
+     */
+    public static boolean chunkPending(boolean drawn, double squaredDistance) {
+        return drawn;
+    }
+
+    /**
      * Whether the frame that just finished still had work in it: it was drawn before the window
      * reached the size a capture reads, before the renderer or the player existed, or with a chunk
      * rebuild still owed.
@@ -343,7 +373,8 @@ public final class GrugRenderSettle {
      * @param displayHeight the window height the frame was drawn at
      * @param renderGlobal the client's renderer, or null before its world exists
      * @param player the client's player, or null before its world exists
-     * @param chunkPending whether a chunk in view still owed a rebuild
+     * @param chunkPending whether a chunk the frame drew still owed a rebuild, {@link
+     *     #chunkPending} over the renderer's list
      */
     public static boolean frameHadPendingWork(
             int displayWidth,

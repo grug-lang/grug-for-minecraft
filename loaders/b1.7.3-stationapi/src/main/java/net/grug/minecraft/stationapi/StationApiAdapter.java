@@ -2082,12 +2082,12 @@ public class StationApiAdapter implements ModLoaderAdapter {
         // propagation outruns the drain, by clearing the queue once it passes a million updates.
         while (world.doLightingUpdates()) {}
         for (Object entry : ((WorldRendererAccess) worldRenderer).grug$dirtyChunks()) {
-            // Only the chunks the renderer is going to rebuild count as pending, and that is the
-            // ones it can see within the distance compileChunks itself compiles within: a chunk
-            // outside the frustum, or further away than that distance, is kept in this list until
-            // the camera turns or moves, so a stationary run would otherwise never settle.
+            // Every chunk the frame's cull kept counts, however far: the force pass the frame hook
+            // runs compiles each of them before the next frame draws, so a farther one is one busy
+            // frame rather than one the engine leaves until the camera moves. A chunk outside the
+            // frustum is drawn by no frame, so it does not count. See #2078 and #2087.
             ChunkBuilder chunk = (ChunkBuilder) entry;
-            if (chunk.inFrustum && chunk.squaredDistanceTo(player) <= COMPILE_DISTANCE_SQUARED) {
+            if (GrugRenderSettle.chunkPending(chunk.inFrustum, chunk.squaredDistanceTo(player))) {
                 return true;
             }
         }
@@ -2121,12 +2121,6 @@ public class StationApiAdapter implements ModLoaderAdapter {
                 player.getHandSwingProgress(1.0F),
                 player.getHandSwingProgress(0.0F));
     }
-
-    /**
-     * The squared distance {@code WorldRenderer.compileChunks} compiles a chunk within, mirrored
-     * from its own check. A chunk further out is only rebuilt once the camera moves closer.
-     */
-    private static final float COMPILE_DISTANCE_SQUARED = 256.0F;
 
     @Override
     public boolean registersModRecipes() {
