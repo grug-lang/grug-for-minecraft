@@ -41,8 +41,9 @@ export tick(ctx: TestTickContext) {
             return
         }
         screen_waited = 0
-        # Z clears the stack markers, so the files this test reads are its own.
-        ctx.press_world_key(90, false)
+        # 0 clears the stack markers, so the files this test reads are its own. It is a digit no other
+        # coverage overlay reads, so only this script's state changes.
+        ctx.press_world_key(48, false)
         # H opens this script's screen, and the next step opens its other screen over it.
         ctx.press_world_key(72, false)
         step = 1

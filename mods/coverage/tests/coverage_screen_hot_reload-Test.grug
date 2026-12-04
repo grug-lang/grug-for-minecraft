@@ -53,8 +53,9 @@ export tick(ctx: TestTickContext) {
         # The screen wait counts from the tick the world settled, so this reset only runs once the
         # guard has passed and cannot restart a wait that is already running (#1964).
         screen_waited = 0
-        # Z clears the stack markers and the counters, so the files this test reads are its own.
-        ctx.press_world_key(90, false)
+        # 0 clears the stack markers and the counters, so the files this test reads are its own. It is a
+        # digit no other coverage overlay reads, so only this script's state changes.
+        ctx.press_world_key(48, false)
         # H is the overlay's open key.
         ctx.press_world_key(72, false)
         step = 1
