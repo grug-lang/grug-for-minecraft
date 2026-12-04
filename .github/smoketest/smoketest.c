@@ -4934,9 +4934,9 @@ REGISTER("Level", "get_block_drop", Level_get_block_drop);
 // test dropped is gone before the next assertion instead of at some GC the test cannot control.
 // This host frees everything deterministically, but a block entity dropped while one of its own
 // scripts runs is only marked until the outermost call returns (see free_be), so the call releases
-// those now. A test's own tick is not inside a script call, so in practice the list is empty and
-// the call is the no-op the deterministic host makes it, which keeps a test's shape the same here
-// as in the game.
+// those now. A test's own tick also runs inside call_export, at depth 1, so a block entity the tick
+// replaced is still marked when the tick reaches this call and is freed here rather than at the end
+// of the tick. That is the same point the game's collection makes it gone.
 static union grug_value TTC_force_gc(ARGS) {
     UNUSED;
     reap_bes();
@@ -5800,12 +5800,14 @@ REGISTER("RenderContext", "draw_box", RenderContext_draw_box);
 // TestTickContext.mining_crack (#201): the game shows the destroy-stage overlay over the block being
 // mined, and for a custom-rendered block it has to follow the geometry the block's own render() drew
 // rather than the cube the block replaced. 1.20.6 asks the block's baked model for its quads; the
-// other loaders draw one overlay pass from an explicit call. This host asks the block entity's own
-// render() for its boxes, the geometry every loader's overlay pass would draw, and answers whether
-// it drew any. A box the pass refuses fails the call, as the overlay's own pass would report it. The
-// game also checks that the pass left the block's shared shape a full cube; this host keeps no
-// shared block shape, so there is nothing it could leave behind. A block with no render of its own
-// keeps vanilla's cube, which always has geometry, so the answer is true. The block stays in place.
+// other loaders draw one overlay pass from an explicit call. This host has no baked model, so it
+// runs the block entity's own render() and counts its boxes instead, an answer the loaders can
+// disagree with when their baked model and render differ. Every answer that comes from that pass is
+// therefore STUBBED. A box the pass refuses fails the call, as the overlay's own pass would report
+// it. The game also checks that the pass left the block's shared shape a full cube; this host keeps
+// no shared block shape, so there is nothing it could leave behind. A block with no render of its
+// own keeps the host's fixed cube, which always has geometry, so that answer is true; a baked model
+// that is not a cube is out of reach. The block stays in place.
 static union grug_value TTC_mining_crack(ARGS) {
     UNUSED;
     if (!get_obj(a[1]._id, K_LEVEL)) return fail("TestTickContext.mining_crack: not a Level");  // SMOKETEST_EXCL_BRANCH: no committed test passes anything but a Level
@@ -5813,7 +5815,8 @@ static union grug_value TTC_mining_crack(ARGS) {
     struct block* b = find_block(x, y, z);
     if (!b) return fail("TestTickContext.mining_crack: There is no block at %ld, %ld, %ld.", x, y, z);  // SMOKETEST_EXCL_BRANCH: the committed test places its block before it asks, so there is always one
     long file = resolve_block(b->name);
-    if (file < 0 || !file_has_export(file, "render")) return boolean(true);  // SMOKETEST_EXCL_BRANCH: both committed tests ask about a block whose block entity draws, so vanilla's cube answer has no committed caller
+    if (file < 0 || !file_has_export(file, "render")) return boolean(true);  // SMOKETEST_EXCL_BRANCH: both committed tests ask about a block whose block entity draws, so the fixed-cube answer has no committed caller
+    stubbed = true;  // the pass below stands in for the loader's own model, so the answer is not the game's
     struct be* e = be_at(x, y, z);
     if (!e || !e->entity) return boolean(false);  // SMOKETEST_EXCL_BRANCH: a block whose script declares render has its block entity from the placement that made the block
     char err[sizeof last_msg];
@@ -6090,13 +6093,14 @@ static union grug_value TTC_stall(ARGS) {
 }
 REGISTER("TestTickContext", "stall", TTC_stall);
 REGISTER("TestInitContext", "stall", TTC_stall);
-// Closing a screen with an empty cursor is only a close. No loader hands a stack the cursor still
-// carries to the player's inventory: 1.2.5, Alpha and Beta drop it at the player, and 1.20.6's
-// client loses it. What happens to it is therefore not modelled, and a close with a carried stack
-// marks the run STUBBED.
+// Closing a screen with an empty cursor is only a close. This host models the close, not where a
+// stack the cursor still carries goes: on the inventory screen this test opens, 1.2.5, Alpha and
+// Beta drop it at the player and 1.20.6's client loses it, while a 1.20.6 non-inventory menu hands
+// it back to the inventory through the vanilla AbstractContainerMenu.removed. That difference is
+// not modelled here (#1287), so a close with a carried stack marks the run STUBBED.
 static union grug_value TTC_close_screen(ARGS) {
     UNUSED;
-    if (carried_has) stubbed = true;  // no loader hands the carried stack to the player's inventory
+    if (carried_has) stubbed = true;  // the carried stack's destination is not modelled (#1287)
     bool container = screen_is_open;
     mod_screen_close_open();
     screen_is_open = false;
