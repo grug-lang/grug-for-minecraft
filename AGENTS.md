@@ -284,7 +284,11 @@ build batch with `./gradlew --stop` in that loader's directory.
   dispatch reach 25 hours (#1089). Its decision is `.github/scripts/main-dispatch.py`, whose test
   pins each decision. The workflow re-reads the newest dispatch's age immediately before dispatching
   and does not dispatch if another dispatch of `main` appeared, because the facts can change between
-  the check and the dispatch. No supervisor timer exists any more (#1501 removed it), so the
+  the check and the dispatch. That re-read cannot help while GitHub's own run list lags: the 12-02
+  Actions incident let seven full dispatches of `main` through in 63 minutes (17:19Z to 18:21Z),
+  each about 230 minutes and each red for the same cause, so during an incident the orchestrator
+  cancels the check's duplicate dispatches and treats a run list that shows no new run as no
+  evidence that none exists. No supervisor timer exists any more (#1501 removed it), so the
   orchestrator checks the newest dispatch's age at a task boundary too. When one is due and the
   workflow has not sent it, the orchestrator runs `gh workflow run build.yml --ref main` and watches
   it with `.github/scripts/watch-run.sh <run-id>`. Only a dispatch runs every job: a push to `main`
