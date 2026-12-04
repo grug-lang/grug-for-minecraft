@@ -26,6 +26,17 @@
 # the source's "pending" list and the marker entity's tick retries it, which gives the member the
 # table it missed before it is used again (marker_entity-BlockEntity.grug).
 
+# A table is not copied whole, because two members can hold different tables while one of them is
+# unreachable: the reference's shared Origin holds both changes at once, so a whole-table copy would
+# let the member that publishes last erase the change the other one made. Each vector slot therefore
+# carries its own version ("v0ver" and its neighbours), raised on every set and on every unlink, and
+# a write of a table onto a member merges slot by slot: the higher version wins, so two slots that
+# changed apart both survive. An unlink raises the versions too, so its tombstone cannot be undone by
+# a merge that still holds the old slot. A tie, two markers that raised the same slot from the same
+# base without seeing each other, is settled by the place itself: the greater (x, y, z) wins on both
+# sides, which makes the two converge whichever one merges first. The orphans are a set of places
+# rather than a slot, so a merge unions them by coordinates and drops none.
+
 # The red box (TileMarker.createLasers) and the six blue signal rays (TileMarker.switchSignals) wait
 # on RenderFrameContext.draw_box, which the pump's pull request adds; the body's model is drawn by
 # marker_entity-BlockEntity.grug. BlockMarker's constructor calls setLightValue(0.5F), which 1.2.5
@@ -212,6 +223,9 @@ local _link(world: Level, marker: BlockEntity, x: number, y: number, z: number, 
         marker.set_saved_number("v0set", 0)
         marker.set_saved_number("v1set", 0)
         marker.set_saved_number("v2set", 0)
+        marker.set_saved_number("v0ver", 0)
+        marker.set_saved_number("v1ver", 0)
+        marker.set_saved_number("v2ver", 0)
         _set_vector(marker, axis, target_x, target_y, target_z)
         _update_bounds(marker)
         _copy_at(world, marker, target_x, target_y, target_z, axis)
@@ -293,23 +307,28 @@ local _group_key(world: Level, marker: BlockEntity) number {
     return key
 }
 
-# The vector a group holds on one axis: which flag it is and where the partner stands.
+# The vector a group holds on one axis: which flag it is and where the partner stands. A set raises
+# the slot's version, so a member that missed the change adopts it and a stale copy cannot put the
+# old partner back.
 local _set_vector(marker: BlockEntity, axis: number, x: number, y: number, z: number) {
     if axis == 0 {
         marker.set_saved_number("v0set", 1)
         marker.set_saved_number("v0x", x)
         marker.set_saved_number("v0y", y)
         marker.set_saved_number("v0z", z)
+        marker.set_saved_number("v0ver", marker.get_saved_number("v0ver") + 1)
     } else if axis == 1 {
         marker.set_saved_number("v1set", 1)
         marker.set_saved_number("v1x", x)
         marker.set_saved_number("v1y", y)
         marker.set_saved_number("v1z", z)
+        marker.set_saved_number("v1ver", marker.get_saved_number("v1ver") + 1)
     } else {
         marker.set_saved_number("v2set", 1)
         marker.set_saved_number("v2x", x)
         marker.set_saved_number("v2y", y)
         marker.set_saved_number("v2z", z)
+        marker.set_saved_number("v2ver", marker.get_saved_number("v2ver") + 1)
     }
 }
 
@@ -385,9 +404,10 @@ local _publish_to(world: Level, source: BlockEntity, x: number, y: number, z: nu
 # A place the group's table names takes the source's table only while it is still a member: a marker
 # the game unlinked into a fresh Origin, a new marker at a broken member's position, and a survivor
 # of a group whose origin was rebuilt at the same coordinates all keep their own table, as the
-# reference's shared Origin cannot reach a tile entity that replaced one of its own. The answer is
-# whether the place is settled: false while the block or its block entity cannot be read, which an
-# unloaded chunk answers, so a later tick retries it.
+# reference's shared Origin cannot reach a tile entity that replaced one of its own. A place that is
+# readable is settled, whether it took the table or was refused, so a pending record it held is
+# dropped here, before any tick. The answer is false only while the block or its block entity cannot
+# be read, which an unloaded chunk answers, so a later tick retries it.
 local _publish_at(world: Level, source: BlockEntity, x: number, y: number, z: number, axis: number) bool {
     if world.get_block(x, y, z) != "grug:marker" {
         return false
@@ -398,6 +418,7 @@ local _publish_at(world: Level, source: BlockEntity, x: number, y: number, z: nu
         return false
     }
 
+    _drop_pending(source, x, y, z)
     target: BlockEntity = target_opt.unwrap()
     if target.get_saved_number("linked") == 0 {
         return true
@@ -410,8 +431,21 @@ local _publish_at(world: Level, source: BlockEntity, x: number, y: number, z: nu
     if target.get_saved_number("group") != source.get_saved_number("group") {
         return true
     }
-    _copy(source, target, axis)
+    _merge(source, target, axis)
     return true
+}
+
+# Forgets a place that has just been settled. A publish that reached its target, or found it no
+# longer a member, has nothing left to deliver there, so the record it may hold goes now rather than
+# on the next tick.
+local _drop_pending(marker: BlockEntity, x: number, y: number, z: number) {
+    index: number = marker.get_saved_list_size("pending") - 1
+    while index >= 0 {
+        if marker.get_saved_list_number("pending", index, "x") == x and marker.get_saved_list_number("pending", index, "y") == y and marker.get_saved_list_number("pending", index, "z") == z {
+            marker.remove_saved_list_record("pending", index)
+        }
+        index = index - 1
+    }
 }
 
 # Remembers a place a publish could not read, so a later tick delivers the table once the place is
@@ -453,7 +487,8 @@ local _add_orphan(marker: BlockEntity, x: number, y: number, z: number, axis: nu
     marker.set_saved_list_number("orphans", count, "axis", axis)
 }
 
-# The marker at a position takes the source's table and keeps its own place in the group.
+# A marker that joins a group takes its table whole: it brought no place of its own, so there is
+# nothing to merge and every slot comes from the source, versions included.
 local _copy_at(world: Level, source: BlockEntity, x: number, y: number, z: number, axis: number) {
     if world.get_block(x, y, z) != "grug:marker" {
         return
@@ -463,59 +498,215 @@ local _copy_at(world: Level, source: BlockEntity, x: number, y: number, z: numbe
     if not target_opt.has() {
         return
     }
-    _copy(source, target_opt.unwrap(), axis)
+    _adopt(source, target_opt.unwrap(), axis)
 }
 
-# The group table, as every marker saves it.
-local _copy(source: BlockEntity, target: BlockEntity, axis: number) {
+# The whole table, for a marker that joins the group.
+local _adopt(source: BlockEntity, target: BlockEntity, axis: number) {
     target.set_saved_number("linked", 1)
     target.set_saved_number("axis", axis)
     target.set_saved_number("group", source.get_saved_number("group"))
     target.set_saved_number("origin_x", source.get_saved_number("origin_x"))
     target.set_saved_number("origin_y", source.get_saved_number("origin_y"))
     target.set_saved_number("origin_z", source.get_saved_number("origin_z"))
-    target.set_saved_number("v0set", source.get_saved_number("v0set"))
-    target.set_saved_number("v0x", source.get_saved_number("v0x"))
-    target.set_saved_number("v0y", source.get_saved_number("v0y"))
-    target.set_saved_number("v0z", source.get_saved_number("v0z"))
-    target.set_saved_number("v1set", source.get_saved_number("v1set"))
-    target.set_saved_number("v1x", source.get_saved_number("v1x"))
-    target.set_saved_number("v1y", source.get_saved_number("v1y"))
-    target.set_saved_number("v1z", source.get_saved_number("v1z"))
-    target.set_saved_number("v2set", source.get_saved_number("v2set"))
-    target.set_saved_number("v2x", source.get_saved_number("v2x"))
-    target.set_saved_number("v2y", source.get_saved_number("v2y"))
-    target.set_saved_number("v2z", source.get_saved_number("v2z"))
-    target.set_saved_number("x_min", source.get_saved_number("x_min"))
-    target.set_saved_number("y_min", source.get_saved_number("y_min"))
-    target.set_saved_number("z_min", source.get_saved_number("z_min"))
-    target.set_saved_number("x_max", source.get_saved_number("x_max"))
-    target.set_saved_number("y_max", source.get_saved_number("y_max"))
-    target.set_saved_number("z_max", source.get_saved_number("z_max"))
+    _copy_slot(source, target, 0)
+    _copy_slot(source, target, 1)
+    _copy_slot(source, target, 2)
     _copy_orphans(source, target)
+    _update_bounds(target)
 }
 
-# The places no vector names any more, record for record, so any member can publish the whole list on
-# later. A record the target holds past the source's is dropped, so a shorter list leaves nothing
-# behind and a copy onto the source itself changes nothing.
+# A member takes the source's table slot by slot, so a change the two made apart both survive: the
+# slot with the higher version wins, and an equal version is settled by the greater place (a set
+# beats an unset one), so both sides converge whichever merges first. The orphans union by
+# coordinates. The group and the origin are the same on both sides, which the caller has checked.
+local _merge(source: BlockEntity, target: BlockEntity, axis: number) {
+    target.set_saved_number("linked", 1)
+    target.set_saved_number("axis", axis)
+    target.set_saved_number("group", source.get_saved_number("group"))
+    target.set_saved_number("origin_x", source.get_saved_number("origin_x"))
+    target.set_saved_number("origin_y", source.get_saved_number("origin_y"))
+    target.set_saved_number("origin_z", source.get_saved_number("origin_z"))
+    _merge_slot(source, target, 0)
+    _merge_slot(source, target, 1)
+    _merge_slot(source, target, 2)
+    _union_orphans(source, target)
+    _update_bounds(target)
+}
+
+# One vector slot: the higher version wins, and at the same version the greater place does, which is
+# the deterministic rule two markers that raised the slot from the same base without seeing each
+# other need. A set beats an unset place at the same version, so a tombstone loses a tie instead of
+# being resurrected.
+local _merge_slot(source: BlockEntity, target: BlockEntity, axis: number) {
+    source_version: number = _slot_version(source, axis)
+    target_version: number = _slot_version(target, axis)
+    if source_version > target_version {
+        _copy_slot(source, target, axis)
+    } else if source_version == target_version {
+        if _slot_greater(source, target, axis) {
+            _copy_slot(source, target, axis)
+        }
+    }
+}
+
+# Whether the source's slot is the greater place, the tie rule _merge_slot names. A set place beats
+# an unset one; two set places compare x, then y, then z.
+local _slot_greater(source: BlockEntity, target: BlockEntity, axis: number) bool {
+    source_set: number = _slot_set(source, axis)
+    target_set: number = _slot_set(target, axis)
+    if source_set != target_set {
+        return source_set > target_set
+    }
+    if source_set == 0 {
+        return false
+    }
+    source_x: number = _slot_x(source, axis)
+    target_x: number = _slot_x(target, axis)
+    if source_x != target_x {
+        return source_x > target_x
+    }
+    source_y: number = _slot_y(source, axis)
+    target_y: number = _slot_y(target, axis)
+    if source_y != target_y {
+        return source_y > target_y
+    }
+    return _slot_z(source, axis) > _slot_z(target, axis)
+}
+
+local _copy_slot(source: BlockEntity, target: BlockEntity, axis: number) {
+    _set_slot_version(target, axis, _slot_version(source, axis))
+    if axis == 0 {
+        target.set_saved_number("v0set", source.get_saved_number("v0set"))
+        target.set_saved_number("v0x", source.get_saved_number("v0x"))
+        target.set_saved_number("v0y", source.get_saved_number("v0y"))
+        target.set_saved_number("v0z", source.get_saved_number("v0z"))
+    } else if axis == 1 {
+        target.set_saved_number("v1set", source.get_saved_number("v1set"))
+        target.set_saved_number("v1x", source.get_saved_number("v1x"))
+        target.set_saved_number("v1y", source.get_saved_number("v1y"))
+        target.set_saved_number("v1z", source.get_saved_number("v1z"))
+    } else {
+        target.set_saved_number("v2set", source.get_saved_number("v2set"))
+        target.set_saved_number("v2x", source.get_saved_number("v2x"))
+        target.set_saved_number("v2y", source.get_saved_number("v2y"))
+        target.set_saved_number("v2z", source.get_saved_number("v2z"))
+    }
+}
+
+# The slot's own version, raised on every set and every unlink.
+local _slot_version(marker: BlockEntity, axis: number) number {
+    if axis == 0 {
+        return marker.get_saved_number("v0ver")
+    }
+    if axis == 1 {
+        return marker.get_saved_number("v1ver")
+    }
+    return marker.get_saved_number("v2ver")
+}
+
+local _set_slot_version(marker: BlockEntity, axis: number, version: number) {
+    if axis == 0 {
+        marker.set_saved_number("v0ver", version)
+    } else if axis == 1 {
+        marker.set_saved_number("v1ver", version)
+    } else {
+        marker.set_saved_number("v2ver", version)
+    }
+}
+
+local _slot_set(marker: BlockEntity, axis: number) number {
+    if axis == 0 {
+        return marker.get_saved_number("v0set")
+    }
+    if axis == 1 {
+        return marker.get_saved_number("v1set")
+    }
+    return marker.get_saved_number("v2set")
+}
+
+local _slot_x(marker: BlockEntity, axis: number) number {
+    if axis == 0 {
+        return marker.get_saved_number("v0x")
+    }
+    if axis == 1 {
+        return marker.get_saved_number("v1x")
+    }
+    return marker.get_saved_number("v2x")
+}
+
+local _slot_y(marker: BlockEntity, axis: number) number {
+    if axis == 0 {
+        return marker.get_saved_number("v0y")
+    }
+    if axis == 1 {
+        return marker.get_saved_number("v1y")
+    }
+    return marker.get_saved_number("v2y")
+}
+
+local _slot_z(marker: BlockEntity, axis: number) number {
+    if axis == 0 {
+        return marker.get_saved_number("v0z")
+    }
+    if axis == 1 {
+        return marker.get_saved_number("v1z")
+    }
+    return marker.get_saved_number("v2z")
+}
+
+# The places no vector names any more, record for record, for a marker that joins the group: its
+# own old list goes rather than joining, because it belongs to a group it has left.
 local _copy_orphans(source: BlockEntity, target: BlockEntity) {
-    count: number = source.get_saved_list_size("orphans")
     held: number = target.get_saved_list_size("orphans")
-    while held > count {
+    while held > 0 {
         target.remove_saved_list_record("orphans", held - 1)
         held = held - 1
     }
+    count: number = source.get_saved_list_size("orphans")
     index: number = 0
     while index < count {
-        if index >= held {
-            target.append_saved_list_record("orphans")
-        }
+        target.append_saved_list_record("orphans")
         target.set_saved_list_number("orphans", index, "x", source.get_saved_list_number("orphans", index, "x"))
         target.set_saved_list_number("orphans", index, "y", source.get_saved_list_number("orphans", index, "y"))
         target.set_saved_list_number("orphans", index, "z", source.get_saved_list_number("orphans", index, "z"))
         target.set_saved_list_number("orphans", index, "axis", source.get_saved_list_number("orphans", index, "axis"))
         index = index + 1
     }
+}
+
+# Two members of one group can have learned different orphans, so a merge keeps both lists: a place
+# already held by coordinates is not added twice, and none is dropped, as the reference's shared
+# Origin keeps reaching every marker that points at it.
+local _union_orphans(source: BlockEntity, target: BlockEntity) {
+    count: number = source.get_saved_list_size("orphans")
+    index: number = 0
+    while index < count {
+        x: number = source.get_saved_list_number("orphans", index, "x")
+        y: number = source.get_saved_list_number("orphans", index, "y")
+        z: number = source.get_saved_list_number("orphans", index, "z")
+        if not _has_orphan(target, x, y, z) {
+            held: number = target.get_saved_list_size("orphans")
+            target.append_saved_list_record("orphans")
+            target.set_saved_list_number("orphans", held, "x", x)
+            target.set_saved_list_number("orphans", held, "y", y)
+            target.set_saved_list_number("orphans", held, "z", z)
+            target.set_saved_list_number("orphans", held, "axis", source.get_saved_list_number("orphans", index, "axis"))
+        }
+        index = index + 1
+    }
+}
+
+local _has_orphan(marker: BlockEntity, x: number, y: number, z: number) bool {
+    count: number = marker.get_saved_list_size("orphans")
+    index: number = 0
+    while index < count {
+        if marker.get_saved_list_number("orphans", index, "x") == x and marker.get_saved_list_number("orphans", index, "y") == y and marker.get_saved_list_number("orphans", index, "z") == z {
+            return true
+        }
+        index = index + 1
+    }
+    return false
 }
 
 # A marker at a position loses its group, if it is still there: a member's chunk may not be loaded,
@@ -545,6 +736,11 @@ local _unlink(marker: BlockEntity, x: number, y: number, z: number) {
     marker.set_saved_number("v0set", 0)
     marker.set_saved_number("v1set", 0)
     marker.set_saved_number("v2set", 0)
+    # A slot's version is raised by an unlink too, so a merge that still holds the old place cannot
+    # put it back: the tombstone is newer than any table the merge can have.
+    marker.set_saved_number("v0ver", marker.get_saved_number("v0ver") + 1)
+    marker.set_saved_number("v1ver", marker.get_saved_number("v1ver") + 1)
+    marker.set_saved_number("v2ver", marker.get_saved_number("v2ver") + 1)
     marker.set_saved_number("x_min", x)
     marker.set_saved_number("y_min", y)
     marker.set_saved_number("z_min", z)

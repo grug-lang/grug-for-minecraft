@@ -16,8 +16,9 @@ export render(ctx: RenderContext) {
 # reference's shared Origin reaches a member whatever its chunk is doing. This tick retries each
 # one and hands it the table the moment the place can be read again, so a member whose chunk was
 # unloaded during a change never keeps the stale table it would publish to the group later.
-# The copy is written here as well as in marker-Block.grug because grug cannot call one file from
-# another, so the two copies have to stay in step.
+# The merge is written here as well as in marker-Block.grug because grug cannot call one file from
+# another, so the two copies have to stay in step; marker_replay_equal-Test.grug compares a
+# replayed member with a directly published one field by field, which is what catches a drift.
 export tick() {
     if me.get_saved_number("linked") == 0 {
         _clear_pending()
@@ -43,9 +44,13 @@ export tick() {
 }
 
 # Whether a place the table names is settled. False while the block or its block entity cannot be
-# read, which is what an unloaded chunk answers, so the pending record stays for a later tick. Once
-# the place can be read it is either copied or found not to be a member any more, and either way it
-# needs no retry.
+# read, so the record stays for a later tick. A chunk that is not loaded and a place that was
+# destroyed both answer air, and an unloaded chunk answers no block entity either, so the two cannot
+# be told apart from here: a record for a destroyed place is retried until the marker leaves the
+# group, which is one get_block call per record per tick. The reference holds a dead entity object
+# in its shared Origin at no cost, so this probe is the port's small price for the same lifetime.
+# Once the place is readable it is either merged or found not to be a member any more, and either
+# way it needs no retry.
 local _settle(level: Level, x: number, y: number, z: number) bool {
     if level.get_block(x, y, z) != "grug:marker" {
         return false
@@ -60,7 +65,7 @@ local _settle(level: Level, x: number, y: number, z: number) bool {
     }
     target: BlockEntity = target_opt.unwrap()
     if _member(target) {
-        _copy(target, axis)
+        _merge(target, axis)
     }
     return true
 }
@@ -92,7 +97,7 @@ local _axis_of(x: number, y: number, z: number) number {
 }
 
 # Whether the place is still a member of this marker's group, which _publish_at in marker-Block.grug
-# decides before it copies.
+# decides before it merges.
 local _member(target: BlockEntity) bool {
     if target.get_saved_number("linked") == 0 {
         return false
@@ -103,56 +108,214 @@ local _member(target: BlockEntity) bool {
     return target.get_saved_number("group") == me.get_saved_number("group")
 }
 
-# The group table, as every marker saves it: the copy in marker-Block.grug, repeated here because
-# grug cannot call one file from another.
-local _copy(target: BlockEntity, axis: number) {
+# A member takes this marker's table slot by slot, as _merge in marker-Block.grug does: the higher
+# version wins, and an equal version is settled by the greater place (a set beats an unset one), so
+# both sides converge whichever merges first. The orphans union by coordinates, and the box is
+# derived again from the merged table rather than copied, so a replay and a direct publish answer
+# the same field by field.
+local _merge(target: BlockEntity, axis: number) {
     target.set_saved_number("linked", 1)
     target.set_saved_number("axis", axis)
     target.set_saved_number("group", me.get_saved_number("group"))
     target.set_saved_number("origin_x", me.get_saved_number("origin_x"))
     target.set_saved_number("origin_y", me.get_saved_number("origin_y"))
     target.set_saved_number("origin_z", me.get_saved_number("origin_z"))
-    target.set_saved_number("v0set", me.get_saved_number("v0set"))
-    target.set_saved_number("v0x", me.get_saved_number("v0x"))
-    target.set_saved_number("v0y", me.get_saved_number("v0y"))
-    target.set_saved_number("v0z", me.get_saved_number("v0z"))
-    target.set_saved_number("v1set", me.get_saved_number("v1set"))
-    target.set_saved_number("v1x", me.get_saved_number("v1x"))
-    target.set_saved_number("v1y", me.get_saved_number("v1y"))
-    target.set_saved_number("v1z", me.get_saved_number("v1z"))
-    target.set_saved_number("v2set", me.get_saved_number("v2set"))
-    target.set_saved_number("v2x", me.get_saved_number("v2x"))
-    target.set_saved_number("v2y", me.get_saved_number("v2y"))
-    target.set_saved_number("v2z", me.get_saved_number("v2z"))
-    target.set_saved_number("x_min", me.get_saved_number("x_min"))
-    target.set_saved_number("y_min", me.get_saved_number("y_min"))
-    target.set_saved_number("z_min", me.get_saved_number("z_min"))
-    target.set_saved_number("x_max", me.get_saved_number("x_max"))
-    target.set_saved_number("y_max", me.get_saved_number("y_max"))
-    target.set_saved_number("z_max", me.get_saved_number("z_max"))
-    _copy_orphans(target)
+    _merge_slot(target, 0)
+    _merge_slot(target, 1)
+    _merge_slot(target, 2)
+    _union_orphans(target)
+    _update_bounds(target)
 }
 
-# The places no vector names any more, record for record, so the member can publish the whole list
-# on later.
-local _copy_orphans(target: BlockEntity) {
-    count: number = me.get_saved_list_size("orphans")
-    held: number = target.get_saved_list_size("orphans")
-    while held > count {
-        target.remove_saved_list_record("orphans", held - 1)
-        held = held - 1
+# One vector slot: the higher version wins, and at the same version the greater place does, which is
+# the deterministic rule two markers that raised the slot from the same base without seeing each
+# other need. A set beats an unset place at the same version, so a tombstone loses a tie instead of
+# being resurrected.
+local _merge_slot(target: BlockEntity, axis: number) {
+    source_version: number = _slot_version(me, axis)
+    target_version: number = _slot_version(target, axis)
+    if source_version > target_version {
+        _copy_slot(target, axis)
+    } else if source_version == target_version {
+        if _slot_greater(target, axis) {
+            _copy_slot(target, axis)
+        }
     }
+}
+
+# Whether this marker's slot is the greater place, the tie rule _merge_slot names. A set place beats
+# an unset one; two set places compare x, then y, then z.
+local _slot_greater(target: BlockEntity, axis: number) bool {
+    source_set: number = _slot_set(me, axis)
+    target_set: number = _slot_set(target, axis)
+    if source_set != target_set {
+        return source_set > target_set
+    }
+    if source_set == 0 {
+        return false
+    }
+    source_x: number = _slot_x(me, axis)
+    target_x: number = _slot_x(target, axis)
+    if source_x != target_x {
+        return source_x > target_x
+    }
+    source_y: number = _slot_y(me, axis)
+    target_y: number = _slot_y(target, axis)
+    if source_y != target_y {
+        return source_y > target_y
+    }
+    return _slot_z(me, axis) > _slot_z(target, axis)
+}
+
+local _copy_slot(target: BlockEntity, axis: number) {
+    _set_slot_version(target, axis, _slot_version(me, axis))
+    if axis == 0 {
+        target.set_saved_number("v0set", me.get_saved_number("v0set"))
+        target.set_saved_number("v0x", me.get_saved_number("v0x"))
+        target.set_saved_number("v0y", me.get_saved_number("v0y"))
+        target.set_saved_number("v0z", me.get_saved_number("v0z"))
+    } else if axis == 1 {
+        target.set_saved_number("v1set", me.get_saved_number("v1set"))
+        target.set_saved_number("v1x", me.get_saved_number("v1x"))
+        target.set_saved_number("v1y", me.get_saved_number("v1y"))
+        target.set_saved_number("v1z", me.get_saved_number("v1z"))
+    } else {
+        target.set_saved_number("v2set", me.get_saved_number("v2set"))
+        target.set_saved_number("v2x", me.get_saved_number("v2x"))
+        target.set_saved_number("v2y", me.get_saved_number("v2y"))
+        target.set_saved_number("v2z", me.get_saved_number("v2z"))
+    }
+}
+
+# The slot's own version, raised on every set and every unlink in marker-Block.grug.
+local _slot_version(marker: BlockEntity, axis: number) number {
+    if axis == 0 {
+        return marker.get_saved_number("v0ver")
+    }
+    if axis == 1 {
+        return marker.get_saved_number("v1ver")
+    }
+    return marker.get_saved_number("v2ver")
+}
+
+local _set_slot_version(marker: BlockEntity, axis: number, version: number) {
+    if axis == 0 {
+        marker.set_saved_number("v0ver", version)
+    } else if axis == 1 {
+        marker.set_saved_number("v1ver", version)
+    } else {
+        marker.set_saved_number("v2ver", version)
+    }
+}
+
+local _slot_set(marker: BlockEntity, axis: number) number {
+    if axis == 0 {
+        return marker.get_saved_number("v0set")
+    }
+    if axis == 1 {
+        return marker.get_saved_number("v1set")
+    }
+    return marker.get_saved_number("v2set")
+}
+
+local _slot_x(marker: BlockEntity, axis: number) number {
+    if axis == 0 {
+        return marker.get_saved_number("v0x")
+    }
+    if axis == 1 {
+        return marker.get_saved_number("v1x")
+    }
+    return marker.get_saved_number("v2x")
+}
+
+local _slot_y(marker: BlockEntity, axis: number) number {
+    if axis == 0 {
+        return marker.get_saved_number("v0y")
+    }
+    if axis == 1 {
+        return marker.get_saved_number("v1y")
+    }
+    return marker.get_saved_number("v2y")
+}
+
+local _slot_z(marker: BlockEntity, axis: number) number {
+    if axis == 0 {
+        return marker.get_saved_number("v0z")
+    }
+    if axis == 1 {
+        return marker.get_saved_number("v1z")
+    }
+    return marker.get_saved_number("v2z")
+}
+
+# The box, derived as _update_bounds in marker-Block.grug derives it: the origin and each vector that
+# is set, taking the smaller and the larger coordinate of the two.
+local _update_bounds(target: BlockEntity) {
+    origin_x: number = target.get_saved_number("origin_x")
+    origin_y: number = target.get_saved_number("origin_y")
+    origin_z: number = target.get_saved_number("origin_z")
+    x_min: number = origin_x
+    x_max: number = origin_x
+    y_min: number = origin_y
+    y_max: number = origin_y
+    z_min: number = origin_z
+    z_max: number = origin_z
+
+    if target.get_saved_number("v0set") != 0 {
+        x: number = target.get_saved_number("v0x")
+        x_min = Math.min(x, origin_x)
+        x_max = Math.max(x, origin_x)
+    }
+    if target.get_saved_number("v1set") != 0 {
+        y: number = target.get_saved_number("v1y")
+        y_min = Math.min(y, origin_y)
+        y_max = Math.max(y, origin_y)
+    }
+    if target.get_saved_number("v2set") != 0 {
+        z: number = target.get_saved_number("v2z")
+        z_min = Math.min(z, origin_z)
+        z_max = Math.max(z, origin_z)
+    }
+
+    target.set_saved_number("x_min", x_min)
+    target.set_saved_number("y_min", y_min)
+    target.set_saved_number("z_min", z_min)
+    target.set_saved_number("x_max", x_max)
+    target.set_saved_number("y_max", y_max)
+    target.set_saved_number("z_max", z_max)
+}
+
+# Two members of one group can have learned different orphans, so a merge keeps both lists: a place
+# already held by coordinates is not added twice, and none is dropped.
+local _union_orphans(target: BlockEntity) {
+    count: number = me.get_saved_list_size("orphans")
     index: number = 0
     while index < count {
-        if index >= held {
+        x: number = me.get_saved_list_number("orphans", index, "x")
+        y: number = me.get_saved_list_number("orphans", index, "y")
+        z: number = me.get_saved_list_number("orphans", index, "z")
+        if not _has_orphan(target, x, y, z) {
+            held: number = target.get_saved_list_size("orphans")
             target.append_saved_list_record("orphans")
+            target.set_saved_list_number("orphans", held, "x", x)
+            target.set_saved_list_number("orphans", held, "y", y)
+            target.set_saved_list_number("orphans", held, "z", z)
+            target.set_saved_list_number("orphans", held, "axis", me.get_saved_list_number("orphans", index, "axis"))
         }
-        target.set_saved_list_number("orphans", index, "x", me.get_saved_list_number("orphans", index, "x"))
-        target.set_saved_list_number("orphans", index, "y", me.get_saved_list_number("orphans", index, "y"))
-        target.set_saved_list_number("orphans", index, "z", me.get_saved_list_number("orphans", index, "z"))
-        target.set_saved_list_number("orphans", index, "axis", me.get_saved_list_number("orphans", index, "axis"))
         index = index + 1
     }
+}
+
+local _has_orphan(marker: BlockEntity, x: number, y: number, z: number) bool {
+    count: number = marker.get_saved_list_size("orphans")
+    index: number = 0
+    while index < count {
+        if marker.get_saved_list_number("orphans", index, "x") == x and marker.get_saved_list_number("orphans", index, "y") == y and marker.get_saved_list_number("orphans", index, "z") == z {
+            return true
+        }
+        index = index + 1
+    }
+    return false
 }
 
 # The places a publish could not read, all of them, because a marker that leaves the group has no

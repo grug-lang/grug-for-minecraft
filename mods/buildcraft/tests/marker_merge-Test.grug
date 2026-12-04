@@ -1,0 +1,112 @@
+# Covers the merge a marker table needs when two members change it while each cannot see the other,
+# from BuildCraft 2.2.14 (#2166). The reference shares one Origin object between the markers of a
+# group, so it holds both changes; the port copies the table, and a whole-table copy would let the
+# member that publishes last erase the other change.
+# O and P link on x. With O unreadable, P adopts Q on y, so P's table has Q while O's does not. Then
+# P is made unreadable and O adopts R on z, so O's table has R while P's does not. O stays readable,
+# so the member's own tick reaches it first and must leave R alone; then the origin's remembered
+# publish reaches P, and its table must leave Q alone. Both vectors must survive on both markers: a
+# slot is merged by its own version, not the table as a whole.
+step: number = 0
+waited: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+
+    if step == 0 {
+        level.place_block(x, y, z + 2, "grug:marker")
+        level.place_block(x + 2, y, z + 2, "grug:marker")
+        ctx.use_block(level, x, y, z + 2)
+        step = 1
+        ctx.not_done()
+    } else if step == 1 {
+        origin_marker: BlockEntity = _entity(ctx, level, x, y, z + 2)
+        if origin_marker.get_saved_number("v0set") == 0 {
+            waited = waited + 1
+            ctx.assert(waited < 100, "The first click should link the x axis.")
+            ctx.not_done()
+            return
+        }
+
+        # P changes the group while O cannot be read, so P keeps the missed table in its pending
+        # list and O never learns the y vector.
+        ctx.set_block_entity_unloaded(level, x, y, z + 2, true)
+        level.place_block(x + 2, y + 2, z + 2, "grug:marker")
+        ctx.use_block(level, x + 2, y, z + 2)
+        step = 2
+        waited = 0
+        ctx.not_done()
+    } else if step == 2 {
+        member: BlockEntity = _entity(ctx, level, x + 2, y, z + 2)
+        if member.get_saved_number("v1set") == 0 {
+            waited = waited + 1
+            ctx.assert(waited < 100, "The member should adopt the marker on the y axis.")
+            ctx.not_done()
+            return
+        }
+        ctx.assert(member.get_saved_number("v1z") == z + 2, "The member should hold the new y vector.")
+        ctx.assert(member.get_saved_list_size("pending") == 1, "The member should remember the origin it could not reach.")
+
+        # O answers for its own click and adopts R on z, while P cannot be read, so O's publish to P
+        # is left pending. The click reaches the server after this tick returns, and O stays readable
+        # so the member's own tick can hand it P's table first, which is the order that overwrote the
+        # origin's z when the port copied the whole table.
+        ctx.set_block_entity_unloaded(level, x, y, z + 2, false)
+        ctx.set_block_entity_unloaded(level, x + 2, y, z + 2, true)
+        level.place_block(x, y, z + 4, "grug:marker")
+        ctx.use_block(level, x, y, z + 2)
+        step = 3
+        waited = 0
+        ctx.not_done()
+    } else if step == 3 {
+        origin_marker: BlockEntity = _entity(ctx, level, x, y, z + 2)
+        # The click reaches the server after the tick that sent it, and the member's own tick hands
+        # O the table P could not publish, so wait for both before reading the result. The record the
+        # click's publish leaves for the unreadable member tells the click apart from a member tick
+        # that delivered before the click, so a delayed click is waited for rather than read early.
+        if origin_marker.get_saved_number("v1y") != y + 2 or origin_marker.get_saved_list_size("pending") != 1 {
+            waited = waited + 1
+            ctx.assert(waited < 100, "The origin should learn the member's y vector and remember the member it could not reach.")
+            ctx.not_done()
+            return
+        }
+        ctx.assert(origin_marker.get_saved_number("v2set") != 0, "The origin should still hold the z vector its click adopted, which the member's table must not erase.")
+        ctx.assert(origin_marker.get_saved_number("v2z") == z + 4, "The member's table should leave the origin's z vector alone.")
+        ctx.assert(origin_marker.get_saved_number("v1z") == z + 2, "The origin should learn the member's y vector.")
+        ctx.assert(origin_marker.get_saved_list_size("pending") == 1, "The origin should remember the member it could not reach.")
+
+        # The origin's table reaches the member. The member's own y vector must survive the merge,
+        # which a whole-table copy would erase the other way round.
+        ctx.set_block_entity_unloaded(level, x, y, z + 2, true)
+        ctx.set_block_entity_unloaded(level, x + 2, y, z + 2, false)
+        member: BlockEntity = _entity(ctx, level, x + 2, y, z + 2)
+        ctx.tick_block_entity(member, 1)
+        ctx.tick_block_entity(origin_marker, 1)
+        step = 4
+        ctx.not_done()
+    } else {
+        ctx.set_block_entity_unloaded(level, x, y, z + 2, false)
+        origin_marker: BlockEntity = _entity(ctx, level, x, y, z + 2)
+        member: BlockEntity = _entity(ctx, level, x + 2, y, z + 2)
+
+        ctx.assert(member.get_saved_number("v1y") == y + 2, "The member's y vector should survive the merge.")
+        ctx.assert(member.get_saved_number("v1z") == z + 2, "The member's y vector should survive the merge.")
+        ctx.assert(member.get_saved_number("v2z") == z + 4, "The member should learn the origin's z vector.")
+        ctx.assert(origin_marker.get_saved_number("v1y") == y + 2, "The origin should learn the member's y vector.")
+        ctx.assert(origin_marker.get_saved_number("v1z") == z + 2, "The origin should learn the member's y vector.")
+        ctx.assert(origin_marker.get_saved_number("v2z") == z + 4, "The origin's z vector should survive the merge.")
+        ctx.assert(origin_marker.get_saved_list_size("pending") == 0, "The merged publish should leave nothing to replay on the origin.")
+        ctx.assert(member.get_saved_list_size("pending") == 0, "The merged publish should leave nothing to replay on the member.")
+        ctx.assert(member.get_saved_number("group") == origin_marker.get_saved_number("group"), "Both markers should stay in the same group.")
+    }
+}
+
+local _entity(ctx: TestTickContext, level: Level, x: number, y: number, z: number) BlockEntity {
+    block_entity: Option[BlockEntity] = level.get_block_entity(x, y, z)
+    ctx.assert(block_entity.has(), "A placed marker should have a block entity.")
+    return block_entity.unwrap()
+}

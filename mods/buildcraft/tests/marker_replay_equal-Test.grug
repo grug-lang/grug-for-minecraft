@@ -1,0 +1,132 @@
+# Guards the two copies of the group-table merge, from BuildCraft 2.2.14 (#2166). grug cannot call a
+# local function from one file in another, so marker-Block.grug and marker_entity-BlockEntity.grug
+# each carry the merge: one runs when a publish reaches a loaded member, the other when the entity's
+# tick replays a publish that missed. A field one copy writes and the other forgets would make a
+# replayed member answer a different box, version or orphan list from a directly published one.
+# O and P link on x and Q joins on y. P is then made unreadable and O adopts R on z, so O publishes
+# that table to Q directly and cannot reach P. When P answers again its tick replays the table. P and
+# Q must then hold the same group field by field; only their own place in the group (axis) differs.
+step: number = 0
+waited: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+
+    if step == 0 {
+        level.place_block(x, y, z + 2, "grug:marker")
+        level.place_block(x + 2, y, z + 2, "grug:marker")
+        ctx.use_block(level, x, y, z + 2)
+        step = 1
+        ctx.not_done()
+    } else if step == 1 {
+        origin_marker: BlockEntity = _entity(ctx, level, x, y, z + 2)
+        if origin_marker.get_saved_number("v0set") == 0 {
+            waited = waited + 1
+            ctx.assert(waited < 100, "The first click should link the x axis.")
+            ctx.not_done()
+            return
+        }
+
+        level.place_block(x, y + 2, z + 2, "grug:marker")
+        ctx.use_block(level, x, y, z + 2)
+        step = 2
+        waited = 0
+        ctx.not_done()
+    } else if step == 2 {
+        origin_marker: BlockEntity = _entity(ctx, level, x, y, z + 2)
+        if origin_marker.get_saved_number("v1set") == 0 {
+            waited = waited + 1
+            ctx.assert(waited < 100, "The origin should adopt the marker on the y axis.")
+            ctx.not_done()
+            return
+        }
+
+        # P cannot be read, so O's publish reaches Q and misses P.
+        ctx.set_block_entity_unloaded(level, x + 2, y, z + 2, true)
+        level.place_block(x, y, z + 4, "grug:marker")
+        ctx.use_block(level, x, y, z + 2)
+        step = 3
+        waited = 0
+        ctx.not_done()
+    } else if step == 3 {
+        origin_marker: BlockEntity = _entity(ctx, level, x, y, z + 2)
+        if origin_marker.get_saved_number("v2set") == 0 {
+            waited = waited + 1
+            ctx.assert(waited < 100, "The origin should adopt the marker on the z axis.")
+            ctx.not_done()
+            return
+        }
+        ctx.assert(origin_marker.get_saved_list_size("pending") == 1, "The origin should remember the member it could not reach.")
+
+        # P answers again and the origin's tick replays the missed table to it; Q had the same
+        # table directly when the origin published.
+        ctx.set_block_entity_unloaded(level, x + 2, y, z + 2, false)
+        ctx.tick_block_entity(origin_marker, 1)
+
+        replayed: BlockEntity = _entity(ctx, level, x + 2, y, z + 2)
+        direct: BlockEntity = _entity(ctx, level, x, y + 2, z + 2)
+        _assert_same_group(ctx, replayed, direct)
+        ctx.assert(replayed.get_saved_number("axis") == 0, "The replayed marker should keep its own place in the group.")
+        ctx.assert(direct.get_saved_number("axis") == 1, "The directly published marker should keep its own place in the group.")
+    }
+}
+
+# Every field that describes the group, compared on two members of it. The axis is left out because
+# it is each marker's own place, which the test checks beside this.
+local _assert_same_group(ctx: TestTickContext, a: BlockEntity, b: BlockEntity) {
+    ctx.assert(a.get_saved_number("linked") == b.get_saved_number("linked"), "The two members should agree on linked.")
+    ctx.assert(a.get_saved_number("group") == b.get_saved_number("group"), "The two members should agree on the group nonce.")
+    ctx.assert(a.get_saved_number("origin_x") == b.get_saved_number("origin_x"), "The two members should agree on the origin.")
+    ctx.assert(a.get_saved_number("origin_y") == b.get_saved_number("origin_y"), "The two members should agree on the origin.")
+    ctx.assert(a.get_saved_number("origin_z") == b.get_saved_number("origin_z"), "The two members should agree on the origin.")
+    _assert_same_slot(ctx, a, b, 0)
+    _assert_same_slot(ctx, a, b, 1)
+    _assert_same_slot(ctx, a, b, 2)
+    ctx.assert(a.get_saved_number("x_min") == b.get_saved_number("x_min"), "The two members should agree on the box.")
+    ctx.assert(a.get_saved_number("y_min") == b.get_saved_number("y_min"), "The two members should agree on the box.")
+    ctx.assert(a.get_saved_number("z_min") == b.get_saved_number("z_min"), "The two members should agree on the box.")
+    ctx.assert(a.get_saved_number("x_max") == b.get_saved_number("x_max"), "The two members should agree on the box.")
+    ctx.assert(a.get_saved_number("y_max") == b.get_saved_number("y_max"), "The two members should agree on the box.")
+    ctx.assert(a.get_saved_number("z_max") == b.get_saved_number("z_max"), "The two members should agree on the box.")
+    ctx.assert(a.get_saved_list_size("orphans") == b.get_saved_list_size("orphans"), "The two members should agree on the orphan list.")
+    index: number = 0
+    while index < a.get_saved_list_size("orphans") {
+        ctx.assert(a.get_saved_list_number("orphans", index, "x") == b.get_saved_list_number("orphans", index, "x"), "The two members should agree on each orphan.")
+        ctx.assert(a.get_saved_list_number("orphans", index, "y") == b.get_saved_list_number("orphans", index, "y"), "The two members should agree on each orphan.")
+        ctx.assert(a.get_saved_list_number("orphans", index, "z") == b.get_saved_list_number("orphans", index, "z"), "The two members should agree on each orphan.")
+        ctx.assert(a.get_saved_list_number("orphans", index, "axis") == b.get_saved_list_number("orphans", index, "axis"), "The two members should agree on each orphan.")
+        index = index + 1
+    }
+}
+
+local _assert_same_slot(ctx: TestTickContext, a: BlockEntity, b: BlockEntity, axis: number) {
+    if axis == 0 {
+        ctx.assert(a.get_saved_number("v0set") == b.get_saved_number("v0set"), "The two members should agree on the x slot.")
+        ctx.assert(a.get_saved_number("v0x") == b.get_saved_number("v0x"), "The two members should agree on the x slot.")
+        ctx.assert(a.get_saved_number("v0y") == b.get_saved_number("v0y"), "The two members should agree on the x slot.")
+        ctx.assert(a.get_saved_number("v0z") == b.get_saved_number("v0z"), "The two members should agree on the x slot.")
+        ctx.assert(a.get_saved_number("v0ver") == b.get_saved_number("v0ver"), "The two members should agree on the x slot version.")
+    } else if axis == 1 {
+        ctx.assert(a.get_saved_number("v1set") == b.get_saved_number("v1set"), "The two members should agree on the y slot.")
+        ctx.assert(a.get_saved_number("v1x") == b.get_saved_number("v1x"), "The two members should agree on the y slot.")
+        ctx.assert(a.get_saved_number("v1y") == b.get_saved_number("v1y"), "The two members should agree on the y slot.")
+        ctx.assert(a.get_saved_number("v1z") == b.get_saved_number("v1z"), "The two members should agree on the y slot.")
+        ctx.assert(a.get_saved_number("v1ver") == b.get_saved_number("v1ver"), "The two members should agree on the y slot version.")
+    } else {
+        ctx.assert(a.get_saved_number("v2set") == b.get_saved_number("v2set"), "The two members should agree on the z slot.")
+        ctx.assert(a.get_saved_number("v2x") == b.get_saved_number("v2x"), "The two members should agree on the z slot.")
+        ctx.assert(a.get_saved_number("v2y") == b.get_saved_number("v2y"), "The two members should agree on the z slot.")
+        ctx.assert(a.get_saved_number("v2z") == b.get_saved_number("v2z"), "The two members should agree on the z slot.")
+        ctx.assert(a.get_saved_number("v2ver") == b.get_saved_number("v2ver"), "The two members should agree on the z slot version.")
+    }
+}
+
+local _entity(ctx: TestTickContext, level: Level, x: number, y: number, z: number) BlockEntity {
+    block_entity: Option[BlockEntity] = level.get_block_entity(x, y, z)
+    ctx.assert(block_entity.has(), "A placed marker should have a block entity.")
+    return block_entity.unwrap()
+}

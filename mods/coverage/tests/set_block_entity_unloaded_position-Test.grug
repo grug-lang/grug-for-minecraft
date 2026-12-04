@@ -1,0 +1,26 @@
+# Covers the switch TestTickContext.set_block_entity_unloaded keeps by position (#2166): a block
+# broken at a marked position and replaced there makes a new block entity, which still reads as
+# unloaded while the switch is on, and releasing the position answers the new entity with its own
+# saved data.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y() + 20
+    z: number = origin.z()
+
+    level.place_block(x, y, z, "grug:coverage_init_block")
+    first: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    first.set_saved_number("kept", 7)
+
+    ctx.set_block_entity_unloaded(level, x, y, z, true)
+    ctx.break_block(level, x, y, z)
+    level.place_block(x, y, z, "grug:coverage_init_block")
+    replaced: Option[BlockEntity] = level.get_block_entity(x, y, z)
+    ctx.assert(not replaced.has(), "A block replaced at a marked position should still read as unloaded.")
+
+    ctx.set_block_entity_unloaded(level, x, y, z, false)
+    again: Option[BlockEntity] = level.get_block_entity(x, y, z)
+    ctx.assert(again.has(), "The replaced block entity should answer once the position is released.")
+    ctx.assert(again.unwrap().get_saved_number("kept") == 0, "The replaced block entity should carry its own saved data, not the broken one's.")
+}
