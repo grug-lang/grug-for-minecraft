@@ -1,0 +1,93 @@
+# Covers a pending publish whose place was destroyed, from BuildCraft 2.2.14 (#2166). The reference's
+# shared Origin holds a dead tile entity object at no cost, but the port's retry has to probe the
+# place, and an unloaded chunk and a destroyed place both answer air, so the two cannot be told
+# apart. The record must therefore stay and cost one get_block per tick, raise no error, and go when
+# the source marker leaves the group.
+# O and P link on x, P is made unreadable, and O adopts Q on y, so O remembers the publish it could
+# not deliver to P. P's block is then broken, which leaves air where the record points. O's tick must
+# probe it, leave the record and keep the table intact. Breaking Q dissolves the group, which unlinks
+# O and takes its pending list with it.
+step: number = 0
+waited: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+
+    if step == 0 {
+        level.place_block(x, y, z + 2, "grug:marker")
+        level.place_block(x + 2, y, z + 2, "grug:marker")
+        ctx.use_block(level, x, y, z + 2)
+        step = 1
+        ctx.not_done()
+    } else if step == 1 {
+        origin_marker: BlockEntity = _entity(ctx, level, x, y, z + 2)
+        if origin_marker.get_saved_number("v0set") == 0 {
+            waited = waited + 1
+            ctx.assert(waited < 100, "The first click should link the x axis.")
+            ctx.not_done()
+            return
+        }
+
+        ctx.set_block_entity_unloaded(level, x + 2, y, z + 2, true)
+        level.place_block(x, y + 2, z + 2, "grug:marker")
+        ctx.use_block(level, x, y, z + 2)
+        step = 2
+        waited = 0
+        ctx.not_done()
+    } else if step == 2 {
+        origin_marker: BlockEntity = _entity(ctx, level, x, y, z + 2)
+        if origin_marker.get_saved_number("v1set") == 0 {
+            waited = waited + 1
+            ctx.assert(waited < 100, "The origin should adopt the marker on the y axis.")
+            ctx.not_done()
+            return
+        }
+        ctx.assert(origin_marker.get_saved_list_size("pending") == 1, "The origin should remember the member it could not reach.")
+
+        # The place the record names is destroyed while it cannot be read, so its block answers air.
+        ctx.break_block(level, x + 2, y, z + 2)
+        step = 3
+        waited = 0
+        ctx.not_done()
+    } else if step == 3 {
+        if level.get_block(x + 2, y, z + 2) != "minecraft:air" {
+            waited = waited + 1
+            ctx.assert(waited < 100, "The broken member should be gone.")
+            ctx.not_done()
+            return
+        }
+
+        # The retry probes the air, keeps the record, and leaves the group's table alone.
+        origin_marker: BlockEntity = _entity(ctx, level, x, y, z + 2)
+        ctx.tick_block_entity(origin_marker, 1)
+        ctx.assert(origin_marker.get_saved_number("linked") == 1, "Probing a destroyed place should not unlink the origin.")
+        ctx.assert(origin_marker.get_saved_number("v1y") == y + 2, "Probing a destroyed place should not change the table.")
+        ctx.assert(origin_marker.get_saved_list_size("pending") == 1, "The record for a destroyed place should stay for a later tick.")
+
+        # Breaking the other member dissolves the group, so the source leaves it and its record goes.
+        ctx.break_block(level, x, y + 2, z + 2)
+        step = 4
+        waited = 0
+        ctx.not_done()
+    } else {
+        origin_marker: BlockEntity = _entity(ctx, level, x, y, z + 2)
+        if origin_marker.get_saved_number("linked") != 0 {
+            waited = waited + 1
+            ctx.assert(waited < 100, "Breaking the last member should unlink the origin.")
+            ctx.not_done()
+            return
+        }
+        ctx.assert(origin_marker.get_saved_list_size("pending") == 0, "A marker that leaves the group should keep no record to retry.")
+        ctx.assert(origin_marker.get_saved_number("v1set") == 0, "A marker that leaves the group should keep no table.")
+    }
+}
+
+local _entity(ctx: TestTickContext, level: Level, x: number, y: number, z: number) BlockEntity {
+    block_entity: Option[BlockEntity] = level.get_block_entity(x, y, z)
+    ctx.assert(block_entity.has(), "A placed marker should have a block entity.")
+    return block_entity.unwrap()
+}

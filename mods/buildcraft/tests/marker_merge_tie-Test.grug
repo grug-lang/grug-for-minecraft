@@ -1,0 +1,118 @@
+# Covers the tie a per-slot merge has to settle, from BuildCraft 2.2.14 (#2166). Two markers can
+# raise the same vector slot from the same base without seeing each other: O sets its z vector to R
+# while P is unreadable, and P sets its z vector to S while O is unreadable. Both slots are then at
+# the same version with different places, and a merge has to choose one rule both sides agree on, or
+# they would swap the slot forever.
+# The rule is the greater place: between two sets compare x, then y, then z, and a set beats an
+# unset place. Here S stands at a greater x than R, so both markers must end with S whichever one
+# merges first.
+# The tie is built from the saved numbers rather than by two more clicks. A click is a client
+# prediction that reaches the server a tick or more later, and the first marker's pending replay can
+# run on any game tick in between, so two click-built slots cannot be made to tie reliably. Writing
+# the two slots the two unreachable sides would leave makes the merge order deterministic. Both
+# copies of the merge are exercised: the second click's publish (marker-Block.grug) and the tick's
+# replay (marker_entity-BlockEntity.grug).
+step: number = 0
+waited: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+
+    if step == 0 {
+        level.place_block(x, y, z - 2, "grug:marker")
+        level.place_block(x + 2, y, z - 2, "grug:marker")
+        ctx.use_block(level, x, y, z - 2)
+        step = 1
+        ctx.not_done()
+    } else if step == 1 {
+        origin_marker: BlockEntity = _entity(ctx, level, x, y, z - 2)
+        if origin_marker.get_saved_number("v0set") == 0 {
+            waited = waited + 1
+            ctx.assert(waited < 100, "The first click should link the x axis.")
+            ctx.not_done()
+            return
+        }
+        member: BlockEntity = _entity(ctx, level, x + 2, y, z - 2)
+
+        # The two vectors the two unreachable sides would have made. R stands at the origin's x and
+        # S at the member's, so S is the greater place. The markers at R and S keep the click's
+        # publish from leaving a pending record for a place that is not a marker.
+        level.place_block(x, y, z + 4, "grug:marker")
+        level.place_block(x + 2, y, z - 6, "grug:marker")
+        origin_marker.set_saved_number("v2set", 1)
+        origin_marker.set_saved_number("v2x", x)
+        origin_marker.set_saved_number("v2y", y)
+        origin_marker.set_saved_number("v2z", z + 4)
+        origin_marker.set_saved_number("v2ver", 1)
+        member.set_saved_number("v2set", 1)
+        member.set_saved_number("v2x", x + 2)
+        member.set_saved_number("v2y", y)
+        member.set_saved_number("v2z", z - 6)
+        member.set_saved_number("v2ver", 1)
+
+        # The click raises the still unset y slot, and its publish hands the origin's whole table to
+        # the member. The z slot is the tie, and the member's greater place must survive it.
+        level.place_block(x, y + 2, z - 2, "grug:marker")
+        ctx.use_block(level, x, y, z - 2)
+        step = 2
+        waited = 0
+        ctx.not_done()
+    } else if step == 2 {
+        origin_marker: BlockEntity = _entity(ctx, level, x, y, z - 2)
+        member: BlockEntity = _entity(ctx, level, x + 2, y, z - 2)
+        if origin_marker.get_saved_number("v1set") == 0 {
+            waited = waited + 1
+            ctx.assert(waited < 100, "The second click should link the y axis.")
+            ctx.not_done()
+            return
+        }
+        ctx.assert(member.get_saved_number("v2x") == x + 2, "A direct publish should settle the tie on the greater place, which the member holds.")
+        ctx.assert(member.get_saved_number("v2z") == z - 6, "A direct publish should leave the member's z vector alone.")
+        ctx.assert(member.get_saved_number("v2ver") == 1, "A direct publish should not raise the tie's version.")
+        ctx.assert(origin_marker.get_saved_number("v2x") == x, "The origin should still hold its own z vector after its direct publish.")
+
+        # A replay goes each way: the origin's table reaches the member again, then the member's
+        # reaches the origin. The greater place wins in each direction, whichever merges first.
+        _add_pending(origin_marker, x + 2, y, z - 2)
+        ctx.tick_block_entity(origin_marker, 1)
+        ctx.assert(member.get_saved_number("v2x") == x + 2, "A replayed tie should leave the member's greater place alone.")
+        ctx.assert(member.get_saved_number("v2ver") == 1, "A replayed tie should not raise the member's version.")
+        ctx.assert(origin_marker.get_saved_list_size("pending") == 0, "The replayed record should be dropped on the origin.")
+
+        _add_pending(member, x, y, z - 2)
+        ctx.tick_block_entity(member, 1)
+        step = 3
+        ctx.not_done()
+    } else {
+        origin_marker: BlockEntity = _entity(ctx, level, x, y, z - 2)
+        member: BlockEntity = _entity(ctx, level, x + 2, y, z - 2)
+        ctx.assert(origin_marker.get_saved_number("v2x") == x + 2, "The other direction of the tie should settle on S on the origin.")
+        ctx.assert(origin_marker.get_saved_number("v2z") == z - 6, "The other direction of the tie should settle on S on the origin.")
+        ctx.assert(origin_marker.get_saved_number("v2ver") == 1, "The delivered tie should not raise the origin's version.")
+        ctx.assert(member.get_saved_number("v2x") == x + 2, "The member should keep S through both directions of the tie.")
+        ctx.assert(member.get_saved_number("v2z") == z - 6, "The member should keep its own z vector through both directions of the tie.")
+        ctx.assert(member.get_saved_number("v2ver") == 1, "The member's version should not change through the tie.")
+        ctx.assert(origin_marker.get_saved_list_size("pending") == 0, "The merged publish should leave nothing to replay on the origin.")
+        ctx.assert(member.get_saved_list_size("pending") == 0, "The merged publish should leave nothing to replay on the member.")
+    }
+}
+
+local _entity(ctx: TestTickContext, level: Level, x: number, y: number, z: number) BlockEntity {
+    block_entity: Option[BlockEntity] = level.get_block_entity(x, y, z)
+    ctx.assert(block_entity.has(), "A placed marker should have a block entity.")
+    return block_entity.unwrap()
+}
+
+# The pending record the click's publish would have left for an unreadable place, written directly
+# so the replay runs on a tick the test chooses.
+local _add_pending(marker: BlockEntity, x: number, y: number, z: number) {
+    count: number = marker.get_saved_list_size("pending")
+    marker.append_saved_list_record("pending")
+    marker.set_saved_list_number("pending", count, "x", x)
+    marker.set_saved_list_number("pending", count, "y", y)
+    marker.set_saved_list_number("pending", count, "z", z)
+}

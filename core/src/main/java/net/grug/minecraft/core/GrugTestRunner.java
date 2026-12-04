@@ -15,6 +15,7 @@ import net.grug.minecraft.grug.GrugReportedNumbers;
 import net.grug.minecraft.grug.GrugScreenshots;
 import net.grug.minecraft.grug.GrugScriptDispatch;
 import net.grug.minecraft.grug.GrugTestState;
+import net.grug.minecraft.grug.GrugUnloadedBlockEntities;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -2156,6 +2157,10 @@ public class GrugTestRunner {
         // Whether the test passed, expected its error or failed, because a clock left fast would
         // run the next test's room and any capture it takes at a speed it never asked for.
         restoreGameSpeed();
+        // A position a test made unloaded is that test's switch, so it goes with the test whether
+        // it passed, failed or aborted: one left on would hide a block entity from every later
+        // test and pin its level (GrugUnloadedBlockEntities).
+        GrugUnloadedBlockEntities.clear();
         // The same for the normalizing state one marked test asked for, so a capture another test
         // takes is not shaded with a state that test never asked for.
         restoreForcedNormalization();

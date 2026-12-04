@@ -6275,7 +6275,7 @@
 					]
 				},
 				"set_block_entity_unloaded": {
-					"description": "Test only: makes the world read a block entity as one whose chunk is not loaded, so a test can drive what a real unload leaves. Level.get_block_entity answers none at that position while the block and the block entity's saved data stay as they are, and the same entity answers again when this is called with false. A position that is not finite, or that has no block entity, is reported. Only legal on the context tick() was passed, while that call is running: a context saved for later is refused.",
+					"description": "Test only: makes the world read a position as one whose chunk is not loaded, so a test can drive what a real unload leaves. Level.get_block_entity answers none at that position while the block and the block entity's saved data stay as they are, and the position answers again when this is called with false. The switch is kept by position rather than by one block entity object, and the test runner clears every position at the end of each test. A position that is not finite, or that has no block entity, is reported. Only legal on the context tick() was passed, while that call is running: a context saved for later is refused.",
 					"parameters": [
 						{
 							"name": "level",

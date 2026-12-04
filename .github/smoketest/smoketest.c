@@ -284,7 +284,13 @@ static void free_test_state(void) {
 // change turned flowing also carries a scheduled fall, which the level's next tick takes (see
 // flow_pending): vanilla sets a block update rather than filling the cell below at once, and a test
 // that never ticks the level, such as one that only ticks a block entity, sees no fall at all.
-struct block { long x, y, z; char* name; int level; int falls; };
+struct block {
+    long x, y, z;
+    char* name;
+    int level;
+    int falls;
+    bool unloaded;  // reads as a position whose chunk is not loaded (TestTickContext.set_block_entity_unloaded)
+};
 static struct block* world;
 static size_t nworld, capworld;
 // The origin a test reads is the eye plus GrugTestOrigin's 3 block lift, and the eye is the game's own
@@ -315,6 +321,9 @@ static void set_block_level(long x, long y, long z, const char* name, int level)
         }
         b = &world[nworld++];
         b->x = x; b->y = y; b->z = z; b->name = NULL;
+        // A cell a test has not written is loaded: the flag stays with the cell, so a block broken
+        // and replaced at a marked position is hidden again, as the Java host keys it by position.
+        b->unloaded = false;
     }
     free(b->name);
     b->name = xstrdup(name);
@@ -2391,7 +2400,6 @@ struct list { char* name; struct record* r; size_t nr; };
 struct slot { bool has; uint64_t item; double count, damage; };
 struct be {
     bool live;
-    bool unloaded;  // reads as a block entity whose chunk is not loaded (TestTickContext.set_block_entity_unloaded)
     bool doomed;  // replaced or removed while one of its calls was running; freed when the call returns
     long x, y, z;
     void* entity;
@@ -2955,7 +2963,8 @@ static union grug_value Level_get_block_entity(ARGS) {
     long p[3];
     pos_arg(a, p);
     struct be* b = be_at(p[0], p[1], p[2]);
-    if (b && b->unloaded) b = NULL;
+    // A block entity always stands in a cell, because on_block_placed runs after set_block made one.
+    if (b && find_block(p[0], p[1], p[2])->unloaded) b = NULL;
     uint64_t o = new_obj(K_OPTION);
     if (b) { objs[o - 1].has = true; objs[o - 1].val = id(BE_BASE + (uint64_t)(b - bes)); }
     return id(o);
@@ -3806,7 +3815,11 @@ static union grug_value TTC_tick_block_entity(ARGS) {
 REGISTER("TestTickContext", "tick_block_entity", TTC_tick_block_entity);
 // A block entity the test has made read as unloaded: the world answers none at its position while
 // its block and saved data stay, which is what a chunk that is not loaded leaves, so a publish that
-// cannot reach it is remembered and replayed when the test makes it readable again (#2166).
+// cannot reach it is remembered and replayed when the test makes it readable again (#2166). The
+// switch is kept by position rather than by one block entity object, as the Java host keeps it, so a
+// block broken and replaced at a marked position stays hidden; the run clears the world, and with it
+// every marked position, before each test, and a position that is not finite or has no block entity
+// is reported.
 static union grug_value TTC_set_block_entity_unloaded(ARGS) {
     UNUSED;
     long p[3];
@@ -3817,7 +3830,7 @@ static union grug_value TTC_set_block_entity_unloaded(ARGS) {
     pos_arg(a + 1, p);
     struct be* b = be_at(p[0], p[1], p[2]);
     if (!b) return fail("TestTickContext.set_block_entity_unloaded: There is no block entity at that position.");
-    b->unloaded = a[5]._bool;
+    find_block(p[0], p[1], p[2])->unloaded = a[5]._bool;
     return none();
 }
 REGISTER("TestTickContext", "set_block_entity_unloaded", TTC_set_block_entity_unloaded);

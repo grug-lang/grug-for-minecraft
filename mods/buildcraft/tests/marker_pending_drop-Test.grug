@@ -1,0 +1,78 @@
+# Covers the pending record a successful publish must drop, from BuildCraft 2.2.14 (#2166). A publish
+# that missed an unreadable place leaves a record for the entity's tick to replay. If that place is
+# readable again before the tick, the next publish reaches it directly, and the record has nothing
+# left to deliver: it must go then, not wait for the tick, or a marker that keeps publishing would
+# carry a record for a place it already reached.
+# O and P link on x, P is made unreadable, and O adopts Q on y, which O cannot deliver to P. P is
+# then released and O adopts R on z, a publish that reaches P and settles the record. The smoketest
+# runs use_block synchronously, so this reads the list before any block entity tick: the publish
+# dropped it, not the replay.
+step: number = 0
+waited: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+
+    if step == 0 {
+        level.place_block(x, y, z + 2, "grug:marker")
+        level.place_block(x + 2, y, z + 2, "grug:marker")
+        ctx.use_block(level, x, y, z + 2)
+        step = 1
+        ctx.not_done()
+    } else if step == 1 {
+        origin_marker: BlockEntity = _entity(ctx, level, x, y, z + 2)
+        if origin_marker.get_saved_number("v0set") == 0 {
+            waited = waited + 1
+            ctx.assert(waited < 100, "The first click should link the x axis.")
+            ctx.not_done()
+            return
+        }
+
+        ctx.set_block_entity_unloaded(level, x + 2, y, z + 2, true)
+        level.place_block(x, y + 2, z + 2, "grug:marker")
+        ctx.use_block(level, x, y, z + 2)
+        step = 2
+        waited = 0
+        ctx.not_done()
+    } else if step == 2 {
+        origin_marker: BlockEntity = _entity(ctx, level, x, y, z + 2)
+        if origin_marker.get_saved_number("v1set") == 0 {
+            waited = waited + 1
+            ctx.assert(waited < 100, "The origin should adopt the marker on the y axis.")
+            ctx.not_done()
+            return
+        }
+        ctx.assert(origin_marker.get_saved_list_size("pending") == 1, "The origin should remember the member it could not reach.")
+
+        # P answers again, and this publish reaches it, so the record it held has nothing to deliver.
+        ctx.set_block_entity_unloaded(level, x + 2, y, z + 2, false)
+        level.place_block(x, y, z + 4, "grug:marker")
+        ctx.use_block(level, x, y, z + 2)
+        step = 3
+        waited = 0
+        ctx.not_done()
+    } else {
+        origin_marker: BlockEntity = _entity(ctx, level, x, y, z + 2)
+        member: BlockEntity = _entity(ctx, level, x + 2, y, z + 2)
+        if origin_marker.get_saved_number("v2set") == 0 {
+            waited = waited + 1
+            ctx.assert(waited < 100, "The origin should adopt the marker on the z axis.")
+            ctx.not_done()
+            return
+        }
+
+        ctx.assert(origin_marker.get_saved_list_size("pending") == 0, "A publish that reached its target should drop the record.")
+        ctx.assert(member.get_saved_number("v1y") == y + 2, "The reached member should hold the missed y vector without a replay.")
+        ctx.assert(member.get_saved_number("v2z") == z + 4, "The reached member should hold the new z vector.")
+    }
+}
+
+local _entity(ctx: TestTickContext, level: Level, x: number, y: number, z: number) BlockEntity {
+    block_entity: Option[BlockEntity] = level.get_block_entity(x, y, z)
+    ctx.assert(block_entity.has(), "A placed marker should have a block entity.")
+    return block_entity.unwrap()
+}

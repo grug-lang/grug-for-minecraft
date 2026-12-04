@@ -933,7 +933,9 @@ public class HostFunctions {
                                         + " entity at that position.");
                         return;
                     }
-                    GrugUnloadedBlockEntities.set(blockEntity, unloaded);
+                    // The switch is kept by position, so a block replaced at this one is read as
+                    // unloaded too, and releasing it can never leave an earlier entity marked.
+                    GrugUnloadedBlockEntities.set(level, x, y, z, unloaded);
                 });
     }
 
@@ -2723,11 +2725,13 @@ public class HostFunctions {
                 "level",
                 levelId,
                 level -> {
+                    // A position a test has made unloaded answers none, as a chunk that is not
+                    // loaded does, while its block and saved data stay as they are (#2166).
+                    if (GrugUnloadedBlockEntities.isUnloaded(level, x, y, z)) {
+                        return GrugEntities.addEntity(GrugEntityType.Option, new GrugOption(null));
+                    }
                     Object be = GrugCore.getAdapter().getBlockEntity(level, x, y, z);
                     // TODO: Should this not call Grug.hostFunctionErrorHappened when be is null?
-                    if (be != null && GrugUnloadedBlockEntities.isUnloaded(be)) {
-                        be = null;
-                    }
                     if (be != null) {
                         return GrugEntities.addEntity(
                                 GrugEntityType.Option,
