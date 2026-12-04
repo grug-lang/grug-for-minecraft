@@ -11,7 +11,6 @@
 # turns on. Remove a line whenever its entry gains an implementation.
 #
 # The list is ordered as `smoketest --contract` prints it.
-Level.count_mobs temporary: the mob store #2147 adds to the room build
 Level.get_mob_cap temporary: the per-category mob cap a test would read; no committed test asks the host yet, #1252
 Level.has_mob_category temporary: the category membership beside it; no committed test asks the host yet, #1252
 OverlayHudContext.add_text graphics: drawn text, and the host paints nothing
@@ -29,4 +28,3 @@ Screenshot.same_as graphics: a pixel comparison, and the host paints nothing
 TestTickContext.force_gc temporary: a collection pass over the entity store, #1586 item 1
 TestTickContext.mining_crack temporary: the crack stage a break records, #1586 item 1
 TestTickContext.reload_count temporary: the reloads a test asked for, #1586 item 1
-TestTickContext.spawn_mob temporary: the mob store #2147 adds to the room build
