@@ -72,8 +72,12 @@ export tick(ctx: TestTickContext) {
         # this holds until frames drawn after the reload have ended idle. See #324.
         ctx.not_done()
     } else {
-        reloaded: Screenshot = ctx.screenshot().capture(620, 62, 700, 118)
-        reloaded.differs_from(before.unwrap(), 90)
+        # The swap is a pixel change and no drawn call: the host paints nothing, so it cannot see
+        # it and the contract asks this before a test asserts on a capture.
+        if me.screenshots_supported() {
+            reloaded: Screenshot = ctx.screenshot().capture(620, 62, 700, 118)
+            reloaded.differs_from(before.unwrap(), 90)
+        }
         ctx.set_mod_file_state(path, "normal")
     }
 }

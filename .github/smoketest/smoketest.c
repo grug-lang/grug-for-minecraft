@@ -262,6 +262,8 @@ static bool mod_screen_scroll(double x, double y, double delta);
 static void mod_screen_render(void);
 static void mod_screen_close_open(void);
 static void note_screen_closed(void);
+static void note_screen_opened(void);
+static bool open_vanilla_container(const char* name);
 // Defined with the screen stack, which owns the scripts a covered screen belongs to.
 static bool take_missed_close(void* entity);
 static void clear_missed_closes(void);
@@ -4316,6 +4318,10 @@ static union grug_value TTC_use_block(ARGS) {
         handled = ran && !objs[c - 1].has;
         grug_deinit_entity(g_state, ent);
     }
+    // A vanilla container block opens its own screen on a right-click with nothing in hand; the
+    // forwarded screen tests use a chest as the game's own screen because a loader does not ask
+    // overlays on a mod's GrugScreen (#1094). See open_vanilla_container.
+    if (!handled && !inv[0].has && open_vanilla_container(name)) return none();
     if (handled || !inv[0].has) return none();
     long at[3];
     use_face(p[0], p[1], p[2], at);
@@ -6059,14 +6065,49 @@ REGISTER("TestTickContext", "mining_crack", TTC_mining_crack);
 // Screenshots (#1548, #1586, #2183). This host paints nothing, so a capture holds the rectangle it
 // was asked for and the record of what the last frame was asked to draw: the chunk geometry a
 // custom render built and each block entity's render_frame, with the screen that is up, whether the
-// test mod's world overlay drew, and where the player stands. Two captures of one record are 0%
-// changed and a record that differs is 100%. A plainer block still is not in the record, because
-// the game draws it from its baked model and no mod asked for anything, so the rendering tests that
-// need a real frame still fail rather than passing on a change nothing drew.
+// test mod's world overlay drew, where the player stands and which blocks the world holds. Two
+// captures of one record are 0% changed and a record that differs is 100%. A plain block is in the
+// record as its position, though the host cannot project it into the rectangle: a block behind the
+// camera counts as a change, which is why every run that compares captures is STUBBED rather than
+// passing on the comparison.
 #define SHOT_FRAME_W 1280
 #define SHOT_FRAME_H 720
+// The CI harness's fault injection for a forwarded capture (#1094, run-multiplayer.sh): the joined
+// client never answers a request whose rectangle is 7 wide, and holds the answer to one 9 wide
+// until the next request, so both are a timeout. The server waits 5000 ms unless the run sets a
+// longer one, and the error names the wait.
+#define CONTROL_DROP_WIDTH 7
+#define CONTROL_LATE_WIDTH 9
+#define CONTROL_TIMEOUT_MILLIS 5000
+// The request number a capture's timeout names, as the control server counts every request it
+// sends in a session. Nothing reads the number but the error's text.
+static long capture_requests;
 static uint64_t shot_mix(uint64_t h, uint64_t v) { h ^= v; return h * 1099511628211ULL; }
 static uint64_t shot_mix_double(uint64_t h, double d) { uint64_t bits; memcpy(&bits, &d, sizeof bits); return shot_mix(h, bits); }
+static uint64_t shot_mix_text(uint64_t h, const char* s) {
+    for (; *s; s++) h = shot_mix(h, (unsigned char)*s);
+    return shot_mix(h, 0xff);
+}
+// The world a capture's frame shows, as the blocks the client's copy holds. The host draws no
+// vanilla geometry, so a plain block's appearance is its presence here and nothing in the frame's
+// draw list (#2190). The sum is over the blocks and not over the order the sparse list holds them,
+// and a block a test puts back is air and left out, so a round trip reads as the same frame. A
+// liquid's level is part of what it draws, so it is part of the content.
+static uint64_t world_content(void) {
+    uint64_t sum = 0;
+    for (size_t i = 0; i < nworld; i++) {
+        const struct block* b = &world[i];
+        if (!strcmp(b->name, "minecraft:air")) continue;
+        uint64_t one = 1469598103934665603ULL;
+        one = shot_mix(one, (uint64_t) b->x);
+        one = shot_mix(one, (uint64_t) b->y);
+        one = shot_mix(one, (uint64_t) b->z);
+        one = shot_mix(one, (uint64_t) b->level);
+        one = shot_mix_text(one, b->name);
+        sum += one;
+    }
+    return sum;
+}
 // The drawn record a capture reads: what the last completed frame's passes were asked to draw,
 // with which screen is up, whether the test mod's world overlay drew, and where the player stands.
 // The flags and the position are read now rather than at the frame, because a screen opens or the
@@ -6081,6 +6122,10 @@ static uint64_t shot_content(void) {
     h = shot_mix_double(h, player_y);
     h = shot_mix_double(h, player_z);
     h = shot_mix(h, last_frame_draws);
+    // A block the world holds is what a frame of it shows even when the mod draws nothing for it.
+    // The blocks are read now, as the flags are, because a capture taken after its settle wait
+    // shows the world the client's copy has by then; every committed capture waits for that first.
+    h = shot_mix(h, world_content());
     return h;
 }
 // Builds one block entity's chunk geometry: runs its render() with a context of its own and keeps
@@ -6205,6 +6250,13 @@ static union grug_value Shot_capture(ARGS) {
     struct obj* s = get_obj(a[0]._id, K_SHOT);
     char bad[512];
     if (shot_rectangle_problem(a[1]._number, a[2]._number, a[3]._number, a[4]._number, bad, sizeof bad)) return fail("Screenshot.capture: %s", bad);
+    // The harness's drop and late widths are a fault a forwarded capture must survive as a timeout
+    // with the control server's own error, not as an image (#1094). The host has one process, so
+    // the request is answered locally when it is not one of these two widths.
+    int width = java_int(a[3]._number) - java_int(a[1]._number);
+    capture_requests++;
+    if (width == CONTROL_DROP_WIDTH || width == CONTROL_LATE_WIDTH)
+        return fail("The client did not answer request %ld within %d ms, so the run gave up waiting and the world is running again.", capture_requests, CONTROL_TIMEOUT_MILLIS);
     s->shot.captured = true;
     s->shot.left = java_int(a[1]._number);
     s->shot.top = java_int(a[2]._number);
@@ -6358,6 +6410,12 @@ static union grug_value TTC_stall(ARGS) {
     // Nothing blocks here, so the pause the call models goes on the wall clock instead, which is
     // what elapsed_millis reads (#2053).
     test_elapsed_ms += a[1]._number;
+    // The real stall sleeps the server-side test thread while the joined client keeps drawing, so
+    // it gives the client a frame per 50 ms at the game's 20 a second, and a settle wait that asks
+    // the client to have drawn the change comes true inside the stall (#1658). This host has one
+    // process, so those frames are the settle count alone: the call is STUBBED for the pause it
+    // does not take, which is what makes counting them enough.
+    for (int i = 0; i < (int) (a[1]._number / 50) && settle_ticks > 0; i++) settle_after_tick();
     return none();
 }
 REGISTER("TestTickContext", "stall", TTC_stall);
@@ -6517,6 +6575,22 @@ static void note_screen_closed(void) {
     overlay_drawn = false;
     overlay_first_frame_recorded = false;
     overlay_first_frame_cleared = false;
+}
+// A vanilla container block's right-click with an empty hand, which opens the game's own screen
+// (see TTC_use_block). The host models the game's screens as "a screen is open", not their
+// contents: the player's inventory screen below is the same shape, and a press that needs a slot
+// of one is marked stubbed where it is read. Only the chest is named, because it is the fixture
+// the committed forwarded tests open; another container block is one table entry away.
+static bool open_vanilla_container(const char* name) {
+    if (strcmp(name, "minecraft:chest")) return false;
+    // A loader never reaches this with a screen already up, because the click goes to the screen;
+    // setting the same screen again is what makes this one state write.
+    screen_is_open = true;
+    screen_gui = 0;
+    screen_be = 0;
+    carried_has = false;
+    note_screen_opened();
+    return true;
 }
 static union grug_value TTC_open_inventory(ARGS) {
     UNUSED;
@@ -9059,6 +9133,7 @@ static int run_test(const char* label, uint64_t file_id, uint64_t tick_fn, uint6
     stubbed = false;
     settle_ticks = 0;
     cur_tick = 0;
+    capture_requests = 0;
     test_elapsed_ms = 0;
     test_started_ms = monotonic_ms();
     free(expected_error);
