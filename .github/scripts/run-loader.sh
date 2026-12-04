@@ -362,6 +362,11 @@ if [ -n "${GRUG_CI_COVERAGE_CARRY_OVER//[[:space:]]/}" ]; then
   fi
 fi
 
+# GRUG_CI_RELOAD_BETWEEN_REPEATS, read by the runner in core, makes it leave the world and enter
+# it again at every pass boundary of a GRUG_CI_REPEATS run, so the next pass starts in a world the
+# client has just rejoined (#2145). It needs GRUG_CI_REPEATS of at least 2 and is off unless set;
+# the rejoin proof in build.yml is the run that sets it. The script passes it through unchanged.
+
 # GRUG_CI_TESTS, a comma separated list of test paths, runs only those tests, as the runner in core
 # reads the same variable for (#2145). A run that cannot execute every test of its mods selection
 # names the ones it can, and the count the game prints as passed is then the count of these, not of

@@ -1,0 +1,381 @@
+# A world leave and rejoin at a repeat boundary keeps the state the client holds, saved and unsaved
+# alike (#2145). The reference's state manager lives for the client session and its HashMap is never
+# cleared on a world change, so the state the first pass holds is still there in the second: the file
+# keeps the last Escape's state A, and an edit the X closed without saving is still in memory as B,
+# which is what the next Escape writes.
+# The harness reloads the world between two passes of one launch. The CI step that runs this test
+# asks for it with GRUG_CI_REPEATS=2 and GRUG_CI_RELOAD_BETWEEN_REPEATS=1, and writes the config with
+# persistence on and a sentinel, so only that flow checks; a full-suite launch has no sentinel and
+# leaves the store exactly as it found it, as restart_state-Test does. The step also fails the run
+# unless the loader's own log says it left the world and came back, so a run that never reloaded
+# cannot pass green.
+# Pass one saves the state it holds (A), reads the file back, places a marker block outside the
+# room, then adds a set and closes with the chrome's X, which saves nothing: the file stays A while
+# the client holds B. Pass two finds the marker, reads the file and finds A, checks the world and
+# dimension and the marker block are the same ones, then opens the screen and presses Escape. A
+# client that kept its state writes B, one set more than A; a client that reloaded its state from
+# the file writes A back, or writes nothing because the file already holds A.
+step: number = 0
+rejoining: bool = false
+state_path: string = ""
+saved_text: string = ""
+block_x: number = 0
+block_y: number = 0
+block_z: number = 0
+
+export init(ctx: TestInitContext) {
+    # Every wait below ends on its own condition, so this only bounds a screen that never opens or
+    # closes and a world that never settles: 2400 ticks is 120 s of wall time at the runner's 10x
+    # clock, below the shortest loader run timeout, where the default 200 would cut a slow screen
+    # off after 10 s.
+    ctx.set_max_ticks(2400)
+}
+
+export tick(ctx: TestTickContext) {
+    if not me.owned_screens_supported() or not me.world_overlay_supported() or me.on_dedicated_server() {
+        return
+    }
+    files: File = File.open(r"files")
+    if not files.exists(_proof_path()) {
+        # Only the reload proof step writes the sentinel. A full-suite launch must not read or write
+        # this world's state, or it would change what a later test sees.
+        return
+    }
+    if step == 0 {
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        rejoining = files.exists(_marker_path())
+        if rejoining {
+            _read_marker(ctx)
+            level: Level = ctx.get_client_level()
+            path: string = _state_file(level.name(), level.dimension())
+            ctx.assert(path == state_path, "The second pass should run in the world and dimension the first one saved in.")
+            found: Option[string] = files.read_text(state_path)
+            ctx.assert(found.has(), "The world leave should not remove the state file the first pass saved.")
+            if found.has() {
+                ctx.assert(found.unwrap() == saved_text, "The world leave should keep the state file the last Escape wrote.")
+            }
+            ctx.assert(level.get_block(block_x, block_y, block_z) == "minecraft:stone", "The marker block the first pass placed should be in the world the rejoin loaded.")
+            ctx.press_world_key(66, false)
+            step = 10
+            ctx.not_done()
+            return
+        }
+        ctx.press_world_key(66, false)
+        step = 1
+        ctx.not_done()
+        return
+    }
+
+    if step == 1 {
+        if not ctx.screen_open() {
+            ctx.not_done()
+            return
+        }
+        if not ctx.overlay_drawn() {
+            ctx.not_done()
+            return
+        }
+        # Escape is the screen's own close, which reaches screen_closed and saves the state it holds.
+        ctx.press_screen_key(256, false, false, true)
+        step = 2
+        ctx.not_done()
+        return
+    }
+
+    if step == 2 {
+        if ctx.screen_open() {
+            ctx.not_done()
+            return
+        }
+        level: Level = ctx.get_client_level()
+        state_path = _state_file(level.name(), level.dimension())
+        saved_text = _saved_state(ctx, state_path)
+        ctx.assert(_set_count(saved_text) >= 1, "The first Escape should save the set the state holds.")
+        origin: Vec3 = ctx.get_origin()
+        # The room build clears every block within 16 of the player, and the test before the leave
+        # is this one, so the marker sits past that reach and inside the two-chunk render distance:
+        # a marker the next pass would clear could not tell whether the world came back.
+        block_x = origin.x() + 20
+        block_y = origin.y()
+        block_z = origin.z()
+        level.place_block(block_x, block_y, block_z, "minecraft:stone")
+        # The edit reaches the client on 1.20.6 only from a later frame, and the settle wait is what
+        # answers that it arrived, so the check waits rather than reading the client on this tick.
+        step = 20
+        ctx.not_done()
+        return
+    }
+
+    if step == 20 {
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        level: Level = ctx.get_client_level()
+        ctx.assert(level.get_block(block_x, block_y, block_z) == "minecraft:stone", "The marker block should be in the room's world before the leave.")
+        ctx.press_world_key(66, false)
+        step = 3
+        ctx.not_done()
+        return
+    }
+
+    if step == 3 {
+        if not ctx.screen_open() {
+            ctx.not_done()
+            return
+        }
+        if not ctx.overlay_drawn() {
+            ctx.not_done()
+            return
+        }
+        # The Shape list tab is the third chrome button, at x 255 to 375 and y 30 to 50.
+        ctx.click_screen(265, 40, 0)
+        step = 4
+        ctx.not_done()
+        return
+    }
+
+    if step == 4 {
+        if not ctx.overlay_drawn() {
+            ctx.not_done()
+            return
+        }
+        # Add is at (5, 90), 160 wide and 20 high: it appends a set, which is the edit no close saves.
+        ctx.click_screen(85, 100, 0)
+        step = 5
+        ctx.not_done()
+        return
+    }
+
+    if step == 5 {
+        if not ctx.overlay_drawn() {
+            ctx.not_done()
+            return
+        }
+        # The chrome's X is at (width - 25, 5), 20 by 20, and ends the screen without asking
+        # screen_closed, so the set the Add appended stays in memory and out of the file.
+        width: number = ctx.screen_width()
+        ctx.click_screen(width - 15, 15, 0)
+        step = 6
+        ctx.not_done()
+        return
+    }
+
+    if step == 6 {
+        if ctx.screen_open() {
+            ctx.not_done()
+            return
+        }
+        after: string = _saved_state(ctx, state_path)
+        ctx.assert(after == saved_text, "The X ends the screen without onScreenClosed, so the set it dropped must not be saved.")
+        _write_marker(ctx)
+        return
+    }
+
+    if step == 10 {
+        if not ctx.screen_open() {
+            ctx.not_done()
+            return
+        }
+        if not ctx.overlay_drawn() {
+            ctx.not_done()
+            return
+        }
+        ctx.press_screen_key(256, false, false, true)
+        step = 11
+        ctx.not_done()
+        return
+    }
+
+    if step == 11 {
+        if ctx.screen_open() {
+            ctx.not_done()
+            return
+        }
+        saved: string = _saved_state(ctx, state_path)
+        ctx.assert(saved != saved_text, "The set the X dropped before the leave should still be in the state, so Escape has to write it.")
+        ctx.assert(_set_count(saved) == _set_count(saved_text) + 1, "The close after the rejoin should write the saved state plus the one set the X dropped, not the saved state alone.")
+        return
+    }
+}
+
+# The state text the last Escape saved for this world, which the run's first pass reads back.
+local _saved_state(ctx: TestTickContext, path: string) string {
+    files: File = File.open(r"files")
+    text: Option[string] = files.read_text(path)
+    ctx.assert(text.has(), "The close should have saved this world's state file.")
+    if not text.has() {
+        return ""
+    }
+    return text.unwrap()
+}
+
+# Records what the second pass has to find. The state marker is written last, so a failed write never
+# leaves the next pass a state to expect that this one did not save.
+local _write_marker(ctx: TestTickContext) {
+    files: File = File.open(r"files")
+    files.write_text(_path_path(), state_path)
+    block: string = String.concat(String.from_number(block_x), String.concat(_newline(), String.concat(String.from_number(block_y), String.concat(_newline(), String.from_number(block_z)))))
+    files.write_text(_block_path(), block)
+    files.write_text(_marker_path(), saved_text)
+    marker: Option[string] = files.read_text(_marker_path())
+    ctx.assert(marker.has(), "The first pass should leave the state marker the second one reads.")
+    if marker.has() {
+        ctx.assert(marker.unwrap() == saved_text, "The state marker the second pass reads must hold the state the first one saved.")
+    }
+}
+
+# Reads what the first pass recorded, into the members the second pass checks against.
+local _read_marker(ctx: TestTickContext) {
+    files: File = File.open(r"files")
+    saved: Option[string] = files.read_text(_marker_path())
+    path: Option[string] = files.read_text(_path_path())
+    block: Option[string] = files.read_text(_block_path())
+    ctx.assert(saved.has() and path.has() and block.has(), "The reload proof marker should hold the state, the path and the block the first pass wrote.")
+    if not saved.has() or not path.has() or not block.has() {
+        return
+    }
+    saved_text = saved.unwrap()
+    state_path = path.unwrap()
+    x: Option[number] = String.to_number(_line_at(block.unwrap(), 0))
+    y: Option[number] = String.to_number(_line_at(block.unwrap(), 1))
+    z: Option[number] = String.to_number(_line_at(block.unwrap(), 2))
+    ctx.assert(x.has() and y.has() and z.has(), "The marker block coordinates the first pass wrote should be numbers.")
+    if x.has() {
+        block_x = x.unwrap()
+    }
+    if y.has() {
+        block_y = y.unwrap()
+    }
+    if z.has() {
+        block_z = z.unwrap()
+    }
+}
+
+# The sentinel the CI step writes with the config, so only the reload proof flow checks.
+local _proof_path() string {
+    return "config/world_reload_proof.txt"
+}
+
+# Where the first pass leaves the state the second one must find, apart from the state file so the
+# reload's own save cannot be mistaken for it.
+local _marker_path() string {
+    return "config/world_reload_armed.txt"
+}
+
+local _path_path() string {
+    return "config/world_reload_path.txt"
+}
+
+local _block_path() string {
+    return "config/world_reload_block.txt"
+}
+
+local _newline() string {
+    return String.from_character(10)
+}
+
+# AbstractStateManager.getPersistenceFile in this test's own words: the world and the dimension
+# joined by an at sign, every character a Windows file name refuses replaced by a dot, then ".dat".
+local _state_file(name: string, dimension: string) string {
+    host: string = name
+    if String.length(host) == 0 {
+        host = "unknown"
+    }
+    key: string = String.concat(String.concat(host, "@"), _dimension_text(dimension))
+    return String.concat("buildguide/", String.concat(_sanitise(key), ".dat"))
+}
+
+local _dimension_text(dimension: string) string {
+    if dimension == "overworld" {
+        return "minecraft:overworld"
+    }
+    if dimension == "the_nether" {
+        return "minecraft:the_nether"
+    }
+    if dimension == "the_end" {
+        return "minecraft:the_end"
+    }
+    if _has_prefix(dimension, "dimension_") {
+        key: string = String.substring(dimension, 10, String.length(dimension))
+        tilde: number = String.index_of(key, "~")
+        if tilde > 0 {
+            namespace: string = String.substring(key, 0, tilde)
+            path: string = String.substring(key, tilde + 1, String.length(key))
+            return String.concat(String.concat(namespace, ":"), _replace_all(path, "+", "/"))
+        }
+    }
+    return dimension
+}
+
+# AbstractStateManager's sanitiser: each of / < > : " \ | ? * becomes a dot.
+local _sanitise(text: string) string {
+    out: string = text
+    out = _replace_all(out, "/", ".")
+    out = _replace_all(out, "<", ".")
+    out = _replace_all(out, ">", ".")
+    out = _replace_all(out, ":", ".")
+    out = _replace_all(out, "\"", ".")
+    out = _replace_all(out, "\\", ".")
+    out = _replace_all(out, "|", ".")
+    out = _replace_all(out, "?", ".")
+    out = _replace_all(out, "*", ".")
+    return out
+}
+
+local _has_prefix(text: string, prefix: string) bool {
+    return String.length(text) >= String.length(prefix) and String.substring(text, 0, String.length(prefix)) == prefix
+}
+
+local _replace_all(text: string, needle: string, replacement: string) string {
+    if String.length(needle) == 0 {
+        return text
+    }
+    out: string = ""
+    rest: string = text
+    at: number = String.index_of(rest, needle)
+    while at >= 0 {
+        out = String.concat(out, String.substring(rest, 0, at))
+        out = String.concat(out, replacement)
+        rest = String.substring(rest, at + String.length(needle), String.length(rest))
+        at = String.index_of(rest, needle)
+    }
+    return String.concat(out, rest)
+}
+
+# How many shapeSet= lines the state holds, which is its number of sets.
+local _set_count(state: string) number {
+    count: number = 0
+    rest: string = state
+    at: number = String.index_of(rest, "shapeSet=")
+    while at >= 0 {
+        count = count + 1
+        rest = String.substring(rest, at + 9, String.length(rest))
+        at = String.index_of(rest, "shapeSet=")
+    }
+    return count
+}
+
+local _line_at(text: string, index: number) string {
+    if index < 0 {
+        return ""
+    }
+    rest: string = text
+    i: number = 0
+    while i < index {
+        at: number = String.index_of(rest, _newline())
+        if at < 0 {
+            return ""
+        }
+        rest = String.substring(rest, at + 1, String.length(rest))
+        i = i + 1
+    }
+    at: number = String.index_of(rest, _newline())
+    if at < 0 {
+        return rest
+    }
+    return String.substring(rest, 0, at)
+}

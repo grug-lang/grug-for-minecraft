@@ -437,8 +437,10 @@ public class GrugClientHooks {
         }
 
         // The runner does one Test.run() call per real tick, so that real ticks (and real rendered
-        // frames) elapse between a test's own invocations.
-        if (testRunner != null) {
+        // frames) elapse between a test's own invocations. A reload between passes leaves the world
+        // without a player for a moment, and a tick with no player is not a test's tick: the runner
+        // holds its own boundary until the world is back (#2145).
+        if (testRunner != null && minecraft.player != null) {
             testRunner.tick(minecraft.player);
             if (testRunner.isFinished()) {
                 boolean fromCI = testRunnerFromCI;
@@ -451,6 +453,11 @@ public class GrugClientHooks {
                     access.grug$shutdown();
                 }
             }
+        } else if (testRunner != null) {
+            // A requested world reload has no player until the new world is ready, so there is no
+            // test tick to give the runner; it still checks the reload's deadline, so a world that
+            // never comes back fails the run instead of waiting for the job's timeout (#2145).
+            testRunner.checkLevelReloadDeadline();
         }
 
         // The polls consume the presses they report, so this has to run every tick a press is meant

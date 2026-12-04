@@ -1,6 +1,7 @@
 package net.grug.minecraft.forge125;
 
 import net.grug.minecraft.core.GrugBlockRegion;
+import net.grug.minecraft.core.GrugCore;
 import net.grug.minecraft.core.GrugForcedNormalization;
 import net.grug.minecraft.core.GrugRenderSettle;
 import net.grug.minecraft.core.GrugSide;
@@ -42,6 +43,7 @@ import net.minecraft.src.ItemStack;
 import net.minecraft.src.KeyBinding;
 import net.minecraft.src.ModLoader;
 import net.minecraft.src.MovingObjectPosition;
+import net.minecraft.src.PlayerControllerSP;
 import net.minecraft.src.RenderGlobal;
 import net.minecraft.src.ScaledResolution;
 import net.minecraft.src.Timer;
@@ -49,6 +51,8 @@ import net.minecraft.src.Vec3D;
 import net.minecraft.src.World;
 import net.minecraft.src.WorldClient;
 import net.minecraft.src.WorldRenderer;
+import net.minecraft.src.WorldSettings;
+import net.minecraft.src.WorldType;
 
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.opengl.GL11;
@@ -69,6 +73,78 @@ import java.util.List;
  * classes, so nothing in that class may name one (#166).
  */
 public class Grug125ClientAdapter extends Grug125Adapter {
+
+    /** Whether this client booted the CI world, so a repeat boundary may enter it again. */
+    private static volatile boolean levelReloadArmed = false;
+
+    /** Whether the runner asked for a world reload the client tick has not performed yet. */
+    private static volatile boolean levelReloadRequested = false;
+
+    /** Whether a world reload is running, or the world it asked for is not ready yet. */
+    private static volatile boolean levelReloadPending = false;
+
+    /** Records that the boot path started the CI world, which a reload enters again. */
+    public static void levelReloadOpenedWorld() {
+        levelReloadArmed = true;
+    }
+
+    /**
+     * Asks the client to leave the world and enter it again (#2145). The reload is performed on the
+     * next game tick, so the runner never starts a test inside the call that replaced the world.
+     */
+    @GrugGenerated(
+            "the reload runs only in the #2145 rejoin proof launch, whose coverage is not uploaded")
+    @Override
+    public boolean reloadLevelForTest() {
+        if (!levelReloadArmed) return false;
+        levelReloadPending = true;
+        levelReloadRequested = true;
+        return true;
+    }
+
+    @GrugGenerated(
+            "the reload runs only in the #2145 rejoin proof launch, whose coverage is not uploaded")
+    @Override
+    public boolean levelReloadPending() {
+        return levelReloadPending;
+    }
+
+    /**
+     * Carries a world reload one client tick further. Reading the request is what every tick does,
+     * so this entry point stays counted; the arms the flags choose run only in the #2145 rejoin
+     * proof launch, whose coverage is not uploaded, so they sit in the excluded helper.
+     */
+    public static void tickLevelReload(Minecraft minecraft) {
+        tickLevelReloadForTest(minecraft, levelReloadRequested);
+    }
+
+    /**
+     * Performs a requested world reload on the client thread, and clears the pending flag once the
+     * new world is ready, which is what the runner holds the next pass on.
+     *
+     * <p>{@code startWorld} leaves the current world itself, so this is the same call the boot path
+     * makes, with the controller the world load assumes exists. See #2145.
+     */
+    @GrugGenerated(
+            "the reload runs only in the #2145 rejoin proof launch, whose coverage is not uploaded")
+    private static void tickLevelReloadForTest(Minecraft minecraft, boolean requested) {
+        if (requested) {
+            levelReloadRequested = false;
+            System.out.println(
+                    "[GRUG CI] Leaving the world and entering it again before the next pass");
+            minecraft.playerController = new PlayerControllerSP(minecraft);
+            minecraft.startWorld(
+                    "World1", "World1", new WorldSettings(0L, 0, true, false, WorldType.DEFAULT));
+            minecraft.displayGuiScreen((GuiScreen) null);
+            return;
+        }
+        if (levelReloadPending
+                && minecraft.thePlayer != null
+                && GrugCore.getAdapter().isWorldReady(minecraft.thePlayer)) {
+            levelReloadPending = false;
+            System.out.println("[GRUG CI] The world is back after the reload");
+        }
+    }
 
     @Override
     public GrugSide getSide() {

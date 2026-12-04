@@ -75,6 +75,16 @@ on:
         description: 'Accept goldens: run only the jobs that can write or compare one, and never cancel the run on a red one; the mods input must name the mod, and the coverage-only input cannot be combined with it'
         type: boolean
         default: false
+      rejoin-proof:
+        # The world-rejoin proof for #2145, off by default. One extra launch in each development
+        # loader job asks the runner to leave the world and enter it again between two passes of a
+        # single test, which is the only way a client test can see a world leave and rejoin. It is
+        # a proof rather than a routine run, so no push, pull request or schedule sets it; a
+        # dispatch that wants it names the mod too (`-f mods=buildguide -f rejoin-proof=true`) so
+        # it pays one launch per loader instead of the whole suite and the proof.
+        description: 'Run the #2145 world-rejoin proof, one launch per development loader with a world leave and rejoin between two passes; off by default'
+        type: boolean
+        default: false
       base:
         # The commit a dispatch compares its branch with (#826), a SHA or a branch name. The Windows
         # boot jobs are the only run of the native path and of the installed jar on Windows, and a
@@ -1153,8 +1163,10 @@ jobs:
       # repeats run already sits near its wall. The first launch starts from an empty file store with
       # the config that asks for persistence: the mod reads it on the first world frame, before any
       # test tick, so the step writes it rather than the test, which leaves the config alone.
+      # A rejoin-proof dispatch runs the rejoin proof below, which is a proof of its own and whose
+      # launch wipes the same store, so the restart proof's two launches would only add boots to it.
       - name: "Restart proof (${{ matrix.dir }}): first launch writes the state file"
-        if: ((inputs.repeats || vars.GRUG_CI_REPEATS || '1') == '1') && inputs.accept != true && ((matrix.mods || inputs.mods) == '' || contains(format(',{0},', matrix.mods || inputs.mods), ',buildguide,'))
+        if: inputs.rejoin-proof != true && ((inputs.repeats || vars.GRUG_CI_REPEATS || '1') == '1') && inputs.accept != true && ((matrix.mods || inputs.mods) == '' || contains(format(',{0},', matrix.mods || inputs.mods), ',buildguide,'))
         run: |
           store="loaders/${{ matrix.dir }}/run/grug_mod_files/buildguide/files"
           rm -rf "loaders/${{ matrix.dir }}/run/grug_mod_files"
@@ -1192,7 +1204,7 @@ jobs:
           GRUG_CI_RUN_TIMEOUT: '600'
 
       - name: "Restart proof (${{ matrix.dir }}): second launch loads it"
-        if: ((inputs.repeats || vars.GRUG_CI_REPEATS || '1') == '1') && inputs.accept != true && ((matrix.mods || inputs.mods) == '' || contains(format(',{0},', matrix.mods || inputs.mods), ',buildguide,'))
+        if: inputs.rejoin-proof != true && ((inputs.repeats || vars.GRUG_CI_REPEATS || '1') == '1') && inputs.accept != true && ((matrix.mods || inputs.mods) == '' || contains(format(',{0},', matrix.mods || inputs.mods), ',buildguide,'))
         run: |
           xvfb-run -a -s "-screen 0 1280x720x24 +extension RANDR +extension GLX" .github/scripts/run-loader.sh "${{ matrix.dir }}" run
           store="loaders/${{ matrix.dir }}/run/grug_mod_files/buildguide/files"
@@ -1208,6 +1220,54 @@ jobs:
           GRUG_CI_MODS: buildguide
           GRUG_CI_TESTS: buildguide/tests/restart_state-Test.grug
           GRUG_CI_RUN_TIMEOUT: '600'
+
+      # The rejoin proof (#2145): one launch with two passes, whose pass boundary leaves the world
+      # and enters it again, so the second pass runs in a world the client has just rejoined. The
+      # reload is a repeat boundary the runner owns, which no test can ask for, so this step turns
+      # it on with GRUG_CI_RELOAD_BETWEEN_REPEATS and runs only the rejoin test: any other test
+      # between the passes would save over the state the first pass left in memory. The store is
+      # wiped first, as the restart proof's is, and the config is written with persistence on,
+      # which the mod reads on the first world frame before any test tick. It runs only on a
+      # dispatch that asks for it (the rejoin-proof input, off by default), which is where a proof
+      # of this kind is asked for, and only where the selection includes buildguide. The grep fails
+      # the step when the loader never reported the world back, so a run that repeated in the same
+      # world cannot pass green.
+      - name: "Rejoin proof (${{ matrix.dir }}): a world leave and rejoin keeps the state"
+        # The selection is matched as a substring, because the expression language has no replace
+        # to trim a comma list: "coverage, buildguide" must still run the proof, and no mod name
+        # contains "buildguide" besides the mod itself, so a false match costs one extra launch.
+        if: inputs.rejoin-proof == true && inputs.accept != true && ((matrix.mods || inputs.mods) == '' || contains(matrix.mods || inputs.mods, 'buildguide'))
+        run: |
+          store="loaders/${{ matrix.dir }}/run/grug_mod_files/buildguide/files"
+          rm -rf "loaders/${{ matrix.dir }}/run/grug_mod_files"
+          mkdir -p "$store/config"
+          printf 'asyncEnabled = true\nshapeListRandomColorsDefaultEnabled = false\npersistenceEnabled = true\n' > "$store/config/buildguide.cfg"
+          : > "$store/config/world_reload_proof.txt"
+          xvfb-run -a -s "-screen 0 1280x720x24 +extension RANDR +extension GLX" .github/scripts/run-loader.sh "${{ matrix.dir }}" run
+          log="loaders/${{ matrix.dir }}/run/ci-run-loader.log"
+          # The test skips when a loader has no owned screens or world overlay, and then neither pass
+          # runs and the reload's own line still appears, so the run would be green without checking
+          # anything. The first pass's marker is written only inside the flow that the sentinel turns
+          # on, so its absence is that skip rather than a proof.
+          if [ ! -f "$store/config/world_reload_armed.txt" ]; then
+            echo "ERROR: the rejoin test never ran its first pass, so the rejoin was not proven." >&2
+            exit 1
+          fi
+          if ! grep -q '\[GRUG CI\] The world is back after the reload' "$log"; then
+            echo "ERROR: the loader never reported the world back after the reload, so the rejoin was not proven." >&2
+            exit 1
+          fi
+        env:
+          GRUG_JAVA8: ${{ steps.java8.outputs.path }}
+          GRUG_PREBUILT_GRUG_RS: ${{ github.workspace }}/.grug-ci/libgruggers.a
+          GRUG_CI_MODS: buildguide
+          GRUG_CI_TESTS: buildguide/tests/world_reload_state-Test.grug
+          # The solo launch owns its two passes, so this is not the dispatch's repeats input: the
+          # suite's passes stay whatever the dispatch asked for, and only this launch repeats.
+          GRUG_CI_REPEATS: '2'
+          GRUG_CI_RELOAD_BETWEEN_REPEATS: '1'
+          # A boot and two passes of one test need far less than this; the cap is a hang detector.
+          GRUG_CI_RUN_TIMEOUT: '900'
 
       # The first failure with its context, on the run's summary page, so nobody opens a log of
       # thousands of lines to find it. run-loader.sh tees the game log to ci-run-loader.log; a

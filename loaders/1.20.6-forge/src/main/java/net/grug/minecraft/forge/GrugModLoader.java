@@ -741,6 +741,9 @@ public class GrugModLoader {
                 Minecraft mc = Minecraft.getInstance();
                 ClientForgeAdapter.noteClientThread();
                 ClientForgeAdapter.holdPlayerForTest(mc.player);
+                // A world reload the runner asked for at a repeat boundary is client work, so it
+                // runs here, before this tick's runner tick can be queued against the old world.
+                ClientForgeAdapter.tickLevelReload(mc);
 
                 if (mc.getWindow() != null && !grug$titleSet) {
                     mc.getWindow().setTitle("Minecraft 1.20.6 - Forge with grug");
@@ -752,8 +755,9 @@ public class GrugModLoader {
                         File savesDir = new File(mc.gameDirectory, "saves");
                         File[] saves = savesDir.listFiles(File::isDirectory);
                         if (saves != null && saves.length > 0) {
-                            mc.createWorldOpenFlows()
-                                    .openWorld(saves[0].getName(), () -> mc.setScreen(null));
+                            String saveName = saves[0].getName();
+                            ClientForgeAdapter.levelReloadOpenedWorld(saveName);
+                            mc.createWorldOpenFlows().openWorld(saveName, () -> mc.setScreen(null));
                         }
                     }
                 }
@@ -812,7 +816,9 @@ public class GrugModLoader {
                 // finished run uses.
                 GrugTestRunner localRunner = grug$testRunner;
                 if (GrugLocalRun.endsOnLostServer(
-                        mc.getSingleplayerServer() != null, localRunner != null)) {
+                        mc.getSingleplayerServer() != null,
+                        localRunner != null,
+                        ClientForgeAdapter.levelReloadPendingFlag())) {
                     // The run will never tick again, so it lets go of what a live run owns before
                     // the end below clears it.
                     localRunner.abandon();
@@ -1094,7 +1100,13 @@ public class GrugModLoader {
 
         private static void advanceTestRunner(Minecraft mc) {
             GrugTestRunner runner = grug$testRunner;
-            if (runner == null || mc.getSingleplayerServer() == null || mc.player == null) {
+            if (runner == null) return;
+            if (mc.getSingleplayerServer() == null || mc.player == null) {
+                // A requested world reload has no player until the new world is ready, so there is
+                // no test tick to give the runner. It still checks the reload's own deadline, so a
+                // world that never comes back fails the run instead of waiting for the job's
+                // timeout with no line naming the reload. See #2145.
+                runner.checkLevelReloadDeadline();
                 return;
             }
             if (runner.startedTests() != grug$clicksTestMark) {

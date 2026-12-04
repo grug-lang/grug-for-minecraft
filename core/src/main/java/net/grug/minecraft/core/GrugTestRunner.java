@@ -174,6 +174,22 @@ public class GrugTestRunner {
         }
 
         /**
+         * Asks the loader to leave the world and enter it again at a repeat boundary, and answers
+         * whether it will. See {@link ModLoaderAdapter#reloadLevelForTest}.
+         */
+        default boolean reloadLevelForTest() {
+            return false;
+        }
+
+        /**
+         * Whether the world reload asked for by {@link #reloadLevelForTest} is still running. See
+         * {@link ModLoaderAdapter#levelReloadPending}.
+         */
+        default boolean levelReloadPending() {
+            return false;
+        }
+
+        /**
          * Whether the client still holds a block entity of an earlier test inside the area the room
          * build cleared, because it has not yet processed the packets that removed it. The runner
          * holds the test back until it is gone. See #583.
@@ -348,6 +364,19 @@ public class GrugTestRunner {
 
     private int repeatsRemaining;
 
+    /**
+     * Whether the loader leaves the world and enters it again at every repeat boundary, which
+     * {@code GRUG_CI_RELOAD_BETWEEN_REPEATS} asks for. See {@link #parseReloadBetweenRepeats} and
+     * #2145.
+     */
+    private boolean reloadBetweenRepeats;
+
+    /** Whether this pass boundary already asked the loader for its one reload. */
+    private boolean reloadRequestedAtBoundary;
+
+    /** When the boundary wait for the world to come back began, or -1 when it is not waiting. */
+    private long levelReloadWaitStartNanos = -1;
+
     /** 0 when no test is active, meaning "start the next one". */
     private long currentEntityHandle = 0;
 
@@ -425,6 +454,12 @@ public class GrugTestRunner {
     private static final Gson GSON = new Gson();
 
     private boolean finished = false;
+
+    /**
+     * Whether the run stopped on a failure rather than on its last test, so {@link #isPassed}
+     * cannot report a count that happened to reach the total as a pass. Set by {@link #fail}.
+     */
+    private boolean runFailed = false;
 
     /** Whether the screen the client may have open has been closed for the first test yet. */
     private boolean screenClosedForRun = false;
@@ -548,6 +583,16 @@ public class GrugTestRunner {
             @Override
             public boolean loaderReloading() {
                 return adapter.isLoaderReloading();
+            }
+
+            @Override
+            public boolean reloadLevelForTest() {
+                return adapter.reloadLevelForTest();
+            }
+
+            @Override
+            public boolean levelReloadPending() {
+                return adapter.levelReloadPending();
             }
 
             @Override
@@ -807,6 +852,8 @@ public class GrugTestRunner {
         this.boxBuilder = boxBuilder;
         this.repeats = repeats;
         this.repeatsRemaining = repeats;
+        this.reloadBetweenRepeats = reloadBetweenRepeatsFromEnv();
+        requireRepeatsForReload(this.reloadBetweenRepeats, repeats);
 
         // A run refuses to start on a malformed screenshots/ tree. This is the same check CI hits,
         // so an author sees every violation locally before it ever reaches a pull request.
@@ -930,6 +977,47 @@ public class GrugTestRunner {
 
     private static int repeatsFromEnv() {
         return parseRepeats(System.getenv("GRUG_CI_REPEATS"));
+    }
+
+    /**
+     * Whether {@code GRUG_CI_RELOAD_BETWEEN_REPEATS} asks the runner to leave the world and enter
+     * it again at every repeat boundary, defaulting to false.
+     *
+     * <p>The reload is opt-in rather than implied by a repeat count: a repeat is another sample of
+     * the same suite in the same world, and a world that is replaced between passes changes what a
+     * later pass starts from. A value that is neither a switch-off nor a switch-on word is fatal
+     * rather than ignored, for the same reason as {@link #parseRepeats}. See #2145.
+     */
+    static boolean parseReloadBetweenRepeats(String value) {
+        if (value == null || value.isEmpty() || value.equals("0") || value.equals("false")) {
+            return false;
+        }
+        if (value.equals("1") || value.equals("true")) return true;
+        throw Grug.fatal("GRUG_CI_RELOAD_BETWEEN_REPEATS is neither 0 nor 1: " + value);
+    }
+
+    private static boolean reloadBetweenRepeatsFromEnv() {
+        return parseReloadBetweenRepeats(System.getenv("GRUG_CI_RELOAD_BETWEEN_REPEATS"));
+    }
+
+    /**
+     * Refuses a run that asks for a world reload at a boundary it does not have, before any world
+     * is touched. A method rather than a branch in the constructor, so a unit test can pin both
+     * answers: the environment variable is what turns it on, and a test cannot set it. See #2145.
+     */
+    static void requireRepeatsForReload(boolean reloadBetweenRepeats, int repeats) {
+        if (reloadBetweenRepeats && repeats < 2) {
+            throw Grug.fatal(
+                    "GRUG_CI_RELOAD_BETWEEN_REPEATS asks for a world reload at every repeat"
+                            + " boundary, but GRUG_CI_REPEATS is "
+                            + repeats
+                            + ", so there is no boundary to reload at.");
+        }
+    }
+
+    /** Visible for tests: asks for the world reload a repeat boundary can perform. See #2145. */
+    void setReloadBetweenRepeatsForTest(boolean reload) {
+        this.reloadBetweenRepeats = reload;
     }
 
     /**
@@ -1177,6 +1265,37 @@ public class GrugTestRunner {
         if (justStarted && !startNextTest()) {
             // Nothing left to run.
             if (repeatsRemaining > 1) {
+                // A reload between passes replaces the world the next pass starts in, so it runs
+                // here, after the last test of a pass ended and before the next pass starts, and
+                // the runner holds until the loader has the new world ready. Asking once per
+                // boundary keeps a loader that answers false, such as the dedicated one, from
+                // being asked again on every tick. See #2145.
+                if (reloadBetweenRepeats) {
+                    if (!reloadRequestedAtBoundary) {
+                        reloadRequestedAtBoundary = true;
+                        if (boxBuilder.reloadLevelForTest()) return;
+                        // A dedicated server has no client to leave and re-enter a world with, and
+                        // the issue records that leg as out of scope (#2145). A client that cannot
+                        // reload is a defect: the flag asks for a proof the run cannot give, so the
+                        // run fails here instead of repeating in the same world and reporting
+                        // green for a reload that never happened.
+                        if (!dedicatedServer) {
+                            fail(
+                                    lastTestPathOrNull(),
+                                    "The run was asked to leave and re-enter the world at the"
+                                            + " pass boundary, but the loader accepted no"
+                                            + " reload, so the next pass was not started.");
+                            return;
+                        }
+                        System.out.println(
+                                "[GRUG CI] No world reload between passes on a dedicated server");
+                    } else if (boxBuilder.levelReloadPending()) {
+                        holdForLevelReload();
+                        return;
+                    }
+                }
+                reloadRequestedAtBoundary = false;
+                levelReloadWaitStartNanos = -1;
                 // A repeat is another sample of the same suite, for a flake that passes most runs
                 // and fails some. A failure above aborts the whole run already, so a repeat is a
                 // detector rather than a second chance. The room is rebuilt before every test, so
@@ -1711,6 +1830,54 @@ public class GrugTestRunner {
     }
 
     /**
+     * The test that owns a failure at a pass boundary, or null when the selection left no test to
+     * name, as a mod with no tests does. See #2145.
+     */
+    private String lastTestPathOrNull() {
+        return tests.isEmpty() ? null : tests.get(tests.size() - 1).getKey();
+    }
+
+    /**
+     * Holds the next pass while the loader leaves the world and enters it again, saying so once per
+     * wait, and fails the run if the new world never arrives inside {@link #RELOAD_DEADLINE_NANOS}
+     * while the runner is still being ticked.
+     *
+     * <p>The failure is attributed to the pass's last test, because the boundary between two passes
+     * has no test of its own and a run that stopped here must name the work it stopped after. A
+     * loader that has no player to tick the runner with while the reload runs reports those ticks
+     * through {@link #checkLevelReloadDeadline} instead, so a world that never comes back fails the
+     * run here rather than at the job's own run timeout. See #2145.
+     */
+    private void holdForLevelReload() {
+        long now = clock.getAsLong();
+        if (levelReloadWaitStartNanos < 0) {
+            levelReloadWaitStartNanos = now;
+            System.out.println("[GRUG CI] Waiting for the world to come back before the next pass");
+        } else if (now - levelReloadWaitStartNanos > RELOAD_DEADLINE_NANOS) {
+            levelReloadWaitStartNanos = -1;
+            fail(
+                    lastTestPathOrNull(),
+                    "The world reload before the next pass never finished: the loader still had no"
+                            + " ready world after "
+                            + (RELOAD_DEADLINE_NANOS / 1_000_000_000L)
+                            + " seconds, so the next pass was not started.");
+        }
+    }
+
+    /**
+     * Checks the reload's deadline on a tick that has no player, which is the state a requested
+     * world reload leaves the client in until the new world is ready. A loader cannot advance the
+     * runner then, because a tick with no player is not a test's tick, so without this call the
+     * deadline never fires and only the job's run timeout ends a reload that never comes back. A
+     * no-op when no reload is pending, so a loader may call it on every playerless tick. See #2145.
+     */
+    public void checkLevelReloadDeadline() {
+        if (boxBuilder.levelReloadPending()) {
+            holdForLevelReload();
+        }
+    }
+
+    /**
      * Holds the test back, after its room is built and before its first tick, while the client
      * still holds a block entity the room build cleared, and answers whether it did.
      *
@@ -2086,6 +2253,7 @@ public class GrugTestRunner {
         if (path != null) recordTestTime(path);
         destroyCurrentEntity();
         finished = true;
+        runFailed = true;
         // The run is over, so a later report is no longer its to fail. See
         // GrugTestState.testRunActive.
         GrugTestState.testRunActive = false;
@@ -2217,6 +2385,6 @@ public class GrugTestRunner {
      * into its exit status (#1021).
      */
     public boolean isPassed() {
-        return finished && passedCount == totalCount;
+        return finished && !runFailed && passedCount == totalCount;
     }
 }
