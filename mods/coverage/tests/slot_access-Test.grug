@@ -66,7 +66,7 @@ local _check_range(ctx: TestTickContext, level: Level, x: number, y: number, z: 
     ctx.assert(be.is_slot_insertable(4), "The last slot of a declared range should be insertable.")
     ctx.assert(not be.is_slot_insertable(5), "A slot above a declared range should not be insertable.")
 
-    inserted: number = be.insert_item_into_inventory(diamond, 0, 1, true)
+    inserted: number = be.insert_item_into_inventory(diamond, 0, 1, 2, true)
     ctx.assert(inserted == 1, "The declared slot should have taken the diamond.")
     ctx.assert(be.get_item_count_in_slot(3) == 2, "Only the declared slot should have grown.")
     ctx.assert(be.get_item_count_in_slot(2) == 1, "A slot below the declared range should be untouched.")
@@ -100,7 +100,7 @@ local _check_closed(ctx: TestTickContext, level: Level, x: number, y: number, z:
 
     # An inventory with no slot another block may use takes nothing at all.
     ctx.assert(not be.is_slot_insertable(8), "A last below the first should declare no slot.")
-    ctx.assert(be.insert_item_into_inventory(diamond, 0, 1, true) == 0, "A denied inventory should take nothing.")
+    ctx.assert(be.insert_item_into_inventory(diamond, 0, 1, 2, true) == 0, "A denied inventory should take nothing.")
 
     # Granting the result slot alone keeps its grid out of reach.
     ctx.assert(not be.is_slot_extractable(0), "A grid slot outside the declared range should be denied.")

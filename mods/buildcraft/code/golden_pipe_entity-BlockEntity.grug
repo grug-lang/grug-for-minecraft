@@ -284,7 +284,7 @@ local _accepts(side: number, item: Item, damage: number) bool {
     if offered >= 0 {
         return offered > 0
     }
-    return neighbor.insert_item_into_inventory(item, damage, 1, false) > 0
+    return neighbor.insert_item_into_inventory(item, damage, 1, _reverse(side), false) > 0
 }
 
 # The item has reached the neighbour's face: a pipe takes it as a travelling record of its own, and
@@ -310,7 +310,7 @@ local _leave(index: number, direction: number, item: Item, count: number, damage
         neighbor: BlockEntity = neighbor_opt.unwrap()
         inserted = neighbor.add_item(item, damage, count, _reverse(direction), true)
         if inserted < 0 {
-            inserted = neighbor.insert_item_into_inventory(item, damage, count, true)
+            inserted = neighbor.insert_item_into_inventory(item, damage, count, _reverse(direction), true)
         }
     }
 

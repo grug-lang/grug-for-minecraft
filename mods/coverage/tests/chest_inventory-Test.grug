@@ -17,11 +17,11 @@ export tick(ctx: TestTickContext) {
 
     diamond: Item = item(resource_location("minecraft:diamond"))
 
-    inserted: number = chest.insert_item_into_inventory(diamond, 0, 1, true)
+    inserted: number = chest.insert_item_into_inventory(diamond, 0, 1, 2, true)
     ctx.assert(inserted == 1, "Inserting one item into a chest should report one.")
     ctx.assert(chest.get_item_count_in_slot(0) == 1, "The chest should then hold one item.")
 
-    inserted_again: number = chest.insert_item_into_inventory(diamond, 0, 1, true)
+    inserted_again: number = chest.insert_item_into_inventory(diamond, 0, 1, 2, true)
     ctx.assert(inserted_again == 1, "Inserting into the same stack should report one.")
     ctx.assert(chest.get_item_count_in_slot(0) == 2, "The chest should then hold two items.")
 

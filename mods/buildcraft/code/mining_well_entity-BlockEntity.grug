@@ -186,7 +186,7 @@ local _add_to_random_inventory(bx: number, by: number, bz: number, item: Item, d
     neighbor: BlockEntity = neighbor_opt.unwrap()
     inserted: number = neighbor.add_item(item, damage, count, _reverse(chosen), true)
     if inserted < 0 {
-        inserted = neighbor.insert_item_into_inventory(item, damage, count, true)
+        inserted = neighbor.insert_item_into_inventory(item, damage, count, _reverse(chosen), true)
     }
     if inserted <= 0 {
         return 0
@@ -205,7 +205,10 @@ local _add_to_random_inventory(bx: number, by: number, bz: number, item: Item, d
 # special test comes first, as the reference orders them. The reference passes its own `from` to it,
 # which is Unknown at the well, while a host from_side is one of the six sides, so the port asks it
 # with the side the neighbour faces the well; the ported special blocks read only the item and their
-# slots, so this changes nothing today.
+# slots, so this changes nothing today. The io test is offered the same side, which is what keeps a
+# 2- or 3-slot inventory's refused side out of the candidate count, as checkAvailableSlot does: a
+# furnace beside the well is no candidate from a horizontal side, so the search moves on to the next
+# one instead of sometimes picking the furnace.
 # A pipe contributes nothing, whichever side it is on. TileGenericPipe is an ISpecialInventory whose
 # addItem answers 0 through PipeLogic.addItem, and it is no io, so neither test counts it; the
 # reference could never hand a pipe a stack this way. The port's pipes declare one slot, the
@@ -237,7 +240,7 @@ local _inventory_contribution(bx: number, by: number, bz: number, side: number, 
     if not _pipes_connect(bx, by, bz, nx, ny, nz) {
         return 0
     }
-    if neighbor.insert_item_into_inventory(item, damage, count, false) > 0 {
+    if neighbor.insert_item_into_inventory(item, damage, count, _reverse(side), false) > 0 {
         return 1
     }
     return 0

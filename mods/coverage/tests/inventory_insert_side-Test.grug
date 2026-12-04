@@ -1,0 +1,171 @@
+# Covers the side insert_item_into_inventory takes, which is the reference's StackUtil
+# .checkAvailableSlot. It tests ISidedInventory before the size, so a vanilla furnace takes the
+# item into its result slot from a horizontal side, its input slot from above and its fuel slot
+# from below; a vanilla brewing stand takes it into its ingredient slot from above and its bottle
+# slots from every other side; a plain 3-slot inventory takes slot 0 from above, slot 1 from below
+# and nothing from a horizontal side; and a 2-slot inventory takes slot 1 from a horizontal side and
+# slot 0 from above or below. from_side is the face the item arrives at, numbered as BuildCraft's
+# Orientations: 0 down, 1 up, 2 north, 3 south, 4 west and 5 east.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x()) + 12
+    # Band 50, clear of the bands the other tests use.
+    y: number = Math.floor(origin.y()) + 50
+    z: number = Math.floor(origin.z())
+
+    _check_furnace(ctx, level, x, y, z)
+    _check_two_slots(ctx, level, x + 3, y, z)
+    _check_three_slots(ctx, level, x + 6, y, z)
+    # Only 1.2.5 and 1.20.6 have a brewing stand; Alpha and both Beta loaders predate it, so one
+    # shared test cannot place it there. The smoketest does not name itself one of those three, so
+    # it still runs this arm.
+    loader: string = me.loader_name()
+    if loader != "a1.1.2_01-ornithe" and loader != "b1.7.3-ornithe" and loader != "b1.7.3-stationapi" {
+        _check_brewing_stand(ctx, level, x, y, z + 3)
+    }
+}
+
+# A vanilla furnace is the reference's sided three-slot tile: the result slot from a horizontal
+# side, the input slot from above and the fuel slot from below. A horizontal side therefore fills
+# slot 2 rather than being refused.
+local _check_furnace(ctx: TestTickContext, level: Level, x: number, y: number, z: number) {
+    level.place_block(x, y, z, "minecraft:furnace")
+    furnace: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    ctx.assert(furnace.get_inventory_size() == 3, "A furnace should have three slots.")
+
+    coal: Item = item(resource_location("minecraft:coal"))
+    diamond: Item = item(resource_location("minecraft:diamond"))
+
+    # A horizontal side offers the result slot alone.
+    ctx.assert(furnace.insert_item_into_inventory(coal, 0, 1, 2, false) == 1, "A dry run from a horizontal side should report the result slot.")
+    ctx.assert(furnace.get_item_count_in_slot(2) == 0, "A dry run should change nothing.")
+    ctx.assert(furnace.insert_item_into_inventory(coal, 0, 1, 2, true) == 1, "One item from a horizontal side should go in.")
+    ctx.assert(furnace.get_item_count_in_slot(2) == 1, "The result slot should take the item from a horizontal side.")
+    ctx.assert(furnace.get_item_count_in_slot(0) == 0, "A horizontal side should leave the input slot empty.")
+    ctx.assert(furnace.get_item_count_in_slot(1) == 0, "A horizontal side should leave the fuel slot empty.")
+
+    # Above offers the input slot alone.
+    ctx.assert(furnace.insert_item_into_inventory(diamond, 0, 1, 1, true) == 1, "One item from above should go in.")
+    ctx.assert(furnace.get_item_count_in_slot(0) == 1, "The input slot should take the item from above.")
+    ctx.assert(furnace.get_item_count_in_slot(1) == 0, "Above should leave the fuel slot alone.")
+    ctx.assert(furnace.get_item_count_in_slot(2) == 1, "Above should leave the result slot alone.")
+
+    # Below offers the fuel slot alone, and a second offer tops that slot up rather than reaching
+    # the input slot or the result slot.
+    ctx.assert(furnace.insert_item_into_inventory(coal, 0, 1, 0, true) == 1, "One item from below should go in.")
+    ctx.assert(furnace.get_item_count_in_slot(1) == 1, "The fuel slot should take the item from below.")
+    ctx.assert(furnace.insert_item_into_inventory(coal, 0, 1, 0, true) == 1, "A second offer from below should go in.")
+    ctx.assert(furnace.get_item_count_in_slot(1) == 2, "The fuel slot should be topped up from below.")
+    ctx.assert(furnace.get_item_count_in_slot(0) == 1, "Below should leave the input slot alone.")
+    ctx.assert(furnace.get_item_count_in_slot(2) == 1, "Below should leave the result slot alone.")
+
+    # The result slot is the only one a horizontal side offers, so once it is full a horizontal side
+    # refuses even though the input and fuel slots still have room.
+    ctx.assert(furnace.insert_item_into_inventory(coal, 0, 63, 4, true) == 63, "The rest of the result slot should fill.")
+    ctx.assert(furnace.get_item_count_in_slot(2) == 64, "The result slot should be full.")
+    ctx.assert(furnace.insert_item_into_inventory(coal, 0, 1, 4, false) == 0, "A full result slot should refuse a horizontal side.")
+    ctx.assert(furnace.insert_item_into_inventory(diamond, 0, 1, 1, false) == 1, "The input slot should still take from above.")
+}
+
+# A vanilla brewing stand is the reference's sided four-slot tile: the ingredient slot from above
+# and the three bottle slots from every other side. 1.20.6's tile has a fifth fuel slot the
+# reference never had, and the reference's rule offers only slots 0 to 3.
+local _check_brewing_stand(ctx: TestTickContext, level: Level, x: number, y: number, z: number) {
+    level.place_block(x, y, z, "minecraft:brewing_stand")
+    stand: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    ctx.assert(stand.get_inventory_size() >= 4, "A brewing stand should have at least four slots.")
+
+    coal: Item = item(resource_location("minecraft:coal"))
+    diamond: Item = item(resource_location("minecraft:diamond"))
+
+    # Above offers the ingredient slot alone.
+    ctx.assert(stand.insert_item_into_inventory(diamond, 0, 1, 1, false) == 1, "A dry run from above should report the ingredient slot.")
+    ctx.assert(stand.insert_item_into_inventory(diamond, 0, 1, 1, true) == 1, "One item from above should go in.")
+    ctx.assert(stand.get_item_count_in_slot(3) == 1, "The ingredient slot should take the item from above.")
+    ctx.assert(stand.get_item_count_in_slot(0) == 0, "Above should leave slot 0 alone.")
+    ctx.assert(stand.get_item_count_in_slot(1) == 0, "Above should leave slot 1 alone.")
+    ctx.assert(stand.get_item_count_in_slot(2) == 0, "Above should leave slot 2 alone.")
+
+    # Below offers the same three slots and not the ingredient slot, so the first item fills the
+    # first bottle slot rather than reaching slot 3.
+    ctx.assert(stand.insert_item_into_inventory(coal, 0, 1, 0, true) == 1, "One item from below should go in.")
+    ctx.assert(stand.get_item_count_in_slot(0) == 1, "Below should fill the first bottle slot.")
+    ctx.assert(stand.get_item_count_in_slot(3) == 1, "Below should leave the ingredient slot alone.")
+
+    # A horizontal side offers the same three slots in order: a stack fills the first, the next offer
+    # reaches the second, and the next the third. The offer stops at the first slot that takes the
+    # whole stack, as the reference's tryAdding does, so three items alone would all land in slot 0.
+    ctx.assert(stand.insert_item_into_inventory(coal, 0, 63, 2, true) == 63, "The rest of the first bottle slot should fill.")
+    ctx.assert(stand.get_item_count_in_slot(0) == 64, "The first bottle slot should be full.")
+    ctx.assert(stand.insert_item_into_inventory(coal, 0, 64, 4, true) == 64, "The second bottle slot should fill.")
+    ctx.assert(stand.get_item_count_in_slot(1) == 64, "The second bottle slot should be full.")
+    ctx.assert(stand.insert_item_into_inventory(coal, 0, 64, 3, true) == 64, "The third bottle slot should fill.")
+    ctx.assert(stand.get_item_count_in_slot(2) == 64, "The third bottle slot should be full.")
+
+    # The three bottle slots are the whole offer from every other side, so with them full it refuses
+    # even though the ingredient slot and, on 1.20.6, the fuel slot have room.
+    ctx.assert(stand.insert_item_into_inventory(coal, 0, 1, 2, false) == 0, "Full bottle slots should refuse a horizontal side.")
+    ctx.assert(stand.insert_item_into_inventory(coal, 0, 1, 0, false) == 0, "Full bottle slots should refuse below too.")
+    ctx.assert(stand.insert_item_into_inventory(diamond, 0, 1, 1, false) == 1, "The ingredient slot should still take from above.")
+
+    if me.loader_name() == "1.20.6-forge" {
+        ctx.assert(stand.get_inventory_size() == 5, "The 1.20.6 brewing stand should have five slots.")
+        ctx.assert(stand.get_item_count_in_slot(4) == 0, "The reference's rule should leave the fifth fuel slot empty.")
+    }
+}
+
+# A three-slot inventory that is not the vanilla furnace is the reference's plain three-slot case:
+# slot 0 from above, slot 1 from below and nothing from a horizontal side. A grug block entity is
+# used rather than a second furnace, because the furnace now takes its own sided arm.
+local _check_three_slots(ctx: TestTickContext, level: Level, x: number, y: number, z: number) {
+    level.place_block(x, y, z, "grug:coverage_response_block")
+    be: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    ctx.assert(be.get_inventory_size() == 3, "The block should have three slots.")
+
+    diamond: Item = item(resource_location("minecraft:diamond"))
+
+    # Above offers slot 0 alone, below offers slot 1 alone, and a horizontal side offers nothing,
+    # which is what keeps such an inventory out of a pipe's candidate count from the side.
+    ctx.assert(be.insert_item_into_inventory(diamond, 0, 1, 1, true) == 1, "One item from above should go in.")
+    ctx.assert(be.get_item_count_in_slot(0) == 1, "Above should fill slot 0.")
+    ctx.assert(be.get_item_count_in_slot(1) == 0, "Above should leave slot 1 alone.")
+
+    ctx.assert(be.insert_item_into_inventory(diamond, 0, 1, 0, true) == 1, "One item from below should go in.")
+    ctx.assert(be.get_item_count_in_slot(1) == 1, "Below should fill slot 1.")
+    ctx.assert(be.get_item_count_in_slot(0) == 1, "Below should leave slot 0 alone.")
+
+    ctx.assert(be.insert_item_into_inventory(diamond, 0, 1, 2, false) == 0, "A horizontal side should offer nothing, though slot 2 is empty.")
+    ctx.assert(be.insert_item_into_inventory(diamond, 0, 1, 4, true) == 0, "A horizontal side should insert nothing.")
+    ctx.assert(be.get_item_count_in_slot(2) == 0, "A horizontal side should leave slot 2 empty.")
+}
+
+# A 2-slot inventory offers slot 1 from a horizontal side and slot 0 from above or below, so the two
+# rows are kept apart even though the inventory has room in the other one.
+local _check_two_slots(ctx: TestTickContext, level: Level, x: number, y: number, z: number) {
+    level.place_block(x, y, z, "grug:zz_coverage_dual_slot")
+    be: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    ctx.assert(be.get_inventory_size() == 2, "The block should have two slots.")
+
+    diamond: Item = item(resource_location("minecraft:diamond"))
+
+    # A horizontal side offers slot 1 alone.
+    ctx.assert(be.insert_item_into_inventory(diamond, 0, 1, 4, false) == 1, "A dry run from a horizontal side should report one.")
+    ctx.assert(be.insert_item_into_inventory(diamond, 0, 1, 4, true) == 1, "One item from a horizontal side should go in.")
+    ctx.assert(be.get_item_count_in_slot(0) == 0, "A horizontal side should leave slot 0 alone.")
+    ctx.assert(be.get_item_count_in_slot(1) == 1, "A horizontal side should fill slot 1.")
+
+    # Above and below both offer slot 0 alone.
+    ctx.assert(be.insert_item_into_inventory(diamond, 0, 1, 1, true) == 1, "One item from above should go in.")
+    ctx.assert(be.get_item_count_in_slot(0) == 1, "Above should fill slot 0.")
+    ctx.assert(be.insert_item_into_inventory(diamond, 0, 1, 0, true) == 1, "One item from below should go in.")
+    ctx.assert(be.get_item_count_in_slot(0) == 2, "Below should fill slot 0 too.")
+    ctx.assert(be.get_item_count_in_slot(1) == 1, "Above and below should leave slot 1 alone.")
+
+    # A full slot 1 refuses a horizontal side even though slot 0 still has room, which is the
+    # candidate probe a pipe and the well ask before they choose an inventory.
+    ctx.assert(be.insert_item_into_inventory(diamond, 0, 63, 4, true) == 63, "The rest of slot 1 should fill.")
+    ctx.assert(be.get_item_count_in_slot(1) == 64, "Slot 1 should be full.")
+    ctx.assert(be.insert_item_into_inventory(diamond, 0, 1, 4, false) == 0, "A full slot 1 should refuse a horizontal side.")
+    ctx.assert(be.insert_item_into_inventory(diamond, 0, 1, 0, false) == 1, "Slot 0 should still take from below.")
+}

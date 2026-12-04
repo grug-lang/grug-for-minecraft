@@ -2398,6 +2398,9 @@ struct record { struct kv* n; size_t nn; uint64_t item; bool has_item; char* tex
 struct text { char* k; char* v; };
 struct list { char* name; struct record* r; size_t nr; };
 struct slot { bool has; uint64_t item; double count, damage; };
+// The vanilla tiles whose slots the reference maps by side through ISidedInventory, as
+// GrugInsertSlots.VanillaTile names them. A block entity of any other kind takes the size arms.
+enum { TILE_PLAIN = 0, TILE_FURNACE, TILE_BREWING_STAND };
 struct be {
     bool live;
     bool doomed;  // replaced or removed while one of its calls was running; freed when the call returns
@@ -2407,6 +2410,7 @@ struct be {
     struct list* lists; size_t nlists;
     struct text* strs; size_t nstrs;
     struct slot* slots; size_t nslots;  // the inventory, sized by Block.init's set_inventory_size (a chest has 27)
+    int tile;  // TILE_PLAIN, TILE_FURNACE or TILE_BREWING_STAND: the vanilla sided tile's slot arm
     bool power; double energy, max_energy;  // set_power_receiver
     bool item_inserted;   // the script declares an item_inserted export
     bool item_extracted;  // the script declares an item_extracted export, which no host call here runs yet
@@ -2926,18 +2930,27 @@ static void on_block_placed(long x, long y, long z, const char* name) {
     long file = resolve_block(name);
     long slots = resolved_slots;
     if (file >= 0) make_be(x, y, z, file, slots, resolved_custom_render);
-    else if (!strcmp(name, "minecraft:chest") || !strcmp(name, "minecraft:spawner") || (file == BLOCK_NO_ENTITY && !strncmp(name, "grug:", 5))) {
+    else if (!strcmp(name, "minecraft:chest") || !strcmp(name, "minecraft:furnace") || !strcmp(name, "minecraft:brewing_stand") || !strcmp(name, "minecraft:spawner") || (file == BLOCK_NO_ENTITY && !strncmp(name, "grug:", 5))) {
         // The vanilla chest (chest_inventory-Test and inventory_size-Test assert its 27 slots,
         // power-Test and expect_receive_energy_not_a_receiver-Test that it is no receiver), the
-        // vanilla spawner, which holds a block entity that is no inventory at all
-        // (inventory_insert_non_inventory-Test), and a grug block with no BlockEntity script, which
-        // still gets a block entity whose init finds no script (block_entity_no_script-Test). None
-        // has a script, so none ticks.
+        // vanilla furnace (inventory_insert_side-Test asserts the reference's sided furnace rule,
+        // and mining_well_inventory_side-Test that the well sends its drop into a furnace beside
+        // it), the vanilla brewing stand (inventory_insert_side-Test asserts its two arms; 1.2.5
+        // has four slots and 1.20.6 a fifth fuel slot the reference never had, so the toy keeps the
+        // reference's four), the vanilla spawner, which holds a block entity that is no inventory
+        // at all (inventory_insert_non_inventory-Test), and a grug block with no BlockEntity
+        // script, which still gets a block entity whose init finds no script
+        // (block_entity_no_script-Test). None has a script, so none ticks.
         if (nbes == capbes) { capbes = capbes ? capbes * 2 : 32; bes = xrealloc(bes, capbes * sizeof *bes); }
         struct be* b = &bes[nbes++];
         memset(b, 0, sizeof *b);
         b->live = true; b->x = x; b->y = y; b->z = z;
-        give_slots(b, !strcmp(name, "minecraft:chest") ? 27 : slots);
+        if (!strcmp(name, "minecraft:furnace")) b->tile = TILE_FURNACE;
+        else if (!strcmp(name, "minecraft:brewing_stand")) b->tile = TILE_BREWING_STAND;
+        give_slots(b, !strcmp(name, "minecraft:chest") ? 27
+                    : !strcmp(name, "minecraft:furnace") ? 3
+                    : !strcmp(name, "minecraft:brewing_stand") ? 4
+                    : slots);
     }
 }
 static void on_block_break(long x, long y, long z) {
@@ -3331,19 +3344,54 @@ static double insert_into_slot(struct be* b, size_t i, uint64_t item, double dam
     }
     return add;
 }
+// The slots BuildCraft's StackUtil.checkAvailableSlot offers this block entity from this side, as
+// GrugInsertSlots answers for the loaders. The reference tests ISidedInventory before it reads the
+// size, so a vanilla furnace offers its result slot 2 from a horizontal side, its input slot 0 from
+// above and its fuel slot 1 from below, and a vanilla brewing stand offers its ingredient slot 3
+// from above and its bottle slots 0 to 2 from every other side. Every other inventory takes the size
+// arms: a two-slot inventory takes slot 1 from a horizontal side and slot 0 from above or below, a
+// three-slot one takes slot 0 from above, slot 1 from below and nothing from a horizontal side, and
+// any other inventory takes every slot. Sides are 0 down, 1 up, 2 north, 3 south, 4 west and 5 east.
+static void insert_range(const struct be* b, double from_side, size_t* first, size_t* count) {
+    int side = java_int(from_side);
+    if (b->tile == TILE_FURNACE) {
+        *first = side == 0 ? 1 : side == 1 ? 0 : 2;
+        *count = 1;
+    } else if (b->tile == TILE_BREWING_STAND) {
+        *first = side == 1 ? 3 : 0;
+        *count = side == 1 ? 1 : 3;
+    } else if (b->nslots == 2) {
+        *first = side == 0 || side == 1 ? 0 : 1;
+        *count = 1;
+    } else if (b->nslots == 3) {
+        *first = side == 0 ? 1 : 0;
+        *count = side == 0 || side == 1 ? 1 : 0;
+    } else {
+        *first = 0;
+        *count = b->nslots;
+    }
+}
 static union grug_value BE_insert_item_into_inventory(ARGS) {
     UNUSED;
+    double from_side = a[4]._number;
+    // The host refuses a side that is not one of the six whole numbers rather than truncating it to
+    // a horizontal one, so expect_inventory_insert_side-Test sees the same error here as in the
+    // game.
+    if (!is_whole(from_side) || from_side < 0 || from_side > 5)
+        return fail("BlockEntity.insert_item_into_inventory: from_side has to be a whole number from 0 to 5, and was %g.", from_side);
     uint64_t self = a[0]._id;
     if (!be_of(self)) return fail("BlockEntity.insert_item_into_inventory: not a live block entity");  // SMOKETEST_EXCL: no committed test
     double remaining = a[3]._number;
+    size_t first = 0, count = 0;
+    insert_range(be_of(self), from_side, &first, &count);
     // Top up matching stacks first, then fill empty slots. The block entity is looked up again for every
     // slot because item_inserted may replace it.
     for (int pass = 0; pass < 2; pass++)
-        for (size_t i = 0; be_of(self) && i < be_of(self)->nslots && remaining > 0; i++) {
+        for (size_t i = first; be_of(self) && i < first + count && i < be_of(self)->nslots && remaining > 0; i++) {
             struct be* b = be_of(self);
             if (b->has_insertable && !(i >= b->ins_first && i <= b->ins_last)) continue;
             if (b->slots[i].has != (pass == 0)) continue;
-            remaining -= insert_into_slot(b, i, a[1]._id, a[2]._number, remaining, a[4]._bool);
+            remaining -= insert_into_slot(b, i, a[1]._id, a[2]._number, remaining, a[5]._bool);
         }
     return num(a[3]._number - remaining);
 }

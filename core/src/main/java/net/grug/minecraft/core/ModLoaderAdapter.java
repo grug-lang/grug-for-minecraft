@@ -173,7 +173,12 @@ public interface ModLoaderAdapter {
     double getInventorySize(Object blockEntityObj);
 
     double insertItemIntoInventory(
-            Object blockEntityObj, Object itemObj, double damage, double amount, boolean insert);
+            Object blockEntityObj,
+            Object itemObj,
+            double damage,
+            double amount,
+            double fromSide,
+            boolean insert);
 
     double getItemCountInSlot(Object blockEntityObj, double slot);
 

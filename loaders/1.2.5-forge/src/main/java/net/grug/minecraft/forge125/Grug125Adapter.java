@@ -35,6 +35,7 @@ import net.grug.minecraft.grug.GrugDeclarations;
 import net.grug.minecraft.grug.GrugDisplayTicks;
 import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.grug.GrugIdPool;
+import net.grug.minecraft.grug.GrugInsertSlots;
 import net.grug.minecraft.grug.GrugItemData;
 import net.grug.minecraft.grug.GrugLevelKey;
 import net.grug.minecraft.grug.GrugMobCap;
@@ -65,6 +66,8 @@ import net.minecraft.src.MovingObjectPosition;
 import net.minecraft.src.NBTTagCompound;
 import net.minecraft.src.SpawnerAnimals;
 import net.minecraft.src.TileEntity;
+import net.minecraft.src.TileEntityBrewingStand;
+import net.minecraft.src.TileEntityFurnace;
 import net.minecraft.src.Vec3D;
 import net.minecraft.src.World;
 
@@ -345,7 +348,12 @@ public abstract class Grug125Adapter implements ModLoaderAdapter {
 
     @Override
     public double insertItemIntoInventory(
-            Object blockEntityObj, Object itemObj, double damage, double amount, boolean insert) {
+            Object blockEntityObj,
+            Object itemObj,
+            double damage,
+            double amount,
+            double fromSide,
+            boolean insert) {
         // The caller offers the item to every neighbour that holds a block entity, and a sign or a
         // spawner holds one without being an inventory. The reference only ever casts an io
         // (StackUtil.checkAvailableSlot), so a neighbour that is no inventory takes nothing rather
@@ -359,12 +367,29 @@ public abstract class Grug125Adapter implements ModLoaderAdapter {
         int maxStack = item.getItemStackLimit();
         int remaining = (int) amount;
 
+        // The reference tests ISidedInventory before it reads the size, and this snapshot's furnace
+        // and brewing stand are the two vanilla tiles that implement it: the furnace offers its
+        // result slot from a horizontal side, its input slot from above and its fuel slot from
+        // below, and the brewing stand offers its ingredient slot from above and its bottle slots
+        // from every other side. Every other inventory takes the reference's size arms, which
+        // GrugInsertSlots names.
+        GrugInsertSlots offered;
+        if (blockEntityObj instanceof TileEntityFurnace) {
+            offered = GrugInsertSlots.forTile(GrugInsertSlots.VanillaTile.FURNACE, (int) fromSide);
+        } else if (blockEntityObj instanceof TileEntityBrewingStand) {
+            offered =
+                    GrugInsertSlots.forTile(
+                            GrugInsertSlots.VanillaTile.BREWING_STAND, (int) fromSide);
+        } else {
+            offered = GrugInsertSlots.forSide(inventory.getSizeInventory(), (int) fromSide);
+        }
+
         // Top up matching stacks first, then fill empty slots, like a player's inventory fills. A
         // block entity that declares a rule only has its insertable slots filled, which for an
         // inventory declaring none is all of them. With insert false the count that would fit is
         // answered and nothing is changed, which is how a caller asks whether the inventory has
         // room.
-        for (int i = 0; i < inventory.getSizeInventory() && remaining > 0; i++) {
+        for (int i = offered.first(); i < offered.first() + offered.count() && remaining > 0; i++) {
             if (!GrugSlotAccess.isInsertable(blockEntityObj, i)) continue;
             ItemStack stack = inventory.getStackInSlot(i);
             if (stack != null && stack.getItem() == item && stack.getItemDamage() == meta) {
@@ -379,7 +404,7 @@ public abstract class Grug125Adapter implements ModLoaderAdapter {
             }
         }
 
-        for (int i = 0; i < inventory.getSizeInventory() && remaining > 0; i++) {
+        for (int i = offered.first(); i < offered.first() + offered.count() && remaining > 0; i++) {
             if (!GrugSlotAccess.isInsertable(blockEntityObj, i)) continue;
             if (inventory.getStackInSlot(i) == null) {
                 int add = Math.min(maxStack, remaining);

@@ -1856,7 +1856,24 @@ public class HostFunctions {
     }
 
     public static double BlockEntity_insert_item_into_inventory(
-            long blockEntityId, long itemId, double damage, double amount, boolean insert) {
+            long blockEntityId,
+            long itemId,
+            double damage,
+            double amount,
+            double fromSide,
+            boolean insert) {
+        if (!Double.isFinite(fromSide)
+                || fromSide != Math.floor(fromSide)
+                || fromSide < 0
+                || fromSide > 5) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr,
+                    "BlockEntity.insert_item_into_inventory: from_side has to be a whole number"
+                            + " from 0 to 5, and was "
+                            + fromSide
+                            + ".");
+            return 0;
+        }
         worldChanged();
         return withEntity(
                 "BlockEntity.insert_item_into_inventory",
@@ -1869,6 +1886,7 @@ public class HostFunctions {
                                         item,
                                         damage,
                                         amount,
+                                        fromSide,
                                         insert),
                 0.0);
     }

@@ -21,7 +21,7 @@ export tick(ctx: TestTickContext) {
     spawner: BlockEntity = spawner_opt.unwrap()
 
     diamond: Item = item(resource_location("minecraft:diamond"))
-    ctx.assert(spawner.insert_item_into_inventory(diamond, 0, 1, true) == 0, "A block entity that is no inventory should take nothing.")
+    ctx.assert(spawner.insert_item_into_inventory(diamond, 0, 1, 2, true) == 0, "A block entity that is no inventory should take nothing.")
     ctx.assert(fixture.get_saved_number("inserted") == -1, "The fixture should start from the sentinel its init saved.")
 
     ctx.tick_block_entity(fixture, 1)

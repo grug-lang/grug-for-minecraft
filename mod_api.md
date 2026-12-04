@@ -53,7 +53,7 @@ export tick()
 .get_saved_list_string(name: string, index: number) Option[string]
 .get_saved_number(name: string) number
 .get_saved_string(name: string) Option[string]
-.insert_item_into_inventory(item: Item, damage: number, amount: number, insert: bool) number
+.insert_item_into_inventory(item: Item, damage: number, amount: number, from_side: number, insert: bool) number
 .is_power_receiver() bool
 .is_slot_extractable(slot: number) bool
 .is_slot_insertable(slot: number) bool

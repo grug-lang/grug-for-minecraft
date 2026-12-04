@@ -138,11 +138,6 @@
 					"what": "An adopted Land Mark group cannot be cleared the way TileMarker.removeFromWorld clears it, which the filler, quarry and template table call when they stop using a group.",
 					"why": "The marker exposes no remove-from-world operation, and the port's quarry does not adopt a nearby marker's area yet; the two land together.",
 					"tracking_issue": 2084
-				},
-				{
-					"what": "The well's drop routing and every pipe's insert put a stack into every slot a neighbour lets them fill, from any side, where the reference's StackUtil.checkAvailableSlot reads the side the item arrives from and, for a 2- or 3-slot inventory, refuses the slots that side may not fill: a furnace beside a well or a pipe takes a drop into its input slot from a horizontal side, and on 1.20.6 a matching item can reach its result slot, where the reference refuses both.",
-					"why": "BlockEntity.insert_item_into_inventory takes no side, so the hosted entry cannot express the reference's 2- and 3-slot rules. The caller already has the side for add_item, and #2105 fixes it by extending the entry with it.",
-					"tracking_issue": 2105
 				}
 			]
 		}
