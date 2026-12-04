@@ -36,6 +36,11 @@ export tick(ctx: TestTickContext) {
         if not me.owned_screens_supported() or not me.world_overlay_supported() or me.on_dedicated_server() {
             return
         }
+        # The presses below type into the Radius field, so a host that models no typing (the logic
+        # smoketest) returns early instead of failing for a field its presses cannot change.
+        if not me.text_field_typing_supported() {
+            return
+        }
         # Absolute entry (#2126): a mismatch throws and ends the suite before this test's own
         # restore runs, so a later local rerun would start from whatever it had flipped. Writing the
         # reference's default config and reloading the overlay makes the config values, the guide
