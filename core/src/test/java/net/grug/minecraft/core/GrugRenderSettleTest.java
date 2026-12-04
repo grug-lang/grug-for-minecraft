@@ -345,6 +345,24 @@ class GrugRenderSettleTest {
     }
 
     @Test
+    void aChunkTheFrameDrewCountsAsPendingHoweverFarItIs() {
+        // #2087: the rule used to stop at the distance the engine's own pass compiles within, 16
+        // blocks on 1.2.5 and b1.7.3 and 32 on Alpha, so a frame that drew a chunk 20 blocks away
+        // from a mesh it had never rebuilt reported itself settled while a capture read that
+        // frame. The frame's own cull is the whole answer now, and the far samples are the ones
+        // each old limit dropped.
+        double near = 4.0;
+        double pastSixteenBlocks = 20.0 * 20.0;
+        double pastThirtyTwoBlocks = 40.0 * 40.0;
+        assertFalse(GrugRenderSettle.chunkPending(false, near));
+        assertFalse(GrugRenderSettle.chunkPending(false, pastSixteenBlocks));
+        assertFalse(GrugRenderSettle.chunkPending(false, pastThirtyTwoBlocks));
+        assertTrue(GrugRenderSettle.chunkPending(true, near));
+        assertTrue(GrugRenderSettle.chunkPending(true, pastSixteenBlocks));
+        assertTrue(GrugRenderSettle.chunkPending(true, pastThirtyTwoBlocks));
+    }
+
+    @Test
     void theHandMovedWhileEitherEquipPairOrTheSwingPairDiffers() {
         // Every combination, because the three pairs come from different fields of the hand
         // renderer, and only the frame hook can say which of them last changed (#961).

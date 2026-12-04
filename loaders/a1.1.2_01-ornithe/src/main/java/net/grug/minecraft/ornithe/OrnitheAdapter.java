@@ -2071,13 +2071,13 @@ public class OrnitheAdapter implements ModLoaderAdapter {
         // moved; #1825 holds what that costs the a1 capture and the fix it needs here.
         while (world.doLightUpdates()) {}
         for (Object entry : ((WorldRendererAccess) worldRenderer).grug$dirtyChunks()) {
-            // Only the chunks the renderer is going to rebuild count as pending, and that is the
-            // ones it can see within the distance compileChunks itself compiles within: a chunk
-            // outside the frustum, or further away than that distance, is kept in this list until
-            // the camera turns or moves, so a stationary run would otherwise never settle.
+            // Every chunk the frame's cull kept counts, however far: the force pass the frame hook
+            // runs compiles each of them before the next frame draws, so a farther one is one busy
+            // frame rather than one the engine leaves until the camera moves. A chunk outside the
+            // frustum is drawn by no frame, so it does not count. See #2078 and #2087.
             RenderChunk chunk = (RenderChunk) entry;
-            if (chunk.visible
-                    && chunk.squaredDistanceToCenter(player) <= COMPILE_DISTANCE_SQUARED) {
+            if (GrugRenderSettle.chunkPending(
+                    chunk.visible, chunk.squaredDistanceToCenter(player))) {
                 return true;
             }
         }
@@ -2111,12 +2111,6 @@ public class OrnitheAdapter implements ModLoaderAdapter {
                 player.getAttackAnimationProgress(1.0F),
                 player.getAttackAnimationProgress(0.0F));
     }
-
-    /**
-     * The squared distance {@code WorldRenderer.compileChunks} compiles a chunk within, mirrored
-     * from its own check. A chunk further out is only rebuilt once the camera moves closer.
-     */
-    private static final float COMPILE_DISTANCE_SQUARED = 1024.0F;
 
     @Override
     public boolean registersModRecipes() {

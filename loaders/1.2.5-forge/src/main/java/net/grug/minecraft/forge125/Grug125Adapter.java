@@ -2434,12 +2434,6 @@ public abstract class Grug125Adapter implements ModLoaderAdapter {
      */
     final GrugBlockSync blockSync = new GrugBlockSync();
 
-    /**
-     * The squared distance {@code RenderGlobal.updateRenderers} compiles a chunk within, mirrored
-     * from its own check. A chunk further out is only rebuilt once the camera moves closer.
-     */
-    static final float COMPILE_DISTANCE_SQUARED = 256.0F;
-
     @Override
     public boolean registersModRecipes() {
         // GrugRecipeParser reads the mods' data/<namespace>/recipes tree in modsLoaded and hands

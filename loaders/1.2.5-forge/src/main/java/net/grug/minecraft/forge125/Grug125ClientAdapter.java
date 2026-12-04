@@ -623,16 +623,17 @@ public class Grug125ClientAdapter extends Grug125Adapter {
     /**
      * Whether a chunk the renderer is going to rebuild is still waiting.
      *
-     * <p>Only the chunks it can see within the distance {@code updateRenderers} itself compiles
-     * within count: a chunk outside the frustum, or further away than that distance, is kept in the
-     * list until the camera turns or moves, so a stationary run would otherwise never settle.
+     * <p>Every chunk the frame's cull kept counts, however far: the force pass the frame hook runs
+     * compiles each of them before the next frame draws, so a farther one is one busy frame rather
+     * than one the engine leaves until the camera moves. A chunk outside the frustum is drawn by no
+     * frame, so it does not count. See #2078 and #2087.
      */
     private boolean chunkPending(Minecraft minecraft) {
         EntityPlayer player = minecraft.thePlayer;
         for (Object entry : pendingRenderers(minecraft)) {
             WorldRenderer chunk = (WorldRenderer) entry;
-            if (chunk.isInFrustum
-                    && chunk.distanceToEntitySquared(player) <= COMPILE_DISTANCE_SQUARED) {
+            if (GrugRenderSettle.chunkPending(
+                    chunk.isInFrustum, chunk.distanceToEntitySquared(player))) {
                 return true;
             }
         }
