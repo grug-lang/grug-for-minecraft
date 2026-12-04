@@ -502,6 +502,93 @@ class GrugOwnedScreensTest {
     }
 
     @Test
+    void aCoveredScreenOfAnotherScriptHearsItsCloseInTheNextWorldPass() {
+        GrugOwnedScreen bottom = openScreen();
+        GrugOverlayScripts.Script other = newScript(90);
+        GrugOwnedScreens.beginScriptCreation(other);
+        GrugOwnedScreen top = GrugOwnedScreens.newScreen(loader.adapter()).screen;
+        GrugOwnedScreens.endScriptCreation();
+        assertNull(GrugOwnedScreens.openOver(loader.adapter(), top));
+
+        GrugOwnedScreens.escape(0.0, false, false, false, loader.adapter());
+
+        assertEquals(1, recorder.count(other.screenClosedFnId), "the top hears its own close");
+        assertEquals(
+                0, recorder.count(script.screenClosedFnId), "the covered script hears nothing");
+        assertTrue(
+                GrugOwnedScreens.takeMissedClose(55),
+                "the covered script's world pass hears the close the stack did not ask it");
+        assertFalse(GrugOwnedScreens.takeMissedClose(55), "one end is reported once");
+        assertFalse(GrugOwnedScreens.takeMissedClose(90), "the script that heard it stays quiet");
+        assertFalse(GrugOwnedScreens.takeMissedClose(0), "no script has handle 0");
+    }
+
+    @Test
+    void aCoveredScreenOfTheSameScriptIsNotReportedInTheWorldPass() {
+        openScreen();
+        GrugOwnedScreen top = createScreen();
+        assertNull(GrugOwnedScreens.openOver(loader.adapter(), top));
+
+        GrugOwnedScreens.escape(0.0, false, false, false, loader.adapter());
+
+        assertEquals(1, recorder.count(script.screenClosedFnId));
+        assertFalse(
+                GrugOwnedScreens.takeMissedClose(55),
+                "the script that opened and closed both screens heard the end");
+    }
+
+    @Test
+    void openingAScreenOverAnotherScriptsScreenReportsTheCoveredScript() {
+        GrugOwnedScreen bottom = openScreen();
+        init(bottom, 320, 240);
+        GrugOverlayScripts.Script other = newScript(90);
+        GrugOwnedScreens.beginScriptCreation(other);
+        GrugOwnedScreen top = GrugOwnedScreens.newScreen(loader.adapter()).screen;
+        GrugOwnedScreens.endScriptCreation();
+
+        assertNull(GrugOwnedScreens.open(loader.adapter(), top));
+
+        assertTrue(
+                GrugOwnedScreens.takeMissedClose(55),
+                "open dropped the covered screen without asking its script");
+        assertFalse(GrugOwnedScreens.takeMissedClose(90), "the opener replaced only its own stack");
+    }
+
+    @Test
+    void openingOverAScreenOfAnotherScriptKeepsBothScriptsQuiet() {
+        openScreen();
+        GrugOverlayScripts.Script other = newScript(90);
+        GrugOwnedScreens.beginScriptCreation(other);
+        GrugOwnedScreen top = GrugOwnedScreens.newScreen(loader.adapter()).screen;
+        GrugOwnedScreens.endScriptCreation();
+
+        assertNull(GrugOwnedScreens.openOver(loader.adapter(), top));
+
+        assertFalse(GrugOwnedScreens.takeMissedClose(55), "the covered screen is still open");
+        assertFalse(GrugOwnedScreens.takeMissedClose(90), "the script still owns the top screen");
+    }
+
+    @Test
+    void aDroppedScriptsMissedCloseIsForgottenWithIt() {
+        openScreen();
+        GrugOverlayScripts.Script other = newScript(90);
+        GrugOwnedScreens.beginScriptCreation(other);
+        GrugOwnedScreen top = GrugOwnedScreens.newScreen(loader.adapter()).screen;
+        GrugOwnedScreens.endScriptCreation();
+        assertNull(GrugOwnedScreens.openOver(loader.adapter(), top));
+        GrugOwnedScreens.escape(0.0, false, false, false, loader.adapter());
+        assertEquals(1, recorder.count(other.screenClosedFnId), "the top heard its own close");
+
+        // The covered script's close is waiting to be taken, and the drop has to forget it rather
+        // than leave an entry for a script that is never asked anything again.
+        GrugOwnedScreens.scriptDropped(script);
+
+        assertFalse(
+                GrugOwnedScreens.takeMissedClose(55),
+                "a dropped script never asks again, so its close is dropped too");
+    }
+
+    @Test
     void aPressTheScreenTookIsReportedWhileTheStackStillEnds() {
         GrugOwnedScreen screen = openScreen();
         recorder.keyTaken = true;

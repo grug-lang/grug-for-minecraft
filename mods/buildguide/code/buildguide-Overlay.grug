@@ -267,6 +267,10 @@ block_shape: number = 0
 block_total: number = 0
 count_state: string = ""
 count_valid: bool = false
+# How many world frames this pass has drawn. A test cannot wait for a later frame through the drawn
+# mark when the guide draws nothing, and the close below has to read the counts on a frame that ran
+# after the screen went away, so the pass publishes the frame a test can wait for (#1957).
+world_frames: number = 0
 # The state text the last generation check answered from, and its answer: a click that changes the
 # state makes the next check read the text again, so a pending set is never missed.
 generating_state: string = ""
@@ -312,6 +316,16 @@ max_shape_positions: number = 250000
 # first and a binding handler has no feet to read, and where the screen's block counts are taken.
 
 export render_world(ctx: OverlayWorldContext) {
+    world_frames = world_frames + 1
+    ctx.report_number("world_frames", world_frames)
+    # A screen another script opened over this one and the game then ended is a screen whose close the
+    # game asked once, on the top screen, so this script hears nothing (#1939). The world pass is the
+    # only call it still gets, so it clears the screen state here. The saved tab stays, so a later
+    # open still shows it.
+    if ctx.screen_closed_missed() {
+        active_screen = ""
+        dropdown_open = false
+    }
     level: Level = ctx.get_level()
     name: string = level.name()
     dimension: string = level.dimension()
@@ -4275,6 +4289,10 @@ local _config_default_on(index: number) bool {
 # whether or not the set is visible, and only visible sets join the total.
 
 local _count_all(ctx: OverlayWorldContext) {
+    # Before the early return, so a test sees a pass that found the counts valid too, and with the
+    # frame it ran on: the pass running at all, on a frame after the screen went away, is the
+    # question the screen's close is tested by (#1957).
+    ctx.report_number("count_frame", world_frames)
     if count_valid and count_state == state {
         return
     }

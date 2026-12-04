@@ -5540,6 +5540,62 @@ public class HostFunctions {
     }
 
     /**
+     * Publishes one number this world pass computed, for the mod's own tests to read with {@code
+     * TestTickContext.reported_number}. It is the only way a test can see a value the mod keeps
+     * where only the world pass runs, such as the counts a screen's pass publishes, because a test
+     * cannot reach a mod's own members (#1957).
+     *
+     * <p>A mod's value is one name's last report, so a pass that reports every frame keeps the
+     * value current and a name a pass stops reporting keeps what it last said. The values are
+     * forgotten when a test starts, so a test reads only what its own passes reported.
+     */
+    public static void OverlayWorldContext_report_number(
+            long contextId, String name, double value) {
+        if (!requireWorldContext("OverlayWorldContext.report_number", contextId)) return;
+        if (name.isEmpty()) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr,
+                    "OverlayWorldContext.report_number: The name has to be a name a test can read"
+                            + " the report back with, and was empty.");
+            return;
+        }
+        if (!Double.isFinite(value)) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr,
+                    "OverlayWorldContext.report_number: The value has to be finite, and was "
+                            + value
+                            + ".");
+            return;
+        }
+        String mod = GrugWorldOverlay.mod();
+        if (mod == null) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr,
+                    "OverlayWorldContext.report_number: The overlay is not one of a mod, so it has"
+                            + " no tests to report to.");
+            return;
+        }
+        GrugReportedNumbers.report(mod, name, value);
+    }
+
+    /**
+     * Whether this script's screen was ended without this script hearing {@code screen_closed},
+     * which happens when another script's screen was opened over it and the game ended the whole
+     * stack (#1939). The answer is taken, so one end is reported to the script once, and it is the
+     * pass that runs with no screen of this script's own open that asks it: a mod clears the screen
+     * state it kept, which nothing else resets.
+     *
+     * <p>A mod's own close of its screen, Escape on its own top screen, a hot reload and a world
+     * unload all ask {@code screen_closed}, so only a screen another script covered and then
+     * replaced or ended leaves this true. Only legal in {@code render_world()}.
+     */
+    public static boolean OverlayWorldContext_screen_closed_missed(long contextId) {
+        if (!requireWorldContext("OverlayWorldContext.screen_closed_missed", contextId))
+            return false;
+        return GrugOwnedScreens.takeMissedClose(GrugWorldOverlay.scriptHandle());
+    }
+
+    /**
      * Sets the depth test this frame's world geometry is drawn with: false draws it through the
      * blocks in front, as a guide a player can see behind a hill, and true hides it behind them.
      * The value in effect when the export returns is the one the loader applies to that export's
@@ -5865,6 +5921,17 @@ public class HostFunctions {
     public static boolean TestTickContext_world_overlay_drawn(long contextId) {
         if (!requireTickContext("TestTickContext.world_overlay_drawn", contextId)) return false;
         return GrugCore.getAdapter().worldOverlayDrawnForTest();
+    }
+
+    /**
+     * Test only: the last number the running test's mod published under {@code name} with {@code
+     * OverlayWorldContext.report_number}, or 0 when it published none since this test started. The
+     * values are forgotten when a test starts, so a value here is one this test's own world passes
+     * reported.
+     */
+    public static double TestTickContext_reported_number(long contextId, String name) {
+        if (!requireTickContext("TestTickContext.reported_number", contextId)) return 0.0;
+        return GrugReportedNumbers.number(GrugTestState.currentTestMod, name);
     }
 
     /**

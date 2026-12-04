@@ -8,6 +8,9 @@
 # file, the chrome's enable box is clicked so the state differs from the last save, and the save must
 # replace the marker with the new value. The box is clicked again and a second close must write the
 # value it had before, so a close that saved the text from before the click is caught too.
+# A last close goes through the host rather than Escape or the screen's X, which are the only closes
+# that do not run `_close_active`, and reads the mod's count pass on a world frame after it: the pass
+# has to stop there, which puts `screen_closed`'s own cleanup under test (#1957).
 # A dedicated server has no mod screen, so the leg ends before it opens one.
 started: bool = false
 opened: bool = false
@@ -21,7 +24,11 @@ reclosed: bool = false
 reread: bool = false
 restore_open: bool = false
 restored: bool = false
+counted: bool = false
+count_frame_cleared: bool = false
+count_checked: bool = false
 was_persistent: bool = false
+count_frame_at_close: number = 0
 first_enabled: string = ""
 save_present: bool = false
 save_state: string = ""
@@ -278,6 +285,50 @@ export tick(ctx: TestTickContext) {
         }
         restored = true
         ctx.not_done()
+        return
+    }
+
+    if not counted {
+        # The restore left the screen open, so the world pass under it takes the counts. The mod
+        # publishes the frame its count pass last ran on, and a value other than none proves the
+        # pass runs while the screen is open, so a pass that never ran cannot pass this case
+        # trivially (#1957). This close goes through the host, which takes the screen away the way
+        # the game does and asks screen_closed on the loader's next client tick, and that export is
+        # what has to stop the pass: Escape and the X button clear active_screen themselves, so a
+        # close through them would pass with the screen_closed cleanup deleted.
+        if ctx.reported_number("count_frame") == 0 {
+            ctx.not_done()
+            return
+        }
+        ctx.close_screen()
+        counted = true
+        ctx.not_done()
+        return
+    }
+
+    if not count_frame_cleared {
+        if ctx.screen_open() {
+            ctx.not_done()
+            return
+        }
+        # The frame the count pass has to have been left behind, read once the screen is gone.
+        count_frame_at_close = ctx.reported_number("world_frames")
+        count_frame_cleared = true
+        ctx.not_done()
+        return
+    }
+
+    if not count_checked {
+        # Two frames past the close, so the answer does not depend on which of them the close landed
+        # on, and a test read that lands between a frame's own reports cannot look at an older one.
+        frames_now: number = ctx.reported_number("world_frames")
+        if frames_now < count_frame_at_close + 2 {
+            ctx.not_done()
+            return
+        }
+        count_frame: number = ctx.reported_number("count_frame")
+        ctx.assert(count_frame <= count_frame_at_close, String.concat("A world frame after the host closed the screen should take no counts, and the count pass last ran on frame ", String.concat(String.from_number(count_frame), String.concat(", after the close was read on frame ", String.from_number(count_frame_at_close)))))
+        count_checked = true
         return
     }
 

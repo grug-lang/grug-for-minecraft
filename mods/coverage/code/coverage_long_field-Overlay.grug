@@ -4,14 +4,20 @@
 # text back through screen_widget_changed and the mod's text was silently truncated. A test cannot
 # ask a screen export for its state directly, so screen_init writes the text it declared to
 # screen_long_field/declared.txt and every edit writes what the field holds to
-# screen_long_field/edited.txt.
+# screen_long_field/edited.txt. screen_init also clears screen_long_field/frame.txt and the first
+# frame writes it back, which is how a test waits for this screen to be the one up after another
+# script's screen was opened over (#1939): declared.txt holds the same text on every open, so its
+# presence alone does not say which open wrote it.
 screen: Screen = Screen.new()
 field: Option[Widget] = Option.new()
+frame_written: bool = false
 
 export world_key(ctx: OverlayWorldKeyContext) {
-    # L is this overlay's open key and no other coverage overlay reads it.
+    # L is this overlay's open key and no other coverage overlay reads it. It opens over whatever is
+    # there, which is the same as opening on an empty stack but lets another script of this mod show
+    # a screen first, so a test can cover that script's close (#1939).
     if ctx.key() == 76 {
-        screen.open()
+        screen.open_over()
     }
 }
 
@@ -20,9 +26,18 @@ export screen_init(ctx: ScreenInitContext) {
     field.set(declared)
     files: File = File.open(r"files")
     files.write_text("screen_long_field/declared.txt", declared.text())
+    # Each open starts with no frame of its own, so a test that waited for one before a previous
+    # open cannot read it as this open's frame.
+    frame_written = false
+    files.write_text("screen_long_field/frame.txt", "")
 }
 
 export screen_render(ctx: OverlayRenderContext) {
+    if not frame_written {
+        frame_written = true
+        files: File = File.open(r"files")
+        files.write_text("screen_long_field/frame.txt", "long")
+    }
     ctx.draw_text("long field", 10, 10, Color.rgb(255, 255, 255))
 }
 
