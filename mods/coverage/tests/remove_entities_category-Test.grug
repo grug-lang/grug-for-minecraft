@@ -1,0 +1,16 @@
+# remove_entities takes every mob of a category out of the level, whether the game's spawner or a
+# test's spawn_mob put it there. This spawns one passive mob, which is tracked as the test's own, and
+# removes the category, so the tracked removal runs on a mob the test itself put down. The counts are
+# read in the same tick, so the game's own spawner cannot add one between the spawn and the removal.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    mob_id: string = "Pig"
+    if me.loader_name() == "1.20.6-forge" {
+        mob_id = "minecraft:pig"
+    }
+    ctx.spawn_mob(level, mob_id, origin.x(), origin.y(), origin.z())
+    ctx.assert(level.count_mobs("passive") > 0, "The spawned mob should be a passive mob.")
+    ctx.remove_entities(level, "passive")
+    ctx.assert(level.count_mobs("passive") == 0, "Removing a category should take the mob the test spawned.")
+}

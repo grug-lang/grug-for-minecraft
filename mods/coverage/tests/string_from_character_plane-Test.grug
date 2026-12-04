@@ -1,0 +1,12 @@
+# A character outside the ASCII range is several bytes of UTF-8, and String.length counts it as the
+# one character it is, so a mod slicing a name written in another script cuts between characters and
+# not inside one. 20013 is a character of the basic plane, which UTF-8 writes in three bytes, and
+# 128512 is one outside it, which takes four.
+export tick(ctx: TestTickContext) {
+    basic: string = String.from_character(20013)
+    outside: string = String.from_character(128512)
+
+    ctx.assert(String.length(basic) == 1, "A three-byte character should count as one.")
+    ctx.assert(String.length(outside) == 1, "A four-byte character should count as one.")
+    ctx.assert(String.length(String.concat(basic, outside)) == 2, "Two characters should count as two.")
+}

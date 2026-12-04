@@ -1,0 +1,6 @@
+# String.from_character takes a whole code point, so a fractional one is reported rather than
+# truncated to the character before it, which would draw a different glyph than the mod named.
+export tick(ctx: TestTickContext) {
+    ctx.expect_error("String.from_character: The code has to be a whole number from 1 to 1114111")
+    text: string = String.from_character(1.5)
+}
