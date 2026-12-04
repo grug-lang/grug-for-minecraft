@@ -32,8 +32,9 @@ line is then legal only for an entry the base commit's baseline already listed, 
 change adds to ``mod_api.json``. A change that deletes an implementation and lists the entry as a
 deliberate gap was implemented at base, so its line is new here and fails. The option is left out
 only by a caller that cannot read the base, and the removal rule is skipped then rather than guessed.
-``--assert-final`` is the closure check: it also fails while any ``temporary`` entry is listed, so it
-passes only when every gap left is graphical.
+``--assert-final`` is the closure check: it also fails while any ``temporary`` or ``stubbed`` entry
+is listed, so it passes only when every gap left is graphical, and it refuses a gap this change
+relabels as ``graphics`` when the base commit called it work.
 """
 
 from __future__ import annotations
@@ -166,8 +167,7 @@ def check(
         if kind == STUBBED:
             continue
         problems.append(
-            f"{name} is in contract_baseline.txt but the smoketest implements it;"
-            " remove that line"
+            f"{name} is in contract_baseline.txt but the smoketest implements it; remove that line"
         )
     for name in sorted(new_entries & missing_set):
         kind = entries.get(name, (None, None))[0]
@@ -196,11 +196,11 @@ def check(
                     f"{name} is still listed as {kind}; #1548 can close only when the one gap left"
                     f" is {GRAPHICS}"
                 )
-            elif base_entries is not None and base_entries.get(name) == TEMPORARY:
+            elif base_entries is not None and base_entries.get(name) in (TEMPORARY, STUBBED):
                 problems.append(
-                    f"{name} is listed as {GRAPHICS} here but as {TEMPORARY} at the base commit:"
-                    " moving a gap into the kind closure accepts hides that it is still work, so"
-                    " implement it instead, or leave the kind the base gave it"
+                    f"{name} is listed as {GRAPHICS} here but as {base_entries[name]} at the base"
+                    " commit: moving a gap into the kind closure accepts hides that it is still"
+                    " work, so implement it instead, or leave the kind the base gave it"
                 )
     return problems
 
