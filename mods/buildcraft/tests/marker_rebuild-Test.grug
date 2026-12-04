@@ -1,0 +1,179 @@
+# Covers a group's identity, from BuildCraft 2.2.14 (#2166): TileMarker.linkTo makes a new Origin
+# when neither marker has one, so a marker placed where a broken origin stood is a different group
+# from the broken group's survivors, whatever their coordinates say. The port saves the table on
+# every marker, so it saves the group's own nonce too, and a publish only reaches a marker whose
+# nonce matches.
+# O and P1 link on x, P2 joins through P1 so P1 is left out of the table while still holding the
+# group, Q1 joins on y, and Q2 joins through Q1 so Q1 is left out too. Breaking O unlinks P2 and Q2
+# and leaves P1 and Q1, the two markers only the shared Origin still reaches. A new marker N at O's
+# coordinates then links with G, a fresh marker beside it, and P1 later adopts H on its free z axis,
+# a click that publishes its table. P1's publish must reach Q1 and must not touch N.
+# The markers stand within four blocks of the test player, because every click is a real right click
+# and 1.20.6's client sends one only within the player's block interaction range.
+step: number = 0
+waited: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+
+    if step == 0 {
+        level.place_block(x, y, z + 2, "grug:marker")
+        level.place_block(x + 2, y, z + 2, "grug:marker")
+        ctx.use_block(level, x, y, z + 2)
+        step = 1
+        ctx.not_done()
+    } else if step == 1 {
+        marker: BlockEntity = _entity(ctx, level, x, y, z + 2)
+        if marker.get_saved_number("v0set") == 0 {
+            waited = waited + 1
+            ctx.assert(waited < 100, "The first click should link the x axis.")
+            ctx.not_done()
+            return
+        }
+
+        level.place_block(x + 3, y, z + 2, "grug:marker")
+        ctx.use_block(level, x + 3, y, z + 2)
+        step = 2
+        waited = 0
+        ctx.not_done()
+    } else if step == 2 {
+        marker: BlockEntity = _entity(ctx, level, x, y, z + 2)
+        if marker.get_saved_number("v0x") != x + 3 {
+            waited = waited + 1
+            ctx.assert(waited < 100, "The marker joining through the x vector should replace it.")
+            ctx.not_done()
+            return
+        }
+
+        level.place_block(x, y + 2, z + 2, "grug:marker")
+        ctx.use_block(level, x, y, z + 2)
+        step = 3
+        waited = 0
+        ctx.not_done()
+    } else if step == 3 {
+        marker: BlockEntity = _entity(ctx, level, x, y, z + 2)
+        if marker.get_saved_number("v1y") != y + 2 {
+            waited = waited + 1
+            ctx.assert(waited < 100, "The origin should adopt the marker on the y axis.")
+            ctx.not_done()
+            return
+        }
+
+        level.place_block(x, y + 3, z + 2, "grug:marker")
+        ctx.use_block(level, x, y + 3, z + 2)
+        step = 4
+        waited = 0
+        ctx.not_done()
+    } else if step == 4 {
+        marker: BlockEntity = _entity(ctx, level, x, y, z + 2)
+        if marker.get_saved_number("v1y") != y + 3 {
+            waited = waited + 1
+            ctx.assert(waited < 100, "The marker joining through the y vector should replace it.")
+            ctx.not_done()
+            return
+        }
+
+        over_x: BlockEntity = _entity(ctx, level, x + 2, y, z + 2)
+        over_y: BlockEntity = _entity(ctx, level, x, y + 2, z + 2)
+        ctx.assert(over_x.get_saved_number("linked") == 1, "The x vector the overwrite left out should still hold the group.")
+        ctx.assert(over_y.get_saved_number("linked") == 1, "The y vector the overwrite left out should still hold the group.")
+        ctx.assert(over_x.get_saved_number("v1y") == y + 3, "The left-out marker should see the table's y vector.")
+        ctx.break_block(level, x, y, z + 2)
+        step = 5
+        waited = 0
+        ctx.not_done()
+    } else if step == 5 {
+        if level.get_block(x, y, z + 2) != "minecraft:air" {
+            waited = waited + 1
+            ctx.assert(waited < 100, "The broken origin should be gone.")
+            ctx.not_done()
+            return
+        }
+
+        over_x: BlockEntity = _entity(ctx, level, x + 2, y, z + 2)
+        over_y: BlockEntity = _entity(ctx, level, x, y + 2, z + 2)
+        far_x: BlockEntity = _entity(ctx, level, x + 3, y, z + 2)
+        far_y: BlockEntity = _entity(ctx, level, x, y + 3, z + 2)
+        if over_x.get_saved_number("linked") == 0 or over_y.get_saved_number("linked") == 0 {
+            waited = waited + 1
+            ctx.assert(waited < 100, "The markers the table left out should survive the origin's break.")
+            ctx.not_done()
+            return
+        }
+        ctx.assert(far_x.get_saved_number("linked") == 0, "The broken origin's x vector should lose the group.")
+        ctx.assert(far_y.get_saved_number("linked") == 0, "The broken origin's y vector should lose the group.")
+
+        # The two markers the table named now hold no group; breaking them clears the new origin's
+        # scan so that the only markers it can reach are its fresh partner and the old survivors,
+        # which it refuses because they are linked.
+        ctx.break_block(level, x + 3, y, z + 2)
+        ctx.break_block(level, x, y + 3, z + 2)
+        step = 6
+        waited = 0
+        ctx.not_done()
+    } else if step == 6 {
+        if level.get_block(x + 3, y, z + 2) != "minecraft:air" or level.get_block(x, y + 3, z + 2) != "minecraft:air" {
+            waited = waited + 1
+            ctx.assert(waited < 100, "The markers the broken origin named should be gone.")
+            ctx.not_done()
+            return
+        }
+
+        level.place_block(x, y, z + 2, "grug:marker")
+        level.place_block(x + 1, y, z + 2, "grug:marker")
+        ctx.use_block(level, x, y, z + 2)
+        step = 7
+        waited = 0
+        ctx.not_done()
+    } else if step == 7 {
+        rebuilt: BlockEntity = _entity(ctx, level, x, y, z + 2)
+        if rebuilt.get_saved_number("linked") == 0 or rebuilt.get_saved_number("v0set") == 0 {
+            waited = waited + 1
+            ctx.assert(waited < 100, "The marker on the old origin's block should make a new group with the marker beside it.")
+            ctx.not_done()
+            return
+        }
+
+        ctx.assert(rebuilt.get_saved_number("axis") == 3, "The marker on the old origin's block should be the new origin.")
+        ctx.assert(rebuilt.get_saved_number("v0x") == x + 1, "The new origin's x vector should be its fresh partner.")
+        ctx.assert(rebuilt.get_saved_number("v1set") == 0, "The new group should have no y vector.")
+        ctx.assert(rebuilt.get_saved_number("v2set") == 0, "The new group should have no z vector.")
+
+        # P1's z axis is free, so a click on it adopts H there, which publishes its table. Its
+        # origin coordinates are the rebuilt origin's, and only the group's own nonce tells them
+        # apart.
+        level.place_block(x + 2, y, z, "grug:marker")
+        ctx.use_block(level, x + 2, y, z + 2)
+        step = 8
+        waited = 0
+        ctx.not_done()
+    } else {
+        over_y: BlockEntity = _entity(ctx, level, x, y + 2, z + 2)
+        if over_y.get_saved_number("v2set") == 0 {
+            waited = waited + 1
+            ctx.assert(waited < 100, "The old group should still publish to the marker its table left out.")
+            ctx.not_done()
+            return
+        }
+        ctx.assert(over_y.get_saved_number("v2z") == z, "The left-out marker should take the newly adopted z vector.")
+
+        # The rebuilt origin's table must be exactly what its own click made.
+        rebuilt: BlockEntity = _entity(ctx, level, x, y, z + 2)
+        ctx.assert(rebuilt.get_saved_number("axis") == 3, "The old group's publish should not make the rebuilt marker a vector.")
+        ctx.assert(rebuilt.get_saved_number("v0x") == x + 1, "The old group's publish should not replace the new x vector.")
+        ctx.assert(rebuilt.get_saved_number("v1set") == 0, "The old group's publish should not reach the rebuilt origin's y axis.")
+        ctx.assert(rebuilt.get_saved_number("v2set") == 0, "The old group's publish should not reach the rebuilt origin's z axis.")
+        ctx.assert(rebuilt.get_saved_number("x_max") == x + 1, "The rebuilt group's box should stay its own.")
+        ctx.assert(rebuilt.get_saved_number("z_max") == z + 2, "The rebuilt group's box should stay its own.")
+    }
+}
+
+local _entity(ctx: TestTickContext, level: Level, x: number, y: number, z: number) BlockEntity {
+    block_entity: Option[BlockEntity] = level.get_block_entity(x, y, z)
+    ctx.assert(block_entity.has(), "A placed marker should have a block entity.")
+    return block_entity.unwrap()
+}
