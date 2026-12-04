@@ -1148,10 +1148,21 @@ jobs:
         run: |
           store="loaders/${{ matrix.dir }}/run/grug_mod_files/buildguide/files"
           rm -rf "loaders/${{ matrix.dir }}/run/grug_mod_files"
+          wiped="$(mktemp)"
+          touch "$wiped"
           mkdir -p "$store/config"
           printf 'asyncEnabled = true\nshapeListRandomColorsDefaultEnabled = false\npersistenceEnabled = true\n' > "$store/config/buildguide.cfg"
           : > "$store/config/restart_proof.txt"
           xvfb-run -a -s "-screen 0 1280x720x24 +extension RANDR +extension GLX" .github/scripts/run-loader.sh "${{ matrix.dir }}" run
+          marker="$store/config/restart_state.txt"
+          # Refuse a store path that missed the mod's writable root, or a wipe that did not reach it:
+          # a marker older than the wipe is the suite's own, and a wrong $store has none. Either way
+          # the sentinel would not be beside the marker, both launches would skip, and the step would
+          # be green without checking the load.
+          if [ ! -f "$marker" ] || [ ! "$marker" -nt "$wiped" ]; then
+            echo "ERROR: the first launch did not write $marker after the wipe of the mod's store, so the restart proof would skip and pass." >&2
+            exit 1
+          fi
         env:
           GRUG_JAVA8: ${{ steps.java8.outputs.path }}
           GRUG_PREBUILT_GRUG_RS: ${{ github.workspace }}/.grug-ci/libgruggers.a
