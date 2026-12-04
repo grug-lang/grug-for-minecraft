@@ -143,6 +143,18 @@ export tick(ctx: TestTickContext) {
         return
     }
 
+    # The press closed the screen in the previous tick, so the frames that drew it must not answer
+    # for the world it revealed (#2071). The host's close notes the screen, which leaves the count
+    # at one on this tick; without that note it is already zero.
+    if waited == 0 {
+        ctx.assert(not ctx.world_settled(), "A settle answer built from the frames that drew the closed screen must not outlive it.")
+    }
+    if not ctx.world_settled() {
+        waited = waited + 1
+        ctx.assert(waited < 600, "The world should settle again after the screen closes.")
+        ctx.not_done()
+        return
+    }
     files: File = File.open(r"files")
     ctx.assert(files.read_text("screen_reopen/state.txt").unwrap() == "closed", "The armed press should close the screen.")
     ctx.assert(not ctx.screen_open(), "The close-only answer should leave no screen open.")
