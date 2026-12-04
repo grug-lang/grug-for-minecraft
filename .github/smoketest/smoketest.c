@@ -4558,6 +4558,8 @@ static union grug_value spawn_mob_common(const union grug_value a[], bool track,
     m->category = category;
     m->spawned = true;
     m->tracked = track;
+    // The mob is in the world, so a settle answer taken before the spawn is out of date (#2169).
+    world_written(2);
     return none();
 }
 static union grug_value TTC_spawn_mob(ARGS) {
@@ -4768,10 +4770,14 @@ static union grug_value TTC_remove_entities(ARGS) {
     const char* kind = a[2]._string;
     if (!strcmp(kind, "item")) {
         remove_item_entities();
+        // The removed entities are gone from the world, so a settle answer taken before the
+        // removal is out of date (#2169).
+        world_written(2);
         return none();
     }
     if (is_mob_category(kind)) {
         remove_mob_category(kind);
+        world_written(2);
         return none();
     }
     return fail("TestTickContext.remove_entities: The category has to be one of hostile, passive, water, and was \"%s\".", kind);
