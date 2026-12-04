@@ -70,12 +70,14 @@ oz: number = 0
 fill_z: number = 0
 wait_tries: number = 0
 
-# The pair of captures _settled reuses, how many captures in a row have matched, how many attempts
-# it has made, and which of the pair holds the older image. The pair is fixed because a fresh
-# ctx.screenshot() per attempt roots a new image in the session for the rest of the run (#2076).
+# The pair of captures _settled reuses, how many captures in a row have matched under the floor, how
+# many of those matched exactly, how many attempts it has made, and which of the pair holds the older
+# image. The pair is fixed because a fresh ctx.screenshot() per attempt roots a new image in the
+# session for the rest of the run (#2076).
 settle_a: Option[Screenshot] = Option.new()
 settle_b: Option[Screenshot] = Option.new()
 settle_run: number = 0
+settle_exact: number = 0
 settle_tries: number = 0
 settle_flip: bool = false
 
@@ -84,6 +86,7 @@ settle_flip: bool = false
 strip_a: Option[Screenshot] = Option.new()
 strip_b: Option[Screenshot] = Option.new()
 strip_run: number = 0
+strip_exact: number = 0
 strip_tries: number = 0
 strip_flip: bool = false
 
@@ -407,6 +410,7 @@ export tick(ctx: TestTickContext) {
             return
         }
         settle_run = 0
+        settle_exact = 0
         settle_tries = 0
         step = 25
         ctx.not_done()
@@ -428,6 +432,7 @@ export tick(ctx: TestTickContext) {
 
     if step == 26 {
         settle_run = 0
+        settle_exact = 0
         settle_tries = 0
         _open(ctx)
         step = 27
@@ -538,6 +543,7 @@ export tick(ctx: TestTickContext) {
             return
         }
         settle_run = 0
+        settle_exact = 0
         settle_tries = 0
         step = 39
         ctx.not_done()
@@ -560,6 +566,7 @@ export tick(ctx: TestTickContext) {
 
     if step == 40 {
         settle_run = 0
+        settle_exact = 0
         settle_tries = 0
         _open(ctx)
         step = 41
@@ -636,6 +643,7 @@ export tick(ctx: TestTickContext) {
             return
         }
         settle_run = 0
+        settle_exact = 0
         settle_tries = 0
         step = 49
         ctx.not_done()
@@ -658,6 +666,7 @@ export tick(ctx: TestTickContext) {
 
     if step == 50 {
         settle_run = 0
+        settle_exact = 0
         settle_tries = 0
         _open(ctx)
         step = 51
@@ -775,6 +784,7 @@ export tick(ctx: TestTickContext) {
             return
         }
         settle_run = 0
+        settle_exact = 0
         settle_tries = 0
         step = 64
         ctx.not_done()
@@ -796,6 +806,7 @@ export tick(ctx: TestTickContext) {
 
     if step == 65 {
         settle_run = 0
+        settle_exact = 0
         settle_tries = 0
         _open(ctx)
         step = 66
@@ -906,6 +917,7 @@ export tick(ctx: TestTickContext) {
             return
         }
         settle_run = 0
+        settle_exact = 0
         settle_tries = 0
         step = 78
         ctx.not_done()
@@ -929,6 +941,7 @@ export tick(ctx: TestTickContext) {
 
     if step == 79 {
         settle_run = 0
+        settle_exact = 0
         settle_tries = 0
         _open(ctx)
         step = 80
@@ -1017,6 +1030,7 @@ export tick(ctx: TestTickContext) {
             return
         }
         settle_run = 0
+        settle_exact = 0
         settle_tries = 0
         step = 89
         ctx.not_done()
@@ -1141,6 +1155,7 @@ export tick(ctx: TestTickContext) {
 
     if step == 102 {
         strip_run = 0
+        strip_exact = 0
         strip_tries = 0
         ctx.stall(1200)
         step = 103
@@ -1196,6 +1211,7 @@ export tick(ctx: TestTickContext) {
 
     if step == 108 {
         strip_run = 0
+        strip_exact = 0
         strip_tries = 0
         ctx.stall(1200)
         step = 109
@@ -1365,6 +1381,11 @@ local _guide_drawn(ctx: TestTickContext, x1: number, y1: number, x2: number, y2:
 # about six hundred attempts (#2076). A frame that still moves after 400 attempts now fails the test
 # and names itself, instead of consuming its ticks. The crop is the golden's own, so what the run
 # compares is what the golden compares. See #1752.
+# The floor those forty captures use is not the question the golden asks, though: it ignores a
+# channel that moves by 8 or less, while `equals` compares every channel exactly, so a frame that
+# settled under it can be one the golden rejects (#2085). The last three captures must therefore
+# also be `same_as` each other, the exact comparison `equals` performs at tolerance 0, which makes
+# the frame it captures byte-identical by construction.
 
 local _settled(ctx: TestTickContext, x1: number, y1: number, x2: number, y2: number) bool {
     settle_tries = settle_tries + 1
@@ -1376,6 +1397,7 @@ local _settled(ctx: TestTickContext, x1: number, y1: number, x2: number, y2: num
         settle_a.set(ctx.screenshot().capture(x1, y1, x2, y2))
         settle_b.set(ctx.screenshot().capture(x1, y1, x2, y2))
         settle_run = 0
+        settle_exact = 0
         settle_flip = false
         return false
     }
@@ -1386,6 +1408,11 @@ local _settled(ctx: TestTickContext, x1: number, y1: number, x2: number, y2: num
         } else {
             settle_run = settle_run + 1
         }
+        if settle_b.unwrap().same_as(settle_a.unwrap()) {
+            settle_exact = settle_exact + 1
+        } else {
+            settle_exact = 0
+        }
     } else {
         settle_a.set(settle_a.unwrap().capture(x1, y1, x2, y2))
         if settle_a.unwrap().change_from(settle_b.unwrap()) > 0 {
@@ -1393,9 +1420,14 @@ local _settled(ctx: TestTickContext, x1: number, y1: number, x2: number, y2: num
         } else {
             settle_run = settle_run + 1
         }
+        if settle_a.unwrap().same_as(settle_b.unwrap()) {
+            settle_exact = settle_exact + 1
+        } else {
+            settle_exact = 0
+        }
     }
     settle_flip = not settle_flip
-    return settle_run >= 39
+    return settle_run >= 39 and settle_exact >= 2
 }
 
 # True once forty captures of the chrome's count strip in a row agree. The strip holds the two block
@@ -1403,6 +1435,11 @@ local _settled(ctx: TestTickContext, x1: number, y1: number, x2: number, y2: num
 # and it is stable once the shape's generation has finished. It keeps its own pair because the strip
 # is a different rectangle from the world crops, and comparing captures of two sizes is an error
 # rather than a difference (#2085).
+# The floor those forty captures use is not the question the golden asks, though: it ignores a
+# channel that moves by 8 or less, while `equals` compares every channel exactly, so a frame that
+# settled under it can be one the golden rejects (#2085). The last three captures must therefore
+# also be `same_as` each other, the exact comparison `equals` performs at tolerance 0, which makes
+# the frame it captures byte-identical by construction.
 
 local _strip_settled(ctx: TestTickContext) bool {
     strip_tries = strip_tries + 1
@@ -1414,6 +1451,7 @@ local _strip_settled(ctx: TestTickContext) bool {
         strip_a.set(ctx.screenshot().capture(0, 0, 1280, 30))
         strip_b.set(ctx.screenshot().capture(0, 0, 1280, 30))
         strip_run = 0
+        strip_exact = 0
         strip_flip = false
         return false
     }
@@ -1424,6 +1462,11 @@ local _strip_settled(ctx: TestTickContext) bool {
         } else {
             strip_run = strip_run + 1
         }
+        if strip_b.unwrap().same_as(strip_a.unwrap()) {
+            strip_exact = strip_exact + 1
+        } else {
+            strip_exact = 0
+        }
     } else {
         strip_a.set(strip_a.unwrap().capture(0, 0, 1280, 30))
         if strip_a.unwrap().change_from(strip_b.unwrap()) > 0 {
@@ -1431,9 +1474,14 @@ local _strip_settled(ctx: TestTickContext) bool {
         } else {
             strip_run = strip_run + 1
         }
+        if strip_a.unwrap().same_as(strip_b.unwrap()) {
+            strip_exact = strip_exact + 1
+        } else {
+            strip_exact = 0
+        }
     }
     strip_flip = not strip_flip
-    return strip_run >= 39
+    return strip_run >= 39 and strip_exact >= 2
 }
 
 # Types a number into a property row's field and presses its Set: the field at (315, 80 + 20*row) is
