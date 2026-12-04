@@ -259,6 +259,9 @@ static bool mod_screen_scroll(double x, double y, double delta);
 static void mod_screen_render(void);
 static void mod_screen_close_open(void);
 static void note_screen_closed(void);
+// Defined with the screen stack, which owns the scripts a covered screen belongs to.
+static bool take_missed_close(void* entity);
+static void clear_missed_closes(void);
 static void screen_creation_begin(void);
 static void screen_creation_end(void* entity);
 static void free_test_state(void) {
@@ -623,6 +626,9 @@ static double player_x = 8.5, player_y = 65.0, player_z = 8.5;
 static uint64_t world_render_fn, world_key_fn, world_binding_fn;
 static bool world_overlay_drawn_flag;
 static const char* world_pass_mod;
+// The overlay script whose world export is running, which screen_closed_missed answers for: a
+// script is what a covered screen is reported to, because one mod may have more than one script.
+static void* world_pass_script;
 // The one entity per overlay file, made by make_overlays below and asked by the world passes here.
 struct overlay {
     void* entity;
@@ -680,6 +686,45 @@ static bool frame_asked_a_row;
 // How many rows the open screen's frames have asked since its open time began, which
 // TestTickContext.rows_asked answers and note_screen_opened starts again at 0.
 static long rows_asked;
+// The numbers a mod's world pass published for its own tests (#1957), by mod and then by name. A
+// test reads its own mod's entries with TestTickContext.reported_number, so the values live in this
+// JVM's test state and not in the mod: the real host keeps them per mod for the same reason, and
+// clears them when a test starts so one test never reads a value another published.
+struct reported_number {
+    char* mod;
+    char* name;
+    double value;
+};
+static struct reported_number* reported_numbers;
+static size_t nreported_numbers, capreported_numbers;
+static void clear_reported_numbers(void) {
+    for (size_t i = 0; i < nreported_numbers; i++) {
+        free(reported_numbers[i].mod);
+        free(reported_numbers[i].name);
+    }
+    nreported_numbers = 0;
+}
+static void report_number_value(const char* mod, const char* name, double value) {
+    for (size_t i = 0; i < nreported_numbers; i++) {
+        if (strcmp(reported_numbers[i].mod, mod) || strcmp(reported_numbers[i].name, name)) continue;
+        reported_numbers[i].value = value;
+        return;
+    }
+    if (nreported_numbers == capreported_numbers) {  // SMOKETEST_EXCL_BRANCH: the committed tests report fewer names than the first allocation holds
+        capreported_numbers = capreported_numbers ? capreported_numbers * 2 : 8;
+        reported_numbers = xrealloc(reported_numbers, capreported_numbers * sizeof *reported_numbers);
+    }
+    reported_numbers[nreported_numbers].mod = xstrdup(mod);
+    reported_numbers[nreported_numbers].name = xstrdup(name);
+    reported_numbers[nreported_numbers].value = value;
+    nreported_numbers++;
+}
+static double reported_number_value(const char* mod, const char* name) {
+    for (size_t i = 0; i < nreported_numbers; i++)
+        if (!strcmp(reported_numbers[i].mod, mod) && !strcmp(reported_numbers[i].name, name))
+            return reported_numbers[i].value;
+    return 0.0;
+}
 
 struct impl { const char* cls; const char* name; host_fn fn; };
 // An implementation registers itself where it is defined, with REGISTER right after its function,
@@ -873,6 +918,16 @@ static union grug_value TTC_get_spawn_squares(ARGS) {
     return id(toy_scan(a[1]._number));
 }
 REGISTER("TestTickContext", "get_spawn_squares", TTC_get_spawn_squares);
+
+// The last number the running test's mod published with OverlayWorldContext.report_number, or 0
+// when it published none since this test started (#1957). The smoketest keeps one tick context for
+// the whole test rather than one per call, so the host's refusal of a context saved for later is
+// not modelled here, as no other TestTickContext entry models it; the Java unit test covers it.
+static union grug_value TTC_reported_number(ARGS) {
+    UNUSED;
+    return num(reported_number_value(cur_test_mod, a[1]._string));
+}
+REGISTER("TestTickContext", "reported_number", TTC_reported_number);
 
 // =============================================================================================
 // SECTION: Test (the entity me)
@@ -2322,6 +2377,7 @@ static double camera_x, camera_y, camera_z;
 static void clear_world_overlays(void) {
     world_overlay_drawn_flag = false;
     world_pass_mod = NULL;
+    world_pass_script = NULL;
 }
 // Asks one export of every overlay of the running test's mod, with a fresh context of the given
 // kind. A file without the export answers false and no error; an error the export raised is
@@ -2339,8 +2395,10 @@ static void ask_world_overlays(uint64_t fn, enum kind kind, const char* name) {
         objs[ctx - 1].x = world_pass_serial;
         union grug_value arg = id(ctx);
         world_pass_mod = overlays[i].mod;
+        world_pass_script = overlays[i].entity;
         bool ran = call_export(overlays[i].entity, fn, &arg, 1, err);
         world_pass_mod = NULL;
+        world_pass_script = NULL;
         world_pass_serial = 0;
         if (!ran) continue;
         if (err[0] && !bg_missing[0]) snprintf(bg_missing, sizeof bg_missing, "an overlay's %.100s stopped: %.3900s", name, err);
@@ -4919,6 +4977,31 @@ static union grug_value OverlayWorldContext_get_spawn_squares(ARGS) {
     return id(toy_scan(a[1]._number));
 }
 REGISTER("OverlayWorldContext", "get_spawn_squares", OverlayWorldContext_get_spawn_squares);
+// The number a world pass publishes for its own tests to read (#1957). The mod that owns the pass
+// owns the values, and a test reads only its own mod's, which is why the pass's mod is the key.
+static union grug_value OverlayWorldContext_report_number(ARGS) {
+    UNUSED;
+    if (!pass_ctx(a, K_WORLD_CTX, "OverlayWorldContext.report_number", "render_world")) return none();
+    // A name a test cannot ask for, or a value that is not finite, publishes nothing and is
+    // reported instead. No committed mod asks for either, because an err raised in render_world
+    // fails its own test run, so the refusals are covered by HostFunctionsWorldOverlayContextTest
+    // in the Java unit tests.
+    if (!a[1]._string[0]) return fail("OverlayWorldContext.report_number: The name has to be a name a test can read the report back with, and was empty.");  // SMOKETEST_EXCL: no committed mod reports from render_world with a name a test cannot ask for
+    if (!isfinite(a[2]._number)) return fail("OverlayWorldContext.report_number: The value has to be finite, and was not.");  // SMOKETEST_EXCL: no committed mod reports a value that is not finite
+    if (!world_pass_mod) return fail("OverlayWorldContext.report_number: The overlay is not one of a mod, so it has no tests to report to.");  // SMOKETEST_EXCL: ask_world_overlays sets the mod for every world pass it opens
+    report_number_value(world_pass_mod, a[1]._string, a[2]._number);
+    return none();
+}
+REGISTER("OverlayWorldContext", "report_number", OverlayWorldContext_report_number);
+// Whether this script's screen was ended without this script hearing screen_closed, which a screen
+// of another script covering it and the game then ending the stack causes (#1939). The answer is
+// taken, so one end is reported to the script once.
+static union grug_value OverlayWorldContext_screen_closed_missed(ARGS) {
+    UNUSED;
+    if (!pass_ctx(a, K_WORLD_CTX, "OverlayWorldContext.screen_closed_missed", "render_world")) return boolean(false);
+    return boolean(take_missed_close(world_pass_script));
+}
+REGISTER("OverlayWorldContext", "screen_closed_missed", OverlayWorldContext_screen_closed_missed);
 // A line or a triangle is a mark: the frame drew the mod's overlay, which world_overlay_drawn
 // answers. The color is a Color, and the positions have to be finite.
 static union grug_value OverlayWorldContext_draw_line(ARGS) {
@@ -6387,6 +6470,29 @@ static bool creating_overlay_script;
 static uint64_t screen_init_fn = UINT64_MAX, screen_render_fn = UINT64_MAX, screen_click_fn = UINT64_MAX;
 static uint64_t screen_key_fn = UINT64_MAX, screen_scroll_fn = UINT64_MAX, screen_widget_changed_fn = UINT64_MAX;
 static uint64_t screen_list_row_fn = UINT64_MAX, screen_closed_fn = UINT64_MAX;
+// The scripts whose screen the game ended without asking their screen_closed (#1939), as the
+// script entity whose screen was covered. One entry per script, taken by the first world pass that
+// asks, so one end is reported once even when two of the script's screens were covered.
+static void** missed_close_scripts;
+static size_t nmissed_close_scripts, capmissed_close_scripts;
+static void clear_missed_closes(void) { nmissed_close_scripts = 0; }
+static void note_missed_close(void* entity) {
+    for (size_t i = 0; i < nmissed_close_scripts; i++)
+        if (missed_close_scripts[i] == entity) return;
+    if (nmissed_close_scripts == capmissed_close_scripts) {  // SMOKETEST_EXCL_BRANCH: the committed tests cover at most two scripts at once, under the first allocation
+        capmissed_close_scripts = capmissed_close_scripts ? capmissed_close_scripts * 2 : 8;
+        missed_close_scripts = xrealloc(missed_close_scripts, capmissed_close_scripts * sizeof *missed_close_scripts);
+    }
+    missed_close_scripts[nmissed_close_scripts++] = entity;
+}
+static bool take_missed_close(void* entity) {
+    for (size_t i = 0; i < nmissed_close_scripts; i++) {
+        if (missed_close_scripts[i] != entity) continue;
+        missed_close_scripts[i] = missed_close_scripts[--nmissed_close_scripts];
+        return true;
+    }
+    return false;
+}
 
 static const char* widget_kind_name(enum widget_kind kind) { return widget_kind_names[kind]; }
 
@@ -6659,6 +6765,10 @@ static void end_stack_for(struct owned_screen* recipient) {
     if (!recipient) return;
     for (size_t i = nscreen_stack; i > 0; i--) {
         struct owned_screen* s = screen_stack[i - 1];
+        // Every screen of another script than the one the game asks ends without hearing its own
+        // close, so its script is told in its next world pass instead (#1939). The screen the
+        // press reached is the one screen_closed runs on and gets no note.
+        if (s->entity != recipient->entity) note_missed_close(s->entity);
         s->open = false;
         drop_widgets(s);
     }
@@ -6728,11 +6838,15 @@ static union grug_value Screen_open(ARGS) {
     // open replaces the whole stack, as the reference's showScreen replaces the one screen it
     // shows: every screen that was open is ended without screen_closed, and the screen being
     // opened wins. The toy world is always loaded, so the game's no-world refusal is not modelled.
+    // A screen of another script is told in its next world pass instead (#1939), and the opener's
+    // own pending note is cleared because it now has a screen of its own open again.
     for (size_t i = 0; i < nscreen_stack; i++) {
         struct owned_screen* old = screen_stack[i];
+        if (old->entity != s->entity) note_missed_close(old->entity);
         old->open = false;
         drop_widgets(old);
     }
+    take_missed_close(s->entity);
     nscreen_stack = 0;
     open_owned_screen = NULL;
     // A mod screen is the client's current screen, so the container screen underneath it is gone.
@@ -6769,6 +6883,9 @@ static union grug_value Screen_open_over(ARGS) {
     screen_be = 0;
     carried_has = false;
     if (open_owned_screen) open_owned_screen->open = false;
+    // The script now has a screen of its own open, so a close noted before it is superseded and a
+    // later screen_closed_missed answers false for it (#1939).
+    take_missed_close(s->entity);
     note_screen_opened();
     last_row_error[0] = 0;
     screen_stack_push(s);
@@ -8230,6 +8347,8 @@ static int run_test(const char* label, uint64_t file_id, uint64_t tick_fn, uint6
     clear_scans();
     clear_world_overlays();
     clear_overlays();
+    clear_reported_numbers();
+    clear_missed_closes();
     note_test_mod(label);
     nblockdefs = 0;
     max_ticks = 200;

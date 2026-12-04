@@ -1,13 +1,16 @@
 # The game ends a covered script's screen without asking that script's screen_closed: Escape asks it
 # once, on the screen that was on top (#1939). This test builds that stack from two scripts of this
-# mod, `coverage_screen` below and `coverage_long_field` above, and proves the covered script hears
-# the end in its next world pass, which is the only call it still gets. The long-field script's open
-# key works here because a test press asks every overlay script of the running test's mod.
+# mod, with two of `coverage_screen`'s own screens below and `coverage_long_field` above, and proves
+# the covered script hears the end in its next world pass, which is the only call it still gets, and
+# that both covered screens are one report rather than one each. The long-field script's open key
+# works here because a test press asks every overlay script of the running test's mod.
 # A loader without the screen host answers an err to Screen.open, so the test returns early there,
 # and it ends early on the dedicated server, whose joined client owns the screen.
 started: bool = false
 step: number = 0
 waited: number = 0
+screen_waited: number = 0
+settled: bool = false
 
 export init(ctx: TestInitContext) {
     ctx.set_max_ticks(2000)
@@ -32,12 +35,15 @@ export tick(ctx: TestTickContext) {
         }
         waited = 0
         if ctx.screen_open() {
+            screen_waited = screen_waited + 1
+            ctx.assert(screen_waited < 200, "No screen should be open before the test opens its own.")
             ctx.not_done()
             return
         }
+        screen_waited = 0
         # Z clears the stack markers, so the files this test reads are its own.
         ctx.press_world_key(90, false)
-        # H opens this script's screen, and the next step opens the long-field script's over it.
+        # H opens this script's screen, and the next step opens its other screen over it.
         ctx.press_world_key(72, false)
         step = 1
         ctx.not_done()
@@ -59,8 +65,10 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
-        # L reaches the long-field script, whose screen opens over this script's open one.
-        ctx.press_world_key(76, false)
+        # B arms the open_over the next click asks for, which puts this script's other screen over
+        # the first one.
+        took: bool = ctx.press_screen_key(66, false, false, true)
+        ctx.assert(took, "B should reach screen_key, which arms the open_over.")
         step = 2
         waited = 0
         ctx.not_done()
@@ -68,6 +76,33 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 2 {
+        ctx.click_screen(200, 60, 0)
+        step = 3
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    if step == 3 {
+        # Both screens belong to the script that will be covered, so the name in the marker is the
+        # frame of the second one, which the covered script stops drawing once it is covered.
+        files: File = File.open(r"files")
+        marker: Option[string] = files.read_text("screen_stack/frame.txt")
+        if not marker.has() or marker.unwrap() != "other" {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The other screen should draw a frame before the second script covers it.")
+            ctx.not_done()
+            return
+        }
+        # L reaches the long-field script, whose screen opens over both screens of this script.
+        ctx.press_world_key(76, false)
+        step = 4
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    if step == 4 {
         # The long-field screen has to be the one up before Escape, or Escape would end only this
         # script's screen and the covered-close case would not be reached. Its own frame marker is
         # cleared when it opens, so a marker from an earlier open cannot stand in for this one.
@@ -79,16 +114,19 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
-        took: bool = ctx.press_screen_key(256, false, false, true)
-        ctx.assert(took, "Escape is the game's own close of the whole stack.")
-        step = 3
+        # Escape is the game's own close of the whole stack, and the long-field screen is the one it
+        # asks, so both screens of this script end without hearing screen_closed. The screen that
+        # took the press has no screen_key export, so the press's own answer is not what ends the
+        # stack and the next step asserts the stack is gone instead.
+        ctx.press_screen_key(256, false, false, true)
+        step = 5
         waited = 0
         ctx.not_done()
         return
     }
 
-    if step == 3 {
-        ctx.assert(not ctx.screen_open(), "Escape should end both screens of the stack.")
+    if step == 5 {
+        ctx.assert(not ctx.screen_open(), "Escape should end both scripts' screens.")
         # The covered script's world pass takes the close and publishes the count, which the game
         # asks no screen export for this script with no screen of its own left (#1939).
         if ctx.reported_number("missed_closes") < 1 {
@@ -97,13 +135,21 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
+        if not settled {
+            # One more frame: a note for each covered screen would be taken on a later world pass,
+            # so the count has to stay one after that pass ran.
+            settled = true
+            ctx.not_done()
+            return
+        }
+        ctx.assert(ctx.reported_number("missed_closes") == 1, "Both covered screens of the script should be one close, reported once.")
         # The script that received the press is the one the stack asks, and the long-field script has
         # no screen_closed export, so the covered script is the only one that could have heard the
         # end through screen_closed, and its own counter still reads none.
         files: File = File.open(r"files")
         closed: Option[string] = files.read_text("screen_stack/closed.txt")
         ctx.assert(not closed.has() or closed.unwrap() == "", "The covered script should not hear screen_closed for a screen it no longer had open.")
-        step = 4
+        step = 6
         return
     }
 }

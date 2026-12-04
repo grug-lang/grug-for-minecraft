@@ -5585,9 +5585,10 @@ public class HostFunctions {
      * pass that runs with no screen of this script's own open that asks it: a mod clears the screen
      * state it kept, which nothing else resets.
      *
-     * <p>A mod's own close of its screen, Escape on its own top screen, a hot reload and a world
-     * unload all ask {@code screen_closed}, so only a screen another script covered and then
-     * replaced or ended leaves this true. Only legal in {@code render_world()}.
+     * <p>Only a screen another script covered leaves this true: the screen on top when the game
+     * ends the stack hears {@code screen_closed}, and a screen the script closed itself needs no
+     * note because the script made the close. A screen the script opens again clears the note. Only
+     * legal in {@code render_world()}.
      */
     public static boolean OverlayWorldContext_screen_closed_missed(long contextId) {
         if (!requireWorldContext("OverlayWorldContext.screen_closed_missed", contextId))
