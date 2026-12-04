@@ -612,8 +612,10 @@ static void clear_scans(void) {
 }
 // The camera and the local player's feet a world frame draws from (#1255). A test moves the feet
 // with TestTickContext.set_player_position; run_test puts them back around the room before every
-// test, the way the room is put back.
-static double player_x = 8.5, player_y = 67.5, player_z = 8.5;
+// test, the way the room is put back: the origin less the 3 block lift and the eye's 1.62, which is
+// the room's floor block. The initializer is that same feet, so a read before the first run_test
+// agrees with the reset.
+static double player_x = 8.5, player_y = 65.0, player_z = 8.5;
 // The drawn mark a world frame sets and the passes' exports, which main() looks up once. The
 // overlays themselves are the one entity per file that make_overlays creates: the host gives each
 // overlay file one handle for every export, so a member render_hud sets is the one render_world and
@@ -2337,7 +2339,7 @@ static void ask_world_overlays(uint64_t fn, enum kind kind, const char* name) {
 }
 static void overlay_render_world(void) {
     camera_x = player_x;
-    camera_y = player_y + 1.62;  // the eye, as TestTickContext.camera answers it
+    camera_y = player_y + (double)1.62F;  // the eye, as TestTickContext.camera answers it
     camera_z = player_z;
     if (world_render_fn != UINT64_MAX) ask_world_overlays(world_render_fn, K_WORLD_CTX, "render_world");
 }
