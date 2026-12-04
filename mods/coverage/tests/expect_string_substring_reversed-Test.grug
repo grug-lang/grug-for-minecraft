@@ -1,0 +1,7 @@
+# String.substring takes the text from start up to but not including end, so an end before the
+# start names no text at all and is reported rather than read as an empty text, which a mod could
+# mistake for a name it really cut away.
+export tick(ctx: TestTickContext) {
+    ctx.expect_error("String.substring: The range has to be whole numbers")
+    text: string = String.substring("abc", 2, 1)
+}

@@ -12,4 +12,9 @@ export tick(ctx: TestTickContext) {
 
     ctx.assert(ctx.get_held_count(player) == 0, "The reset should empty the hand it just filled.")
     ctx.assert(not player.get_held_item().has(), "The reset should leave no held item.")
+
+    # Resetting an inventory that is already empty changes nothing and eases nothing, which is the
+    # state the runner's own reset finds on most ticks.
+    ctx.clear_inventory()
+    ctx.assert(ctx.get_held_count(player) == 0, "Resetting an empty inventory should keep the hand empty.")
 }

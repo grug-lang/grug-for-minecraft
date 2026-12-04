@@ -1,0 +1,8 @@
+# A display tick records the particles a block's set_display_tick asked for, and reading one that
+# was never recorded is reported rather than answered with a coordinate at the origin that a test
+# could not tell from a particle at the world's own origin. No test can name a particle before any
+# display tick ran, so the particle number -1 is the one every test can refuse. See #1255.
+export tick(ctx: TestTickContext) {
+    ctx.expect_error("There is no particle number -1 in the last TestTickContext.display_tick().")
+    position: Vec3 = ctx.particle_position(-1)
+}
