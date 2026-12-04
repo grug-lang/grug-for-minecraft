@@ -23,11 +23,15 @@ export tick(ctx: TestTickContext) {
     ctx.assert(Math.abs(first - (y - 0.01)) < 0.000000001, "The first descent should put the tube 0.01 below the pump's block y.")
     ctx.assert(Math.abs(first + pump.get_saved_number("tube_size") - (y - 0.01)) < 0.000000001, "A just-descended tube's shaft should end one hundredth below the pump.")
     ctx.assert(pump.get_saved_number("aim_y") == y - 2, "The descent should leave the liquid's y alone.")
+    # The renderer interpolates from where the tube was before this tick's move, so the previous
+    # position is saved rather than derived from the distance to the liquid.
+    ctx.assert(pump.get_saved_number("tube_y_prev") == y, "The first descent should remember the pump's own y as the previous position.")
 
     before: number = first
     ctx.tick_block_entity(pump, 1)
     after: number = pump.get_saved_number("tube_y")
     ctx.assert(Math.abs(before - after - 0.01) < 0.000000001, "Every descended tick should move the tube down by 0.01.")
+    ctx.assert(pump.get_saved_number("tube_y_prev") == before, "A descent should remember the position it started from.")
     ctx.assert(Math.abs(after + pump.get_saved_number("tube_size") - (y - 0.01)) < 0.000000001, "The shaft's top should stay one hundredth below the pump during the descent.")
 
     # Step down until the tube reaches the liquid's y, with room to spare for the double's rounding.
@@ -50,5 +54,6 @@ export tick(ctx: TestTickContext) {
     # A settled tube stays where it is, and the tick that finds it settled pumps nothing.
     ctx.tick_block_entity(pump, 1)
     ctx.assert(pump.get_saved_number("tube_y") == settled, "A settled tube should not move again.")
+    ctx.assert(pump.get_saved_number("tube_y_prev") == settled, "A settled tube's previous position should equal its own, so the renderer does not interpolate a step that never happened.")
     ctx.assert(pump.get_saved_number("internal_liquid") == 0, "A settled tube with no pool should pump nothing.")
 }

@@ -3,6 +3,7 @@ package net.grug.minecraft.grug;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -602,6 +603,24 @@ class GrugRenderPassTest {
                 GrugRenderPass.recordLiquid("minecraft:water", 0, 0, 0, 1, 1, 1)
                         .contains("while a block entity's render_frame() is drawing"));
         assertTrue(GrugRenderPass.close().isEmpty());
+    }
+
+    @Test
+    void aFrameRefusesADrawBoxThatWouldPassItsTotalCubeLimit() {
+        GrugRenderPass.openFrame(0.0, 0.0);
+
+        // 15 by 16 by 16 is 3840 cubes. Two of those pass the 4096 one call may cover, but the
+        // second carries the whole frame past the total.
+        assertNull(GrugRenderPass.recordBox("a/assets/box.png", 0, 0, 0, 15, 16, 16));
+        String problem = GrugRenderPass.recordBox("a/assets/box.png", 0, 0, 0, 15, 16, 16);
+        assertTrue(problem.contains("render_frame() has already covered"), problem);
+        assertEquals(1, GrugRenderPass.closeFrame().draws().size(), "the refused box is not drawn");
+
+        GrugRenderPass.openFrame(0.0, 0.0);
+        assertNull(
+                GrugRenderPass.recordBox("a/assets/box.png", 0, 0, 0, 15, 16, 16),
+                "a new frame starts with the total at zero");
+        assertEquals(1, GrugRenderPass.closeFrame().draws().size());
     }
 
     @Test

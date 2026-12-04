@@ -2,12 +2,12 @@ package net.grug.minecraft.forge125.client;
 
 import net.grug.minecraft.core.GrugCore;
 import net.grug.minecraft.forge125.block.GrugBlock;
-import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugAtlasTile;
 import net.grug.minecraft.grug.GrugDeclarations;
 import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.grug.GrugModTreeDefect;
 import net.grug.minecraft.grug.GrugModels;
+import net.grug.minecraft.grug.GrugPngImage;
 import net.grug.minecraft.grug.GrugQuad;
 import net.grug.minecraft.grug.GrugResourceIndex;
 import net.minecraft.src.Block;
@@ -23,7 +23,6 @@ import org.lwjgl.opengl.GL11;
 
 import java.awt.image.BufferedImage;
 import java.io.File;
-import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -31,8 +30,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-
-import javax.imageio.ImageIO;
 
 /**
  * Draws the model faces a grug render pass recorded with draw_model, each from its own texture.
@@ -577,7 +574,16 @@ public final class GrugModelRenderer {
     public static int frameTexture(String path) {
         Integer cached = TEXTURES.get(path);
         if (cached != null) return cached;
-        BufferedImage image = read(path);
+        File file =
+                GrugResourceIndex.assetsPath(GrugCore.getAdapter().getGrugModsDirectory(), path);
+        if (file == null || !file.isFile()) {
+            if (REPORTED.add(path)) {
+                GrugModTreeDefect.report(
+                        "The texture " + path + ", which no mod ships, was not drawn.");
+            }
+            return -1;
+        }
+        BufferedImage image = read(file, path);
         if (image == null) return -1;
         int texture = ModLoader.getMinecraftInstance().renderEngine.allocateAndSetupTexture(image);
         TEXTURES.put(path, texture);
@@ -603,10 +609,10 @@ public final class GrugModelRenderer {
      * The image at {@code path} in the mods tree, or null once a missing one has been reported.
      *
      * <p>A model names a texture under its mod's assets directory and the first mod that ships it
-     * is drawn, while a {@code draw_box} resource names its own mod first and is joined onto the
-     * mods directory. A path neither form resolves is a mod-tree defect: the faces would draw with
-     * whatever texture was bound last, which is a picture nobody chose. It is reported once and the
-     * faces are left out.
+     * is drawn. A frame's {@code draw_box} texture is named differently, its own mod first, and is
+     * resolved by {@link GrugResourceIndex#assetsPath} so that it reads no other mod's file. A path
+     * neither form resolves is a mod-tree defect: the faces would draw with whatever texture was
+     * bound last, which is a picture nobody chose. It is reported once and the faces are left out.
      */
     private static BufferedImage read(String path) {
         File modsDir = GrugCore.getAdapter().getGrugModsDirectory();
@@ -622,19 +628,32 @@ public final class GrugModelRenderer {
             }
             file = resource;
         }
-        try {
-            BufferedImage image = ImageIO.read(file);
-            if (image == null) {
-                throw Grug.fatal("The texture " + file + " is not a readable image.");
+        return read(file, path);
+    }
+
+    /**
+     * The image in {@code file}, or null once a file the game cannot decode has been reported.
+     *
+     * <p>The header alone does not prove an image, so the whole PNG is decoded here. A failed
+     * decode is a mod-tree defect like a missing file rather than an invariant that aborts the
+     * frame, which is what a fatal here did to the client before.
+     */
+    private static BufferedImage read(File file, String path) {
+        // The readability answer is kept per file, so a broken texture a frame asks about on every
+        // tick is decoded once rather than once a frame.
+        BufferedImage image = GrugPngImage.readable(file) ? GrugPngImage.decode(file) : null;
+        if (image == null) {
+            if (REPORTED.add(path)) {
+                GrugModTreeDefect.report(
+                        "The texture " + path + ", which the game cannot decode, was not drawn.");
             }
-            if (image.getWidth() == GrugAtlasTile.TILE && image.getHeight() == GrugAtlasTile.TILE) {
-                ON_SHEET.add(path);
-                return onSheet(image);
-            }
-            ON_SHEET.remove(path);
-            return image;
-        } catch (IOException e) {
-            throw Grug.fatal("Failed to read the texture " + file, e);
+            return null;
         }
+        if (image.getWidth() == GrugAtlasTile.TILE && image.getHeight() == GrugAtlasTile.TILE) {
+            ON_SHEET.add(path);
+            return onSheet(image);
+        }
+        ON_SHEET.remove(path);
+        return image;
     }
 }
