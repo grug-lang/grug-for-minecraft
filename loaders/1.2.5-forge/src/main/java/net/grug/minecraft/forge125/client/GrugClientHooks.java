@@ -463,8 +463,16 @@ public class GrugClientHooks implements ITickHandler {
         // One Test.tick() call per game tick, so ticks separate a test's invocations. A reload
         // between passes leaves the world without a player for a moment, and a tick with no player
         // is not a test's tick: the runner holds its own boundary until the world is back (#2145).
-        if (testRunner != null && minecraft.thePlayer != null) {
-            testRunner.tick(minecraft.thePlayer);
+        if (testRunner != null) {
+            if (minecraft.thePlayer != null) {
+                testRunner.tick(minecraft.thePlayer);
+            } else {
+                // A requested world reload has no player until the new world is ready, so there is
+                // no test tick to give the runner; it still checks the reload's deadline, so a
+                // world that never comes back fails the run instead of waiting for the job's
+                // timeout (#2145).
+                testRunner.checkLevelReloadDeadline();
+            }
             if (testRunner.isFinished()) {
                 boolean fromCI = testRunnerFromCI;
                 testRunner = null;
@@ -475,11 +483,6 @@ public class GrugClientHooks implements ITickHandler {
                     minecraft.shutdownMinecraftApplet();
                 }
             }
-        } else if (testRunner != null) {
-            // A requested world reload has no player until the new world is ready, so there is no
-            // test tick to give the runner; it still checks the reload's deadline, so a world that
-            // never comes back fails the run instead of waiting for the job's timeout (#2145).
-            testRunner.checkLevelReloadDeadline();
         }
 
         // Only once a world is loaded: the runner needs a player to tick, and the resolution toggle
