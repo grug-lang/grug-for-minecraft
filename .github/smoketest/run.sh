@@ -3,14 +3,17 @@
 # AddressSanitizer and UBSan and once with gcov instrumentation, runs every mods/coverage/ logic
 # test on each, and prints the contract, line and branch coverage counts. A build or sanitizer
 # failure, a failing selftest, an orphaned or duplicate implementation and a host that does not start
-# fail it; the counts of passing tests, missing entries and coverage are reported unless a switch
-# below turns one into a failure.
+# fail it. The contract always fails when a mod_api.json entry is missing and contract_baseline.txt
+# does not list it, or when a line there names an entry the host now implements, so a pull request
+# cannot add an entry without its smoketest implementation (#1548). The counts of passing tests and
+# coverage are reported unless a switch below turns one into a failure.
 #
 #   GRUG_RS=<grug-rs checkout holding target/release/libgruggers.a> .github/smoketest/run.sh
 #
 # Switches, each off by default until the host has its core (#1586), on only when set to exactly
 # `true` (so `false`, `0` and empty are off):
-#   SMOKETEST_ASSERT_CONTRACT   fail when a mod_api.json entry has no implementation
+#   SMOKETEST_ASSERT_CONTRACT   fail unless the only entries still missing are the graphical ones
+#                               contract_baseline.txt allows, the #1548 closure check
 #   SMOKETEST_ASSERT_COVERAGE   fail below 100% line or branch coverage of smoketest.c (see line_coverage.py)
 #   SMOKETEST_ASSERT_TESTS      fail when a test fails, not only on a sanitizer error or a crash
 # Nothing here is cached: a run takes about a second.
@@ -86,7 +89,18 @@ if [ "$contract_rc" -ge 2 ]; then
     echo "::error::the contract check found an implementation that mod_api.json does not have, or one registered twice"
     cat "$build/contract.log"
     status=1
-elif [ "$contract_rc" -eq 1 ] && [ "${SMOKETEST_ASSERT_CONTRACT:-}" = true ]; then
-    status=1
+else
+    base_args=()
+    if [ -n "${SMOKETEST_BASE_SHA:-}" ]; then
+        if git -C "$root" fetch --quiet --no-tags --depth=1 origin "$SMOKETEST_BASE_SHA" 2>/dev/null &&
+            git -C "$root" show "$SMOKETEST_BASE_SHA:mod_api.json" >"$build/base_mod_api.json"; then
+            base_args=(--base-mod-api "$build/base_mod_api.json")
+        else
+            echo "::warning::the base commit $SMOKETEST_BASE_SHA could not be read, so an entry this change added is not told apart from one that was already there"
+        fi
+    fi
+    contract_args=()
+    [ "${SMOKETEST_ASSERT_CONTRACT:-}" = true ] && contract_args=(--assert-final)
+    python3 "$here/contract.py" "$build/contract.log" "$here/contract_baseline.txt" "${base_args[@]}" "${contract_args[@]}" || status=1
 fi
 exit $status
