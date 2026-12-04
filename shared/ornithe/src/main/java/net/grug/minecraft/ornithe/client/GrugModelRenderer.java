@@ -684,9 +684,7 @@ public final class GrugModelRenderer {
      * frame, which is what a fatal here did to the client before.
      */
     private static BufferedImage read(File file, String path) {
-        // The readability answer is kept per file, so a broken texture a frame asks about on every
-        // tick is decoded once rather than once a frame.
-        BufferedImage image = GrugPngImage.readable(file) ? GrugPngImage.decode(file) : null;
+        BufferedImage image = GrugPngImage.decode(file);
         if (image == null) {
             if (REPORTED.add(path)) {
                 GrugModTreeDefect.report(

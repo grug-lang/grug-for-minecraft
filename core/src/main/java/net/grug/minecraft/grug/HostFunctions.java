@@ -4743,7 +4743,7 @@ public class HostFunctions {
         if (GrugPngSize.of(file) == null) {
             return "The texture " + texture + " is not a PNG this game can read.";
         }
-        if (!GrugPngImage.readable(file)) {
+        if (GrugPngImage.decode(file) == null) {
             return "The texture " + texture + " is not a PNG this game can decode.";
         }
         return null;
