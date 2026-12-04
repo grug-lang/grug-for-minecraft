@@ -4706,9 +4706,11 @@ public class HostFunctions {
      * be a PNG under that mod's {@code textures/block}, which is the tree every loader's block
      * atlas is stitched from, so one path draws the same box on all of them instead of being drawn
      * by the four older loaders and dropped by 1.20.6. A path outside the assets tree, a link that
-     * points out of it, a file no mod ships and a file that is not a PNG this game can read are all
-     * reported and drawn as nothing, which is the answer {@link #overlayTextureFile} and {@link
-     * GrugPngSize} already give for an overlay's own texture.
+     * points out of it, a file no mod ships, a name a resource path refuses, and a file that is not
+     * a PNG this game can read are all reported and drawn as nothing, which is the answer {@link
+     * #overlayTextureFile} and {@link GrugPngSize} already give for an overlay's own texture. The
+     * whole image is decoded once here as well, because a header alone does not prove the data, and
+     * a loader that decodes it later would abort its frame instead of leaving the box out.
      */
     private static String boxTextureProblem(String texture) {
         String path = texture.replace('\\', '/');
@@ -4730,12 +4732,19 @@ public class HostFunctions {
                     + " is not a PNG under a mod's textures/block, which is the tree a block atlas"
                     + " is stitched from.";
         }
+        String refused = resourceCharacterProblem(texture, resource);
+        if (refused != null) {
+            return refused;
+        }
         File file = overlayTextureFile(path);
         if (file == null) {
             return "The texture " + texture + " is not a file the mod ships.";
         }
         if (GrugPngSize.of(file) == null) {
             return "The texture " + texture + " is not a PNG this game can read.";
+        }
+        if (!GrugPngImage.readable(file)) {
+            return "The texture " + texture + " is not a PNG this game can decode.";
         }
         return null;
     }
@@ -4983,14 +4992,10 @@ public class HostFunctions {
             return "No mod ships the texture " + path + ".";
         }
         int assets = path.indexOf("/assets/");
-        char refused = overlayTextureRefusedCharacter(path.substring(assets + "/assets/".length()));
-        if (refused != 0) {
-            return "The texture "
-                    + path
-                    + " has the character '"
-                    + refused
-                    + "', which this game's resource paths refuse: a path may hold only lower"
-                    + " case letters, digits, '_', '-', '.' and '/'.";
+        String refused =
+                resourceCharacterProblem(path, path.substring(assets + "/assets/".length()));
+        if (refused != null) {
+            return refused;
         }
         if (GrugPngSize.of(file) == null) {
             return "The texture " + path + " is not a PNG this game can read.";
@@ -4999,23 +5004,43 @@ public class HostFunctions {
     }
 
     /**
-     * The characters a 1.20.6 resource path allows: the text {@link
-     * #overlayTextureRefusedCharacter} looks a name's characters up in.
+     * The characters a 1.20.6 resource path allows: the text {@link #refusedResourceCharacter}
+     * looks a name's characters up in.
      */
     private static final String RESOURCE_PATH_CHARACTERS =
             "abcdefghijklmnopqrstuvwxyz0123456789/._-";
 
     /**
+     * Why a texture path has a character this game's resource paths refuse, or null when it has
+     * none.
+     *
+     * <p>1.20.6 builds a {@code ResourceLocation} from the part after {@code /assets/}, whose
+     * namespace and path allow only lower case letters, digits, {@code _}, {@code -}, {@code .} and
+     * {@code /}. A character outside that set throws on the render thread instead of failing the
+     * call, so it is refused on every version.
+     */
+    private static String resourceCharacterProblem(String texture, String resource) {
+        char refused = refusedResourceCharacter(resource);
+        if (refused == 0) {
+            return null;
+        }
+        return "The texture "
+                + texture
+                + " has the character '"
+                + refused
+                + "', which this game's resource paths refuse: a path may hold only lower case"
+                + " letters, digits, '_', '-', '.' and '/'.";
+    }
+
+    /**
      * The first character in the resource part of a texture path, after its {@code /assets/}, that
      * 1.20.6 refuses, or {@code 0} when it refuses none.
      *
-     * <p>1.20.6 turns the part after {@code /assets/} into a {@code ResourceLocation}, whose
-     * namespace and path allow only lower case letters, digits, {@code _}, {@code -}, {@code .} and
-     * {@code /}. The caller has already established that the path holds {@code /assets/}, since it
-     * is called only once {@link GrugResourceIndex#assetsPath} has found the file under a mod's
-     * tree.
+     * <p>The caller has already established that the path holds {@code /assets/}, since it is
+     * called only once {@link GrugResourceIndex#assetsPath} or the texture's own path check has
+     * found the resource part.
      */
-    private static char overlayTextureRefusedCharacter(String resource) {
+    private static char refusedResourceCharacter(String resource) {
         for (int i = 0; i < resource.length(); i++) {
             char c = resource.charAt(i);
             if (RESOURCE_PATH_CHARACTERS.indexOf(c) < 0) {

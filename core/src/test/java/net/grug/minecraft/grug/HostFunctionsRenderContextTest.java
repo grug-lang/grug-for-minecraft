@@ -23,6 +23,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 import javax.imageio.ImageIO;
@@ -306,6 +307,12 @@ class HostFunctionsRenderContextTest {
         Files.write(empty, new byte[0]);
         Path text = mods.resolve("coverage/assets/grug/textures/block/text.png");
         Files.write(text, "not a png".getBytes(StandardCharsets.UTF_8));
+        // A PNG whose header parses but whose image data was cut off, and a name a resource path
+        // refuses before 1.20.6 could throw building its ResourceLocation.
+        Path truncated = mods.resolve("coverage/assets/grug/textures/block/truncated.png");
+        Files.write(truncated, Arrays.copyOf(png(), 24));
+        Path upper = mods.resolve("coverage/assets/grug/textures/block/Bad.png");
+        Files.write(upper, png());
 
         GrugRenderPass.openFrame(0.0, 0.0);
         long context = contextId();
@@ -318,6 +325,10 @@ class HostFunctionsRenderContextTest {
                 context, "coverage/assets/grug/textures/block/empty.png", 0, 0, 0, 1, 1, 1);
         HostFunctions.RenderFrameContext_draw_box(
                 context, "coverage/assets/grug/textures/block/text.png", 0, 0, 0, 1, 1, 1);
+        HostFunctions.RenderFrameContext_draw_box(
+                context, "coverage/assets/grug/textures/block/truncated.png", 0, 0, 0, 1, 1, 1);
+        HostFunctions.RenderFrameContext_draw_box(
+                context, "coverage/assets/grug/textures/block/Bad.png", 0, 0, 0, 1, 1, 1);
         // The two spellings the compiler refuses, refused here before a file is opened.
         HostFunctions.RenderFrameContext_draw_box(
                 context, "coverage/assets/../textures/block/box.png", 0, 0, 0, 1, 1, 1);
@@ -325,12 +336,14 @@ class HostFunctionsRenderContextTest {
                 context, mods.resolve(BOX_TEXTURE).toString(), 0, 0, 0, 1, 1, 1);
 
         List<String> reports = drain();
-        assertEquals(5, reports.size(), "Every refused texture is reported.");
+        assertEquals(7, reports.size(), "Every refused texture is reported.");
         assertTrue(reports.get(0).contains("textures/block"), reports.get(0));
         assertTrue(reports.get(1).contains("not a PNG this game can read"), reports.get(1));
         assertTrue(reports.get(2).contains("not a PNG this game can read"), reports.get(2));
-        assertTrue(reports.get(3).contains("assets tree"), reports.get(3));
-        assertTrue(reports.get(4).contains("assets tree"), reports.get(4));
+        assertTrue(reports.get(3).contains("not a PNG this game can decode"), reports.get(3));
+        assertTrue(reports.get(4).contains("has the character 'B'"), reports.get(4));
+        assertTrue(reports.get(5).contains("assets tree"), reports.get(5));
+        assertTrue(reports.get(6).contains("assets tree"), reports.get(6));
         assertTrue(GrugRenderPass.closeFrame().draws().isEmpty(), "A refused box draws nothing.");
     }
 

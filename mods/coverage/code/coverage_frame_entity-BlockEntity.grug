@@ -35,6 +35,13 @@ refused_box: bool = false
 # and the capture that follows compares the frame the refusal left behind.
 refused_bad_texture: bool = false
 
+# Whether the host accepted that box, which it must not. A refusal aborts the export at the call,
+# so only an accepted call reaches the line that sets this, and the frame then keeps drawing the
+# box: the capture after it shows the box instead of the empty frame, which is how the test tells
+# a refusal from an acceptance. Without this, the once-only guard would hide an accepted box on
+# every later frame and the test would pass either way.
+accepted_bad_texture: bool = false
+
 # The list and energy tests save through the packet and the frame pass reads them, so this block
 # has to be a receiver. The number test does not need it, and the golden has an empty store.
 export init(ctx: BlockEntityInitContext) {
@@ -130,6 +137,11 @@ export render_frame(ctx: RenderFrameContext) {
     # other draw so the frame pass aborting on the report skips nothing.
     if me.get_saved_number("bad_box") > 0 and not refused_bad_texture {
         refused_bad_texture = true
+        ctx.draw_box(r"assets/grug/textures/item/coverage_item.png", -0.5, 0.0, -0.5, 1.5, 1.5, 1.5)
+        accepted_bad_texture = true
+    } else if accepted_bad_texture {
+        # Reached only when the host accepted the box above: keep it in the frame, so the capture
+        # that follows sees a box where the test expects the empty frame and fails.
         ctx.draw_box(r"assets/grug/textures/item/coverage_item.png", -0.5, 0.0, -0.5, 1.5, 1.5, 1.5)
     }
 }

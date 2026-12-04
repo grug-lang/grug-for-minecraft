@@ -43,15 +43,18 @@ export render(ctx: RenderContext) {
 # and only a tube that has never descended, or one created by initialize() again after a reload,
 # reaches that face. The reference's entity renderer interpolates between the previous tick's y and
 # this one, and the shaft's length is a field of the entity rather than an interpolation, so a
-# descent moves the bottom and the top together.
+# descent moves the bottom and the top together. Every tick saves the y it started with, which makes
+# the last step, the one that stops within a hundredth of the liquid, interpolate like every other
+# one instead of snapping to its new position at partial_tick() == 0.
 export render_frame(ctx: RenderFrameContext) {
     tube_y: number = me.get_saved_number("tube_y")
     if tube_y == 0 {
         return
     }
+    prev: number = me.get_saved_number("tube_y_prev")
     bottom: number = tube_y
-    if tube_y < y and tube_y - me.get_saved_number("aim_y") > 0.01 {
-        bottom = tube_y + 0.01 * (1.0 - ctx.partial_tick())
+    if prev > tube_y {
+        bottom = prev + (tube_y - prev) * ctx.partial_tick()
     }
     top: number = bottom + Math.max(0.0, me.get_saved_number("tube_size"))
     ctx.draw_box(r"assets/grug/textures/block/pump_tube.png", 0.25, bottom - y, 0.25, 0.75, top - y, 0.75)
@@ -76,6 +79,9 @@ export tick() {
 
     # A tick that moves the tube pumps nothing, and the tube stops within 0.01 of the liquid's y.
     tube_y: number = me.get_saved_number("tube_y")
+    # Every tick saves where the tube was, so the renderer interpolates from the previous tick's
+    # position, and a settled tube's two positions are equal rather than a step apart.
+    me.set_saved_number("tube_y_prev", tube_y)
     if tube_y - me.get_saved_number("aim_y") > 0.01 {
         _descend(tube_y)
         return

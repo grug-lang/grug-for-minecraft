@@ -56,31 +56,46 @@ public final class GrugResourceIndex {
      *
      * <p>A resource names its mod first, {@code buildcraft/assets/grug/textures/block/tube.png},
      * and the host joins it onto the mods directory, so the path is the containment rule: a {@code
-     * ..} segment or a drive letter would leave the tree, and a symbolic link inside it can leave
-     * too, so the resolved file has to stay under {@code <mod>/assets} for one of the mods there.
-     * An absolute path inside that tree is the same file as its relative spelling, which is what a
-     * unit test names a model by. A path that names a file the mod does not ship still answers its
-     * file, so the caller can say that nothing is there, while a path outside the tree answers
-     * null.
+     * ..} segment or a drive-relative name would leave the tree, and a symbolic link inside it can
+     * leave too, so the resolved file has to stay under the named mod's {@code assets} directory. A
+     * link that resolves into another mod's tree is refused as well, because the resource named its
+     * own mod and a mod reads no file from another one. An absolute path inside that tree is the
+     * same file as its relative spelling, which is what a unit test names a model by. A path that
+     * names a file the mod does not ship still answers its file, so the caller can say that nothing
+     * is there, while a path outside the tree answers null.
      */
     public static File assetsPath(File modsDir, String relativePath) {
         if (relativePath == null || relativePath.isEmpty()) return null;
         String path = relativePath.replace('\\', '/');
-        // A drive letter is absolute on Windows, where the mods directory is joined the same way.
-        if (path.length() >= 2 && path.charAt(1) == ':' && Character.isLetter(path.charAt(0))) {
+        // A drive-relative name such as C:mymod/assets/... is not joined onto the mods directory
+        // at all: Windows resolves it against that drive's own current directory. A fully absolute
+        // C:/... does reach the containment check, which is the same file as its relative spelling.
+        if (path.length() >= 2
+                && path.charAt(1) == ':'
+                && Character.isLetter(path.charAt(0))
+                && (path.length() == 2 || path.charAt(2) != '/')) {
             return null;
         }
         for (String segment : path.split("/")) {
             if (segment.equals("..")) return null;
         }
+        int firstSlash = path.indexOf('/');
+        if (firstSlash < 0) return null;
         try {
             File mods = modsDir.getCanonicalFile();
             File named = new File(path);
             File file = (named.isAbsolute() ? named : new File(mods, path)).getCanonicalFile();
-            Path relative = mods.toPath().relativize(file.toPath());
-            if (relative.startsWith("..")
-                    || relative.getNameCount() < 3
-                    || !relative.getName(1).toString().equals("assets")) {
+            Path modsPath = mods.toPath();
+            Path filePath = file.toPath();
+            if (!filePath.startsWith(modsPath)) return null;
+            Path relative = modsPath.relativize(filePath);
+            if (relative.getNameCount() < 3 || !relative.getName(1).toString().equals("assets")) {
+                return null;
+            }
+            // A relative name belongs to the mod it starts with, so a link that resolves into
+            // another mod's tree is not the file the script named.
+            if (!named.isAbsolute()
+                    && !relative.getName(0).toString().equals(path.substring(0, firstSlash))) {
                 return null;
             }
             return file;

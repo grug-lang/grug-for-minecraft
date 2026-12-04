@@ -60,6 +60,18 @@ public final class GrugRenderPass {
     private static Context context = null;
     private static double partialTick = 0.0;
     private static double cameraYaw = 0.0;
+    private static long frameCubes = 0;
+
+    /**
+     * The most unit cubes one frame pass may draw in all.
+     *
+     * <p>{@link GrugBoxDraw#MAX_CUBES} bounds one call, and a script can record many calls in one
+     * {@code render_frame()}, so without a total a block entity could submit an unbounded number of
+     * cube loops every frame. A frame pass belongs to one block entity's own shape, so the same
+     * 4096 cubes one maximal box may cover is generous for the whole pass, while a box that would
+     * pass it is refused and reported like one that passes the per-call limit.
+     */
+    public static final int MAX_FRAME_CUBES = GrugBoxDraw.MAX_CUBES;
 
     @GrugGenerated("utility class: never instantiated")
     private GrugRenderPass() {}
@@ -103,6 +115,7 @@ public final class GrugRenderPass {
         BOXES.clear();
         QUADS.clear();
         FRAME_DRAWS.clear();
+        frameCubes = 0;
         frame = isFrame;
         context = new Context();
         partialTick = framePartialTick;
@@ -165,6 +178,7 @@ public final class GrugRenderPass {
         BOXES.clear();
         QUADS.clear();
         FRAME_DRAWS.clear();
+        frameCubes = 0;
         frame = false;
         context = null;
         partialTick = 0.0;
@@ -360,7 +374,9 @@ public final class GrugRenderPass {
      * plate is a shape, and a loader's cube loop draws nothing for that axis rather than a face
      * grug chose. A box covering more than {@link GrugBoxDraw#MAX_CUBES} unit cubes is refused,
      * because a loader draws the box one cube at a time on every frame and an unbounded product
-     * would stall the client; the limit is 16 blocks on each axis.
+     * would stall the client; the limit is 16 blocks on each axis. A call that would carry the
+     * whole frame past {@link #MAX_FRAME_CUBES} is refused for the same reason, since a script can
+     * record many calls in one pass.
      *
      * @return null when the box was recorded, or what stopped it, which the caller reports.
      */
@@ -387,6 +403,15 @@ public final class GrugRenderPass {
                     + GrugBoxDraw.MAX_CUBES
                     + ", which is 16 by 16 by 16 cubes.";
         }
+        if (frameCubes + cubeCount > MAX_FRAME_CUBES) {
+            return "The box was not recorded. This render_frame() has already covered "
+                    + frameCubes
+                    + " unit cubes, and a frame may cover at most "
+                    + MAX_FRAME_CUBES
+                    + " in all, because every loader draws a box one cube at a time on every"
+                    + " frame.";
+        }
+        frameCubes += cubeCount;
         FRAME_DRAWS.add(draw);
         return null;
     }

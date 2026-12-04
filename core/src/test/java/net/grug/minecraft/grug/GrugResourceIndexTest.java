@@ -328,7 +328,13 @@ class GrugResourceIndexTest {
                 "an absolute path is not joined onto the mods directory");
         assertNull(
                 GrugResourceIndex.assetsPath(mods.toFile(), "C:/mymod/assets/secret.png"),
-                "a drive letter is absolute on Windows");
+                "an absolute drive path outside the mods directory is not joined onto it");
+        assertNull(
+                GrugResourceIndex.assetsPath(mods.toFile(), "C:mymod/assets/secret.png"),
+                "a drive-relative path is resolved against that drive, not the mods directory");
+        assertNull(
+                GrugResourceIndex.assetsPath(mods.toFile(), "C:"),
+                "a drive on its own names that drive's current directory, not a resource");
         assertNull(
                 GrugResourceIndex.assetsPath(mods.toFile(), "mymod/secret.png"),
                 "a path outside a mod's assets directory is not a resource");
@@ -363,6 +369,22 @@ class GrugResourceIndexTest {
         assertNull(
                 GrugResourceIndex.assetsPath(mods.toFile(), "mymod/assets/grug/link.png"),
                 "a link inside the tree that names a file outside it is no resource");
+    }
+
+    @Test
+    void assetsPathRefusesALinkIntoAnotherModsTree() throws IOException {
+        write("other/assets/grug/private.png", "png");
+        Path link = mods.resolve("mymod/assets/grug/borrowed.png");
+        Files.createDirectories(link.getParent());
+        Files.createSymbolicLink(link, mods.resolve("other/assets/grug/private.png"));
+
+        assertNull(
+                GrugResourceIndex.assetsPath(mods.toFile(), "mymod/assets/grug/borrowed.png"),
+                "a resource names its own mod, so a link into another mod's tree names no file");
+        assertEquals(
+                mods.resolve("other/assets/grug/private.png").toFile(),
+                GrugResourceIndex.assetsPath(mods.toFile(), "other/assets/grug/private.png"),
+                "the other mod still finds its own file by its own name");
     }
 
     @Test
