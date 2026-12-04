@@ -339,6 +339,9 @@ public final class GrugOwnedScreens {
         }
         stack.clear();
         openScreen = null;
+        // The opener now has a screen of its own open again, so a close another script's screen
+        // covered before this one is superseded and its world pass has nothing to clear (#1939).
+        missedCloses.remove(screen.script().entityHandle);
         push(screen);
         // A row defect and the count of asked rows belong to the open time whose frames asked the
         // rows: a test that reads either after opening a screen would otherwise see the previous
@@ -377,6 +380,9 @@ public final class GrugOwnedScreens {
             // input because it is no longer the top of the stack.
             openScreen.setOpen(false);
         }
+        // The script now has a screen of its own open again, so a close noted before this one is
+        // superseded and its world pass has nothing to clear (#1939).
+        missedCloses.remove(screen.script().entityHandle);
         push(screen);
         GrugListRowResponse.clearLastDefect();
         adapter.showOwnedScreen(screen);

@@ -555,6 +555,53 @@ class GrugOwnedScreensTest {
     }
 
     @Test
+    void aCoveredScriptsMissedCloseIsClearedWhenItReopensAScreen() {
+        openScreen();
+        GrugOverlayScripts.Script other = newScript(90);
+        GrugOwnedScreens.beginScriptCreation(other);
+        GrugOwnedScreen replacing = GrugOwnedScreens.newScreen(loader.adapter()).screen;
+        GrugOwnedScreens.endScriptCreation();
+        assertNull(GrugOwnedScreens.open(loader.adapter(), replacing), "B replaces A's screen");
+
+        // A opens a screen of its own again, so the close it missed for the screen B replaced is
+        // superseded: its world pass has nothing left to clear (#1939).
+        GrugOwnedScreen again = createScreen();
+        init(again, 320, 240);
+        assertNull(GrugOwnedScreens.open(loader.adapter(), again));
+        assertFalse(
+                GrugOwnedScreens.takeMissedClose(55),
+                "A has a screen of its own open again, so the old close is forgotten");
+
+        // B's screen covers A's again and the game ends the stack on B, so A hears no close and
+        // the new note is reported once.
+        GrugOwnedScreens.beginScriptCreation(other);
+        GrugOwnedScreen cover = GrugOwnedScreens.newScreen(loader.adapter()).screen;
+        GrugOwnedScreens.endScriptCreation();
+        assertNull(GrugOwnedScreens.openOver(loader.adapter(), cover));
+        GrugOwnedScreens.escape(0.0, false, false, false, loader.adapter());
+        assertTrue(GrugOwnedScreens.takeMissedClose(55), "the covered close is reported once");
+        assertFalse(GrugOwnedScreens.takeMissedClose(55), "one end is reported once");
+    }
+
+    @Test
+    void aCoveredScriptsMissedCloseIsClearedWhenItOpensOverAScreen() {
+        openScreen();
+        GrugOverlayScripts.Script other = newScript(90);
+        GrugOwnedScreens.beginScriptCreation(other);
+        GrugOwnedScreen replacing = GrugOwnedScreens.newScreen(loader.adapter()).screen;
+        GrugOwnedScreens.endScriptCreation();
+        assertNull(GrugOwnedScreens.open(loader.adapter(), replacing), "B replaces A's screen");
+
+        // A screen of A's own opens over B's, which is a screen of A's open again even though B's
+        // stack was never ended.
+        GrugOwnedScreen again = createScreen();
+        assertNull(GrugOwnedScreens.openOver(loader.adapter(), again));
+        assertFalse(
+                GrugOwnedScreens.takeMissedClose(55),
+                "A has a screen of its own open again, so the old close is forgotten");
+    }
+
+    @Test
     void openingOverAScreenOfAnotherScriptKeepsBothScriptsQuiet() {
         openScreen();
         GrugOverlayScripts.Script other = newScript(90);
