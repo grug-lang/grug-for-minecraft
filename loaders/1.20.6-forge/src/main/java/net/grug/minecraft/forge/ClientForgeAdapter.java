@@ -347,11 +347,13 @@ public class ClientForgeAdapter extends ForgeAdapter {
     }
 
     /**
-     * Clears the loading screen a save open leaves up once the world is ready, which both the CI
-     * boot and a reload at a repeat boundary ask for. A method reference rather than a lambda, so
-     * the code the excluded reload reaches is the code every boot runs: the coverage gate counts it
-     * from a normal run instead of from an upload the proof launch does not make (#2145).
+     * Returns to the title screen when a save open gives up, which is the only path {@code
+     * openWorld}'s callback takes: a successful open clears the loading screen in the game's own
+     * {@code ReceivingLevelScreen}, so no CI leg reaches this.
      */
+    @GrugGenerated(
+            "openWorld's callback runs only when the load aborts, which no CI leg does; a"
+                    + " successful load clears the screen in ReceivingLevelScreen. See #2145.")
     static void clearLoadScreen() {
         Minecraft.getInstance().setScreen(null);
     }

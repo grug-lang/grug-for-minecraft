@@ -1242,7 +1242,15 @@ jobs:
           rm -rf "loaders/${{ matrix.dir }}/run/grug_mod_files"
           mkdir -p "$store/config"
           printf 'asyncEnabled = true\nshapeListRandomColorsDefaultEnabled = false\npersistenceEnabled = true\n' > "$store/config/buildguide.cfg"
-          : > "$store/config/world_reload_proof.txt"
+          # Armed, not empty: the launch consumes it on a pass, so a later full-suite launch on this
+          # machine can tell an armed sentinel from a consumed one and skips either way (#2163).
+          printf 'armed' > "$store/config/world_reload_proof.txt"
+          # Fail closed if the sentinel did not land as the test reads it. A launch that cannot arm
+          # it would skip the proof and pass, which is the silent skip the checks below refuse.
+          if [ "$(cat "$store/config/world_reload_proof.txt")" != "armed" ]; then
+            echo "ERROR: the rejoin proof sentinel did not land in $store/config as armed." >&2
+            exit 1
+          fi
           xvfb-run -a -s "-screen 0 1280x720x24 +extension RANDR +extension GLX" .github/scripts/run-loader.sh "${{ matrix.dir }}" run
           log="loaders/${{ matrix.dir }}/run/ci-run-loader.log"
           # The test skips when a loader has no owned screens or world overlay, and then neither pass
@@ -1255,6 +1263,12 @@ jobs:
           fi
           if ! grep -q '\[GRUG CI\] The world is back after the reload' "$log"; then
             echo "ERROR: the loader never reported the world back after the reload, so the rejoin was not proven." >&2
+            exit 1
+          fi
+          # The test consumes the sentinel only after the second pass's checks pass, so a sentinel
+          # that still reads armed means a pass skipped and the green run proved nothing.
+          if [ "$(cat "$store/config/world_reload_proof.txt")" != "consumed" ]; then
+            echo "ERROR: the launch did not consume the rejoin proof sentinel, so it skipped the checks it exists for." >&2
             exit 1
           fi
         env:

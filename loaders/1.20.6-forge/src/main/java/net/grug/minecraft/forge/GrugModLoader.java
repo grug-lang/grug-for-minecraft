@@ -757,8 +757,7 @@ public class GrugModLoader {
                         if (saves != null && saves.length > 0) {
                             String saveName = saves[0].getName();
                             ClientForgeAdapter.levelReloadOpenedWorld(saveName);
-                            mc.createWorldOpenFlows()
-                                    .openWorld(saveName, ClientForgeAdapter::clearLoadScreen);
+                            mc.createWorldOpenFlows().openWorld(saveName, () -> mc.setScreen(null));
                         }
                     }
                 }
