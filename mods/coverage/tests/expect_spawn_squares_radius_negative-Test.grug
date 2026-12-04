@@ -1,0 +1,6 @@
+# A negative scan radius names no cube at all, so it is reported instead of being read as zero, which
+# would silently scan one square. See #1255.
+export tick(ctx: TestTickContext) {
+    ctx.expect_error("The radius has to be a whole number from 0 to 32")
+    squares: SpawnSquares = ctx.get_spawn_squares(-1)
+}

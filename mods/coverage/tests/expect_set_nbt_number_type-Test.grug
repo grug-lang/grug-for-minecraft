@@ -1,0 +1,16 @@
+# set_nbt_number stages a number as one of the six NBT types, so a type outside that set is reported
+# rather than staged as nothing: a test that asks for "quad" has a bug the load of the edited NBT
+# would otherwise hide.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y() + 20
+    z: number = origin.z()
+
+    level.place_block(x, y, z, "grug:coverage_block")
+    block: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+
+    ctx.expect_error("The type has to be one of")
+    ctx.set_nbt_number(block, "GrugSize", "quad", 1)
+}

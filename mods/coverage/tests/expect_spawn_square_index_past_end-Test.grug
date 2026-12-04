@@ -1,0 +1,8 @@
+# A square index past the end of a scan names no square, so reading it is reported rather than
+# answered with a zero that a test could mistake for a coordinate at the origin. The scan of radius
+# zero is the player's own square, so the only index it holds is zero.
+export tick(ctx: TestTickContext) {
+    squares: SpawnSquares = ctx.get_spawn_squares(0)
+    ctx.expect_error("The index has to be a whole number from 0 to")
+    x: number = squares.x(1)
+}

@@ -1,0 +1,7 @@
+# Unwrapping an Option holding nothing has no value to answer, so it is a runtime err rather than a
+# default: a test that unwraps an absence has a bug the default would hide.
+export tick(ctx: TestTickContext) {
+    empty: Option[number] = Option.new()
+    ctx.expect_error("Tried to unwrap an empty Option!")
+    value: number = empty.unwrap()
+}

@@ -1,0 +1,6 @@
+# A negative box radius names no room, so it is reported rather than read as zero. The radius above
+# the view's own limit is the other arm, in expect_box_radius_beyond_view-Test (#948).
+export tick(ctx: TestTickContext) {
+    ctx.expect_error("TestTickContext.set_box_radius: The radius has to be a whole number from 0 up")
+    ctx.set_box_radius(-1)
+}

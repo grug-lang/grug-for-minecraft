@@ -1,0 +1,16 @@
+# An integer NBT type holds a whole number in its own range, so a fraction is reported rather than
+# truncated: a test that stages 1.5 into a byte has a bug the load of the edited NBT would otherwise
+# hide. A float or a double takes any number, so only the integer types are checked.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y() + 20
+    z: number = origin.z()
+
+    level.place_block(x, y, z, "grug:coverage_block")
+    block: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+
+    ctx.expect_error("A byte has to be a whole number from -128 to 127")
+    ctx.set_nbt_number(block, "GrugSize", "byte", 1.5)
+}

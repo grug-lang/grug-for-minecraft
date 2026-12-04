@@ -1,0 +1,6 @@
+# press_game_key takes the upper case character code of a letter or a digit, which is the number a
+# key press is named by; 0 names no key, so it is reported rather than pressed.
+export tick(ctx: TestTickContext) {
+    ctx.expect_error("TestTickContext.press_game_key: The key has to be the upper case character code of a letter or a digit")
+    ctx.press_game_key(0)
+}

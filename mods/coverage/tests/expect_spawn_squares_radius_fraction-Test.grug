@@ -1,0 +1,6 @@
+# A fractional scan radius would be narrowed to a whole one, so it is reported: a test that asks for
+# two and a half blocks of room has a bug that truncation would hide. See #1255.
+export tick(ctx: TestTickContext) {
+    ctx.expect_error("The radius has to be a whole number from 0 to 32")
+    squares: SpawnSquares = ctx.get_spawn_squares(1.5)
+}
