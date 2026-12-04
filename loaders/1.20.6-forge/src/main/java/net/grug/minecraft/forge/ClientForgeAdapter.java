@@ -335,7 +335,7 @@ public class ClientForgeAdapter extends ForgeAdapter {
             if (mc.level != null) mc.level.disconnect();
             mc.disconnect(new GenericMessageScreen(Component.translatable("menu.savingLevel")));
             mc.setScreen(new TitleScreen());
-            mc.createWorldOpenFlows().openWorld(name, () -> mc.setScreen(null));
+            mc.createWorldOpenFlows().openWorld(name, ClientForgeAdapter::clearLoadScreen);
             return;
         }
         if (levelReloadPending
@@ -344,6 +344,16 @@ public class ClientForgeAdapter extends ForgeAdapter {
             levelReloadPending = false;
             System.out.println("[GRUG CI] The world is back after the reload");
         }
+    }
+
+    /**
+     * Clears the loading screen a save open leaves up once the world is ready, which both the CI
+     * boot and a reload at a repeat boundary ask for. A method reference rather than a lambda, so
+     * the code the excluded reload reaches is the code every boot runs: the coverage gate counts it
+     * from a normal run instead of from an upload the proof launch does not make (#2145).
+     */
+    static void clearLoadScreen() {
+        Minecraft.getInstance().setScreen(null);
     }
 
     /**
