@@ -106,6 +106,8 @@ else
             # removed implementation.
             if git -C "$root" show "$SMOKETEST_BASE_SHA:.github/smoketest/contract_baseline.txt" >"$build/base_baseline.txt" 2>/dev/null; then
                 base_args+=(--base-baseline "$build/base_baseline.txt")
+            else
+                echo "::warning::the base commit $SMOKETEST_BASE_SHA has no contract_baseline.txt, so a line for an entry that was implemented at base cannot be refused; only the gate's own change is expected to have such a base"
             fi
         fi
     fi

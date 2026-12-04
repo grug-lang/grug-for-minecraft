@@ -13,7 +13,11 @@ the smoketest deliberately does not implement, each with a kind and a written re
 
 ``graphics`` is the only kind that may still be listed when #1548 closes: the host exists to run
 logic, so an entry that draws or measures a frame is out of its scope. ``temporary`` is this issue's
-remaining work and must be implemented before the issue can close.
+remaining work and must be implemented before the issue can close. ``stubbed`` is the middle case:
+the host registers the entry, because a test that calls a missing one errors, but every call marks
+the run STUBBED, so the call answers without modelling what the loader does and a test that passes
+on it proves nothing about the game. It also fails ``--assert-final``, and it is the only kind
+allowed for an entry the host does implement.
 
 A pull request that adds a ``mod_api.json`` entry without implementing it in ``smoketest.c`` fails
 here. With ``--base-mod-api`` (the base commit's ``mod_api.json``) the check knows which entries the
@@ -42,7 +46,8 @@ from pathlib import Path
 
 GRAPHICS = "graphics"
 TEMPORARY = "temporary"
-KINDS = (GRAPHICS, TEMPORARY)
+STUBBED = "stubbed"
+KINDS = (GRAPHICS, TEMPORARY, STUBBED)
 MISSING_HEADER = "in mod_api.json with no implementation:"
 
 
@@ -116,15 +121,21 @@ def parse_baseline(text: str) -> tuple[dict[str, tuple[str, str]], list[str]]:
     return entries, problems
 
 
-def baseline_names(text: str) -> set[str]:
-    """The entry names a baseline file lists, without judging its kinds or reasons."""
-    names: set[str] = set()
+def baseline_kinds(text: str) -> dict[str, str]:
+    """The kind each entry a baseline file lists has, however malformed the rest of its line is.
+
+    The base is read only to judge this change, so a line it cannot parse is not this change's to
+    report: its first word and second word are taken as the name and the kind.
+    """
+    kinds: dict[str, str] = {}
     for raw in text.splitlines():
         line = raw.strip()
         if not line or line.startswith("#"):
             continue
-        names.add(line.split(" ", 1)[0])
-    return names
+        parts = line.split(None, 2)
+        if len(parts) >= 2:
+            kinds[parts[0]] = parts[1].rstrip(":").strip()
+    return kinds
 
 
 def check(
@@ -132,7 +143,7 @@ def check(
     entries: dict[str, tuple[str, str]],
     final: bool,
     new_entries: set[str] | None = None,
-    base_entries: set[str] | None = None,
+    base_entries: dict[str, str] | None = None,
 ) -> list[str]:
     """Every way the contract and the baseline disagree, as lines to print."""
     problems: list[str] = []
@@ -144,12 +155,20 @@ def check(
                 f"{name} has no implementation in the smoketest and is not in contract_baseline.txt;"
                 " implement it in smoketest.c, or list it there with a kind and a reason"
             )
-    for name in entries:
-        if name not in missing_set:
-            problems.append(
-                f"{name} is in contract_baseline.txt but the smoketest implements it;"
-                " remove that line"
-            )
+    for name, (kind, _) in entries.items():
+        if name in missing_set:
+            if kind == STUBBED:
+                problems.append(
+                    f"{name} is listed as {STUBBED}, but the smoketest does not implement it at"
+                    f" all, so there is nothing to stub: implement it, or list it as {TEMPORARY}"
+                )
+            continue
+        if kind == STUBBED:
+            continue
+        problems.append(
+            f"{name} is in contract_baseline.txt but the smoketest implements it;"
+            " remove that line"
+        )
     for name in sorted(new_entries & missing_set):
         kind = entries.get(name, (None, None))[0]
         if kind == GRAPHICS or name not in entries:
@@ -176,6 +195,12 @@ def check(
                 problems.append(
                     f"{name} is still listed as {kind}; #1548 can close only when the one gap left"
                     f" is {GRAPHICS}"
+                )
+            elif base_entries is not None and base_entries.get(name) == TEMPORARY:
+                problems.append(
+                    f"{name} is listed as {GRAPHICS} here but as {TEMPORARY} at the base commit:"
+                    " moving a gap into the kind closure accepts hides that it is still work, so"
+                    " implement it instead, or leave the kind the base gave it"
                 )
     return problems
 
@@ -219,9 +244,9 @@ def main(argv: list[str]) -> int:
         )
     else:
         new_entries = set()
-    base_entries: set[str] | None = None
+    base_entries: dict[str, str] | None = None
     if args.base_baseline:
-        base_entries = baseline_names(Path(args.base_baseline).read_text())
+        base_entries = baseline_kinds(Path(args.base_baseline).read_text())
     if summary is None:
         problems.append("the contract log has no 'contract:' summary line")
     elif summary != len(missing):
