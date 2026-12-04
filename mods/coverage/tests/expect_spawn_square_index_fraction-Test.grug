@@ -1,0 +1,7 @@
+# A fractional square index would be truncated to a whole one, so it is reported: a test that reads
+# square one and a half has a bug that truncation would hide.
+export tick(ctx: TestTickContext) {
+    squares: SpawnSquares = ctx.get_spawn_squares(0)
+    ctx.expect_error("The index has to be a whole number from 0 to")
+    x: number = squares.x(0.5)
+}

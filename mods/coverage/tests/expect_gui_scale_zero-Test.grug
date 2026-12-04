@@ -1,0 +1,7 @@
+# The GUI scale is a whole number from 1 to 3, which is every scale the game's own option offers at
+# the runner's window. Zero is reported rather than clamped, because a silently different size would
+# move the capture the call was there to fix (#1752).
+export tick(ctx: TestTickContext) {
+    ctx.expect_error("TestTickContext.set_gui_scale: The scale has to be a whole number from 1 to 3")
+    ctx.set_gui_scale(0)
+}

@@ -1,0 +1,6 @@
+# press_screen_key takes a whole key code from 0 up, the game's own numbering, so a negative one
+# names no key and is reported rather than cast to an int the game would read as another key.
+export tick(ctx: TestTickContext) {
+    ctx.expect_error("The key has to be a whole number from 0 up")
+    ctx.press_screen_key(-1, false, false, false)
+}

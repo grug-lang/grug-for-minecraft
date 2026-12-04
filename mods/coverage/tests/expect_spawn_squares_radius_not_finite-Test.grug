@@ -1,0 +1,15 @@
+# A scan radius that is not a number at all names no cube, so it is reported rather than narrowed to
+# a whole one. Squaring 10000000000.0 five times overflows a double to infinity, and infinity minus
+# infinity is NaN. See #1255.
+export tick(ctx: TestTickContext) {
+    infinity: number = 10000000000.0
+    infinity = infinity * infinity
+    infinity = infinity * infinity
+    infinity = infinity * infinity
+    infinity = infinity * infinity
+    infinity = infinity * infinity
+    nan: number = infinity - infinity
+
+    ctx.expect_error("The radius has to be a whole number from 0 to 32")
+    squares: SpawnSquares = ctx.get_spawn_squares(nan)
+}

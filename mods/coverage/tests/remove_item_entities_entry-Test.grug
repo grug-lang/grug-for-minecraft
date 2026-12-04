@@ -1,0 +1,21 @@
+# TestTickContext.remove_entities takes the items of a level the same way it takes a mob category, so
+# a spawned item is gone from the level's own query afterwards. remove_entities-Test covers this arm
+# only on the loaders it names, which the smoketest is not, so the item arm is exercised here on
+# every loader.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y() + 20
+    z: number = origin.z()
+
+    diamond: Item = item(resource_location("minecraft:diamond"))
+    spawned: ItemEntity = item_entity(level, x, y, z, item_stack(diamond, 0, 1))
+    spawned.entity().set_delta_movement(Vec3.zero())
+    spawned.entity().spawn(level)
+    ctx.assert(level.count_item_entities(x, y, z, 2) == 1, "A spawned item should be counted.")
+
+    ctx.remove_entities(level, "item")
+
+    ctx.assert(level.count_item_entities(x, y, z, 2) == 0, "No item should be left after removing them.")
+}
