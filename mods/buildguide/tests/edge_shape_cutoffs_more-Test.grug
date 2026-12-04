@@ -1,0 +1,1429 @@
+# Eight more Build Guide shape captures for the bounds #2161 lists as still unpinned after
+# edge_shape_cutoffs-Test.grug: the torus rims, the cone radius and both edge arms, the
+# paraboloid's triple test, the ellipse's inverted outer test, the pyramid's angle window, and the
+# two integer-overflow arms. Every world capture is taken with the depth test off, so each cell of
+# the set is painted rather than hidden behind the near surface; a capture that showed only the
+# silhouette would let an interior cell that a moved comparison dropped pass unseen.
+
+# The values are binary-exact, so each equality is decided by the comparison and not by rounding:
+# - torus: outer radius 2.5, inner radius 1.0, Direction Z. The tube's inner rim is
+#   (1.0 - 0.5)^2 = 0.25 and its outer rim (1.0 + 0.5)^2 = 2.25. Eight cells sit on each rim, at the
+#   four cardinal directions of the ring; `>` instead of `>=` drops the inner eight and `<=` instead
+#   of `<` adds the outer eight.
+# - cone: the five comparisons take four or five cells each. Radius 2.5, height 2.5 puts four cells
+#   on `r <= radius + 0.5` at r = 3.0, four on the second edge arm's `edge_in >= |z|` and five on
+#   its `edge_out < |z|`, and five on the shared `edge < |z| + 0.5`. Radius 2, height 1 puts four
+#   cells on the first edge arm's `edge >= |z| - 0.5`, the only capture where that equality decides
+#   anything, and four on the same upper bound. Between the two captures every edge comparison has
+#   a cell on it.
+# - paraboloid: halfwidths 2 and 2, height 4, Direction Y. `term >= c` has nine cells on term = c,
+#   and the along-a, along-b and term < c + 1 arms have twelve, twelve and eight.
+# - ellipse: Direction Z, both semi-axes 5.5. Eight cells have r2_outer exactly 1, so the inverted
+#   `r2_outer >= 1` test drops them if it becomes `>`. The two axis rows decide twenty cells
+#   between them at this size, so dropping the a == 0 or the b == 0 row paints the whole axis
+#   inside the ring; no cell sits exactly on those rows' own boundary comparisons, see below. The
+#   inner `r2_inner <= 1` bound has no cell on it at any semi-axis the frame can hold.
+# - pyramid: the registry defaults (4 sides, radius 3, Direction Y, height 4) put twelve cells on the
+#   lower angle-window comparison `theta >= (2i - 1) * pi / 4`, the four side edges of every row.
+# - cuboid: X at -2147483648 with the centred origin. The reference's -Math.abs(X) + 1 and
+#   Math.abs(X) bounds invert, the loop walks nothing, and it finishes with no shape cells. The port
+#   computes the same span in a double, refuses the 2^32 walk, and stalls with no cells. Neither can
+#   be seen in a world capture, which shows only the origin cube either way, so the capture here is
+#   the chrome's block count, the one place the drawn-cell total shows.
+# - line: Delta X at -2147483648. The reference's Math.abs answers a negative number, so its max
+#   with zero gives d = 0, and the one step of its loop casts a NaN to 0: it draws one cell at the
+#   origin and its count reads 1. The port's double abs is positive, its span is refused, and its
+#   count reads 0. The chrome is again the observable, and the reference run skips this comparison
+#   because about.json records the difference, so its own 1 is not compared with the port's 0.
+
+# What no capture here pins, and why:
+# - the ellipse's inner `r2_inner <= 1` bound: no semi-axis up to 7 in 0.05 steps puts an integer
+#   cell on it, and the first larger one, 9.5, is a ring wider than the frame.
+# - the ellipse's two axis rows' own comparisons: the row is pinned by the twenty-one cells that
+#   disappear when it is dropped, but no cell of this ellipse sits exactly on the `o2 >= 1`,
+#   `i2 <= 1` or inside `< 1` comparisons inside the row, so moving one of those changes nothing.
+# - the ellipse's `a == 0` or `b == 0` case with a zero semi-axis: the reference's positive-float
+#   property refuses a zero, so the row's guard can never take that form.
+# - the catenary's `eps = 0.001` equality: the solve's |chi| is a transcendental value of the deltas,
+#   so no typed property makes it exactly 0.001. Its other arms are pinned by
+#   edge_inverted_catenary-Test.grug.
+# - the pyramid's 0.5 triangle comparisons and its upper angle window: the reference's 1e-10 epsilon
+#   puts every such cell just past the equality, so both operators answer the same.
+step: number = 0
+# Absolute entry (#2126): the reset below, so a capture test that a mismatch ended before its own
+# restore cannot hand the next one a flipped config, a turned-on guide or a depth test that is off.
+reset_step: number = 0
+reset_baseline: number = -1
+overlay_path: string = "buildguide/code/buildguide-Overlay.grug"
+# Whether the room and the GUI scale are already asked for. Step 0 repeats every tick until the
+# world settles, and asking for the room again rebuilds it, which schedules its light again, so the
+# settle answer would never be true.
+room: bool = false
+shifts: number = 0
+ox: number = 0
+oy: number = 0
+oz: number = 0
+
+# The pair of captures _settled reuses, how many captures in a row have matched, how many attempts
+# it has made, and which of the pair holds the older image. The pair is fixed because a fresh
+# ctx.screenshot() per attempt roots a new image in the session for the rest of the run (#2076).
+settle_a: Option[Screenshot] = Option.new()
+settle_b: Option[Screenshot] = Option.new()
+settle_run: number = 0
+settle_tries: number = 0
+settle_flip: bool = false
+
+# The chrome's count strip is a different rectangle from the world crops, so it keeps its own pair:
+# comparing captures of two sizes is an error rather than a difference (#2085).
+strip_a: Option[Screenshot] = Option.new()
+strip_b: Option[Screenshot] = Option.new()
+strip_run: number = 0
+strip_tries: number = 0
+strip_flip: bool = false
+
+# The guide-off crop of the capture's rectangle, taken once the room settled: the wait for the guide
+# compares against it, because a reference run draws a shape only when its own thread finished and
+# sets no overlay mark a grug test reads (#2066).
+baseline: Option[Screenshot] = Option.new()
+
+export init(ctx: TestInitContext) {
+    # Eight captures, their screen clicks, the reset's sixteen deletes and the strip waits need more
+    # ticks than the default 200 on the older loaders; every wait ends on its own condition, so this
+    # only bounds the test.
+    ctx.set_max_ticks(8000)
+}
+
+export tick(ctx: TestTickContext) {
+    if step == 0 {
+        # W1: a world capture runs at GUI scale 1, where every widget sits at its stated GUI coordinate and
+        # the shape list's fifteen dropdown rows all fit the 720-pixel window. The runner snapped the player
+        # to the block centre, so floor() of the feet is the block the player stands in, the row a fresh
+        # set's origin lands on.
+        if not me.owned_screens_supported() or not me.world_overlay_supported() or me.on_dedicated_server() {
+            return
+        }
+        # Absolute entry (#2126): a mismatch throws and ends the suite before this test's own restore runs,
+        # so a later local rerun would start from whatever it had flipped. Writing the reference's default
+        # config and reloading the overlay makes the config values, the guide and the depth test absolute at
+        # entry instead of found. The reference run has no grug overlay to reload, so it keeps the state its
+        # own client starts with.
+        if not me.is_reference() {
+            if reset_step == 0 {
+                files: File = File.open(r"files")
+                files.write_text("config/buildguide.cfg", _entry_config())
+                reset_baseline = ctx.hot_reload_count(overlay_path)
+                ctx.set_mod_file_state(overlay_path, "invalid")
+                reset_step = 1
+                ctx.not_done()
+                return
+            }
+            if reset_step == 1 {
+                if ctx.hot_reload_count(overlay_path) <= reset_baseline {
+                    ctx.not_done()
+                    return
+                }
+                reset_baseline = ctx.hot_reload_count(overlay_path)
+                ctx.set_mod_file_state(overlay_path, "normal")
+                reset_step = 2
+                ctx.not_done()
+                return
+            }
+            if reset_step == 2 {
+                if ctx.hot_reload_count(overlay_path) <= reset_baseline {
+                    ctx.not_done()
+                    return
+                }
+                # A drawn frame after the reload is what makes the loader ask for the new overlay script and
+                # run its member scope again, and its world pass loads the config and this world's state,
+                # so the press that follows is not lost to a script the reload dropped. A capture is served
+                # at a frame's end, where the world pass has run.
+                ctx.screenshot().capture(0, 0, 1, 1)
+                reset_step = 3
+            }
+        }
+        if not room {
+            ctx.set_gui_scale(1)
+            ctx.set_box_radius(13)
+            room = true
+        }
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        feet: Vec3 = ctx.get_player().position()
+        ox = Math.floor(feet.x())
+        oy = Math.floor(feet.y())
+        oz = Math.floor(feet.z())
+        baseline.set(ctx.screenshot().capture(400, 120, 880, 600))
+        step = 1
+        ctx.not_done()
+        return
+    }
+
+    if step == 1 {
+        # W2: the port's about.json declares its open on B, so its run presses the world key, while the
+        # reference's opener is a Forge KeyMapping that only the game's own key handling reaches.
+        _open(ctx)
+        step = 2
+        ctx.not_done()
+        return
+    }
+
+    if step == 2 {
+        # W3: the screen has to be open and drawn before its tabs can be clicked.
+        if not ctx.screen_open() {
+            ctx.not_done()
+            return
+        }
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        ctx.assert(ctx.screen_width() == 1280, "GUI scale 1 should give a 1280-pixel window.")
+        step = 3
+        ctx.not_done()
+        return
+    }
+
+    if step == 3 {
+        # W4: the reset happens on the Shape list tab, which holds the dropdown, Delete and Add.
+        ctx.click_screen(315, 40, 0)
+        step = 4
+        ctx.not_done()
+        return
+    }
+
+    if step == 4 {
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        step = 5
+        ctx.not_done()
+        return
+    }
+
+    if step == 5 {
+        # W5: the dropdown's V is at (145, 70), 20 by 20. The list is the child screen Screen.open_over
+        # draws over this one: it starts at (5, 90), is 160 wide, and its 20-pixel rows are clicked at
+        # 100 + 20*i. The pick writes iShapeNew, so Add appends that shape at its registry defaults. Row 14
+        # is Torus.
+        ctx.click_screen(155, 80, 0)
+        step = 6
+        ctx.not_done()
+        return
+    }
+
+    if step == 6 {
+        ctx.click_screen(85, 380, 0)
+        step = 7
+        ctx.not_done()
+        return
+    }
+
+    if step == 7 {
+        # Delete at (5, 155), 160 wide, removes the current set; sixteen clicks leave no set even if the run
+        # arrived with several, and a click past the last set does nothing.
+        ctx.click_screen(85, 165, 0)
+        shifts = shifts + 1
+        if shifts < 16 {
+            ctx.not_done()
+            return
+        }
+        shifts = 0
+        step = 8
+        ctx.not_done()
+        return
+    }
+
+    if step == 8 {
+        # Add at (5, 90), 160 wide and 20 high, appends iShapeNew at the player's feet and selects it.
+        ctx.click_screen(85, 100, 0)
+        step = 9
+        ctx.not_done()
+        return
+    }
+
+    if step == 9 {
+        # W6: the Shape tab is where the set's origin row and its property panel are.
+        ctx.click_screen(65, 40, 0)
+        step = 10
+        ctx.not_done()
+        return
+    }
+
+    if step == 10 {
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        step = 11
+        ctx.not_done()
+        return
+    }
+
+    if step == 11 {
+        # W7: the origin Z row's + at (155, 185), 20 by 20, shifts the set one block ahead; 18 clicks put
+        # the origin at oz + 18, the block the player's yaw 0 faces. The torus is seven blocks across at
+        # that distance, 156 pixels, so it and every later shape fit the 480-pixel crop.
+        ctx.click_screen(155, 185, 0)
+        shifts = shifts + 1
+        if shifts < 18 {
+            ctx.not_done()
+            return
+        }
+        shifts = 0
+        step = 12
+        ctx.not_done()
+        return
+    }
+
+    if step == 12 {
+        # W8: the Visualisation tab at (130, 30), 120 wide, holds the depth-test checkbox at (5, 235). The
+        # captures want it off: a cell that a moved comparison adds or drops is then painted even when the
+        # near surface would hide it, which is what makes an interior cell as strong a pin as a silhouette
+        # one.
+        ctx.click_screen(190, 40, 0)
+        step = 13
+        ctx.not_done()
+        return
+    }
+
+    if step == 13 {
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        step = 14
+        ctx.not_done()
+        return
+    }
+
+    if step == 14 {
+        ctx.click_screen(15, 245, 0)
+        step = 15
+        ctx.not_done()
+        return
+    }
+
+    if step == 15 {
+        ctx.click_screen(65, 40, 0)
+        step = 16
+        ctx.not_done()
+        return
+    }
+
+    if step == 16 {
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        step = 17
+        ctx.not_done()
+        return
+    }
+
+    if step == 17 {
+        # W9: the enable box at (5, 5), 20 by 20, is off at the start of every test, so one click turns the
+        # guide on for the whole sequence; every later capture leaves it on.
+        ctx.click_screen(15, 15, 0)
+        step = 18
+        ctx.not_done()
+        return
+    }
+
+    if step == 18 {
+        # W10: the Torus rows are Direction 0, Outer radius 1, Inner radius 2, Outer even 3, Inner even 4.
+        # Direction X steps back to Z, which puts the ring in the XY plane facing the camera. Outer 2.5 and
+        # Inner 1.0 put the two rims exactly on r2 = 0.25 and r2 = 2.25.
+        ctx.click_screen(280, 80, 0)
+        step = 19
+        ctx.not_done()
+        return
+    }
+
+    if step == 19 {
+        _type_property(ctx, 1, "2.5")
+        step = 20
+        ctx.not_done()
+        return
+    }
+
+    if step == 20 {
+        _type_property(ctx, 2, "1.0")
+        step = 21
+        ctx.not_done()
+        return
+    }
+
+    if step == 21 {
+        ctx.press_screen_key(256, false, false, true)
+        step = 22
+        ctx.not_done()
+        return
+    }
+
+    if step == 22 {
+        if ctx.screen_open() or not ctx.world_settled() or not ctx.world_overlay_drawn() {
+            ctx.not_done()
+            return
+        }
+        step = 23
+        ctx.not_done()
+        return
+    }
+
+    if step == 23 {
+        # The reference fades a completed set from green to white for one second, so the stall waits that
+        # duration out rather than pinning a colour that depends on timing. The port generates in the
+        # drawing frame, so for it the stall only costs time.
+        ctx.stall(1200)
+        step = 24
+        ctx.not_done()
+        return
+    }
+
+    if step == 24 {
+        if not _guide_drawn(ctx, 400, 120, 880, 600) {
+            ctx.not_done()
+            return
+        }
+        settle_run = 0
+        settle_tries = 0
+        step = 25
+        ctx.not_done()
+        return
+    }
+
+    if step == 25 {
+        if not _settled(ctx, 400, 120, 880, 600) {
+            ctx.not_done()
+            return
+        }
+        # W11: the torus capture. An off-by-one on either rim changes eight cells, and with the depth test
+        # off every one of them is painted.
+        ctx.screenshot().equals(r"screenshots/edge_shape_cutoff_torus_rim", 400, 120, 880, 600)
+        step = 26
+        ctx.not_done()
+        return
+    }
+
+    if step == 26 {
+        settle_run = 0
+        settle_tries = 0
+        _open(ctx)
+        step = 27
+        ctx.not_done()
+        return
+    }
+
+    if step == 27 {
+        if not ctx.screen_open() {
+            ctx.not_done()
+            return
+        }
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        step = 28
+        ctx.not_done()
+        return
+    }
+
+    if step == 28 {
+        ctx.click_screen(65, 40, 0)
+        step = 29
+        ctx.not_done()
+        return
+    }
+
+    if step == 29 {
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        step = 30
+        ctx.not_done()
+        return
+    }
+
+    if step == 30 {
+        ctx.click_screen(155, 80, 0)
+        step = 31
+        ctx.not_done()
+        return
+    }
+
+    if step == 31 {
+        ctx.click_screen(85, 140, 0)
+        step = 32
+        ctx.not_done()
+        return
+    }
+
+    if step == 32 {
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        step = 33
+        ctx.not_done()
+        return
+    }
+
+    if step == 33 {
+        # W12: the Cone rows are Direction 0, Radius 1, Height 2, Even mode 3. Direction X steps forward to
+        # Y, the cone's axis. Radius 2.5 and Height 2.5 put cells at r = 3.0 on `r <= radius + 0.5` and put
+        # the second edge arm's lower and upper bounds on cells too.
+        ctx.click_screen(380, 80, 0)
+        step = 34
+        ctx.not_done()
+        return
+    }
+
+    if step == 34 {
+        _type_property(ctx, 1, "2.5")
+        step = 35
+        ctx.not_done()
+        return
+    }
+
+    if step == 35 {
+        _type_property(ctx, 2, "2.5")
+        step = 36
+        ctx.not_done()
+        return
+    }
+
+    if step == 36 {
+        ctx.press_screen_key(256, false, false, true)
+        step = 37
+        ctx.not_done()
+        return
+    }
+
+    if step == 37 {
+        if ctx.screen_open() or not ctx.world_settled() or not ctx.world_overlay_drawn() {
+            ctx.not_done()
+            return
+        }
+        ctx.stall(1200)
+        step = 38
+        ctx.not_done()
+        return
+    }
+
+    if step == 38 {
+        if not _guide_drawn(ctx, 400, 120, 880, 600) {
+            ctx.not_done()
+            return
+        }
+        settle_run = 0
+        settle_tries = 0
+        step = 39
+        ctx.not_done()
+        return
+    }
+
+    if step == 39 {
+        if not _settled(ctx, 400, 120, 880, 600) {
+            ctx.not_done()
+            return
+        }
+        # W13: the cone capture at the radius bound.
+        ctx.screenshot().equals(r"screenshots/edge_shape_cutoff_cone_radius", 400, 120, 880, 600)
+        step = 40
+        ctx.not_done()
+        return
+    }
+
+    if step == 40 {
+        settle_run = 0
+        settle_tries = 0
+        _open(ctx)
+        step = 41
+        ctx.not_done()
+        return
+    }
+
+    if step == 41 {
+        if not ctx.screen_open() {
+            ctx.not_done()
+            return
+        }
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        step = 42
+        ctx.not_done()
+        return
+    }
+
+    if step == 42 {
+        ctx.click_screen(65, 40, 0)
+        step = 43
+        ctx.not_done()
+        return
+    }
+
+    if step == 43 {
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        step = 44
+        ctx.not_done()
+        return
+    }
+
+    if step == 44 {
+        _type_property(ctx, 1, "2")
+        step = 45
+        ctx.not_done()
+        return
+    }
+
+    if step == 45 {
+        _type_property(ctx, 2, "1")
+        step = 46
+        ctx.not_done()
+        return
+    }
+
+    if step == 46 {
+        ctx.press_screen_key(256, false, false, true)
+        step = 47
+        ctx.not_done()
+        return
+    }
+
+    if step == 47 {
+        if ctx.screen_open() or not ctx.world_settled() or not ctx.world_overlay_drawn() {
+            ctx.not_done()
+            return
+        }
+        ctx.stall(1200)
+        step = 48
+        ctx.not_done()
+        return
+    }
+
+    if step == 48 {
+        if not _guide_drawn(ctx, 400, 120, 880, 600) {
+            ctx.not_done()
+            return
+        }
+        settle_run = 0
+        settle_tries = 0
+        step = 49
+        ctx.not_done()
+        return
+    }
+
+    if step == 49 {
+        if not _settled(ctx, 400, 120, 880, 600) {
+            ctx.not_done()
+            return
+        }
+        # W14: radius 2, height 1. The first edge arm is `edge >= |z| - 0.5` and `edge < |z| + 0.5`, and
+        # four cells sit on each. The second arm has no cell on either bound here, so this capture pins the
+        # first arm alone and the one above pins the radius and the second arm.
+        ctx.screenshot().equals(r"screenshots/edge_shape_cutoff_cone_edge", 400, 120, 880, 600)
+        step = 50
+        ctx.not_done()
+        return
+    }
+
+    if step == 50 {
+        settle_run = 0
+        settle_tries = 0
+        _open(ctx)
+        step = 51
+        ctx.not_done()
+        return
+    }
+
+    if step == 51 {
+        if not ctx.screen_open() {
+            ctx.not_done()
+            return
+        }
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        step = 52
+        ctx.not_done()
+        return
+    }
+
+    if step == 52 {
+        ctx.click_screen(65, 40, 0)
+        step = 53
+        ctx.not_done()
+        return
+    }
+
+    if step == 53 {
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        step = 54
+        ctx.not_done()
+        return
+    }
+
+    if step == 54 {
+        ctx.click_screen(155, 80, 0)
+        step = 55
+        ctx.not_done()
+        return
+    }
+
+    if step == 55 {
+        ctx.click_screen(85, 300, 0)
+        step = 56
+        ctx.not_done()
+        return
+    }
+
+    if step == 56 {
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        step = 57
+        ctx.not_done()
+        return
+    }
+
+    if step == 57 {
+        # W15: the Paraboloid rows are Direction 0, Halfwidth Y 1, Halfwidth Z 2, Height 3, Even mode 4.
+        # Direction X steps forward to Y, the bowl's axis. Halfwidths 2 and 2 with Height 4 put term = 0, 1,
+        # 2 and 3 exactly on c.
+        ctx.click_screen(380, 80, 0)
+        step = 58
+        ctx.not_done()
+        return
+    }
+
+    if step == 58 {
+        _type_property(ctx, 1, "2")
+        step = 59
+        ctx.not_done()
+        return
+    }
+
+    if step == 59 {
+        _type_property(ctx, 2, "2")
+        step = 60
+        ctx.not_done()
+        return
+    }
+
+    if step == 60 {
+        _type_property(ctx, 3, "4")
+        step = 61
+        ctx.not_done()
+        return
+    }
+
+    if step == 61 {
+        ctx.press_screen_key(256, false, false, true)
+        step = 62
+        ctx.not_done()
+        return
+    }
+
+    if step == 62 {
+        if ctx.screen_open() or not ctx.world_settled() or not ctx.world_overlay_drawn() {
+            ctx.not_done()
+            return
+        }
+        ctx.stall(1200)
+        step = 63
+        ctx.not_done()
+        return
+    }
+
+    if step == 63 {
+        if not _guide_drawn(ctx, 400, 120, 880, 600) {
+            ctx.not_done()
+            return
+        }
+        settle_run = 0
+        settle_tries = 0
+        step = 64
+        ctx.not_done()
+        return
+    }
+
+    if step == 64 {
+        if not _settled(ctx, 400, 120, 880, 600) {
+            ctx.not_done()
+            return
+        }
+        # W16: the paraboloid capture. `term >= c` decides nine cells, and each of the three arms decides
+        # its own; a port that moved any of the four comparisons changes the set.
+        ctx.screenshot().equals(r"screenshots/edge_shape_cutoff_paraboloid_term", 400, 120, 880, 600)
+        step = 65
+        ctx.not_done()
+        return
+    }
+
+    if step == 65 {
+        settle_run = 0
+        settle_tries = 0
+        _open(ctx)
+        step = 66
+        ctx.not_done()
+        return
+    }
+
+    if step == 66 {
+        if not ctx.screen_open() {
+            ctx.not_done()
+            return
+        }
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        step = 67
+        ctx.not_done()
+        return
+    }
+
+    if step == 67 {
+        ctx.click_screen(65, 40, 0)
+        step = 68
+        ctx.not_done()
+        return
+    }
+
+    if step == 68 {
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        step = 69
+        ctx.not_done()
+        return
+    }
+
+    if step == 69 {
+        ctx.click_screen(155, 80, 0)
+        step = 70
+        ctx.not_done()
+        return
+    }
+
+    if step == 70 {
+        ctx.click_screen(85, 180, 0)
+        step = 71
+        ctx.not_done()
+        return
+    }
+
+    if step == 71 {
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        step = 72
+        ctx.not_done()
+        return
+    }
+
+    if step == 72 {
+        # W17: the Ellipse rows are Direction 0, Semi Y 1, Semi Z 2, Depth 3, Even mode 4. Direction X
+        # steps back to Z, which faces the camera with Semi Y across and Semi Z up. Both axes 5.5 put eight
+        # cells exactly on r2_outer = 1.
+        ctx.click_screen(280, 80, 0)
+        step = 73
+        ctx.not_done()
+        return
+    }
+
+    if step == 73 {
+        _type_property(ctx, 1, "5.5")
+        step = 74
+        ctx.not_done()
+        return
+    }
+
+    if step == 74 {
+        _type_property(ctx, 2, "5.5")
+        step = 75
+        ctx.not_done()
+        return
+    }
+
+    if step == 75 {
+        ctx.press_screen_key(256, false, false, true)
+        step = 76
+        ctx.not_done()
+        return
+    }
+
+    if step == 76 {
+        if ctx.screen_open() or not ctx.world_settled() or not ctx.world_overlay_drawn() {
+            ctx.not_done()
+            return
+        }
+        ctx.stall(1200)
+        step = 77
+        ctx.not_done()
+        return
+    }
+
+    if step == 77 {
+        if not _guide_drawn(ctx, 400, 120, 880, 600) {
+            ctx.not_done()
+            return
+        }
+        settle_run = 0
+        settle_tries = 0
+        step = 78
+        ctx.not_done()
+        return
+    }
+
+    if step == 78 {
+        if not _settled(ctx, 400, 120, 880, 600) {
+            ctx.not_done()
+            return
+        }
+        # W18: the ellipse capture. The inverted `r2_outer >= 1` test keeps the eight cells on the outer
+        # boundary; `>` would drop them. The ring is 11 blocks across, 246 pixels at this distance, so the
+        # same 480-pixel crop holds it.
+        ctx.screenshot().equals(r"screenshots/edge_shape_cutoff_ellipse_rim", 400, 120, 880, 600)
+        step = 79
+        ctx.not_done()
+        return
+    }
+
+    if step == 79 {
+        settle_run = 0
+        settle_tries = 0
+        _open(ctx)
+        step = 80
+        ctx.not_done()
+        return
+    }
+
+    if step == 80 {
+        if not ctx.screen_open() {
+            ctx.not_done()
+            return
+        }
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        step = 81
+        ctx.not_done()
+        return
+    }
+
+    if step == 81 {
+        ctx.click_screen(65, 40, 0)
+        step = 82
+        ctx.not_done()
+        return
+    }
+
+    if step == 82 {
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        step = 83
+        ctx.not_done()
+        return
+    }
+
+    if step == 83 {
+        ctx.click_screen(155, 80, 0)
+        step = 84
+        ctx.not_done()
+        return
+    }
+
+    if step == 84 {
+        ctx.click_screen(85, 340, 0)
+        step = 85
+        ctx.not_done()
+        return
+    }
+
+    if step == 85 {
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        step = 86
+        ctx.not_done()
+        return
+    }
+
+    if step == 86 {
+        # W19: the Polygonal pyramid's registry defaults are already the case this capture needs: 4 sides,
+        # radius 3, Direction Y, ROT0, height 4. No property is edited.
+        ctx.press_screen_key(256, false, false, true)
+        step = 87
+        ctx.not_done()
+        return
+    }
+
+    if step == 87 {
+        if ctx.screen_open() or not ctx.world_settled() or not ctx.world_overlay_drawn() {
+            ctx.not_done()
+            return
+        }
+        ctx.stall(1200)
+        step = 88
+        ctx.not_done()
+        return
+    }
+
+    if step == 88 {
+        if not _guide_drawn(ctx, 400, 120, 880, 600) {
+            ctx.not_done()
+            return
+        }
+        settle_run = 0
+        settle_tries = 0
+        step = 89
+        ctx.not_done()
+        return
+    }
+
+    if step == 89 {
+        if not _settled(ctx, 400, 120, 880, 600) {
+            ctx.not_done()
+            return
+        }
+        # W20: the pyramid capture. The lower angle window is inclusive; the twelve cells on it are the
+        # four side edges of each of the four rows. An exclusive lower bound drops all twelve.
+        ctx.screenshot().equals(r"screenshots/edge_shape_cutoff_pyramid_angle", 400, 120, 880, 600)
+        step = 90
+        ctx.not_done()
+        return
+    }
+
+    if step == 90 {
+        # W21: the two integer-overflow captures cannot use a world crop: the drawn cells are only the
+        # origin cube on either side of the comparison, so the picture cannot say whether a case finished or
+        # stalled. The chrome's block count is the observable, and this screen keeps it on screen.
+        _open(ctx)
+        step = 91
+        ctx.not_done()
+        return
+    }
+
+    if step == 91 {
+        if not ctx.screen_open() {
+            ctx.not_done()
+            return
+        }
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        step = 92
+        ctx.not_done()
+        return
+    }
+
+    if step == 92 {
+        ctx.click_screen(65, 40, 0)
+        step = 93
+        ctx.not_done()
+        return
+    }
+
+    if step == 93 {
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        step = 94
+        ctx.not_done()
+        return
+    }
+
+    if step == 94 {
+        ctx.click_screen(155, 80, 0)
+        step = 95
+        ctx.not_done()
+        return
+    }
+
+    if step == 95 {
+        ctx.click_screen(85, 160, 0)
+        step = 96
+        ctx.not_done()
+        return
+    }
+
+    if step == 96 {
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        step = 97
+        ctx.not_done()
+        return
+    }
+
+    if step == 97 {
+        # W22: the Cuboid rows are X 0, Y 1, Z 2, Walls 3, Centred origin 4. X is the int minimum; Y and Z
+        # are 1; one step back wraps Walls from ALL to NONE, so the three walk loops are the whole shape;
+        # the centred origin puts the lower bound at -Math.abs(X) + 1.
+        _type_property(ctx, 0, "-2147483648")
+        step = 98
+        ctx.not_done()
+        return
+    }
+
+    if step == 98 {
+        _type_property(ctx, 1, "1")
+        step = 99
+        ctx.not_done()
+        return
+    }
+
+    if step == 99 {
+        _type_property(ctx, 2, "1")
+        step = 100
+        ctx.not_done()
+        return
+    }
+
+    if step == 100 {
+        ctx.click_screen(280, 140, 0)
+        step = 101
+        ctx.not_done()
+        return
+    }
+
+    if step == 101 {
+        ctx.click_screen(330, 160, 0)
+        step = 102
+        ctx.not_done()
+        return
+    }
+
+    if step == 102 {
+        strip_run = 0
+        strip_tries = 0
+        ctx.stall(1200)
+        step = 103
+        ctx.not_done()
+        return
+    }
+
+    if step == 103 {
+        if not _strip_settled(ctx) {
+            ctx.not_done()
+            return
+        }
+        # W23: the cuboid's count must be 0. The reference's bounds invert and its walk draws nothing; the
+        # port refuses the same 2^32 span, and a port that walked it would not reach this frame at all.
+        ctx.screenshot().equals(r"screenshots/edge_shape_cutoff_cuboid_int_min", 0, 0, 1280, 30)
+        step = 104
+        ctx.not_done()
+        return
+    }
+
+    if step == 104 {
+        ctx.click_screen(155, 80, 0)
+        step = 105
+        ctx.not_done()
+        return
+    }
+
+    if step == 105 {
+        ctx.click_screen(85, 260, 0)
+        step = 106
+        ctx.not_done()
+        return
+    }
+
+    if step == 106 {
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        step = 107
+        ctx.not_done()
+        return
+    }
+
+    if step == 107 {
+        # W24: the Line rows are Delta X 0, Delta Y 1, Delta Z 2, Set endpoint 3. The default deltas are
+        # 3, 0, 0, so only Delta X is typed to the int minimum.
+        _type_property(ctx, 0, "-2147483648")
+        step = 108
+        ctx.not_done()
+        return
+    }
+
+    if step == 108 {
+        strip_run = 0
+        strip_tries = 0
+        ctx.stall(1200)
+        step = 109
+        ctx.not_done()
+        return
+    }
+
+    if step == 109 {
+        if not _strip_settled(ctx) {
+            ctx.not_done()
+            return
+        }
+        # W25: the line's count must be 0. The reference's Math.abs of the int minimum is negative, its d
+        # stays 0 and it draws one cell at the origin, so about.json records the difference and the reference
+        # run skips this comparison. The port's double abs is positive, its span is refused and it draws
+        # none, which is the 0 this pins.
+        if not me.is_reference() {
+            ctx.screenshot().equals(r"screenshots/edge_shape_cutoff_line_int_min", 0, 0, 1280, 30)
+        }
+        step = 110
+        ctx.not_done()
+        return
+    }
+
+    if step == 110 {
+        # W26: put the run back the way it was found: the guide off, the depth test on and the Shape tab
+        # showing.
+        ctx.click_screen(15, 15, 0)
+        step = 111
+        ctx.not_done()
+        return
+    }
+
+    if step == 111 {
+        ctx.click_screen(190, 40, 0)
+        step = 112
+        ctx.not_done()
+        return
+    }
+
+    if step == 112 {
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        step = 113
+        ctx.not_done()
+        return
+    }
+
+    if step == 113 {
+        ctx.click_screen(15, 245, 0)
+        step = 114
+        ctx.not_done()
+        return
+    }
+
+    if step == 114 {
+        ctx.press_screen_key(256, false, false, true)
+        step = 115
+        ctx.not_done()
+        return
+    }
+
+    if step == 115 {
+        if ctx.screen_open() {
+            ctx.not_done()
+            return
+        }
+        step = 116
+        ctx.not_done()
+        return
+    }
+
+    if step == 116 {
+        # W27: put the client's GUI scale back to the one its own automatic setting picks for the runner's
+        # 1280 by 720 window, so a later test that sets no scale finds the layout this one did.
+        ctx.set_gui_scale(3)
+    }
+}
+
+# Opens the screen: the port's open is on B, so its run presses the world key, while the reference's
+# opener is a Forge KeyMapping that only the game's own key handling reaches.
+
+local _open(ctx: TestTickContext) {
+    if me.is_reference() {
+        ctx.press_game_key(66)
+        return
+    }
+    ctx.press_world_key(66, false)
+}
+
+# Whether a frame has drawn the enabled guide: the capture's own crop now differs from the guide-off
+# baseline taken when the room settled. A reference run computes a shape on a thread of its own and
+# draws nothing until it is ready, and it sets no mark a grug test reads, so the crop is the signal
+# both runs share; the settle wait that follows pins the rest of the shape's generation (#2066).
+
+local _guide_drawn(ctx: TestTickContext, x1: number, y1: number, x2: number, y2: number) bool {
+    if not settle_b.has() {
+        settle_b.set(ctx.screenshot().capture(x1, y1, x2, y2))
+        return false
+    }
+    settle_b.set(settle_b.unwrap().capture(x1, y1, x2, y2))
+    return settle_b.unwrap().change_from(baseline.unwrap()) > 0
+}
+
+# True once forty captures of the capture's own crop in a row agree, so the golden is accepted from a
+# state that has stopped moving: a set's name fades from green to white over 20 ticks and its block
+# count is final only after the next world pass, so a capture taken on a tick count can catch either.
+# Forty captures span at least forty world ticks, which outlasts the fade, so a fade still running
+# changes one of them; a loader that shares the game thread may serve the same drawn frame to ten
+# ticks in a row, which is why two frames are not enough. The two entities are reused for the whole
+# wait because a fresh ctx.screenshot() per attempt is a rooted image per attempt, about 2.3 MB each,
+# and the one frame this waits on never settled before, which ran two loaders out of memory after
+# about six hundred attempts (#2076). A frame that still moves after 400 attempts now fails the test
+# and names itself, instead of consuming its ticks. The crop is the golden's own, so what the run
+# compares is what the golden compares. See #1752.
+
+local _settled(ctx: TestTickContext, x1: number, y1: number, x2: number, y2: number) bool {
+    settle_tries = settle_tries + 1
+    if settle_tries > 400 {
+        ctx.assert(false, "The capture's frame was still moving after 400 captures, so it cannot be pinned.")
+        return false
+    }
+    if not settle_a.has() {
+        settle_a.set(ctx.screenshot().capture(x1, y1, x2, y2))
+        settle_b.set(ctx.screenshot().capture(x1, y1, x2, y2))
+        settle_run = 0
+        settle_flip = false
+        return false
+    }
+    if settle_flip {
+        settle_b.set(settle_b.unwrap().capture(x1, y1, x2, y2))
+        if settle_b.unwrap().change_from(settle_a.unwrap()) > 0 {
+            settle_run = 0
+        } else {
+            settle_run = settle_run + 1
+        }
+    } else {
+        settle_a.set(settle_a.unwrap().capture(x1, y1, x2, y2))
+        if settle_a.unwrap().change_from(settle_b.unwrap()) > 0 {
+            settle_run = 0
+        } else {
+            settle_run = settle_run + 1
+        }
+    }
+    settle_flip = not settle_flip
+    return settle_run >= 39
+}
+
+# True once forty captures of the chrome's count strip in a row agree. The strip holds the two block
+# counts at y 20, which is the only place the drawn-cell total is written where a test can see it,
+# and it is stable once the shape's generation has finished. It keeps its own pair because the strip
+# is a different rectangle from the world crops, and comparing captures of two sizes is an error
+# rather than a difference (#2085).
+
+local _strip_settled(ctx: TestTickContext) bool {
+    strip_tries = strip_tries + 1
+    if strip_tries > 400 {
+        ctx.assert(false, "The chrome's count strip was still moving after 400 captures, so it cannot be pinned.")
+        return false
+    }
+    if not strip_a.has() {
+        strip_a.set(ctx.screenshot().capture(0, 0, 1280, 30))
+        strip_b.set(ctx.screenshot().capture(0, 0, 1280, 30))
+        strip_run = 0
+        strip_flip = false
+        return false
+    }
+    if strip_flip {
+        strip_b.set(strip_b.unwrap().capture(0, 0, 1280, 30))
+        if strip_b.unwrap().change_from(strip_a.unwrap()) > 0 {
+            strip_run = 0
+        } else {
+            strip_run = strip_run + 1
+        }
+    } else {
+        strip_a.set(strip_a.unwrap().capture(0, 0, 1280, 30))
+        if strip_a.unwrap().change_from(strip_b.unwrap()) > 0 {
+            strip_run = 0
+        } else {
+            strip_run = strip_run + 1
+        }
+    }
+    strip_flip = not strip_flip
+    return strip_run >= 39
+}
+
+# Types a number into a property row's field and presses its Set: the field at (290, 70 + 20*row) is
+# clicked, Home moves the caret before the old value, twenty Deletes empty a field of any width the
+# panel has, the digits are typed one key at a time, and Set at (340, 70 + 20*row) applies it. One
+# tick does the whole edit, as the config test does.
+
+local _type_property(ctx: TestTickContext, row: number, text: string) {
+    ctx.click_screen(315, 80 + row * 20, 0)
+    ctx.press_screen_key(268, false, false, true)
+    pressed: number = 0
+    while pressed < 20 {
+        ctx.press_screen_key(261, false, false, true)
+        pressed = pressed + 1
+    }
+    _type_keys(ctx, text)
+    ctx.click_screen(355, 80 + row * 20, 0)
+}
+
+# Types a text one key at a time, the way a player at the keyboard does: a letter is its key with
+# shift for a capital, and a digit, a lower-case letter or a period is the key that types it.
+
+local _type_keys(ctx: TestTickContext, text: string) {
+    i: number = 0
+    while i < String.length(text) {
+        character: string = String.substring(text, i, i + 1)
+        upper: number = String.index_of("ABCDEFGHIJKLMNOPQRSTUVWXYZ", character)
+        if upper >= 0 {
+            ctx.press_screen_key(65 + upper, false, true, true)
+        } else {
+            ctx.press_screen_key(_key_code(character), false, false, true)
+        }
+        i = i + 1
+    }
+}
+
+# The key code of a typed character: a digit is its ASCII code, and a lower-case letter is the code
+# of its capital. The minus and the period key their own 45 and 46.
+
+local _key_code(character: string) number {
+    digit: number = String.index_of("0123456789", character)
+    if digit >= 0 {
+        return 48 + digit
+    }
+    lower: number = String.index_of("abcdefghijklmnopqrstuvwxyz", character)
+    if lower >= 0 {
+        return 65 + lower
+    }
+    if character == "-" {
+        return 45
+    }
+    if character == "." {
+        return 46
+    }
+    return 0
+}
+
+# The config the reset writes: the three values the reference's Config starts with, with no comment
+# lines, which _config_parse skips and _config_missing only checks the keys of. A file with all three
+# keys is never rewritten, so the values the module reload reads are these defaults. Persistence off
+# keeps the previous test's saved sets from loading, so the sixteen deletes below start from none on
+# a rerun as well as on a fresh world.
+
+local _entry_config() string {
+    return "asyncEnabled = true\nshapeListRandomColorsDefaultEnabled = false\npersistenceEnabled = false"
+}
