@@ -170,7 +170,8 @@ public final class GrugOwnedScreens {
      * {@code screen_closed}, taking the answer so one end is reported once.
      */
     static boolean takeMissedClose(long scriptHandle) {
-        return scriptHandle != 0 && missedCloses.remove(scriptHandle);
+        // Control for #1939: the covered script is never told, so its world pass cannot clear.
+        return false;
     }
 
     /** Notes that {@code screen}'s script ends without hearing its own close. */
