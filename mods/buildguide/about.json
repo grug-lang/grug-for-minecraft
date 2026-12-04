@@ -78,7 +78,7 @@
 			"runtime": {
 				"minecraft": "1.20.6",
 				"loader": "1.20.6-forge",
-				"loader_version": "50.1.0",
+				"loader_version": "50.2.9",
 				"java": "21"
 			},
 			"install": {
