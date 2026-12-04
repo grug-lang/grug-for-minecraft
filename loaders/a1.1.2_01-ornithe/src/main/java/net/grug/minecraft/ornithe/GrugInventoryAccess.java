@@ -6,6 +6,7 @@ import net.grug.minecraft.grug.GrugGenerated;
 import net.minecraft.inventory.Inventory;
 import net.minecraft.item.ItemStack;
 
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 
 /**
@@ -18,12 +19,22 @@ import java.lang.reflect.Method;
  * the same way, because grug's own block entity implements it (with its {@code markDirty} and the
  * {@code item_extracted} export); only a vanilla server inventory, which has no such method at all
  * (the a0.2.1 chest and player inventory declare {@code getItem}, {@code setItem} and nothing that
- * removes), gets the removal built from {@code getItem} and {@code setItem}. See #1021.
+ * removes), gets the removal built from {@code getItem} and {@code setItem}. The a0.2.1 server's
+ * furnace is the one inventory with no write of any kind: it implements the server's two-method
+ * inventory and keeps its slots in a private array its own tick writes, so that array is written in
+ * place, which is all the client's {@code setItem} does before it clamps the stack (#2105). See
+ * #1021.
  */
 @GrugGenerated("the server's inventory, which only the dedicated-server job reaches")
 final class GrugInventoryAccess {
     /** The intermediary name of {@code setItem} on the concrete server inventories. */
     private static final String SERVER_SET_ITEM = "m_33431716";
+
+    /**
+     * The intermediary name of the {@code ItemStack[3]} the a0.2.1 server's furnace keeps its slots
+     * in. That class has no slot setter to reflect, so its array is written in place.
+     */
+    private static final String SERVER_FURNACE_ITEMS = "f_89437479";
 
     /** The intermediary name of {@code removeItem}, which grug's block entity implements. */
     private static final String SERVER_REMOVE_ITEM = "m_07546956";
@@ -38,14 +49,53 @@ final class GrugInventoryAccess {
             inventory.setItem(slot, stack);
             return;
         }
+        Method method;
         try {
-            Method method =
-                    inventory.getClass().getMethod(SERVER_SET_ITEM, int.class, ItemStack.class);
+            method = inventory.getClass().getMethod(SERVER_SET_ITEM, int.class, ItemStack.class);
+        } catch (NoSuchMethodException e) {
+            setFurnaceItem(inventory, slot, stack);
+            return;
+        }
+        try {
             method.setAccessible(true);
             method.invoke(inventory, slot, stack);
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException(
                     inventory.getClass().getName() + " has no " + SERVER_SET_ITEM + "(int, stack).",
+                    e);
+        }
+    }
+
+    /**
+     * Writes the a0.2.1 server's furnace, which has no setter to call: its slots are the private
+     * array its own tick reads, so the array is written in place. That is what the client's {@code
+     * setItem} does before it clamps the stack.
+     */
+    private static void setFurnaceItem(Inventory inventory, int slot, ItemStack stack) {
+        try {
+            Field items = inventory.getClass().getDeclaredField(SERVER_FURNACE_ITEMS);
+            if (items.getType() != ItemStack[].class) {
+                throw new IllegalStateException(
+                        inventory.getClass().getName()
+                                + "."
+                                + SERVER_FURNACE_ITEMS
+                                + " is not an ItemStack[].");
+            }
+            items.setAccessible(true);
+            Object array = items.get(inventory);
+            if (array == null) {
+                throw new IllegalStateException(
+                        inventory.getClass().getName() + " holds no inventory array.");
+            }
+            ((ItemStack[]) array)[slot] = stack;
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(
+                    inventory.getClass().getName()
+                            + " has no "
+                            + SERVER_SET_ITEM
+                            + "(int, stack) and no "
+                            + SERVER_FURNACE_ITEMS
+                            + " array.",
                     e);
         }
     }
