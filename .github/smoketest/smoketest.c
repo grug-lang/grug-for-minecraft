@@ -4932,14 +4932,12 @@ REGISTER("Level", "get_block_drop", Level_get_block_drop);
 
 // TestTickContext.force_gc (#1586): the game asks the JVM for a full collection so a host entity a
 // test dropped is gone before the next assertion instead of at some GC the test cannot control.
-// This host frees everything deterministically, but a block entity dropped while one of its own
-// scripts runs is only marked until the outermost call returns (see free_be), so the call releases
-// those now. A test's own tick also runs inside call_export, at depth 1, so a block entity the tick
-// replaced is still marked when the tick reaches this call and is freed here rather than at the end
-// of the tick. That is the same point the game's collection makes it gone.
+// This host frees a dropped block entity at the end of the call that dropped it, so nothing is owed
+// by the time a test's tick reaches here and there is nothing for this call to release. It still
+// answers, and marks the run STUBBED, because the game's collection is not what did the work.
 static union grug_value TTC_force_gc(ARGS) {
     UNUSED;
-    reap_bes();
+    stubbed = true;
     return none();
 }
 REGISTER("TestTickContext", "force_gc", TTC_force_gc);
@@ -5806,8 +5804,9 @@ REGISTER("RenderContext", "draw_box", RenderContext_draw_box);
 // therefore STUBBED. A box the pass refuses fails the call, as the overlay's own pass would report
 // it. The game also checks that the pass left the block's shared shape a full cube; this host keeps
 // no shared block shape, so there is nothing it could leave behind. A block with no render of its
-// own keeps the host's fixed cube, which always has geometry, so that answer is true; a baked model
-// that is not a cube is out of reach. The block stays in place.
+// own keeps the host's fixed cube, which always has geometry, so that answer is true, but the cube
+// is the host's stand-in for the loader's model, so it marks the run STUBBED as the pass's answers
+// do. A baked model that is not a cube is out of reach. The block stays in place.
 static union grug_value TTC_mining_crack(ARGS) {
     UNUSED;
     if (!get_obj(a[1]._id, K_LEVEL)) return fail("TestTickContext.mining_crack: not a Level");  // SMOKETEST_EXCL_BRANCH: no committed test passes anything but a Level
@@ -5815,7 +5814,7 @@ static union grug_value TTC_mining_crack(ARGS) {
     struct block* b = find_block(x, y, z);
     if (!b) return fail("TestTickContext.mining_crack: There is no block at %ld, %ld, %ld.", x, y, z);  // SMOKETEST_EXCL_BRANCH: the committed test places its block before it asks, so there is always one
     long file = resolve_block(b->name);
-    if (file < 0 || !file_has_export(file, "render")) return boolean(true);  // SMOKETEST_EXCL_BRANCH: both committed tests ask about a block whose block entity draws, so the fixed-cube answer has no committed caller
+    if (file < 0 || !file_has_export(file, "render")) { stubbed = true; return boolean(true); }  // SMOKETEST_EXCL_BRANCH: both committed tests ask about a block whose block entity draws, so the fixed-cube answer has no committed caller
     stubbed = true;  // the pass below stands in for the loader's own model, so the answer is not the game's
     struct be* e = be_at(x, y, z);
     if (!e || !e->entity) return boolean(false);  // SMOKETEST_EXCL_BRANCH: a block whose script declares render has its block entity from the placement that made the block
@@ -6389,10 +6388,24 @@ static union grug_value OCC_carried_item(ARGS) { UNUSED; if (!click_context(a[0]
 REGISTER("OverlayClickContext", "carried_item", OCC_carried_item);
 static union grug_value OCC_delete_carried_item(ARGS) { UNUSED; if (!click_context(a[0]._id)) return fail("OverlayClickContext.delete_carried_item: not a click pass"); carried_has = false; return none(); }  // SMOKETEST_EXCL_BRANCH: no committed test reads an overlay context outside the export that was passed it
 REGISTER("OverlayClickContext", "delete_carried_item", OCC_delete_carried_item);
-// The only committed test that presses the hotbar while the cursor carries an item is
-// click_screen_release-Test, which asks for the 1.20.6 loader and returns on any other name, so the
-// smoketest cannot reach this entry through it.
-static union grug_value OCC_close_screen(ARGS) { UNUSED; if (!click_context(a[0]._id)) return fail("OverlayClickContext.close_screen: not a click pass"); screen_is_open = false; carried_has = false; return none(); }  // SMOKETEST_EXCL: only click_screen_release-Test presses the hotbar while carrying, and it runs on 1.20.6-forge alone
+// The inventory's own close from an overlay's click (#1217, coverage_overlay-Overlay.grug). The only
+// committed caller is click_screen_release-Test, which returns on every loader but 1.20.6-forge, so
+// the smoketest's own loader name ("smoketest") leaves the entry unreached locally; the 1.20.6 run
+// in CI reaches it.
+// SMOKETEST_EXCL_START: the only committed caller runs on 1.20.6-forge alone
+static union grug_value OCC_close_screen(ARGS) {
+    UNUSED;
+    if (!click_context(a[0]._id)) return fail("OverlayClickContext.close_screen: not a click pass");
+    // The same shape as TestTickContext.close_screen: the close ends either a container screen or a
+    // mod screen, and the frames that drew the closed screen describe nothing about the world it
+    // revealed (#2071).
+    mod_screen_close_open();
+    screen_is_open = false;
+    note_screen_closed();
+    carried_has = false;
+    return none();
+}
+// SMOKETEST_EXCL_STOP
 REGISTER("OverlayClickContext", "close_screen", OCC_close_screen);
 static union grug_value OCC_take(ARGS) { UNUSED; if (!click_context(a[0]._id)) return fail("OverlayClickContext.take: not a click pass"); overlay_pass_taken = true; return none(); }  // SMOKETEST_EXCL_BRANCH: no committed test reads an overlay context outside the export that was passed it
 REGISTER("OverlayClickContext", "take", OCC_take);
@@ -7138,6 +7151,10 @@ static union grug_value Screen_close(ARGS) {
     drop_widgets(s);
     if (nscreen_stack == 0) {
         open_owned_screen = NULL;
+        // The last screen of the stack is gone, so the frames that drew it describe nothing about
+        // the world it revealed, and the settle count starts again as the game's own close makes it
+        // (#2071).
+        note_screen_closed();
         return none();
     }
     open_owned_screen = screen_stack[nscreen_stack - 1];

@@ -77,6 +77,9 @@ export tick(ctx: TestTickContext) {
         return
     }
 
+    # The click closed the screen in the previous tick, so the frames that drew it must not answer
+    # for the world it revealed (#2071).
+    ctx.assert(not ctx.world_settled(), "A settle answer built from the frames that drew the closed screen must not outlive it.")
     # The click packet a release sends is the server's to apply, so the next tick reads it. A
     # release sent to the closed inventory would have swapped the carried diamond with the hotbar
     # item, which puts the hotbar item on the cursor and the diamond in the hand; the fixed loader
