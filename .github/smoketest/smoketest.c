@@ -276,7 +276,13 @@ static void free_test_state(void) {
 struct block { long x, y, z; char* name; };
 static struct block* world;
 static size_t nworld, capworld;
-static double origin_x = 8.5, origin_y = 70.5, origin_z = 8.5;
+// The origin a test reads is the eye plus GrugTestOrigin's 3 block lift, and the eye is the game's own
+// 1.62 float above feet that stand on a block, so a room's anchor is a whole block of its own: the
+// real runner's player stands on the floor (feet 65) and every fixture's `origin.y() - 4.12` lands on
+// the feet block, as the tests' comments say. A player left at a fractional feet puts that arithmetic
+// one block off, which the room's ceiling then hides (set_time-Test, #1586).
+static double origin_x = 8.5, origin_y = 65.0 + 1.62F + 3.0, origin_z = 8.5;
+static long world_rev;
 static const long world_height = 256;
 
 static struct block* find_block(long x, long y, long z) {
@@ -286,6 +292,7 @@ static struct block* find_block(long x, long y, long z) {
 }
 static void set_block(long x, long y, long z, const char* name) {
     struct block* b = find_block(x, y, z);
+    if (b && !strcmp(b->name, name)) return;
     if (!b) {
         if (nworld == capworld) {
             capworld = capworld ? capworld * 2 : 256;
@@ -296,10 +303,12 @@ static void set_block(long x, long y, long z, const char* name) {
     }
     free(b->name);
     b->name = xstrdup(name);
+    world_rev++;
 }
 static void clear_world(void) {
     for (size_t i = 0; i < nworld; i++) free(world[i].name);
     nworld = 0;
+    world_rev++;
 }
 
 // The light and the spawn spaces of the toy world, which the scan and the light reads model
@@ -321,13 +330,19 @@ static int toy_emission(const char* name) {
     if (!strcmp(name, "minecraft:jack_o_lantern")) return 15;
     return 0;
 }
-// Whether a block is one a mob cannot stand in or on: everything but air, the torches and the
-// liquids. Leaves count as solid, as they do before 1.20.6. A flowing liquid is the same liquid as
+// Whether a block is one a mob cannot stand in or on: everything but air, the torches, the thin
+// blocks a mob has room in and the liquids. A plant, a rail, a snow layer and fire are neither a
+// solid block nor a liquid, which is what the reference's spawn test asks of a space (level_light-Test,
+// #1586). Leaves count as solid, as they do before 1.20.6. A flowing liquid is the same liquid as
 // the still one, so a notified block that became the flowing name is not solid either (#2039).
 static bool toy_solid(const char* name) {
     if (!name || !strcmp(name, "minecraft:air")) return false;
     if (!strcmp(name, "minecraft:torch")) return false;
     if (!strcmp(name, "minecraft:redstone_torch")) return false;
+    if (!strcmp(name, "minecraft:short_grass")) return false;
+    if (!strcmp(name, "minecraft:rail")) return false;
+    if (!strcmp(name, "minecraft:snow")) return false;
+    if (!strcmp(name, "minecraft:fire")) return false;
     if (!strcmp(name, "minecraft:lava")) return false;
     if (!strcmp(name, "minecraft:flowing_lava")) return false;
     if (!strcmp(name, "minecraft:water")) return false;
@@ -338,22 +353,105 @@ static const char* canonical_liquid(const char* name);
 static bool toy_liquid(const char* name) {
     return name && canonical_liquid(name) != NULL;
 }
-static int toy_block_light(long x, long y, long z) {
-    struct block* here = find_block(x, y, z);
-    if (here && toy_solid(here->name)) return 0;
-    int best = 0;
-    for (size_t i = 0; i < nworld; i++) {
-        int emission = toy_emission(world[i].name);
-        if (!emission) continue;
-        long d = labs(world[i].x - x) + labs(world[i].y - y) + labs(world[i].z - z);
-        // The distance is 64-bit and can be past the emission radius by more than an int holds:
-        // narrowing it first wraps a far emitter to a small or negative distance and gives it light
-        // (#1849). Only a distance inside the radius is narrowed, and that one fits.
-        if (d >= emission) continue;
-        int light = emission - (int)d;
-        if (light > best) best = light;
+// Block light as a real level holds it: the game spreads one level less per block through the six
+// neighbours and a solid block stops it. The scatter model this replaces (one level less per block of
+// Manhattan distance, whatever lay between) let a torch shine through the stone roof a fixture lays
+// over it, which no level does and which set_time-Test and overlay_crosses-Test both read (#1586). The
+// field is rebuilt over the world's own blocks when a read first follows a write, so a scan of
+// thousands of squares costs one walk of the world rather than one per square. A cell beyond the
+// field is more than a light's radius from every block the world holds, so it is dark.
+#define LIGHT_RADIUS 15
+static signed char* light_field;
+static size_t* light_bucket[LIGHT_RADIUS + 1];
+static size_t light_bucket_len[LIGHT_RADIUS + 1], light_bucket_cap[LIGHT_RADIUS + 1];
+static long light_x0, light_y0, light_z0, light_nx, light_ny, light_nz;
+static long light_field_rev = -1;
+static size_t light_index(long x, long y, long z) {
+    return ((size_t)(y - light_y0) * (size_t)light_nx + (size_t)(x - light_x0)) * (size_t)light_nz + (size_t)(z - light_z0);
+}
+static void light_push(int level, size_t cell) {
+    if (light_bucket_len[level] == light_bucket_cap[level]) {
+        light_bucket_cap[level] = light_bucket_cap[level] ? light_bucket_cap[level] * 2 : 64;
+        light_bucket[level] = xrealloc(light_bucket[level], light_bucket_cap[level] * sizeof *light_bucket[level]);
     }
-    return best;
+    light_bucket[level][light_bucket_len[level]++] = cell;
+}
+static void light_field_rebuild(void) {
+    light_field_rev = world_rev;
+    if (nworld == 0) { light_nx = light_ny = light_nz = 0; return; }
+    long min_x = world[0].x, max_x = world[0].x;
+    long min_y = world[0].y, max_y = world[0].y;
+    long min_z = world[0].z, max_z = world[0].z;
+    for (size_t i = 1; i < nworld; i++) {
+        if (world[i].x < min_x) min_x = world[i].x;
+        if (world[i].x > max_x) max_x = world[i].x;
+        if (world[i].y < min_y) min_y = world[i].y;
+        if (world[i].y > max_y) max_y = world[i].y;
+        if (world[i].z < min_z) min_z = world[i].z;
+        if (world[i].z > max_z) max_z = world[i].z;
+    }
+    light_x0 = min_x - LIGHT_RADIUS; light_y0 = min_y - LIGHT_RADIUS; light_z0 = min_z - LIGHT_RADIUS;
+    light_nx = max_x - min_x + 2 * LIGHT_RADIUS + 1;
+    light_ny = max_y - min_y + 2 * LIGHT_RADIUS + 1;
+    light_nz = max_z - min_z + 2 * LIGHT_RADIUS + 1;
+    size_t cells = (size_t)light_nx * (size_t)light_ny * (size_t)light_nz;
+    light_field = xrealloc(light_field, cells);
+    memset(light_field, 0, cells);
+    // One bucket per level: the cells the field reached at that level. The buckets are read from 15
+    // down, so a cell is first reached at the highest level any emitter gives it, and a cell only
+    // ever rises from there. A cell that is itself an emitter enters at its own level first and is
+    // raised into a higher bucket if a brighter emitter reaches it; reading it again at the lower
+    // level finds its neighbours already lit and changes nothing.
+    for (int l = 0; l <= LIGHT_RADIUS; l++) light_bucket_len[l] = 0;
+    for (size_t i = 0; i < nworld; i++) {
+        size_t c = light_index(world[i].x, world[i].y, world[i].z);
+        int emission = toy_emission(world[i].name);
+        if (toy_solid(world[i].name)) {
+            // A solid cell is dark, which is what a read of it answers; an emitter that is itself
+            // solid (glowstone) still lights its neighbours, so its bucket starts here.
+            light_field[c] = -1;
+            if (!emission) continue;
+        } else if (emission) {
+            light_field[c] = (signed char)emission;
+        } else {
+            continue;
+        }
+        light_push(emission, c);
+    }
+    for (int l = LIGHT_RADIUS; l >= 1; l--) {
+        size_t reached = light_bucket_len[l];
+        for (size_t i = 0; i < reached; i++) {
+            size_t c = light_bucket[l][i];
+            long y = (long)c / (light_nx * light_nz);
+            long rest = (long)c % (light_nx * light_nz);
+            long x = rest / light_nz, z = rest % light_nz;
+            long wx = light_x0 + x, wy = light_y0 + y, wz = light_z0 + z;
+            for (int d = 0; d < 6; d++) {
+                long ax = wx + (d == 0) - (d == 1);
+                long ay = wy + (d == 2) - (d == 3);
+                long az = wz + (d == 4) - (d == 5);
+                if (ax < light_x0 || ax >= light_x0 + light_nx) continue;
+                if (ay < light_y0 || ay >= light_y0 + light_ny) continue;
+                if (az < light_z0 || az >= light_z0 + light_nz) continue;
+                size_t n = light_index(ax, ay, az);
+                if (light_field[n] < 0) continue;
+                if (light_field[n] < l - 1) {
+                    light_field[n] = (signed char)(l - 1);
+                    light_push(l - 1, n);
+                }
+            }
+        }
+        light_bucket_len[l] = 0;
+    }
+}
+static int toy_block_light(long x, long y, long z) {
+    if (light_field_rev != world_rev) light_field_rebuild();
+    if (light_nx == 0) return 0;
+    if (x < light_x0 || x >= light_x0 + light_nx) return 0;
+    if (y < light_y0 || y >= light_y0 + light_ny) return 0;
+    if (z < light_z0 || z >= light_z0 + light_nz) return 0;
+    int light = light_field[light_index(x, y, z)];
+    return light > 0 ? light : 0;
 }
 static int toy_sky_light(long x, long y, long z) {
     struct block* here = find_block(x, y, z);
@@ -707,10 +805,17 @@ REGISTER("TestTickContext", "get_origin", TTC_get_origin);
 // The player's feet, which a world frame and a scan are centred on (#1255). A test moves them, and
 // run_test puts them back around the room before the next test.
 static const char* cur_test_mod;
+static bool toy_chunk_loaded(long x, long z);
 static union grug_value TTC_set_player_position(ARGS) {
     UNUSED;
     double x = a[1]._number, y = a[2]._number, z = a[3]._number;
     if (!isfinite(x) || !isfinite(y) || !isfinite(z)) return fail("TestTickContext.set_player_position: The position has to be finite, and was %g, %g, %g.", x, y, z);
+    // A move into a chunk the client has not received crashes this generation of the game, so every
+    // loader refuses one rather than attempting it (#1253, #1427): the call reports and the player
+    // stays where they were, which is what lets a test move in steps and wait between them.
+    if (!toy_chunk_loaded(java_long(floor(x)), java_long(floor(z)))) {
+        return fail("TestTickContext.set_player_position: the chunk at %ld, %ld is not loaded, so the player cannot move there.", java_long(floor(x)) >> 4, java_long(floor(z)) >> 4);
+    }
     player_x = x; player_y = y; player_z = z;
     return none();
 }
@@ -2591,11 +2696,13 @@ static void on_block_placed(long x, long y, long z, const char* name) {
     long file = resolve_block(name);
     long slots = resolved_slots;
     if (file >= 0) make_be(x, y, z, file, slots);
-    else if (!strcmp(name, "minecraft:chest") || (file == BLOCK_NO_ENTITY && !strncmp(name, "grug:", 5))) {
+    else if (!strcmp(name, "minecraft:chest") || !strcmp(name, "minecraft:spawner") || (file == BLOCK_NO_ENTITY && !strncmp(name, "grug:", 5))) {
         // The vanilla chest (chest_inventory-Test and inventory_size-Test assert its 27 slots,
-        // power-Test and expect_receive_energy_not_a_receiver-Test that it is no receiver), and a grug
-        // block with no BlockEntity script, which still gets a block entity whose init finds no script
-        // (block_entity_no_script-Test). Neither has a script, so neither ticks.
+        // power-Test and expect_receive_energy_not_a_receiver-Test that it is no receiver), the
+        // vanilla spawner, which holds a block entity that is no inventory at all
+        // (inventory_insert_non_inventory-Test), and a grug block with no BlockEntity script, which
+        // still gets a block entity whose init finds no script (block_entity_no_script-Test). None
+        // has a script, so none ticks.
         if (nbes == capbes) { capbes = capbes ? capbes * 2 : 32; bes = xrealloc(bes, capbes * sizeof *bes); }
         struct be* b = &bes[nbes++];
         memset(b, 0, sizeof *b);
@@ -3614,13 +3721,44 @@ static union grug_value BE_set_saved_list_number(ARGS) {
     return none();
 }
 REGISTER("BlockEntity", "set_saved_list_number", BE_set_saved_list_number);
+// Whether the item registry holds a name, which is the lookup BlockEntity.set_saved_list_item makes
+// before it writes the record: the real call resolves the item through the game's registry, a name
+// the registry has no key for resolves to no item, and the record then holds nothing
+// (registry_lookups-Test). A vanilla registry is not in the tree, so every vanilla key is taken as
+// real except the two the tree's fixture data uses for a key no registry holds: registry_lookups-Test
+// asks for minecraft:does_not_exist, and the recipe tree's absent ingredient is
+// minecraft:nonexistent. A grug
+// name is not guessed: the tree lists every Block and Item a mod declares, so only one of those
+// exists, named for its entity file the way its Block is.
+static bool grug_entity_declared(const char* path) {
+    for (size_t i = 0; i < G.f.len; i++) {
+        struct grug_file_info* fi = &G.f.ptr[i];
+        if (fi->file_id == UINT64_MAX || !fi->entity_type) continue;
+        if (strcmp(fi->entity_type, "Block") && strcmp(fi->entity_type, "Item")) continue;
+        if (!strcmp(fi->entity_name, path)) return true;
+    }
+    return false;
+}
+static bool item_known(const char* name) {
+    static const char* const missing[] = {"minecraft:does_not_exist", "minecraft:nonexistent"};
+    if (!name) return false;
+    if (!strncmp(name, "grug:", 5)) return grug_entity_declared(name + 5);
+    if (strncmp(name, "minecraft:", 10)) return false;
+    for (size_t i = 0; i < sizeof missing / sizeof missing[0]; i++)
+        if (!strcmp(name, missing[i])) return false;
+    return true;
+}
 static union grug_value BE_set_saved_list_item(ARGS) {
     UNUSED;
     struct be* b = be_of(a[0]._id);
     if (!b) return fail("BlockEntity.set_saved_list_item: not a live block entity");  // SMOKETEST_EXCL: no committed test
     if (!b->entity) return fail("Only a grug block entity saves lists");  // expect_*_saved_*_on_a_chest-Test
+    struct obj* item = get_obj(a[3]._id, K_ITEM);
+    if (!item) return fail("BlockEntity.set_saved_list_item: not an Item");  // SMOKETEST_EXCL_BRANCH: grug type-checks the argument, so a test cannot pass anything but an Item
     struct record* r = record_at(b, a[1]._string, a[2]._number, NULL);
-    if (r) { r->has_item = true; r->item = a[3]._id; }
+    // A record that names no item is written as none too, so a write of a name the registry does not
+    // hold clears what the record had, as the real set does with a null item.
+    if (r) { r->has_item = item_known(item->str); r->item = r->has_item ? a[3]._id : 0; }
     return none();
 }
 REGISTER("BlockEntity", "set_saved_list_item", BE_set_saved_list_item);
@@ -3897,13 +4035,14 @@ static union grug_value TTC_particle_position(ARGS) {
 }
 REGISTER("TestTickContext", "particle_position", TTC_particle_position);
 
-// The render camera (camera-Test, camera_pose-Test): the eye of the room, which is the origin less the
-// runner's 3 block lift. No player moves, so the pose never changes, and no committed camera test needs more.
+// The render camera (camera-Test, camera_pose-Test, set_player_position-Test): the player's eye,
+// which is the feet a test moved to plus the game's own eye height (GrugTestOrigin.EYE_HEIGHT). The
+// toy world has one copy of the player and no client frame to lag behind, so this is the eye a
+// capture would draw from, not a stand-in.
 static union grug_value TTC_camera(ARGS) {
     UNUSED;
     uint64_t v = new_obj(K_VEC3);
-    objs[v - 1].x = origin_x; objs[v - 1].y = origin_y - 3; objs[v - 1].z = origin_z;
-    stubbed = true;
+    objs[v - 1].x = player_x; objs[v - 1].y = player_y + (double)1.62F; objs[v - 1].z = player_z;
     return id(v);
 }
 REGISTER("TestTickContext", "camera", TTC_camera);
@@ -8321,6 +8460,8 @@ done:
     free(scans);
     clear_world_overlays();
     free(world); free(objs); free(arena); free(expected_error);
+    free(light_field);
+    for (int l = 0; l <= LIGHT_RADIUS; l++) free(light_bucket[l]);
     remove_game_dir();
     grug_deinit(g_state);
     return rc;
