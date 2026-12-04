@@ -151,22 +151,26 @@ class CheckTest(unittest.TestCase):
         kinds = contract.baseline_kinds(
             "# a comment\nLevel.get_mob_cap temporary: nobody asks, #1252\nRenderContext.draw_box graphics: none\n"
         )
-        self.assertEqual(kinds, {"Level.get_mob_cap": "temporary", "RenderContext.draw_box": "graphics"})
+        self.assertEqual(
+            kinds, {"Level.get_mob_cap": "temporary", "RenderContext.draw_box": "graphics"}
+        )
 
     def test_a_base_line_it_cannot_parse_still_names_its_entry_and_kind(self):
         # The base is read to judge this change only, so a malformed line there is not this
         # change's to report; it must still stop its entry from looking new.
-        kinds = contract.baseline_kinds("Something.odd temporary no colon and no reason\nToo.short\n")
+        kinds = contract.baseline_kinds(
+            "Something.odd temporary no colon and no reason\nToo.short\n"
+        )
         self.assertEqual(kinds, {"Something.odd": "temporary"})
 
     def test_a_stubbed_line_is_the_one_kind_a_registered_entry_may_keep(self):
         # The host registers the call so a test that makes it does not error, and marks every run
         # STUBBED, so the entry is implemented and still unmodelled work.
-        entries = self.entries(BASELINE + "Something.answered stubbed: answers, unmodelled, #1586\n")
+        entries = self.entries(
+            BASELINE + "Something.answered stubbed: answers, unmodelled, #1586\n"
+        )
         self.assertEqual(
-            contract.check(
-                ["Level.get_mob_cap", "RenderContext.draw_box"], entries, final=False
-            ),
+            contract.check(["Level.get_mob_cap", "RenderContext.draw_box"], entries, final=False),
             [],
         )
 
@@ -181,7 +185,9 @@ class CheckTest(unittest.TestCase):
         self.assertIn("does not implement it at all", problems[0])
 
     def test_closure_fails_while_a_stubbed_gap_is_listed(self):
-        entries = self.entries("RenderContext.draw_box stubbed: it answers, the host models it not\n")
+        entries = self.entries(
+            "RenderContext.draw_box stubbed: it answers, the host models it not\n"
+        )
         problems = contract.check([], entries, final=True)
         self.assertEqual(len(problems), 1)
         self.assertIn("still listed as stubbed", problems[0])
@@ -193,7 +199,9 @@ class CheckTest(unittest.TestCase):
         self.assertTrue(
             any("is a new mod_api.json entry" in problem for problem in problems), problems
         )
-        self.assertTrue(any("does not implement it at all" in problem for problem in problems), problems)
+        self.assertTrue(
+            any("does not implement it at all" in problem for problem in problems), problems
+        )
 
     def test_closure_refuses_to_relabel_a_temporary_gap_as_graphics(self):
         base = {"RenderContext.draw_box": "temporary"}
@@ -203,6 +211,15 @@ class CheckTest(unittest.TestCase):
         )
         self.assertEqual(len(problems), 1)
         self.assertIn("listed as graphics here but as temporary at the base commit", problems[0])
+
+    def test_closure_refuses_to_relabel_a_registered_stub_as_graphics(self):
+        base = {"RenderContext.draw_box": "stubbed"}
+        graphics = self.entries("RenderContext.draw_box graphics: the host paints nothing\n")
+        problems = contract.check(
+            ["RenderContext.draw_box"], graphics, final=True, base_entries=base
+        )
+        self.assertEqual(len(problems), 1)
+        self.assertIn("listed as graphics here but as stubbed at the base commit", problems[0])
 
     def test_closure_accepts_a_graphics_gap_the_base_also_called_graphics(self):
         base = {"RenderContext.draw_box": "graphics"}
