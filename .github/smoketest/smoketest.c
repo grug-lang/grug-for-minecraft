@@ -220,6 +220,12 @@ static void world_written(int ticks);
 // Takes the item entities inside a box out of the world without a drop, the room build's sweep;
 // defined with the entity store below.
 static void remove_item_entities_in(double x1, double y1, double z1, double x2, double y2, double z2);
+// Takes the mobs inside a box out of the world, the other half of the room build's sweep; defined
+// with the mob store below.
+static void remove_mob_entities_in(double x1, double y1, double z1, double x2, double y2, double z2);
+// Takes every mob spawn_mob added out of the world wherever it stands, the room build's item sweep;
+// defined with the mob store below.
+static void remove_tracked_mobs(void);
 
 // The three coordinates of a call, floored and narrowed exactly as the Java host narrows a block
 // position: (int) Math.floor(x). java_int answers NaN as 0, saturates both infinities, and saturates
@@ -480,12 +486,19 @@ static void test_box_build(long feet_x, long feet_y, long feet_z, long radius) {
             for (long x = room.min_x - 1; x <= room.max_x + 1; x++)
                 set_block(x, room.ceiling_y, z, "minecraft:stone");
     }
+    // GrugTestBox.build's clearMobs, before its clearItems: every mob standing in the area goes,
+    // whatever spawned it, because the build is about to take the ground out from under it.
+    remove_mob_entities_in(
+            room.px - BOX_AREA_RADIUS, room.wall_bottom_y, room.pz - BOX_AREA_RADIUS,
+            room.px + BOX_AREA_RADIUS + 1, room.py + BOX_AREA_TOP + 1, room.pz + BOX_AREA_RADIUS + 1);
     // GrugTestBox.build's clearItems, last so the room is sealed again: whatever the clearing freed
     // and whatever else is in the area. The player picks up anything that lands near them, and an
-    // item in the hotbar shows in every capture that has one in frame (#254).
+    // item in the hotbar shows in every capture that has one in frame (#254). The same sweep takes
+    // every mob spawn_mob added, wherever it stands, which is why spawn_world_mob exists (#2128).
     remove_item_entities_in(
             room.px - BOX_AREA_RADIUS, room.wall_bottom_y, room.pz - BOX_AREA_RADIUS,
             room.px + BOX_AREA_RADIUS + 1, room.py + BOX_AREA_TOP + 1, room.pz + BOX_AREA_RADIUS + 1);
+    remove_tracked_mobs();
     // The build dirties the renderer and resets the frames a settle answer counted (buildTestBox), so
     // the world is not settled until two frames after it, which is two ticks here.
     world_written(2);
@@ -4128,6 +4141,111 @@ static void remove_item_entities_in(double x1, double y1, double z1, double x2, 
         e->spawned = false;
     }
 }
+
+// =============================================================================================
+// SECTION: Mobs
+// =============================================================================================
+// The mobs a test puts in the level (test_box_clears_mob-Test, camera_pose-Test): one record per
+// spawn_mob or spawn_world_mob call, with the category Level.count_mobs groups it under. The toy
+// level holds no mobs of its own, so a count is exactly the spawns the test made. The room build's
+// two sweeps are two flags: its clearMobs takes every spawned mob inside the box, and its clearItems
+// takes the tracked mobs, the ones spawn_mob added, out of the whole level. A mob spawn_world_mob
+// added is left to the area sweep alone, which is the distinction #2128's test needs.
+struct mob { double x, y, z; const char* category; bool spawned; bool tracked; };
+static struct mob* mobs;
+static size_t nmobs, capmobs;
+// The three categories Level.count_mobs and remove_entities take, in the contract's order.
+static const char* const mob_categories[] = {"hostile", "passive", "water"};
+static bool is_mob_category(const char* kind) {
+    for (size_t i = 0; i < sizeof mob_categories / sizeof mob_categories[0]; i++)
+        if (!strcmp(mob_categories[i], kind)) return true;
+    return false;
+}
+// The ids the committed tests spawn, and the category each counts under. The game's own registry is
+// the authority in the game; this store names only the mobs those tests ask for, and every other id
+// is refused as the contract says.
+struct toy_mob { const char* id; const char* category; };
+static const struct toy_mob toy_mobs[] = {
+    {"Pig", "passive"},
+    {"PigZombie", "hostile"},
+    {"Slime", "hostile"},
+    {"Squid", "water"},
+    {"minecraft:pig", "passive"},
+    {"minecraft:zombified_piglin", "hostile"},
+    {"minecraft:slime", "hostile"},
+    {"minecraft:squid", "water"},
+};
+static const char* mob_category_of(const char* id) {
+    for (size_t i = 0; i < sizeof toy_mobs / sizeof toy_mobs[0]; i++)
+        if (!strcmp(toy_mobs[i].id, id)) return toy_mobs[i].category;
+    return NULL;
+}
+// A new zeroed record at the end of the table, which may move the table.
+static struct mob* mob_new(void) {
+    if (nmobs == capmobs) {
+        capmobs = capmobs ? capmobs * 2 : 16;
+        mobs = xrealloc(mobs, capmobs * sizeof *mobs);
+    }
+    struct mob* m = &mobs[nmobs++];
+    memset(m, 0, sizeof *m);
+    return m;
+}
+// GrugTestBox.build's clearMobs: every spawned mob inside the box, tracked or not.
+static void remove_mob_entities_in(double x1, double y1, double z1, double x2, double y2, double z2) {
+    for (size_t i = 0; i < nmobs; i++) {
+        struct mob* m = &mobs[i];
+        if (!m->spawned) continue;
+        if (m->x < x1 || m->x >= x2 || m->y < y1 || m->y >= y2 || m->z < z1 || m->z >= z2) continue;
+        m->spawned = false;
+        m->tracked = false;
+    }
+}
+// GrugTestBox.build's clearItems takes the mobs spawn_mob added out of the whole level, because the
+// area sweep ran first and took the ones inside it. spawn_world_mob's mobs are not in this list.
+static void remove_tracked_mobs(void) {
+    for (size_t i = 0; i < nmobs; i++) {
+        struct mob* m = &mobs[i];
+        if (!m->tracked) continue;
+        m->spawned = false;
+        m->tracked = false;
+    }
+}
+// TestTickContext.remove_entities(level, category): every mob of the category, wherever it stands.
+static void remove_mob_category(const char* category) {
+    for (size_t i = 0; i < nmobs; i++) {
+        struct mob* m = &mobs[i];
+        if (!m->spawned || strcmp(m->category, category)) continue;
+        m->spawned = false;
+        m->tracked = false;
+    }
+}
+// The runner's own sweep between tests, so a test never starts from the last one's world.
+static void clear_mobs(void) { nmobs = 0; }
+// The spawn itself, shared by spawn_mob and spawn_world_mob; track is the whole difference (#2128).
+static union grug_value spawn_mob_common(const union grug_value a[], bool track, const char* name) {
+    if (!get_obj(a[1]._id, K_LEVEL)) return fail("%s: not a Level", name);  // SMOKETEST_EXCL_BRANCH: no committed test passes anything but a Level
+    const char* id = a[2]._string;
+    const char* category = mob_category_of(id);
+    if (!category) return fail("%s: \"%s\" is not a mob id.", name, id);  // SMOKETEST_EXCL_BRANCH: expect_spawn_mob_not_a_mob-Test.grug returns before it asks on this host
+    struct mob* m = mob_new();
+    m->x = a[3]._number;
+    m->y = a[4]._number;
+    m->z = a[5]._number;
+    m->category = category;
+    m->spawned = true;
+    m->tracked = track;
+    return none();
+}
+static union grug_value TTC_spawn_mob(ARGS) {
+    UNUSED;
+    return spawn_mob_common(a, true, "TestTickContext.spawn_mob");
+}
+REGISTER("TestTickContext", "spawn_mob", TTC_spawn_mob);
+static union grug_value TTC_spawn_world_mob(ARGS) {
+    UNUSED;
+    return spawn_mob_common(a, false, "TestTickContext.spawn_world_mob");
+}
+REGISTER("TestTickContext", "spawn_world_mob", TTC_spawn_world_mob);
 static struct ent* ent_of(uint64_t id, enum kind kind) {
     struct obj* o = get_obj(id, kind);
     return o ? &ents[(size_t)o->x] : NULL;
@@ -4277,6 +4395,20 @@ static union grug_value Level_count_item_entities(ARGS) {
     return num(items_near(a, &first, 0));
 }
 REGISTER("Level", "count_item_entities", Level_count_item_entities);
+// Level.count_mobs (#1252): the spawned mobs of one category. The category names are checked as the
+// contract checks them, so an unknown one is an error rather than an empty count.
+static union grug_value Level_count_mobs(ARGS) {
+    UNUSED;
+    const char* category = a[1]._string;
+    if (!is_mob_category(category)) {
+        return fail("Level.count_mobs: The category has to be one of hostile, passive, water, and was \"%s\".", category);
+    }
+    size_t count = 0;
+    for (size_t i = 0; i < nmobs; i++)
+        if (mobs[i].spawned && !strcmp(mobs[i].category, category)) count++;
+    return num((double)count);
+}
+REGISTER("Level", "count_mobs", Level_count_mobs);
 // The item is at a[5], after the point and the radius the shared sweep reads.
 static union grug_value Level_count_item_entities_of(ARGS) {
     UNUSED;
@@ -4303,10 +4435,9 @@ REGISTER("Level", "find_item_entity", Level_find_item_entity);
 // TestTickContext.remove_entities (#1252): takes every entity of one kind out of the whole level, so
 // a test starts from a world with none of them, and Level.count_mobs (or Level.count_item_entities)
 // answers 0 afterwards. "item" goes through the same removal the room build's sweep uses, so the
-// items are gone without a drop. The three mob categories name a store this host does not have:
-// spawn_mob and count_mobs are not implemented yet, so no mob is ever spawned and a category can only
-// ever remove nothing. Answering that as a pass would hide what the removal is for, so it is STUBBED.
-// The toy host has no client half either, so the joined client the contract mentions is not modelled.
+// items are gone without a drop; a mob category goes through the store spawn_mob fills, and takes
+// the mobs the game's own spawner added and the ones spawn_mob added alike.
+// The toy host has no client half, so the joined client the contract mentions is not modelled.
 static union grug_value TTC_remove_entities(ARGS) {
     UNUSED;
     if (!get_obj(a[1]._id, K_LEVEL)) return fail("TestTickContext.remove_entities: not a Level");  // SMOKETEST_EXCL_BRANCH: no committed test passes anything but a Level
@@ -4315,9 +4446,8 @@ static union grug_value TTC_remove_entities(ARGS) {
         remove_item_entities();
         return none();
     }
-    // SMOKETEST_EXCL_BRANCH: no mob store exists, so no committed test can reach a category that would clear one
-    if (!strcmp(kind, "hostile") || !strcmp(kind, "passive") || !strcmp(kind, "water")) {
-        stubbed = true;
+    if (is_mob_category(kind)) {
+        remove_mob_category(kind);
         return none();
     }
     return fail("TestTickContext.remove_entities: The category has to be one of hostile, passive, water, and was \"%s\".", kind);
@@ -7927,6 +8057,7 @@ static int run_test(const char* label, uint64_t file_id, uint64_t tick_fn, uint6
     free_test_state();
     clear_world();
     clear_entities();
+    clear_mobs();
     clear_mod_files();
     clear_nbt();
     clear_guis();
@@ -8164,6 +8295,7 @@ done:
     free_test_state();
     clear_world();
     clear_entities();
+    clear_mobs();
     clear_mod_files();
     clear_nbt();
     clear_guis();

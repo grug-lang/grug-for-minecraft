@@ -678,7 +678,7 @@ public interface ModLoaderAdapter {
      * that build's own sweep of its area can remove it. A test uses it to tell the area's sweep
      * from the item sweep, and removes it itself when it may outlive the area (#2128).
      */
-    @GrugGenerated("no mob spawn: a loader that has not added it keeps this default")
+    @GrugGenerated("every loader implements the entry, so this default body cannot run")
     default boolean spawnWorldMob(Object levelObj, String id, double x, double y, double z) {
         throw Grug.fatal("TestTickContext.spawn_world_mob is not supported on this loader");
     }
