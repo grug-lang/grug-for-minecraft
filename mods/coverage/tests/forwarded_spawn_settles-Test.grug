@@ -1,0 +1,76 @@
+# spawn_mob and spawn_world_mob put a mob into the world, so a settled answer taken before the
+# spawn must not outlive it: a capture served from that answer reads the frame drawn before the mob
+# was there. The server remembers the settled answer its client gave for a world revision, and every
+# host function that changes the world bumps that revision, which is what makes the next ask a new
+# question. Both spawn calls bump it now (#2169).
+# The assertion is the same-tick one: the world settles, a mob is spawned, and the ask that follows
+# in that same tick has to answer no. It is deterministic rather than a frame count because a
+# forwarded ask at a revision the client has not answered yet is answered no without looking at
+# any frame (GrugControlClient.worldSettled), so no frame has to land in the window the assertion
+# measures. A server that still answers from its remembered yes is exactly the defect.
+# Only a dedicated server that forwards client calls keeps that remembered answer, so this runs as
+# a forwarded_ test, which a client's own run skips.
+
+waited: number = 0
+step: number = 0
+
+export init(ctx: TestInitContext) {
+    # Every wait below ends on its own condition; this only bounds the test.
+    ctx.set_max_ticks(2400)
+}
+
+export tick(ctx: TestTickContext) {
+    if not _settled(ctx, "The world should settle before a mob is spawned.") {
+        ctx.not_done()
+        return
+    }
+    if step == 0 {
+        _spawn_case(ctx, false)
+        waited = 0
+        step = 1
+        ctx.not_done()
+        return
+    }
+    _spawn_case(ctx, true)
+}
+
+# Waits for the client to answer settled, which is the answer the spawn that follows has to
+# invalidate. The count is a safety net, not a duration the test waits for.
+local _settled(ctx: TestTickContext, message: string) bool {
+    if ctx.world_settled() {
+        return true
+    }
+    waited = waited + 1
+    ctx.assert(waited < 600, message)
+    return false
+}
+
+# Settles the question the two spawn calls each have to move, then leaves the room as it found it:
+# the mob is removed in the tick it was spawned in, so nothing it drops can outlive the test.
+local _spawn_case(ctx: TestTickContext, world_mob: bool) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    mob: string = _mob_id()
+    x: number = origin.x() + 2.5
+    z: number = origin.z() + 0.5
+    if world_mob {
+        ctx.spawn_world_mob(level, mob, x, origin.y(), z)
+        ctx.assert(not ctx.world_settled(), "spawn_world_mob should make a settled answer taken before it out of date.")
+    } else {
+        ctx.spawn_mob(level, mob, x, origin.y(), z)
+        ctx.assert(not ctx.world_settled(), "spawn_mob should make a settled answer taken before it out of date.")
+    }
+    ctx.remove_entities(level, "hostile")
+}
+
+# The mob each loader names: the saved names of Beta and 1.2.5, the registry name of 1.20.6, and
+# Alpha's slime, which is its hostile mob. The same ids the coverage mod's other spawn tests use.
+local _mob_id() string {
+    if me.loader_name() == "1.20.6-forge" {
+        return "minecraft:zombified_piglin"
+    }
+    if me.loader_name() == "a1.1.2_01-ornithe" {
+        return "Slime"
+    }
+    return "PigZombie"
+}

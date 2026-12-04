@@ -3028,7 +3028,11 @@ public class HostFunctions {
         if (!GrugCore.getAdapter().spawnMob(level, id, x, y, z)) {
             Grug.hostFunctionErrorHappened(
                     Grug.statePtr, "TestTickContext.spawn_mob: \"" + id + "\" is not a mob id.");
+            return;
         }
+        // The mob is in the world the next capture reads, so a settle answer taken before the spawn
+        // cannot outlive it (#2169).
+        worldChanged();
     }
 
     public static void TestTickContext_spawn_world_mob(
@@ -3048,7 +3052,11 @@ public class HostFunctions {
             Grug.hostFunctionErrorHappened(
                     Grug.statePtr,
                     "TestTickContext.spawn_world_mob: \"" + id + "\" is not a mob id.");
+            return;
         }
+        // The mob is in the world the next capture reads, so a settle answer taken before the spawn
+        // cannot outlive it (#2169).
+        worldChanged();
     }
 
     public static void TestTickContext_remove_entities(long contextId, long levelId, String kind) {
