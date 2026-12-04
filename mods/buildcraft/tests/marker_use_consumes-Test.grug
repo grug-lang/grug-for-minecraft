@@ -1,7 +1,15 @@
 # Covers BlockMarker.b, which BuildCraft 2.2.14 returns true from whatever tryConnection did, as
 # returning true is what tells the game the click was used: a right click on a marker with no partner
 # in reach links nothing, and the held block item must not be placed on the face the click chose.
+# The clicked marker changes no state, so a client leg has nothing on it to wait for: there the click
+# is a packet, and the assertions below would read the state a pending click leaves (#2131).
+# A second click, on a proof pair placed off the clicked marker's three axes, is the signal: the
+# server sets the proof pair's link, and its packet travels the same ordered connection after the
+# first click's, so a linked proof pair means the first click was handled too. A click whose block
+# changes no state is proved the same way: a marker-pair click after it, on the same ordered
+# connection, sets state only the server can set.
 step: number = 0
+waited: number = 0
 
 export tick(ctx: TestTickContext) {
     level: Level = ctx.get_client_level()
@@ -12,21 +20,27 @@ export tick(ctx: TestTickContext) {
     player: Player = ctx.get_player()
 
     if step == 0 {
+        # The clicked marker, with no partner to link along any axis.
         level.place_block(x, y, z + 2, "grug:marker")
+        # The proof pair, both off the clicked marker's axes so its click cannot reach them, and
+        # two blocks east: the second click links the nearer one along z. Both stand inside the room,
+        # and inside the server's roughly 4.5-block reach, so it accepts the click.
+        level.place_block(x + 2, y, z + 1, "grug:marker")
+        level.place_block(x + 2, y, z, "grug:marker")
         ctx.set_held_item(player, item(resource_location("grug:marker")))
         ctx.use_block(level, x, y, z + 2)
+        ctx.use_block(level, x + 2, y, z + 1)
         step = 1
         ctx.not_done()
-    } else if not ctx.world_settled() {
-        # This click links nothing and consumes nothing, so it changes no state that could signal
-        # it was processed: a fall-through would show only as the placed block and the item missing
-        # from the hand, which are the negative assertions themselves. Both are the server's
-        # decision, and settling promises the client's frames only, so a client leg can reach those
-        # assertions before the server has processed the click packet. No positive signal exists to
-        # wait for, so the wait stays world_settled; the dedicated-server leg clicks on the server
-        # itself, so there the synchronous click is already read when the assertions run.
-        ctx.not_done()
     } else {
+        proof: BlockEntity = _entity(ctx, level, x + 2, y, z + 1)
+        if proof.get_saved_number("linked") == 0 {
+            waited = waited + 1
+            ctx.assert(waited < 100, "The proof click should link the marker pair.")
+            ctx.not_done()
+            return
+        }
+
         ctx.assert(level.get_block(x, y, z + 2) == "grug:marker", "The clicked marker should stay.")
         ctx.assert(level.get_block(x + 1, y, z + 2) != "grug:marker", "The click should not place the held marker beside it.")
         ctx.assert(level.get_block(x - 1, y, z + 2) != "grug:marker", "The click should not place the held marker beside it.")
