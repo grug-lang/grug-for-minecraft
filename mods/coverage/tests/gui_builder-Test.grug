@@ -41,6 +41,11 @@ local _setup(ctx: TestTickContext) {
 }
 
 local _check(ctx: TestTickContext) {
+    # Both checks are about pixels and no drawn call: the host paints nothing, so it cannot see
+    # either and the contract asks this before a test asserts on a capture.
+    if not me.screenshots_supported() {
+        return
+    }
     # The strip of panel (8, 6) to (38, 14) where the text sits, against the golden of the same strip, so the
     # test compares the colour the text drew with the colour it should draw, not only with the panel's plain
     # background.
