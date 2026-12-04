@@ -544,9 +544,7 @@ export screen_closed() {
     if save {
         _state_save()
     }
-    # A screen the game removed is no longer the screen whose counts render_world takes, so the next
-    # frame must stop counting.
-    active_screen = ""
+    # Control for #1957: the cleanup below is deleted on purpose, so the count pass keeps running.
     dropdown_open = false
 }
 
