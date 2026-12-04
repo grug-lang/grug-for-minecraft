@@ -6222,9 +6222,13 @@ static void render_overlays(void) {
     }
 }
 
-// A new screen forgets the drawn mark and starts a new first-frame record (#863). The loader's
-// screen init also forgets the key that was down, so the first press on the new screen is asked.
+// A new screen forgets the drawn mark and starts a new first-frame record (#863), and it starts the
+// settle count again: the settle rule counts frames drawn with the current screen, so a frame of
+// the screen before it describes nothing about the world now (#2071,
+// world_settle_after_screen_close-Test). The loader's screen init also forgets the key that was
+// down, so the first press on the new screen is asked.
 static void note_screen_opened(void) {
+    world_written(2);
     overlay_screen_serial += 1;
     overlay_drawn = false;
     last_row_error[0] = 0;
@@ -6236,8 +6240,11 @@ static void note_screen_opened(void) {
 
 // A closed screen leaves nothing behind: the game's screen-closed hook clears the drawn mark and
 // invalidates the first-frame record, so a test cannot read the closed screen's frame as the mark
-// of the next screen it opens.
+// of the next screen it opens. It starts the settle count again for the same reason the open does:
+// the frames that drew the closed screen describe nothing about the world it revealed (#2071,
+// world_settle_after_screen_close-Test).
 static void note_screen_closed(void) {
+    world_written(2);
     overlay_drawn = false;
     overlay_first_frame_recorded = false;
     overlay_first_frame_cleared = false;
