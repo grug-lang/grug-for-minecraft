@@ -1,0 +1,8 @@
+# A dimension name no version writes is a typo, not a dimension this version lacks, so it is
+# reported rather than answered false: a false is what a test reads to skip an arm, and a misspelt
+# key must not pass silently for a real one (#2158). A resource location is the game's own spelling
+# of a dimension and not the key Level.dimension answers.
+export tick(ctx: TestTickContext) {
+    ctx.expect_error("TestTickContext.set_dimension: The dimension has to be the key")
+    ctx.set_dimension("minecraft:overworld")
+}

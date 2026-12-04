@@ -1,0 +1,5 @@
+# The dimension_ form holds a number or a namespace and a path, so a bare word after dimension_ names nothing and is reported. (#2158).
+export tick(ctx: TestTickContext) {
+    ctx.expect_error("TestTickContext.set_dimension: The dimension has to be the key")
+    ctx.set_dimension("dimension_a")
+}

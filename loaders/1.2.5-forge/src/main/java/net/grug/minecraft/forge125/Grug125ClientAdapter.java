@@ -809,6 +809,47 @@ public class Grug125ClientAdapter extends Grug125Adapter {
         return true;
     }
 
+    /**
+     * Test only: moves the run's player into the named dimension through the game's own portal
+     * travel, which is what a player walking through one does (#2158). Release 1.2.5 names
+     * dimensions by number and ships the overworld, the nether and the end; false for any other
+     * key, so a test that reads it skips the arm this version has no dimension for. The travel
+     * scales the nether's 8:1 and passes through a portal, so the test reads the origin again
+     * rather than assuming the coordinates, and the cooldown the game sets before its own travel
+     * keeps the arrival portal from pulling the player back while a test works there.
+     */
+    @Override
+    @GrugGenerated(
+            "the no-player arm: a run that switches a player has one and a world to travel in")
+    public boolean setDimensionForTest(String dimension) {
+        GrugLevelKey.Parsed parsed = GrugLevelKey.parse(dimension);
+        if (parsed == null
+                || !parsed.numbered()
+                || !Grug125Adapter.shippedDimension(parsed.number())) {
+            return false;
+        }
+        Minecraft mc = ModLoader.getMinecraftInstance();
+        EntityPlayer player = mc.thePlayer;
+        if (player == null || mc.theWorld == null) {
+            return false;
+        }
+        if (player.dimension == parsed.number()) {
+            return true;
+        }
+        // The game sets this cooldown to 10 before its own travel. Without it the arrival portal
+        // starts its eighty-tick travel countdown on the first tick, closes every screen the test
+        // opens and sends the player back, because this travel was not the portal's own. The
+        // countdown is refreshed on every tick the player stands in a portal, so it holds for as
+        // long as a test's screen work keeps them there.
+        player.timeUntilPortal = 10;
+        mc.usePortal(parsed.number());
+        // The pin holds the horizontal position the room was built around, and the travel scaled it
+        // and put the player through a portal, so the hold moves with them or the next client tick
+        // pulls them back to a chunk the new dimension may not have.
+        GrugTestPlayerPin.retarget(player.posX, player.posZ);
+        return player.dimension == parsed.number();
+    }
+
     @Override
     @GrugGenerated("screenshot/GL integration: failure paths a healthy run cannot enter")
     public void snapPlayerForTestOnClient() {

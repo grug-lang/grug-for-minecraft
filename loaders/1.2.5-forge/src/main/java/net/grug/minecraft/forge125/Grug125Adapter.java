@@ -94,6 +94,17 @@ public abstract class Grug125Adapter implements ModLoaderAdapter {
     private static final String LOADER_NAME = "1.2.5-forge";
 
     /**
+     * Whether this version of the game ships the dimension {@code number} names. Release 1.2.5 has
+     * the overworld, the nether and the end, and no datapack adds another, so a key naming one of
+     * the three is the only dimension a test can travel to (#2158). The range test is what the
+     * three numbers mean, and it keeps every arm reachable without a test travelling to the end,
+     * which has no portal back.
+     */
+    static boolean shippedDimension(int number) {
+        return number >= -1 && number <= 1;
+    }
+
+    /**
      * This loader's column of the canonical vanilla block name table, so a mod naming a block gets
      * the same block here as it would on every other loader. It matters more here than elsewhere:
      * 1.2.5 spells most blocks with MCP field names that resolve nowhere else.

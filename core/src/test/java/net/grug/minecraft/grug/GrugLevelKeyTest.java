@@ -60,6 +60,103 @@ class GrugLevelKeyTest {
     }
 
     @Test
+    void aWrittenKeyParsesBackToTheFormItsVersionTakes() {
+        GrugLevelKey.Parsed overworld = GrugLevelKey.parse("overworld");
+        assertEquals(true, overworld.numbered());
+        assertEquals(0, overworld.number());
+        assertEquals("minecraft", overworld.namespace());
+        assertEquals("overworld", overworld.path());
+
+        GrugLevelKey.Parsed nether = GrugLevelKey.parse("the_nether");
+        assertEquals(-1, nether.number());
+        assertEquals("minecraft", nether.namespace());
+        assertEquals("the_nether", nether.path());
+
+        GrugLevelKey.Parsed end = GrugLevelKey.parse("the_end");
+        assertEquals(1, end.number());
+        assertEquals("minecraft", end.namespace());
+        assertEquals("the_end", end.path());
+    }
+
+    @Test
+    void aNumbersOwnKeyParsesToItsNumber() {
+        for (int id : new int[] {2, -2, 255}) {
+            GrugLevelKey.Parsed parsed = GrugLevelKey.parse(GrugLevelKey.ofNumber(id));
+            assertEquals(true, parsed.numbered());
+            assertEquals(id, parsed.number());
+            assertEquals(null, parsed.namespace());
+            assertEquals(null, parsed.path());
+        }
+    }
+
+    @Test
+    void aNamedKeyParsesToItsLocation() {
+        GrugLevelKey.Parsed parsed =
+                GrugLevelKey.parse(GrugLevelKey.ofKey("minecraft", "caves/deep"));
+        assertEquals(false, parsed.numbered());
+        assertEquals("minecraft", parsed.namespace());
+        assertEquals("caves/deep", parsed.path());
+    }
+
+    @Test
+    void everyKeyWrittenParsesToItself() {
+        for (String key :
+                new String[] {
+                    "overworld",
+                    "the_nether",
+                    "the_end",
+                    "dimension_2",
+                    "dimension_-2",
+                    "dimension_255"
+                }) {
+            GrugLevelKey.Parsed parsed = GrugLevelKey.parse(key);
+            assertEquals(key, GrugLevelKey.ofNumber(parsed.number()));
+        }
+        for (String key :
+                new String[] {
+                    "dimension_minecraft~caves+deep",
+                    "dimension_example~caves_deep",
+                    "dimension_a_b~c",
+                    "dimension_a~b_c"
+                }) {
+            GrugLevelKey.Parsed parsed = GrugLevelKey.parse(key);
+            assertEquals(key, GrugLevelKey.ofKey(parsed.namespace(), parsed.path()));
+        }
+    }
+
+    @Test
+    void aLenientIntegerSpellingIsTheNumberItSpells() {
+        // The game's own parser reads a leading sign and leading zeros, so these are the overworld
+        // rather than typos, and set_dimension-Test asserts the same leniency for a leading +.
+        for (String key :
+                new String[] {"dimension_0", "dimension_00", "dimension_-0", "dimension_+0"}) {
+            GrugLevelKey.Parsed parsed = GrugLevelKey.parse(key);
+            assertEquals(true, parsed.numbered());
+            assertEquals(0, parsed.number());
+            assertEquals("overworld", GrugLevelKey.ofNumber(parsed.number()));
+        }
+    }
+
+    @Test
+    void aStringInNoFormThisClassWritesIsNotAKey() {
+        for (String key :
+                new String[] {
+                    null,
+                    "",
+                    "Nether",
+                    "overworld ",
+                    "dimension_",
+                    "dimension_a",
+                    "dimension_a~",
+                    "dimension_~b",
+                    "dimension_a~b~c",
+                    "dimension_a~~b"
+                }) {
+            assertEquals(null, GrugLevelKey.parse(key), String.valueOf(key));
+        }
+    }
+
+    @Test
     void aLevelWithNoNameAtAllAnswersWorld() {
         assertEquals("world", GrugLevelKey.name("", ""));
         assertEquals("world", GrugLevelKey.name(null, null));

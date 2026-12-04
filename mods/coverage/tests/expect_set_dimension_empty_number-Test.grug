@@ -1,0 +1,5 @@
+# A sign with no digits after it is not a number, so it is a typo the host reports rather than a dimension this version lacks. (#2158).
+export tick(ctx: TestTickContext) {
+    ctx.expect_error("TestTickContext.set_dimension: The dimension has to be the key")
+    ctx.set_dimension("dimension_-")
+}

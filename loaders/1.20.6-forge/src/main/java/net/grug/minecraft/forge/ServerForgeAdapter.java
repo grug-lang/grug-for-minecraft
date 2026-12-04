@@ -17,11 +17,13 @@ import net.grug.minecraft.core.GrugUseBlockFace;
 import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugBlockUse;
 import net.grug.minecraft.grug.GrugGenerated;
+import net.grug.minecraft.grug.GrugLevelKey;
 import net.grug.minecraft.grug.GrugScreenshots;
 import net.grug.minecraft.grug.GrugTestState;
 import net.grug.minecraft.grug.Vec3;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
@@ -235,6 +237,40 @@ public class ServerForgeAdapter extends ForgeAdapter {
         GrugServerRun.moveToFeet(player, x, y, z);
         GrugTestState.playerMovedTo(x, y, z);
         return true;
+    }
+
+    /**
+     * Test only: moves this server's copy of the test player into the named dimension through the
+     * game's own cross-dimension teleport, which keeps this player object and sends the respawn
+     * packet the joined client follows (#2158). False when this version has no such dimension, as a
+     * key naming a datapack dimension the save does not carry.
+     */
+    @Override
+    @GrugGenerated(
+            "the no-server and no-player arms: a run that switches is on its server thread with a"
+                    + " joined player")
+    public boolean setDimensionForTest(String dimension) {
+        GrugLevelKey.Parsed parsed = GrugLevelKey.parse(dimension);
+        MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
+        ServerPlayer player = (ServerPlayer) testPlayer();
+        if (parsed == null || server == null || player == null) {
+            return false;
+        }
+        ServerLevel target = ForgeAdapter.dimensionLevel(server, parsed);
+        if (target == null) {
+            return false;
+        }
+        if (player.level() == target) {
+            return true;
+        }
+        player.teleportTo(
+                target,
+                player.getX(),
+                player.getY(),
+                player.getZ(),
+                player.getYRot(),
+                player.getXRot());
+        return player.level() == target;
     }
 
     /**

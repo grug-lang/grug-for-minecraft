@@ -1,0 +1,5 @@
+# A resource location has a namespace before the ~, and an empty one is a key GrugLevelKey never writes, so it is reported. (#2158).
+export tick(ctx: TestTickContext) {
+    ctx.expect_error("TestTickContext.set_dimension: The dimension has to be the key")
+    ctx.set_dimension("dimension_~overworld")
+}

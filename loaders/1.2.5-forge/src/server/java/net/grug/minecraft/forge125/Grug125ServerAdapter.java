@@ -26,6 +26,7 @@ import net.grug.minecraft.forge125.client.GrugContainer;
 import net.grug.minecraft.forge125.control.GrugControlServer125;
 import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugGenerated;
+import net.grug.minecraft.grug.GrugLevelKey;
 import net.grug.minecraft.grug.GrugScreenshots;
 import net.grug.minecraft.grug.GrugTestState;
 import net.grug.minecraft.grug.Vec3;
@@ -307,6 +308,35 @@ public class Grug125ServerAdapter extends Grug125Adapter {
     private static EntityPlayerMP serverPlayer() {
         return GrugForge125Arms.orElseGet(
                 GrugControlServer125.starterPlayer(), GrugServerRun::firstPlayer);
+    }
+
+    /**
+     * Test only: moves this server's copy of the test player into the named dimension through the
+     * game's own travel, which keeps the same player object and sends the respawn packet the joined
+     * client follows (#2158). Release 1.2.5 names dimensions by number and ships the overworld, the
+     * nether and the end; false for any other key.
+     */
+    @Override
+    @GrugGenerated("the no-player arm: a run that switches a player has one joined")
+    public boolean setDimensionForTest(String dimension) {
+        GrugLevelKey.Parsed parsed = GrugLevelKey.parse(dimension);
+        if (parsed == null
+                || !parsed.numbered()
+                || !Grug125Adapter.shippedDimension(parsed.number())) {
+            return false;
+        }
+        EntityPlayerMP player = serverPlayer();
+        if (player == null) {
+            return false;
+        }
+        if (player.dimension == parsed.number()) {
+            return true;
+        }
+        FMLServerHandler.instance()
+                .getServer()
+                .configManager
+                .sendPlayerToOtherDimension(player, parsed.number());
+        return player.dimension == parsed.number();
     }
 
     /**

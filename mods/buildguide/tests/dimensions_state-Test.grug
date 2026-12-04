@@ -1,0 +1,596 @@
+# Build Guide keys its state by the world and dimension the player is in, and keeps one state in
+# `state_store` per key, so a player who leaves through a portal and comes back gets the same state
+# back, unsaved edits included, as the reference's HashMap does (#2158, #2121). No test could reach
+# that path before TestTickContext.set_dimension existed. This test builds the overworld state,
+# changes one property and saves it, changes another and closes without saving, travels to the
+# nether, proves the nether's own state is not the overworld's, changes a property there and saves,
+# travels back, and proves the overworld still holds the saved property and the edit no close saved,
+# by making one more edit and reading the file after saving it. It ends in the overworld with both
+# edits saved and the guide off. On 1.2.5 and Beta the game's own travel lands the player in the
+# destination portal, and the host call primes the cooldown the game sets before its own travel,
+# which every tick spent touching the portal refreshes, so the player is not pulled back and the
+# screen work below runs where the travel put them; the state key does not read the position.
+# 1.20.6 keeps the coordinates and opens no portal. Alpha 1.1.2_01 is not covered: it has only
+# the overworld, so the travel answers false and the test stops before the nether arm. The
+# dedicated-server legs are not covered either, because a Build Guide screen test skips there; the
+# host call's server path is proved by mods/coverage/tests/set_dimension-Test.grug.
+step: number = 0
+reset_clicks: number = 0
+was_persistent: bool = false
+overworld_before: string = ""
+nether_before: string = ""
+
+export init(ctx: TestInitContext) {
+    # The two screen opens per dimension, the deletes and the travel waits add enough one-click ticks
+    # that the default 200 is a tight bound; every wait ends on its own condition.
+    ctx.set_max_ticks(2400)
+}
+
+export tick(ctx: TestTickContext) {
+    if step == 0 {
+        if not me.owned_screens_supported() or not me.world_overlay_supported() or me.on_dedicated_server() {
+            return
+        }
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        step = 1
+        ctx.press_world_key(66, false)
+        ctx.not_done()
+        return
+    }
+
+    if step == 1 {
+        if not ctx.screen_open() {
+            ctx.not_done()
+            return
+        }
+        if not ctx.overlay_drawn() {
+            ctx.not_done()
+            return
+        }
+        files: File = File.open(r"files")
+        config: Option[string] = files.read_text("config/buildguide.cfg")
+        ctx.assert(config.has(), "The mod should have written its config file by the first screen frame.")
+        was_persistent = String.index_of(config.unwrap(), "persistenceEnabled = true") >= 0
+        if was_persistent {
+            step = 4
+            ctx.not_done()
+            return
+        }
+        # The Configuration tab is the fourth chrome button, cut off at the CI client's scale, so its
+        # visible part is clicked.
+        width: number = ctx.screen_width()
+        tab_x: number = 416
+        if width - 10 < tab_x {
+            tab_x = width - 10
+        }
+        ctx.click_screen(tab_x, 40, 0)
+        step = 2
+        ctx.not_done()
+        return
+    }
+
+    if step == 2 {
+        if not ctx.overlay_drawn() {
+            ctx.not_done()
+            return
+        }
+        # The persistence checkbox is ConfigurationScreen's third box, at (255, 160).
+        ctx.click_screen(262, 168, 0)
+        step = 3
+        ctx.not_done()
+        return
+    }
+
+    if step == 3 {
+        files: File = File.open(r"files")
+        config: Option[string] = files.read_text("config/buildguide.cfg")
+        ctx.assert(config.has(), "Ticking persistence should leave the config file readable.")
+        ctx.assert(String.index_of(config.unwrap(), "persistenceEnabled = true") >= 0, "The saves below need persistence on, so the box has to write it.")
+        step = 4
+        ctx.not_done()
+        return
+    }
+
+    if step == 4 {
+        if not ctx.overlay_drawn() {
+            ctx.not_done()
+            return
+        }
+        # The Shape list tab is the third chrome button, at x 255 to 375 and y 30 to 50.
+        ctx.click_screen(265, 40, 0)
+        step = 5
+        ctx.not_done()
+        return
+    }
+
+    if step == 5 {
+        if not ctx.overlay_drawn() {
+            ctx.not_done()
+            return
+        }
+        # The dropdown's V is at (145, 70), 20 by 20; row 1 of its list is the circle.
+        ctx.click_screen(155, 80, 0)
+        step = 6
+        ctx.not_done()
+        return
+    }
+
+    if step == 6 {
+        # A dropdown list starts at (5, 90) and has 20-pixel rows, so row 1 is clicked at y 120.
+        ctx.click_screen(85, 120, 0)
+        step = 7
+        ctx.not_done()
+        return
+    }
+
+    if step == 7 {
+        # Delete at (5, 155), 160 wide, removes the current set; sixteen clicks leave no set even
+        # when the file this world keeps holds several from an earlier run.
+        ctx.click_screen(85, 165, 0)
+        reset_clicks = reset_clicks + 1
+        if reset_clicks < 16 {
+            ctx.not_done()
+            return
+        }
+        step = 8
+        ctx.not_done()
+        return
+    }
+
+    if step == 8 {
+        # Add at (5, 90), 160 wide, appends the chosen circle at its defaults and selects it.
+        ctx.click_screen(85, 100, 0)
+        step = 9
+        ctx.not_done()
+        return
+    }
+
+    if step == 9 {
+        # The Shape tab is the first chrome button, where the property panel is.
+        ctx.click_screen(65, 40, 0)
+        step = 10
+        ctx.not_done()
+        return
+    }
+
+    if step == 10 {
+        if not ctx.overlay_drawn() {
+            ctx.not_done()
+            return
+        }
+        # Circle's Even mode is property row 3, a boolean box at (320, 130), 20 by 20. The circle the
+        # Add appended is at its default false, so this click sets the saved property true.
+        ctx.click_screen(330, 140, 0)
+        step = 11
+        ctx.not_done()
+        return
+    }
+
+    if step == 11 {
+        ctx.press_screen_key(256, false, false, true)
+        step = 12
+        ctx.not_done()
+        return
+    }
+
+    if step == 12 {
+        if ctx.screen_open() {
+            ctx.not_done()
+            return
+        }
+        overworld_before = _saved_state(ctx, "overworld")
+        ctx.assert(_set_count(overworld_before) == 1, "The overworld state should hold the one set this test added.")
+        ctx.assert(_shape_values(overworld_before, "ShapeCircle") == "X,3.0,1,true", "The overworld's saved circle should keep its Even property on.")
+        ctx.assert(_enabled_text(overworld_before) == "false", "The guide should be saved off, so no later capture draws this set.")
+        # The edit no close saves: a radius the file above does not have. It stays in the state's
+        # entry, and the switch below is what proves the store kept it.
+        step = 13
+        ctx.press_world_key(66, false)
+        ctx.not_done()
+        return
+    }
+
+    if step == 13 {
+        if not ctx.screen_open() {
+            ctx.not_done()
+            return
+        }
+        if not ctx.overlay_drawn() {
+            ctx.not_done()
+            return
+        }
+        ctx.click_screen(65, 40, 0)
+        step = 14
+        ctx.not_done()
+        return
+    }
+
+    if step == 14 {
+        if not ctx.overlay_drawn() {
+            ctx.not_done()
+            return
+        }
+        # Radius is row 1, and its "+" at (370, 90), 20 by 20: 3.0 becomes 4.0.
+        ctx.click_screen(380, 100, 0)
+        step = 15
+        ctx.not_done()
+        return
+    }
+
+    if step == 15 {
+        # The chrome's X ends the screen without onScreenClosed, so it saves nothing and the state
+        # keeps the 4.0 the file does not have.
+        width: number = ctx.screen_width()
+        ctx.click_screen(width - 15, 15, 0)
+        step = 16
+        ctx.not_done()
+        return
+    }
+
+    if step == 16 {
+        if ctx.screen_open() {
+            ctx.not_done()
+            return
+        }
+        if not ctx.set_dimension("the_nether") {
+            # Alpha 1.1.2_01 has only the overworld, so there is no second key to prove.
+            step = 33
+            ctx.not_done()
+            return
+        }
+        step = 17
+        ctx.not_done()
+        return
+    }
+
+    if step == 17 {
+        # A world frame in the new dimension is what re-keys the state and loads the nether's own
+        # entry, so the screen below cannot open on the overworld's.
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        ctx.press_world_key(66, false)
+        step = 18
+        ctx.not_done()
+        return
+    }
+
+    if step == 18 {
+        if not ctx.screen_open() {
+            ctx.not_done()
+            return
+        }
+        if not ctx.overlay_drawn() {
+            ctx.not_done()
+            return
+        }
+        # Escape on the state as it was entered saves it without an edit, so the file read next is
+        # the nether's own entry: a fresh default on the first run, this test's nether file on a
+        # later one.
+        ctx.press_screen_key(256, false, false, true)
+        step = 19
+        ctx.not_done()
+        return
+    }
+
+    if step == 19 {
+        if ctx.screen_open() {
+            ctx.not_done()
+            return
+        }
+        nether_before = _saved_state(ctx, "the_nether")
+        ctx.assert(_set_count(nether_before) == 1, "The nether entry this test leaves holds one set, so its own state should hold one too.")
+        ctx.assert(_shape_values(nether_before, "ShapeCircle") != "", "The nether should hold a circle of its own, not the overworld's cuboid or sphere.")
+        # The overworld's saved Even is true and its unsaved radius is 4.0. A dimension-blind key
+        # would show both here: false is the nether's own default, and 4.0 never reached a file.
+        ctx.assert(_shape_part(nether_before, 3) == "false", "The overworld's saved Even must not follow the player into the nether.")
+        ctx.assert(_shape_number(nether_before, 1) != 4.0, "The overworld's unsaved radius must not follow the player into the nether.")
+        step = 20
+        ctx.press_world_key(66, false)
+        ctx.not_done()
+        return
+    }
+
+    if step == 20 {
+        if not ctx.screen_open() {
+            ctx.not_done()
+            return
+        }
+        if not ctx.overlay_drawn() {
+            ctx.not_done()
+            return
+        }
+        ctx.click_screen(65, 40, 0)
+        step = 21
+        ctx.not_done()
+        return
+    }
+
+    if step == 21 {
+        if not ctx.overlay_drawn() {
+            ctx.not_done()
+            return
+        }
+        ctx.click_screen(380, 100, 0)
+        step = 22
+        ctx.not_done()
+        return
+    }
+
+    if step == 22 {
+        if not ctx.overlay_drawn() {
+            ctx.not_done()
+            return
+        }
+        # A second click makes the change the file below must show two more than the entry: a
+        # nether state that was never loaded cannot be mistaken for this one.
+        ctx.click_screen(380, 100, 0)
+        step = 23
+        ctx.not_done()
+        return
+    }
+
+    if step == 23 {
+        ctx.press_screen_key(256, false, false, true)
+        step = 24
+        ctx.not_done()
+        return
+    }
+
+    if step == 24 {
+        if ctx.screen_open() {
+            ctx.not_done()
+            return
+        }
+        nether_after: string = _saved_state(ctx, "the_nether")
+        ctx.assert(_shape_number(nether_after, 1) == _shape_number(nether_before, 1) + 2.0, "The nether's close should save the two radius clicks, on the nether's own state.")
+        ctx.assert(_shape_part(nether_after, 3) == "false", "The nether's Even should stay off, so the overworld's saved value did not write its file.")
+        step = 25
+        ctx.not_done()
+        return
+    }
+
+    if step == 25 {
+        ctx.assert(ctx.set_dimension("overworld"), "The travel back to the overworld answers true.")
+        step = 26
+        ctx.not_done()
+        return
+    }
+
+    if step == 26 {
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        ctx.press_world_key(66, false)
+        step = 27
+        ctx.not_done()
+        return
+    }
+
+    if step == 27 {
+        if not ctx.screen_open() {
+            ctx.not_done()
+            return
+        }
+        if not ctx.overlay_drawn() {
+            ctx.not_done()
+            return
+        }
+        ctx.click_screen(65, 40, 0)
+        step = 28
+        ctx.not_done()
+        return
+    }
+
+    if step == 28 {
+        if not ctx.overlay_drawn() {
+            ctx.not_done()
+            return
+        }
+        # The state restored on the return holds the 4.0 no close saved, so one more radius click
+        # makes 5.0: a state reloaded from the file would make 4.0, and the nether's would make its
+        # own radius plus one and fail the Even check below.
+        ctx.click_screen(380, 100, 0)
+        step = 29
+        ctx.not_done()
+        return
+    }
+
+    if step == 29 {
+        ctx.press_screen_key(256, false, false, true)
+        step = 30
+        ctx.not_done()
+        return
+    }
+
+    if step == 30 {
+        if ctx.screen_open() {
+            ctx.not_done()
+            return
+        }
+        overworld_after: string = _saved_state(ctx, "overworld")
+        ctx.assert(_set_count(overworld_after) == 1, "The overworld should still hold the one set this test added.")
+        ctx.assert(_shape_values(overworld_after, "ShapeCircle") == "X,5.0,1,true", "The return should restore the saved Even and the radius no close saved, plus the click this close saved.")
+        ctx.assert(_enabled_text(overworld_after) == "false", "The guide must be saved off, so a later capture does not draw this set.")
+        step = 33
+        ctx.not_done()
+        return
+    }
+
+    if step == 33 {
+        if was_persistent {
+            return
+        }
+        # The run found persistence off, so it is put back after the saves above have landed. The
+        # close that puts it back saves no state, because persistence is already off.
+        ctx.press_world_key(66, false)
+        step = 34
+        ctx.not_done()
+        return
+    }
+
+    if step == 34 {
+        if not ctx.screen_open() {
+            ctx.not_done()
+            return
+        }
+        if not ctx.overlay_drawn() {
+            ctx.not_done()
+            return
+        }
+        width: number = ctx.screen_width()
+        tab_x: number = 416
+        if width - 10 < tab_x {
+            tab_x = width - 10
+        }
+        ctx.click_screen(tab_x, 40, 0)
+        step = 35
+        ctx.not_done()
+        return
+    }
+
+    if step == 35 {
+        if not ctx.overlay_drawn() {
+            ctx.not_done()
+            return
+        }
+        # The persistence checkbox, ticked to true at the top of this test.
+        ctx.click_screen(262, 168, 0)
+        ctx.press_screen_key(256, false, false, true)
+        step = 36
+        ctx.not_done()
+        return
+    }
+
+    if step == 36 {
+        if ctx.screen_open() {
+            ctx.not_done()
+            return
+        }
+        files: File = File.open(r"files")
+        config: Option[string] = files.read_text("config/buildguide.cfg")
+        ctx.assert(config.has(), "The restore should leave the config file readable.")
+        ctx.assert(String.index_of(config.unwrap(), "persistenceEnabled = false") >= 0, "The restore should put the persistence value the run found back.")
+    }
+}
+
+# The state text the mod saved for this world and dimension. The world name is the level's own, which
+# the mod keys with, so it is read rather than spelled: it is World1 on 1.2.5, New World on both
+# b1.7.3 loaders and 1.20.6, and smoketest in the local logic host. The rest of the reference's
+# AbstractStateManager file name is pinned literally, and a port that keys the file differently fails
+# to read it.
+local _saved_state(ctx: TestTickContext, dimension: string) string {
+    path: string = _state_file(ctx, dimension)
+    files: File = File.open(r"files")
+    text: Option[string] = files.read_text(path)
+    ctx.assert(text.has(), String.concat("The close should have saved ", path))
+    if not text.has() {
+        return ""
+    }
+    return text.unwrap()
+}
+
+local _state_file(ctx: TestTickContext, dimension: string) string {
+    world: string = ctx.get_client_level().name()
+    if dimension == "the_nether" {
+        return String.concat("buildguide/", String.concat(world, "@minecraft.the_nether.dat"))
+    }
+    return String.concat("buildguide/", String.concat(world, "@minecraft.overworld.dat"))
+}
+
+# The state's value on its enabled line, which is the first thing a saved state writes.
+local _enabled_text(state: string) string {
+    at: number = String.index_of(state, "enabled=")
+    if at < 0 {
+        return ""
+    }
+    rest: string = String.substring(state, at + 8, String.length(state))
+    end: number = String.index_of(rest, _newline())
+    if end < 0 {
+        return rest
+    }
+    return String.substring(rest, 0, end)
+}
+
+# The value text of the set's entry for one shape class, which is the part between its "=" and the
+# following ";". A class the set holds no entry for answers an empty text.
+local _shape_values(state: string, class_name: string) string {
+    set: string = _set_line(state)
+    needle: string = String.concat(class_name, "=")
+    at: number = String.index_of(set, needle)
+    if at < 0 {
+        return ""
+    }
+    rest: string = String.substring(set, at + String.length(needle), String.length(set))
+    end: number = String.index_of(rest, ";")
+    if end < 0 {
+        return rest
+    }
+    return String.substring(rest, 0, end)
+}
+
+# The first shapeSet line, which is the one set these checks hold; a state with several would need
+# the index the current set has, and the counts asserted above keep this one.
+local _set_line(state: string) string {
+    at: number = String.index_of(state, "shapeSet=")
+    if at < 0 {
+        return ""
+    }
+    rest: string = String.substring(state, at, String.length(state))
+    end: number = String.index_of(rest, _newline())
+    if end < 0 {
+        return rest
+    }
+    return String.substring(rest, 0, end)
+}
+
+# The current set's circle values re-read from a whole saved state, which is what the loader parses.
+local _shape_part(state: string, index: number) string {
+    values: string = _shape_values(state, "ShapeCircle")
+    piece: string = values
+    i: number = 0
+    while i < index {
+        comma: number = String.index_of(piece, ",")
+        if comma < 0 {
+            return ""
+        }
+        piece = String.substring(piece, comma + 1, String.length(piece))
+        i = i + 1
+    }
+    comma: number = String.index_of(piece, ",")
+    if comma >= 0 {
+        piece = String.substring(piece, 0, comma)
+    }
+    return piece
+}
+
+# One comma-separated circle value as a number, which the saves make a float's own text.
+local _shape_number(state: string, index: number) number {
+    parsed: Option[number] = String.to_float(_shape_part(state, index))
+    if parsed.has() {
+        return parsed.unwrap()
+    }
+    return 0
+}
+
+# How many shapeSet lines the state holds, which is its number of sets.
+local _set_count(state: string) number {
+    count: number = 0
+    rest: string = state
+    at: number = String.index_of(rest, "shapeSet=")
+    while at >= 0 {
+        count = count + 1
+        rest = String.substring(rest, at + 9, String.length(rest))
+        at = String.index_of(rest, "shapeSet=")
+    }
+    return count
+}
+
+local _newline() string {
+    return String.from_character(10)
+}

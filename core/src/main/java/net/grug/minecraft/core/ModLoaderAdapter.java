@@ -690,6 +690,25 @@ public interface ModLoaderAdapter {
     }
 
     /**
+     * Test only: moves the test player into the dimension {@code dimension} names, which is the key
+     * {@link #levelDimension} answers, and answers whether the player is in it afterwards (#2158).
+     *
+     * <p>False is a documented no-op and not an err when this version of the game has no such
+     * dimension: Alpha has only the overworld and Beta has no end, so a test reads false and skips
+     * that arm rather than passing without it, as {@link #setDaylightCycle}'s answer is read. A
+     * name that is none of the forms {@code GrugLevelKey} writes is refused before this is asked.
+     *
+     * <p>This is the game's own dimension travel for the side the test runs on, so a client's level
+     * changes and its chunks load, and a dedicated server's own copy of the joined player moves.
+     * The player may not keep their coordinates: Release 1.2.5 and Beta scale by the nether's 8:1
+     * and pass through a portal.
+     */
+    @GrugGenerated("no dimension change: a loader that has not added it keeps this default")
+    default boolean setDimensionForTest(String dimension) {
+        throw Grug.fatal("TestTickContext.set_dimension is not supported on this loader");
+    }
+
+    /**
      * Creates a mob by its saved id (the id the game writes in a world save, such as {@code Pig})
      * at the position and adds it to the level, answering whether the id names a mob (#1252).
      */

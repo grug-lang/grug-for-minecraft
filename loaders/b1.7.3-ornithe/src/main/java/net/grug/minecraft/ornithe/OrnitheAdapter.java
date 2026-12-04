@@ -2268,6 +2268,49 @@ public class OrnitheAdapter implements ModLoaderAdapter {
         return true;
     }
 
+    /**
+     * Test only: moves the run's player into the named dimension through the game's own dimension
+     * travel, which is what walking into a portal does (#2158). Beta 1.7.3 numbers its dimensions
+     * and ships only the overworld and the nether, and its travel toggles between the two, so the
+     * player's number is set to the opposite first and the game's toggle then lands on the target.
+     * False for the end or any other key, so a test that reads it skips the arm. The cooldown the
+     * game sets before its own travel keeps the arrival portal from pulling the player back while a
+     * test works there.
+     */
+    @Override
+    @GrugGenerated(
+            "the no-player and no-world arms: a run that switches a player has both, and the"
+                    + " travel itself is the game's")
+    public boolean setDimensionForTest(String dimension) {
+        GrugLevelKey.Parsed parsed = GrugLevelKey.parse(dimension);
+        if (parsed == null
+                || !parsed.numbered()
+                || (parsed.number() != 0 && parsed.number() != -1)) {
+            return false;
+        }
+        Minecraft mc = MinecraftInstance.get();
+        PlayerEntity player = GrugClientPlayer.get();
+        if (player == null || mc.world == null) {
+            return false;
+        }
+        int target = parsed.number();
+        if (player.dimension == target) {
+            return true;
+        }
+        player.dimension = target == 0 ? -1 : 0;
+        // The game sets this cooldown to 10 before its own travel. Without it the arrival portal
+        // starts its eighty-tick travel countdown on the first tick, closes every screen the test
+        // opens and sends the player back, because this travel was not the portal's own. The
+        // countdown is refreshed on every tick the player stands in a portal, so it holds for as
+        // long as a test's screen work keeps them there.
+        player.portalCooldown = 10;
+        mc.changeDimension();
+        // The travel scaled the position by the nether's 8:1 and put the player through a portal,
+        // so the hold moves with them or the next client tick pulls them back to the old place.
+        GrugTestPlayerPin.retarget(player.x, player.z);
+        return player.dimension == target;
+    }
+
     @Override
     @GrugGenerated("screenshot/GL integration: failure paths a healthy run cannot enter")
     public void snapPlayerForTestOnClient() {

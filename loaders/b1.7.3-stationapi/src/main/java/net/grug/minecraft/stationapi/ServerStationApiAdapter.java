@@ -1,5 +1,6 @@
 package net.grug.minecraft.stationapi;
 
+import net.fabricmc.loader.api.FabricLoader;
 import net.grug.minecraft.core.GrugArms;
 import net.grug.minecraft.core.GrugClientLight;
 import net.grug.minecraft.core.GrugClientSavedNumbers;
@@ -20,6 +21,7 @@ import net.grug.minecraft.core.GrugWorldRevision;
 import net.grug.minecraft.core.ModLoaderAdapter;
 import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugGenerated;
+import net.grug.minecraft.grug.GrugLevelKey;
 import net.grug.minecraft.grug.GrugScreenshots;
 import net.grug.minecraft.grug.GrugTestState;
 import net.grug.minecraft.grug.Vec3;
@@ -393,6 +395,38 @@ public class ServerStationApiAdapter extends StationApiAdapter {
         GrugServerRun.moveToFeet(player, x, y, z);
         GrugTestState.playerMovedTo(x, y, z);
         return true;
+    }
+
+    /**
+     * Test only: moves this server's copy of the test player into the named dimension through the
+     * game's own travel, which keeps the same player object and sends the respawn packet the joined
+     * client follows (#2158). Beta 1.7.3 numbers its dimensions and ships only the overworld and
+     * the nether, and its travel toggles between the two, so the player's number is set to the
+     * opposite first and the game's toggle then lands on the target. False for the end or any other
+     * key.
+     */
+    @Override
+    @GrugGenerated("the no-player arm: a run that switches a player has one joined")
+    public boolean setDimensionForTest(String dimension) {
+        GrugLevelKey.Parsed parsed = GrugLevelKey.parse(dimension);
+        if (parsed == null
+                || !parsed.numbered()
+                || (parsed.number() != 0 && parsed.number() != -1)) {
+            return false;
+        }
+        PlayerEntity player = (PlayerEntity) testPlayer();
+        if (player == null) {
+            return false;
+        }
+        int target = parsed.number();
+        if (player.dimensionId == target) {
+            return true;
+        }
+        net.minecraft.server.MinecraftServer server =
+                (net.minecraft.server.MinecraftServer) FabricLoader.getInstance().getGameInstance();
+        player.dimensionId = target == 0 ? -1 : 0;
+        server.playerManager.changePlayerDimension((ServerPlayerEntity) player);
+        return player.dimensionId == target;
     }
 
     /**
