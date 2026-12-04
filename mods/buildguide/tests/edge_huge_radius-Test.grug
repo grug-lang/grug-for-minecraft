@@ -143,9 +143,14 @@ export tick(ctx: TestTickContext) {
         oy = Math.floor(feet.y())
         oz = Math.floor(feet.z())
         # The guide-off crop a reference run compares against, taken from the settled room before
-        # any set exists: only the guide changes the crop after this, because the room is the last
-        # world edit this test makes before the capture (the fill at the end comes after it).
+        # any set exists: with the hour pinned, only the guide changes the crop after this, because
+        # the room is the last world edit this test makes before the capture (the fill at the end
+        # comes after it). The crop holds the wall's fog, whose colour follows the world clock, so
+        # the baseline is pinned at the same hour as every _guide_drawn attempt: the clock tint alone
+        # must not read as the guide having drawn.
         if me.is_reference() {
+            level: Level = ctx.get_client_level()
+            level.set_time(6000)
             baseline.set(ctx.screenshot().capture(240, 0, 1040, 400))
         }
         step = 1
@@ -546,13 +551,18 @@ local _open(ctx: TestTickContext) {
 # differs from the guide-off baseline taken once the room settled. A reference run computes a shape
 # on a thread of its own and draws nothing until it is ready, and it sets no mark a grug test reads,
 # so the crop is the signal it has (#2066). The port does not use this: its own world pass sets
-# world_overlay_drawn, which is exact, and step 24 waits on that instead (#2124).
+# world_overlay_drawn, which is exact, and step 24 waits on that instead (#2124). The crop holds the
+# wall's fog, whose colour follows the world clock, so the hour is pinned before every capture, as
+# _settled pins it: the baseline uses the same hour, and a clock tint alone must not make the crop
+# differ and return before the guide is drawn. See #1752.
 local _guide_drawn(ctx: TestTickContext, x1: number, y1: number, x2: number, y2: number) bool {
     guide_tries = guide_tries + 1
     if guide_tries > 400 {
         ctx.assert(false, "The enabled guide drew nothing after 400 captures.")
         return false
     }
+    level: Level = ctx.get_client_level()
+    level.set_time(6000)
     if not settle_b.has() {
         settle_b.set(ctx.screenshot().capture(x1, y1, x2, y2))
         return false
