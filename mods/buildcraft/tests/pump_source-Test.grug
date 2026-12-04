@@ -11,52 +11,101 @@
 # The flowing cells are made the way level_is_liquid_source-Test.grug makes one: a source with air
 # under it is left to fall into the cell below, which is a liquid that is not a source on every
 # loader. The four older loaders only start that fall when a neighbour of the source changes, so the
-# cell above each source is notified, as notify_liquid-Test.grug does. Only after the fall has
-# arrived is a pump placed, and the source above the falling cell is
-# then swapped for the pump; a pump standing there during the wait would find the source in its
-# column, aim at it and pump it away, which is the reference's own column walk rather than what this
-# test shows. Everything below runs inside the one test tick in which the falls are seen, so the
-# falling cell is still there when the pump reads it.
+# cell above each source is notified, as notify_liquid-Test.grug does; 1.20.6 falls on its own. One
+# notify is not enough on 1.2.5: the block update it sends can be lost before the client's level
+# schedules the flow, and nothing retries it, which once left the fall unstarted on main (#2211).
+# The trigger is therefore replayed every twenty runner ticks, at least four of the flow's five-tick
+# delays even at real time, until _falls_ready. The wait fails only after eighty runner ticks, four
+# chances, and names both sources and the cells below them as the world has them then, so an
+# occurrence names its cause instead of only its timeout. The whole build, wait and pump run is
+# repeated four times, at two offsets inside the cleared area, with the previous round's blocks put
+# back to air first, so a lost trigger shows up in one run rather than one run in many. Only after a
+# round's fall has arrived is a pump placed, and the source above the falling cell is then swapped
+# for the pump; a pump standing there during the wait would find the source in its column, aim at
+# it and pump it away, which is the reference's own column walk rather than what this test shows.
+# Everything a round's assertions read runs inside the one test tick in which its falls are seen, so
+# the falling cell is still there when the pump reads it.
 pump: Option[BlockEntity] = Option.new()
 mixed: Option[BlockEntity] = Option.new()
 tank: Option[BlockEntity] = Option.new()
 
-# Where the fixture stands. Both pumps are at y, their seed cells' layer is a, and the second pump's
-# tank is beside it.
+# The spot the first round was built on, kept for every round so a player that moves between ticks
+# cannot make a later round build where the runner did not clear the area.
+chosen: bool = false
+base_x: number = 0
+base_y: number = 0
+base_z: number = 0
+
+# Where the current round's fixture stands. Both pumps are at y, their seed cells' layer is a, and
+# the second pump's tank is beside it. x2 is the second seed's column, six blocks east of the first.
 x: number = 0
 y: number = 0
 z: number = 0
 x2: number = 0
 a: number = 0
 
+# Whether a round's fall is in flight, how many runner ticks it has waited, how many of those have
+# passed since the last trigger, and how many rounds have finished.
+waiting: bool = false
+waited: number = 0
+stalled: number = 0
+finished: number = 0
+
 export init(ctx: TestInitContext) {
-    # The fall waits on the water, not on a tick count; the cap is only there for a world where it
-    # never arrives.
-    ctx.set_max_ticks(300)
+    # Four hundred ticks is far more than four rounds need, and covers the frames each wait costs.
+    ctx.set_max_ticks(400)
 }
 
 export tick(ctx: TestTickContext) {
-    if ctx.current_tick() == 0 {
-        _build(ctx)
+    if waiting {
+        if _falls_ready(ctx) {
+            _run(ctx)
+            _clear(ctx)
+            waiting = false
+            waited = 0
+            stalled = 0
+            finished = finished + 1
+            if finished < 4 {
+                ctx.not_done()
+            }
+            return
+        }
+        waited = waited + 1
+        if waited >= 80 {
+            ctx.assert(false, _missing(ctx.get_client_level()))
+            return
+        }
+        stalled = stalled + 1
+        if stalled >= 20 {
+            _notify(ctx)
+            stalled = 0
+        }
         ctx.not_done()
         return
     }
-    if not _falls_ready(ctx) {
-        ctx.assert(ctx.current_tick() < 80, "The falling water never reached the cells below its sources.")
-        ctx.not_done()
-        return
-    }
-    _run(ctx)
+    _build(ctx)
+    waiting = true
+    waited = 0
+    stalled = 0
+    ctx.not_done()
 }
 
-# Starts the two falls: a solid floor, an air cell over it, and a source above the air. Nothing is
-# pumped here, because no pump is placed until the water has arrived.
+# Starts a round's two falls: a solid floor, an air cell over it, and a source above the air. Nothing
+# is pumped here, because no pump is placed until the water has arrived. The two round spots are
+# eight blocks apart, so four rounds fit inside the sixteen blocks the runner clears around the feet.
 local _build(ctx: TestTickContext) {
     level: Level = ctx.get_client_level()
-    origin: Vec3 = ctx.get_origin()
-    x = Math.floor(origin.x())
-    y = Math.floor(origin.y()) + 20
-    z = Math.floor(origin.z())
+    if not chosen {
+        origin: Vec3 = ctx.get_origin()
+        base_x = Math.floor(origin.x())
+        base_y = Math.floor(origin.y()) + 20
+        base_z = Math.floor(origin.z())
+        chosen = true
+    }
+    spot: number = Math.remainder(finished, 2)
+    x = base_x + spot * 8
+    y = base_y
+    z = base_z
     x2 = x + 6
     a = y - 1
 
@@ -65,7 +114,6 @@ local _build(ctx: TestTickContext) {
     level.place_block(x, a - 1, z, "minecraft:stone")
     level.place_block(x, a, z, "minecraft:air")
     level.place_block(x, y, z, "minecraft:water")
-    ctx.notify_neighbors(level, x, y + 1, z)
 
     # The mixed case: the falling cell is beside the seed's cell, which stays air until _run places
     # the still seed, and the source above the falling cell becomes the tank's space.
@@ -73,6 +121,15 @@ local _build(ctx: TestTickContext) {
     level.place_block(x2 + 1, a - 1, z, "minecraft:stone")
     level.place_block(x2 + 1, a, z, "minecraft:air")
     level.place_block(x2 + 1, y, z, "minecraft:water")
+
+    _notify(ctx)
+}
+
+# Re-issues the trigger that starts both falls. The notify is idempotent and the sources do not
+# change while the wait runs, so replaying it only gives a lost block update another chance.
+local _notify(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    ctx.notify_neighbors(level, x, y + 1, z)
     ctx.notify_neighbors(level, x2 + 1, y + 1, z)
 }
 
@@ -93,6 +150,29 @@ local _falls_ready(ctx: TestTickContext) bool {
         return false
     }
     return true
+}
+
+# Puts a finished round's fixture back to air, so the next round starts from the empty spot the
+# runner cleared and a liquid the fall left cannot be read as the next round's arrival. A flowing
+# cell can reach one block sideways, and a pump or tank replaces each source, so the box covers the
+# fixture and the cells around it a flowing liquid can reach.
+local _clear(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    dx: number = -2
+    while dx <= 8 {
+        dy: number = a - 2
+        while dy <= y + 1 {
+            dz: number = -2
+            while dz <= 2 {
+                if not level.is_air(x + dx, dy, z + dz) {
+                    level.place_block(x + dx, dy, z + dz, "minecraft:air")
+                }
+                dz = dz + 1
+            }
+            dy = dy + 1
+        }
+        dx = dx + 1
+    }
 }
 
 # The two cases, on the tick both falls have arrived. The clock goes to 0, which is a scan tick, and
@@ -155,4 +235,61 @@ local _run(ctx: TestTickContext) {
     ctx.assert(not level.is_liquid_source(x2 + 1, a, z), "The flowing neighbour should still not be a source.")
     ctx.assert(mixed.unwrap().get_saved_number("internal_liquid") == 0, "The pump should hold nothing after the pool is gone.")
     ctx.assert(mixed.unwrap().get_energy_stored() == 90, "Only the one still cell should have cost energy.")
+}
+
+# What the wait saw, so an occurrence names its cause instead of only its timeout: each source and
+# the cell below it by name, whether each is a source or air, and the liquid the cell below holds.
+local _missing(level: Level) string {
+    first_below: Option[string] = level.get_liquid(x, a, z)
+    second_below: Option[string] = level.get_liquid(x2 + 1, a, z)
+    first_liquid: string = "none"
+    if first_below.has() {
+        first_liquid = first_below.unwrap()
+    }
+    second_liquid: string = "none"
+    if second_below.has() {
+        second_liquid = second_below.unwrap()
+    }
+    first_source: string = "not a source"
+    if level.is_liquid_source(x, y, z) {
+        first_source = "a source"
+    }
+    second_source: string = "not a source"
+    if level.is_liquid_source(x2 + 1, y, z) {
+        second_source = "a source"
+    }
+    first_air: string = "not air"
+    if level.is_air(x, a, z) {
+        first_air = "air"
+    }
+    second_air: string = "not air"
+    if level.is_air(x2 + 1, a, z) {
+        second_air = "air"
+    }
+    message: string = "The falling water never reached the cells below its sources in round "
+    message = String.concat(message, String.from_number(finished))
+    message = String.concat(message, " after ")
+    message = String.concat(message, String.from_number(waited))
+    message = String.concat(message, " ticks: the first source is ")
+    message = String.concat(message, level.get_block(x, y, z))
+    message = String.concat(message, ", which is ")
+    message = String.concat(message, first_source)
+    message = String.concat(message, "; its cell below is ")
+    message = String.concat(message, level.get_block(x, a, z))
+    message = String.concat(message, ", which is ")
+    message = String.concat(message, first_air)
+    message = String.concat(message, " and holds liquid ")
+    message = String.concat(message, first_liquid)
+    message = String.concat(message, "; the second source is ")
+    message = String.concat(message, level.get_block(x2 + 1, y, z))
+    message = String.concat(message, ", which is ")
+    message = String.concat(message, second_source)
+    message = String.concat(message, "; its cell below is ")
+    message = String.concat(message, level.get_block(x2 + 1, a, z))
+    message = String.concat(message, ", which is ")
+    message = String.concat(message, second_air)
+    message = String.concat(message, " and holds liquid ")
+    message = String.concat(message, second_liquid)
+    message = String.concat(message, ".")
+    return message
 }
