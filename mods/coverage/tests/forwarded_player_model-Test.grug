@@ -26,7 +26,9 @@
 # until a host call moves the world, which nothing here does after the baseline.
 # ctx.light_applied at the model's own positions compares the client's section light with the
 # world's every tick until they agree, so the accept happens after the change has arrived, and the
-# crop must then hold for fifteen captures in a row.
+# crop must then hold for fifteen captures in a row. The comparison is `same_as`, the exact one the
+# golden below is held to, because the floor `change_from` applies can call a frame that still eases
+# by a unit per channel unchanged (#2085).
 # The accept is proved rather than assumed: the accepted crop is compared with one taken sixty
 # captures later, and one still on the plateau fails that assertion instead of being accepted.
 # Sixty captures is the proof's window, not a guess at how long the light takes: every capture
@@ -82,9 +84,8 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
-        change: number = candidate.change_from(accepted.unwrap())
-        message: string = String.concat("The crop the wait accepted should still be the frame sixty captures later, but it changed by ", String.concat(String.from_number(change), " percent, so the wait accepted a plateau of the client's light ramp instead of the settled frame."))
-        ctx.assert(change < 0.05, message)
+        message: string = "The crop the wait accepted should still be the frame sixty captures later, but it is not the same rendering, so the wait accepted a plateau of the client's light ramp instead of the settled frame."
+        ctx.assert(candidate.same_as(accepted.unwrap()), message)
         ctx.screenshot().equals(r"screenshots/player_model", 624, 236, 656, 392)
         return
     }
@@ -102,7 +103,7 @@ export tick(ctx: TestTickContext) {
         ctx.not_done()
         return
     }
-    if previous.has() and now.change_from(previous.unwrap()) < 0.05 {
+    if previous.has() and now.same_as(previous.unwrap()) {
         steady = steady + 1
     } else {
         steady = 0

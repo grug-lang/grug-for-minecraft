@@ -197,10 +197,12 @@ export tick(ctx: TestTickContext) {
         return
     }
     settled: Screenshot = ctx.screenshot().capture(_left(ctx), _top(ctx), _right(ctx), _bottom(ctx))
-    if settled.change_from(shown.unwrap()) >= 1 {
+    if not settled.same_as(shown.unwrap()) {
         # The grid's icons settle rather than being drawn at once, as the delete look's capture
-        # explains (#1834), so the crop is compared only once three captures in a row agree. A
-        # capture that changed starts that count again, and the retries are bounded on their own.
+        # explains (#1834), so the crop is compared only once three captures in a row agree. The
+        # agreement is `same_as`, the exact comparison the golden below performs, because the floor
+        # `change_from` applies can call a frame that still eases by a step equal (#2085). A capture
+        # that changed starts that count again, and the retries are bounded on their own.
         settles = 0
         settle_attempts = settle_attempts + 1
         ctx.assert(settle_attempts < 8, "The hover tooltip never stopped changing between frames.")
