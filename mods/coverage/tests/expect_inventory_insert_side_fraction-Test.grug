@@ -1,0 +1,18 @@
+# insert_item_into_inventory's from_side is one of BuildCraft's six Orientations, so a fraction names
+# a face between two blocks. It is reported rather than truncated to a side the caller did not ask
+# for, and the host checks the side before it touches the inventory. The runner ends a test at its
+# first host function error, so every refused kind of side has its own test.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y()) + 20
+    z: number = Math.floor(origin.z())
+
+    level.place_block(x, y, z, "grug:zz_coverage_dual_slot")
+    be: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    coal: Item = item(resource_location("minecraft:coal"))
+
+    ctx.expect_error("from_side has to be a whole number from 0 to 5")
+    be.insert_item_into_inventory(coal, 0, 1, 1.5, true)
+}
