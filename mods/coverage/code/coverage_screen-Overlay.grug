@@ -233,11 +233,15 @@ export world_key(ctx: OverlayWorldKeyContext) {
         # earlier open of this screen does not start on what it left.
         field_text = "text"
         screen.open()
-    } else if key == 90 {
-        # Z resets what the stack tests read, because this mod's own entity outlives a test: the
+    } else if key == 48 {
+        # 0 resets what the stack tests read, because this mod's own entity outlives a test: the
         # counters it keeps would otherwise carry the previous test's closes and inits into a
         # file this one reads. The markers start empty for the same reason, so a test that proves
         # a close heard nothing cannot read an earlier test's close.
+        # The reset is a digit, and no other coverage overlay's world_key reads one, so this press
+        # reaches only this script. A letter is not safe for a reset a test presses once: Z is
+        # coverage_overlay's depth-line toggle, and one press would leave that line drawn for every
+        # later test's frame (#2156's review).
         stack_top = "screen"
         init_count = 0
         close_count = 0

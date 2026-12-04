@@ -47,9 +47,9 @@ export tick(ctx: TestTickContext) {
         # The screen wait counts from the tick the world settled, so this reset only runs once the
         # guard has passed and cannot restart a wait that is already running (#1964).
         screen_waited = 0
-        # Z forgets the widths the previous test's frames wrote, so this test's first frame writes
-        # its own pair into the file the init just cleared.
-        ctx.press_world_key(90, false)
+        # 0 forgets the widths the previous test's frames wrote, so this test's first frame writes its
+        # own pair into the file the init just cleared. It is a digit no other coverage overlay reads.
+        ctx.press_world_key(48, false)
         # C puts the list back in its ordinary answering mode, which this screen shares with the
         # tests that run after this one.
         ctx.press_world_key(67, false)
