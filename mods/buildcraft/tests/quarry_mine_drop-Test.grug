@@ -1,13 +1,18 @@
 # Covers TileQuarry.positionReached's drop order (#1543), as BuildCraft 2.2.14 routes a mined block:
 # StackUtil.addToRandomInventory first, Utils.addToRandomPipeEntry second, and an item entity at the
-# quarry when neither takes the stack. Each of the three stations has a complete frame from the start,
+# quarry when neither takes the stack. Each of the four stations has a complete frame from the start,
 # so its builder is done on the first tick and its arm goes straight at one coal ore in the layer below
-# the box. All three quarries face south (metadata 3), so each box is 5 blocks west and 11 north of its
+# the box. All four quarries face south (metadata 3), so each box is 5 blocks west and 11 north of its
 # quarry.
 # The first station has a chest and a pipe beside it: the chest has to take the coal, because the
 # reference asks the inventories before the pipes. The second has a pipe alone, which takes the whole
 # stack into its travelling list. The third has neither, so the coal becomes an item entity at the
-# quarry's own corner, half a block up plus its random offsets.
+# quarry's own corner, half a block up plus its random offsets. The fourth has a furnace above it and
+# nothing else beside it, which pins the side a drop arrives from: the quarry meets the furnace from
+# below, so _reverse(1) is 0 and the coal goes into the furnace's fuel slot rather than the input slot
+# the side the quarry looks from would offer. The furnace is the only candidate there, so the choice
+# cannot be random, and the station sits north of the quarry's own row, where the runner's clear still
+# reaches.
 export tick(ctx: TestTickContext) {
     level: Level = ctx.get_client_level()
     origin: Vec3 = ctx.get_origin()
@@ -107,6 +112,35 @@ export tick(ctx: TestTickContext) {
     }
     ctx.assert(level.get_block(c_target_x, y - 1, target_z) == "minecraft:air", "The third quarry should mine its coal ore.")
     ctx.assert(level.count_item_entities_of(cx + 0.5, y + 1.0, qz + 0.5, 0.71, coal) == 1, "With no inventory or pipe the coal should fall at the quarry.")
+
+    # The fourth station, north of the other three, has a furnace directly above its quarry. The
+    # quarry meets the furnace from below, so the drop is offered side 0 and lands in the fuel slot.
+    dz: number = Math.floor(origin.z())
+    d_box_z: number = dz - 11
+    _frame(level, x - 5, y, d_box_z)
+    d_target_x: number = x - 5 + first_x + 1
+    d_target_z: number = d_box_z + first_z + 1
+    level.place_block(d_target_x, y - 1, d_target_z, "minecraft:coal_ore")
+    level.place_block(x, y, dz, "grug:quarry")
+    level.place_block(x, y + 1, dz, "minecraft:furnace")
+    quarry_d: BlockEntity = level.get_block_entity(x, y, dz).unwrap()
+    furnace_d: BlockEntity = level.get_block_entity(x, y + 1, dz).unwrap()
+    quarry_d.set_saved_number("meta", 3)
+    quarry_d.receive_energy(7000)
+    ctx.tick_block_entity(quarry_d, 1)
+
+    ticks = 0
+    while ticks < 600 and level.get_block(d_target_x, y - 1, d_target_z) != "minecraft:air" {
+        time = time + 20
+        level.set_time(time)
+        ctx.tick_block_entity(quarry_d, 1)
+        ticks = ticks + 1
+    }
+    ctx.assert(level.get_block(d_target_x, y - 1, d_target_z) == "minecraft:air", "The fourth quarry should mine its coal ore.")
+    ctx.assert(furnace_d.get_item_count_in_slot(1) == 1, "A furnace above the quarry should take the coal into its fuel slot.")
+    ctx.assert(furnace_d.get_item_count_in_slot(0) == 0, "The furnace's input slot should stay empty from below.")
+    ctx.assert(furnace_d.get_item_count_in_slot(2) == 0, "The furnace's result slot should stay empty from below.")
+    ctx.assert(level.count_item_entities(x + 0.5, y + 0.5, dz + 0.5, 2.0) == 0, "Nothing should fall into the world beside the furnace.")
 
     # The clock goes back where it was, so a later test's sky and light are not this test's.
     level.set_time(original_time)
