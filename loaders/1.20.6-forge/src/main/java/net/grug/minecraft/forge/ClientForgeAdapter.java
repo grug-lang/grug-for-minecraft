@@ -33,7 +33,9 @@ import net.grug.minecraft.grug.GrugScreenshots;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.screens.GenericMessageScreen;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -253,6 +255,95 @@ public class ClientForgeAdapter extends ForgeAdapter {
     @Override
     public String levelName(Object levelObj) {
         return GrugLevelKey.name(dialledAddress(), integratedSaveName());
+    }
+
+    /**
+     * The save the CI boot opened, which a reload enters again, or null when this client did not
+     * boot through that path.
+     */
+    private static volatile String levelReloadSaveName = null;
+
+    /** Whether the runner asked for a world reload that the client tick has not performed yet. */
+    private static volatile boolean levelReloadRequested = false;
+
+    /** Whether a world reload is running, or the world it asked for is not ready yet. */
+    private static volatile boolean levelReloadPending = false;
+
+    /**
+     * Records the save the boot opened, so a repeat boundary can enter the same one again. Only the
+     * CI boot path calls this, which is also the only path that starts a world on this loader.
+     */
+    static void levelReloadOpenedWorld(String saveName) {
+        levelReloadSaveName = saveName;
+    }
+
+    /**
+     * Asks the client to leave the world and enter it again (#2145).
+     *
+     * <p>The runner ticks on the integrated server's thread here, so this only records the request:
+     * the game's own disconnect and world load are client work, and the client tick below performs
+     * them where Save and Quit to Title plus Load World would. The request is refused when this
+     * client never booted a CI world, so a joined client or a plain launch is left alone.
+     */
+    @GrugGenerated(
+            "the reload runs only in the #2145 rejoin proof launch, whose coverage is not uploaded")
+    @Override
+    public boolean reloadLevelForTest() {
+        if (levelReloadSaveName == null) return false;
+        levelReloadPending = true;
+        levelReloadRequested = true;
+        return true;
+    }
+
+    @GrugGenerated(
+            "the reload runs only in the #2145 rejoin proof launch, whose coverage is not uploaded")
+    @Override
+    public boolean levelReloadPending() {
+        return levelReloadPendingFlag();
+    }
+
+    /** The reload state for callers on the mod's own client tick, which holds no adapter. */
+    static boolean levelReloadPendingFlag() {
+        return levelReloadPending;
+    }
+
+    /**
+     * Carries a world reload one client tick further. Reading the request is what every tick does,
+     * so this entry point stays counted; the arms the flags choose run only in the #2145 rejoin
+     * proof launch, whose coverage is not uploaded, so they sit in the excluded helper.
+     */
+    static void tickLevelReload(Minecraft mc) {
+        tickLevelReloadForTest(mc, levelReloadRequested);
+    }
+
+    /**
+     * Performs a requested world reload on the client thread, and clears the pending flag once the
+     * new world is ready, which is what the runner holds the next pass on.
+     *
+     * <p>The sequence is the game's own Save and Quit to Title: disconnect the level, disconnect
+     * the client (which clears the integrated server and closes the screen), then load the save the
+     * boot opened. The callback the boot path uses clears the screen the load leaves up. See #2145.
+     */
+    @GrugGenerated(
+            "the reload runs only in the #2145 rejoin proof launch, whose coverage is not uploaded")
+    private static void tickLevelReloadForTest(Minecraft mc, boolean requested) {
+        if (requested) {
+            levelReloadRequested = false;
+            String name = levelReloadSaveName;
+            System.out.println(
+                    "[GRUG CI] Leaving the world and entering it again before the next pass");
+            if (mc.level != null) mc.level.disconnect();
+            mc.disconnect(new GenericMessageScreen(Component.translatable("menu.savingLevel")));
+            mc.setScreen(new TitleScreen());
+            mc.createWorldOpenFlows().openWorld(name, () -> mc.setScreen(null));
+            return;
+        }
+        if (levelReloadPending
+                && mc.player != null
+                && GrugCore.getAdapter().isWorldReady(mc.player)) {
+            levelReloadPending = false;
+            System.out.println("[GRUG CI] The world is back after the reload");
+        }
     }
 
     /**

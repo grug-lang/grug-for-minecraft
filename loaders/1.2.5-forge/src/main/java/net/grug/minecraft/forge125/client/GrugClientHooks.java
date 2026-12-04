@@ -9,6 +9,7 @@ import net.grug.minecraft.core.GrugCore;
 import net.grug.minecraft.core.GrugFrameRequest;
 import net.grug.minecraft.core.GrugRunWindow;
 import net.grug.minecraft.core.GrugTestRunner;
+import net.grug.minecraft.forge125.Grug125ClientAdapter;
 import net.grug.minecraft.forge125.control.GrugControl125Client;
 import net.grug.minecraft.forge125.mod_Grug;
 import net.grug.minecraft.grug.GrugErrors;
@@ -409,6 +410,9 @@ public class GrugClientHooks implements ITickHandler {
      * game tick, the cadence the other four loaders use.
      */
     private void gameTick(Minecraft minecraft) {
+        // A world reload the runner asked for at a repeat boundary is performed here, before this
+        // tick's runner tick, so no test starts inside the call that replaced the world.
+        Grug125ClientAdapter.tickLevelReload(minecraft);
         // A mod screen the game took away is ended before this tick's work, so a screen_closed
         // that opens another screen runs on a client that finished replacing it.
         GrugOwnedScreens.runGameRemovals();
@@ -456,8 +460,10 @@ public class GrugClientHooks implements ITickHandler {
             }
         }
 
-        // One Test.tick() call per game tick, so ticks separate a test's invocations.
-        if (testRunner != null) {
+        // One Test.tick() call per game tick, so ticks separate a test's invocations. A reload
+        // between passes leaves the world without a player for a moment, and a tick with no player
+        // is not a test's tick: the runner holds its own boundary until the world is back (#2145).
+        if (testRunner != null && minecraft.thePlayer != null) {
             testRunner.tick(minecraft.thePlayer);
             if (testRunner.isFinished()) {
                 boolean fromCI = testRunnerFromCI;
@@ -469,6 +475,11 @@ public class GrugClientHooks implements ITickHandler {
                     minecraft.shutdownMinecraftApplet();
                 }
             }
+        } else if (testRunner != null) {
+            // A requested world reload has no player until the new world is ready, so there is no
+            // test tick to give the runner; it still checks the reload's deadline, so a world that
+            // never comes back fails the run instead of waiting for the job's timeout (#2145).
+            testRunner.checkLevelReloadDeadline();
         }
 
         // Only once a world is loaded: the runner needs a player to tick, and the resolution toggle
@@ -627,6 +638,7 @@ public class GrugClientHooks implements ITickHandler {
             worldRequested = true;
             // GuiSelectWorld creates the controller before loading; startWorld assumes it exists.
             minecraft.playerController = new PlayerControllerSP(minecraft);
+            Grug125ClientAdapter.levelReloadOpenedWorld();
             minecraft.startWorld(
                     "World1", "World1", new WorldSettings(0L, 0, true, false, WorldType.DEFAULT));
             minecraft.displayGuiScreen((GuiScreen) null);

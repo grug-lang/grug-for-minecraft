@@ -1908,6 +1908,30 @@ public interface ModLoaderAdapter {
     }
 
     /**
+     * Asks a client to leave the test's world and enter it again, which the runner does at a repeat
+     * boundary when {@code GRUG_CI_RELOAD_BETWEEN_REPEATS} is set. Answers whether the loader will
+     * perform one; a loader that cannot leave and re-enter a world in a test, such as a dedicated
+     * server, keeps the default and the runner starts the next pass as it always has.
+     *
+     * <p>The reload is asynchronous even where the game's own call is synchronous: a loader records
+     * the request here and performs it on its next client tick, and {@link #levelReloadPending}
+     * stays true until the new world is ready. That keeps the runner from starting a test inside
+     * the call that replaced the world. See #2145.
+     */
+    default boolean reloadLevelForTest() {
+        return false;
+    }
+
+    /**
+     * Whether a reload {@link #reloadLevelForTest} started is still running, or the world it asked
+     * for is not ready yet. The runner holds the next pass until this answers false, so a turn that
+     * never returns the world is reported rather than started against nothing. See #2145.
+     */
+    default boolean levelReloadPending() {
+        return false;
+    }
+
+    /**
      * Whether the client still holds a block entity of an earlier test inside the test area, after
      * the room build cleared the area. Only 1.20.6 has a client that is separate from the server
      * and learns of a change from a packet, so only there can the client be behind the room build,

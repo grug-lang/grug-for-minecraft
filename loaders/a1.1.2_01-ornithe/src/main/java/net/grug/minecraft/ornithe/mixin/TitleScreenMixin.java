@@ -4,6 +4,7 @@ import net.fabricmc.loader.api.FabricLoader;
 import net.grug.minecraft.grug.GrugIdShortage;
 import net.grug.minecraft.grug.GrugModManager;
 import net.grug.minecraft.grug.GrugModsScreenModel;
+import net.grug.minecraft.ornithe.ClientOrnitheAdapter;
 import net.grug.minecraft.ornithe.client.GrugModsButton;
 import net.grug.minecraft.ornithe.client.GrugModsScreen;
 import net.minecraft.client.ClientPlayerInteractionManager;
@@ -39,7 +40,8 @@ public class TitleScreenMixin extends Screen {
         if ("true".equals(System.getenv("GRUG_CI"))) {
             System.out.println("[GRUG CI] BOOT TO TITLE SCREEN SUCCESSFUL");
             this.minecraft.interactionManager = new ClientPlayerInteractionManager(this.minecraft);
-            this.minecraft.startGame("World1");
+            ClientOrnitheAdapter.levelReloadOpenedWorld();
+            this.minecraft.startGame(ClientOrnitheAdapter.SAVE_LEVEL);
             this.minecraft.openScreen(null);
         }
     }

@@ -5,6 +5,7 @@ import net.grug.minecraft.core.GrugGameKeyQueue;
 import net.grug.minecraft.core.GrugMissingClientMod;
 import net.grug.minecraft.grug.GrugOwnedScreen;
 import net.grug.minecraft.grug.GrugOwnedScreens;
+import net.grug.minecraft.ornithe.ClientOrnitheAdapter;
 import net.grug.minecraft.ornithe.GrugClientAccess;
 import net.grug.minecraft.ornithe.GrugClientHooks;
 import net.grug.minecraft.ornithe.OrnitheAdapter;
@@ -118,6 +119,10 @@ public abstract class MinecraftMixin implements GrugClientAccess {
 
     @Inject(method = "tick", at = @At("HEAD"))
     private void grug$onClientTick(CallbackInfo ci) {
+        // A world reload the runner asked for at a repeat boundary is performed here, before this
+        // tick's runner tick, so no test starts inside the call that replaced the world. See
+        // #2145.
+        ClientOrnitheAdapter.tickLevelReload((Minecraft) (Object) this);
         GrugOwnedScreens.runGameRemovals();
         net.grug.minecraft.ornithe.OrnitheAdapter.holdPlayerForTest(
                 ((Minecraft) (Object) this).player);

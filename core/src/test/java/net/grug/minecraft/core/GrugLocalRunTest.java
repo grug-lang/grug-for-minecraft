@@ -17,20 +17,44 @@ class GrugLocalRunTest {
     @Test
     void aLocalRunEndsOnlyWhenItsServerGoesAway() {
         assertFalse(
-                GrugLocalRun.endsOnLostServer(true, true),
+                GrugLocalRun.endsOnLostServer(true, true, false),
                 "a run whose integrated server still exists keeps running");
         assertTrue(
-                GrugLocalRun.endsOnLostServer(false, true),
+                GrugLocalRun.endsOnLostServer(false, true, false),
                 "a run that lost its integrated server can never advance again");
     }
 
     @Test
     void aRunThatIsNotRunningIsNotEnded() {
         assertFalse(
-                GrugLocalRun.endsOnLostServer(true, false),
+                GrugLocalRun.endsOnLostServer(true, false, false),
                 "a client with no run has nothing to end, even with a server");
         assertFalse(
-                GrugLocalRun.endsOnLostServer(false, false),
+                GrugLocalRun.endsOnLostServer(false, false, false),
                 "a client with no run has nothing to end, with or without a server");
+    }
+
+    @Test
+    void aRunThatIsReplacingItsWorldIsNotEnded() {
+        // The reload leaves the world and the integrated server goes with it, which is the same
+        // state a quit to the title screen leaves behind (#2145). Ending the run there would stop
+        // the pass boundary the reload exists for, so the pending reload keeps it alive.
+        assertFalse(
+                GrugLocalRun.endsOnLostServer(false, true, true),
+                "a run that is replacing its world has not lost the server it will advance"
+                        + " against");
+        assertTrue(
+                GrugLocalRun.endsOnLostServer(false, true, false),
+                "the same missing server ends a run that is not replacing its world");
+    }
+
+    @Test
+    void aPendingReloadWithoutARunLeavesTheClientAlone() {
+        assertFalse(
+                GrugLocalRun.endsOnLostServer(false, false, true),
+                "a reload with no run has nothing to end");
+        assertFalse(
+                GrugLocalRun.endsOnLostServer(true, false, true),
+                "a reload with no run has nothing to end, even with a server");
     }
 }

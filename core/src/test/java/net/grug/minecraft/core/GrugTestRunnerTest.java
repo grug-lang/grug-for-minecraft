@@ -267,6 +267,351 @@ class GrugTestRunnerTest {
     }
 
     @Test
+    void parsesTheReloadBetweenRepeatsSwitch() {
+        assertFalse(GrugTestRunner.parseReloadBetweenRepeats(null));
+        assertFalse(GrugTestRunner.parseReloadBetweenRepeats(""));
+        assertFalse(GrugTestRunner.parseReloadBetweenRepeats("0"));
+        assertFalse(GrugTestRunner.parseReloadBetweenRepeats("false"));
+        assertTrue(GrugTestRunner.parseReloadBetweenRepeats("1"));
+        assertTrue(GrugTestRunner.parseReloadBetweenRepeats("true"));
+        assertThrows(
+                IllegalStateException.class, () -> GrugTestRunner.parseReloadBetweenRepeats("yes"));
+        assertThrows(
+                IllegalStateException.class, () -> GrugTestRunner.parseReloadBetweenRepeats("2"));
+    }
+
+    @Test
+    void holdsTheNextPassUntilTheReloadedWorldIsBack() {
+        FakeOps ops = new FakeOps();
+        Map<String, Long> files = new LinkedHashMap<>();
+        files.put("mymod/code/a-Test.grug", 1L);
+        ops.pathsAre(files);
+        int[] reloads = {0};
+        int[] pendingTicks = {0};
+        boolean[] startedWhilePending = {false};
+        GrugTestRunner runner =
+                new GrugTestRunner(
+                        files,
+                        List.of(),
+                        ops,
+                        System::nanoTime,
+                        new GrugTestRunner.TestBoxBuilder() {
+                            @Override
+                            public void build(int radius) {
+                                if (pendingTicks[0] > 0) startedWhilePending[0] = true;
+                            }
+
+                            @Override
+                            public void sweepItems() {}
+
+                            @Override
+                            public boolean reloadLevelForTest() {
+                                reloads[0]++;
+                                pendingTicks[0] = 3;
+                                return true;
+                            }
+
+                            @Override
+                            public boolean levelReloadPending() {
+                                if (pendingTicks[0] > 0) {
+                                    pendingTicks[0]--;
+                                    return true;
+                                }
+                                return false;
+                            }
+                        },
+                        2);
+        runner.setReloadBetweenRepeatsForTest(true);
+
+        runToEnd(runner);
+
+        assertTrue(runner.isFinished());
+        assertEquals(1, reloads[0], "One reload at the one pass boundary");
+        assertEquals(2, ops.created, "Both passes ran once each");
+        assertFalse(startedWhilePending[0], "No test starts while the new world is not there yet");
+    }
+
+    @Test
+    void aLoaderThatHasTheReloadDoneAtOnceStartsTheNextPass() {
+        // A builder without levelReloadPending answers the seam's own default, false, so the runner
+        // reads the reload as finished on the tick after the request instead of holding.
+        FakeOps ops = new FakeOps();
+        Map<String, Long> files = new LinkedHashMap<>();
+        files.put("mymod/code/a-Test.grug", 1L);
+        ops.pathsAre(files);
+        GrugTestRunner runner =
+                new GrugTestRunner(
+                        files,
+                        List.of(),
+                        ops,
+                        System::nanoTime,
+                        new GrugTestRunner.TestBoxBuilder() {
+                            @Override
+                            public void build(int radius) {}
+
+                            @Override
+                            public void sweepItems() {}
+
+                            @Override
+                            public boolean reloadLevelForTest() {
+                                return true;
+                            }
+                        },
+                        2);
+        runner.setReloadBetweenRepeatsForTest(true);
+
+        runToEnd(runner);
+
+        assertTrue(runner.isFinished());
+        assertEquals(2, ops.created, "Both passes ran once each");
+    }
+
+    @Test
+    void aReloadThatNeverFinishesFailsTheRun() {
+        // The hold exists for a world load, which takes seconds, so its deadline is pinned without
+        // one: a clock that never sees the loader's answer spends the whole deadline at once.
+        FakeOps ops = new FakeOps();
+        Map<String, Long> files = new LinkedHashMap<>();
+        files.put("mymod/code/a-Test.grug", 1L);
+        ops.pathsAre(files);
+        long[] now = {0L};
+        GrugTestRunner runner =
+                new GrugTestRunner(
+                        files,
+                        List.of(),
+                        ops,
+                        () -> now[0],
+                        new GrugTestRunner.TestBoxBuilder() {
+                            @Override
+                            public void build(int radius) {}
+
+                            @Override
+                            public void sweepItems() {}
+
+                            @Override
+                            public boolean reloadLevelForTest() {
+                                return true;
+                            }
+
+                            @Override
+                            public boolean levelReloadPending() {
+                                return true;
+                            }
+                        },
+                        2);
+        runner.setReloadBetweenRepeatsForTest(true);
+
+        String printed =
+                capture(
+                        () -> {
+                            for (int i = 0; i < 10 && !runner.isFinished(); i++) {
+                                now[0] += GrugTestRunner.RELOAD_DEADLINE_NANOS / 2;
+                                runner.tick(null);
+                            }
+                        });
+
+        assertTrue(runner.isFinished());
+        assertTrue(printed.contains("never finished"), printed);
+        assertEquals(
+                1, ops.created, "The next pass is not started in the world it should have left");
+    }
+
+    @Test
+    void aReloadWithoutARepeatBoundaryIsRefused() {
+        GrugTestRunner.requireRepeatsForReload(false, 1);
+        GrugTestRunner.requireRepeatsForReload(true, 2);
+        IllegalStateException error =
+                assertThrows(
+                        IllegalStateException.class,
+                        () -> GrugTestRunner.requireRepeatsForReload(true, 1));
+        assertTrue(error.getMessage().contains("GRUG_CI_REPEATS is 1"), error.getMessage());
+    }
+
+    @Test
+    void aLoaderThatOverridesNoReloadAnswersFalseAndHasNoReloadRunning() {
+        // The interface's own answers, which a dedicated server keeps: its adapter overrides
+        // neither, and the runner asks only a client that was built with the reload turned on.
+        ModLoaderAdapter adapter =
+                (ModLoaderAdapter)
+                        Proxy.newProxyInstance(
+                                ModLoaderAdapter.class.getClassLoader(),
+                                new Class<?>[] {ModLoaderAdapter.class},
+                                (proxy, method, args) -> {
+                                    if (method.getName().equals("reloadLevelForTest")
+                                            || method.getName().equals("levelReloadPending")) {
+                                        return InvocationHandler.invokeDefault(proxy, method, args);
+                                    }
+                                    return null;
+                                });
+
+        assertFalse(adapter.reloadLevelForTest(), "a loader with no world to enter has no reload");
+        assertFalse(
+                adapter.levelReloadPending(), "a reload that was never asked for is never running");
+    }
+
+    @Test
+    void theGamesBoxBuilderHandsTheWorldReloadToTheAdapter() {
+        // The reset and rejoin tests supply their own builder, so they stay green if the builder
+        // the game uses stops handing the reload on, and only the rejoin proof launch reaches the
+        // boundary that calls it. Deleting either override leaves this test the only caller.
+        List<String> calls = new ArrayList<>();
+        ModLoaderAdapter adapter =
+                (ModLoaderAdapter)
+                        Proxy.newProxyInstance(
+                                ModLoaderAdapter.class.getClassLoader(),
+                                new Class<?>[] {ModLoaderAdapter.class},
+                                (proxy, method, args) -> {
+                                    if (method.getName().equals("reloadLevelForTest")) {
+                                        calls.add("reload");
+                                        return true;
+                                    }
+                                    if (method.getName().equals("levelReloadPending")) {
+                                        calls.add("pending");
+                                        return true;
+                                    }
+                                    return null;
+                                });
+
+        GrugTestRunner.TestBoxBuilder builder = GrugTestRunner.adapterBoxBuilder(adapter);
+
+        assertTrue(builder.reloadLevelForTest(), "the builder answers what the adapter answered");
+        assertTrue(builder.levelReloadPending(), "and the pending answer the same way");
+        assertEquals(
+                List.of("reload", "pending"),
+                calls,
+                "the game's builder has to hand the reload and its state to the loader adapter");
+    }
+
+    @Test
+    void aClientThatCannotReloadFailsAtThePassBoundary() {
+        FakeOps ops = new FakeOps();
+        Map<String, Long> files = new LinkedHashMap<>();
+        files.put("mymod/code/a-Test.grug", 1L);
+        ops.pathsAre(files);
+        GrugTestRunner runner =
+                new GrugTestRunner(
+                        files,
+                        List.of(),
+                        ops,
+                        System::nanoTime,
+                        new GrugTestRunner.TestBoxBuilder() {
+                            @Override
+                            public void build(int radius) {}
+
+                            @Override
+                            public void sweepItems() {}
+                        },
+                        2);
+        runner.setReloadBetweenRepeatsForTest(true);
+
+        String printed = capture(() -> runToEnd(runner));
+
+        assertTrue(runner.isFinished());
+        assertTrue(printed.contains("[GRUG CI] FAIL mymod/code/a-Test.grug"), printed);
+        assertTrue(printed.contains("the loader accepted no reload"), printed);
+        assertFalse(
+                runner.isPassed(),
+                "A run that failed at the boundary is not a pass, even with every test passed");
+        assertEquals(
+                1, ops.created, "The next pass is not started in the world it should have left");
+    }
+
+    @Test
+    void aRefusedReloadNamesNoTestWhenTheSelectionLeftNone() {
+        // A mod with no tests still reaches the pass boundary, and the failure must be reported
+        // rather than thrown by reading the last test of an empty suite (#2145).
+        FakeOps ops = new FakeOps();
+        Map<String, Long> files = new LinkedHashMap<>();
+        ops.pathsAre(files);
+        GrugTestRunner runner =
+                new GrugTestRunner(
+                        files,
+                        List.of(),
+                        ops,
+                        System::nanoTime,
+                        new GrugTestRunner.TestBoxBuilder() {
+                            @Override
+                            public void build(int radius) {}
+
+                            @Override
+                            public void sweepItems() {}
+                        },
+                        2);
+        runner.setReloadBetweenRepeatsForTest(true);
+
+        String printed = capture(() -> runToEnd(runner));
+
+        assertTrue(runner.isFinished());
+        assertTrue(printed.contains("[GRUG CI] FAIL a host function outside every test"), printed);
+        assertTrue(printed.contains("the loader accepted no reload"), printed);
+        assertFalse(runner.isPassed());
+    }
+
+    @Test
+    void aPlayerlessTickStillReachesTheReloadDeadline() {
+        // A reload leaves the client with no player, so the loader's own tick path cannot advance
+        // the runner while it waits. The loader reports those ticks here, and the deadline must
+        // fire rather than leaving only the job's run timeout (#2145).
+        FakeOps ops = new FakeOps();
+        Map<String, Long> files = new LinkedHashMap<>();
+        files.put("mymod/code/a-Test.grug", 1L);
+        ops.pathsAre(files);
+        long[] now = {0L};
+        boolean[] pending = {false};
+        GrugTestRunner runner =
+                new GrugTestRunner(
+                        files,
+                        List.of(),
+                        ops,
+                        () -> now[0],
+                        new GrugTestRunner.TestBoxBuilder() {
+                            @Override
+                            public void build(int radius) {}
+
+                            @Override
+                            public void sweepItems() {}
+
+                            @Override
+                            public boolean levelReloadPending() {
+                                return pending[0];
+                            }
+                        },
+                        2);
+        runner.setReloadBetweenRepeatsForTest(true);
+
+        String idle = capture(runner::checkLevelReloadDeadline);
+        assertEquals("", idle, "Nothing is checked when no reload is pending");
+        assertFalse(runner.isFinished());
+
+        pending[0] = true;
+        String printed =
+                capture(
+                        () -> {
+                            runner.checkLevelReloadDeadline();
+                            now[0] += GrugTestRunner.RELOAD_DEADLINE_NANOS + 1;
+                            runner.checkLevelReloadDeadline();
+                        });
+
+        assertTrue(runner.isFinished());
+        assertTrue(printed.contains("never finished"), printed);
+        assertFalse(runner.isPassed());
+    }
+
+    @Test
+    void aDedicatedServerRepeatsWithoutAReload() {
+        FakeOps ops = new FakeOps();
+        GrugTestRunner runner = forwardedRunner(ops, true, false, 2);
+        runner.setReloadBetweenRepeatsForTest(true);
+
+        String printed = capture(() -> runToEnd(runner));
+
+        assertTrue(runner.isFinished());
+        assertTrue(
+                printed.contains("No world reload between passes on a dedicated server"), printed);
+        assertFalse(printed.contains("[GRUG CI] FAIL"), printed);
+    }
+
+    @Test
     void repeatsTheSuiteAndAnnouncesOnceAtTheEnd() {
         FakeOps ops = new FakeOps();
         Map<String, Long> files = new LinkedHashMap<>();

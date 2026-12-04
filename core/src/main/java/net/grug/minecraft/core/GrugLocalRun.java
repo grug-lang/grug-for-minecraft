@@ -25,11 +25,13 @@ public final class GrugLocalRun {
      * <p>Only a run that is running can end, so a client that never started one, or whose run
      * already finished, is untouched. A run can only start once its server exists, and a press is
      * refused without one, so a server that is merely loading never has a run in flight against it.
-     * Both answers are pinned by {@code GrugLocalRunTest}, because the disconnect itself cannot be
-     * produced from a grug test or a unit test.
+     * A run that is replacing its world on purpose loses the server for a moment too, so a reload
+     * the runner asked for leaves the run alone until it has the new one. Both answers are pinned
+     * by {@code GrugLocalRunTest}, because the disconnect itself cannot be produced from a grug
+     * test or a unit test.
      */
     public static boolean endsOnLostServer(
-            boolean integratedServerPresent, boolean localRunActive) {
-        return localRunActive && !integratedServerPresent;
+            boolean integratedServerPresent, boolean localRunActive, boolean levelReloadPending) {
+        return localRunActive && !integratedServerPresent && !levelReloadPending;
     }
 }

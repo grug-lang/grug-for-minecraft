@@ -4,6 +4,7 @@ import net.fabricmc.loader.api.FabricLoader;
 import net.grug.minecraft.grug.GrugIdShortage;
 import net.grug.minecraft.grug.GrugModManager;
 import net.grug.minecraft.grug.GrugModsScreenModel;
+import net.grug.minecraft.ornithe.ClientOrnitheAdapter;
 import net.grug.minecraft.ornithe.client.GrugModsButton;
 import net.grug.minecraft.ornithe.client.GrugModsScreen;
 import net.minecraft.client.SurvivalInteractionManager;
@@ -17,20 +18,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(TitleScreen.class)
 public class TitleScreenMixin extends Screen {
-
-    /**
-     * The level {@code test-saves/b1.7.3.zip} actually contains, and the only one it contains.
-     *
-     * <p>{@code startGame} creates the level when the name does not resolve, so naming a level the
-     * save does not have is not a no-op: it generates a fresh world instead, and this generation
-     * picks its spawn at random from the new terrain. The fixtures are built at a fixed offset
-     * above {@code TestTickContext.get_origin()}, which is the player's own position, so a random
-     * spawn also made every fixture's absolute height differ per run. On this version the world is
-     * 128 blocks tall and {@code World.setBlockQuietly} refuses a write at or above it, so a run
-     * whose spawn was high enough lost a fixture to a placement that silently did nothing. See
-     * #151.
-     */
-    private static final String SAVE_LEVEL = "New World";
 
     @Inject(method = "init", at = @At("RETURN"))
     @SuppressWarnings("unchecked")
@@ -54,7 +41,9 @@ public class TitleScreenMixin extends Screen {
         if ("true".equals(System.getenv("GRUG_CI"))) {
             System.out.println("[GRUG CI] BOOT TO TITLE SCREEN SUCCESSFUL");
             this.minecraft.interactionManager = new SurvivalInteractionManager(this.minecraft);
-            this.minecraft.startGame(SAVE_LEVEL, SAVE_LEVEL, 0L);
+            ClientOrnitheAdapter.levelReloadOpenedWorld();
+            this.minecraft.startGame(
+                    ClientOrnitheAdapter.SAVE_LEVEL, ClientOrnitheAdapter.SAVE_LEVEL, 0L);
             this.minecraft.openScreen(null);
         }
     }

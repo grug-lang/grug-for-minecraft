@@ -98,6 +98,11 @@ public abstract class MinecraftMixin implements GrugClientAccess {
 
     @Inject(method = "tick", at = @At("HEAD"))
     private void onClientTick(CallbackInfo ci) {
+        // A world reload the runner asked for at a repeat boundary is performed here, before this
+        // tick's runner tick, so no test starts inside the call that replaced the world. See
+        // #2145.
+        net.grug.minecraft.stationapi.ClientStationApiAdapter.tickLevelReload(
+                (Minecraft) (Object) this);
         // A screen the game took away reports itself on the next tick, so a screen_closed that
         // opens another screen runs after the game finished replacing that one.
         GrugOwnedScreens.runGameRemovals();
