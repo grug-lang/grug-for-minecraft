@@ -12,7 +12,10 @@
 # alone, so a state file that changed between the world-entry load and the read is a failure, not a
 # skip. The sentinel is one-shot: the second launch marks it consumed once its checks pass, because a
 # sentinel left armed would make a later full-suite launch on the same machine take the strict branch
-# and read a load whose world-entry frame is long past (#2163).
+# and read a load whose world-entry frame is long past (#2163). A local reproduction has to wipe
+# `config/restart_state.txt` and `config/restart_proof.txt` from the mod's file store before its first
+# launch, as the CI step does: a launch that finds a stale marker takes the strict branch, consumes
+# the sentinel and leaves the next launch skipping, which is a green run that proves nothing.
 # The first pass, which is any launch that finds no marker, writes the armed state and the marker,
 # then reads both back: that is the half a normal single-launch run proves. A later pass finds the
 # marker, which holds the armed text. The world-entry load has already run, so the state the mod
@@ -102,8 +105,10 @@ export tick(ctx: TestTickContext) {
         saved: string = files.read_text(state_path).unwrap()
         ctx.assert(String.length(saved) > 0, "The close should have saved the state the launch is holding.")
         ctx.assert(saved == expected, "The close should save the state the first launch wrote; a fresh circle at the default radius means the file was not loaded at world entry.")
-        # One-shot: only a pass consumes the sentinel, so a failed proof stays armed for its rerun and
-        # the next full-suite launch on this machine skips a load it cannot see (#2163).
+        # One-shot: a pass consumes the sentinel, so a later full-suite launch on this machine skips
+        # rather than reading a load it cannot see (#2163). A failed proof leaves it armed, but this
+        # launch has already emptied the state file, so it does not reproduce from this store: the
+        # CI step's wipe is what starts a rerun, and the armed sentinel keeps that rerun honest.
         files.write_text(_proof_path(), _proof_consumed())
         ctx.assert(not _proof_armed(), "A consumed sentinel has to read as unarmed, or a later full-suite launch would take the strict branch.")
         return
