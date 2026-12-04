@@ -8,7 +8,8 @@
 # test can, and a sentinel that marks the store as the dedicated flow's; the test itself does not
 # touch the config, so a normal single-launch run leaves it exactly as it found it and every other
 # test sees the same file it would have seen. A repeated full-suite launch has no sentinel and skips
-# the check rather than reading a load it cannot see.
+# the check rather than reading a load it cannot see. In the dedicated flow this test runs alone, so
+# a state file that changed between the world-entry load and the read is a failure, not a skip.
 # The first pass, which is any launch that finds no marker, writes the armed state and the marker,
 # then reads both back: that is the half a normal single-launch run proves. A later pass finds the
 # marker, which holds the armed text. The world-entry load has already run, so the state the mod
@@ -57,8 +58,10 @@ export tick(ctx: TestTickContext) {
         }
         found: string = files.read_text(state_path).unwrap()
         if found != expected {
-            # Another test in this launch saved over the file after the world-entry load, so this
-            # launch cannot say what that load read. The restart proof runs this test alone.
+            # Only the dedicated flow has the sentinel, and it runs this test alone, so nothing there
+            # can have saved over the file. A mismatch means the file changed after the world-entry
+            # load, and this launch cannot prove what that load read.
+            ctx.assert(false, "The state file changed between the world-entry load and this read, so this launch cannot prove the load.")
             return
         }
         config: Option[string] = files.read_text("config/buildguide.cfg")
