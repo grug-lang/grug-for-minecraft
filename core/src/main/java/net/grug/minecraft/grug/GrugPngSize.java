@@ -4,8 +4,6 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.util.HashMap;
-import java.util.Map;
 
 /**
  * The pixel size of a mod's PNG, read from the header it starts with, so a nine-slice knows how
@@ -18,9 +16,13 @@ import java.util.Map;
  * so nothing else in the image matters here, and the whole file is not decoded just to learn its
  * tile size.
  *
- * <p>The size is read once per file and kept, because an overlay records its textures on every
- * frame, and a frame must not open the image file again. A file whose length or modification time
- * changed is read again, so a mod reloaded with a replaced texture answers its new size.
+ * <p>The header is read on every ask and no size is kept. A kept size cannot be keyed safely by the
+ * file's path, byte length and modification time: two images of one byte length written within the
+ * filesystem's timestamp granularity share every one of those, and {@link File#lastModified}
+ * truncates them to milliseconds on top of that, so a replaced texture could be drawn at the
+ * previous image's size. The only signal that cannot collide is the header itself, and reading it
+ * is exactly what a key over it would cost, so the entry would buy nothing: reading 24 bytes of a
+ * page-cached file is one open, one read and one close.
  */
 final class GrugPngSize {
     private GrugPngSize() {}
@@ -48,20 +50,6 @@ final class GrugPngSize {
     /** Where the width and height start inside those bytes. */
     private static final int SIZE_OFFSET = 16;
 
-    private static final Map<String, Entry> CACHE = new HashMap<>();
-
-    private static final class Entry {
-        private final long length;
-        private final long modified;
-        private final int[] size;
-
-        private Entry(long length, long modified, int[] size) {
-            this.length = length;
-            this.modified = modified;
-            this.size = size;
-        }
-    }
-
     /**
      * The image's width and height in pixels, or null when the file is not a PNG this game reads.
      *
@@ -71,20 +59,7 @@ final class GrugPngSize {
         if (file == null || !file.isFile()) {
             return null;
         }
-        String key = file.getAbsolutePath();
-        long length = file.length();
-        long modified = file.lastModified();
-        synchronized (CACHE) {
-            Entry cached = CACHE.get(key);
-            if (cached != null && cached.length == length && cached.modified == modified) {
-                return cached.size;
-            }
-        }
-        int[] size = read(file);
-        synchronized (CACHE) {
-            CACHE.put(key, new Entry(length, modified, size));
-        }
-        return size;
+        return read(file);
     }
 
     /** The header's first bytes read from the file, or null when they are not a readable header. */
@@ -144,12 +119,5 @@ final class GrugPngSize {
                 | ((header[offset + 1] & 0xFF) << 16)
                 | ((header[offset + 2] & 0xFF) << 8)
                 | (header[offset + 3] & 0xFF);
-    }
-
-    /** Forgets every size read, which a test that writes and rewrites its own image asks for. */
-    static void clear() {
-        synchronized (CACHE) {
-            CACHE.clear();
-        }
     }
 }

@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -17,11 +16,12 @@ import java.nio.file.Files;
 import javax.imageio.ImageIO;
 
 /**
- * Pins how a mod's PNG size is read and kept, which a nine-slice asks for on every frame.
+ * Pins how a mod's PNG size is read, which a nine-slice asks for on every frame.
  *
- * <p>The size is read from the image's own header rather than by decoding it, and it is kept per
- * file so a frame does not open the file again. A file that is not a PNG this game reads answers
- * null rather than throwing, and a file whose length or modification time changed is read again.
+ * <p>The size is read from the image's own header rather than by decoding it, and it is read from
+ * the file on every ask, so a texture replaced by one of the same byte length within the same
+ * timestamp tick still answers the size of the image now on disk. A file that is not a PNG this
+ * game reads answers null rather than throwing.
  */
 class GrugPngSizeTest {
 
@@ -29,12 +29,6 @@ class GrugPngSizeTest {
     private static final byte[] SIGNATURE = {(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'};
 
     @TempDir File directory;
-
-    /** The cache outlives a test, and the temporary files do not, so nothing is left behind. */
-    @AfterEach
-    void forgetTheSizesRead() {
-        GrugPngSize.clear();
-    }
 
     @Test
     void aPngAnswersItsOwnSize() throws IOException {
@@ -132,32 +126,50 @@ class GrugPngSizeTest {
     }
 
     @Test
-    void aSizeIsReadOnceAndReadAgainWhenTheFileChanges() throws IOException {
+    void anUnchangedImageAnswersTheSameSize() throws IOException {
+        File file = writePng("icon.png", 4, 6);
+
+        assertArrayEquals(new int[] {4, 6}, GrugPngSize.of(file));
+        assertArrayEquals(new int[] {4, 6}, GrugPngSize.of(file));
+    }
+
+    @Test
+    void aReplacedImageAnswersItsOwnSize() throws IOException {
         File file = writePng("icon.png", 4, 6);
         assertArrayEquals(new int[] {4, 6}, GrugPngSize.of(file));
 
-        // The same file, unchanged: the kept size is the answer, without opening it again.
-        assertArrayEquals(new int[] {4, 6}, GrugPngSize.of(file));
-
-        // The same length at a later modification time is a replaced image, so it is read again.
-        long length = file.length();
-        assertTrue(file.setLastModified(file.lastModified() + 2000L));
-        assertArrayEquals(new int[] {4, 6}, GrugPngSize.of(file));
-
-        // A file of another size is read again too, and answers its new size.
-        assertTrue(writePng("icon.png", 9, 9).length() != length);
+        // A file of another length is another image, and answers its own size.
+        writePng("icon.png", 9, 9);
         assertArrayEquals(new int[] {9, 9}, GrugPngSize.of(file));
     }
 
     @Test
-    void clearingForgetsWhatWasRead() throws IOException {
-        File file = writePng("icon.png", 4, 6);
+    void anImageOfTheSameLengthAndTimestampAnswersItsOwnSize() throws IOException {
+        // Length and modification time are made identical on purpose, which is the collision a
+        // kept size could not tell apart: the two images share every metadata signal, and only
+        // their header bytes differ. The timestamp is set explicitly rather than left to the
+        // clock, so two writes landing in one millisecond tick is not needed for the collision.
+        File file = new File(directory, "icon.png");
+        Files.write(file.toPath(), paddedHeader(4, 6));
         assertArrayEquals(new int[] {4, 6}, GrugPngSize.of(file));
+        long length = file.length();
+        long modified = file.lastModified();
 
-        GrugPngSize.clear();
+        Files.write(file.toPath(), paddedHeader(9, 9));
+        assertTrue(file.setLastModified(modified), "the test can set its own file's timestamp");
+        assertTrue(file.length() == length, "the replacement kept the byte length");
 
-        writePng("icon.png", 6, 4);
-        assertArrayEquals(new int[] {6, 4}, GrugPngSize.of(file));
+        assertArrayEquals(
+                new int[] {9, 9},
+                GrugPngSize.of(file),
+                "an image whose length and timestamp both match the one before it");
+    }
+
+    /** A 64 byte image stub: the header of the size given, then bytes that are not read. */
+    private static byte[] paddedHeader(int width, int height) {
+        byte[] image = new byte[64];
+        System.arraycopy(headerFor(width, height), 0, image, 0, 24);
+        return image;
     }
 
     /** The first 24 bytes of a PNG of the size given, whether or not the rest exists. */
