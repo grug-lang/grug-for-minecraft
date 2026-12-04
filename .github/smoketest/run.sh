@@ -95,8 +95,8 @@ mods=${SMOKETEST_MOD_NAMES:-}
 if [ -z "$mods" ] && [ -n "${SMOKETEST_BASE_SHA:-}" ]; then
     # The mods the diff itself names, not affected-mods.py's answer: that one widens to every mod
     # for a change outside mods/, and a diff that changed no mod has nothing for this report to say.
-    # A base that cannot be read fails the contract check below, so the report is skipped here
-    # rather than failing the same job twice.
+    # A fetch that fails leaves the changed mods unknown, and a report that was never printed is a
+    # silent drift, so it fails the job rather than only the contract check below (#2207).
     if git -C "$root" fetch --quiet --no-tags --depth=1 origin "$SMOKETEST_BASE_SHA" 2>/dev/null; then
         # A rename names both paths, as affected-mods.py asks for, so the mod a file left still runs
         # its remaining tests rather than being dropped from the report.
@@ -106,6 +106,9 @@ if [ -z "$mods" ] && [ -n "${SMOKETEST_BASE_SHA:-}" ]; then
             changed=
         fi
         mods=$(printf '%s\n' "$changed" | cut -d/ -f2 | sort -u | paste -sd, -)
+    else
+        echo "::error::the base $SMOKETEST_BASE_SHA could not be fetched, so the mods this change touched are unknown"
+        status=1
     fi
 fi
 if [ "$mods" = all ]; then
