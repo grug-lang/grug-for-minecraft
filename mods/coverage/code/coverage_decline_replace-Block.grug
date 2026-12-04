@@ -1,12 +1,14 @@
-# Fixture block for coverage: its use export replaces the block at its own position with stone and then
-# declines the click, so the click is still left to the game after the block and its name are gone.
-# A mod that toggles a block id on a click does this, and the host must not read the old block's name
-# after the export returned.
+# Fixture block for coverage: its use export replaces the block at its own position with a chest and
+# then declines the click, so the click is still left to the game after the block and its name are
+# gone. A mod that toggles a block id on a click does this, and the host must not read the old
+# block's name after the export returned, nor open the screen of the container it left there: the
+# loader's own click still runs on the block it was made against. A chest is the container because
+# the game opens its screen on a right-click with an empty hand.
 export init(ctx: BlockInitContext) {
     ctx.set_material("stone")
 }
 
 export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, player: Player) {
-    world.place_block(x, y, z, "minecraft:stone")
+    world.place_block(x, y, z, "minecraft:chest")
     ctx.decline_use()
 }

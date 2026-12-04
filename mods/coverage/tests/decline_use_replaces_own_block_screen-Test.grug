@@ -1,0 +1,23 @@
+# A grug block's use export can replace the block at its own position and then decline the click. The
+# loader's own click still runs on the block it was made against, so the container the export left
+# there is never activated: a chest clicked with an empty hand would otherwise open its screen, and
+# the smoketest must not report one. decline_use_replaces_own_block-Test's fixture replaced itself
+# with stone, which is not a container, so it cannot show this.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y()
+    z: number = origin.z()
+
+    if ctx.current_tick() == 0 {
+        level.place_block(x, y, z, "grug:coverage_decline_replace")
+        ctx.clear_held_item(ctx.get_player())
+        ctx.use_block(level, x, y, z)
+        ctx.not_done()
+    } else if level.get_block(x, y, z) != "minecraft:chest" {
+        ctx.not_done()
+    } else {
+        ctx.assert(not ctx.screen_open(), "A declined click must not open the screen of the container its export left behind.")
+    }
+}
