@@ -962,12 +962,15 @@ jobs:
       actions: write
     runs-on: ubuntu-24.04
     # The game's own cap is 1800 s on 1.20.6-forge and 1200 s on the other four, so a single pass
-    # needs more than the 900 s this wall used to give it: 40 minutes covers the 30-minute cap plus
-    # the job's setup, build and upload with the same 10-minute slack the dedicated job keeps under
-    # its cap, and a leg with the 1200 s cap still ends in the script long before this wall. A
-    # repeats run's cap is 1800 s plus 200 s per extra pass, and 26 passes is 6800 s, so its wall is
-    # 125 minutes.
-    timeout-minutes: ${{ (inputs.repeats || vars.GRUG_CI_REPEATS || '1') == '1' && 40 || 125 }}
+    # needs more than the 900 s this wall used to give it. A single pass now runs up to three
+    # launches: the suite, and the restart proof's two (#2145), which a buildguide selection adds on
+    # every loader. Each has its own 600 s run cap, so the wall is 1800 s for the suite plus 600 s
+    # for each launch plus the job's setup, build and upload: 60 minutes, which a run that passed
+    # its suite at 40m15s needed (47300603017). A leg with the 1200 s suite cap still ends in the
+    # script long before this wall. A repeats run's cap is 1800 s plus 200 s per extra pass, and 26
+    # passes is 6800 s, so its wall is 125 minutes; it skips the restart proof, which is why it does
+    # not need the launches' share.
+    timeout-minutes: ${{ (inputs.repeats || vars.GRUG_CI_REPEATS || '1') == '1' && 60 || 125 }}
     strategy:
       fail-fast: false
       matrix:
