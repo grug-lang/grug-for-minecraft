@@ -12,7 +12,24 @@
 # runs at (#1944).
 # The dropped form is not captured: an item on the ground turns with its age, and the test harness has no
 # way to pin that age, so no two runs would capture the same frame. That form is read per loader instead.
-settled_ticks: number = 0
+# world_settled() says the frames it counted had nothing pending, not that the frame the capture reads is
+# one of them: a light update the server sends after the answer is applied and uploaded by the frame the
+# capture reads (GrugRenderSettle's class doc, #1154). This capture flaked on a1.1.2_01-ornithe twice with
+# two stone pixels one light level off the golden (#2199), so the frame is now pinned directly: forty
+# captures in a row must agree, the last three exactly, which is the comparison the golden makes. See
+# #2085 and #2199.
+settle_a: Option[Screenshot] = Option.new()
+settle_b: Option[Screenshot] = Option.new()
+settle_run: number = 0
+settle_exact: number = 0
+settle_tries: number = 0
+settle_flip: bool = false
+
+export init(ctx: TestInitContext) {
+    # The settle wait and the forty-capture run can take more ticks than the default 200 on the older
+    # loaders; both end on their own condition, so this only bounds the test.
+    ctx.set_max_ticks(600)
+}
 
 export tick(ctx: TestTickContext) {
     if ctx.current_tick() == 0 {
@@ -21,19 +38,71 @@ export tick(ctx: TestTickContext) {
         return
     }
 
+    # The hand must be at rest before the frame run starts, or every attempt would move and the run
+    # would restart until the equip animation ends.
     if not ctx.world_settled() {
-        settled_ticks = 0
         ctx.not_done()
         return
     }
-    if settled_ticks < 5 {
-        settled_ticks = settled_ticks + 1
+    if not _settled(ctx, 940, 550, 1140, 720) {
         ctx.not_done()
         return
     }
 
     ctx.screenshot().equals(r"screenshots/marker_item_hand", 940, 550, 1140, 720)
     ctx.clear_held_item(ctx.get_player())
+}
+
+# True once forty captures of the golden's own crop in a row agree, the last three of them exactly. The
+# floor run is what noticed a scene still moving: a light update that reaches the client late changes a
+# frame by more than the floor ignores, so the run restarts after it. The exact run is what the golden
+# compares: `equals` compares every channel exactly, so a frame that only agrees under the floor can be
+# one the golden rejects (#2085). The two entities are reused for the whole wait because a fresh
+# ctx.screenshot() per attempt is a rooted image per attempt (#2076). A frame that still moves after 400
+# attempts fails the test and names itself rather than consuming its ticks.
+local _settled(ctx: TestTickContext, x1: number, y1: number, x2: number, y2: number) bool {
+    settle_tries = settle_tries + 1
+    if settle_tries > 400 {
+        ctx.assert(false, "The capture's frame was still moving after 400 captures, so it cannot be pinned.")
+        return false
+    }
+    if not settle_a.has() {
+        settle_a.set(ctx.screenshot().capture(x1, y1, x2, y2))
+        settle_b.set(ctx.screenshot().capture(x1, y1, x2, y2))
+        settle_run = 0
+        settle_exact = 0
+        settle_flip = false
+        return false
+    }
+    # Each attempt captures into the older of the pair and compares it with the other, then the next
+    # attempt takes the other, so each attempt is still one capture of a newly drawn frame.
+    if settle_flip {
+        settle_b.set(settle_b.unwrap().capture(x1, y1, x2, y2))
+        if settle_b.unwrap().change_from(settle_a.unwrap()) > 0 {
+            settle_run = 0
+        } else {
+            settle_run = settle_run + 1
+        }
+        if settle_b.unwrap().same_as(settle_a.unwrap()) {
+            settle_exact = settle_exact + 1
+        } else {
+            settle_exact = 0
+        }
+    } else {
+        settle_a.set(settle_a.unwrap().capture(x1, y1, x2, y2))
+        if settle_a.unwrap().change_from(settle_b.unwrap()) > 0 {
+            settle_run = 0
+        } else {
+            settle_run = settle_run + 1
+        }
+        if settle_a.unwrap().same_as(settle_b.unwrap()) {
+            settle_exact = settle_exact + 1
+        } else {
+            settle_exact = 0
+        }
+    }
+    settle_flip = not settle_flip
+    return settle_run >= 39 and settle_exact >= 2
 }
 
 local _setup(ctx: TestTickContext) {
