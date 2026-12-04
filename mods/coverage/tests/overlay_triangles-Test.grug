@@ -78,26 +78,27 @@ export tick(ctx: TestTickContext) {
     # two frames, so the golden waits for a pair that agrees. A camera still on its way draws the
     # scene a fraction of a pixel further along every frame, which changes thousands of the crop's
     # pixels by more than a channel step, while a camera at rest draws the same pixels twice
-    # (#2050). The crop is the golden's own, so what the pair compares is what the golden compares.
+    # (#2050). The pair is compared with `same_as`, the exact comparison `equals` performs at
+    # tolerance 0, because the floor `change_from` applies can call a pair that still eases by a
+    # unit per channel equal, and the golden is compared exactly (#2085). The crop is the golden's
+    # own, so what the pair compares is what the golden compares.
     if not before.has() {
         before.set(ctx.screenshot().capture(589, 160, 1069, 500))
         ctx.not_done()
         return
     }
     after: Screenshot = ctx.screenshot().capture(589, 160, 1069, 500)
-    changed: number = after.change_from(before.unwrap())
-    if changed > 0 {
+    if not after.same_as(before.unwrap()) {
         pair_attempts = pair_attempts + 1
         ctx.assert(pair_attempts < 60, "The camera should finish interpolating to the teleport, so two frames of the triangles should agree.")
         before.set(after)
         ctx.not_done()
         return
     }
-    # Two frames that agree are the proof the golden needs: a camera that still interpolates moves
-    # the whole scene between them. The assertion is what fails an edit that reaches the capture
-    # without the pair, rather than accepting a frame whose camera is still moving as a rendering
-    # difference.
-    ctx.assert(changed == 0, "The golden capture needs two frames that agree, because a camera still interpolating to the teleport shifts the whole crop by less than a pixel.")
+    # Two frames that are the same rendering are the proof the golden needs: a camera that still
+    # interpolates moves the whole scene between them. The wait above is what fails an edit that
+    # reaches the capture without the pair, rather than accepting a frame whose camera is still
+    # moving as a rendering difference.
 
     # 480 by 340, shifted one and a half blocks along x with the triangles, since a window centred
     # on the frame would cut the off-centre square at the right edge. The bottom 60 rows are left

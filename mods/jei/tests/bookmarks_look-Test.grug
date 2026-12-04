@@ -4,10 +4,10 @@
 # background's corner with the two item icons in the file's order, and the button's 20 by 20
 # nine-slice with the toggled-on icon. See #868.
 # The two crops hold only this port's pixels: the background and the button each cover their square
-# whole, where the world behind the overlay would differ per run. Screenshot.same_as does not exist
-# on this host, so a settle is a change_from below the floor that counts a pixel as changed, between
-# two captures taken 30 ticks apart, which is also how a loader that reads the back buffer is waited
-# for.
+# whole, where the world behind the overlay would differ per run. A settle is `same_as`, the exact
+# comparison the goldens below perform, between two captures taken 30 ticks apart, which is also how
+# a loader that reads the back buffer is waited for; the floor `change_from` applies would call a
+# frame that still eases by a unit equal (#2085).
 # Every press is read back from the bookmark file, which is the one place a test can see both
 # scripts' work, and a press over an ingredient is asked again until an overlay takes it, because a
 # press uses the cell the last drawn frame held (#1144). The pointer is parked off both lists
@@ -163,7 +163,7 @@ export tick(ctx: TestTickContext) {
             return
         }
         settled: Screenshot = ctx.screenshot().capture(_list_left(), _list_top(), _list_right(), _list_bottom())
-        if last.has() and settled.change_from(last.unwrap()) >= 1 {
+        if last.has() and not settled.same_as(last.unwrap()) {
             settles = settles + 1
             ctx.assert(settles < 8, "The bookmark list never stopped changing between frames.")
             last.set(settled)
