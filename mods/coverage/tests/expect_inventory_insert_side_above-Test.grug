@@ -1,6 +1,10 @@
 # A from_side above 5 names none of BuildCraft's six Orientations, so insert_item_into_inventory
 # reports it rather than truncating it to a side the caller did not ask for, and the host checks the
-# side before it touches the inventory.
+# side before it touches the inventory. A fixture offers an item to the block above from that side on
+# its own first tick, so the refused call is contained in the game's block entity tick and the test
+# can read the inventory on the next one: a check that ran after the adapter's insert would leave the
+# item there. The test's own call comes last, because the runner ends a test at its first expected
+# host function error.
 export tick(ctx: TestTickContext) {
     level: Level = ctx.get_client_level()
     origin: Vec3 = ctx.get_origin()
@@ -8,10 +12,24 @@ export tick(ctx: TestTickContext) {
     y: number = Math.floor(origin.y()) + 20
     z: number = Math.floor(origin.z())
 
-    level.place_block(x, y, z, "grug:zz_coverage_dual_slot")
-    be: BlockEntity = level.get_block_entity(x, y, z).unwrap()
-    coal: Item = item(resource_location("minecraft:coal"))
+    if ctx.current_tick() == 0 {
+        level.place_block(x, y, z, "grug:coverage_neighbor_insert")
+        level.place_block(x, y + 1, z, "grug:zz_coverage_dual_slot")
+        fixture: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+        fixture.set_saved_number("side", 6)
+        ctx.not_done()
+    } else {
+        fixture: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+        if fixture.get_saved_number("ticked") == 0 {
+            ctx.not_done()
+        } else {
+            be: BlockEntity = level.get_block_entity(x, y + 1, z).unwrap()
+            ctx.assert(be.get_item_count_in_slot(0) == 0, "A refused side should leave slot 0 empty.")
+            ctx.assert(be.get_item_count_in_slot(1) == 0, "A refused side should leave slot 1 empty.")
 
-    ctx.expect_error("from_side has to be a whole number from 0 to 5")
-    be.insert_item_into_inventory(coal, 0, 1, 6, true)
+            coal: Item = item(resource_location("minecraft:coal"))
+            ctx.expect_error("from_side has to be a whole number from 0 to 5")
+            be.insert_item_into_inventory(coal, 0, 1, 6, true)
+        }
+    }
 }

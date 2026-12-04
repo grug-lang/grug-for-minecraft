@@ -25,9 +25,10 @@ package net.grug.minecraft.grug;
  * loader, so a caller sees one answer whichever loader it runs on.
  *
  * <p>The sides are BuildCraft's {@code Orientations}: 0 is down, 1 up, 2 north, 3 south, 4 west and
- * 5 east, the numbering {@code add_item}, {@code offer_liquid} and {@code take_liquid} already use.
- * The host reports a side that is not one of those six whole numbers and takes nothing, so only 0
- * and 1 are vertical here.
+ * 5 east, the numbering {@code add_item} and {@code offer_liquid} carry: they pass the number to
+ * the block entity unchanged, while {@code insert_item_into_inventory} is the host's own routing
+ * and reports a side that is not one of those six whole numbers rather than truncating it, taking
+ * nothing. Only 0 and 1 are vertical here.
  */
 public final class GrugInsertSlots {
 
