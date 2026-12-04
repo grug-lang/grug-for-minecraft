@@ -206,9 +206,11 @@ local _add_to_random_inventory(bx: number, by: number, bz: number, item: Item, d
 # which is Unknown at the well, while a host from_side is one of the six sides, so the port asks it
 # with the side the neighbour faces the well; the ported special blocks read only the item and their
 # slots, so this changes nothing today. The io test is offered the same side, which is what keeps a
-# 2- or 3-slot inventory's refused side out of the candidate count, as checkAvailableSlot does: a
-# furnace beside the well is no candidate from a horizontal side, so the search moves on to the next
-# one instead of sometimes picking the furnace.
+# plain three-slot inventory's horizontal side out of the candidate count, as checkAvailableSlot
+# does: from that side the dry run answers 0, so the search moves on to the next neighbour instead of
+# sometimes picking a tile that would take nothing. A vanilla furnace is not refused from a
+# horizontal side, because it offers its result slot there, and a two-slot inventory offers a slot
+# from every side; only a plain three-slot inventory refuses one.
 # A pipe contributes nothing, whichever side it is on. TileGenericPipe is an ISpecialInventory whose
 # addItem answers 0 through PipeLogic.addItem, and it is no io, so neither test counts it; the
 # reference could never hand a pipe a stack this way. The port's pipes declare one slot, the

@@ -1,11 +1,15 @@
 # Covers StackUtil.addToRandomInventory's candidate test when a neighbour is a vanilla furnace, which
 # the reference treats as a sided three-slot tile. checkAvailableSlot tests ISidedInventory before it
-# reads the inventory's size, so a furnace beside the well takes the item into its result slot from a
-# horizontal side and is a candidate, and the chest on the other side is one too. The search then
-# picks between the two with the world's random, so the coal lands in exactly one of them and neither
-# the other furnace slot nor the world receives it. The test asks the furnace the side the well really
-# meets it on: the furnace stands at z-1, which is BuildCraft's north (2), and a neighbour is offered
-# _reverse(2), which is south (3).
+# reads the inventory's size, so a horizontal furnace is a candidate through its result slot and the
+# chest on the other side is one too; the search then picks one with the world's random, so the coal
+# lands in exactly one of them and neither the other furnace slot nor the world receives it. The test
+# asks the furnace the side the well really meets it on: the furnace stands at z-1, which is
+# BuildCraft's north (2), and a neighbour is offered _reverse(2), which is south (3).
+# A second well has a furnace above it and nothing else beside it. The well meets that furnace from
+# below, so _reverse(1) is 0, and the reference's furnace arm offers its fuel slot 1, not the input
+# slot 0 a pass-through side would. The furnace is the only candidate, which also pins that it is a
+# candidate at all, and its fuel slot holding the coal pins _reverse in both the candidate probe and
+# the insert.
 export tick(ctx: TestTickContext) {
     level: Level = ctx.get_client_level()
     origin: Vec3 = ctx.get_origin()
@@ -51,6 +55,27 @@ export tick(ctx: TestTickContext) {
     ctx.assert(furnace.get_item_count_in_slot(0) == 0, "The furnace's input slot should hold nothing.")
     ctx.assert(furnace.get_item_count_in_slot(1) == 0, "The furnace's fuel slot should hold nothing.")
     ctx.assert(level.count_item_entities(x + 0.5, y + 0.5, z + 0.5, 2.0) == 0, "No item should be dropped into the world.")
+
+    # The vertical candidate. The furnace is above the well, so the well meets it from below and
+    # _reverse(1) is 0, which offers the furnace's fuel slot 1. Had the well passed the side it looks
+    # from (1, up) instead, the item would go into the input slot 0, which is what the pre-#2105
+    # size-first insert does. There is no chest here, so the furnace must be found as a candidate on
+    # its own, and its fuel slot is the only place the coal can go.
+    vx: number = x + 4
+    level.place_block(vx, y, z, "grug:mining_well")
+    level.place_block(vx, y - 1, z, "minecraft:coal_ore")
+    level.place_block(vx, y + 1, z, "minecraft:furnace")
+    vertical_well: BlockEntity = level.get_block_entity(vx, y, z).unwrap()
+    vertical_furnace: BlockEntity = level.get_block_entity(vx, y + 1, z).unwrap()
+
+    vertical_well.receive_energy(25)
+    ctx.tick_block_entity(vertical_well, 1)
+
+    ctx.assert(level.get_block(vx, y - 1, z) == "grug:mining_pipe", "The ore below the second well should become a mining pipe.")
+    ctx.assert(vertical_furnace.get_item_count_in_slot(1) == 1, "A furnace above the well should take the coal into its fuel slot.")
+    ctx.assert(vertical_furnace.get_item_count_in_slot(0) == 0, "The furnace's input slot should stay empty from below.")
+    ctx.assert(vertical_furnace.get_item_count_in_slot(2) == 0, "The furnace's result slot should stay empty from below.")
+    ctx.assert(level.count_item_entities(vx + 0.5, y + 0.5, z + 0.5, 2.0) == 0, "No item should be dropped when the furnace above is a candidate.")
 
     level.set_time(original_time)
 }

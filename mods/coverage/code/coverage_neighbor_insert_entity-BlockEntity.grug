@@ -1,11 +1,23 @@
 # Offers one diamond to the block entity above and records how many it took, so a test can put a
 # block entity that is no inventory there and see the caller carry on with 0 rather than fail. The
-# sentinel in init is what lets the test tell a tick that recorded 0 from one whose save never ran.
+# side it offers from is the "side" saved number, which defaults to 0 (down), so a test that wants a
+# refused side can set it and read the neighbour's slots after the fixture's own tick stops at the
+# error. A test that places the fixture and waits for "ticked" gets that first tick from the game
+# itself, which contains the err. The sentinel in init is what tells a tick that recorded 0 from one
+# whose save never ran.
 export init(ctx: BlockEntityInitContext) {
     me.set_saved_number("inserted", -1)
+    me.set_saved_number("ticked", 0)
 }
 
 export tick() {
+    # One tick is enough: a refused side stops the script at the insert and the tests read the
+    # inventory afterwards, so a second tick would only repeat the same err.
+    if me.get_saved_number("ticked") == 1 {
+        return
+    }
+    me.set_saved_number("ticked", 1)
+
     level: Level = me.level()
     pos: Vec3 = me.block_pos().center()
     above: Option[BlockEntity] = level.get_block_entity(pos.x(), pos.y() + 1, pos.z())
@@ -14,7 +26,9 @@ export tick() {
     }
 
     neighbor: BlockEntity = above.unwrap()
-    # The item arrives at the bottom face of the block entity above, so from_side is 0 (down).
-    inserted: number = neighbor.insert_item_into_inventory(item(resource_location("minecraft:diamond")), 0, 1, 0, true)
+    # The item arrives at the face the "side" saved number names, which is the bottom face (0, down)
+    # unless a test asked for another one.
+    side: number = me.get_saved_number("side")
+    inserted: number = neighbor.insert_item_into_inventory(item(resource_location("minecraft:diamond")), 0, 1, side, true)
     me.set_saved_number("inserted", inserted)
 }
