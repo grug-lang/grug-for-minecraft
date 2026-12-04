@@ -31,7 +31,8 @@ host's current gap.
 line is then legal only for an entry the base commit's baseline already listed, or for an entry this
 change adds to ``mod_api.json``. A change that deletes an implementation and lists the entry as a
 deliberate gap was implemented at base, so its line is new here and fails. The option is left out
-only by a caller that cannot read the base, and the removal rule is skipped then rather than guessed.
+for a base that has no ``contract_baseline.txt`` at all, which is only the change that introduces
+the gate, and the removal rule is skipped then rather than guessed.
 ``--assert-final`` is the closure check: it also fails while any ``temporary`` or ``stubbed`` entry
 is listed, so it passes only when every gap left is graphical, and it refuses a gap this change
 relabels as ``graphics`` when the base commit called it work.
@@ -135,7 +136,9 @@ def baseline_kinds(text: str) -> dict[str, str]:
             continue
         parts = line.split(None, 2)
         if len(parts) >= 2:
-            kinds[parts[0]] = parts[1].rstrip(":").strip()
+            # The kind ends at the reason's colon, which a line may write with no space after it,
+            # so ``temporary:x`` has to read as ``temporary`` or the closure relabel rule misses it.
+            kinds[parts[0]] = parts[1].split(":", 1)[0].strip()
     return kinds
 
 
