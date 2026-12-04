@@ -27,10 +27,14 @@ settle_run: number = 0
 settle_tries: number = 0
 settle_flip: bool = false
 
-# The guide-off crop of the golden's rectangle, taken once the room settled: the wait for the guide
-# compares against it, because a reference run draws a shape only when its own thread finished and
-# sets no overlay mark a grug test reads (#2066).
+# The guide-off crop of the golden's rectangle, taken once the room settled: the wait for the first
+# Circle compares against it, because a reference run draws a shape only when its own thread finished
+# and sets no overlay mark a grug test reads (#2066).
 baseline: Option[Screenshot] = Option.new()
+# The band of the golden's crop that only the second set draws into, taken once the first Circle was
+# drawn and settled and before the second was appended. The wait for the second Circle compares
+# against it instead of the whole crop, which the first Circle alone already changes (#2165).
+second_baseline: Option[Screenshot] = Option.new()
 
 export init(ctx: TestInitContext) {
     # The reset's sixteen deletes and the capture's own steps add more one-click ticks than the
@@ -264,31 +268,131 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 16 {
-        # A second Circle is appended on the Shape list tab, whose Add puts it at the player's
-        # feet and selects it.
-        ctx.click_screen(315, 40, 0)
+        # W8: the enable box at (5, 5), 20 by 20, is off at the start of every test, so one click
+        # turns the guide on while the first Circle is the only set. The second Circle is appended
+        # only after the baseline below, so the wait for it has to be the second set's own signal
+        # and not the first set's draw (#2165).
+        ctx.click_screen(15, 15, 0)
         step = 17
         ctx.not_done()
         return
     }
 
     if step == 17 {
-        # Add at (5, 90), 160 wide.
-        ctx.click_screen(85, 100, 0)
+        ctx.press_screen_key(256, false, false, true)
         step = 18
         ctx.not_done()
         return
     }
 
     if step == 18 {
-        # The Shape tab edits only the current set, which is the one Add just appended.
-        ctx.click_screen(65, 40, 0)
+        # The close lands on a later tick than the press.
+        if ctx.screen_open() {
+            ctx.not_done()
+            return
+        }
         step = 19
         ctx.not_done()
         return
     }
 
     if step == 19 {
+        if not ctx.world_settled() {
+            # The settle is bounded by frames, not ticks, and the old loaders need more of them
+            # than a fixed 200-tick guard allows at the runner's clock speed: the wait ends on the
+            # condition and the test's own tick budget bounds it, as the room's settle at the top
+            # does. See coverage_render-Test.grug.
+            ctx.not_done()
+            return
+        }
+        step = 20
+        ctx.not_done()
+        return
+    }
+
+    if step == 20 {
+        # The first Circle is the only set, so the guide-off baseline can only change when that one
+        # Circle is drawn.
+        if not _guide_drawn(ctx, 340, 120, 940, 600) {
+            ctx.not_done()
+            return
+        }
+        step = 21
+        ctx.not_done()
+        return
+    }
+
+    if step == 21 {
+        # Settle the first Circle before its frame becomes the second wait's baseline: a shape still
+        # gaining cells would change that baseline after it was taken.
+        if not _settled(ctx, 340, 120, 940, 600) {
+            ctx.not_done()
+            return
+        }
+        step = 22
+        ctx.not_done()
+        return
+    }
+
+    if step == 22 {
+        # The band at the left of the golden's crop that only the second set draws into, taken on the
+        # settled frame that holds the first Circle alone. The second set's ring and its origin cube
+        # both land in this band and the first set draws nothing here, so a later wait on this band
+        # cannot end on the first Circle or on a change elsewhere in the crop.
+        second_baseline.set(ctx.screenshot().capture(340, 240, 460, 590))
+        step = 23
+        ctx.not_done()
+        return
+    }
+
+    if step == 23 {
+        # Reopen for the second set, whose Add appends it at the player's feet and selects it.
+        _open(ctx)
+        step = 24
+        ctx.not_done()
+        return
+    }
+
+    if step == 24 {
+        if not ctx.screen_open() {
+            ctx.not_done()
+            return
+        }
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        step = 25
+        ctx.not_done()
+        return
+    }
+
+    if step == 25 {
+        # A second Circle is appended on the Shape list tab, whose Add puts it at the player's
+        # feet and selects it.
+        ctx.click_screen(315, 40, 0)
+        step = 26
+        ctx.not_done()
+        return
+    }
+
+    if step == 26 {
+        # Add at (5, 90), 160 wide.
+        ctx.click_screen(85, 100, 0)
+        step = 27
+        ctx.not_done()
+        return
+    }
+
+    if step == 27 {
+        # The Shape tab edits only the current set, which is the one Add just appended.
+        ctx.click_screen(65, 40, 0)
+        step = 28
+        ctx.not_done()
+        return
+    }
+
+    if step == 28 {
         # The X row's + at (145, 135), 20 by 20, six times, so the second set is six blocks right
         # of the first.
         ctx.click_screen(155, 145, 0)
@@ -298,12 +402,12 @@ export tick(ctx: TestTickContext) {
             return
         }
         shifts = 0
-        step = 20
+        step = 29
         ctx.not_done()
         return
     }
 
-    if step == 20 {
+    if step == 29 {
         # The Z row's + at (145, 175) twelve times, so the second set is also at oz + 12, level
         # with the first one's shifted origin.
         ctx.click_screen(155, 185, 0)
@@ -313,82 +417,73 @@ export tick(ctx: TestTickContext) {
             return
         }
         shifts = 0
-        step = 21
+        step = 30
         ctx.not_done()
         return
     }
 
-    if step == 21 {
+    if step == 30 {
         # The second set's colour is green, so the two sets cannot be told apart by one colour.
         ctx.click_screen(190, 40, 0)
-        step = 22
+        step = 31
         ctx.not_done()
         return
     }
 
-    if step == 22 {
+    if step == 31 {
         # The shape R slider at (5, 70) is clicked at its left end, and so is the shape B slider
         # at (5, 110), which leaves the second set green.
         ctx.click_screen(9, 80, 0)
-        step = 23
+        step = 32
         ctx.not_done()
         return
     }
 
-    if step == 23 {
+    if step == 32 {
         # The shape B slider's left end.
         ctx.click_screen(9, 120, 0)
-        step = 24
+        step = 33
         ctx.not_done()
         return
     }
 
-    if step == 24 {
+    if step == 33 {
         # Set shape colour writes the second set's green.
         ctx.click_screen(65, 160, 0)
-        step = 25
+        step = 34
         ctx.not_done()
         return
     }
 
-    if step == 25 {
-        # W8: the enable box at (5, 5), 20 by 20, is off at the start of every test, so one click
-        # turns the guide on for the capture.
-        ctx.click_screen(15, 15, 0)
-        step = 26
-        ctx.not_done()
-        return
-    }
-
-    if step == 26 {
+    if step == 34 {
+        # The guide is already on, so the screen the reopen above put back only has to be closed.
         ctx.press_screen_key(256, false, false, true)
-        step = 27
+        step = 35
         ctx.not_done()
         return
     }
 
-    if step == 27 {
-        # The reference fades a completed set from green to white for one second, so the stall
-        # waits that duration out rather than pinning a colour that depends on timing. The port
-        # generates in the drawing frame, so for it the stall only costs time.
-        ctx.stall(1200)
-        step = 28
-        ctx.not_done()
-        return
-    }
-
-    if step == 28 {
-        # The close lands on a later tick than the press.
+    if step == 35 {
         if ctx.screen_open() {
             ctx.not_done()
             return
         }
-        step = 29
+        step = 36
         ctx.not_done()
         return
     }
 
-    if step == 29 {
+    if step == 36 {
+        # The reference fades a completed set from green to white for one second, so the stall
+        # waits that duration out rather than pinning a colour that depends on timing. The port
+        # generates in the drawing frame, so for it the stall only costs time.
+        ctx.stall(1200)
+        step = 37
+        ctx.not_done()
+        return
+    }
+
+    if step == 37 {
         if not ctx.world_settled() {
             # The settle is bounded by frames, not ticks, and the old loaders need more of them
             # than a fixed 200-tick guard allows at the runner's clock speed: the wait ends on the
@@ -397,22 +492,23 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
-        step = 30
+        step = 38
         ctx.not_done()
         return
     }
 
-    if step == 30 {
-        if not _guide_drawn(ctx, 340, 120, 940, 600) {
+    if step == 38 {
+        # Only the second Circle draws into this band, so this wait cannot end on the first Circle.
+        if not _second_drawn(ctx, 340, 240, 460, 590) {
             ctx.not_done()
             return
         }
-        step = 31
+        step = 39
         ctx.not_done()
         return
     }
 
-    if step == 31 {
+    if step == 39 {
         # W9: a 600 by 480 crop (340, 120, 940, 600) around the crosshair, wider than the default.
         # The capture is taken from a state that has stopped moving: forty captures of this crop have
         # to agree before the golden is compared, so a name still fading from green to white or a set
@@ -422,20 +518,20 @@ export tick(ctx: TestTickContext) {
             return
         }
         ctx.screenshot().equals(r"screenshots/edge_two_sets", 340, 120, 940, 600)
-        step = 32
+        step = 40
         ctx.not_done()
         return
     }
 
-    if step == 32 {
+    if step == 40 {
         # W10: put the run back the way it was found, with the guide off.
         _open(ctx)
-        step = 33
+        step = 41
         ctx.not_done()
         return
     }
 
-    if step == 33 {
+    if step == 41 {
         if not ctx.screen_open() {
             ctx.not_done()
             return
@@ -444,36 +540,36 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
-        step = 34
+        step = 42
         ctx.not_done()
         return
     }
 
-    if step == 34 {
+    if step == 42 {
         ctx.click_screen(15, 15, 0)
-        step = 35
+        step = 43
         ctx.not_done()
         return
     }
 
-    if step == 35 {
+    if step == 43 {
         ctx.press_screen_key(256, false, false, true)
-        step = 36
+        step = 44
         ctx.not_done()
         return
     }
 
-    if step == 36 {
+    if step == 44 {
         if ctx.screen_open() {
             ctx.not_done()
             return
         }
-        step = 37
+        step = 45
         ctx.not_done()
         return
     }
 
-    if step == 37 {
+    if step == 45 {
         # Put the client's GUI scale back to the one its own automatic setting picks for the
         # runner's 1280 by 720 window, so a later test that sets no scale finds the layout this
         # one did. The capture above ran at the scale this test set.
@@ -492,10 +588,13 @@ local _open(ctx: TestTickContext) {
     ctx.press_world_key(66, false)
 }
 
-# Whether a frame has drawn the enabled guide: the golden's own crop now differs from the guide-off
-# baseline taken when the room settled. A reference run computes a shape on a thread of its own and
-# draws nothing until it is ready, and it sets no mark a grug test reads, so the crop is the signal
-# both runs share; the settle wait that follows pins the rest of the shape's generation (#2066).
+# Whether a frame has drawn the first Circle: the golden's own crop now differs from the guide-off
+# baseline taken when the room settled. The test asks this only while that Circle is the only set, so
+# any change is that Circle; the wait for the second set compares a band instead, because the first
+# Circle alone already satisfies a crop-wide wait (#2165). A reference run computes a shape on a
+# thread of its own and draws nothing until it is ready, and it sets no mark a grug test reads, so
+# the crop is the signal both runs share; the settle wait that follows pins the rest of the shape's
+# generation (#2066).
 local _guide_drawn(ctx: TestTickContext, x1: number, y1: number, x2: number, y2: number) bool {
     if not settle_b.has() {
         settle_b.set(ctx.screenshot().capture(x1, y1, x2, y2))
@@ -503,6 +602,21 @@ local _guide_drawn(ctx: TestTickContext, x1: number, y1: number, x2: number, y2:
     }
     settle_b.set(settle_b.unwrap().capture(x1, y1, x2, y2))
     return settle_b.unwrap().change_from(baseline.unwrap()) > 0
+}
+
+# Whether a frame has drawn the second Circle: the band at the left of the crop now differs from the
+# same band on the settled frame that held the first Circle alone. Only the second set's ring and
+# origin cube draw into that band, so neither the first Circle nor a change in the rest of the crop
+# can end this wait, which is what a crop-wide comparison against the guide-off baseline did (#2165).
+# A reference run computes each set on a thread of its own and draws nothing until one is ready, so
+# this is the signal both runs share for the set whose thread is the slower one.
+local _second_drawn(ctx: TestTickContext, x1: number, y1: number, x2: number, y2: number) bool {
+    if not settle_b.has() {
+        settle_b.set(ctx.screenshot().capture(x1, y1, x2, y2))
+        return false
+    }
+    settle_b.set(settle_b.unwrap().capture(x1, y1, x2, y2))
+    return settle_b.unwrap().change_from(second_baseline.unwrap()) > 0
 }
 
 # True once forty captures of the golden's own crop in a row agree, so the golden is accepted from a
