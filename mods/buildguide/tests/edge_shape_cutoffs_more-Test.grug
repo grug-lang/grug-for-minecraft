@@ -66,6 +66,9 @@ yshifts: number = 0
 ox: number = 0
 oy: number = 0
 oz: number = 0
+# The z row the ground restore is filling, and how many settle waits the test has made.
+fill_z: number = 0
+wait_tries: number = 0
 
 # The pair of captures _settled reuses, how many captures in a row have matched, how many attempts
 # it has made, and which of the pair holds the older image. The pair is fixed because a fresh
@@ -149,7 +152,7 @@ export tick(ctx: TestTickContext) {
             ctx.set_box_radius(22)
             room = true
         }
-        if not ctx.world_settled() {
+        if not _world_settled(ctx, step) {
             ctx.not_done()
             return
         }
@@ -178,7 +181,7 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
-        if not ctx.world_settled() {
+        if not _world_settled(ctx, step) {
             ctx.not_done()
             return
         }
@@ -197,7 +200,7 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 4 {
-        if not ctx.world_settled() {
+        if not _world_settled(ctx, step) {
             ctx.not_done()
             return
         }
@@ -256,7 +259,7 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 10 {
-        if not ctx.world_settled() {
+        if not _world_settled(ctx, step) {
             ctx.not_done()
             return
         }
@@ -305,7 +308,7 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 13 {
-        if not ctx.world_settled() {
+        if not _world_settled(ctx, step) {
             ctx.not_done()
             return
         }
@@ -329,7 +332,7 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 16 {
-        if not ctx.world_settled() {
+        if not _world_settled(ctx, step) {
             ctx.not_done()
             return
         }
@@ -379,7 +382,7 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 22 {
-        if ctx.screen_open() or not ctx.world_settled() or not ctx.world_overlay_drawn() {
+        if ctx.screen_open() or not _world_settled(ctx, step) or not ctx.world_overlay_drawn() {
             ctx.not_done()
             return
         }
@@ -437,7 +440,7 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
-        if not ctx.world_settled() {
+        if not _world_settled(ctx, step) {
             ctx.not_done()
             return
         }
@@ -454,7 +457,7 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 29 {
-        if not ctx.world_settled() {
+        if not _world_settled(ctx, step) {
             ctx.not_done()
             return
         }
@@ -478,7 +481,7 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 32 {
-        if not ctx.world_settled() {
+        if not _world_settled(ctx, step) {
             ctx.not_done()
             return
         }
@@ -519,7 +522,7 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 37 {
-        if ctx.screen_open() or not ctx.world_settled() or not ctx.world_overlay_drawn() {
+        if ctx.screen_open() or not _world_settled(ctx, step) or not ctx.world_overlay_drawn() {
             ctx.not_done()
             return
         }
@@ -569,7 +572,7 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
-        if not ctx.world_settled() {
+        if not _world_settled(ctx, step) {
             ctx.not_done()
             return
         }
@@ -586,7 +589,7 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 43 {
-        if not ctx.world_settled() {
+        if not _world_settled(ctx, step) {
             ctx.not_done()
             return
         }
@@ -617,7 +620,7 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 47 {
-        if ctx.screen_open() or not ctx.world_settled() or not ctx.world_overlay_drawn() {
+        if ctx.screen_open() or not _world_settled(ctx, step) or not ctx.world_overlay_drawn() {
             ctx.not_done()
             return
         }
@@ -667,7 +670,7 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
-        if not ctx.world_settled() {
+        if not _world_settled(ctx, step) {
             ctx.not_done()
             return
         }
@@ -684,7 +687,7 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 53 {
-        if not ctx.world_settled() {
+        if not _world_settled(ctx, step) {
             ctx.not_done()
             return
         }
@@ -708,7 +711,7 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 56 {
-        if not ctx.world_settled() {
+        if not _world_settled(ctx, step) {
             ctx.not_done()
             return
         }
@@ -756,7 +759,7 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 62 {
-        if ctx.screen_open() or not ctx.world_settled() or not ctx.world_overlay_drawn() {
+        if ctx.screen_open() or not _world_settled(ctx, step) or not ctx.world_overlay_drawn() {
             ctx.not_done()
             return
         }
@@ -805,7 +808,7 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
-        if not ctx.world_settled() {
+        if not _world_settled(ctx, step) {
             ctx.not_done()
             return
         }
@@ -822,7 +825,7 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 68 {
-        if not ctx.world_settled() {
+        if not _world_settled(ctx, step) {
             ctx.not_done()
             return
         }
@@ -846,7 +849,7 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 71 {
-        if not ctx.world_settled() {
+        if not _world_settled(ctx, step) {
             ctx.not_done()
             return
         }
@@ -887,7 +890,7 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 76 {
-        if ctx.screen_open() or not ctx.world_settled() or not ctx.world_overlay_drawn() {
+        if ctx.screen_open() or not _world_settled(ctx, step) or not ctx.world_overlay_drawn() {
             ctx.not_done()
             return
         }
@@ -938,7 +941,7 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
-        if not ctx.world_settled() {
+        if not _world_settled(ctx, step) {
             ctx.not_done()
             return
         }
@@ -955,7 +958,7 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 82 {
-        if not ctx.world_settled() {
+        if not _world_settled(ctx, step) {
             ctx.not_done()
             return
         }
@@ -979,7 +982,7 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 85 {
-        if not ctx.world_settled() {
+        if not _world_settled(ctx, step) {
             ctx.not_done()
             return
         }
@@ -998,7 +1001,7 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 87 {
-        if ctx.screen_open() or not ctx.world_settled() or not ctx.world_overlay_drawn() {
+        if ctx.screen_open() or not _world_settled(ctx, step) or not ctx.world_overlay_drawn() {
             ctx.not_done()
             return
         }
@@ -1048,7 +1051,7 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
-        if not ctx.world_settled() {
+        if not _world_settled(ctx, step) {
             ctx.not_done()
             return
         }
@@ -1065,7 +1068,7 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 93 {
-        if not ctx.world_settled() {
+        if not _world_settled(ctx, step) {
             ctx.not_done()
             return
         }
@@ -1089,7 +1092,7 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 96 {
-        if not ctx.world_settled() {
+        if not _world_settled(ctx, step) {
             ctx.not_done()
             return
         }
@@ -1173,7 +1176,7 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 106 {
-        if not ctx.world_settled() {
+        if not _world_settled(ctx, step) {
             ctx.not_done()
             return
         }
@@ -1233,7 +1236,7 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 112 {
-        if not ctx.world_settled() {
+        if not _world_settled(ctx, step) {
             ctx.not_done()
             return
         }
@@ -1261,16 +1264,69 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
+        fill_z = oz - 16
         step = 116
         ctx.not_done()
         return
     }
 
     if step == 116 {
-        # W27: put the client's GUI scale back to the one its own automatic setting picks for the runner's
+        # W27: the radius-22 room clears the test area down to oy - 24, far below the ground a later
+        # radius-3 room leaves (it clears only to oy - 5, and its floor at oy - 4 covers just its own
+        # seven blocks). Put the ground back at oy - 16, the top a radius-13 room's own clearing
+        # leaves, so a later test that steps off its room falls as far as it would after any of the
+        # other world captures instead of into this room's shaft. The later rooms use radius 13 or
+        # the default 3, whose clears stop at oy - 15 and oy - 5, so this layer survives them. One
+        # 33-wide row per tick: 1.2.5 relights the neighbourhood after every placement outside a
+        # batch. See edge_huge_radius-Test.grug, which does the same for its radius-27 room.
+        level: Level = ctx.get_client_level()
+        x: number = ox - 16
+        while x <= ox + 16 {
+            level.place_block(x, oy - 16, fill_z, "minecraft:stone")
+            x = x + 1
+        }
+        fill_z = fill_z + 1
+        if fill_z <= oz + 16 {
+            ctx.not_done()
+            return
+        }
+        step = 117
+        ctx.not_done()
+        return
+    }
+
+    if step == 117 {
+        # W28: the layer is the largest edit this test makes, and on 1.20.6 the server computes its
+        # light, so the wait ends on the condition rather than a tick count.
+        if not _world_settled(ctx, step) {
+            ctx.not_done()
+            return
+        }
+        step = 118
+        ctx.not_done()
+        return
+    }
+
+    if step == 118 {
+        # W29: put the client's GUI scale back to the one its own automatic setting picks for the runner's
         # 1280 by 720 window, so a later test that sets no scale finds the layout this one did.
         ctx.set_gui_scale(3)
     }
+}
+
+# Whether the world has settled, with the wait's own bound: the runner's tick budget is the only
+# other bound, and its "exceeded ticks" message names no condition, so a wait that never clears
+# reports the step it was asked from instead. The test passes in about 3000 ticks on its slowest
+# loader, which leaves 7000 of its 8000-tick budget past any legitimate wait.
+
+local _world_settled(ctx: TestTickContext, wait_step: number) bool {
+    wait_tries = wait_tries + 1
+    if wait_tries > 7000 {
+        waited: string = String.concat(String.from_number(wait_step), " waited for the world to settle, which it never did.")
+        ctx.assert(false, String.concat("Step ", waited))
+        return false
+    }
+    return ctx.world_settled()
 }
 
 # Opens the screen: the port's open is on B, so its run presses the world key, while the reference's
