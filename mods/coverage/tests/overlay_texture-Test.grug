@@ -13,15 +13,17 @@
 # to show the new pixels rather than the image the first frame uploaded (#2094). That PNG is a name
 # only this mod ships, because 1.20.6 resolves a mod's asset path through a shared namespace: a name
 # another mod ships too would be drawn from that mod's copy, and the file this test replaces would
-# not be the one on the screen. The shipped image is put back at the end, so a run that dies later
-# cannot leave the swap for the next one.
+# not be the one on the screen. The shipped image is put back before every path that ends the test,
+# so a run that dies later cannot leave the swap for the next one.
 # The toggle is a member of the overlay entity, which outlives the test, so a run that ends before
 # its last step leaves the textures on for a rerun in the same client (#2129). The test therefore
 # recreates the overlay entity at its start, by swapping the overlay script and restoring it, before
-# it captures anything. overlay_text_leak-Test.grug runs immediately before this one and leaves the
-# toggle on, so every run proves that reset. It also waits 30 ticks after the open inventory's
-# overlay first draws for the baseline capture, as it waits for the frame after the chord, so a
-# back-buffer loader cannot serve a frame drawn before the inventory opened.
+# it captures anything. A timeout on that swap puts the script back before it asserts, so a failed
+# run does not leave it drawing nothing for the rest of the process. overlay_text_leak-Test.grug
+# runs immediately before this one and leaves the toggle on, so every run proves that reset. It also
+# waits 30 ticks after the open inventory's overlay first draws for the baseline capture, as it
+# waits for the frame after the chord, so a back-buffer loader cannot serve a frame drawn before the
+# inventory opened.
 # The smoketest paints nothing, so it makes the two calls and skips the captures and the reset,
 # whose reload counts and file states it does not model.
 started: bool = false
@@ -84,6 +86,11 @@ export tick(ctx: TestTickContext) {
         # entity is made on the next frame a screen draws, which the inventory below opens.
         if ctx.hot_reload_count(overlay_path) <= reset_baseline {
             waited = waited + 1
+            if waited >= 400 {
+                # The swapped script draws nothing, and no report is coming, so the tree goes back
+                # as the test found it before the assert fails the test.
+                ctx.set_mod_file_state(overlay_path, "normal")
+            }
             ctx.assert(waited < 400, "The swapped overlay script should be reported.")
             ctx.not_done()
             return
@@ -244,6 +251,11 @@ export tick(ctx: TestTickContext) {
         # the id uploaded for the old file changes nothing, however many frames pass (#2094).
         if reloaded.change_from(after.unwrap()) < 1 {
             attempts = attempts + 1
+            if attempts >= 8 {
+                # The swapped image is what no frame drew, and putting the shipped one back before
+                # the assert fails the test leaves the tree as the test found it.
+                ctx.set_mod_file_state(texture, "normal")
+            }
             ctx.assert(attempts < 8, "A reloaded overlay texture should be drawn from the new file.")
             retry_at = ctx.current_tick()
             ctx.not_done()
@@ -251,10 +263,10 @@ export tick(ctx: TestTickContext) {
         }
         # The two presses above left the chord held, so this press is its repeat and only lets the
         # key go; the one after it is a fresh press and switches the drawing off. The shipped image
-        # goes back so no later test can see the swapped one.
+        # goes back first, so a press that fails still leaves the tree as the test found it.
+        ctx.set_mod_file_state(texture, "normal")
         ctx.assert(ctx.press_screen_key(88, true, true, true), "The overlay should take the repeat that lets Ctrl+Shift+X go.")
         ctx.assert(ctx.press_screen_key(88, true, true, true), "The overlay should take Ctrl+Shift+X again.")
-        ctx.set_mod_file_state(texture, "normal")
         ctx.close_screen()
     }
 }

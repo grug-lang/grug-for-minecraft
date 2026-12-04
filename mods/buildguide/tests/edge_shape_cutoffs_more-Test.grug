@@ -66,7 +66,7 @@ yshifts: number = 0
 ox: number = 0
 oy: number = 0
 oz: number = 0
-# The z row the ground restore is filling, and how many settle waits the test has made.
+# The z row the ground restore is filling, and how many polls the settle wait in progress has made.
 fill_z: number = 0
 wait_tries: number = 0
 
@@ -1332,8 +1332,9 @@ export tick(ctx: TestTickContext) {
 
 # Whether the world has settled, with the wait's own bound: the runner's tick budget is the only
 # other bound, and its "exceeded ticks" message names no condition, so a wait that never clears
-# reports the step it was asked from instead. The test passes in about 3000 ticks on its slowest
-# loader, which leaves 7000 of its 8000-tick budget past any legitimate wait.
+# reports the step it was asked from instead. Each wait gets 7000 polls of its own, because the
+# count starts again as soon as one settles, and a wait that never clears fails on its 7001st poll,
+# inside the test's 8000-tick budget. The test passes in about 3000 ticks on its slowest loader.
 
 local _world_settled(ctx: TestTickContext, wait_step: number) bool {
     wait_tries = wait_tries + 1
@@ -1342,7 +1343,11 @@ local _world_settled(ctx: TestTickContext, wait_step: number) bool {
         ctx.assert(false, String.concat("Step ", waited))
         return false
     }
-    return ctx.world_settled()
+    if not ctx.world_settled() {
+        return false
+    }
+    wait_tries = 0
+    return true
 }
 
 # Opens the screen: the port's open is on B, so its run presses the world key, while the reference's
