@@ -4048,6 +4048,29 @@
 						"name": "number"
 					}
 				},
+				"report_number": {
+					"description": "Publishes one number this world pass computed, under `name`, for the mod's own tests to read with TestTickContext.reported_number. It is how a test reads a value the mod keeps where only the world pass runs, which a test cannot reach through the mod's members (#1957), so the mod reports it from render_world() and the test asserts on what it read. A name keeps the last value reported under it, so a pass that reports every frame keeps it current and a pass that stops reporting leaves the value it last published. The name has to be a name a test can ask for, so a name that is empty is reported and nothing is published, and a value that is not finite is reported too. The published values belong to the running mod and are forgotten when a test starts, so a test reads only what its own world passes reported, and they live in the JVM that runs the pass, which a dedicated server's test does not share with the joined client. Only legal on the context render_world() was passed, while that call is running: a context saved for later is refused.",
+					"parameters": [
+						{
+							"name": "name",
+							"type": {
+								"name": "string"
+							}
+						},
+						{
+							"name": "value",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
+				"screen_closed_missed": {
+					"description": "Whether this script had a screen covered by another script's screen and the game then ended the whole stack, taking the answer so one end is reported once. The game asks screen_closed once, on the screen that was on top, so the covered script hears nothing there and is told here instead, in the world pass that is the only call left for a screen that is no longer open (#1939). The screen was ended, so a mod clears the state it kept for it, which nothing else resets. This is false for a screen the script closed itself and for one that was on top when the stack ended, because both heard screen_closed, and false while a screen of this script is still open. Only legal on the context render_world() was passed, while that call is running: a context saved for later is refused.",
+					"return_type": {
+						"name": "bool"
+					}
+				},
 				"set_depth_test": {
 					"description": "Sets the depth test this frame's world geometry is drawn with. `set_depth_test(false)` draws it through the blocks in front of it, so a guide inside a hill is visible, and `set_depth_test(true)` hides it behind them as a block is hidden; every render_world() call starts with it on, so a frame that calls nothing keeps it. The value in effect when render_world() returns is the one the host draws that call's lines and triangles with, so a frame's geometry is always drawn with exactly one value, and the host then puts the game's own depth-test state back, so nothing outside this overlay's geometry changes. Only legal on the context render_world() was passed, while that call is running: a context saved for later is refused.",
 					"parameters": [
@@ -6175,6 +6198,20 @@
 							}
 						}
 					]
+				},
+				"reported_number": {
+					"description": "Test only: the last number the running test's mod published under `name` with OverlayWorldContext.report_number, or 0 when it published none since this test started. It is how a test reads a value the mod computes where only its world pass runs, such as a count a screen's pass takes, which no test call can otherwise reach (#1957). The published values are forgotten when a test starts, so a value here is one this test's own world passes reported rather than one a previous test left behind, and they live in the JVM that runs the pass: a test on a dedicated server runs in another JVM than the joined client's pass, so it reads none there. Reading has no side effect. Only legal on the context tick() was passed, while that call is running: a context saved for later is refused.",
+					"parameters": [
+						{
+							"name": "name",
+							"type": {
+								"name": "string"
+							}
+						}
+					],
+					"return_type": {
+						"name": "number"
+					}
 				},
 				"round_trip_nbt": {
 					"description": "Serialises a block entity's NBT and reads it straight back, so tests can cover the save/load paths without a real world save. Only legal on the context tick() was passed, while that call is running: a context saved for later is refused.",

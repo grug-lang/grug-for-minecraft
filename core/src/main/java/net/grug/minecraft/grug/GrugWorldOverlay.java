@@ -169,6 +169,7 @@ public final class GrugWorldOverlay {
     private static double playerZ = 0.0;
     private static boolean depthTest = true;
     private static String mod = null;
+    private static long scriptHandle = 0;
     private static String bindingId = null;
 
     /** The held state of every declared binding, so a poll reports a press and not a hold. */
@@ -315,6 +316,11 @@ public final class GrugWorldOverlay {
         return mod;
     }
 
+    /** The script whose export is running in the open world pass, or 0 outside one. */
+    static long scriptHandle() {
+        return scriptHandle;
+    }
+
     /** The binding id the open world_binding pass was called for, or null outside one. */
     public static String bindingId() {
         return bindingId;
@@ -351,6 +357,24 @@ public final class GrugWorldOverlay {
             double feetY,
             double feetZ,
             String callerMod) {
+        openWorld(tick, x, y, z, feetX, feetY, feetZ, callerMod, 0);
+    }
+
+    /**
+     * The same, for a pass that knows the overlay script it asks. A script is what a covered screen
+     * is reported to, because a mod may have more than one overlay script and only the script whose
+     * screen was ended has state to clear (#1939).
+     */
+    public static void openWorld(
+            double tick,
+            double x,
+            double y,
+            double z,
+            double feetX,
+            double feetY,
+            double feetZ,
+            String callerMod,
+            long callerScriptHandle) {
         open(Kind.WORLD);
         // Every world export starts depth-tested: a pass whose script asks for nothing keeps the
         // game's own value, and one script's request is never the next script's.
@@ -363,6 +387,7 @@ public final class GrugWorldOverlay {
         playerY = feetY;
         playerZ = feetZ;
         mod = callerMod;
+        scriptHandle = callerScriptHandle;
     }
 
     /** Opens a key pass for one press of the key whose upper case character code is given. */
@@ -483,6 +508,7 @@ public final class GrugWorldOverlay {
         playerY = 0.0;
         playerZ = 0.0;
         mod = null;
+        scriptHandle = 0;
         bindingId = null;
     }
 
@@ -526,7 +552,7 @@ public final class GrugWorldOverlay {
             String callerMod) {
         GrugStateLock.lock();
         try {
-            openWorld(tick, x, y, z, feetX, feetY, feetZ, callerMod);
+            openWorld(tick, x, y, z, feetX, feetY, feetZ, callerMod, entityHandle);
             List<Line> recorded;
             try {
                 call(entityHandle, fnId, GrugEntityType.OverlayWorldContext);

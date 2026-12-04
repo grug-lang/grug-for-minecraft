@@ -29,7 +29,9 @@
 # The stack tests read this mod's own files: `screen_stack/init.txt` holds the init count, the screen
 # the mod laid out and the tick state it declared, `screen_stack/closed.txt` the close count and the
 # screen the mod believed was on top, `screen_stack/frame.txt` the screen whose frame drew last, and
-# `screen_stack/widget.txt` the button a press reached.
+# `screen_stack/widget.txt` the button a press reached. The count this script publishes from its
+# world pass for a close another script of the mod covered is read back with reported_number, not
+# through a file (#1939).
 # The observations the screen tests read are written to this mod's own files, because a test
 # cannot ask a screen export for its state directly. `screen_widget_changed` writes the text
 # field's own text to `screen_typing/edit.txt`, the button's to `screen_reopen/click.txt`, the
@@ -176,10 +178,27 @@ frame_written: string = ""
 # `screen_stack/counts.txt`.
 screen_renders: number = 0
 
+# How many closes this script heard through its world pass because another script of this mod
+# covered its screen and the game then ended the stack. No screen export is asked for this script
+# then, so the world pass is where it learns of the end, and a test reads the count back with
+# reported_number (#1939).
+missed_closes: number = 0
+
 # Which stack operation the next `screen_key` asks the host for: 1 opens `other` over the top, 2
 # closes `other` and 3 opens the first screen over the stack. Each is one-shot, so a test presses the
 # key and then reads what the host did.
 stack_op: number = 0
+
+# A screen another script of this mod opened over and the game then ended is a close this script
+# never heard: the game asks screen_closed once, on the screen that was on top (#1939). The world
+# pass is the only call this script still gets, and it is asked every frame, so it takes the report
+# and publishes the count a test reads back with reported_number.
+export render_world(ctx: OverlayWorldContext) {
+    if ctx.screen_closed_missed() {
+        missed_closes = missed_closes + 1
+        ctx.report_number("missed_closes", missed_closes)
+    }
+}
 
 # The mode keys are world keys because a screen export cannot be reached from a test directly. H
 # opens the screen, which is only legal while no screen is open, so a test closes between openings.
@@ -237,6 +256,7 @@ export world_key(ctx: OverlayWorldKeyContext) {
         _stack_write("screen_stack/tick.txt", "")
         _stack_write("screen_stack/counts.txt", "")
         _stack_write("screen_stack/covered.txt", "")
+        missed_closes = 0
     } else if key == 75 {
         reopen_once = true
     } else if key == 81 {

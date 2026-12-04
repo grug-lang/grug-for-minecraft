@@ -11,6 +11,7 @@ import net.grug.minecraft.grug.GrugFileIndex;
 import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.grug.GrugModsWatcher;
 import net.grug.minecraft.grug.GrugReference;
+import net.grug.minecraft.grug.GrugReportedNumbers;
 import net.grug.minecraft.grug.GrugScreenshots;
 import net.grug.minecraft.grug.GrugScriptDispatch;
 import net.grug.minecraft.grug.GrugTestState;
@@ -1810,6 +1811,9 @@ public class GrugTestRunner {
         GrugTestState.testOrigin = null;
         GrugTestState.movedEye = null;
         GrugTestState.maxTestTicks = DEFAULT_MAX_TEST_TICKS;
+        // A number a mod reported for a test is that test's, so this one starts with none and a
+        // read of one cannot answer with what an earlier test's world pass published (#1957).
+        GrugReportedNumbers.clear();
         // The point the last test parked the cursor at belongs to that test, so this one's frames
         // park in the window's corner until it asks for a point of its own.
         GrugRunWindow.forgetParkPoint();

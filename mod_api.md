@@ -344,6 +344,8 @@ Option.new() Option[$Value]
 .player_x() number
 .player_y() number
 .player_z() number
+.report_number(name: string, value: number)
+.screen_closed_missed() bool
 .set_depth_test(enabled: bool)
 
 ## OverlayWorldKeyContext
@@ -488,6 +490,7 @@ String.trim(text: string) string
 .release_screen(x: number, y: number, button: number)
 .reload_count(relative_path: string) number
 .remove_entities(level: Level, kind: string)
+.reported_number(name: string) number
 .round_trip_nbt(block_entity: BlockEntity)
 .rows_asked() number
 .screen_open() bool

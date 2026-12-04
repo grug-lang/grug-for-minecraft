@@ -4,10 +4,12 @@ import net.grug.minecraft.core.GrugCore;
 import net.grug.minecraft.core.ModLoaderAdapter;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * The screens the overlay scripts created, which one of them is open, and the export calls that
@@ -146,8 +148,44 @@ public final class GrugOwnedScreens {
 
     private static final int DROPPED_WIDGETS_REMEMBERED = 256;
 
+    /**
+     * The scripts whose screen the game ended without asking their {@code screen_closed}: a screen
+     * another script opened over is covered, and Escape, the game's own removal and a world unload
+     * ask the close once, on the screen that was on top (#1939). A covered script learns about it
+     * in its own world pass, through {@link #takeMissedClose}, which is the only place left that
+     * runs for a script with no screen open.
+     *
+     * <p>The entry is the script's entity handle, because a script's screens and its world pass are
+     * the same script even when a mod has more than one overlay script. It is taken on the first
+     * world pass that asks, so a mod that never asks leaves one handle behind; a handle is one per
+     * overlay script, and a script that is dropped and reloaded has its entry removed there.
+     */
+    private static final Set<Long> missedCloses = new HashSet<>();
+
     @GrugGenerated("utility class: never instantiated")
     private GrugOwnedScreens() {}
+
+    /**
+     * Whether the script {@code scriptHandle} had a screen covered and then ended without hearing
+     * {@code screen_closed}, taking the answer so one end is reported once.
+     */
+    static boolean takeMissedClose(long scriptHandle) {
+        return scriptHandle != 0 && missedCloses.remove(scriptHandle);
+    }
+
+    /** Notes that {@code screen}'s script ends without hearing its own close. */
+    private static void missClose(GrugOwnedScreen screen) {
+        missedCloses.add(screen.script().entityHandle);
+    }
+
+    /** Notes a close for every screen of {@code ending} a different script than the one asked. */
+    private static void missClosesAbove(
+            GrugOverlayScripts.Script asked, List<GrugOwnedScreen> ending) {
+        for (GrugOwnedScreen screen : ending) {
+            if (screen.script() == asked) continue;
+            missClose(screen);
+        }
+    }
 
     // --- Creation and the script it belongs to ------------------------------------------------
 
@@ -223,6 +261,9 @@ public final class GrugOwnedScreens {
     static void scriptDropped(GrugOverlayScripts.Script script) {
         GrugOwnedScreen top = openScreen;
         boolean topDropped = top != null && top.script() == script;
+        // A dropped script is never asked anything again, so a close noted for it cannot be
+        // reported and would only sit in the set (#1939).
+        missedCloses.remove(script.entityHandle);
         List<GrugOwnedScreen> dropped = new ArrayList<>();
         for (Iterator<GrugOwnedScreen> iterator = screens.iterator(); iterator.hasNext(); ) {
             GrugOwnedScreen screen = iterator.next();
@@ -288,7 +329,10 @@ public final class GrugOwnedScreens {
         }
         // open replaces the whole stack, as the reference's showScreen replaces the one screen it
         // shows. Nothing hears screen_closed from here, because the reference's showScreen never
-        // calls onScreenClosed; a covered screen's widget values go with its open time.
+        // calls onScreenClosed; a covered screen's widget values go with its open time. A screen
+        // of another script is told in its next world pass instead (#1939); the opener's own
+        // script is not, because it is the script that is opening and knows what it replaced.
+        missClosesAbove(screen.script(), stack);
         for (GrugOwnedScreen covering : stack) {
             covering.setOpen(false);
             covering.dropWidgets();
@@ -425,6 +469,10 @@ public final class GrugOwnedScreens {
      * replaced does.
      */
     private static void endStack(GrugOwnedScreen recipient) {
+        // A screen of another script that was covered ends here without hearing screen_closed,
+        // because the once-per-stack rule asks only the screen the press reached. Its script is
+        // told in its next world pass instead (#1939).
+        missClosesAbove(recipient.script(), stack);
         for (int index = stack.size() - 1; index >= 0; index--) {
             GrugOwnedScreen screen = stack.get(index);
             screen.setOpen(false);
@@ -1015,6 +1063,7 @@ public final class GrugOwnedScreens {
         creating = null;
         GrugEntities.clearRoots(frameRowRoots);
         droppedWidgets.clear();
+        missedCloses.clear();
         calls = NATIVE;
     }
 }
