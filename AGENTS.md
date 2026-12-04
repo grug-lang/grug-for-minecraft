@@ -233,11 +233,11 @@ build batch with `./gradlew --stop` in that loader's directory.
   test can fail on a dedicated leg a client leg passes. A pull request also builds
   `layer-<loader>` for each Ornithe loader whose dedicated leg runs (`layer-selection.py`), since
   coverage analyses that server from the jar (#169), or every loader's layer when its installed
-  matrix is not empty (#2118). The `smoketest` job runs on a pull request only when its diff
-  touches `.github/smoketest/` or `mod_api.json` (`smoketest-needed.py`), and otherwise on the
-  weekly schedule and `workflow_dispatch` alone, never on a push to `main`; two steps of the core
-  tests run on those two events and on a push to `main`, and the jar and installed jobs also run on
-  a pull request whose diff changes a golden or the installed
+  matrix is not empty (#2118). The `smoketest` job runs on a pull request when its diff touches
+  `.github/smoketest/`, `mod_api.json` or any `mods/` path (`smoketest-needed.py`), and otherwise
+  on the weekly schedule and `workflow_dispatch` alone, never on a push to `main`; two steps of the
+  core tests run on those two events and on a push to `main`, and the jar and installed jobs also
+  run on a pull request whose diff changes a golden or the installed
   launch (#2118). The core tests job runs every `*_test.py` under `.github/scripts`, subdirectories
   included, so a new test needs no list entry; one that reads an artifact an earlier step of the job
   builds declares `RUNS_ALONE` with a reason, and that step runs it by name.
@@ -532,7 +532,9 @@ failure really is. `LOGGER.info` and `LOGGER.debug` are diagnostics, never a def
   `mod_api.json` entry lands with its implementation in `smoketest.c`, or, when the call draws or
   measures a frame the host cannot observe, with a `graphics` line in `contract_baseline.txt` saying
   why: the smoketest job runs on any pull request that touches `mod_api.json`, and a missing entry
-  with neither fails `pr gate`. Its hand-written
+  with neither fails `pr gate`. A pull request that touches a mod runs that mod's logic tests in the
+  same job too, as a report that never fails it, so a stale host shows up as counts in the log rather
+  than staying green. Its hand-written
   code stays in one file, `smoketest.c`, in
   banner-commented sections, with generated code beside it. Its coverage (lines and branches, 100%
   eventually) comes from `mods/coverage/` tests alone; C tests of pure helpers go in a separate

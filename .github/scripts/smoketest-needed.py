@@ -4,14 +4,21 @@
     smoketest-needed.py <base> <head> [--repo <dir>]
 
 The smoketest job builds the C host under .github/smoketest/ on grug-rs's C API and runs the
-``mods/coverage/`` logic tests on it. A porting agent runs it locally before pushing, so a pull
-request runs it only to check the tool itself: when the diff touches ``.github/smoketest/``, whose
-build, selftest and contract check then fail the pull request, or ``mod_api.json``, because a new
-entry needs its implementation in ``smoketest.c`` (or a line in ``contract_baseline.txt`` saying why
-the host cannot answer it) in the same change. Any other diff answers ``false``, and the weekly
-dispatch reports how far the host has come. Every doubt answers ``false`` too: an empty diff, a diff
-that cannot be computed and any error in this script. The reasons go to stderr, so the CI log says
-why.
+``mods/coverage/`` logic tests on it. It runs on a pull request whose diff can make the host stale:
+
+- ``.github/smoketest/`` itself, whose build, selftest and contract check then fail the pull
+  request, and ``mod_api.json``, because a new entry needs its implementation in ``smoketest.c`` (or
+  a line in ``contract_baseline.txt`` saying why the host cannot answer it) in the same change;
+- any path under ``mods/``, because the host models a mod's calls too, and a change to a mod's code
+  or tests can leave that model behind. The job then also runs the changed mods' logic tests and
+  reports them, never gates on them (#1589): the host approximates some subsystems, so a FAIL there
+  says nothing about the port, while a silent drift is the false-green direction that costs a
+  porting agent a CI round trip. A diff of a mod's assets or screenshots takes the same branch; the
+  run costs about a second, so telling those apart would only be another rule to get wrong.
+
+Any other diff answers ``false``, and the weekly dispatch reports how far the host has come. Every
+doubt answers ``false`` too: an empty diff, a diff that cannot be computed and any error in this
+script. The reasons go to stderr, so the CI log says why.
 """
 
 from __future__ import annotations
@@ -24,6 +31,8 @@ from pathlib import Path
 READ = ".github/smoketest/"
 # A new entry here needs an implementation in smoketest.c, or contract_baseline.txt says why not.
 CONTRACT = "mod_api.json"
+# The host models a mod's calls, so a change to a mod runs the changed mod's logic tests too.
+MODS = "mods/"
 
 
 def sibling(name: str):
@@ -44,6 +53,8 @@ def needed(repo: Path, base: str, head: str) -> tuple[bool, str]:
             return True, f"{path} is part of the smoketest"
         if path == CONTRACT:
             return True, f"{path} is the contract the smoketest checks"
+        if path.startswith(MODS):
+            return True, f"{path} changes a mod the smoketest can run"
     return False, f"none of the {len(paths)} changed paths is part of the smoketest"
 
 

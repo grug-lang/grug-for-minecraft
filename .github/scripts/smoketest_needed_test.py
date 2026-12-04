@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Tests smoketest-needed.py: a diff of the smoketest or of mod_api.json runs the job on a pull
-request."""
+"""Tests smoketest-needed.py: a diff of the smoketest, of mod_api.json or of any mod runs the job on
+a pull request."""
 
 import importlib.util
 import subprocess
@@ -52,14 +52,29 @@ class SmoketestNeededTest(unittest.TestCase):
                 self.assertEqual(self.answer({path: "changed\n"}), "true")
                 self.assertIn("running", self.reason)
 
+    def test_a_change_to_a_mod_runs_it(self):
+        for path in (
+            "mods/examplemod/code/foo-Block.grug",
+            "mods/coverage/tests/frame-Test.grug",
+            "mods/buildcraft/about.json",
+            # An asset or a golden takes the same branch: the run costs about a second, and telling
+            # the file kinds apart would be another rule to get wrong.
+            "mods/buildcraft/assets/texture.png",
+            "mods/buildcraft/screenshots/pipe/1.20.6-forge.png",
+            # A mod's prose is a mods/ path too; the job's answer does not read file kinds.
+            "mods/examplemod/README.md",
+        ):
+            with self.subTest(path=path):
+                self.assertEqual(self.answer({path: "changed\n"}), "true")
+                self.assertIn("running", self.reason)
+
     def test_anything_else_skips_it(self):
         for path in (
             "README.md",
             "core/src/Main.java",
-            "mods/examplemod/code/foo-Block.grug",
-            "mods/coverage/tests/frame-Test.grug",
             "mod_api.md",
             ".github/smoketest.md",
+            "loaders/1.20.6-forge/build.gradle.kts",
         ):
             with self.subTest(path=path):
                 self.assertEqual(self.answer({path: "changed\n"}), "false")
