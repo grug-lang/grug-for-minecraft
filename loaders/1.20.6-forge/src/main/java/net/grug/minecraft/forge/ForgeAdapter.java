@@ -36,8 +36,10 @@ import net.grug.minecraft.grug.Vec3;
 import net.grug.minecraft.gui.GrugGuiBuilder;
 import net.minecraft.core.SectionPos;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -1423,6 +1425,35 @@ public abstract class ForgeAdapter implements ModLoaderAdapter {
         ServerLevel level = (ServerLevel) levelObj;
         level.getGameRules().getRule(GameRules.RULE_DAYLIGHT).set(on, level.getServer());
         return true;
+    }
+
+    /**
+     * The level a parsed dimension key names, or null when this save does not have it. The three
+     * the game ships answer their fixed keys, and any other key is the resource location this
+     * version names a dimension with, which only a datapack that ships it loads. A number this
+     * version has no name for names no level, which is what tells a test that the dimension is not
+     * there from a typo (#2158).
+     */
+    @GrugGenerated("a save without the named dimension: only a game running one can answer")
+    static ServerLevel dimensionLevel(MinecraftServer server, GrugLevelKey.Parsed dimension) {
+        if (dimension.numbered()) {
+            if (dimension.number() == 0) {
+                return server.getLevel(Level.OVERWORLD);
+            }
+            if (dimension.number() == -1) {
+                return server.getLevel(Level.NETHER);
+            }
+            if (dimension.number() == 1) {
+                return server.getLevel(Level.END);
+            }
+            return null;
+        }
+        ResourceLocation location =
+                ResourceLocation.tryBuild(dimension.namespace(), dimension.path());
+        if (location == null) {
+            return null;
+        }
+        return server.getLevel(ResourceKey.create(Registries.DIMENSION, location));
     }
 
     @Override

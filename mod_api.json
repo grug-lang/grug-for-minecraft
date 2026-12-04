@@ -6357,6 +6357,20 @@
 						"name": "bool"
 					}
 				},
+				"set_dimension": {
+					"description": "Test only: moves the run's test player into the named dimension and answers whether they are in it afterwards. The name is the key Level.dimension gives: overworld, the_nether, the_end, dimension_<number>, or dimension_<namespace>~<path with + for />. False is a documented no-op rather than an err when this version of the game has no such dimension, so a test that gets it skips the arm rather than passing without it, as TestTickContext.set_daylight_cycle's answer is read: Alpha 1.1.2_01 has only the overworld, and Beta 1.7.3 has no end. A name that is not one of those forms is an error, so a typo cannot skip silently. The move is the game's own dimension travel for the side the test runs on: on a client the client's level changes and its chunks load, and on a dedicated server the test player is the server's copy and the joined client follows. The player ends up where the game puts them, which on Release 1.2.5 and Beta scales by the nether's 8:1 and passes through a portal, and those two also set the portal cooldown the game itself sets before a travel, so the arrival portal does not pull the player back and close a screen the test opens; a test reads the origin again rather than assuming the coordinates. The level the mod's world pass draws becomes the new dimension; on 1.20.6 the level TestTickContext.get_client_level answers stays the integrated server's overworld, because that loader's fixtures go there. A mod that keys its state on the level's name and dimension, as Build Guide does, keeps a second entry, <host>@<dimension>, after the switch and gets it back on the return. Only legal on the context tick() was passed, while that call is running: a context saved for later is refused.",
+					"parameters": [
+						{
+							"name": "dimension",
+							"type": {
+								"name": "string"
+							}
+						}
+					],
+					"return_type": {
+						"name": "bool"
+					}
+				},
 				"set_gui_scale": {
 					"description": "Test only: sets the client's GUI scale, so a test can prove what a screen looks like at a size other than the one this loader happens to start with. The scale is a whole number from 1 to 3, and anything else, including 0 for automatic and a fraction, is reported and not set rather than clamped. Setting it makes the game recompute its GUI size and lay the open screen out again, exactly as changing the option does, and the value holds until the test sets it again. The options file is not written, and no shipped default or the options screen changes. On a dedicated server there is no client window, so it is reported. Only legal on the context tick() was passed, while that call is running: a context saved for later is refused.",
 					"parameters": [

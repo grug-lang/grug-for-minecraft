@@ -501,6 +501,7 @@ String.trim(text: string) string
 .set_box_radius(radius: number)
 .set_carried_item(item: Item)
 .set_daylight_cycle(level: Level, on: bool) bool
+.set_dimension(dimension: string) bool
 .set_gui_scale(scale: number)
 .set_held_item(player: Player, item: Item)
 .set_mod_file_state(relative_path: string, state: string)

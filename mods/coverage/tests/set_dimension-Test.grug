@@ -1,0 +1,65 @@
+# TestTickContext.set_dimension moves the run's player into the dimension Level.dimension names and
+# answers whether they are in it afterwards (#2158). The test world starts in the overworld on every
+# loader, so asking for the overworld is a no-op that answers true, and Alpha 1.1.2_01, which ships
+# only the overworld, is the loader that proves it. A well-formed key for a dimension this version
+# does not have answers false and moves nobody: the nether is the second dimension every loader but
+# Alpha has, and both b1.7.3 loaders have no end. The room is not rebuilt in the other dimension, so
+# the player is switched and read back inside this one tick, with no game tick in between. The test
+# ends in the overworld, where the next test's room is built.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    ctx.assert(level.dimension() == "overworld", "The test world starts in the overworld.")
+
+    # The dimension the player is already in: the travel is the game's own no-op, not a report.
+    ctx.assert(ctx.set_dimension("overworld"), "Setting the dimension the player is in answers true.")
+
+    # The numbered spelling of the overworld is the same dimension: a version that numbers its
+    # dimensions answers 0 for it, and the game's parser also reads a leading zero.
+    ctx.assert(ctx.set_dimension("dimension_0"), "The numbered overworld answers true.")
+    ctx.assert(ctx.set_dimension("dimension_00"), "A leading zero spells the same number.")
+    if not me.on_dedicated_server() and me.loader_name() != "1.20.6-forge" {
+        ctx.assert(ctx.get_client_level().dimension() == "overworld", "The client's level is the overworld at the numbered overworld.")
+    }
+
+    # A numbered key this version does not have. -2 is below every number a loader names, and 2 is
+    # above Release 1.2.5's last one, so the two also take each end of its range check.
+    ctx.assert(not ctx.set_dimension("dimension_-2"), "A numbered dimension this version lacks answers false.")
+    ctx.assert(not ctx.set_dimension("dimension_2"), "A numbered dimension the game never shipped answers false.")
+    # A leading + is a number too, which the game's own parser accepts, and 2 is still absent.
+    ctx.assert(not ctx.set_dimension("dimension_+2"), "A numbered dimension written with a leading + answers false.")
+
+    # A named dimension no save here carries: the numbered loaders cannot address one at all, and
+    # 1.20.6 has no level for this resource location.
+    ctx.assert(not ctx.set_dimension("dimension_grug~a_test_dimension"), "A named dimension the save does not carry answers false.")
+
+    # The nether is the second dimension every loader but Alpha ships. A loader without it answers
+    # false, and the test then leaves the player where they were.
+    if ctx.set_dimension("the_nether") {
+        # A client's own level follows the travel on every loader but 1.20.6, whose get_client_level
+        # is the integrated server's overworld, and a dedicated server answers its own world, which
+        # stays the overworld; both are read through the returned origin instead.
+        if not me.on_dedicated_server() and me.loader_name() != "1.20.6-forge" {
+            ctx.assert(ctx.get_client_level().dimension() == "the_nether", "The client's level is the nether after the switch.")
+        }
+        ctx.assert(ctx.set_dimension("overworld"), "The travel back answers true.")
+        if not me.on_dedicated_server() and me.loader_name() != "1.20.6-forge" {
+            ctx.assert(ctx.get_client_level().dimension() == "overworld", "The client's level is the overworld after the return.")
+        }
+        # The numbered spelling of the nether is the same travel, from the overworld the return
+        # above left the player in, and 0 is the numbered way back.
+        ctx.assert(ctx.set_dimension("dimension_-1"), "The numbered nether answers true.")
+        if not me.on_dedicated_server() and me.loader_name() != "1.20.6-forge" {
+            ctx.assert(ctx.get_client_level().dimension() == "the_nether", "The client's level is the nether at the numbered nether.")
+        }
+        ctx.assert(ctx.set_dimension("dimension_0"), "The numbered overworld answers true from the nether.")
+        if not me.on_dedicated_server() and me.loader_name() != "1.20.6-forge" {
+            ctx.assert(ctx.get_client_level().dimension() == "overworld", "The client's level is the overworld after the numbered return.")
+        }
+    }
+
+    # The end is the one dimension only the two newest loaders ship, so only the loaders without it
+    # assert the refusal; 1.2.5 and 1.20.6 would travel there, and the end has no portal back.
+    if me.loader_name() != "1.2.5-forge" and me.loader_name() != "1.20.6-forge" {
+        ctx.assert(not ctx.set_dimension("the_end"), "A loader without the end answers false for it.")
+    }
+}

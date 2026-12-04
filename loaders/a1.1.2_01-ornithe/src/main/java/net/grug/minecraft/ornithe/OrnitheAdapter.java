@@ -2203,6 +2203,24 @@ public class OrnitheAdapter implements ModLoaderAdapter {
         return true;
     }
 
+    /**
+     * Test only: Alpha 1.1.2_01 predates the nether, which arrived in Alpha 1.2.0, and the game
+     * knows no dimension number or provider beyond the world it loaded, so the overworld is the one
+     * dimension this player can be asked for and every other key answers false (#2158). False is
+     * the documented answer for a dimension this version does not have, so a test that reads it
+     * skips the switch rather than pretending to travel.
+     */
+    @Override
+    @GrugGenerated(
+            "the null arm: the host refuses a name GrugLevelKey cannot write before this is asked")
+    public boolean setDimensionForTest(String dimension) {
+        GrugLevelKey.Parsed parsed = GrugLevelKey.parse(dimension);
+        if (parsed == null) {
+            return false;
+        }
+        return parsed.numbered() && parsed.number() == 0;
+    }
+
     @Override
     @GrugGenerated("screenshot/GL integration: failure paths a healthy run cannot enter")
     public void snapPlayerForTestOnClient() {

@@ -82,6 +82,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 public class ClientForgeAdapter extends ForgeAdapter {
 
@@ -1074,6 +1075,98 @@ public class ClientForgeAdapter extends ForgeAdapter {
         player.setPos(x, y, z);
         GrugTestPlayerPin.retarget(x, z);
         return true;
+    }
+
+    /** The dimension key the client's level last answered, read on the client thread. */
+    private String clientDimensionRead = "";
+
+    /**
+     * Test only: moves the run's player into the named dimension through the integrated server's
+     * own cross-dimension teleport, then waits for the client to apply the respawn packet, so the
+     * level a world pass reads is the new one when this call answers (#2158). False when this
+     * version has no such dimension, or when this client is joined to a server that owns the travel
+     * instead; a test that needs the switch runs on the server in that case.
+     */
+    @Override
+    @GrugGenerated(
+            "the no-server and no-player arms: a run that switches is in singleplayer and has a"
+                    + " player")
+    public boolean setDimensionForTest(String dimension) {
+        GrugLevelKey.Parsed parsed = GrugLevelKey.parse(dimension);
+        Minecraft minecraft = Minecraft.getInstance();
+        MinecraftServer server = minecraft.getSingleplayerServer();
+        LocalPlayer local = minecraft.player;
+        if (parsed == null || server == null || local == null) {
+            return false;
+        }
+        ServerPlayer player = server.getPlayerList().getPlayer(local.getUUID());
+        ServerLevel target = player == null ? null : ForgeAdapter.dimensionLevel(server, parsed);
+        if (target == null) {
+            return false;
+        }
+        if (player.level() == target) {
+            return true;
+        }
+        player.teleportTo(
+                target,
+                player.getX(),
+                player.getY(),
+                player.getZ(),
+                player.getYRot(),
+                player.getXRot());
+        // The key the client will answer is the target level's own, which is what
+        // GrugLevelKey.ofKey writes, so a caller's spelling of a dimension the game names
+        // differently still matches the client's key.
+        ResourceLocation targetKey = target.dimension().location();
+        String expected = GrugLevelKey.ofKey(targetKey.getNamespace(), targetKey.getPath());
+        if (!awaitClientDimension(expected)) {
+            throw Grug.fatal(
+                    "The test runner: the client did not reach dimension "
+                            + dimension
+                            + " after the server moved the player there.");
+        }
+        return true;
+    }
+
+    /**
+     * The client's own dimension key, read on the client thread, so the level is not read across
+     * threads.
+     */
+    @GrugGenerated(
+            "the no-level arm: a client that just switched has one, and the runner never asks"
+                    + " before a world is loaded")
+    private void readClientDimensionOnClient() {
+        ClientLevel level = Minecraft.getInstance().level;
+        clientDimensionRead =
+                level == null
+                        ? ""
+                        : GrugLevelKey.ofKey(
+                                level.dimension().location().getNamespace(),
+                                level.dimension().location().getPath());
+    }
+
+    /**
+     * Waits for the client to apply the respawn packet the teleport sent, which it does within a
+     * few frames, and answers whether the client's key is {@code key}. Excluded because the timeout
+     * is a defect no healthy run reaches; a switch that never arrives fails the run with the
+     * message above rather than passing.
+     */
+    @GrugGenerated("the timeout arm: a healthy client applies the switch in a few frames")
+    private boolean awaitClientDimension(String key) {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (System.nanoTime() < deadline) {
+            onClientThread(this::readClientDimensionOnClient);
+            if (key.equals(clientDimensionRead)) {
+                return true;
+            }
+            try {
+                Thread.sleep(1L);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return false;
+            }
+        }
+        return false;
     }
 
     @Override

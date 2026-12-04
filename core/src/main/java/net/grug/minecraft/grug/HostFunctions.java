@@ -3061,6 +3061,41 @@ public class HostFunctions {
     }
 
     /**
+     * Test only: moves the test player into the named dimension, the key {@code Level.dimension}
+     * answers, so a test can prove what a mod keeps per dimension (#2158). True when the player is
+     * in it afterwards, false when this version of the game has no such dimension, which is a
+     * documented no-op rather than an err, as {@code TestTickContext.set_daylight_cycle}'s false is
+     * read.
+     */
+    public static boolean TestTickContext_set_dimension(long contextId, String dimension) {
+        if (!requireTickContext("TestTickContext.set_dimension", contextId)) return false;
+        if (!dimensionNameOk(dimension)) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr,
+                    "TestTickContext.set_dimension: The dimension has to be the key"
+                            + " Level.dimension answers, which is overworld, the_nether, the_end,"
+                            + " dimension_<number>, or dimension_<namespace>~<path with + for />,"
+                            + " and was \""
+                            + dimension
+                            + "\".");
+            return false;
+        }
+        boolean moved = GrugCore.getAdapter().setDimensionForTest(dimension);
+        if (moved) {
+            worldChanged();
+        }
+        return moved;
+    }
+
+    /**
+     * Whether {@code dimension} is a key {@link GrugLevelKey} can write, so a typo is an error
+     * rather than a no-op a test reads as a loader that lacks the dimension.
+     */
+    private static boolean dimensionNameOk(String dimension) {
+        return GrugLevelKey.parse(dimension) != null;
+    }
+
+    /**
      * Reports a category that is not one of the three, or that this version of the game does not
      * have, and answers whether it refused it.
      */

@@ -1,0 +1,5 @@
+# No resource location part may hold a ~, which is what makes the key recoverable, so a second one is reported. (#2158).
+export tick(ctx: TestTickContext) {
+    ctx.expect_error("TestTickContext.set_dimension: The dimension has to be the key")
+    ctx.set_dimension("dimension_a~b~c")
+}

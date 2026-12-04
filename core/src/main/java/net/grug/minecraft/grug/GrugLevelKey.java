@@ -48,6 +48,86 @@ public final class GrugLevelKey {
     }
 
     /**
+     * A dimension key taken apart again, in the form the loader's own game takes it: a number for
+     * Alpha, 1.2.5 and b1.7.3, or a resource location's namespace and path for 1.20.6. A key the
+     * game ships fills both forms, because the three names have a fixed number on the numbered
+     * versions and a fixed location on 1.20.6. A number this game has no name for has no location,
+     * and a location this game has no number for has no number.
+     */
+    public static final class Parsed {
+        private final boolean numbered;
+        private final int number;
+        private final String namespace;
+        private final String path;
+
+        private Parsed(boolean numbered, int number, String namespace, String path) {
+            this.numbered = numbered;
+            this.number = number;
+            this.namespace = namespace;
+            this.path = path;
+        }
+
+        /** True when the key names a dimension the numbered versions can address. */
+        public boolean numbered() {
+            return numbered;
+        }
+
+        /** The number a numbered key names; only meaningful while {@link #numbered}. */
+        public int number() {
+            return number;
+        }
+
+        /** The resource location's namespace, or null when the key names no location. */
+        public String namespace() {
+            return namespace;
+        }
+
+        /** The resource location's path, or null when the key names no location. */
+        public String path() {
+            return path;
+        }
+    }
+
+    /**
+     * The key taken apart, or null when the string is no key at all. The numbered arm accepts any
+     * integer spelling the game's own parser accepts after {@code dimension_}, a leading sign and
+     * leading zeros included, so {@code dimension_00} and {@code dimension_-0} name the overworld
+     * rather than being refused as a typo. A named form this class never writes, such as an empty
+     * namespace or path or a second {@code ~}, is refused.
+     */
+    public static Parsed parse(String key) {
+        if ("overworld".equals(key)) {
+            return new Parsed(true, 0, "minecraft", "overworld");
+        }
+        if ("the_nether".equals(key)) {
+            return new Parsed(true, -1, "minecraft", "the_nether");
+        }
+        if ("the_end".equals(key)) {
+            return new Parsed(true, 1, "minecraft", "the_end");
+        }
+        if (key == null || !key.startsWith("dimension_")) {
+            return null;
+        }
+        String rest = key.substring("dimension_".length());
+        int tilde = rest.indexOf('~');
+        if (tilde < 0) {
+            try {
+                return new Parsed(true, Integer.parseInt(rest), null, null);
+            } catch (NumberFormatException e) {
+                return null;
+            }
+        }
+        String namespace = rest.substring(0, tilde);
+        String path = rest.substring(tilde + 1);
+        // Neither part of a resource location may hold ~ or +, which is what makes ofKey
+        // injective, so a key with a second ~ or an empty part is not one this class wrote.
+        if (namespace.isEmpty() || path.isEmpty() || path.indexOf('~') >= 0) {
+            return null;
+        }
+        return new Parsed(false, 0, namespace, path.replace('+', '/'));
+    }
+
+    /**
      * The level's name: the address the join this world came from dialled, else the name the game
      * gives the level, else {@code world} when the game holds no name at all.
      *

@@ -666,6 +666,11 @@ static void clear_scans(void) {
 // the room's floor block. The initializer is that same feet, so a read before the first run_test
 // agrees with the reset.
 static double player_x = 8.5, player_y = 65.0, player_z = 8.5;
+// The dimension the test player is in. The toy world is a Beta 1.7.3 world: the overworld and the
+// nether exist, and the end and every named datapack dimension do not, so TestTickContext.set_dimension
+// moves between the first two and answers false for the rest. run_test puts it back before every
+// test, so a test that switches dimensions leaves nothing for the next one.
+static const char* player_dimension = "overworld";
 // The drawn mark a world frame sets and the passes' exports, which main() looks up once. The
 // overlays themselves are the one entity per file that make_overlays creates: the host gives each
 // overlay file one handle for every export, so a member render_hud sets is the one render_world and
@@ -914,6 +919,69 @@ static union grug_value TTC_set_player_position(ARGS) {
     return none();
 }
 REGISTER("TestTickContext", "set_player_position", TTC_set_player_position);
+// Whether name is a dimension key GrugLevelKey writes: one of the three the game ships, or the
+// dimension_ form, which is a number or a namespace and a path joined by ~, with a + for each /.
+// A path may not hold a second ~ and neither part may be empty, because GrugLevelKey.ofKey never
+// writes those, so such a name is a typo rather than a dimension this version lacks.
+static bool dimension_name_ok(const char* name) {
+    // One line per form the game names, so the shipped names are one branch a test can take both
+    // ways without travelling to the end, which no test does because it has no portal back.
+    static const char* const shipped[] = {"overworld", "the_nether", "the_end"};
+    for (size_t i = 0; i < sizeof shipped / sizeof shipped[0]; i++) {
+        if (!strcmp(name, shipped[i])) return true;
+    }
+    const char* rest = name;
+    const char* prefix = "dimension_";
+    size_t prefix_len = strlen(prefix);
+    if (strncmp(rest, prefix, prefix_len) != 0) return false;
+    rest += prefix_len;
+    const char* tilde = strchr(rest, '~');
+    if (!tilde) {
+        if (*rest == '-' || *rest == '+') rest++;
+        if (!*rest) return false;
+        for (const char* p = rest; *p; p++)
+            if (!isdigit((unsigned char)*p)) return false;
+        return true;
+    }
+    if (tilde == rest) return false;
+    if (!tilde[1]) return false;
+    if (strchr(tilde + 1, '~')) return false;
+    return true;
+}
+// The toy world's dimension a well-formed key names when it is one this version has: the overworld
+// and the nether, by their shipped names or by any numbered spelling the game's parser reads, so
+// dimension_0 and dimension_00 are the overworld and dimension_-1 is the nether. A key this version
+// has no dimension for answers null, and dimension_name_ok has already refused a string that is no
+// key at all.
+static const char* dimension_here(const char* name) {
+    if (!strcmp(name, "overworld")) return "overworld";
+    if (!strcmp(name, "the_nether")) return "the_nether";
+    if (strncmp(name, "dimension_", 10) != 0) return NULL;
+    const char* rest = name + 10;
+    if (strchr(rest, '~')) return NULL;
+    long id = strtol(rest, NULL, 10);
+    if (id == 0) return "overworld";
+    if (id == -1) return "the_nether";
+    return NULL;
+}
+// TestTickContext.set_dimension moves the test player between the toy world's two dimensions. A name
+// that is not a key at all is reported, as the real host reports a typo; a well-formed key this
+// version has no dimension for answers false, which a test reads and skips.
+static union grug_value TTC_set_dimension(ARGS) {
+    UNUSED;
+    const char* dimension = a[1]._string;
+    if (!dimension_name_ok(dimension)) {
+        return fail("TestTickContext.set_dimension: The dimension has to be the key Level.dimension answers, which is overworld, the_nether, the_end, dimension_<number>, or dimension_<namespace>~<path with + for />, and was \"%s\".", dimension);
+    }
+    const char* here = dimension_here(dimension);
+    if (here) {
+        player_dimension = here;
+        return boolean(true);
+    }
+    // The end and every named dimension are absent here, the way Beta 1.7.3 lacks the end.
+    return boolean(false);
+}
+REGISTER("TestTickContext", "set_dimension", TTC_set_dimension);
 // Whether a frame drew the mod's world overlay since the mark was last cleared, which the mark a
 // press clears and a frame sets. The smoketest draws a frame after every test tick.
 static union grug_value TTC_world_overlay_drawn(ARGS) { UNUSED; return boolean(world_overlay_drawn_flag); }
@@ -8905,10 +8973,11 @@ REGISTER("File", "try_write_text", File_try_write_text);
 
 // The test world's name and dimension. The name is not asserted beyond being non-empty, because a
 // joined client answers the address it dialled (or MpServer on the oldest loaders) and never the
-// server's save name; the dimension of the test world is the overworld on every loader.
+// server's save name; the dimension is the one TestTickContext.set_dimension last moved the player
+// to, and the overworld until a test does.
 static union grug_value Level_name(ARGS) { UNUSED; return str("smoketest"); }
 REGISTER("Level", "name", Level_name);
-static union grug_value Level_dimension(ARGS) { UNUSED; return str("overworld"); }
+static union grug_value Level_dimension(ARGS) { UNUSED; return str(player_dimension); }
 REGISTER("Level", "dimension", Level_dimension);
 
 static void remove_tree(const char* path) {
@@ -9161,6 +9230,7 @@ static int run_test(const char* label, uint64_t file_id, uint64_t tick_fn, uint6
     // (GrugTestOrigin).
     cur_test_mod = mod_of_file(file_id);
     player_x = origin_x; player_y = origin_y - 3.0 - (double)1.62F; player_z = origin_z;
+    player_dimension = "overworld";
     uint64_t ctx = new_obj(K_CTX);
     union grug_value arg = id(ctx);
     int rc = 0;
