@@ -11,6 +11,15 @@
 # unlinked marker saves nothing, and a consumer answers its own single block, as TileMarker.xMin and
 # its neighbours do when no origin is set.
 
+# A group is more than its origin's coordinates, because TileMarker.linkTo makes a new Origin when
+# neither marker has one: a marker placed where a broken origin stood is a different group from the
+# broken group's survivors, whatever the coordinates say, and a publish must not cross between them.
+# So every marker also saves "group", a nonce drawn once when the group is made and copied with the
+# table. It is drawn when the group is created and never in init: a chunk load recreates the grug
+# entity, and a nonce drawn there would re-key a group that is already saved. A group saved before
+# the nonce existed has 0 everywhere, which still matches 0, so such a group keeps publishing until
+# a marker that is not linked makes a new group and draws one.
+
 # The red box (TileMarker.createLasers) and the six blue signal rays (TileMarker.switchSignals) wait
 # on RenderFrameContext.draw_box, which the pump's pull request adds; the body's model is drawn by
 # marker_entity-BlockEntity.grug. BlockMarker's constructor calls setLightValue(0.5F), which 1.2.5
@@ -186,6 +195,9 @@ local _link(world: Level, marker: BlockEntity, x: number, y: number, z: number, 
     }
 
     if marker_linked == 0 and target_linked == 0 {
+        # Neither marker has a group, so the clicked one becomes a new Origin: it draws the group's
+        # nonce, which the copy below hands to the found marker.
+        _group_key(world, marker)
         marker.set_saved_number("linked", 1)
         marker.set_saved_number("axis", 3)
         marker.set_saved_number("origin_x", x)
@@ -230,8 +242,10 @@ local _link(world: Level, marker: BlockEntity, x: number, y: number, z: number, 
                 old_marker: BlockEntity = old_marker_opt.unwrap()
                 old_axis = old_marker.get_saved_number("axis")
                 # Only a live member shares the group's Origin, and only such a marker still sees the
-                # table that overwrote its vector. A fresh marker at the same place keeps its own.
-                if old_marker.get_saved_number("origin_x") == target.get_saved_number("origin_x") and old_marker.get_saved_number("origin_y") == target.get_saved_number("origin_y") and old_marker.get_saved_number("origin_z") == target.get_saved_number("origin_z") {
+                # table that overwrote its vector. A fresh marker at the same place keeps its own,
+                # and a survivor of a group whose origin was rebuilt at the same coordinates belongs
+                # to that other group, so the nonce has to match too.
+                if old_marker.get_saved_number("origin_x") == target.get_saved_number("origin_x") and old_marker.get_saved_number("origin_y") == target.get_saved_number("origin_y") and old_marker.get_saved_number("origin_z") == target.get_saved_number("origin_z") and old_marker.get_saved_number("group") == target.get_saved_number("group") {
                     _add_orphan(target, old_x, old_y, old_z, old_axis)
                 }
             }
@@ -252,6 +266,25 @@ local _link(world: Level, marker: BlockEntity, x: number, y: number, z: number, 
     _publish(world, marker)
     _copy_at(world, marker, target_x, target_y, target_z, axis)
     return true
+}
+
+# The group's identity, saved beside its table on every marker of the group. A marker that is not
+# linked, and one placed since, reads 0, and the marker that becomes a new group's origin draws the
+# nonce here: only a link makes a group, so a saved group keeps the nonce it was saved with however
+# often a chunk load recreates its grug entity. A drawn 0 is turned into 1, so 0 stays the mark of a
+# group made before the nonce existed.
+local _group_key(world: Level, marker: BlockEntity) number {
+    key: number = marker.get_saved_number("group")
+    if key != 0 {
+        return key
+    }
+    # 1073741824 is 1 << 30, the bound the design chose; grug has no shift operator.
+    key = world.random_int(1073741824)
+    if key == 0 {
+        key = 1
+    }
+    marker.set_saved_number("group", key)
+    return key
 }
 
 # The vector a group holds on one axis: which flag it is and where the partner stands.
@@ -335,8 +368,9 @@ local _publish(world: Level, source: BlockEntity) {
 }
 
 # A place the group's table names takes the source's table only while it is still a member: a marker
-# the game unlinked into a fresh Origin, or a new marker at a broken member's position, keeps its own
-# table, as the reference's shared Origin cannot reach a tile entity that replaced one of its own.
+# the game unlinked into a fresh Origin, a new marker at a broken member's position, and a survivor
+# of a group whose origin was rebuilt at the same coordinates all keep their own table, as the
+# reference's shared Origin cannot reach a tile entity that replaced one of its own.
 local _publish_at(world: Level, source: BlockEntity, x: number, y: number, z: number, axis: number) {
     if world.get_block(x, y, z) != "grug:marker" {
         return
@@ -352,6 +386,11 @@ local _publish_at(world: Level, source: BlockEntity, x: number, y: number, z: nu
         return
     }
     if target.get_saved_number("origin_x") != source.get_saved_number("origin_x") or target.get_saved_number("origin_y") != source.get_saved_number("origin_y") or target.get_saved_number("origin_z") != source.get_saved_number("origin_z") {
+        return
+    }
+    # An origin rebuilt where this group's origin stood has the same coordinates but a different
+    # Origin, so the nonce keeps this group's table off it.
+    if target.get_saved_number("group") != source.get_saved_number("group") {
         return
     }
     _copy(source, target, axis)
@@ -396,6 +435,7 @@ local _copy_at(world: Level, source: BlockEntity, x: number, y: number, z: numbe
 local _copy(source: BlockEntity, target: BlockEntity, axis: number) {
     target.set_saved_number("linked", 1)
     target.set_saved_number("axis", axis)
+    target.set_saved_number("group", source.get_saved_number("group"))
     target.set_saved_number("origin_x", source.get_saved_number("origin_x"))
     target.set_saved_number("origin_y", source.get_saved_number("origin_y"))
     target.set_saved_number("origin_z", source.get_saved_number("origin_z"))
@@ -463,6 +503,7 @@ local _unlink_at(world: Level, x: number, y: number, z: number) {
 local _unlink(marker: BlockEntity, x: number, y: number, z: number) {
     marker.set_saved_number("linked", 0)
     marker.set_saved_number("axis", 0)
+    marker.set_saved_number("group", 0)
     marker.set_saved_number("origin_x", -1)
     marker.set_saved_number("origin_y", -1)
     marker.set_saved_number("origin_z", -1)
