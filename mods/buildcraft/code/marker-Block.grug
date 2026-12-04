@@ -20,6 +20,12 @@
 # the nonce existed has 0 everywhere, which still matches 0, so such a group keeps publishing until
 # a marker that is not linked makes a new group and draws one.
 
+# A publish can miss a place whose chunk is not loaded: the reference's shared Origin object reaches
+# every member however its chunk is doing, but the port's copy has to read the target's block and
+# block entity, and an unloaded chunk answers neither. So a place that could not be read is kept in
+# the source's "pending" list and the marker entity's tick retries it, which gives the member the
+# table it missed before it is used again (marker_entity-BlockEntity.grug).
+
 # The red box (TileMarker.createLasers) and the six blue signal rays (TileMarker.switchSignals) wait
 # on RenderFrameContext.draw_box, which the pump's pull request adds; the body's model is drawn by
 # marker_entity-BlockEntity.grug. BlockMarker's constructor calls setLightValue(0.5F), which 1.2.5
@@ -347,53 +353,82 @@ local _update_bounds(marker: BlockEntity) {
 
 # Every marker of a group holds the same table, so the one that changed it hands it to the group's
 # four places (the origin and each vector that is set) and to the places no vector names any more,
-# which the reference's shared Origin still reaches.
+# which the reference's shared Origin still reaches. A place a publish cannot read is remembered
+# instead, because the table it should have is still to be delivered.
 local _publish(world: Level, source: BlockEntity) {
-    _publish_at(world, source, source.get_saved_number("origin_x"), source.get_saved_number("origin_y"), source.get_saved_number("origin_z"), 3)
+    _publish_to(world, source, source.get_saved_number("origin_x"), source.get_saved_number("origin_y"), source.get_saved_number("origin_z"), 3)
     if source.get_saved_number("v0set") != 0 {
-        _publish_at(world, source, source.get_saved_number("v0x"), source.get_saved_number("v0y"), source.get_saved_number("v0z"), 0)
+        _publish_to(world, source, source.get_saved_number("v0x"), source.get_saved_number("v0y"), source.get_saved_number("v0z"), 0)
     }
     if source.get_saved_number("v1set") != 0 {
-        _publish_at(world, source, source.get_saved_number("v1x"), source.get_saved_number("v1y"), source.get_saved_number("v1z"), 1)
+        _publish_to(world, source, source.get_saved_number("v1x"), source.get_saved_number("v1y"), source.get_saved_number("v1z"), 1)
     }
     if source.get_saved_number("v2set") != 0 {
-        _publish_at(world, source, source.get_saved_number("v2x"), source.get_saved_number("v2y"), source.get_saved_number("v2z"), 2)
+        _publish_to(world, source, source.get_saved_number("v2x"), source.get_saved_number("v2y"), source.get_saved_number("v2z"), 2)
     }
     count: number = source.get_saved_list_size("orphans")
     index: number = 0
     while index < count {
-        _publish_at(world, source, source.get_saved_list_number("orphans", index, "x"), source.get_saved_list_number("orphans", index, "y"), source.get_saved_list_number("orphans", index, "z"), source.get_saved_list_number("orphans", index, "axis"))
+        _publish_to(world, source, source.get_saved_list_number("orphans", index, "x"), source.get_saved_list_number("orphans", index, "y"), source.get_saved_list_number("orphans", index, "z"), source.get_saved_list_number("orphans", index, "axis"))
         index = index + 1
+    }
+}
+
+# A place that could not be read is saved on the source and handed its table by the tick that finds
+# it loaded again; a place that was reached needs nothing more.
+local _publish_to(world: Level, source: BlockEntity, x: number, y: number, z: number, axis: number) {
+    if not _publish_at(world, source, x, y, z, axis) {
+        _add_pending(source, x, y, z)
     }
 }
 
 # A place the group's table names takes the source's table only while it is still a member: a marker
 # the game unlinked into a fresh Origin, a new marker at a broken member's position, and a survivor
 # of a group whose origin was rebuilt at the same coordinates all keep their own table, as the
-# reference's shared Origin cannot reach a tile entity that replaced one of its own.
-local _publish_at(world: Level, source: BlockEntity, x: number, y: number, z: number, axis: number) {
+# reference's shared Origin cannot reach a tile entity that replaced one of its own. The answer is
+# whether the place is settled: false while the block or its block entity cannot be read, which an
+# unloaded chunk answers, so a later tick retries it.
+local _publish_at(world: Level, source: BlockEntity, x: number, y: number, z: number, axis: number) bool {
     if world.get_block(x, y, z) != "grug:marker" {
-        return
+        return false
     }
 
     target_opt: Option[BlockEntity] = world.get_block_entity(x, y, z)
     if not target_opt.has() {
-        return
+        return false
     }
 
     target: BlockEntity = target_opt.unwrap()
     if target.get_saved_number("linked") == 0 {
-        return
+        return true
     }
     if target.get_saved_number("origin_x") != source.get_saved_number("origin_x") or target.get_saved_number("origin_y") != source.get_saved_number("origin_y") or target.get_saved_number("origin_z") != source.get_saved_number("origin_z") {
-        return
+        return true
     }
     # An origin rebuilt where this group's origin stood has the same coordinates but a different
     # Origin, so the nonce keeps this group's table off it.
     if target.get_saved_number("group") != source.get_saved_number("group") {
-        return
+        return true
     }
     _copy(source, target, axis)
+    return true
+}
+
+# Remembers a place a publish could not read, so a later tick delivers the table once the place is
+# loaded again. A place remembered twice is remembered once.
+local _add_pending(marker: BlockEntity, x: number, y: number, z: number) {
+    count: number = marker.get_saved_list_size("pending")
+    index: number = 0
+    while index < count {
+        if marker.get_saved_list_number("pending", index, "x") == x and marker.get_saved_list_number("pending", index, "y") == y and marker.get_saved_list_number("pending", index, "z") == z {
+            return
+        }
+        index = index + 1
+    }
+    marker.append_saved_list_record("pending")
+    marker.set_saved_list_number("pending", count, "x", x)
+    marker.set_saved_list_number("pending", count, "y", y)
+    marker.set_saved_list_number("pending", count, "z", z)
 }
 
 # Remembers a place a new vector left out of the group's table, so a later publish reaches it the way
@@ -517,6 +552,7 @@ local _unlink(marker: BlockEntity, x: number, y: number, z: number) {
     marker.set_saved_number("y_max", y)
     marker.set_saved_number("z_max", z)
     _clear_orphans(marker)
+    _clear_pending(marker)
 }
 
 # A marker that leaves the group is given the reference's empty Origin, so the places the old one
@@ -525,6 +561,16 @@ local _clear_orphans(marker: BlockEntity) {
     count: number = marker.get_saved_list_size("orphans")
     while count > 0 {
         marker.remove_saved_list_record("orphans", count - 1)
+        count = count - 1
+    }
+}
+
+# A marker that leaves the group has no table left to deliver to the places a publish could not
+# read, so nothing is left to retry.
+local _clear_pending(marker: BlockEntity) {
+    count: number = marker.get_saved_list_size("pending")
+    while count > 0 {
+        marker.remove_saved_list_record("pending", count - 1)
         count = count - 1
     }
 }

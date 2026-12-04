@@ -2332,6 +2332,7 @@ struct list { char* name; struct record* r; size_t nr; };
 struct slot { bool has; uint64_t item; double count, damage; };
 struct be {
     bool live;
+    bool unloaded;  // reads as a block entity whose chunk is not loaded (TestTickContext.set_block_entity_unloaded)
     bool doomed;  // replaced or removed while one of its calls was running; freed when the call returns
     long x, y, z;
     void* entity;
@@ -2879,6 +2880,7 @@ static union grug_value Level_get_block_entity(ARGS) {
     long p[3];
     pos_arg(a, p);
     struct be* b = be_at(p[0], p[1], p[2]);
+    if (b && b->unloaded) b = NULL;
     uint64_t o = new_obj(K_OPTION);
     if (b) { objs[o - 1].has = true; objs[o - 1].val = id(BE_BASE + (uint64_t)(b - bes)); }
     return id(o);
@@ -3681,6 +3683,23 @@ static union grug_value TTC_tick_block_entity(ARGS) {
     return none();
 }
 REGISTER("TestTickContext", "tick_block_entity", TTC_tick_block_entity);
+// A block entity the test has made read as unloaded: the world answers none at its position while
+// its block and saved data stay, which is what a chunk that is not loaded leaves, so a publish that
+// cannot reach it is remembered and replayed when the test makes it readable again (#2166).
+static union grug_value TTC_set_block_entity_unloaded(ARGS) {
+    UNUSED;
+    long p[3];
+    if (!get_obj(a[1]._id, K_LEVEL)) return fail("TestTickContext.set_block_entity_unloaded: not a Level");  // SMOKETEST_EXCL_BRANCH: no committed test passes anything but a Level
+    for (int i = 2; i < 5; i++) {
+        if (!isfinite(a[i]._number)) return fail("TestTickContext.set_block_entity_unloaded: The position has to be finite, and was %g, %g, %g.", a[2]._number, a[3]._number, a[4]._number);
+    }
+    pos_arg(a + 1, p);
+    struct be* b = be_at(p[0], p[1], p[2]);
+    if (!b) return fail("TestTickContext.set_block_entity_unloaded: There is no block entity at that position.");
+    b->unloaded = a[5]._bool;
+    return none();
+}
+REGISTER("TestTickContext", "set_block_entity_unloaded", TTC_set_block_entity_unloaded);
 // notify_neighbors (neighbor_change-Test, expect_response_*_stale-Test, notify_liquid-Test,
 // level_is_liquid_source-Test and pump_source-Test): a still liquid beside the notified block turns
 // into the flowing block, which is what the four loaders before 1.20.6 do when a neighbour changes.

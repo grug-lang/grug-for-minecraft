@@ -903,6 +903,57 @@ public class HostFunctions {
                 GrugBlockEntityNbt.load(HostFunctionHelpers.resolveBlockEntity(blockEntityId)));
     }
 
+    /**
+     * Test only: makes the world read a block entity as one whose chunk is not loaded, which is the
+     * state a real unload leaves for the calls that reach it. {@link #Level_get_block_entity}
+     * answers none at the position while the block and the entity's saved data stay as they are, so
+     * a test can publish a group table that cannot reach the member, then make the member readable
+     * again and tick the source, exactly as a chunk that loads again does. No test can unload a
+     * chunk and drive those calls itself, so this switch stands in for it (#2166).
+     */
+    public static void TestTickContext_set_block_entity_unloaded(
+            long contextId, long levelId, double x, double y, double z, boolean unloaded) {
+        if (!requireTickContext("TestTickContext.set_block_entity_unloaded", contextId)) return;
+        String problem =
+                blockEntityPositionProblem("TestTickContext.set_block_entity_unloaded", x, y, z);
+        if (problem != null) {
+            Grug.hostFunctionErrorHappened(Grug.statePtr, problem);
+            return;
+        }
+        withEntity(
+                "TestTickContext.set_block_entity_unloaded",
+                "level",
+                levelId,
+                level -> {
+                    Object blockEntity = GrugCore.getAdapter().getBlockEntity(level, x, y, z);
+                    if (blockEntity == null) {
+                        Grug.hostFunctionErrorHappened(
+                                Grug.statePtr,
+                                "TestTickContext.set_block_entity_unloaded: There is no block"
+                                        + " entity at that position.");
+                        return;
+                    }
+                    GrugUnloadedBlockEntities.set(blockEntity, unloaded);
+                });
+    }
+
+    /** Why this position cannot be made unloaded, or null when it can. */
+    static String blockEntityPositionProblem(String call, double x, double y, double z) {
+        for (double position : new double[] {x, y, z}) {
+            if (!Double.isFinite(position)) {
+                return call
+                        + ": The position has to be finite, and was ("
+                        + x
+                        + ", "
+                        + y
+                        + ", "
+                        + z
+                        + ").";
+            }
+        }
+        return null;
+    }
+
     public static boolean Test_is_reference(long testId) {
         return GrugReference.isReferenceRun();
     }
@@ -2674,6 +2725,9 @@ public class HostFunctions {
                 level -> {
                     Object be = GrugCore.getAdapter().getBlockEntity(level, x, y, z);
                     // TODO: Should this not call Grug.hostFunctionErrorHappened when be is null?
+                    if (be != null && GrugUnloadedBlockEntities.isUnloaded(be)) {
+                        be = null;
+                    }
                     if (be != null) {
                         return GrugEntities.addEntity(
                                 GrugEntityType.Option,
