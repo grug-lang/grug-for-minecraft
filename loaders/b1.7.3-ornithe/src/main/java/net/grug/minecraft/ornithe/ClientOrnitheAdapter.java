@@ -100,10 +100,13 @@ public class ClientOrnitheAdapter extends OrnitheAdapter {
      * Performs a requested world reload on the client thread, and clears the pending flag once the
      * new world is ready, which is what the runner holds the next pass on.
      *
-     * <p>This is the boot path's own sequence: a fresh interaction manager, then {@code startGame},
-     * which saves and leaves the current world and loads the fixture save, then no screen. Doing it
-     * from the client tick rather than from the runner keeps the world replacement on the thread
-     * that owns it. See #2145.
+     * <p>This is the game's own "Save and quit to title" sequence: {@code setWorld(null)} leaves
+     * the current world, then {@code startGame} loads the fixture save and a fresh interaction
+     * manager drives it. The leave has to come first because {@code startGame} calls {@code
+     * setWorld(null)} itself only after its world-scope hook has run, and OSL config refuses a
+     * second world scope setup while the old one is still open (the failure run 47326705343 hit).
+     * Doing it from the client tick rather than from the runner keeps the world replacement on the
+     * thread that owns it. See #2145.
      */
     @GrugGenerated(
             "the reload runs only in the #2145 rejoin proof launch, whose coverage is not uploaded")
@@ -112,6 +115,7 @@ public class ClientOrnitheAdapter extends OrnitheAdapter {
             levelReloadRequested = false;
             System.out.println(
                     "[GRUG CI] Leaving the world and entering it again before the next pass");
+            minecraft.setWorld(null);
             minecraft.interactionManager = new SurvivalInteractionManager(minecraft);
             minecraft.startGame(SAVE_LEVEL, SAVE_LEVEL, 0L);
             minecraft.openScreen(null);
