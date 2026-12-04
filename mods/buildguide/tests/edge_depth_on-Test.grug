@@ -3,6 +3,12 @@
 # wall hides the lower half of the circle. The golden pins the sliver above the wall, which stays
 # the same while the depth test is on. The depth box is left at its default, which is on.
 step: number = 0
+
+# Absolute entry (#2126): the reset below, so a capture test that a mismatch ended before its own
+# restore cannot hand the next one a flipped config, a turned-on guide or a depth test that is off.
+reset_step: number = 0
+reset_baseline: number = -1
+overlay_path: string = "buildguide/code/buildguide-Overlay.grug"
 # Whether the room and the GUI scale are already asked for. Step 0 repeats every tick until the
 # world settles, and asking for the room again rebuilds it, which schedules its light again, so the
 # settle answer would never be true.
@@ -49,6 +55,45 @@ export tick(ctx: TestTickContext) {
         if not me.owned_screens_supported() or not me.world_overlay_supported() or me.on_dedicated_server() {
             return
         }
+        # Absolute entry (#2126): a mismatch throws and ends the suite before this test's own
+        # restore runs, so a later local rerun would start from whatever it had flipped. Writing the
+        # reference's default config and reloading the overlay makes the config values, the guide
+        # and the depth test absolute at entry instead of found. The reference run has no grug
+        # overlay to reload, so it keeps the state its own client starts with.
+        if not me.is_reference() {
+            if reset_step == 0 {
+                files: File = File.open(r"files")
+                files.write_text("config/buildguide.cfg", _entry_config())
+                reset_baseline = ctx.hot_reload_count(overlay_path)
+                ctx.set_mod_file_state(overlay_path, "invalid")
+                reset_step = 1
+                ctx.not_done()
+                return
+            }
+            if reset_step == 1 {
+                if ctx.hot_reload_count(overlay_path) <= reset_baseline {
+                    ctx.not_done()
+                    return
+                }
+                reset_baseline = ctx.hot_reload_count(overlay_path)
+                ctx.set_mod_file_state(overlay_path, "normal")
+                reset_step = 2
+                ctx.not_done()
+                return
+            }
+            if reset_step == 2 {
+                if ctx.hot_reload_count(overlay_path) <= reset_baseline {
+                    ctx.not_done()
+                    return
+                }
+                # A drawn frame after the reload is what makes the loader ask for the new overlay
+                # script and run its member scope again, and its world pass loads the config and
+                # this world's state, so the press that follows is not lost to a script the reload
+                # dropped. A capture is served at a frame's end, where the world pass has run.
+                ctx.screenshot().capture(0, 0, 1, 1)
+                reset_step = 3
+            }
+        }
         if not room {
             ctx.set_gui_scale(1)
             ctx.set_box_radius(13)
@@ -65,7 +110,7 @@ export tick(ctx: TestTickContext) {
         ox = Math.floor(feet.x())
         oy = Math.floor(feet.y())
         oz = Math.floor(feet.z())
-        # W7: a 5 by 2 wall of stone six blocks ahead, at the rows the circle's origin faces. It is
+        # The wall: 5 by 2 of stone six blocks ahead, at the rows the circle's origin faces. It is
         # placed before the screen is opened at all, because its frame is the guide-off baseline and
         # that has to be in the captured frame's screen state: an open screen hides the crosshair,
         # so a baseline taken while one is open differs from the capture by the crosshair alone and
@@ -217,7 +262,7 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 12 {
-        # W8: the enable box at (5, 5), 20 by 20, is off at the start of every test, so one click
+        # W7: the enable box at (5, 5), 20 by 20, is off at the start of every test, so one click
         # turns the guide on for the capture.
         ctx.click_screen(15, 15, 0)
         step = 13
@@ -278,7 +323,7 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 18 {
-        # W9: the 480-pixel square around the crosshair at (640, 360).
+        # W8: the 480-pixel square around the crosshair at (640, 360).
         # The capture is taken from a state that has stopped moving: forty captures of this crop have
         # to agree before the golden is compared, so a name still fading from green to white or a set
         # whose block count is not final yet cannot be pinned. See _settled.
@@ -293,7 +338,7 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 19 {
-        # W10: put the run back the way it was found, with the guide off.
+        # W9: put the run back the way it was found, with the guide off.
         _open(ctx)
         step = 20
         ctx.not_done()
@@ -424,4 +469,8 @@ local _settled(ctx: TestTickContext, x1: number, y1: number, x2: number, y2: num
     }
     settle_flip = not settle_flip
     return settle_run >= 39
+}
+
+local _entry_config() string {
+    return "asyncEnabled = true\nshapeListRandomColorsDefaultEnabled = false\npersistenceEnabled = false"
 }
