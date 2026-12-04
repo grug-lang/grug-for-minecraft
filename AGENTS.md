@@ -521,7 +521,11 @@ failure really is. `LOGGER.info` and `LOGGER.debug` are diagnostics, never a def
   and the only source of goldens, and a green smoketest means only that the tests we wrote pass. It
   covers logic and stubs every graphics call. A behaviour enters it only when a committed test asserts
   it and the real loader passes that test, and `mod_api.json` is its contract (`smoketest --contract`
-  lists the entries it lacks). Its hand-written code stays in one file, `smoketest.c`, in
+  lists the entries it lacks). A new `mod_api.json` entry lands with its implementation in
+  `smoketest.c`, or, when the call draws or measures a frame the host cannot observe, with a
+  `graphics` line in `contract_baseline.txt` saying why: the smoketest job runs on any pull request
+  that touches `mod_api.json`, and a missing entry with neither fails `pr gate`. Its hand-written
+  code stays in one file, `smoketest.c`, in
   banner-commented sections, with generated code beside it. Its coverage (lines and branches, 100%
   eventually) comes from `mods/coverage/` tests alone; C tests of pure helpers go in a separate
   `selftest` binary that never feeds it, with expected values from a real JDK where a number is

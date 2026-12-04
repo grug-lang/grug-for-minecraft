@@ -194,7 +194,7 @@ def main(argv: list[str]) -> int:
     problems.extend(check(missing, entries, args.final, new_entries))
     print(
         f"contract baseline: {len(missing)} missing, {len(entries)} listed,"
-        f" {len(set(missing) - entries.keys())} new, {len(entries.keys() - set(missing))} stale"
+        f" {len(set(missing) - entries.keys())} unlisted, {len(entries.keys() - set(missing))} stale"
     )
     for problem in problems:
         print(f"::error::contract: {problem}")
