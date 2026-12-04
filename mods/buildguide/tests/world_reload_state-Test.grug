@@ -5,10 +5,14 @@
 # which is what the next Escape writes.
 # The harness reloads the world between two passes of one launch. The CI step that runs this test
 # asks for it with GRUG_CI_REPEATS=2 and GRUG_CI_RELOAD_BETWEEN_REPEATS=1, and writes the config with
-# persistence on and a sentinel, so only that flow checks; a full-suite launch has no sentinel and
-# leaves the store exactly as it found it, as restart_state-Test does. The step also fails the run
-# unless the loader's own log says it left the world and came back, so a run that never reloaded
-# cannot pass green.
+# persistence on and a sentinel, so only that flow checks. The sentinel is armed with a word rather
+# than left empty, and the second pass consumes it by writing the other word, as restart_state-Test
+# does: a full-suite launch that kept an earlier run's store can tell an armed sentinel from a
+# consumed one and skips either way (#2163). A launch that finds a stale marker but no armed
+# sentinel must also skip, not run pass one against the fresh save: pass one writes the state and a
+# stone block, which only the dedicated flow may do. The step also fails the run unless the loader's
+# own log says it left the world and came back and the sentinel reads consumed, so a run that never
+# reloaded cannot pass green.
 # Pass one saves the state it holds (A), reads the file back, places a marker block outside the
 # room, then adds a set and closes with the chrome's X, which saves nothing: the file stays A while
 # the client holds B. Pass two finds the marker, reads the file and finds A, checks the world and
@@ -36,9 +40,12 @@ export tick(ctx: TestTickContext) {
         return
     }
     files: File = File.open(r"files")
-    if not files.exists(_proof_path()) {
-        # Only the reload proof step writes the sentinel. A full-suite launch must not read or write
-        # this world's state, or it would change what a later test sees.
+    if not _proof_armed() {
+        # Only the reload proof step writes the armed sentinel, and only the flow it starts can say
+        # what a leave and rejoin kept. A consumed sentinel means this store has already proven it,
+        # and a stale marker with no armed sentinel is a store an older run left: either way a
+        # full-suite launch must not read or write this world's state, or it would change what a
+        # later test sees, so it skips rather than rerunning pass one.
         return
     }
     if step == 0 {
@@ -198,6 +205,12 @@ export tick(ctx: TestTickContext) {
         saved: string = _saved_state(ctx, state_path)
         ctx.assert(saved != saved_text, "The set the X dropped before the leave should still be in the state, so Escape has to write it.")
         ctx.assert(_set_count(saved) == _set_count(saved_text) + 1, "The close after the rejoin should write the saved state plus the one set the X dropped, not the saved state alone.")
+        # One-shot: a pass consumes the sentinel once its checks pass, so a later full-suite launch
+        # on this machine skips rather than taking the strict branch without the reload it cannot see
+        # (#2163). A failed proof leaves it armed, and the CI step's wipe of the store is what starts
+        # a rerun, with the armed sentinel keeping any launch that skipped the wipe honest.
+        files.write_text(_proof_path(), _proof_consumed())
+        ctx.assert(not _proof_armed(), "A consumed sentinel has to read as unarmed, or a later full-suite launch would take the strict branch.")
         return
     }
 }
@@ -255,9 +268,25 @@ local _read_marker(ctx: TestTickContext) {
     }
 }
 
-# The sentinel the CI step writes with the config, so only the reload proof flow checks.
+# The sentinel the CI step writes with the config, so only the reload proof flow checks. It is armed
+# with the word `armed` rather than an empty file, because the second pass consumes it by writing
+# `consumed`: a full-suite launch that kept an earlier run's store can then tell an armed sentinel
+# from a consumed one, and it skips either way because it cannot prove what its reload kept (#2163).
 local _proof_path() string {
     return "config/world_reload_proof.txt"
+}
+
+local _proof_armed() bool {
+    files: File = File.open(r"files")
+    text: Option[string] = files.read_text(_proof_path())
+    if not text.has() {
+        return false
+    }
+    return text.unwrap() == "armed"
+}
+
+local _proof_consumed() string {
+    return "consumed"
 }
 
 # Where the first pass leaves the state the second one must find, apart from the state file so the
