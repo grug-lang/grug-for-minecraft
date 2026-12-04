@@ -1,6 +1,7 @@
-# Closing a screen while the cursor carries a stack is STUBBED, because the game hands that stack
-# back to the player's inventory, which the smoketest does not model: the screen still closes, which
-# is the logic this test asserts, but the hand it leaves behind is not the game's (#1287).
+# Closing a screen while the cursor carries a stack (#1287). The game hands that stack back to the
+# player's inventory when the container screen closes, so the hand holds it afterwards and the
+# cursor is empty. The inventory is empty, so the stack lands in the first free slot, the hotbar slot
+# the hand reads.
 started: bool = false
 
 export tick(ctx: TestTickContext) {
@@ -12,7 +13,15 @@ export tick(ctx: TestTickContext) {
         ctx.open_inventory(ctx.get_player())
         ctx.assert(ctx.screen_open(), "The screen should be open before it is closed.")
         ctx.set_carried_item(item_at(0))
+        ctx.assert(ctx.get_carried_item().has(), "The cursor should carry the item the close hands back.")
         ctx.close_screen()
         ctx.assert(not ctx.screen_open(), "The screen should close with a carried stack.")
+        held: Option[Item] = ctx.get_player().get_held_item()
+        ctx.assert(held.has(), "The hand should hold the stack the cursor carried after the close.")
+        if held.has() {
+            ctx.assert(equals(held.unwrap(), item_at(0)), "The hand should hold the item the cursor carried, not another one.")
+        }
+        ctx.assert(ctx.get_held_count(ctx.get_player()) == 1, "The hand should hold the one item the cursor carried.")
+        ctx.assert(not ctx.get_carried_item().has(), "The cursor should be empty after the close handed its stack back.")
     }
 }

@@ -153,6 +153,7 @@ enum kind {
     K_LIST_ROW_RESPONSE,
     K_RANDOM,
     K_BLOCKDROP,
+    K_RENDER_CTX,
 };
 // What a Screenshot's capture recorded, as GrugScreenshot holds it: the rectangle it read and a
 // token of the drawn state the frame had. Capturing replaces the entity in the game, so the fields
@@ -4489,6 +4490,20 @@ static union grug_value Level_get_block_drop(ARGS) {
 }
 REGISTER("Level", "get_block_drop", Level_get_block_drop);
 
+// TestTickContext.force_gc (#1586): the game asks the JVM for a full collection so a host entity a
+// test dropped is gone before the next assertion instead of at some GC the test cannot control.
+// This host frees everything deterministically, but a block entity dropped while one of its own
+// scripts runs is only marked until the outermost call returns (see free_be), so the call releases
+// those now. A test's own tick is not inside a script call, so in practice the list is empty and
+// the call is the no-op the deterministic host makes it, which keeps a test's shape the same here
+// as in the game.
+static union grug_value TTC_force_gc(ARGS) {
+    UNUSED;
+    reap_bes();
+    return none();
+}
+REGISTER("TestTickContext", "force_gc", TTC_force_gc);
+
 // Mod file states (the hot_reload*-Test files, expect_set_mod_file_state_*-Test). The real call rewrites the
 // file on disk and the engine's watcher reports the change; the smoketest rewrites nothing (a test must
 // never disturb the repository's mods) and counts a change per call that would have disturbed a file, which is
@@ -4532,6 +4547,18 @@ static union grug_value TTC_hot_reload_count(ARGS) {
     return num(m ? m->changes : 0);
 }
 REGISTER("TestTickContext", "hot_reload_count", TTC_hot_reload_count);
+// TestTickContext.reload_count (#1548): the game counts the reloads a loader has finished answering a
+// change to the path with, which is a step later than the engine's report. This host runs no loader
+// resource pipeline, so it has nothing to answer the report and a test that waited for that answer
+// would wait out its budget; the call answers the reports the engine made instead, which is all this
+// host can see, and marks the run STUBBED because no loader reload was observed.
+static union grug_value TTC_reload_count(ARGS) {
+    UNUSED;
+    stubbed = true;
+    struct modfile* m = modfile_of(a[1]._string, false);
+    return num(m ? m->changes : 0);
+}
+REGISTER("TestTickContext", "reload_count", TTC_reload_count);
 
 // Colors and GUIs (gui_*-Test, expect_gui_*-Test, use_block_same_tick-Test). A GUI is a layout builder: the
 // texture path, the crafting grids (each names nine inventory slots from its start), the crafting results,
@@ -4551,6 +4578,30 @@ static bool carried_has;
 static uint64_t carried_item;
 static double carried_count, carried_damage;
 static void clear_guis(void) { nguis = 0; screen_is_open = false; carried_has = false; }
+// Closing a container screen hands the cursor's stack back to the player, as the game's
+// AbstractContainerMenu.removed does through Player.placeItemBackInInventory: the stack goes into
+// the first free inventory slot, and only a full inventory drops it at the player's feet. An empty
+// inventory therefore puts it in the hotbar slot the hand reads, which is the slot give_to_player
+// fills and what close_screen_carried-Test asserts. The stack's damage has no slot here, because no
+// committed test carries a damaged one; the count and the item are what the hand reports.
+static void hand_back_carried(void) {
+    if (!carried_has) return;
+    carried_has = false;
+    for (size_t i = 0; i < INV_SLOTS; i++)  // SMOKETEST_EXCL_BRANCH: the committed test starts from an empty inventory, so slot 0 is free and the loop returns before it can run out
+        if (!inv[i].has) {  // SMOKETEST_EXCL_BRANCH: as the loop says, slot 0 is free, so an occupied slot is never met
+            // The first-person hand eases up when an empty hand takes an item, as set_held_item says.
+            if (i == 0) world_written(8);  // SMOKETEST_EXCL_BRANCH: the stack lands in slot 0, the slot the hand reads, which is what the test asserts
+            inv[i].has = true; inv[i].item = carried_item; inv[i].count = carried_count;
+            return;
+        }
+    // SMOKETEST_EXCL_START: no committed test fills all 36 slots, so the drop is never read, and
+    // the reason is give_to_player's: a loader's own give needs a different number of stacks to
+    // fill its inventory.
+    struct ent* e = ent_new();
+    e->x = origin_x; e->y = origin_y; e->z = origin_z;
+    e->item = carried_item; e->count = carried_count; e->spawned = true;
+    // SMOKETEST_EXCL_STOP
+}
 // Why Color.rgba refuses these values (the Java colorProblem message), or false when each is a whole number from 0 to 255.
 // SMOKETEST_EXCL_START: no committed test that reaches Color.rgba passes the smoketest yet; selftest.c checks the helper
 static bool color_problem(double r, double g, double b, double a, char* out, size_t cap) {
@@ -5273,6 +5324,57 @@ static union grug_value TTC_set_box_radius(ARGS) {
     return none();
 }
 REGISTER("TestTickContext", "set_box_radius", TTC_set_box_radius);
+
+// RenderContext (#201, #1586): the context of a chunk render pass, which a block entity's render()
+// draws its own geometry through. The smoketest has no chunk mesh, so the only pass it makes is the
+// one TestTickContext.mining_crack asks for: the boxes drawn are counted, which is how that call
+// learns whether the block has geometry of its own to draw the mining crack over. A box whose
+// corners are the wrong way round is reported and not drawn, as the game reports it, because the
+// game builds each face from the shape as it stands and a reversed axis would draw a culled mess.
+static uint64_t be_render_fn = UINT64_MAX;
+static long render_boxes;  // the boxes the render pass mining_crack is running has drawn so far
+static union grug_value RenderContext_draw_box(ARGS) {
+    UNUSED;
+    if (!pass_ctx(a, K_RENDER_CTX, "RenderContext.draw_box", "render")) return none();  // SMOKETEST_EXCL_BRANCH: only a test that saved a render context and used it after the pass could have it refused, and no committed test does
+    if (!(a[1]._number <= a[4]._number && a[2]._number <= a[5]._number && a[3]._number <= a[6]._number))  // SMOKETEST_EXCL_BRANCH: the one fixture draws all three axes reversed at once, so only the x comparison decides; a y-only or z-only reversal has no committed test
+        return fail("RenderContext.draw_box: The box was not recorded. Its corners have to be the right way round: the first of each pair is the near corner and must be no greater than the second, so draw_box(0, 0, 0, 1, 1, 1) and not draw_box(1, 0, 0, 0, 1, 1).");
+    render_boxes++;
+    return none();
+}
+REGISTER("RenderContext", "draw_box", RenderContext_draw_box);
+// TestTickContext.mining_crack (#201): the game shows the destroy-stage overlay over the block being
+// mined, and for a custom-rendered block it has to follow the geometry the block's own render() drew
+// rather than the cube the block replaced. 1.20.6 asks the block's baked model for its quads; the
+// other loaders draw one overlay pass from an explicit call. This host asks the block entity's own
+// render() for its boxes, the geometry every loader's overlay pass would draw, and answers whether
+// it drew any. A box the pass refuses fails the call, as the overlay's own pass would report it. The
+// game also checks that the pass left the block's shared shape a full cube; this host keeps no
+// shared block shape, so there is nothing it could leave behind. A block with no render of its own
+// keeps vanilla's cube, which always has geometry, so the answer is true. The block stays in place.
+static union grug_value TTC_mining_crack(ARGS) {
+    UNUSED;
+    if (!get_obj(a[1]._id, K_LEVEL)) return fail("TestTickContext.mining_crack: not a Level");  // SMOKETEST_EXCL_BRANCH: no committed test passes anything but a Level
+    long x = java_int(floor(a[2]._number)), y = java_int(floor(a[3]._number)), z = java_int(floor(a[4]._number));
+    struct block* b = find_block(x, y, z);
+    if (!b) return fail("TestTickContext.mining_crack: There is no block at %ld, %ld, %ld.", x, y, z);  // SMOKETEST_EXCL_BRANCH: the committed test places its block before it asks, so there is always one
+    long file = resolve_block(b->name);
+    if (file < 0 || !file_has_export(file, "render")) return boolean(true);  // SMOKETEST_EXCL_BRANCH: both committed tests ask about a block whose block entity draws, so vanilla's cube answer has no committed caller
+    struct be* e = be_at(x, y, z);
+    if (!e || !e->entity) return boolean(false);  // SMOKETEST_EXCL_BRANCH: a block whose script declares render has its block entity from the placement that made the block
+    char err[sizeof last_msg];
+    world_pass_serial = ++world_pass_count;
+    render_boxes = 0;
+    uint64_t ctx = new_obj(K_RENDER_CTX);
+    objs[ctx - 1].x = (double)world_pass_serial;
+    union grug_value arg = id(ctx);
+    bool ran = call_export(e->entity, be_render_fn, &arg, 1, err);
+    world_pass_serial = 0;
+    if (err[0]) return fail("%s", err);
+    if (!ran) return boolean(false);  // SMOKETEST_EXCL_BRANCH: file_has_export just proved the export exists, so only a missing one answers false
+    return boolean(render_boxes > 0);
+}
+REGISTER("TestTickContext", "mining_crack", TTC_mining_crack);
+
 // Screenshots (#1548, #1586). This host paints nothing, so a capture holds the rectangle it was
 // asked for and a token of the drawn state the frame had: the screen that is up, whether the test
 // mod's world overlay drew, and where the player stands. Two captures of one state are 0% changed
@@ -5509,18 +5611,17 @@ static union grug_value TTC_stall(ARGS) {
 REGISTER("TestTickContext", "stall", TTC_stall);
 REGISTER("TestInitContext", "stall", TTC_stall);
 // Closing a screen with an empty cursor is only a close. The game also hands a stack the cursor
-// still carries back to the player's inventory, which this host does not model, so a close with a
-// carried stack marks the run STUBBED.
+// still carries back to the player's inventory, which hand_back_carried models, so a close with a
+// carried stack leaves the hand holding it and the cursor empty.
 static union grug_value TTC_close_screen(ARGS) {
     UNUSED;
-    if (carried_has) stubbed = true;  // the carried stack is not handed back to the player
     bool container = screen_is_open;
     mod_screen_close_open();
     screen_is_open = false;
     // A container screen's close runs the same hook a mod screen's does, so the drawn mark it left
     // does not outlive it.
     if (container) note_screen_closed();
-    carried_has = false;
+    hand_back_carried();
     return none();
 }
 REGISTER("TestTickContext", "close_screen", TTC_close_screen);
@@ -8134,6 +8235,7 @@ int main(int argc, char** argv) {
     block_display_tick_fn = grug_get_on_fn_id(g_state, "Block", "display_tick");
     G.be_init = grug_get_on_fn_id(g_state, "BlockEntity", "init");
     G.be_tick = grug_get_on_fn_id(g_state, "BlockEntity", "tick");
+    be_render_fn = grug_get_on_fn_id(g_state, "BlockEntity", "render");
     be_inserted_fn = grug_get_on_fn_id(g_state, "BlockEntity", "item_inserted");
     be_output_taken_fn = grug_get_on_fn_id(g_state, "BlockEntity", "output_taken");
     be_neighbor_fn = grug_get_on_fn_id(g_state, "BlockEntity", "on_neighbor_change");
