@@ -28,3 +28,6 @@ RenderFrameContext.camera_yaw graphics: a frame's camera angle, which the host d
 RenderFrameContext.draw_item graphics: the host paints nothing
 RenderFrameContext.draw_model graphics: the host paints nothing
 RenderFrameContext.partial_tick graphics: the drawing-time interpolation between two ticks
+TestTickContext.force_gc stubbed: it frees the host's block entities deterministically instead of asking the JVM for a collection, so the call answers and marks the run STUBBED, #1586 item 1
+TestTickContext.mining_crack stubbed: it runs the block entity's render export because the host has no baked model, so the call answers and marks the run STUBBED, #1586 item 1
+TestTickContext.reload_count stubbed: it reports the engine's change count because the host runs no loader pipeline, so the call answers and marks the run STUBBED, #1586 item 1
