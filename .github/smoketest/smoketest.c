@@ -4320,12 +4320,13 @@ static union grug_value TTC_use_block(ARGS) {
     }
     // A vanilla container block opens its own screen on a right-click with nothing in hand; the
     // forwarded screen tests use a chest as the game's own screen because a loader does not ask
-    // overlays on a mod's GrugScreen (#1094). See open_vanilla_container. The export may have
-    // replaced the block at its own position, which frees the name read above, so the position is
-    // looked up again for the name this reads (decline_use_replaces_own_block-Test).
-    if (!handled && !inv[0].has) {
-        struct block* now = find_block(p[0], p[1], p[2]);
-        if (open_vanilla_container(now ? now->name : "minecraft:air")) return none();
+    // overlays on a mod's GrugScreen (#1094). See open_vanilla_container. Only a block with no grug
+    // file reaches it: the loader runs super.onUse on the block the click targeted after a grug
+    // export declines, so a container the export left in its place is never activated
+    // (decline_use_replaces_own_block-Test), and the name read before the export stays valid because
+    // no export ran to replace and free it.
+    if (!fi && !inv[0].has) {
+        if (open_vanilla_container(name)) return none();
     }
     if (handled || !inv[0].has) return none();
     long at[3];
@@ -6418,9 +6419,17 @@ static union grug_value TTC_stall(ARGS) {
     // The real stall sleeps the server-side test thread while the joined client keeps drawing, so
     // it gives the client a frame per 50 ms at the game's 20 a second, and a settle wait that asks
     // the client to have drawn the change comes true inside the stall (#1658). This host has one
-    // process, so those frames are the settle count alone: the call is STUBBED for the pause it
-    // does not take, which is what makes counting them enough.
-    for (int i = 0; i < (int) (a[1]._number / 50) && settle_ticks > 0; i++) settle_after_tick();
+    // process, so those frames are the settle count plus the frame pass each stands for: drawing
+    // the frame before its settle tick is what makes a redraw() the stall waits for rebuild the
+    // record a capture reads. The test's own tick does not run, which is the server thread's sleep.
+    for (int i = 0; i < (int) (a[1]._number / 50) && settle_ticks > 0; i++) {
+        draws_clear(&frame_draws);
+        frame_recording = true;
+        overlay_render_world();
+        frame_pass();
+        frame_recording = false;
+        settle_after_tick();
+    }
     return none();
 }
 REGISTER("TestTickContext", "stall", TTC_stall);
