@@ -364,9 +364,10 @@ jobs:
       # Whether the smoketest job (#1589) runs on a pull request: when its diff touches
       # .github/smoketest/, which smoketest-needed.py explains in this log, so a change to the tool
       # is checked, or touches mod_api.json, because a new entry needs its smoketest implementation
-      # (or a reasoned line in contract_baseline.txt) in the same change (#1548). Every other pull
-      # request and any doubt skips it: a porting agent runs it locally before pushing. Only an
-      # explicit true runs it.
+      # (or a reasoned line in contract_baseline.txt) in the same change (#1548). An explicit false
+      # from the script skips it, so a porting agent runs it locally before pushing. Any doubt runs
+      # it instead: the gate fails when the base commit cannot be read, and a skipped need counts as
+      # green, so defaulting to false would pass exactly the change the gate refuses.
       - name: Choose whether the smoketest job runs
         id: smoketest
         env:
@@ -375,10 +376,14 @@ jobs:
         run: |
           needed=false
           if [ "$EVENT" = pull_request ]; then
+            needed=true
             if [ -n "$BASE_SHA" ] && git fetch --quiet --no-tags --depth=1 origin "$BASE_SHA"; then
-              needed=$(python3 .github/scripts/smoketest-needed.py "$BASE_SHA" HEAD) || needed=false
+              answer=$(python3 .github/scripts/smoketest-needed.py "$BASE_SHA" HEAD) || answer=""
+              if [ "$answer" = "false" ]; then
+                needed=false
+              fi
             else
-              echo "Skipping the smoketest: the pull request's base commit '$BASE_SHA' could not be fetched."
+              echo "Running the smoketest: the pull request's base commit '$BASE_SHA' could not be fetched, and the gate fails on a base it cannot read."
             fi
           else
             echo "Skipping the smoketest: a $EVENT run is not a pull request."
@@ -1610,7 +1615,7 @@ jobs:
       # Set a repository variable to exactly `true` (`false`, `0` and empty leave it off) to make
       # that check a failure: SMOKETEST_ASSERT_CONTRACT (an entry of mod_api.json with no
       # implementation and not in contract_baseline.txt, and, with the variable on, any entry there
-      # still marked temporary rather than graphical), SMOKETEST_ASSERT_COVERAGE (below 100% line
+      # still marked temporary or stubbed rather than graphical), SMOKETEST_ASSERT_COVERAGE (below 100% line
       # coverage of smoketest.c from mods/coverage/'s tests) and SMOKETEST_ASSERT_TESTS (a failing
       # test). The contract baseline always fails a new gap or a stale line, whatever the variables;
       # the other two are off until the host's core exists (#1586). A run that prints no PASS or

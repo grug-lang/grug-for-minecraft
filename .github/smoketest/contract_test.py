@@ -155,6 +155,12 @@ class CheckTest(unittest.TestCase):
             kinds, {"Level.get_mob_cap": "temporary", "RenderContext.draw_box": "graphics"}
         )
 
+    def test_a_base_kind_with_no_space_before_its_reason_is_still_that_kind(self):
+        # parse_baseline accepts ``temporary:x``, so the base reader has to read the kind as
+        # temporary rather than ``temporary:x``, or the closure relabel rule misses it.
+        kinds = contract.baseline_kinds("Something.odd temporary:x\n")
+        self.assertEqual(kinds, {"Something.odd": "temporary"})
+
     def test_a_base_line_it_cannot_parse_still_names_its_entry_and_kind(self):
         # The base is read to judge this change only, so a malformed line there is not this
         # change's to report; it must still stop its entry from looking new.
