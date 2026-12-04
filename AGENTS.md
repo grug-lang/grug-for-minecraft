@@ -300,7 +300,10 @@ build batch with `./gradlew --stop` in that loader's directory.
   the newest too, so cancelling the check's own dispatch costs the next four hours' check while
   giving no verdict, and only a second dispatch of `main` makes one a duplicate. The dispatch is the
   check itself: a red one is a red `main`, attributed and fixed forward as usual. A release dispatch
-  satisfies it for the next four hours.
+  satisfies it for the next four hours. A run on `main` is not cancelled to free the pool: a
+  run-level cancel ends every job of it at once, so whatever it had spent buys no verdict (8 such
+  runs cost 4,848 minutes, 52% of that day's merge-run time, on 2026-12-04), and the jobs' own
+  `timeout-minutes` already bound a run that is genuinely stuck.
 - A release is published every Sunday at 12:00 CET (11:00 UTC) from `main`'s head, and every Sunday
   gets a new tag, so the orchestrator merges the `mod_version` bump before 11:00Z: a patch bump by
   default, a minor bump when the week's merges added a feature, and a major bump on an incompatible
