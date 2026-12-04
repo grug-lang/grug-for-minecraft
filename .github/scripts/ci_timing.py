@@ -65,22 +65,25 @@ def parse_step(step: dict) -> Span | None:
 
 
 def parse_jobs(raw: list[dict]) -> list[Span]:
-    """Turn API job objects into spans, dropping jobs that never ran (skipped or cancelled queued)."""
+    """Turn API job objects into spans, dropping jobs that never held a runner.
+
+    A skipped or queued-and-cancelled job usually has no timestamps at all. In a rerun it can carry
+    a pair anyway, with the second attempt's start after its completion, and summing that pair
+    reports negative runner time for the run (#2208).
+    """
     jobs = []
     for job in raw:
         if not job.get("started_at") or not job.get("completed_at"):
             continue
+        if job.get("conclusion") == "skipped":
+            continue
+        started = parse_time(job["started_at"])
+        completed = parse_time(job["completed_at"])
+        if completed < started:
+            continue
         steps = tuple(s for s in map(parse_step, job.get("steps") or []) if s is not None)
         created = parse_time(job["created_at"]) if job.get("created_at") else None
-        jobs.append(
-            Span(
-                job["name"],
-                created,
-                parse_time(job["started_at"]),
-                parse_time(job["completed_at"]),
-                steps,
-            )
-        )
+        jobs.append(Span(job["name"], created, started, completed, steps))
     return jobs
 
 

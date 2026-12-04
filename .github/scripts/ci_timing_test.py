@@ -46,6 +46,18 @@ class CiTimingTest(unittest.TestCase):
         skipped = {"name": "skipped", "created_at": at(0), "started_at": None, "completed_at": None}
         self.assertEqual([j.name for j in parse_jobs([skipped, job("ran", 0, 0, 5)])], ["ran"])
 
+    def test_a_reruns_skipped_job_does_not_subtract_its_time(self):
+        # A rerun reports a skipped job whose start is after its completion (#2208).
+        skipped = job("skipped", 0, 50, 40)
+        skipped["conclusion"] = "skipped"
+        jobs = parse_jobs([skipped, job("ran", 0, 0, 5)])
+        self.assertEqual([j.name for j in jobs], ["ran"])
+        self.assertIn("1 jobs, 5s of runner time", report(jobs))
+
+    def test_a_job_whose_times_are_inverted_is_dropped(self):
+        jobs = parse_jobs([job("inverted", 0, 50, 40), job("ran", 0, 0, 5)])
+        self.assertEqual([j.name for j in jobs], ["ran"])
+
     def test_a_skipped_step_is_dropped(self):
         raw = job("a", 0, 0, 20, [("setup", 0, 5)])
         raw["steps"].append({"name": "skipped", "started_at": None, "completed_at": None})
