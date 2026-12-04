@@ -17,6 +17,12 @@
 # client's copy of them, which is the copy the frame pass draws, and for a frame drawn after it: the
 # energy is a number that pass reads, so no mesh and no light depends on it, and the full settle is not
 # repeated for it. See _showed, _drawn and #1811.
+# Every wait in this file is bounded in ticks, because none of them can be satisfied late: an
+# unpowered engine only loses energy, so a copy that never takes the set, or a frame not drawn before
+# the stage has gone, leaves a wait that can never be satisfied, and the tick budget then reported
+# only that the test never stopped. Each bound instead fails naming what was missing: the scene's own
+# settle or light, the copy's energy for that engine, or the frame's settle after the numbers were
+# set (#2181).
 # Where the leftmost engine is, which is where the row starts, one block apart towards +x.
 ex: number = 0
 ey: number = 0
@@ -33,6 +39,26 @@ changed: bool = false
 # Whether the block swap that gives the renderer work after the numbers are set has been made. See
 # _drawn.
 swapped: bool = false
+
+# How many ticks each wait has missed its condition in a row, so a wait that can never be satisfied
+# fails naming itself instead of spending the test's 2000-tick budget. No wait in this file can be
+# satisfied late, which is why every one of them is bounded: an unpowered engine loses one energy a
+# tick, so the client's copy leaves the capture's stage 244 ticks after the set, and a copy that
+# never takes the set has no stage to wait for at all. See _ready, _showed, _drawn and #2181.
+# The bound on the two waits after the numbers are set is 200 ticks, inside that 244, so the failure
+# names the copy while the energy it reports still belongs to the stage the capture asked for, and it
+# is far past the packet and the two frames either wait needs. The bound on the scene's own wait is
+# 1500 ticks, because a busy runner builds and meshes the room for a while; a scene that is not ready
+# in three quarters of the whole budget is not going to be. Each is cut to the ticks left before the
+# budget, less 50, so a wait that starts late in the test still names itself before the budget does.
+ready_ticks: number = 0
+copy_ticks: number = 0
+drawn_ticks: number = 0
+
+# Which of _ready's waits is the one that has been missed: 1 and 2 are the world settling after the
+# engines are placed and after the remesh swap, 3 and 4 are the client's copy of the light at the
+# left and the right engine. _ready_message names the one a failure tripped on.
+ready_wait: number = 0
 
 # The waits before each capture, as coverage_render-Test.grug explains them. See _ready.
 settled_ticks: number = 0
@@ -60,6 +86,11 @@ export tick(ctx: TestTickContext) {
     # then a frame drawn after it. See _ready, _showed and _drawn.
     if not changed {
         if not _ready(ctx) {
+            ready_ticks = ready_ticks + 1
+            if ready_ticks >= Math.min(1500, 1950 - ctx.current_tick()) {
+                ctx.assert(false, _ready_message())
+                return
+            }
             ctx.not_done()
             return
         }
@@ -70,6 +101,8 @@ export tick(ctx: TestTickContext) {
         }
         changed = true
         swapped = false
+        copy_ticks = 0
+        drawn_ticks = 0
         if me.is_reference() {
             # The reference's engines are the real TileEngine, and load_nbt replaced each one with a
             # tile loaded from its NBT and redrew the block, so its capture has to wait for frames
@@ -86,15 +119,33 @@ export tick(ctx: TestTickContext) {
 
     if me.is_reference() {
         if not _ready(ctx) {
+            ready_ticks = ready_ticks + 1
+            if ready_ticks >= Math.min(1500, 1950 - ctx.current_tick()) {
+                ctx.assert(false, _ready_message())
+                return
+            }
             ctx.not_done()
             return
         }
-    } else if not _showed(ctx) {
-        ctx.not_done()
-        return
-    } else if not _drawn(ctx) {
-        ctx.not_done()
-        return
+    } else {
+        if not _showed(ctx) {
+            copy_ticks = copy_ticks + 1
+            if copy_ticks >= Math.min(200, 1950 - ctx.current_tick()) {
+                ctx.assert(false, _missing_message(ctx))
+                return
+            }
+            ctx.not_done()
+            return
+        }
+        if not _drawn(ctx) {
+            drawn_ticks = drawn_ticks + 1
+            if drawn_ticks >= Math.min(200, 1950 - ctx.current_tick()) {
+                ctx.assert(false, _drawn_message())
+                return
+            }
+            ctx.not_done()
+            return
+        }
     }
 
     # Both runs compare against the same committed pixels, because the port draws the engine from the
@@ -174,7 +225,8 @@ local _engine(ctx: TestTickContext, i: number) BlockEntity {
 # One save is made per engine, and a send carries the whole saved data, so a copy that holds the energy
 # holds the facing and the progress saved with it. A capture alone cannot say the numbers arrived: a
 # section built again or a light step moves a frame too (#1162). This is not enough on its own to take
-# the capture, though, because a client's copy is its own: see _drawn.
+# the capture, though, because a client's copy is its own: see _drawn. The wait that calls this is
+# bounded, and _missing_message says what the copy held when the bound tripped (#2181).
 local _showed(ctx: TestTickContext) bool {
     i: number = 0
     while i < 6 {
@@ -193,6 +245,8 @@ local _showed(ctx: TestTickContext) bool {
 # numbers already in the copy, while every dedicated leg passed. A block swap outside the crop is work
 # the renderer owes, so a settled answer can only come from a frame drawn after the set, and that
 # frame's pass reads the numbers. The light has not changed since _ready, so that wait is not repeated.
+# The wait that calls this is bounded, because a settle that never came left the copy's energy falling
+# out of its stage and then no wait could be satisfied (#2181).
 local _drawn(ctx: TestTickContext) bool {
     if not swapped {
         _force_remesh(ctx)
@@ -214,28 +268,110 @@ local _in_stage(energy: number) bool {
     return energy > 750
 }
 
+# The message a copy that never took the numbers fails with: which engine's copy, the energy that copy
+# held, and how long the wait ran. It is built only when the bound trips, because each read is a control
+# round trip on a dedicated leg, and it names the copy the frame pass draws rather than leaving the tick
+# budget to say the test forgot to stop. An energy of 0 is the copy holding no save at all, which on a
+# singleplayer leg is a block entity that was replaced after the set; any other value out of the stage
+# is a copy that took the set and then outlasted it (#2181).
+local _missing_message(ctx: TestTickContext) string {
+    i: number = 0
+    while i < 6 {
+        energy: number = ctx.client_saved_number(_engine(ctx, i), "energy")
+        if not _in_stage(energy) {
+            text: string = String.concat("The client's copy of engine ", String.from_number(i))
+            text = String.concat(text, " holds energy ")
+            text = String.concat(text, String.from_number(energy))
+            text = String.concat(text, " after ")
+            text = String.concat(text, String.from_number(copy_ticks))
+            text = String.concat(text, " ticks, which is not the ")
+            text = String.concat(text, _stage_name())
+            text = String.concat(text, " stage this capture draws.")
+            if energy <= 0 {
+                text = String.concat(text, " The copy never took the set.")
+            }
+            return text
+        }
+        i = i + 1
+    }
+    return "The client's copy of every engine held the stage as the bound tripped, so the copy was late."
+}
+
+# The stage this capture pins, for the messages above.
+local _stage_name() string {
+    if capture == 0 {
+        return "green"
+    }
+    return "red"
+}
+
+# The message a frame that was never drawn fails with: the swap gave the renderer its work, so the wait
+# is for a settled frame after the numbers were set, and a settle that outlasts the bound would have let
+# the copy's energy fall out of its stage while no frame read it (#2181).
+local _drawn_message() string {
+    text: string = "The world did not settle within "
+    text = String.concat(text, String.from_number(drawn_ticks))
+    text = String.concat(text, " ticks of the swap that gives the renderer work, so no frame was")
+    text = String.concat(text, " drawn after the engine numbers were set.")
+    return text
+}
+
+# The message a scene that was never ready fails with, named by the wait _ready was in when its bound
+# tripped. The settle waits say the world, so they cover a block that was placed and never answered or a
+# mesh that was never drawn; the light waits name the engine whose copy of the light never arrived,
+# which is what the b1.7.3-stationapi dedicated leg of #1695 missed (#2181).
+local _ready_message() string {
+    if ready_wait == 1 {
+        text: string = "The world did not settle within "
+        text = String.concat(text, String.from_number(ready_ticks))
+        text = String.concat(text, " ticks of the engines being placed.")
+        return text
+    }
+    if ready_wait == 2 {
+        text: string = "The world did not settle within "
+        text = String.concat(text, String.from_number(ready_ticks))
+        text = String.concat(text, " ticks of the swap that dirties the wall's sections.")
+        return text
+    }
+    text: string = "The client's copy of the light at the "
+    if ready_wait == 4 {
+        text = String.concat(text, "right")
+    } else {
+        text = String.concat(text, "left")
+    }
+    text = String.concat(text, " engine had not arrived within ")
+    text = String.concat(text, String.from_number(ready_ticks))
+    text = String.concat(text, " ticks.")
+    return text
+}
+
 # Whether the frame is ready for a capture: the same waits as coverage_render-Test.grug, for the
 # light to settle, for the section to be meshed again from it, and for that mesh to be drawn. The port
 # runs it before the engines' numbers are set, which says the scene they are drawn on is the settled
 # one; the reference runs it after load_nbt too, where its swap is also the anchor for the edit. The
-# port's anchor is _drawn.
+# port's anchor is _drawn. None of these waits can be satisfied late, so the caller bounds them, and
+# each false return records which wait it was for _ready_message (#2181).
 local _ready(ctx: TestTickContext) bool {
     if not ctx.world_settled() {
         settled_ticks = 0
+        ready_wait = 1
         return false
     }
     if settled_ticks < 5 {
         settled_ticks = settled_ticks + 1
+        ready_wait = 1
         return false
     }
     if not remeshed {
         _force_remesh(ctx)
         remeshed = true
+        ready_wait = 2
         return false
     }
     # The swap's blocks have to reach the client and the mesh they scheduled has to be drawn, which
     # is what the fixed tick hold used to stand in for. See coverage_render, #259 and #804.
     if not ctx.world_settled() {
+        ready_wait = 2
         return false
     }
     # An engine is drawn with the light of its own cell, read from the client's world when the frame
@@ -243,11 +379,14 @@ local _ready(ctx: TestTickContext) bool {
     # well as block, is the server's yet: the b1.7.3-stationapi dedicated leg drew the engines at
     # full brightness in a scene whose golden is dim (#1695). So the capture waits on that light.
     if not ctx.light_applied(ex, ey, ez) {
+        ready_wait = 3
         return false
     }
     if not ctx.light_applied(ex + 5, ey, ez) {
+        ready_wait = 4
         return false
     }
+    ready_ticks = 0
     return true
 }
 
