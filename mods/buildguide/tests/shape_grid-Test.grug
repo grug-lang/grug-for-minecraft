@@ -4,15 +4,31 @@
 # counts and the three offsets together. The room is built at radius 20 so that all three of the
 # grid's Z layers, which stand at twelve, fifteen and eighteen blocks, are in front of its far wall:
 # at the default radius the wall at fourteen blocks hid the last two, and the golden pinned only the
-# first (#2127). The panel itself is not part of this capture, because a world capture crops the
-# world around the crosshair. The set is built on the Shape list tab, whose Add appends iShapeNew at
-# the player's feet, and the origin is then shifted twelve blocks along Z with the Shape tab's own +
-# button.
+# first (#2127). The X=6 cell of the nearest layer meets the crop's left edge, so the frame holds
+# eight whole cells and a 2-pixel sliver of the ninth (4 pixels on a1.1.2), not all nine; the room
+# still has to hold every cell so no wall hides one that is in frame. The panel itself is not part of
+# this capture, because a world capture crops the world around the crosshair. The set is built on
+# the Shape list tab, whose Add appends iShapeNew at the player's feet, and the origin is then
+# shifted twelve blocks along Z with the Shape tab's own + button.
 step: number = 0
+
+# Absolute entry (#2126): the reset below, so a capture test that a mismatch ended before its own
+# restore cannot hand the next one a flipped config, a turned-on guide or a depth test that is off.
+reset_step: number = 0
+reset_baseline: number = -1
+overlay_path: string = "buildguide/code/buildguide-Overlay.grug"
 # The room's radius. The grid's last Z layer stands at oz + 12 + 2 * 3 and its last X offset at
 # ox + 6, so the walls have to sit past both or the capture pins only the cells the walls leave in
 # front of them (#2127).
 room_radius: number = 20
+# The ShapeGrid registry defaults this fixture drives, and the origin shift its + clicks apply.
+# Naming them keeps the check at step 11 reading the fixture instead of repeating its numbers.
+grid_steps: number = 3
+grid_offset: number = 3
+origin_shift: number = 12
+# The layer the room's clear erases and this test puts back at the end, so a later test that
+# steps off its own room finds the ground every other room leaves.
+fill_z: number = 0
 # Whether the room and the GUI scale are already asked for. Step 0 repeats every tick until the
 # world settles, and asking for the room again rebuilds it, which schedules its light again, so the
 # settle answer would never be true.
@@ -50,6 +66,45 @@ export tick(ctx: TestTickContext) {
         # player stands in, which is the row a fresh set's origin lands on.
         if not me.owned_screens_supported() or not me.world_overlay_supported() or me.on_dedicated_server() {
             return
+        }
+        # Absolute entry (#2126): a mismatch throws and ends the suite before this test's own
+        # restore runs, so a later local rerun would start from whatever it had flipped. Writing the
+        # reference's default config and reloading the overlay makes the config values, the guide
+        # and the depth test absolute at entry instead of found. The reference run has no grug
+        # overlay to reload, so it keeps the state its own client starts with.
+        if not me.is_reference() {
+            if reset_step == 0 {
+                files: File = File.open(r"files")
+                files.write_text("config/buildguide.cfg", _entry_config())
+                reset_baseline = ctx.hot_reload_count(overlay_path)
+                ctx.set_mod_file_state(overlay_path, "invalid")
+                reset_step = 1
+                ctx.not_done()
+                return
+            }
+            if reset_step == 1 {
+                if ctx.hot_reload_count(overlay_path) <= reset_baseline {
+                    ctx.not_done()
+                    return
+                }
+                reset_baseline = ctx.hot_reload_count(overlay_path)
+                ctx.set_mod_file_state(overlay_path, "normal")
+                reset_step = 2
+                ctx.not_done()
+                return
+            }
+            if reset_step == 2 {
+                if ctx.hot_reload_count(overlay_path) <= reset_baseline {
+                    ctx.not_done()
+                    return
+                }
+                # A drawn frame after the reload is what makes the loader ask for the new overlay
+                # script and run its member scope again, and its world pass loads the config and
+                # this world's state, so the press that follows is not lost to a script the reload
+                # dropped. A capture is served at a frame's end, where the world pass has run.
+                ctx.screenshot().capture(0, 0, 1, 1)
+                reset_step = 3
+            }
         }
         if not room {
             ctx.set_gui_scale(1)
@@ -181,32 +236,24 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 11 {
-        # W6: the origin Z row's + at (145, 175), 20 by 20, shifts the set one block ahead; 12
-        # clicks put the origin at oz + 12, the block the player's yaw 0 faces.
+        # W6: the origin Z row's + at (145, 175), 20 by 20, shifts the set one block ahead; the
+        # clicks put the origin at oz + origin_shift, the block the player's yaw 0 faces.
         ctx.click_screen(155, 185, 0)
         shifts = shifts + 1
-        if shifts < 12 {
+        if shifts < origin_shift {
             ctx.not_done()
             return
         }
+        # The grid's cells are the Z layers at shifts + layer * grid_offset and the X offsets at
+        # column * grid_offset, from the registry defaults. The far wall has to stand past the last
+        # Z layer with the cell's own block included, or the wall hides it; the X extent is checked
+        # the same way even though radius 20 leaves it slack (the smallest radius that would hide it
+        # is 7). The frame's left edge is a property of the crop, not of the room: it cuts the X=6
+        # cell of the nearest layer to the sliver the header names, which is why this room check
+        # keeps every cell inside the room instead of counting cells in the frame (#2127).
+        ctx.assert(shifts + (grid_steps - 1) * grid_offset + 1 <= room_radius, "The far wall has to stand past the grid's last Z layer.")
+        ctx.assert((grid_steps - 1) * grid_offset + 1 <= room_radius, "The side wall has to stand past the grid's last X offset.")
         shifts = 0
-        # The grid's nine cells, three Z layers by three X offsets at the registry defaults, all
-        # have to stand inside the room: a cell at the far wall or behind it is hidden by the wall,
-        # so the capture would not pin the layers the header says it does (#2127). This counts the
-        # fixture's own positions rather than trusting the capture to show what it claims.
-        positions: number = 0
-        layer: number = 0
-        while layer < 3 {
-            column: number = 0
-            while column < 3 {
-                if 12 + layer * 3 < room_radius and column * 3 < room_radius {
-                    positions = positions + 1
-                }
-                column = column + 1
-            }
-            layer = layer + 1
-        }
-        ctx.assert(positions == 9, "The room has to hold all nine grid cells, or a wall hides one.")
         step = 12
         ctx.not_done()
         return
@@ -335,6 +382,48 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 24 {
+        # The radius-20 room's clear is 43 wide and reaches oy - 22, five blocks outside the test
+        # area and five deeper than the oy - 15 a radius-13 room leaves. That erases the oy - 16
+        # layer edge_huge_radius puts back, and edge_* runs before shape_*, so restore the layer
+        # here or a later test that steps off its own room falls into this shaft.
+        fill_z = oz - 16
+        step = 25
+        ctx.not_done()
+        return
+    }
+
+    if step == 25 {
+        # One 33-wide row per tick: 1.2.5 relights the neighbourhood after every placement outside a
+        # batch, and the whole layer at once is a long stall there.
+        level: Level = ctx.get_client_level()
+        x: number = ox - 16
+        while x <= ox + 16 {
+            level.place_block(x, oy - 16, fill_z, "minecraft:stone")
+            x = x + 1
+        }
+        fill_z = fill_z + 1
+        if fill_z <= oz + 16 {
+            ctx.not_done()
+            return
+        }
+        step = 26
+        ctx.not_done()
+        return
+    }
+
+    if step == 26 {
+        if not ctx.world_settled() {
+            # This layer is a large edit on the slower legs, so the wait ends on the condition and
+            # the test's own tick budget bounds it, as the room's settle at the top does.
+            ctx.not_done()
+            return
+        }
+        step = 27
+        ctx.not_done()
+        return
+    }
+
+    if step == 27 {
         # Put the client's GUI scale back to the one its own automatic setting picks for the
         # runner's 1280 by 720 window, so a later test that sets no scale finds the layout this
         # one did. The capture above ran at the scale this test set.
@@ -413,4 +502,8 @@ local _settled(ctx: TestTickContext, x1: number, y1: number, x2: number, y2: num
     }
     settle_flip = not settle_flip
     return settle_run >= 39
+}
+
+local _entry_config() string {
+    return "asyncEnabled = true\nshapeListRandomColorsDefaultEnabled = false\npersistenceEnabled = false"
 }
