@@ -1159,7 +1159,9 @@ jobs:
           touch "$wiped"
           mkdir -p "$store/config"
           printf 'asyncEnabled = true\nshapeListRandomColorsDefaultEnabled = false\npersistenceEnabled = true\n' > "$store/config/buildguide.cfg"
-          : > "$store/config/restart_proof.txt"
+          # Armed, not empty: the test consumes it on a pass, so a later full-suite launch on this
+          # machine can tell an armed sentinel from a consumed one and skips either way (#2163).
+          printf 'armed' > "$store/config/restart_proof.txt"
           xvfb-run -a -s "-screen 0 1280x720x24 +extension RANDR +extension GLX" .github/scripts/run-loader.sh "${{ matrix.dir }}" run
           marker="$store/config/restart_state.txt"
           # Refuse a store path that missed the mod's writable root, or a wipe that did not reach it:

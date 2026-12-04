@@ -758,26 +758,32 @@ export tick(ctx: TestTickContext) {
     }
 }
 
-# The state text the mod saved for this world, which is the one file under buildguide that holds a
-# set. A test that runs before the first save gets an empty directory and fails the assertion.
+# The state text the mod saved for this world. A test that runs before the first save has no such
+# file and fails the assertion.
 
 local _saved_state(ctx: TestTickContext) string {
     files: File = File.open(r"files")
-    count: number = files.entry_count("buildguide")
-    i: number = 0
-    while i < count {
-        name: string = files.entry_name("buildguide", i)
-        text: Option[string] = files.read_text(String.concat("buildguide/", name))
-        if text.has() {
-            state: string = text.unwrap()
-            if String.index_of(state, "shapeSet=") >= 0 {
-                return state
-            }
-        }
-        i = i + 1
+    text: Option[string] = files.read_text(_state_file())
+    ctx.assert(text.has(), "The close should have saved this world's state file.")
+    if not text.has() {
+        return ""
     }
-    ctx.assert(false, "The close should have saved a state with a set.")
-    return ""
+    return text.unwrap()
+}
+
+# The file the mod names from the world and its dimension, as a literal: the name the reference's
+# AbstractStateManager builds for this test save, not the same derivation the port runs, so a port
+# that renames the file, or keys it on a different world name, fails to read it. The test save is
+# named World1 on a1.1.2_01 and 1.2.5 and New World on both b1.7.3 loaders and 1.20.6, and every
+# loader answers the overworld's dimension key as overworld, whose ":" the mod's sanitiser turns into
+# a dot.
+
+local _state_file() string {
+    world: string = "New World"
+    if me.loader_name() == "a1.1.2_01-ornithe" or me.loader_name() == "1.2.5-forge" {
+        world = "World1"
+    }
+    return String.concat("buildguide/", String.concat(world, "@minecraft.overworld.dat"))
 }
 
 # The shapeColour field's four values, from the saved state, as one text.

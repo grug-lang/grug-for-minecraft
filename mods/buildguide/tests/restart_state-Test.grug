@@ -7,9 +7,12 @@
 # The CI step that starts the first launch writes that config, because the mod reads it before any
 # test can, and a sentinel that marks the store as the dedicated flow's; the test itself does not
 # touch the config, so a normal single-launch run leaves it exactly as it found it and every other
-# test sees the same file it would have seen. A repeated full-suite launch has no sentinel and skips
-# the check rather than reading a load it cannot see. In the dedicated flow this test runs alone, so
-# a state file that changed between the world-entry load and the read is a failure, not a skip.
+# test sees the same file it would have seen. A repeated full-suite launch has no armed sentinel and
+# skips the check rather than reading a load it cannot see. In the dedicated flow this test runs
+# alone, so a state file that changed between the world-entry load and the read is a failure, not a
+# skip. The sentinel is one-shot: the second launch marks it consumed once its checks pass, because a
+# sentinel left armed would make a later full-suite launch on the same machine take the strict branch
+# and read a load whose world-entry frame is long past (#2163).
 # The first pass, which is any launch that finds no marker, writes the armed state and the marker,
 # then reads both back: that is the half a normal single-launch run proves. A later pass finds the
 # marker, which holds the armed text. The world-entry load has already run, so the state the mod
@@ -46,10 +49,11 @@ export tick(ctx: TestTickContext) {
             return
         }
         expected = files.read_text(_marker_path()).unwrap()
-        if not files.exists(_proof_path()) {
+        if not _proof_armed() {
             # A full-suite launch on a machine that kept the file store from an earlier run finds a
-            # marker but no proof sentinel. Only the dedicated two-launch flow writes it, and only
-            # that flow can say what the world-entry load read.
+            # marker but no armed proof sentinel. Only the dedicated two-launch flow writes it, only
+            # that flow can say what the world-entry load read, and its second launch consumes it, so
+            # a later launch skips instead of taking the strict branch.
             return
         }
         if not files.exists(state_path) {
@@ -98,6 +102,10 @@ export tick(ctx: TestTickContext) {
         saved: string = files.read_text(state_path).unwrap()
         ctx.assert(String.length(saved) > 0, "The close should have saved the state the launch is holding.")
         ctx.assert(saved == expected, "The close should save the state the first launch wrote; a fresh circle at the default radius means the file was not loaded at world entry.")
+        # One-shot: only a pass consumes the sentinel, so a failed proof stays armed for its rerun and
+        # the next full-suite launch on this machine skips a load it cannot see (#2163).
+        files.write_text(_proof_path(), _proof_consumed())
+        ctx.assert(not _proof_armed(), "A consumed sentinel has to read as unarmed, or a later full-suite launch would take the strict branch.")
         return
     }
 }
@@ -122,10 +130,29 @@ local _marker_path() string {
 }
 
 # The sentinel the CI step writes with the config, so the second launch of the dedicated flow is the
-# only one that checks. A full-suite launch that kept an earlier run's store has the marker too, and
-# it cannot prove what its world-entry load read, so it skips.
+# only one that checks. It is armed with a word rather than an empty file, because the second launch
+# consumes it by writing the other word: a full-suite launch that kept an earlier run's store can then
+# tell an armed sentinel from a consumed one, and it skips either way because it cannot prove what its
+# world-entry load read.
 local _proof_path() string {
     return "config/restart_proof.txt"
+}
+
+local _proof_armed() bool {
+    files: File = File.open(r"files")
+    text: Option[string] = files.read_text(_proof_path())
+    if not text.has() {
+        return false
+    }
+    return text.unwrap() == _proof_armed_text()
+}
+
+local _proof_armed_text() string {
+    return "armed"
+}
+
+local _proof_consumed() string {
+    return "consumed"
 }
 
 # The state a fresh load would not produce: one circle of radius 7.0 and thickness 3 at origin 1,2,3,
