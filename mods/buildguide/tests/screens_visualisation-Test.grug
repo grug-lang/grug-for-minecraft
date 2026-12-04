@@ -24,6 +24,11 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
+        # GUI scale 1, so the whole reference layout is reachable. At the runner's own scale the
+        # screen is 426 by 240, and a press below y 240, where the cube-size sliders and buttons
+        # sit, is clamped to the bottom edge, so the Set press never reaches its button. The capture
+        # tests set the same scale and put the client's own back at the end.
+        ctx.set_gui_scale(1)
         # The persistence value the config file holds before the test. Every save below needs it on,
         # because a reference screen close only writes the state when persistence is enabled.
         step = 1
@@ -563,6 +568,9 @@ export tick(ctx: TestTickContext) {
         ctx.assert(_number_field(state, "shapeCubeSize") == 0.6, "The restore should write the default shape cube size.")
         ctx.assert(_number_field(state, "originCubeSize") == 0.2, "The restore should write the default origin cube size.")
         ctx.assert(String.index_of(state, "depthTest=true") >= 0, "The restore should tick the depth test again.")
+        # Put the client's own scale back before either ending below, so the tests after this one
+        # find the layout the runner started with.
+        ctx.set_gui_scale(3)
         if was_persistent {
             return
         }
