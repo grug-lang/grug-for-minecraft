@@ -1,0 +1,8 @@
+# A screen belongs to the overlay script that made it in the call that script makes when it loads,
+# so a test's own call has no script to belong to and is refused. The loader's reason differs when
+# it has no mod-owned screens at all, which a dedicated server does not, so this test asserts only
+# that the call is refused and lets the loader name its own reason.
+export tick(ctx: TestTickContext) {
+    ctx.expect_error("Screen.new: ")
+    screen: Screen = Screen.new()
+}

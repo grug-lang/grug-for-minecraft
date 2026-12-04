@@ -1,0 +1,7 @@
+# String.substring counts its range in whole characters, so a fractional end would be truncated to
+# the character before the one the caller named. That is reported: a mod cutting a name at 1.5 has a
+# bug the truncation would hide.
+export tick(ctx: TestTickContext) {
+    ctx.expect_error("String.substring: The range has to be whole numbers")
+    text: string = String.substring("abc", 0, 1.5)
+}

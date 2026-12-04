@@ -1,0 +1,7 @@
+# String.from_character turns a code point into the character it names, and 0 names no character at
+# all, so it is reported rather than turned into an empty text a test could not tell from a
+# character the game refused to draw.
+export tick(ctx: TestTickContext) {
+    ctx.expect_error("String.from_character: The code has to be a whole number from 1 to 1114111")
+    text: string = String.from_character(0)
+}
