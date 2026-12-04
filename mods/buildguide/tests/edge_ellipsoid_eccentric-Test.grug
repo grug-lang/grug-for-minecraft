@@ -37,12 +37,14 @@ ox: number = 0
 oy: number = 0
 oz: number = 0
 
-# The pair of captures _settled reuses, how many captures in a row have matched, how many attempts
-# it has made, and which of the pair holds the older image. The pair is fixed because a fresh
-# ctx.screenshot() per attempt roots a new image in the session for the rest of the run (#2076).
+# The pair of captures _settled reuses, how many captures in a row have matched under the floor, how
+# many of those matched exactly, how many attempts it has made, and which of the pair holds the older
+# image. The pair is fixed because a fresh ctx.screenshot() per attempt roots a new image in the
+# session for the rest of the run (#2076).
 settle_a: Option[Screenshot] = Option.new()
 settle_b: Option[Screenshot] = Option.new()
 settle_run: number = 0
+settle_exact: number = 0
 settle_tries: number = 0
 settle_flip: bool = false
 
@@ -375,6 +377,7 @@ export tick(ctx: TestTickContext) {
             return
         }
         settle_run = 0
+        settle_exact = 0
         settle_tries = 0
         step = 23
         ctx.not_done()
@@ -539,6 +542,11 @@ local _guide_drawn(ctx: TestTickContext, x1: number, y1: number, x2: number, y2:
 # colour follows the world clock, so the clock is pinned before every attempt: the pin at setup is
 # 40 ticks old by now, and the frame needs one clock state to settle in. The crop is the golden's
 # own, so what the run compares is what the golden compares. See #1752.
+# The floor those forty captures use is not the question the golden asks, though: it ignores a
+# channel that moves by 8 or less, while `equals` compares every channel exactly, so a frame that
+# settled under it can be one the golden rejects (#2085). The last three captures must therefore
+# also be `same_as` each other, the exact comparison `equals` performs at tolerance 0, which makes
+# the frame it captures byte-identical by construction.
 local _settled(ctx: TestTickContext, x1: number, y1: number, x2: number, y2: number) bool {
     # Every read is one attempt, the read that creates the pair included, so this cap is the
     # number of captures it names rather than one more.
@@ -558,17 +566,25 @@ local _settled(ctx: TestTickContext, x1: number, y1: number, x2: number, y2: num
         settle_a.set(ctx.screenshot().capture(x1, y1, x2, y2))
         settle_b.set(ctx.screenshot().capture(x1, y1, x2, y2))
         settle_run = 0
+        settle_exact = 0
         settle_flip = false
         return false
     }
     # The attempt captures into the older of the pair and compares it with the other, then the
     # next attempt takes the other, so each attempt is still one capture of a newly drawn frame.
+    # The floor decides whether the state is still moving as a whole, while `same_as` decides
+    # whether the frames themselves have stopped differing, which is what the golden compares.
     if settle_flip {
         settle_b.set(settle_b.unwrap().capture(x1, y1, x2, y2))
         if settle_b.unwrap().change_from(settle_a.unwrap()) > 0 {
             settle_run = 0
         } else {
             settle_run = settle_run + 1
+        }
+        if settle_b.unwrap().same_as(settle_a.unwrap()) {
+            settle_exact = settle_exact + 1
+        } else {
+            settle_exact = 0
         }
     } else {
         settle_a.set(settle_a.unwrap().capture(x1, y1, x2, y2))
@@ -577,9 +593,14 @@ local _settled(ctx: TestTickContext, x1: number, y1: number, x2: number, y2: num
         } else {
             settle_run = settle_run + 1
         }
+        if settle_a.unwrap().same_as(settle_b.unwrap()) {
+            settle_exact = settle_exact + 1
+        } else {
+            settle_exact = 0
+        }
     }
     settle_flip = not settle_flip
-    return settle_run >= 39
+    return settle_run >= 39 and settle_exact >= 2
 }
 
 # Types a number into a property row's field and presses its Set: the field at (290, 70 + 20*row)
