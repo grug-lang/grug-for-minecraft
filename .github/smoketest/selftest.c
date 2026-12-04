@@ -619,7 +619,30 @@ static void test_host_rows(void) {
     clear_world();
 }
 
+// GrugBoxDraw.cubeCount, which draw_box's two limits are checked against. Each axis is
+// ceil(to - from), an int cast saturates, a zero axis makes the count 0, and the product saturates
+// at Long.MAX_VALUE. The strings are GrugRenderPass.recordBox's own.
+static void test_box_cubes(void) {
+    CHECK(box_cube_count(-0.5, 0.0, -0.5, 15.5, 16.0, 15.5) == 4096, "the 16 by 16 by 16 limit box");
+    CHECK(box_cube_count(-0.5, 0.0, -0.5, 15.5, 16.0, 16.5) == 4352, "a box past the limit");
+    CHECK(box_cube_count(-0.5, 0.5, -0.5, 1.5, 1.5, 1.5) == 4, "a fractional corner counts ceil(to - from)");
+    CHECK(box_cube_count(0.0, 0.0, 0.0, 1.0, 1.0, 1.0) == 1, "one cube");
+    CHECK(box_cube_count(0.0, 0.0, 0.0, 0.0, 5.0, 5.0) == 0, "a zero axis covers no cube");
+    CHECK(box_cube_count(0.0, 0.0, 0.0, 3e9, 1.0, 1.0) == INT_MAX, "an axis past int saturates");
+    CHECK(box_cube_count(-0.5, 0.0, -0.5, 2e9, 2e9, 2e9) == LONG_MAX, "a product past long saturates");
+    const char* refusal = box_cube_refusal(4096, 0);
+    CHECK(refusal == NULL, "the limit is recorded");
+    refusal = box_cube_refusal(4352, 0);
+    CHECK(refusal != NULL && !strcmp(refusal, "The box was not recorded. It covers 4352 unit cubes, and a draw_box call may cover at most 4096, which is 16 by 16 by 16 cubes."), "the per-call refusal is recordBox's");
+    refusal = box_cube_refusal(LONG_MAX, 0);
+    CHECK(refusal != NULL && !strcmp(refusal, "The box was not recorded. It covers more unit cubes than the 4096 a draw_box call may cover, which is 16 by 16 by 16 cubes."), "the saturated per-call refusal is recordBox's");
+    refusal = box_cube_refusal(1, 4096);
+    CHECK(refusal != NULL && !strcmp(refusal, "The box was not recorded. This render_frame() has already covered 4096 unit cubes, and a frame may cover at most 4096 in all, because every loader draws a box one cube at a time on every frame."), "the per-frame refusal is recordBox's");
+    CHECK(box_cube_refusal(0, 4096) == NULL, "a box of no cubes is recorded");
+}
+
 int main(void) {
+    test_box_cubes();
     test_random();
     test_strict_log();
     test_index();
