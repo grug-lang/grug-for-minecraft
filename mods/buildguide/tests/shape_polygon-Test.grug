@@ -5,18 +5,19 @@
 # crops the world around the crosshair. The set is built on the Shape list tab, whose Add appends
 # iShapeNew at the player's feet, and the origin is then shifted twelve blocks along Z with the
 # Shape tab's own + button.
-# The room is built at radius 16 instead of the default 13: the outline's furthest cell
-# stands at oz + 15 and the radius-13 wall at oz + 14 stood on it, so the old golden
-# pinned only the near half of the outline (#2140).
+# The room is built at radius 18 instead of the default 13: the outline's far edge cells
+# stand at oz + 17 and the radius-13 wall at oz + 14 hid them, so the old golden cut the far
+# vertex (#2140).
 step: number = 0
 # Absolute entry (#2126): the reset below, so a capture test that a mismatch ended before its own
 # restore cannot hand the next one a flipped config, a turned-on guide or a depth test that is off.
 reset_step: number = 0
 reset_baseline: number = -1
 overlay_path: string = "buildguide/code/buildguide-Overlay.grug"
-# The outline's furthest cell stands at 12 + ceil(3.0) from the player, and a room's wall
-# is one block past its radius, so 16 is the cheapest radius that leaves it air behind it.
-room_radius: number = 16
+# The outline's far edge is the third side's cell (-2, +5), which its edge test includes at
+# 0.33, so the furthest cell stands at 12 + 5 from the player, and a room's wall is one block
+# past its radius, so 18 is the cheapest radius that leaves it air behind it.
+room_radius: number = 18
 # Whether the room and the GUI scale are already asked for. Step 0 repeats every tick until the
 # world settles, and asking for the room again rebuilds it, which schedules its light again, so the
 # settle answer would never be true.
@@ -100,7 +101,7 @@ export tick(ctx: TestTickContext) {
             room = true
         }
         if not ctx.world_settled() {
-            # The room's 33x33x33 shell and the clearing that grew with it need more
+            # The room's 37x37x37 shell and the clearing that grew with it need more
             # frames to reach the client than a fixed count allowed on the older loaders, so the
             # wait ends on the condition and the test's own tick budget bounds it. See
             # coverage_render-Test.grug.
@@ -234,11 +235,11 @@ export tick(ctx: TestTickContext) {
             return
         }
         shifts = 0
-        # Every cell of the polygon is on an edge at most its default radius of 3.0 from the
-        # origin, so the furthest stands at oz + 12 + 3; the old radius-13 wall at oz + 14 hid the
-        # far vertex (#2140). This asserts the room holds it, from that radius rather than from a
-        # measured cell.
-        ctx.assert(12 + Math.ceil(3.0) < room_radius, "The room must hold the furthest cell.")
+        # The outline's far edge is the third side's cell (-2, +5), which its edge test includes at
+        # 0.33, so the furthest cell stands at oz + 12 + 5; the old radius-13 wall at oz + 14 hid
+        # the far vertex (#2140). This asserts the room holds it, from that offset rather than from
+        # the inradius.
+        ctx.assert(12 + 5 < room_radius, "The room must hold the furthest cell.")
         step = 12
         ctx.not_done()
         return
