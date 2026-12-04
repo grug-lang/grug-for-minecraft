@@ -1,8 +1,8 @@
 # The runner empties the player's whole inventory before every test (#930), and a test can run that
 # same reset in the middle of itself to start from an empty inventory (#2136). The smoketest needs
-# this entry called without a capture in front of it, which inventory_reset-Test only does after one,
-# so the entry itself is exercised here. The hand is what a test can read back without a screen: after set_held_item it holds one diamond,
-# and after clear_inventory it holds nothing.
+# this entry called without a capture in front of it, which inventory_reset-Test only does after
+# one, so the entry itself is exercised here. The hand is what a test can read back without a
+# screen: after set_held_item it holds one diamond, and after clear_inventory it holds nothing.
 export tick(ctx: TestTickContext) {
     player: Player = ctx.get_player()
     ctx.set_held_item(player, item(resource_location("minecraft:diamond")))

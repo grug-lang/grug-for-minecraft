@@ -1,0 +1,12 @@
+# String.to_number reads the special names with either sign, as Java's Double.parseDouble does, so a
+# persisted value written as +NaN or -NaN restores as the NaN it names. The unsigned spelling is in
+# string_to_number-Test.
+export tick(ctx: TestTickContext) {
+    plus_nan: number = String.to_number("+NaN").unwrap()
+    minus_nan: number = String.to_number("-NaN").unwrap()
+    plus_infinity: number = String.to_number("+Infinity").unwrap()
+
+    ctx.assert(String.from_number(plus_nan) == "NaN", "+NaN should read as NaN.")
+    ctx.assert(String.from_number(minus_nan) == "NaN", "-NaN should read as NaN.")
+    ctx.assert(plus_infinity == String.to_number("Infinity").unwrap(), "+Infinity should read as Infinity.")
+}
