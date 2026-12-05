@@ -1,0 +1,12 @@
+# Fixture block for display_tick_undeclared-Test: its display_tick export asks for a particle, but
+# its init never calls set_display_tick. The game asks a block's display tick only when its init
+# declared one, so the export must never run and the test reads 0; a host that only looks for the
+# export runs it and answers 1.
+export display_tick(ctx: DisplayTickContext, world: Level, x: number, y: number, z: number) {
+    ctx.add_particle("reddust", x, y, z, 0, 0, 0)
+}
+
+export init(ctx: BlockInitContext) {
+    ctx.set_hardness(1)
+    ctx.set_material("stone")
+}

@@ -1,0 +1,105 @@
+# A grug block placed where another grug block stood gets a block entity of its own on the joined
+# client, so the first block's saved numbers never reach the second one's copy (#1162, #2107). The
+# test proves the first block's copy holds 7, replaces it directly with a block whose entity script is
+# another file, reads 0 there, and then waits for a new save of 11: a copy that stayed the first
+# entity reports 7, and one that cannot take the new entity's data never reaches 11. The waits are the
+# ones client_saved_number-Test uses: the settle wait says the client drew a frame from the change,
+# and the extra ticks are the packet's own flight. In singleplayer the copy is this process's own and
+# holds each save at once, which these reads accept; the dedicated legs are the ones that prove the
+# send.
+placed_tick: number = 0
+saved: bool = false
+replaced: bool = false
+replaced_tick: number = 0
+restored: bool = false
+read_tick: number = 0
+misses: number = 0
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(1200)
+}
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y() - 1.88
+    z: number = origin.z() + 4
+
+    if ctx.current_tick() == 0 {
+        level.place_block(x, y, z, "grug:coverage_mesh_saved")
+        placed_tick = ctx.current_tick()
+        ctx.not_done()
+        return
+    }
+    if not ctx.world_settled() {
+        ctx.not_done()
+        return
+    }
+    if ctx.current_tick() < placed_tick + 30 {
+        ctx.not_done()
+        return
+    }
+    if not saved {
+        be_opt: Option[BlockEntity] = level.get_block_entity(x, y, z)
+        ctx.assert(be_opt.has(), "The first block should have a block entity.")
+        be_opt.unwrap().set_saved_number("replace_marker", 7)
+        saved = true
+        read_tick = ctx.current_tick()
+        ctx.not_done()
+        return
+    }
+    if not replaced {
+        if not _copy_is(ctx, 7) {
+            ctx.not_done()
+            return
+        }
+        level.place_block(x, y, z, "grug:coverage_render")
+        replaced = true
+        replaced_tick = ctx.current_tick()
+        ctx.not_done()
+        return
+    }
+    if not ctx.world_settled() {
+        ctx.not_done()
+        return
+    }
+    if ctx.current_tick() < replaced_tick + 30 {
+        ctx.not_done()
+        return
+    }
+    if not restored {
+        be_opt: Option[BlockEntity] = level.get_block_entity(x, y, z)
+        ctx.assert(be_opt.has(), "The second block should have a block entity of its own.")
+        ctx.assert(ctx.client_saved_number(be_opt.unwrap(), "replace_marker") == 0, "A replaced grug block entity should not keep the old saved number.")
+        be_opt.unwrap().set_saved_number("replace_marker", 11)
+        restored = true
+        misses = 0
+        read_tick = ctx.current_tick()
+        ctx.not_done()
+        return
+    }
+    if not _copy_is(ctx, 11) {
+        ctx.not_done()
+    }
+}
+
+# Whether the joined client's copy holds value, read at most once every ten ticks so a read's round
+# trip is not made on every tick.
+local _copy_is(ctx: TestTickContext, value: number) bool {
+    if ctx.current_tick() < read_tick + 10 {
+        return false
+    }
+    read_tick = ctx.current_tick()
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    be_opt: Option[BlockEntity] = level.get_block_entity(origin.x(), origin.y() - 1.88, origin.z() + 4)
+    ctx.assert(be_opt.has(), "The block at the fixture position should have a block entity.")
+    copy: number = ctx.client_saved_number(be_opt.unwrap(), "replace_marker")
+    if copy == value {
+        return true
+    }
+    misses = misses + 1
+    ctx.assert(misses < 40, "The saved number never reached the joined client's copy.")
+    return false
+}

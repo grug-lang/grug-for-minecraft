@@ -2543,6 +2543,11 @@ struct be {
     long x, y, z;
     void* entity;
     struct kv* nums; size_t nnums;
+    // The joined client's own copy of the saved numbers, which only the loader's send updates. The
+    // host has one world, so this stands in for the other process's copy, and client_saved_number
+    // reads it rather than the copy a test's set_saved_number wrote (see send_saved_numbers).
+    struct kv* client_nums; size_t nclient_nums;
+    bool client_send_owed;  // a redraw asked for a send a block that draws no geometry does not get on a change
     struct list* lists; size_t nlists;
     struct text* strs; size_t nstrs;
     struct slot* slots; size_t nslots;  // the inventory, sized by Block.init's set_inventory_size (a chest has 27)
@@ -2779,6 +2784,8 @@ static void release_be(struct be* b) {
     if (b->entity) grug_deinit_entity(g_state, b->entity);
     for (size_t i = 0; i < b->nnums; i++) free(b->nums[i].k);
     free(b->nums);
+    for (size_t i = 0; i < b->nclient_nums; i++) free(b->client_nums[i].k);
+    free(b->client_nums);
     for (size_t i = 0; i < b->nlists; i++) free_list(&b->lists[i]);
     free(b->lists);
     for (size_t i = 0; i < b->nstrs; i++) { free(b->strs[i].k); free(b->strs[i].v); }
@@ -2812,12 +2819,12 @@ static void clear_bes(void) {
 // The host stores hardness, resistance and light as a float (HostFunctions.BlockInitContext_set_*),
 // and every loader computes the light level from that float, so the model keeps the same width: a
 // double 0.33333333 times 15 truncates to 4 where the game's float times 15 gives 5 (#2130).
-struct blockdef { const char* name; long be_file; long slots; bool shape; bool drops_nothing; bool custom_render; bool opaque_cube; float resistance; float light; };
+struct blockdef { const char* name; long be_file; long slots; bool shape; bool drops_nothing; bool custom_render; bool opaque_cube; bool display_tick; float resistance; float light; };
 static struct blockdef* blockdefs;
 static size_t nblockdefs;
 // Block.init's own results. Block.init can place another undefined block, whose init nests inside
 // this one, so find_blockdef saves and restores it and keeps no pointer into `blockdefs`.
-struct binit { long be_file; long slots; const char* mod; bool shape; bool drops_nothing; bool custom_render; bool opaque_cube; float hardness; bool has_resistance; float resistance; float light; };
+struct binit { long be_file; long slots; const char* mod; bool shape; bool drops_nothing; bool custom_render; bool opaque_cube; bool display_tick; float hardness; bool has_resistance; float resistance; float light; };
 static struct binit cur_binit;
 // A block that draws its own geometry is solid but see-through unless it declared set_opaque_cube;
 // a block with a model blocks light as its full cube does. The declarations are recorded here, so
@@ -2846,11 +2853,11 @@ static union grug_value BIC_set_block_entity(ARGS) {
     return none();
 }
 REGISTER("BlockInitContext", "set_block_entity", BIC_set_block_entity);
-// A declaration is not a request: set_material, set_display_tick and set_flat_lighting say what the
-// block is made of or how it would draw if the game asked, and the toy world never asks because it
-// draws no block. The request the host cannot answer is the capture, which stubs at
-// Screenshot.capture, so these record nothing and do not stub the test that places the block. A
-// declaration that no mod_api.json entry reads back costs a verdict and buys nothing (#1990).
+// A declaration is not a request: set_material and set_flat_lighting say what the block is made of
+// or how it would draw if the game asked, and the toy world never asks because it draws no block.
+// The request the host cannot answer is the capture, which stubs at Screenshot.capture, so these
+// record nothing and do not stub the test that places the block. A declaration that no
+// mod_api.json entry reads back costs a verdict and buys nothing (#1990).
 static union grug_value BIC_declare(ARGS) { UNUSED; return none(); }
 // inventory_size-Test, set_item_out_of_range-Test and block_entity_me-Test read the size back. The
 // 1024 cap is this host's, not the game's, so a bigger size fails by name instead of allocating.
@@ -2914,11 +2921,16 @@ REGISTER("BlockInitContext", "set_shape", BIC_set_shape);
 // set_drops_nothing declares that breaking the block leaves no item (drops_nothing-Test).
 static union grug_value BIC_set_drops_nothing(ARGS) { UNUSED; cur_binit.drops_nothing = true; return none(); }
 REGISTER("BlockInitContext", "set_drops_nothing", BIC_set_drops_nothing);
-REGISTER("BlockInitContext", "set_display_tick", BIC_declare);
+// set_display_tick declares that the game asks the block's display_tick export on its random
+// display tick. The game looks the declaration up before calling the export, so a block that only
+// exports display_tick is never asked; TestTickContext.display_tick checks the same declaration
+// rather than the export's presence (display_tick_undeclared-Test).
+static union grug_value BIC_set_display_tick(ARGS) { UNUSED; cur_binit.display_tick = true; return none(); }
+REGISTER("BlockInitContext", "set_display_tick", BIC_set_display_tick);
 REGISTER("BlockInitContext", "set_flat_lighting", BIC_declare);
 // set_custom_render and set_frame_render record that the block draws its own geometry, which is what
-// makes it see-through unless it also declared set_opaque_cube (#2080). set_material and
-// set_display_tick record nothing; see BIC_declare above.
+// makes it see-through unless it also declared set_opaque_cube (#2080). set_material records
+// nothing; see BIC_declare above.
 static union grug_value BIC_set_custom_render(ARGS) { UNUSED; cur_binit.custom_render = true; return none(); }
 REGISTER("BlockInitContext", "set_frame_render", BIC_set_custom_render);
 REGISTER("BlockInitContext", "set_custom_render", BIC_set_custom_render);
@@ -2950,6 +2962,7 @@ static long resolve_block(const char* name) {
         blockdefs[idx].shape = false;
         blockdefs[idx].custom_render = false;
         blockdefs[idx].opaque_cube = false;
+        blockdefs[idx].display_tick = false;
         // Block.init has no entity to hold: create, run, drop.
         void* ent = grug_create_entity(g_state, fi->file_id);
         struct binit outer = cur_binit;
@@ -2959,6 +2972,7 @@ static long resolve_block(const char* name) {
         cur_binit.drops_nothing = false;
         cur_binit.custom_render = false;
         cur_binit.opaque_cube = false;
+        cur_binit.display_tick = false;
         cur_binit.hardness = 0.0;
         cur_binit.has_resistance = false;
         cur_binit.resistance = 0.0;
@@ -2971,6 +2985,7 @@ static long resolve_block(const char* name) {
         bool drops_nothing = cur_binit.drops_nothing;
         bool custom_render = cur_binit.custom_render;
         bool opaque_cube = cur_binit.opaque_cube;
+        bool display_tick = cur_binit.display_tick;
         float hardness = cur_binit.hardness;
         bool has_resistance = cur_binit.has_resistance;
         float resistance = cur_binit.resistance;
@@ -2982,6 +2997,7 @@ static long resolve_block(const char* name) {
         blockdefs[idx].drops_nothing = drops_nothing;
         blockdefs[idx].custom_render = custom_render;
         blockdefs[idx].opaque_cube = opaque_cube;
+        blockdefs[idx].display_tick = display_tick;
         blockdefs[idx].light = light;
         // Every version's hardness setter makes the blast resistance at least the hardness, so a
         // block that never declared one reports its hardness; the loaders then apply the declaration.
@@ -3128,12 +3144,38 @@ static void on_block_break(long x, long y, long z) {
     call_contained(ent, block_break_fn, args, 4);
     grug_deinit_entity(g_state, ent);
 }
+// The send a loader makes at the end of a tick, which gives the joined client's own copy of a block
+// entity the numbers its script saved. The host has one process and one world, so the copy the test
+// writes and the copy the client reads are two arrays on the same struct; this copies one into the
+// other, and client_saved_number reads only the second. A block that draws its own geometry is sent
+// on a change, which is every block the tests read a copy of, and redraw() asks for a send too, as
+// GrugSavedDataSync.redrawn does for a block whose geometry is in the chunk's mesh. A copy that is
+// never sent therefore never holds the number, which is what the tests with a retry would catch.
+static void send_saved_numbers(struct be* b) {
+    for (size_t i = 0; i < b->nclient_nums; i++) free(b->client_nums[i].k);
+    free(b->client_nums);
+    b->client_nums = NULL;
+    b->nclient_nums = 0;
+    if (!b->nnums) return;
+    b->client_nums = xmalloc(b->nnums * sizeof *b->client_nums);
+    for (size_t i = 0; i < b->nnums; i++) {
+        b->client_nums[i].k = xstrdup(b->nums[i].k);
+        b->client_nums[i].v = b->nums[i].v;
+    }
+    b->nclient_nums = b->nnums;
+}
 static void tick_bes(void) {
     // Whether a block entity ticks before or after the test's own tick is not fixed by any committed
     // test, nor is the order of block entities among themselves; this runs them after the test, in
-    // the order they were created.
+    // the order they were created. The flush is one loader's end-of-tick send, after every tick of
+    // the batch, so a test that ticks a level sees the data from the world tick it just ran.
     for (size_t i = 0; i < nbes; i++)
         if (bes[i].live && bes[i].entity) call_contained(bes[i].entity, G.be_tick, NULL, 0);
+    for (size_t i = 0; i < nbes; i++)
+        if (bes[i].live && (bes[i].custom_render || bes[i].client_send_owed)) {
+            send_saved_numbers(&bes[i]);
+            bes[i].client_send_owed = false;
+        }
 }
 
 static union grug_value Level_get_block_entity(ARGS) {
@@ -4149,19 +4191,21 @@ static union grug_value BE_redraw(ARGS) {
     if (!b) return fail("BlockEntity.redraw: not a live block entity");  // SMOKETEST_EXCL: no committed test
     if (!b->entity) return fail("redraw: Only a grug block entity has a render function to draw again.");
     b->chunk_dirty = true;  // the client builds the block's geometry again on its next frame
+    b->client_send_owed = true;  // the redraw carries the saved numbers even for a block that draws none
     world_written(2);
     return none();
 }
 REGISTER("BlockEntity", "redraw", BE_redraw);
-// The number the joined client's own copy of a block entity holds. The toy world has no second copy, so the
-// copy is taken to have every change at once, which a pass that waited for the send did not prove: STUBBED.
-// A block entity with no script saves no numbers, and a name never saved is 0, as the real call answers.
+// The number the joined client's own copy of a block entity holds, which is the copy the client's
+// frame pass draws. The host has one world, so this reads the client half send_saved_numbers fills
+// rather than the simulated copy a test's set_saved_number writes; a send is the only thing that
+// moves a number between them. A block entity with no script saves no numbers, a copy no send has
+// reached holds none, and a name never saved is 0, as the real call answers.
 static union grug_value TTC_client_saved_number(ARGS) {
     UNUSED;
     struct be* b = be_of(a[1]._id);
-    stubbed = true;
     double v = 0;
-    for (size_t i = 0; b && i < b->nnums; i++) if (!strcmp(b->nums[i].k, a[2]._string)) v = b->nums[i].v;  // SMOKETEST_EXCL_BRANCH: no committed test asks about a block entity that is gone or a number never saved
+    for (size_t i = 0; b && i < b->nclient_nums; i++) if (!strcmp(b->client_nums[i].k, a[2]._string)) v = b->client_nums[i].v;  // SMOKETEST_EXCL_BRANCH: no committed test asks about a block entity that is gone
     return num(v);
 }
 REGISTER("TestTickContext", "client_saved_number", TTC_client_saved_number);
@@ -4591,13 +4635,13 @@ static union grug_value TTC_use_block(ARGS) {
 }
 REGISTER("TestTickContext", "use_block", TTC_use_block);
 
-// Display ticks (display_tick-Test, expect_display_tick_*-Test, redstone_engine_particles-Test). The game's
-// random display tick is the block's display_tick export with a generator seeded by the test, so the
-// smoketest seeds the level's java.util.Random (what the loaders' generators are) for the call and puts the
-// level's own seed state back. Every particle is recorded and none is drawn. The export is looked up on
-// the block's file, so a block that never exports display_tick spawns nothing, where the game also needs
-// set_display_tick. The host does not record the declaration, so a block that exports without declaring
-// one is not caught.
+// Display ticks (display_tick-Test, display_tick_undeclared-Test, display_tick_particle_toggle-Test,
+// expect_display_tick_*-Test, redstone_engine_particles-Test). The game's random display tick is the
+// block's display_tick export with a generator seeded by the test, so the smoketest seeds the level's
+// java.util.Random (what the loaders' generators are) for the call and puts the level's own seed state
+// back. Every particle is recorded and none is drawn, and the answer is the count the export asked
+// for. The game asks only a block whose init called set_display_tick, so this checks the recorded
+// declaration rather than the export, and a block that exports without declaring one spawns nothing.
 #define PARTICLE_MAX 64
 static struct { double x, y, z; } particles[PARTICLE_MAX];
 static size_t nparticles;
@@ -4624,14 +4668,25 @@ static union grug_value DTC_add_particle(ARGS) {
     return none();
 }
 REGISTER("DisplayTickContext", "add_particle", DTC_add_particle);
+// Whether a placed grug block declared set_display_tick, which is what makes the game ask its
+// display_tick export. A block that only exports display_tick is never asked (display_tick_undeclared-Test).
+static bool block_declares_display_tick(const char* name) {
+    // Every definition is scanned, rather than returning at the first match, so the loop's exit is a
+    // path the tests take; a name has one definition, so the last match is the answer.
+    bool declared = false;
+    for (size_t i = 0; i < nblockdefs; i++)
+        if (!strcmp(blockdefs[i].name, name)) declared = blockdefs[i].display_tick;
+    return declared;
+}
 static union grug_value TTC_display_tick(ARGS) {
     UNUSED;
     if (!get_obj(a[1]._id, K_LEVEL)) return fail("TestTickContext.display_tick: not a Level");  // SMOKETEST_EXCL: no committed test
     nparticles = 0;
     long p[3] = {(long)floor(a[2]._number), (long)floor(a[3]._number), (long)floor(a[4]._number)};
     struct block* b = find_block(p[0], p[1], p[2]);
-    struct grug_file_info* fi = block_file_of(b ? b->name : "minecraft:air");
-    if (!fi) return num(0);
+    const char* name = b ? b->name : "minecraft:air";
+    struct grug_file_info* fi = block_file_of(name);
+    if (!fi || !block_declares_display_tick(name)) return num(0);
     uint64_t saved_seed = rnd_seed;
     bool saved_have = rnd_have_gaussian;
     rnd_set_seed((int64_t)a[5]._number);
@@ -4642,7 +4697,6 @@ static union grug_value TTC_display_tick(ARGS) {
     grug_deinit_entity(g_state, ent);
     rnd_seed = saved_seed;
     rnd_have_gaussian = saved_have;
-    stubbed = true;  // no particle is drawn, and the block's set_display_tick declaration is not checked
     if (err[0]) return fail("%s", err);
     return num((double)nparticles);
 }

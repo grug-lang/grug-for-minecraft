@@ -1,11 +1,16 @@
 # Fixture block for the display tick: every call spawns two reddust particles, one block apart in
 # height, at the position the test gave it plus the next number of the game's generator, so a test
-# can tell a generator that was not consumed from one that was. While its block entity's "bad" is 1 it asks for
-# a particle that does not exist instead, which the game refuses with an error.
+# can tell a generator that was not consumed from one that was. While its block entity's "bad" is 1
+# it asks for a particle that does not exist instead, which the game refuses with an error. While
+# "quiet" is 1 it asks for nothing, so a test can read 0 from a block the game did ask
+# (display_tick_particle_toggle-Test).
 export display_tick(ctx: DisplayTickContext, world: Level, x: number, y: number, z: number) {
     be: BlockEntity = world.get_block_entity(x, y, z).unwrap()
     if be.get_saved_number("bad") == 1 {
         ctx.add_particle("heart", x, y, z, 0, 0, 0)
+        return
+    }
+    if be.get_saved_number("quiet") == 1 {
         return
     }
 

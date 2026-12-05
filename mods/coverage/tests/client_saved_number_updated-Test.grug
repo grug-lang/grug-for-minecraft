@@ -1,0 +1,95 @@
+# A name the block never saved reads 0 on the joined client's copy, the save of 21 reaches that copy
+# on the loader's send, and the save of 34 replaces it (#1162). The first read is the copy before any
+# send carried this name, the second is the send of 21, and the third is the later send of 34: a host
+# that reads the simulated copy instead, or that keeps the first value it sent, fails one of them.
+# The block draws its own geometry, so a change to its saved data is the send it takes. In
+# singleplayer the copy is this process's own and holds each save at once, which these reads accept;
+# the dedicated legs are the ones that prove the send.
+mesh_block: Option[BlockEntity] = Option.new()
+placed_tick: number = 0
+saved: bool = false
+first_copy: bool = false
+second: bool = false
+read_tick: number = 0
+misses: number = 0
+
+export init(ctx: TestInitContext) {
+    # A read of the joined client's copy is one round trip, and forty of them at ten ticks apart are
+    # more than a send that works has ever needed.
+    ctx.set_max_ticks(900)
+}
+
+export tick(ctx: TestTickContext) {
+    if ctx.current_tick() == 0 {
+        _place(ctx)
+        ctx.not_done()
+        return
+    }
+    if not ctx.world_settled() {
+        ctx.not_done()
+        return
+    }
+    if ctx.current_tick() < placed_tick + 30 {
+        ctx.not_done()
+        return
+    }
+    if not saved {
+        ctx.assert(ctx.client_saved_number(mesh_block.unwrap(), "updated_marker") == 0, "A number the block never saved should read 0 on the client's copy.")
+        mesh_block.unwrap().set_saved_number("updated_marker", 21)
+        saved = true
+        read_tick = ctx.current_tick()
+        ctx.not_done()
+        return
+    }
+    if not first_copy {
+        if _copy_is(ctx, 21) {
+            first_copy = true
+            misses = 0
+        }
+        ctx.not_done()
+        return
+    }
+    if not second {
+        mesh_block.unwrap().set_saved_number("updated_marker", 34)
+        second = true
+        read_tick = ctx.current_tick()
+        ctx.not_done()
+        return
+    }
+    if not _copy_is(ctx, 34) {
+        ctx.not_done()
+    }
+}
+
+# Whether the joined client's copy holds value, read at most once every ten ticks so a read's round
+# trip is not made on every tick.
+local _copy_is(ctx: TestTickContext, value: number) bool {
+    if ctx.current_tick() < read_tick + 10 {
+        return false
+    }
+    read_tick = ctx.current_tick()
+    copy: number = ctx.client_saved_number(mesh_block.unwrap(), "updated_marker")
+    if copy == value {
+        return true
+    }
+    misses = misses + 1
+    ctx.assert(misses < 40, "The saved number never reached the joined client's copy.")
+    return false
+}
+
+local _place(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y()
+    z: number = origin.z()
+
+    # The block coverage_mesh_saved_number places, which has a block entity and draws into the
+    # chunk's mesh, so a change to its saved data takes the change-time send this test proves.
+    level.place_block(x, y - 1.88, z + 4, "grug:coverage_mesh_saved")
+    placed_tick = ctx.current_tick()
+
+    be_opt: Option[BlockEntity] = level.get_block_entity(x, y - 1.88, z + 4)
+    ctx.assert(be_opt.has(), "The chunk-mesh block should have a block entity.")
+    mesh_block.set(be_opt.unwrap())
+}

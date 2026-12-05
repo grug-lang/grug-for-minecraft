@@ -1,0 +1,21 @@
+# A display tick that asks for no particle is a call the game still made: the block declared
+# set_display_tick, so its export runs and answers 0, and the export's quiet mode is read from its
+# own block entity. Clearing that mode makes the same call spawn the block's two particles, so a
+# host that skipped a declared block cannot answer both, and one that reports a fixed count fails
+# one of them. The answer is what the export asked for, not a particle that was drawn.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y() + 20)
+    z: number = Math.floor(origin.z())
+
+    level.place_block(x, y, z, "grug:coverage_display_tick")
+    be: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+
+    be.set_saved_number("quiet", 1)
+    ctx.assert(ctx.display_tick(level, x, y, z, 1) == 0, "A declared display tick that asks for nothing should answer 0.")
+
+    be.set_saved_number("quiet", 0)
+    ctx.assert(ctx.display_tick(level, x, y, z, 1) == 2, "The same block should spawn its two particles once the quiet mode is cleared.")
+}
