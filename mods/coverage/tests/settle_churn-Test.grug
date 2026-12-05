@@ -1,0 +1,77 @@
+# The settle poll must not count the renderer's dirty-chunk answer (#2253). Before c010dc856 the
+# four old loaders passed frameHadPendingWork() into GrugRenderSettle.settledNow, and that call
+# drains the light engine and scans the visible dirty chunks, so settledNow called noteBusy() on it.
+# A visible chunk the world kept dirty between two frames then reset the two-idle-frame count on
+# every poll, and the wait never answered, which is #2203's second that failed four runs of five.
+# This test dirties one visible chunk on every tick and requires the answer within 40 ticks. It asks
+# the block entity for a redraw rather than placing a block, because a placement records a
+# GrugBlockSync owe and a frame that finds an owed edit counts itself busy, so a test that placed
+# every tick would keep the poll fixed and unfixed both unsettled (#804). A redraw marks the chunk
+# the block's geometry is baked into, which is the same dirty chunk a place would leave, with no
+# edit the settle wait has to wait out.
+# 1.20.6 is not churned: its redraw marks the world busy itself (RENDER_SETTLE.noteBusy), so the
+# same per-tick churn cannot settle there even with the poll fixed, and its poll already asked only
+# the hand before this change. A dedicated server is skipped because its joined client's copy lags
+# the world the test edits, and a settle answer there is not about the frame this churn is about.
+started: bool = false
+settled: bool = false
+churned: number = 0
+block: Option[BlockEntity] = Option.new()
+
+export tick(ctx: TestTickContext) {
+    # The logic smoketest has no renderer poll to tell apart: it models a settle wait as a countdown
+    # and a redraw as work that countdown owes, so every tick of churn there would reset it.
+    if me.loader_name() == "smoketest" {
+        return
+    }
+    # A dedicated server's world is the one the test edits, and its joined client draws a copy that
+    # is a tick or more behind, so a chunk this test dirties is not a chunk that client has.
+    if me.on_dedicated_server() {
+        return
+    }
+    if me.loader_name() == "1.20.6-forge" {
+        # The churn above cannot be run here, but the poll this test covers still has to settle.
+        if ctx.world_settled() {
+            return
+        }
+        ctx.not_done()
+        return
+    }
+    if not started {
+        _place(ctx)
+        started = true
+        ctx.not_done()
+        return
+    }
+    if not settled {
+        if ctx.world_settled() {
+            settled = true
+        }
+        ctx.not_done()
+        return
+    }
+    # The chunk goes dirty on every tick, and this poll is asked right after the mark, so the four
+    # old loaders' reverted poll sees it every time and never reaches two idle frames.
+    block.unwrap().redraw()
+    if ctx.world_settled() {
+        return
+    }
+    churned = churned + 1
+    ctx.assert(churned < 40, "A visible chunk redrawn on every tick kept ctx.world_settled() from answering within 40 ticks, so the poll is counting the dirty chunk the next frame drains (#2253).")
+    ctx.not_done()
+}
+
+local _place(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    # The room the runner clears is seven blocks across and yaw 0 looks towards +z, so two blocks
+    # in front of the camera is inside the room and in the frame, as coverage_render's z + 4 is in
+    # the room it asks for. y - 1.88 sits just above the camera, where that test puts its blocks.
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y() - 1.88)
+    z: number = Math.floor(origin.z() + 2)
+    level.place_block(x, y, z, "grug:coverage_render")
+    be: Option[BlockEntity] = level.get_block_entity(x, y, z)
+    ctx.assert(be.has(), "The churn fixture should have a block entity.")
+    block.set(be.unwrap())
+}
