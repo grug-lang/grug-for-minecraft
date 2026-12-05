@@ -19,6 +19,8 @@ reset_clicks: number = 0
 was_persistent: bool = false
 overworld_before: string = ""
 nether_before: string = ""
+start_time: number = 0
+start_day: number = 0
 
 export init(ctx: TestInitContext) {
     # The two screen opens per dimension, the deletes and the travel waits add enough one-click ticks
@@ -31,6 +33,11 @@ export tick(ctx: TestTickContext) {
         if not me.owned_screens_supported() or not me.world_overlay_supported() or me.on_dedicated_server() {
             return
         }
+        # The clock this test finds, put back at the end: its many frames and the two travels advance
+        # the day time, and a capture after it draws a sky-lit backdrop whose colour is the hour
+        # (#2158). Recorded before the first settle, so the whole test's own ticks are undone.
+        start_time = ctx.get_client_level().get_time()
+        start_day = ctx.get_day_time(ctx.get_client_level())
         if not ctx.world_settled() {
             ctx.not_done()
             return
@@ -424,6 +431,8 @@ export tick(ctx: TestTickContext) {
 
     if step == 33 {
         if was_persistent {
+            step = 37
+            ctx.not_done()
             return
         }
         # The run found persistence off, so it is put back after the saves above have landed. The
@@ -476,6 +485,22 @@ export tick(ctx: TestTickContext) {
         config: Option[string] = files.read_text("config/buildguide.cfg")
         ctx.assert(config.has(), "The restore should leave the config file readable.")
         ctx.assert(String.index_of(config.unwrap(), "persistenceEnabled = false") >= 0, "The restore should put the persistence value the run found back.")
+        step = 37
+        ctx.not_done()
+        return
+    }
+
+    if step == 37 {
+        # Put the clock back so the next test's capture sees the hour this one found. The day time
+        # is the clock the sky follows; the loaders with a single clock answer -1 for it and are
+        # restored through Level.get_time, which is that same clock.
+        level: Level = ctx.get_client_level()
+        if start_day >= 0 {
+            level.set_time(start_day)
+        } else {
+            level.set_time(start_time)
+        }
+        return
     }
 }
 

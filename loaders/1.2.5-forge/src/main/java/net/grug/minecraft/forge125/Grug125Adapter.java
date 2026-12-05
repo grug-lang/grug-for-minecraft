@@ -792,11 +792,22 @@ public abstract class Grug125Adapter implements ModLoaderAdapter {
     @Override
     public int getMobCap(Object levelObj, String category) {
         World world = (World) levelObj;
-        int n = world.playerEntities.size();
+        // The client's dimension change leaves its previous copy of the player dead in this list:
+        // Minecraft.changeWorld adds it twice and Minecraft.respawn removes it once, so a run that
+        // travelled has one entry the server's own spawner never sees. A dead player is not a spawn
+        // anchor, and counting it widens the overlay's cap by its own 17x17 chunks (#2158).
+        List<EntityPlayer> anchors = new ArrayList<>();
+        for (Object candidate : world.playerEntities) {
+            EntityPlayer player = (EntityPlayer) candidate;
+            if (!player.isDead) {
+                anchors.add(player);
+            }
+        }
+        int n = anchors.size();
         int[] xs = new int[n];
         int[] zs = new int[n];
         for (int i = 0; i < n; i++) {
-            EntityPlayer player = (EntityPlayer) world.playerEntities.get(i);
+            EntityPlayer player = anchors.get(i);
             xs[i] = (int) Math.floor(player.posX / 16.0D);
             zs[i] = (int) Math.floor(player.posZ / 16.0D);
         }
