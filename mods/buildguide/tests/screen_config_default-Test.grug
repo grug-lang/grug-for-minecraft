@@ -12,6 +12,9 @@ overlay_path: string = "buildguide/code/buildguide-Overlay.grug"
 # setting is not something the settle wait itself should apply again.
 scaled: bool = false
 shifts: number = 0
+# How many rows the open screen had asked when the delete loop last read the count, so a frame that
+# asks more proves the list still holds a set.
+rows_before: number = 0
 
 # The pair of captures _settled reuses, how many captures in a row have matched under the floor, how
 # many of those matched exactly, how many attempts it has made, and which of the pair holds the older
@@ -23,6 +26,10 @@ settle_run: number = 0
 settle_exact: number = 0
 settle_tries: number = 0
 settle_flip: bool = false
+
+# The one-pixel capture the delete loop serves a frame with, reused so a loop over the list's sets
+# does not root an image per delete (#2076).
+probe: Option[Screenshot] = Option.new()
 
 export init(ctx: TestInitContext) {
     # The settle wait and the reset's clicks can take more ticks than the default 200 on the older
@@ -161,15 +168,39 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 7 {
-        # Delete at (5, 155), 160 wide, removes the current set; sixteen clicks leave no set, and
-        # a click past the last set does nothing.
-        ctx.click_screen(85, 165, 0)
-        shifts = shifts + 1
-        if shifts < 16 {
+        # Delete at (5, 155), 160 wide, removes the current set. The reference loads every saved
+        # shapeSet= line without a cap, so the port may arrive with more sets than a fixed sixteen
+        # deletes would empty. Its list is a mod-owned one, so the host asks a row for every visible
+        # row of a non-empty list and none of an empty one: a count that grew proves another set
+        # remains, and the click past the last set does nothing (#2213).
+        if me.is_reference() {
+            # The reference's saved state lives outside the tree a test can read, and the reference
+            # job starts from a fresh game directory, so its list holds only the fresh state's few
+            # sets and sixteen clicks empty it; nothing here can count its rows.
+            ctx.click_screen(85, 165, 0)
+            shifts = shifts + 1
+            if shifts < 16 {
+                ctx.not_done()
+                return
+            }
+            shifts = 0
+            step = 8
             ctx.not_done()
             return
         }
-        shifts = 0
+        # A capture is served by the first frame drawn after its ask, so the count read below belongs
+        # to a frame drawn after the previous click and before this one.
+        if not probe.has() {
+            probe.set(ctx.screenshot().capture(0, 0, 1, 1))
+        } else {
+            probe.set(probe.unwrap().capture(0, 0, 1, 1))
+        }
+        if ctx.rows_asked() > rows_before {
+            rows_before = ctx.rows_asked()
+            ctx.click_screen(85, 165, 0)
+            ctx.not_done()
+            return
+        }
         step = 8
         ctx.not_done()
         return

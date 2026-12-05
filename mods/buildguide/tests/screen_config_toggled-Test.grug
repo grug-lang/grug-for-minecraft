@@ -46,6 +46,11 @@ export tick(ctx: TestTickContext) {
         if not me.owned_screens_supported() or not me.world_overlay_supported() or me.on_dedicated_server() {
             return
         }
+        if not me.screenshots_supported() {
+            # The logic smoketest paints nothing, so every capture is blank and none can differ;
+            # the contract asks this before a test asserts on a capture (#2213).
+            return
+        }
         # Absolute entry (#2126): a mismatch throws and ends the suite before this test's own
         # restore runs, so a later local rerun would start from whatever it had flipped. Writing the
         # reference's default config and reloading the overlay makes the config values, the guide
@@ -259,15 +264,29 @@ export tick(ctx: TestTickContext) {
             return
         }
         # Each click writes the config file at once, so the port's file holds all three flipped
-        # values. The reference's file is outside the tree a test can read, so it is skipped here.
+        # values. Each expected line is asserted as it is written: testing only that the presence of
+        # `= true` changed would treat a key the write dropped as false, so a drop could pass as the
+        # flip (#2213). The reference's file is outside the tree a test can read, so it is skipped.
         if not me.is_reference() {
             files: File = File.open(r"files")
             config: Option[string] = files.read_text("config/buildguide.cfg")
             ctx.assert(config.has(), "Clicking the config boxes should leave the config file readable.")
             text: string = config.unwrap()
-            ctx.assert((String.index_of(text, "asyncEnabled = true") >= 0) != was_async, "The async box should write the opposite of the value it found.")
-            ctx.assert((String.index_of(text, "shapeListRandomColorsDefaultEnabled = true") >= 0) != was_random, "The random box should write the opposite of the value it found.")
-            ctx.assert((String.index_of(text, "persistenceEnabled = true") >= 0) != was_persistence, "The persistence box should write the opposite of the value it found.")
+            expected: string = "asyncEnabled = true"
+            if was_async {
+                expected = "asyncEnabled = false"
+            }
+            ctx.assert(String.index_of(text, expected) >= 0, "The async box should write the opposite of the value it found.")
+            expected = "shapeListRandomColorsDefaultEnabled = true"
+            if was_random {
+                expected = "shapeListRandomColorsDefaultEnabled = false"
+            }
+            ctx.assert(String.index_of(text, expected) >= 0, "The random box should write the opposite of the value it found.")
+            expected = "persistenceEnabled = true"
+            if was_persistence {
+                expected = "persistenceEnabled = false"
+            }
+            ctx.assert(String.index_of(text, expected) >= 0, "The persistence box should write the opposite of the value it found.")
         }
         step = 15
         ctx.not_done()

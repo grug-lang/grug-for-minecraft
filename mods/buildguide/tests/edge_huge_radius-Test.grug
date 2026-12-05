@@ -5,8 +5,9 @@
 # shoulders are in frame against the wall while the floor where a mob can stand is not (see W9).
 # Radius 27 keeps the ceiling at y 125 in b1.7.3, whose save puts the feet at y 70 in a 128-high
 # world; radius 30 placed it at 131, outside the world. The clearing digs far below the ground a
-# later room leaves, so the test fills the area back before it ends; a later test that steps off its
-# own room would otherwise fall to its death.
+# later room leaves, so the test fills the area back before it compares the golden; a later test that
+# steps off its own room would otherwise fall to its death. The fill lies below the crop and comes
+# after the guide is known drawn, so it changes neither the drawn wait nor the golden.
 step: number = 0
 
 # Absolute entry (#2126): the reset below, so a capture test that a mismatch ended before its own
@@ -145,11 +146,12 @@ export tick(ctx: TestTickContext) {
         oy = Math.floor(feet.y())
         oz = Math.floor(feet.z())
         # The guide-off crop a reference run compares against, taken from the settled room before
-        # any set exists: with the hour pinned, only the guide changes the crop after this, because
-        # the room is the last world edit this test makes before the capture (the fill at the end
-        # comes after it). The crop holds the wall's fog, whose colour follows the world clock, so
-        # the baseline is pinned at the same hour as every _guide_drawn attempt: the clock tint alone
-        # must not read as the guide having drawn.
+        # any set exists: with the hour pinned, only the guide changes the crop before the drawn
+        # wait, because the room is the last world edit this test makes before that wait; the shaft
+        # fill comes after the guide is drawn and lies below this crop, so it is neither mistaken for
+        # the guide nor seen by the golden. The crop holds the wall's fog, whose colour follows the
+        # world clock, so the baseline is pinned at the same hour as every _guide_drawn attempt: the
+        # clock tint alone must not read as the guide having drawn.
         if me.is_reference() {
             level: Level = ctx.get_client_level()
             level.set_time(6000)
@@ -409,6 +411,56 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
+        step = 35
+        ctx.not_done()
+        return
+    }
+
+    if step == 35 {
+        # The radius-27 room clears the test area down to oy - 29, far below the ground a later
+        # radius-3 room leaves (it clears only to oy - 5, and its floor at oy - 4 covers just its
+        # own seven blocks). Put the ground back at oy - 16, the top a radius-13 room's own clearing
+        # leaves, so a later test that steps off its room falls as far as it would after any of the
+        # other world captures instead of into this room's shaft. The later buildguide rooms use
+        # radius 13 or the default 3, whose clears stop at oy - 15 and oy - 5, so this layer
+        # survives them. The fill runs before the golden is compared, so a mismatch cannot end the
+        # test with the shaft still open (#2213); it lies below the capture's crop, which ends on the
+        # wall above the floor seam, so the golden is unchanged.
+        fill_z = oz - 16
+        step = 36
+        ctx.not_done()
+        return
+    }
+
+    if step == 36 {
+        # One 33-wide row per tick: 1.2.5 relights the neighbourhood after every placement outside a
+        # batch, and the whole layer at once is a long stall there.
+        level: Level = ctx.get_client_level()
+        x: number = ox - 16
+        while x <= ox + 16 {
+            level.place_block(x, oy - 16, fill_z, "minecraft:stone")
+            x = x + 1
+        }
+        fill_z = fill_z + 1
+        if fill_z <= oz + 16 {
+            ctx.not_done()
+            return
+        }
+        step = 37
+        ctx.not_done()
+        return
+    }
+
+    if step == 37 {
+        if not ctx.world_settled() {
+            # This layer is the largest edit any capture test makes, and on 1.20.6 the server
+            # computes its light. Run 46415669025 failed here at a fixed 200-tick guard with the
+            # server 2401 ticks behind, while the radius-27 room's own settle took about that long,
+            # so the wait now ends on the condition and the test's own 2400-tick budget (24000
+            # game ticks at the runner's 10x speed) is the only bound. See coverage_render-Test.grug.
+            ctx.not_done()
+            return
+        }
         step = 25
         ctx.not_done()
         return
@@ -422,10 +474,12 @@ export tick(ctx: TestTickContext) {
         # other run does not reproduce: run 46708505851's 1.2.5 capture holds a white sheep in 30 by
         # 29 pixels at (472, 420), and run 46722102269's does not. Everything above the seam is the
         # room's own wall, which the build puts there, and the ring's crown and both shoulders
-        # against it pin the circle's radius and its Z-plane direction. The capture is taken from a
-        # state that has stopped moving: forty captures of this crop have to agree before the golden
-        # is compared, so a name still fading from green to white or a set whose block count is not
-        # final yet cannot be pinned. See _settled.
+        # against it pin the circle's radius and its Z-plane direction. The shaft fill above has
+        # already run and settled, and it lies below the seam and the crop, so the frame the golden
+        # pins is the same one it pinned when the fill came after this capture. The capture is taken
+        # from a state that has stopped moving: forty captures of this crop have to agree before the
+        # golden is compared, so a name still fading from green to white or a set whose block count
+        # is not final yet cannot be pinned. See _settled.
         if not _settled(ctx, 240, 0, 1040, 400) {
             ctx.not_done()
             return
@@ -474,54 +528,6 @@ export tick(ctx: TestTickContext) {
 
     if step == 30 {
         if ctx.screen_open() {
-            ctx.not_done()
-            return
-        }
-        step = 31
-        ctx.not_done()
-        return
-    }
-
-    if step == 31 {
-        # The radius-27 room clears the test area down to oy - 29, far below the ground a later
-        # radius-3 room leaves (it clears only to oy - 5, and its floor at oy - 4 covers just its
-        # own seven blocks). Put the ground back at oy - 16, the top a radius-13 room's own clearing
-        # leaves, so a later test that steps off its room falls as far as it would after any of the
-        # other world captures instead of into this room's shaft. The later buildguide rooms use
-        # radius 13 or the default 3, whose clears stop at oy - 15 and oy - 5, so this layer
-        # survives them.
-        fill_z = oz - 16
-        step = 32
-        ctx.not_done()
-        return
-    }
-
-    if step == 32 {
-        # One 33-wide row per tick: 1.2.5 relights the neighbourhood after every placement outside a
-        # batch, and the whole layer at once is a long stall there.
-        level: Level = ctx.get_client_level()
-        x: number = ox - 16
-        while x <= ox + 16 {
-            level.place_block(x, oy - 16, fill_z, "minecraft:stone")
-            x = x + 1
-        }
-        fill_z = fill_z + 1
-        if fill_z <= oz + 16 {
-            ctx.not_done()
-            return
-        }
-        step = 33
-        ctx.not_done()
-        return
-    }
-
-    if step == 33 {
-        if not ctx.world_settled() {
-            # This layer is the largest edit any capture test makes, and on 1.20.6 the server
-            # computes its light. Run 46415669025 failed here at a fixed 200-tick guard with the
-            # server 2401 ticks behind, while the radius-27 room's own settle took about that long,
-            # so the wait now ends on the condition and the test's own 2400-tick budget (24000
-            # game ticks at the runner's 10x speed) is the only bound. See coverage_render-Test.grug.
             ctx.not_done()
             return
         }
