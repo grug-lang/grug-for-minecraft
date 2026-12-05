@@ -259,9 +259,14 @@ build batch with `./gradlew --stop` in that loader's directory.
   dispatch, so the Windows boot jobs do not run for a diff that cannot reach the native path or the
   installed jar; a dispatch with no inputs, or on `main`, always runs them, and the four-hourly check
   and the weekly release send the first.
-  `build.yml` has no input that selects one job, so a diagnostic that needs a single leg is a
-  throwaway branch whose `build.yml` sets `if: false` on the other jobs and lists one loader in the
-  `multiplayer` matrix: that costs three jobs instead of the whole pipeline. A measurement whose
+  `build.yml` has no input that selects one job, so every diagnostic, measurement or proof dispatch
+  on a branch other than `main` runs the light tier: a throwaway branch whose `build.yml` sets
+  `if: false` on every job the question does not read, with only the loaders it names in the
+  `multiplayer` matrix and `-f mods=<mod>`, which can cost three jobs instead of the whole pipeline.
+  The 258 branch dispatches of one week held 15% of the pool and 275 of 1,660 runner job-hours against
+  20 slots (#1535), so a dispatch that needs more says in its issue which jobs and why, and only a
+  branch verification dispatch, an accept dispatch and a release dispatch may run the full pipeline,
+  because their verdict is the pipeline itself. A measurement whose
   question names one loader uses the same branch with `-f repeats=`, because the repeat needs that
   loader's jobs and not the other four's: the three 10-repeat #1580 a1 probes each ran 54 jobs and
   about 180 runner minutes, where three jobs a session would have answered the same question. A
