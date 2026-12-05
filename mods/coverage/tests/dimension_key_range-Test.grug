@@ -1,0 +1,9 @@
+# The end of the numbered key's int range: the largest number the game's parser accepts is a key
+# this version lacks, so it answers false, while the first number past it is a typo the host
+# reports. The smoketest's own grammar mirrors the host, so this test cannot skip on an
+# out-of-range typo locally and fail in CI (#2158).
+export tick(ctx: TestTickContext) {
+    ctx.assert(not ctx.set_dimension("dimension_2147483647"), "The largest accepted number answers false.")
+    ctx.expect_error("TestTickContext.set_dimension: The dimension has to be the key")
+    ctx.set_dimension("dimension_2147483648")
+}
