@@ -1030,15 +1030,15 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
         if (player.dimension != target) {
             return false;
         }
-        boolean arrived = awaitClientDestination(player, target);
+        boolean arrived = awaitClientDestination(player, target, false);
         travelRestorePending = arrived;
         return arrived;
     }
 
     /**
-     * Waits until the joined client holds the destination's blocks at the player's feet, sending
-     * the chunk the player stands in first because the server's own pending-chunk send runs between
-     * ticks and this wait holds the tick (#2242).
+     * Waits until the joined client holds the destination's blocks at the player's feet and its
+     * player is there, sending the chunk the player stands in first because the server's own
+     * pending-chunk send runs between ticks and this wait holds the tick (#2242).
      *
      * <p>The ask carries the three blocks of the player's column, through the same checksum a
      * client-only settle uses ({@link GrugBlockRegion}): an unreceived chunk answers absent, so the
@@ -1047,10 +1047,16 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
      * destination does not end the wait early. A server with no starter has no client to wait for.
      * One deadline bounds both waits, and the test then fails with the reason rather than skipping
      * the arm as a host that cannot travel.
+     *
+     * <p>The restore after a travel uses the same wait for the position it puts the player in, with
+     * {@code resendTeleport}: the client lost its copy of that level with the respawn and can
+     * already have fallen through it by the time the chunk arrives, so the position has to be sent
+     * again after the ground is there.
      */
     @GrugGenerated(
             "the timeout arm: a healthy client holds the destination's blocks within a few frames")
-    private boolean awaitClientDestination(PlayerEntity player, int target) {
+    private boolean awaitClientDestination(
+            PlayerEntity player, int target, boolean resendTeleport) {
         if (!GrugControlBeta.server().hasStarter()) {
             return true;
         }
@@ -1097,6 +1103,13 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
         // positions, so the wait answers only after two polls agree on the destination.
         Vec3 previous = null;
         while (System.nanoTime() < deadline) {
+            if (resendTeleport) {
+                // The restore's first teleport may have landed before the chunk did, leaving the
+                // client falling through a level it does not hold; sending the position again
+                // after the ground is there puts it back on it (#2242).
+                joined.networkHandler.teleport(
+                        player.x, player.y, player.z, player.yaw, player.pitch);
+            }
             if (!settled) {
                 settled =
                         GrugLinkArms.callOrReport(
@@ -1119,8 +1132,8 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
         // harness failure, not a version without the dimension: fail the test instead of letting
         // it skip the arm and pass without having travelled.
         reportFailure(
-                "TestTickContext.set_dimension: the joined client did not arrive at the"
-                        + " destination the server holds within 20 seconds");
+                "TestTickContext.set_dimension: the joined client did not reach the position the"
+                        + " server holds within 20 seconds");
         return false;
     }
 
@@ -1193,31 +1206,19 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
      * Waits until the joined client is back at the position the restore put the server's player, so
      * the next test's room is built around a player the client already has (#2242).
      *
-     * <p>A travel's respawn replaced the client's player, and the restore's teleport can still be
-     * in flight when the next test starts. The camera's answer is read the same way as the
-     * destination's: within a block of the server's eye and unchanged across two polls, so a client
-     * still moving does not end the wait. A client that never arrives fails after one deadline, as
-     * a dead client does during the travel.
+     * <p>A travel's respawn replaced the client's player and its copy of the level, and the
+     * restore's teleport alone can leave it falling through ground it no longer holds. The wait is
+     * the destination's, for the position the restore put the server's player in: it sends the
+     * chunk, requires the blocks and the camera, and sends the position again on every poll after
+     * the ground is there. A client that never arrives fails after one deadline, as a dead client
+     * does during the travel.
      */
-    @GrugGenerated(
-            "the no-starter, no-player and timeout arms: a traveling test has a joined client")
+    @GrugGenerated("the no-player arm: a traveling test has a joined client")
     private void awaitRestoredClient(PlayerEntity player) {
-        if (player == null || !GrugControlBeta.server().hasStarter()) {
+        if (player == null) {
             return;
         }
-        Vec3 eye = testPlayerEye(player);
-        long deadline = System.nanoTime() + DESTINATION_TIMEOUT_NANOS;
-        Vec3 previous = null;
-        while (System.nanoTime() < deadline) {
-            Vec3 clientCamera = clientCamera();
-            if (arrived(clientCamera, eye, previous)) {
-                return;
-            }
-            previous = clientCamera;
-        }
-        reportFailure(
-                "TestTickContext.set_dimension: the joined client did not return to the test's"
-                        + " position within 20 seconds");
+        awaitClientDestination(player, player.dimension, true);
     }
 
     /** The world's own tick, as on the other loaders, so a test need not wait for the server. */
