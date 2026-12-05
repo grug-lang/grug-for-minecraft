@@ -108,6 +108,18 @@ A problem occurred configuring project ':loaders:fake-loader'.
 > Could not resolve dependency: net.minecraftforge:forge:1.20.6-50.1.0:userdev
 """
 
+# The same ForgeGradle fetch failing for a different patcher artifact, as the 1.20.6-forge Windows
+# job of run 47534463413 held it on 2026-12-05: the `universal` download came back empty and
+# MinecraftUserRepo's patcher threw at configuration, before the game started. It is the same host
+# hiccup as the userdev case, in a wording the dependency pattern does not match (#1173).
+FORGE_PATCHER_FAILURE_LOG = """\
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+A problem occurred configuring project ':loaders:fake-loader'.
+> Invalid patcher dependency, could not resolve universal: null
+"""
+
 # The dependency resolution failure of #728, as the 1.2.5-forge installed job's log held it: Maven
 # Central served 404 for an artifact it serves a moment later. The retry costs one invocation.
 RESOLUTION_FAILURE_LOG = """\
@@ -643,6 +655,19 @@ class RunLoaderTest(unittest.TestCase):
         self.assertIn(
             "Could not resolve dependency: net.minecraftforge:forge:1.20.6-50.1.0:userdev",
             result.stderr,
+        )
+        self.assertEqual(len(result.gradle_args.splitlines()), 2)
+
+    def test_a_forge_patcher_resolution_failure_is_retried(self):
+        # #1173: the same empty download from the Forge maven, for the `universal` patcher artifact
+        # rather than the userdev one. The wording names the patcher, not a dependency coordinate,
+        # so without its own alternative the job fails on one transient hiccup.
+        result = self.run_script(sequence=[(FORGE_PATCHER_FAILURE_LOG, 1), (PASSING_LOG, 0)])
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("passed all tests", result.stdout)
+        self.assertIn(
+            "Invalid patcher dependency, could not resolve universal: null", result.stderr
         )
         self.assertEqual(len(result.gradle_args.splitlines()), 2)
 
