@@ -789,6 +789,31 @@ extern const struct impl __start_smoke_impls[], __stop_smoke_impls[];
     static const struct impl SMOKE_CAT(smoke_impl_, __LINE__) __attribute__((used, section("smoke_impls"), aligned(8))) = {cls, name, fn}
 #define ARGS void* gst, const union grug_value a[], const struct grug_type g[]
 #define UNUSED (void)gst; (void)a; (void)g
+
+// A generated stub records the entry it names here before it fails, and a pass reads that mark
+// rather than searching the error text for its phrase (#2282). A script's own error can quote the
+// phrase, as File.read_text("../does not implement") does, and such an error is the script's own.
+static char missing_entry[160];          // the entry the current export call's stub named
+static char failed_missing_entry[160];   // the first entry a stub named whose failure this test reports
+// Records the entry a generated stub names, and answers its label for the message the stub raises.
+static const char* mark_missing_entry(const char* label) {
+    snprintf(missing_entry, sizeof missing_entry, "%s", label);
+    return label;
+}
+// Whether the failure a pass just saw is a generated stub's own (#2282). The mark decides and the
+// recorded text is deliberately not consulted: a mod's path-validation error quotes the phrase
+// without calling a stub, so it stays that mod's error.
+static bool missing_entry_failure(const char* marked_entry, const char* error_text) {
+    (void)error_text;
+    return marked_entry[0] != 0;
+}
+// Keeps the first entry whose stub failed the running test, which is what run_all tallies.
+// SMOKETEST_EXCL_START: reached only when a failing test needed an entry the host lacks, which no
+// passing test does; the selftest covers the first-wins rule and the tally is guarded by it
+static void note_failed_missing_entry(const char* label) {
+    if (!failed_missing_entry[0]) snprintf(failed_missing_entry, sizeof failed_missing_entry, "%s", label);
+}
+// SMOKETEST_EXCL_STOP
 #include "api_table.inc"
 // One row per option and per key binding a mod declares in its about.json, which the host owns: the
 // smoketest has no config file, so a read answers the declared default.
@@ -2553,7 +2578,7 @@ static struct files_ref {
     uint64_t be_get_liquid_amount;
     uint64_t be_get_liquid_capacity;
 } G;
-static char bg_missing[4096];   // a "does not implement" raised inside a block entity call
+static char bg_missing[4096];   // a generated stub's error raised inside a block entity call
 static char last_error[4096];  // the last runtime error the handler saw, with its source line and call stack
 static char last_msg[4096];    // the same error's message alone, which is what expect_error matches
 // The first error a nested export raised, kept because call_export puts last_error back for its caller.
@@ -2572,13 +2597,18 @@ static void reap_bes(void);
 // purpose: that one marks the run STUBBED instead, as a capture does, because the mod called a
 // graphics entry this host cannot answer rather than did something wrong.
 static bool call_export_mode(void* entity, uint64_t fn, const union grug_value* args, size_t n, char* err, bool missing_is_stub) {
-    char saved[sizeof last_error], saved_msg[sizeof last_msg];
+    char saved[sizeof last_error], saved_msg[sizeof last_msg], saved_missing[sizeof missing_entry];
     memcpy(saved, last_error, sizeof saved);
     memcpy(saved_msg, last_msg, sizeof saved_msg);
+    memcpy(saved_missing, missing_entry, sizeof saved_missing);
     last_error[0] = 0;
+    missing_entry[0] = 0;
     call_depth++;
     bool ok = grug_call_export_fn(g_state, entity, fn, args, n);
-    if (!ok && strstr(last_error, "does not implement")) {
+    char marked[sizeof missing_entry];
+    memcpy(marked, missing_entry, sizeof marked);
+    memcpy(missing_entry, saved_missing, sizeof saved_missing);
+    if (!ok && missing_entry_failure(marked, last_error)) {
         if (missing_is_stub) {  // SMOKETEST_EXCL_BRANCH: only a HUD pass asks for a stub, because the graphic entries it may call are the gap the baseline records; a world or block entity pass that calls a missing entry fails the run instead, so the false arm is unreachable from a passing test
             // The host's own frame pass asked, so the gap is the host's and not the test's error:
             // the run is STUBBED, as for any call the host answers without modelling the loader,
@@ -2586,7 +2616,10 @@ static bool call_export_mode(void* entity, uint64_t fn, const union grug_value* 
             // fails, because the drawing did not happen.
             stubbed = true;
             last_error[0] = 0;
-        } else if (!bg_missing[0]) snprintf(bg_missing, sizeof bg_missing, "%s", last_error);  // SMOKETEST_EXCL: reached only when a block entity or world export calls an entry the smoketest lacks, which a passing test never does
+        } else {
+            note_failed_missing_entry(marked);  // SMOKETEST_EXCL: reached only when a block entity or world export calls an entry the smoketest lacks, which a passing test never does
+            if (!bg_missing[0]) snprintf(bg_missing, sizeof bg_missing, "%s", last_error);  // SMOKETEST_EXCL: the same unreachable arm, whose report the run's FAIL line reads
+        }
     }
     bool ran = ok || last_error[0];
     // The message is read only when the export raised an error: a missing export fails without one, and
@@ -9399,6 +9432,8 @@ static int run_test(const char* label, uint64_t file_id, uint64_t tick_fn, uint6
     daylight_cycle = true;
     operator_status = true;
     bg_missing[0] = 0;
+    failed_missing_entry[0] = 0;
+    missing_entry[0] = 0;
     stubbed = false;
     settle_ticks = 0;
     cur_tick = 0;
@@ -9437,7 +9472,12 @@ static int run_test(const char* label, uint64_t file_id, uint64_t tick_fn, uint6
         last_msg[0] = 0;
         contained_error[0] = 0;
         not_done_called = false;
+        missing_entry[0] = 0;
         bool completed = grug_call_export_fn(g_state, entity, tick_fn, &arg, 1);
+        // A tick that calls a missing entry itself (rather than inside a world or block entity
+        // export, whose pass records it) is a missing-entry failure too, for run_all's tally.
+        if (!completed && missing_entry[0])  // SMOKETEST_EXCL_BRANCH: no committed test's tick calls an entry the host lacks, since that fails the run
+            note_failed_missing_entry(missing_entry);  // SMOKETEST_EXCL: reached only when such a tick fails the run
         if (completed && !bg_missing[0]) { render_overlays(); mod_screen_render(); }
         if (bg_missing[0]) { report("FAIL", label, "%s", bg_missing); rc = 1; }
         else if (!completed) {
@@ -9493,15 +9533,14 @@ static int run_all(struct grug_files_slice files, uint64_t tick_fn, uint64_t ini
         if (outcome == OUT_PASS) { passed++; continue; }
         if (outcome == OUT_STUBBED) { stubbed_n++; continue; }
         failed++;
-        const char* m = strstr(fail_reason, "does not implement ");
         printf("FAIL %s: %.*s\n", path, (int)strcspn(fail_reason, "\n"), fail_reason);
-        if (!m) continue;
-        m += strlen("does not implement ");
+        const char* m = failed_missing_entry;
+        if (!m[0]) continue;
         missing_failures++;
         size_t k = 0;
-        while (k < ntally && strncmp(tallies[k].name, m, strlen(tallies[k].name)) != 0) k++;
+        while (k < ntally && strcmp(tallies[k].name, m) != 0) k++;
         if (k == ntally && ntally < 512) {
-            snprintf(tallies[ntally].name, sizeof tallies[ntally].name, "%.*s", (int)strcspn(m, " \n"), m);
+            snprintf(tallies[ntally].name, sizeof tallies[ntally].name, "%s", m);
             tallies[ntally++].n = 0;
         }
         if (k < ntally) tallies[k].n++;

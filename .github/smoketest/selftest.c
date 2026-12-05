@@ -678,6 +678,39 @@ static void test_box_cubes(void) {
     CHECK(box_cube_refusal(0, 4096) == NULL, "a box of no cubes is recorded");
 }
 
+// The missing-entry classification (#2282). A pass recognises the host's gap by the mark a generated
+// stub leaves, never by searching the error text, so a mod's own path-validation error that quotes
+// the phrase stays that mod's error instead of being cleared as a graphics stub.
+static void test_missing_entry(void) {
+    // The exact error File.read_text("../does not implement") raises: the phrase is part of the
+    // path a mod wrote, not a report that the host lacks an entry.
+    const char* path_error = "File.read_text: The path \"../does not implement\" has an empty or "
+                             "relative segment, and no path may climb out of files.";
+    const char* quote = "a mod's own message that merely mentions does not implement in passing";
+    const char* stub_error = "the smoketest does not implement File.read_text";
+    char mark[sizeof missing_entry];
+    mark[0] = 0;
+    CHECK(!missing_entry_failure(mark, path_error), "a path-validation error is the mod's own");
+    CHECK(!missing_entry_failure(mark, quote), "an error that merely mentions the phrase is the mod's own");
+    CHECK(!missing_entry_failure(mark, stub_error), "the generated message alone is not the host's gap, only its stub's mark is");
+    CHECK(missing_entry_failure("File.read_text", stub_error), "a stub's mark is the host's gap");
+
+    // A stub marks the entry it names before it fails, and still raises the message it always has.
+    missing_entry[0] = 0;
+    char raised[256];
+    snprintf(raised, sizeof raised, "the smoketest does not implement %s", mark_missing_entry("File.read_text"));
+    CHECK(!strcmp(missing_entry, "File.read_text"), "a stub marks the entry it names");
+    CHECK(!strcmp(raised, stub_error), "the stub's message is unchanged: %s", raised);
+
+    // run_all tallies the first entry a failing test needed, however many its stub calls named.
+    failed_missing_entry[0] = 0;
+    note_failed_missing_entry("A.one");
+    note_failed_missing_entry("B.two");
+    CHECK(!strcmp(failed_missing_entry, "A.one"), "the tally keeps the first missing entry: %s", failed_missing_entry);
+    missing_entry[0] = 0;
+    failed_missing_entry[0] = 0;
+}
+
 int main(void) {
     test_box_cubes();
     test_random();
@@ -698,6 +731,7 @@ int main(void) {
     test_mob_cap();
     test_nbt_helpers();
     test_file_charge();
+    test_missing_entry();
     test_argument_checks();
     test_host_rows();
     printf("selftest: %d checks, %d failed\n", checks, failures);
