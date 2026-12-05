@@ -39,7 +39,12 @@ public class WeakGrugValueMap {
     private void cleanup() {
         WeakValue ref;
         while ((ref = (WeakValue) queue.poll()) != null) {
-            map.remove(ref.id);
+            // Only the entry that queued this reference is stale. A collection discovers a
+            // reference while it is the map's value and may clear and enqueue it after that value
+            // was replaced, so removing the id outright would drop whatever was put there since.
+            // A screenshot re-payloads its id on every capture, so that loss left a live capture
+            // behind an id that no longer resolved. See #93.
+            map.remove(ref.id, ref);
         }
     }
 
