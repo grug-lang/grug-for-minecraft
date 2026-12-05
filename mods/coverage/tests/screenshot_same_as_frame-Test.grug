@@ -1,0 +1,106 @@
+# Covers the four answers Screenshot.same_as gives (#2233), all from a frame's recorded draws: two
+# captures of one unchanged frame are the same content at the same size, a frame from before a block
+# drew anything and one the block drew in are not, two frames that drew different things are not, and
+# one frame's captures of two rectangles are not one rendering even though their content matches.
+# The logic host paints nothing, so it answers from the draws the frame pass recorded; each loader
+# answers from pixels, and every case here must hold on both. That is why the scene is the
+# coverage_frame block, which draws a plate and two stacks every frame, and its "box" number, which
+# adds one box, and why nothing else in the crop moves: the stone wall behind the block covers the
+# crop of the captures taken before the block exists, because a crop that held sky would let drifting
+# clouds change it between two captures.
+origin_x: number = 0
+origin_y: number = 0
+origin_z: number = 0
+step: number = 0
+attempts: number = 0
+saved_tick: number = 0
+blank: Option[Screenshot] = Option.new()
+drawn: Option[Screenshot] = Option.new()
+box_frame: Option[Screenshot] = Option.new()
+frame_block: Option[BlockEntity] = Option.new()
+
+export init(ctx: TestInitContext) {
+    # The settle waits and eight 30-tick attempts pass the default 200.
+    ctx.set_max_ticks(600)
+}
+
+export tick(ctx: TestTickContext) {
+    if ctx.current_tick() == 0 {
+        _setup(ctx)
+        ctx.not_done()
+        return
+    }
+    if step == 0 {
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        blank.set(ctx.screenshot().capture(500, 60, 780, 440))
+        # A second capture of the same rectangle, of the scene the first read: two frames of one
+        # unchanged scene are the same rendering, and a same_as that always answered false would fail
+        # this half. The two entities are distinct, so this is not a capture compared with itself.
+        again: Screenshot = ctx.screenshot().capture(500, 60, 780, 440)
+        ctx.assert(blank.unwrap().same_as(again), "Two captures of one unchanged frame should be the same rendering.")
+        level: Level = ctx.get_client_level()
+        level.place_block(origin_x, origin_y - 1.88, origin_z + 4, "grug:coverage_frame")
+        be_opt: Option[BlockEntity] = level.get_block_entity(origin_x, origin_y - 1.88, origin_z + 4)
+        ctx.assert(be_opt.has(), "The frame-rendered block should have a block entity.")
+        frame_block.set(be_opt.unwrap())
+        step = 1
+        ctx.not_done()
+        return
+    }
+    if step == 1 {
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        drawn.set(ctx.screenshot().capture(500, 60, 780, 440))
+        ctx.assert(not blank.unwrap().same_as(drawn.unwrap()), "A frame the block draws in should not be the same rendering as one from before the block existed.")
+        frame_block.unwrap().set_saved_number("box", 1)
+        saved_tick = ctx.current_tick()
+        attempts = 0
+        step = 2
+        ctx.not_done()
+        return
+    }
+    if ctx.current_tick() < saved_tick + 30 {
+        # Nothing marks the world unsettled for a saved-number change, so this short wait keeps the
+        # captures from spinning; whether the box arrived is decided by the capture below.
+        ctx.not_done()
+        return
+    }
+    candidate: Screenshot = ctx.screenshot().capture(500, 60, 780, 440)
+    if candidate.same_as(drawn.unwrap()) {
+        attempts = attempts + 1
+        ctx.assert(attempts < 8, "The box the saved number draws never reached the client's frame.")
+        saved_tick = ctx.current_tick()
+        ctx.not_done()
+        return
+    }
+    box_frame.set(candidate)
+    # The same frame captured into two other rectangles, so its content matches box_frame's and the
+    # size alone has to decide these two answers. Without the size check one of them would pass.
+    wide: Screenshot = ctx.screenshot().capture(500, 60, 800, 440)
+    tall: Screenshot = ctx.screenshot().capture(500, 60, 780, 460)
+    ctx.assert(not drawn.unwrap().same_as(box_frame.unwrap()), "Two frames that drew different things should not be the same rendering.")
+    ctx.assert(not box_frame.unwrap().same_as(wide), "A wider capture of one frame should not be the same rendering.")
+    ctx.assert(not box_frame.unwrap().same_as(tall), "A taller capture of one frame should not be the same rendering.")
+}
+
+local _setup(ctx: TestTickContext) {
+    ctx.set_box_radius(6)
+    origin: Vec3 = ctx.get_origin()
+    origin_x = origin.x()
+    origin_y = origin.y()
+    origin_z = origin.z()
+    wy: number = origin_y - 9
+    while wy < origin_y + 4 {
+        wx: number = origin_x - 6
+        while wx < origin_x + 7 {
+            ctx.get_client_level().place_block(wx, wy, origin_z + 6, "minecraft:stone")
+            wx = wx + 1
+        }
+        wy = wy + 1
+    }
+}

@@ -1,13 +1,14 @@
 # Screenshot.same_as answers the exact question a golden comparison asks (#2085): two captures of one
-# rectangle are the same rendering when no pixel differs, with no floor under it. One capture
-# compared with itself is the same rendering by construction; the coverage_frame block's marker
-# number draws a row of stacks once it is set, so a second capture of the same rectangle is a
-# different rendering.
+# rectangle are the same rendering when no pixel differs, with no floor under it. Two captures of the
+# unchanged scene are the same rendering, where a same_as that always answered false would fail; the
+# coverage_frame block's marker number draws a row of stacks once it is set, so a capture of the same
+# rectangle after it is a different rendering.
 # Two captures of one session are compared, rather than one against a reference image, so this holds
 # the same on every loader and needs no golden. The wall behind the block covers the crop, because a
 # crop that held sky would let drifting clouds change it between two captures, and the wait ends on
-# the frame itself: change_from reports how much of it changed, so a client that is behind is
-# captured again instead of being assumed to have caught up after a tick count.
+# the frame itself: same_as answers "different" once the row arrived, so a client that is behind is
+# captured again instead of being assumed to have caught up after a tick count. The logic host answers
+# same_as from the frame pass' draws, so this wait is the same question there.
 before: Option[Screenshot] = Option.new()
 frame_block: Option[BlockEntity] = Option.new()
 saved: bool = false
@@ -31,7 +32,12 @@ export tick(ctx: TestTickContext) {
         ctx.not_done()
     } else if not saved {
         before.set(ctx.screenshot().capture(500, 60, 780, 440))
-        ctx.assert(before.unwrap().same_as(before.unwrap()), "One capture compared with itself should be the same rendering.")
+        # A second capture of the same rectangle, of the scene the first read: two frames of one
+        # unchanged scene are the same rendering, and a same_as that always answered false would
+        # fail this half. The two entities are distinct, so this is not the trivial comparison of a
+        # capture with itself.
+        again: Screenshot = ctx.screenshot().capture(500, 60, 780, 440)
+        ctx.assert(before.unwrap().same_as(again), "Two captures of one unchanged frame should be the same rendering.")
         frame_block.unwrap().set_saved_number("marker", 1)
         saved = true
         saved_tick = ctx.current_tick()
@@ -43,14 +49,18 @@ export tick(ctx: TestTickContext) {
         ctx.not_done()
     } else {
         after: Screenshot = ctx.screenshot().capture(500, 60, 780, 440)
-        if after.change_from(before.unwrap()) < 1 {
+        # The number's own row is in the frame once the client's block entity has it, and that is the
+        # only thing in the crop that changed, so the two captures of one rectangle must stop being
+        # the same rendering. same_as is the exact comparison the golden makes, so this wait ends on
+        # the frame the row arrived in instead of on a share of changed pixels.
+        if after.same_as(before.unwrap()) {
             attempts = attempts + 1
             ctx.assert(attempts < 8, "The saved number never reached the client's frame.")
             saved_tick = ctx.current_tick()
             ctx.not_done()
-        } else {
-            ctx.assert(not before.unwrap().same_as(after), "A frame whose block drew a new row should not be the same rendering.")
         }
+        # The frame now drew a row the one before did not, so same_as answered "no" and the test is
+        # done. A same_as that ignored the frame's draws would never leave the wait above.
     }
 }
 
