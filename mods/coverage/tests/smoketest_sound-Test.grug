@@ -1,0 +1,21 @@
+# The smoketest host's own answer for has_sound and play_ui_sound (#2230): Test.loader_name answers
+# "smoketest", not "1.20.6-forge", so the host stands in for Beta 1.7.3, the world it models. Beta
+# names a sound by its file path with the variant digit trimmed, so it has random.click, the older
+# replacement for 1.20.6's ui.button.click, and it has a declared bow and step. It has neither the
+# 1.20.6 event name nor a name nothing declares, and a name with the digit the pool trims is not one
+# either. A play of a declared name is accepted, and an undeclared one is reported, which the
+# expect_play_ui_sound_* tests take. The real loaders answer their own tables in sound-Test, so this
+# test returns early there.
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "smoketest" {
+        return
+    }
+    ctx.assert(has_sound("minecraft:random.click"), "The host's Beta pool should have the button click.")
+    ctx.assert(has_sound("minecraft:random.bow"), "The host should have the declared bow sound.")
+    ctx.assert(has_sound("minecraft:step.grass"), "The host should have a step whose variants trim to one name.")
+    ctx.assert(not has_sound("minecraft:ui.button.click"), "Beta names the click by pool, so it should have no 1.20.6 event name.")
+    ctx.assert(not has_sound("minecraft:random.click1"), "The pool trims a variant digit, so a name with one is not declared.")
+    ctx.assert(not has_sound("minecraft:no_such_sound"), "The host should have no sound named no_such_sound.")
+    ctx.assert(not has_sound("grug:random.click"), "A namespace other than minecraft is not the game's own table.")
+    play_ui_sound("minecraft:random.click", 0.25, 1)
+}
