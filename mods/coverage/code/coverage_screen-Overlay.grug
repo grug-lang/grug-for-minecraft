@@ -431,8 +431,9 @@ export screen_render(ctx: OverlayRenderContext) {
     ctx.draw_text("coverage screen", 10, ctx.screen_height() - 20, Color.rgb(255, 255, 255))
     if row_mode == 3 and kept_row.has() {
         index: number = kept_row.unwrap().index()
-        # The widget and the colour are the response's other two calls, and both refuse a response
-        # whose call has returned. The first refusal is the one the row test reads (#2236).
+        # Both calls stay because they are two entries: widget is LRR_widget and set_text_colour
+        # is LRR_set_text_colour, so neither call can cover the other. Both refuse a response whose
+        # call has returned, and the row test reads only the first refusal (#2236).
         kept_row.unwrap().widget()
         kept_row.unwrap().set_text_colour(Color.rgb(255, 255, 255))
         ctx.draw_text(String.from_number(index), 160, ctx.screen_height() - 20, Color.rgb(255, 255, 255))
