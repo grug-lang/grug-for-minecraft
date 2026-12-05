@@ -5365,11 +5365,11 @@ REGISTER("TestTickContext", "force_gc", TTC_force_gc);
 // nothing (a test must never disturb the repository's mods), so it records the state the file would
 // be left in and counts, per path, the two things a test waits on: the changes the engine would
 // report, and the loader reloads it would finish answering them. A loader reloads for a change to
-// one of a mod's client resources, <mod>/assets/..., which is the only path a committed reload_count
-// reader names. The smoketest runs no compiler, so it cannot tell a block script, which a loader
-// reloads, from an item or entity script, which it does not, and it counts no script path: an
-// invalid script is reported by the engine but never reloaded, and no committed test reads a
-// script's reload count.
+// one of a mod's client resources, <mod>/assets/..., so the host counts a reload only there. The
+// smoketest runs no compiler, so it cannot tell a block script, which a loader reloads, from an
+// item or entity script, which it does not, and it counts no script path. An invalid script is
+// reported by the engine but never reloaded, which the coverage test asserts; no committed test
+// waits for a script's reload.
 struct modfile { const char* path; const char* state; double changes, reloads; long pending_tick; bool pending, disturbed; };
 static struct modfile* modfiles;
 static size_t nmodfiles, capmodfiles;
