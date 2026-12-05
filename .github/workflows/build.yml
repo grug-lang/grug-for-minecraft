@@ -1090,7 +1090,7 @@ jobs:
           # the 1.20.6-forge job 145763144594 (attempt 1) hit that cap with 769 of its 774 tests
           # passed, and its rerun (job 145774987671, attempt 2) spent 1266.9s in the 774 tests and
           # 1330s from the launch line to ALL 774 TESTS PASSED. Every mod ran about 1.35 times
-          # slower on the attempt that timed out (coverage, which renders nothing, 1.29x;
+          # slower on the attempt that timed out (coverage, which renders nothing, 1.35x;
           # buildguide, 78% of the suite's time, 1.36x), so the missing minutes were the runner's
           # load rather than one test or the slow frames of #2012. 2100s is 16% over that attempt's
           # extrapolated 1810s and 58% over the green suite, and with the restart proof's two 600s
