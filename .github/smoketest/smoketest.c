@@ -3219,10 +3219,16 @@ static union grug_value BE_set_item_in_slot(ARGS) {
     struct slot* sl = &b->slots[(size_t)a[1]._number];
     // The tests write whole positive counts; any other count (negative, fractional, NaN) is not
     // asserted by a test, so it is stored as given and the test is marked stubbed.
-    // A count above the item's stack limit would be clamped by some loaders, which the smoketest has no table for.
-    if (!(is_whole(a[3]._number) && a[3]._number > 0) || a[3]._number > 64) stubbed = true;  // SMOKETEST_EXCL: no committed test
+    if (!(is_whole(a[3]._number) && a[3]._number > 0)) stubbed = true;  // SMOKETEST_EXCL: no committed test
+    double count = a[3]._number;
+    // Every inventory here clamps a stack above its stack limit when it stores it, and that limit
+    // is 64: the vanilla tiles and a grug block entity's getMaxStackSize. 1.20.6 also caps at the
+    // item's own max, which no committed test distinguishes here (the only count above 64 a test
+    // stores is a diamond's, and a diamond stacks to 64). inventory_insert_side-Test asserts the
+    // furnace's clamp.
+    if (count > 64) count = 64;
     // The 1.2.5 adapter writes `new ItemStack(item, count)`, so the stack starts undamaged.
-    sl->has = true; sl->item = a[2]._id; sl->count = a[3]._number; sl->damage = 0;
+    sl->has = true; sl->item = a[2]._id; sl->count = count; sl->damage = 0;
     // block_entity_me-Test: the block entity's item_inserted runs at once, once per write. Its amount is
     // the count written, which no committed test reads.
     if (b->entity) {
