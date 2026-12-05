@@ -404,6 +404,11 @@ public class ServerStationApiAdapter extends StationApiAdapter {
      * the nether, and its travel toggles between the two, so the player's number is set to the
      * opposite first and the game's toggle then lands on the target. False for the end or any other
      * key.
+     *
+     * <p>The travel arms the handler's move tolerance first, because the respawn and destination it
+     * sends can arrive while the joined client's own spawn moves are still queued, and the server
+     * would read one of those as a hack and kick the player (#2273). Only this test travel arms it:
+     * an ordinary portal travel keeps the game's own check.
      */
     @Override
     @GrugGenerated("the no-player arm: a run that switches a player has one joined")
@@ -425,6 +430,8 @@ public class ServerStationApiAdapter extends StationApiAdapter {
         net.minecraft.server.MinecraftServer server =
                 (net.minecraft.server.MinecraftServer) FabricLoader.getInstance().getGameInstance();
         player.dimensionId = target == 0 ? -1 : 0;
+        ((GrugDimensionMoveAccess) ((ServerPlayerEntity) player).networkHandler)
+                .grug$armDimensionMove();
         server.playerManager.changePlayerDimension((ServerPlayerEntity) player);
         return player.dimensionId == target;
     }

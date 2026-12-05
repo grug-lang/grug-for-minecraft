@@ -13,7 +13,9 @@
   ],
   "server": [
     "ConnectionAccess",
-    "ServerCloseScreenMixin"
+    "PlayerManagerRespawnMixin",
+    "ServerCloseScreenMixin",
+    "ServerPlayNetworkHandlerMoveMixin"
   ],
   "client": [
     "ConnectScreenMixin",

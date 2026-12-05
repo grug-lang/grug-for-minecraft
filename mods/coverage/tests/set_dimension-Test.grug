@@ -8,27 +8,38 @@
 # Each travel that really moves the player is made in its own tick and followed by a world_settled
 # wait before the next one. The game sends a respawn and a teleport for the travel, and the joined
 # client answers with its own move packets; a second travel in the same tick puts two teleport
-# targets in one burst of queued move packets, and Beta 1.7.3's server kicks a client whose move is
-# far from the target it just set (`handlePlayerMove`, "You moved too quickly"). The wait drains the
-# burst while the client is in one dimension, so the next travel starts clean. The test ends in the
-# overworld, where the next test's room is built. The clock it found is put back at the end, because
-# the waits for the travels advance it by hundreds of ticks and a capture later in the run whose
-# backdrop is lit by the hour would otherwise move (#2158).
+# targets in one burst of queued move packets. The wait drains the world, not the client's move
+# stream, so a burst can still reach the server after it, and a dedicated Beta 1.7.3 server then
+# reads a move far from the teleport target as a hack and kicks the player (#2241, #2273). A
+# dedicated server therefore repeats the four travels twice more, and its server resyncs the client
+# through that burst; the client legs keep the single set. The test ends in the overworld, where the
+# next test's room is built. The clock it found is put back at the end, because the waits for the
+# travels advance it by hundreds of ticks and a capture later in the run whose backdrop is lit by the
+# hour would otherwise move (#2158).
 step: number = 0
 start_time: number = 0
 start_day: number = 0
+started: bool = false
+rounds: number = 0
 
 export init(ctx: TestInitContext) {
     # Four travels, each with a dimension load and a settle wait before the next one, so the default
-    # 200 ticks is a tight bound; every wait ends on its own condition.
+    # 200 ticks is a tight bound; every wait ends on its own condition. The dedicated server repeats
+    # them twice, because one travel's burst only races occasionally (#2273).
     ctx.set_max_ticks(1200)
+    if me.on_dedicated_server() {
+        ctx.set_max_ticks(2400)
+    }
 }
 
 export tick(ctx: TestTickContext) {
     if step == 0 {
         level: Level = ctx.get_client_level()
-        start_time = level.get_time()
-        start_day = ctx.get_day_time(level)
+        if not started {
+            started = true
+            start_time = level.get_time()
+            start_day = ctx.get_day_time(level)
+        }
         ctx.assert(level.dimension() == "overworld", "The test world starts in the overworld.")
 
         # The dimension the player is already in: the travel is the game's own no-op, not a report.
@@ -122,6 +133,14 @@ export tick(ctx: TestTickContext) {
         }
         if not me.on_dedicated_server() and me.loader_name() != "1.20.6-forge" {
             ctx.assert(ctx.get_client_level().dimension() == "overworld", "The client's level is the overworld after the numbered return.")
+        }
+        # A travel's burst races only occasionally, so a dedicated server repeats the four travels
+        # twice more before the next test acts on the player (#2273). The client legs keep one set.
+        if me.on_dedicated_server() and rounds < 2 {
+            rounds = rounds + 1
+            step = 0
+            ctx.not_done()
+            return
         }
         step = 5
         ctx.not_done()
