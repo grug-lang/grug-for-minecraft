@@ -6,8 +6,8 @@
 # in the green stage (251 to 500 of 1000 energy) and the second six in the red stage (over 750), facing
 # 0 at the right and 5 at the left, since the camera looks towards +z, each with its plate out at a
 # progress of 0.5. The energy is set near the top of the stage, 495 and 995, so the one energy an
-# unpowered engine loses each tick cannot take it out of the stage before the 200-tick bound on the
-# wait after the set, and the port's wait asks for the stage rather than for that number. The
+# unpowered engine loses each tick cannot take it out of the stage before the 200-tick budget the
+# waits after the set share, and the port's wait asks for the stage rather than for that number. The
 # reference run has no grug saved data, so it sets the real TileEngine's "orientation", "progress" and
 # "energy" through its NBT, and ctx.load_nbt replaces the engine with one loaded from it and redraws
 # the block.
@@ -43,21 +43,22 @@ changed: bool = false
 # _drawn.
 swapped: bool = false
 
-# How many ticks each wait has missed its condition in a row, so a wait that can never be satisfied
-# fails naming itself instead of spending the test's 2000-tick budget. No wait in this file can be
-# satisfied late, which is why every one of them is bounded: an unpowered engine loses one energy a
-# tick, so the client's copy leaves the capture's stage 244 ticks after the set, and a copy that
-# never takes the set has no stage to wait for at all. See _ready, _showed, _drawn and #2181.
-# The bound on the waits after the numbers are set is 200 ticks, inside that 244, so however slow the
-# settle is the energy cannot leave the stage the capture asked for: 995 less 199 is 796, still red,
-# and 495 less 199 is 296, still green. It is far past the packet and the frames either wait needs.
+# The tick the capture's numbers were set on. The two waits after the set share one 200-tick budget
+# measured from it, so a copy that is slow leaves the frame only what is left of that budget rather
+# than a second bound of its own. No wait in this file can be satisfied late, which is why every one
+# of them is bounded: an unpowered engine loses one energy a tick, so the client's copy leaves the
+# capture's stage 244 ticks after the set, and a copy that never takes the set has no stage to wait
+# for at all. See _ready, _showed, _drawn and #2181.
+# The shared budget is 200 ticks, inside that 244, so whatever the copy and the settle take together
+# the energy cannot leave the stage the capture asked for: the last frame it allows is 199 ticks
+# after the set, where 995 less 199 is 796, still red, and 495 less 199 is 296, still green. It is
+# far past the packet and the frames the two waits need.
 # The bound on the scene's own wait is 1500 ticks, because a busy runner builds and meshes the room for
 # a while; a scene that is not ready in three quarters of the whole budget is not going to be. Each is
 # cut to the ticks left before the budget, less 50, so a wait that starts late in the test still names
 # itself before the budget does.
+set_tick: number = 0
 ready_ticks: number = 0
-copy_ticks: number = 0
-drawn_ticks: number = 0
 
 # Which of _ready's waits is the one that has been missed: 1 and 2 are the world settling after the
 # engines are placed and after the remesh swap, 3 and 4 are the client's copy of the light at the
@@ -105,16 +106,14 @@ export tick(ctx: TestTickContext) {
         }
         changed = true
         swapped = false
-        copy_ticks = 0
-        drawn_ticks = 0
+        set_tick = ctx.current_tick()
         ctx.not_done()
         return
     }
 
     if not me.is_reference() {
         if not _showed(ctx) {
-            copy_ticks = copy_ticks + 1
-            if copy_ticks >= Math.min(200, 1950 - ctx.current_tick()) {
+            if _set_wait_over(ctx) {
                 ctx.assert(false, _missing_message(ctx))
                 return
             }
@@ -122,12 +121,11 @@ export tick(ctx: TestTickContext) {
             return
         }
     }
+    if _set_wait_over(ctx) {
+        ctx.assert(false, _drawn_message(ctx))
+        return
+    }
     if not _drawn(ctx) {
-        drawn_ticks = drawn_ticks + 1
-        if drawn_ticks >= Math.min(200, 1950 - ctx.current_tick()) {
-            ctx.assert(false, _drawn_message())
-            return
-        }
         ctx.not_done()
         return
     }
@@ -209,8 +207,9 @@ local _engine(ctx: TestTickContext, i: number) BlockEntity {
 # One save is made per engine, and a send carries the whole saved data, so a copy that holds the energy
 # holds the facing and the progress saved with it. A capture alone cannot say the numbers arrived: a
 # section built again or a light step moves a frame too (#1162). This is not enough on its own to take
-# the capture, though, because a client's copy is its own: see _drawn. The wait that calls this is
-# bounded, and _missing_message says what the copy held when the bound tripped (#2181).
+# the capture, though, because a client's copy is its own: see _drawn. The wait that calls this shares
+# the post-set budget with _drawn, and _missing_message says what the copy held when it ran out
+# (#2181).
 local _showed(ctx: TestTickContext) bool {
     i: number = 0
     while i < 6 {
@@ -230,9 +229,9 @@ local _showed(ctx: TestTickContext) bool {
 # client's own level, so its set is a redraw the renderer owes. A block swap outside the crop is work
 # the renderer owes either way, so a settled answer can only come from a frame drawn after the set,
 # and that frame's pass reads the numbers. The light has not changed since _ready, so that wait is not
-# repeated. The wait that calls this is bounded, because a settle that never came left the energy
-# falling out of its stage and then no wait could be satisfied (#2181), and a bound inside the stage's
-# 244 ticks is also what keeps the captured frame in the stage however slow the settle is.
+# repeated. The wait that calls this shares one 200-tick budget with _showed, measured from the set,
+# because a settle that never came left the energy falling out of its stage (#2181); the last frame the
+# budget allows is 199 ticks after the set, inside the stage's 244, on both waits together.
 local _drawn(ctx: TestTickContext) bool {
     if not swapped {
         _force_remesh(ctx)
@@ -240,6 +239,12 @@ local _drawn(ctx: TestTickContext) bool {
         return false
     }
     return ctx.world_settled()
+}
+
+# Whether the two waits after the set have used their shared budget: 200 ticks from the set, cut to the
+# ticks left before the test's 1950th so a late capture still names itself before the budget does.
+local _set_wait_over(ctx: TestTickContext) bool {
+    return ctx.current_tick() - set_tick >= Math.min(200, 1950 - ctx.current_tick())
 }
 
 # Whether an energy draws the trunk colour the capture is of: the green stage, 251 to 500 of 1000, for
@@ -255,11 +260,11 @@ local _in_stage(energy: number) bool {
 }
 
 # The message a copy that never took the numbers fails with: which engine's copy, the energy that copy
-# held, and how long the wait ran. It is built only when the bound trips, because each read is a control
-# round trip on a dedicated leg, and it names the copy the frame pass draws rather than leaving the tick
-# budget to say the test forgot to stop. An energy of 0 is the copy holding no save at all, which on a
-# singleplayer leg is a block entity that was replaced after the set; any other value out of the stage
-# is a copy that took the set and then outlasted it (#2181).
+# held, and how long after the set the shared budget ran out. It is built only when the bound trips,
+# because each read is a control round trip on a dedicated leg, and it names the copy the frame pass
+# draws rather than leaving the tick budget to say the test forgot to stop. An energy of 0 is the copy
+# holding no save at all, which on a singleplayer leg is a block entity that was replaced after the set;
+# any other value out of the stage is a copy that took the set and then outlasted it (#2181).
 local _missing_message(ctx: TestTickContext) string {
     i: number = 0
     while i < 6 {
@@ -269,8 +274,8 @@ local _missing_message(ctx: TestTickContext) string {
             text = String.concat(text, " holds energy ")
             text = String.concat(text, String.from_number(energy))
             text = String.concat(text, " after ")
-            text = String.concat(text, String.from_number(copy_ticks))
-            text = String.concat(text, " ticks, which is not the ")
+            text = String.concat(text, String.from_number(ctx.current_tick() - set_tick))
+            text = String.concat(text, " ticks of the set, which is not the ")
             text = String.concat(text, _stage_name())
             text = String.concat(text, " stage this capture draws.")
             if energy <= 0 {
@@ -280,7 +285,7 @@ local _missing_message(ctx: TestTickContext) string {
         }
         i = i + 1
     }
-    return "The client's copy of every engine held the stage as the bound tripped, so the copy was late."
+    return "The client's copy of every engine held the stage as the shared budget ran out, so the copy was late."
 }
 
 # The stage this capture pins, for the messages above.
@@ -292,13 +297,13 @@ local _stage_name() string {
 }
 
 # The message a frame that was never drawn fails with: the swap gave the renderer its work, so the wait
-# is for a settled frame after the numbers were set, and a settle that outlasts the bound would have let
-# the copy's energy fall out of its stage while no frame read it (#2181).
-local _drawn_message() string {
-    text: string = "The world did not settle within "
-    text = String.concat(text, String.from_number(drawn_ticks))
-    text = String.concat(text, " ticks of the swap that gives the renderer work, so no frame was")
-    text = String.concat(text, " drawn after the engine numbers were set.")
+# is for a settled frame after the numbers were set, and the shared budget ran out before one came,
+# which would let the copy's energy fall out of its stage while no frame read it (#2181).
+local _drawn_message(ctx: TestTickContext) string {
+    text: string = "The wait for a frame drawn after the engine numbers were set used the shared"
+    text = String.concat(text, " budget: ")
+    text = String.concat(text, String.from_number(ctx.current_tick() - set_tick))
+    text = String.concat(text, " ticks after the set, with no settled frame.")
     return text
 }
 
