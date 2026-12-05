@@ -261,8 +261,11 @@ build batch with `./gradlew --stop` in that loader's directory.
   and the weekly release send the first.
   `build.yml` has no input that selects one job, so every diagnostic, measurement or proof dispatch
   on a branch other than `main` runs the light tier: a throwaway branch whose `build.yml` sets
-  `if: false` on every job the question does not read, with only the loaders it names in the
-  `multiplayer` matrix and `-f mods=<mod>`, which can cost three jobs instead of the whole pipeline.
+  `if: false` on every job the question does not read, keeps the transitive `needs` of the jobs it
+  keeps, narrows the `discover` loader matrix (or the `multiplayer` matrix, where the job reads it)
+  to the loaders it names, and passes `-f mods=<mod>`, because `-f mods` limits which tests run,
+  never which loaders. For one client leg that is three jobs, `discover`, `grug-rs` and `build`, and
+  disabling `grug-rs` because the question does not read it skips `build`, which needs it.
   The 258 branch dispatches of one week held 15% of the pool and 275 of 1,660 runner job-hours against
   20 slots (#1535), so a dispatch that needs more says in its issue which jobs and why, and only a
   branch verification dispatch, an accept dispatch and a release dispatch may run the full pipeline,
