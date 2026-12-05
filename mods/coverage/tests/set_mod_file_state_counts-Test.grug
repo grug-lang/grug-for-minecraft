@@ -5,8 +5,8 @@
 # Counts are compared with a baseline rather than assumed to start at zero, because the real engine
 # keeps them for the whole run, and the waits use ">" so an earlier test's in-flight change cannot
 # make them flaky. The report and the loader's answer are not ordered against one tick: on a
-# dedicated server the joined client can finish the reload inside the forwarded call, so a count is
-# never read as unchanged on the tick that made the change.
+# dedicated server the joined client can finish the reload inside the forwarded call, so the test
+# never asserts that a reload count is unchanged on the tick that made the change.
 asset: string = "coverage/assets/grug/textures/block/coverage_block.png"
 code: string = "coverage/code/coverage_block-Block.grug"
 step: number = 0
@@ -63,11 +63,12 @@ export tick(ctx: TestTickContext) {
             return
         }
         # An invalid grug script is reported, so a test that waits on the report observes even the
-        # compile failure; it does not compile, so no loader reload answers it.
+        # compile failure; it does not compile, so no loader reload answers it. The reload check is
+        # made after the wait, on a later tick than the write, so a host that did schedule a reload
+        # for the script would have counted it by then.
         code_hot = ctx.hot_reload_count(code)
         code_reload = ctx.reload_count(code)
         ctx.set_mod_file_state(code, "invalid")
-        ctx.assert(ctx.reload_count(code) == code_reload, "an invalid script never compiles, so no reload answers it")
         step = 3
         ctx.not_done()
         return
@@ -76,6 +77,7 @@ export tick(ctx: TestTickContext) {
         ctx.not_done()
         return
     }
+    ctx.assert(ctx.reload_count(code) == code_reload, "an invalid script never compiles, so no reload answers it")
     # Restoring makes the script valid again, and a valid block script does make a loader reload, so
     # this leaves that to the runner's wait between tests rather than asserting a count here.
     ctx.set_mod_file_state(code, "normal")
