@@ -6016,9 +6016,14 @@ REGISTER("TestTickContext", "click_screen", TTC_click_screen);
 // tick, in the order the runner already uses, and a liquid a neighbour change scheduled falls into
 // the cell below (flow_pending). The runner's own tick budget does not move, which is what
 // tick_level-Test asserts apart from the clock. The runner's tick budget is the test's real time at
-// the game speed the toy host stands in for, see toy_game_speed. The game has no sound table here
-// either, so has_sound is false for every well-formed name, like a 1.2.5 run with an empty pool, and
-// play_ui_sound reports the unknown sound after the argument checks.
+// the game speed the toy host stands in for, see toy_game_speed. The host is a Beta 1.7.3 world, and
+// Test.loader_name is "smoketest", not "1.20.6-forge", so the committed sound tests take the older
+// versions' branch and ask for the names a Beta pool holds (#2230). Beta names a sound by its file
+// path with the variant digit trimmed, so its button click is random.click, the older replacement
+// for 1.20.6's ui.button.click, and it has neither that event name nor a name nothing declares. The
+// table below is bounded: it holds the names a committed mod or test asks for, not every one of
+// Beta's files. The host has no audio device, so play_ui_sound records the play its client would
+// make rather than playing it.
 // Why a tick count is not a whole number from 0 to Integer.MAX_VALUE (GrugTestState.checkTickCount), or false.
 static bool tick_count_problem(double ticks, char* out, size_t cap) {
     if (ticks >= 0 && ticks <= 2147483647.0 && ticks == floor(ticks)) return false;
@@ -6081,17 +6086,40 @@ static bool sound_name_ok(const char* n) {
 static void sound_name_problem(const char* n, char* out, size_t cap) {
     snprintf(out, cap, "A sound name is a namespace, a colon and a path, such as \"minecraft:ui.button.click\", and \"%s\" is not one.", n);
 }
+// The sound names Beta 1.7.3's pool holds, which is the version this host stands in for: the toy
+// world is Beta 1.7.3, and loader_name answers "smoketest" rather than "1.20.6-forge", so the
+// committed sound tests take the older versions' branch. The table is bounded to the names a
+// committed mod or test asks for plus the ones the host's own test tells apart; Beta's pool holds
+// many more, and a name outside this list answers false as an unknown sound.
+static const char* const host_sounds[] = {
+    "random.click",  // the button click, which 1.20.6 names ui.button.click
+    "random.bow",    // a declared sound the host's test tells apart from the click
+    "step.grass",    // a step whose variant files trim to one pool name
+};
+// Whether the host's sound pool holds this path, the way core's soundKnown asks the loader: only the
+// minecraft namespace is the game's own table, and any other namespace would be a sound the mod
+// ships, which no loader reads yet, so that answer is false.
+static bool sound_known(const char* name) {
+    if (strncmp(name, "minecraft:", 10) != 0) return false;
+    const char* path = name + 10;
+    for (size_t i = 0; i < sizeof host_sounds / sizeof host_sounds[0]; i++) {
+        if (!strcmp(path, host_sounds[i])) return true;
+    }
+    return false;
+}
+// The last UI sound the client's sound engine was handed, with the volume and pitch it plays. The
+// host has no audio device, so this record is the play itself; a play a forwarded_sound run forwards
+// to its client is the same hand-off, and the selftest checks that a known name is recorded.
+static char played_ui_sound[160];
+static double played_ui_volume, played_ui_pitch;
 static union grug_value hf_has_sound(ARGS) {
     UNUSED;
     if (!sound_name_ok(a[0]._string)) {
         char msg[1024];
         sound_name_problem(a[0]._string, msg, sizeof msg);
-        fail("has_sound: %s", msg);
+        return fail("has_sound: %s", msg);
     }
-    // sound-Test branches on loader_name == "1.20.6-forge", which the smoketest is not, so it takes the older
-    // versions' branch (no ui.button.click) because of its name, not because it modelled a pool: STUBBED.
-    else stubbed = true;
-    return boolean(false);
+    return boolean(sound_known(a[0]._string));
 }
 REGISTER(NULL, "has_sound", hf_has_sound);
 static union grug_value hf_play_ui_sound(ARGS) {
@@ -6102,7 +6130,11 @@ static union grug_value hf_play_ui_sound(ARGS) {
     if (!sound_name_ok(name)) { char msg[1024]; sound_name_problem(name, msg, sizeof msg); return fail("play_ui_sound: %s", msg); }
     if (!(vol >= 0 && vol <= 1)) { double_text(vol, t, sizeof t); return fail("play_ui_sound: The volume has to be from 0 to 1, and was %s.", t); }
     if (!(pitch >= 0.5 && pitch <= 2)) { double_text(pitch, t, sizeof t); return fail("play_ui_sound: The pitch has to be from 0.5 to 2, and was %s.", t); }
-    return fail("play_ui_sound: The game has no sound named \"%s\". Ask has_sound first for a sound the versions the mod runs on do not all have.", name);
+    if (!sound_known(name)) return fail("play_ui_sound: The game has no sound named \"%s\". Ask has_sound first for a sound the versions the mod runs on do not all have.", name);
+    snprintf(played_ui_sound, sizeof played_ui_sound, "%s", name);
+    played_ui_volume = vol;
+    played_ui_pitch = pitch;
+    return none();
 }
 REGISTER(NULL, "play_ui_sound", hf_play_ui_sound);
 

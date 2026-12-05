@@ -271,6 +271,27 @@ static void test_argument_checks(void) {
     CHECK(particle_problem("heart", ok6, m, sizeof m) && !strcmp(m, "There is no particle called \"heart\". The particles are reddust."), "%s", m);
 }
 
+// has_sound and play_ui_sound's model of the host's version (#2230). The host is a Beta 1.7.3 world
+// and loader_name answers "smoketest", so the table is Beta's pool: random.click is the older
+// replacement for 1.20.6's ui.button.click, and the pool trims a variant digit, so random.click1 is
+// no name. A mod's namespace is not the game's table, and an undeclared name is not in it.
+static void test_sound(void) {
+    CHECK(sound_known("minecraft:random.click"), "the host's Beta pool has the button click");
+    CHECK(sound_known("minecraft:random.bow"), "the host's Beta pool has the bow");
+    CHECK(sound_known("minecraft:step.grass"), "the host's Beta pool has the trimmed step");
+    CHECK(!sound_known("minecraft:ui.button.click"), "1.20.6's event name is not a Beta pool name");
+    CHECK(!sound_known("minecraft:random.click1"), "a variant digit is trimmed from the pool name");
+    CHECK(!sound_known("minecraft:no_such_sound"), "a name nothing declares is not in the pool");
+    CHECK(!sound_known("grug:random.click"), "another namespace is not the game's own table");
+    CHECK(!sound_known("minecraft:"), "an empty path is not a pool name");
+    // A known name is recorded as the play the client's engine receives, with its volume and pitch.
+    union grug_value a[3] = {str("minecraft:random.click"), num(0.25), num(1.5)};
+    played_ui_sound[0] = 0;
+    hf_play_ui_sound(NULL, a, NULL);
+    CHECK(!strcmp(played_ui_sound, "minecraft:random.click"), "the click is recorded");
+    CHECK(played_ui_volume == 0.25 && played_ui_pitch == 1.5, "the play's volume and pitch are recorded");
+}
+
 // Position arguments are narrowed as the Java host narrows them: (int) Math.floor(x), so a huge
 // finite coordinate saturates at the int ends rather than being refused past 1e15, and a non-finite
 // one is NaN to 0 or the infinities at the int ends (#1849). Every expected number is that expression
@@ -733,6 +754,7 @@ int main(void) {
     test_file_charge();
     test_missing_entry();
     test_argument_checks();
+    test_sound();
     test_host_rows();
     printf("selftest: %d checks, %d failed\n", checks, failures);
     return failures ? 1 : 0;
