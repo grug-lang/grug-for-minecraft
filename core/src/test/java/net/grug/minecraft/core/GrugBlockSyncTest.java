@@ -111,6 +111,17 @@ class GrugBlockSyncTest {
     }
 
     @Test
+    void aTravelForgetsEditsInTheWorldTheClientLeft() {
+        GrugBlockSync sync = new GrugBlockSync();
+        sync.owe(1, 2, 3, "minecraft:stone");
+        assertFalse(sync.settled());
+
+        sync.forgetAll();
+
+        assertTrue(sync.settled());
+    }
+
+    @Test
     void aRefreshWaitsForWhatTheSimulatedWorldHoldsNow() {
         GrugBlockSync sync = new GrugBlockSync();
         sync.owe(1, 2, 3, "minecraft:air");

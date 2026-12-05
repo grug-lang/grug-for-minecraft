@@ -1125,6 +1125,12 @@ public class ClientForgeAdapter extends ForgeAdapter {
                             + dimension
                             + " after the server moved the player there.");
         }
+        // The travel leaves the world the test's room is in, and the settle debts describe that
+        // world's light and blocks: the client no longer holds that level, so it could never
+        // answer them, and the wait that follows the travel would run to the test's deadline. The
+        // next rebuild in the level the player came back to owes its own. See #2158.
+        GrugLightSync.forgetRoom();
+        BLOCK_SYNC.forgetAll();
         return true;
     }
 

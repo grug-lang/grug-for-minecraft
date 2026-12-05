@@ -291,7 +291,11 @@ public final class GrugServerRun implements ITickHandler {
      * player again for the rest of this server tick, since a faster game runs several steps in one.
      */
     private static void holdOnFloor(EntityPlayerMP player) {
-        GrugPlayerFloor.BlockSource blocks = Grug125ServerAdapter.solidBlocks(world());
+        // The world the player is in, not the overworld: a test that travelled to the nether has
+        // that dimension's floor under it, and reading the overworld's at the same x and z put the
+        // player 16 blocks up in the air, where the next move packet the client had queued before
+        // the teleport was far enough to be kicked (#2158).
+        GrugPlayerFloor.BlockSource blocks = Grug125ServerAdapter.solidBlocks(player.worldObj);
         double feet = player.boundingBox.minY;
         putBackOnFloor(
                 player, feet, GrugPlayerFloor.floorTop(blocks, player.posX, feet, player.posZ));

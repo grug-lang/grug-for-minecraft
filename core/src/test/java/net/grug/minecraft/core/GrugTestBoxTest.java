@@ -408,6 +408,19 @@ class GrugTestBoxTest {
     }
 
     @Test
+    void aTravelForgetsTheLightOfTheWorldTheClientLeft() {
+        // The client leaves the level the room was built in, so it can never hold that level's
+        // light any more; the next rebuild in the level it came back to owes its own (#2158).
+        FakeWorld separate = new FakeWorld(true, true);
+        separate.build(3);
+        assertTrue(GrugLightSync.pendingRoomSections() > 0);
+
+        GrugLightSync.forgetRoom();
+
+        assertEquals(0, GrugLightSync.pendingRoomSections());
+    }
+
+    @Test
     void theRoomIsTheSameWhetherOrNotTheLoaderCanTell() {
         FakeWorld telling = new FakeWorld(true);
         FakeWorld blind = new FakeWorld(false);

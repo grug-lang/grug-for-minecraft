@@ -471,7 +471,10 @@ public final class GrugServerRun {
      * own movement.
      */
     private static void holdPlayer(PlayerEntity player) {
-        GrugLinkArms.applyTo(world(), World.class, world -> holdIn(world, player));
+        // The world the player is in, not the overworld: a test that travelled to the nether has
+        // that dimension's floor under it, and reading the overworld's at the same x and z lifted
+        // the player from 68.5 to 85, into mid-air in the nether (#2158).
+        GrugLinkArms.applyTo(player.world, World.class, world -> holdIn(world, player));
     }
 
     private static void holdIn(World world, PlayerEntity player) {
