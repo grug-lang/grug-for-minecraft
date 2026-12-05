@@ -75,11 +75,13 @@ public final class GrugControlBeta {
         @Override
         public boolean sendToStarter(Object starter, byte[] message) {
             // A dead connection takes a packet into its queue without a word, so the starter is
-            // asked about instead: a player who left is no longer in the world.
+            // asked about instead: a player who left is no longer in the world. A player who
+            // travelled to another dimension is in that world's list, not the overworld's, so the
+            // world asked is the one holding them (#2158).
             PlayerEntity player = PLAYERS.get((Connection) starter);
+            World world = player == null ? null : player.world;
             return GrugLinkArms.deliverIf(
-                    GrugLinkArms.stillHere(
-                            player, GrugServerRun.world(), world -> new ArrayList<>(world.players)),
+                    GrugLinkArms.stillHere(player, world, found -> new ArrayList<>(found.players)),
                     (Connection) starter,
                     connection -> connection.send(new GrugControlPacket(message)));
         }

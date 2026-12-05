@@ -441,7 +441,10 @@ public final class GrugServerRun {
      * moves the player down, so holding the feet at the floor cannot hide a test's own movement.
      */
     private static void holdPlayer(PlayerEntity player) {
-        GrugLinkArms.deliver(world(), world -> holdIn(player, world));
+        // The world the player is in, not the overworld: a test that travelled to the nether has
+        // that dimension's floor under it, and reading the overworld's at the same x and z lifted
+        // the player from 68.5 to 85, into mid-air in the nether (#2158).
+        GrugLinkArms.deliver(player.world, world -> holdIn(player, world));
     }
 
     private static void holdIn(PlayerEntity player, World world) {

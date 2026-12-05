@@ -78,6 +78,20 @@ public final class GrugLightSync {
         return ROOM.settled(simulated, client);
     }
 
+    /**
+     * Forgets every section the room build owed, for a travel that leaves the world the room is in:
+     * the client no longer holds that level, so it can never answer for those sections, and the
+     * next rebuild in the level the player came back to owes its own. See #2158.
+     */
+    public static void forgetRoom() {
+        ROOM.forgetAll();
+    }
+
+    /** Forgets the debt, for a travel that leaves the world the room is in. */
+    public synchronized void forgetAll() {
+        owed.clear();
+    }
+
     /** How many sections the client is still owed, for a diagnostic line. */
     public static int pendingRoomSections() {
         return ROOM.pendingSections();

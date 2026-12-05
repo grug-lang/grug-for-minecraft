@@ -103,6 +103,15 @@ public final class GrugBlockSync {
     }
 
     /**
+     * Forgets every block the client was owed, for a travel that leaves the world the test put them
+     * in: the client no longer holds that level, so it can never answer for those positions, and
+     * the next test's own placements owe their own. See #2158.
+     */
+    public synchronized void forgetAll() {
+        owed.clear();
+    }
+
+    /**
      * Refreshes from the simulated world and then answers whether the client holds every block it
      * is owed.
      *
