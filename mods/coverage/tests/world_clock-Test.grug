@@ -1,0 +1,40 @@
+# Covers the world clock's two counters (#2229): Level.get_time, which keeps counting, and the day
+# time the sky follows, which stops while the daylight cycle is off. 1.20.6 and the smoketest host
+# have the second counter; Alpha, Beta and 1.2.5 answer false to set_daylight_cycle and have no
+# separate day time, so they skip this test rather than pass an arm that never ran. The clock the
+# test found is put back at the end, because the sky follows it and a later capture would see it.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    original: number = level.get_time()
+    if not ctx.set_daylight_cycle(level, false) {
+        return
+    }
+
+    # With the cycle off, Level.get_time keeps counting and the day time stands still.
+    level.set_time(6000)
+    ctx.assert(level.get_time() == 6000, "set_time should set the counting clock.")
+    ctx.assert(ctx.get_day_time(level) == 6000, "set_time should set the sky's day time too.")
+    day_before: number = ctx.get_day_time(level)
+    before: number = level.get_time()
+    ran: number = ctx.tick_level(level, 20)
+    ctx.assert(ran == 20, "A loader whose daylight cycle can be stopped should advance its level by the ticks asked for.")
+    ctx.assert(level.get_time() - before == ran, "Level.get_time should keep counting with the cycle off.")
+    ctx.assert(ctx.get_day_time(level) == day_before, "The sky's day time should stand still with the cycle off.")
+
+    # A restart sets the day going again from where it stopped, not from the counting clock.
+    ctx.assert(ctx.set_daylight_cycle(level, true), "The daylight cycle should turn back on.")
+    day_running: number = ctx.get_day_time(level)
+    ran = ctx.tick_level(level, 5)
+    ctx.assert(ran == 5, "The restarted cycle should still advance the level.")
+    ctx.assert(ctx.get_day_time(level) == day_running + ran, "The day time should advance again once the cycle is on.")
+
+    # A day is 24000 ticks, so the last tick of one day lands on the next day's dawn at 24000.
+    level.set_time(23999)
+    ctx.assert(ctx.get_day_time(level) == 23999, "set_time should put the sky at the last tick of the day.")
+    ran = ctx.tick_level(level, 1)
+    ctx.assert(ran == 1, "The last tick of a day should advance the level once.")
+    ctx.assert(ctx.get_day_time(level) == 24000, "The last tick of a day should reach the next day's dawn.")
+    ctx.assert(Math.remainder(ctx.get_day_time(level), 24000) == 0, "24000 is a day boundary.")
+
+    level.set_time(original)
+}

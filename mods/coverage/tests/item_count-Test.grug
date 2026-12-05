@@ -1,0 +1,51 @@
+# Covers every branch of BlockEntity.set_item_count_in_slot (#2231), which every loader's adapter
+# decides the same way: it reads the slot's stack and, when there is one, empties the slot for a
+# count of zero or less and otherwise writes the stack's own count field, keeping its item and
+# damage. A slot with no stack has nothing to count, so the write is ignored rather than inventing
+# one. The count is not the item's stack limit: a container's stack may hold more than 64, which is
+# what item_stack_save-Test writes and what the save keeps. It does saturate at the largest int,
+# because each adapter casts it to one before writing it.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y() + 20
+    z: number = origin.z()
+
+    level.place_block(x, y, z, "grug:coverage_block")
+    block: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    diamond: Item = item(resource_location("minecraft:diamond"))
+
+    # An empty slot has no stack, so a count written to it changes nothing.
+    block.set_item_count_in_slot(0, 5)
+    ctx.assert(block.get_item_count_in_slot(0) == 0, "An empty slot should stay empty.")
+    ctx.assert(not block.get_item_in_slot(0).has(), "An empty slot should still report no item.")
+
+    # A positive count replaces the stack's count and keeps its item.
+    block.set_item_in_slot(0, diamond, 1)
+    block.set_item_count_in_slot(0, 3)
+    ctx.assert(block.get_item_count_in_slot(0) == 3, "A positive count should replace the stack's count.")
+    ctx.assert(block.get_item_in_slot(0).has(), "The stack should still hold its item.")
+
+    # A count above the item's 64 stack limit is kept, because the adapter writes the stack's own
+    # count field rather than a stack the game clamps to the item's limit.
+    block.set_item_count_in_slot(0, 127)
+    ctx.assert(block.get_item_count_in_slot(0) == 127, "A count above the stack limit should be kept.")
+
+    # A count past the largest int saturates at it, because every adapter's `(int) count` cast
+    # clamps there, and the stack keeps its item.
+    block.set_item_count_in_slot(0, 2147483648)
+    ctx.assert(block.get_item_count_in_slot(0) == 2147483647, "A count past the largest int should saturate at it.")
+    ctx.assert(block.get_item_in_slot(0).has(), "A saturated count should keep the stack's item.")
+
+    # A zero count empties the slot, which is the branch the adapters' `count <= 0` takes.
+    block.set_item_count_in_slot(0, 0)
+    ctx.assert(block.get_item_count_in_slot(0) == 0, "A zero count should empty the slot.")
+    ctx.assert(not block.get_item_in_slot(0).has(), "An emptied slot should report no item.")
+
+    # A negative count takes the same branch: the adapters compare with zero rather than with one.
+    block.set_item_in_slot(0, diamond, 2)
+    block.set_item_count_in_slot(0, -1)
+    ctx.assert(block.get_item_count_in_slot(0) == 0, "A negative count should empty the slot.")
+    ctx.assert(not block.get_item_in_slot(0).has(), "A negatively counted slot should report no item.")
+}

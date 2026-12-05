@@ -936,8 +936,9 @@ static bool resource_location_chars(const char* text, size_t length, bool path) 
 // Whether name is a dimension key GrugLevelKey writes: one of the three the game ships, or the
 // dimension_ form, which is a number or a namespace and a path joined by ~, with a + for each /.
 // A path may not hold a second ~ and neither part may be empty, because GrugLevelKey.ofKey never
-// writes those, so such a name is a typo rather than a dimension this version lacks. Neither part
-// may hold a character a resource location refuses either, for the same reason (#2262).
+// writes those, so such a name is a typo rather than a dimension this version lacks. Each part must
+// be within the charset a resource location holds (#2262), except that a path's + is the encoded /
+// of the form GrugLevelKey.ofKey writes and the host reads it as one.
 static bool dimension_name_ok(const char* name) {
     // One line per form the game names, so the shipped names are one branch a test can take both
     // ways without travelling to the end, which no test does because it has no portal back.
@@ -1457,14 +1458,27 @@ static union grug_value Random_next_int(ARGS) {
     return num((double)rnd_next_int_from(&o->seed, (uint32_t)b));
 }
 REGISTER("Random", "next_int", Random_next_int);
+// The world clock (#2229). Level.get_time reads the counter that keeps counting, `cur_tick +
+// time_offset`, which set_time moves and every tick advances. The day time the sky follows is a
+// second counter, advanced by the same tick only while the daylight cycle is on, so stopping the
+// cycle freezes it exactly as 1.20.6's RULE_DAYLIGHT does. The toy world models that version's two
+// counters; Alpha, Beta and 1.2.5 have one clock and their tests read -1 and false instead.
 static double time_offset;
+static double day_time;
+static bool daylight_cycle = true;
+// One tick of the game's clock: Level.get_time's counter is moved by whoever advances the tick, and
+// the day time moves only while the cycle is on.
+static void clock_tick(void) { if (daylight_cycle) day_time += 1.0; }
 static union grug_value Level_get_time(ARGS) { UNUSED; return num((double)cur_tick + time_offset); }
 REGISTER("Level", "get_time", Level_get_time);
+// As 1.20.6's /time set, which sets the day time the sky follows and the level data's game time
+// that Level.get_time reads, so the read-back and the sky both hold (#1762).
 static union grug_value Level_set_time(ARGS) {
     UNUSED;
     double t = a[1]._number;
     if (!is_whole(t) || t < 0 || t > 9007199254740991.0) return fail("Level.set_time: The time has to be a whole number of ticks from 0 to 9007199254740991");
     time_offset = t - (double)cur_tick;
+    day_time = t;
     return none();
 }
 REGISTER("Level", "set_time", Level_set_time);
@@ -3157,11 +3171,12 @@ static union grug_value BE_get_inventory_size(ARGS) {
     return num((double)b->nslots);
 }
 REGISTER("BlockEntity", "get_inventory_size", BE_get_inventory_size);
-// Slot 999 reading as empty is inventory_ops-Test's; a negative or fractional slot has no test, so it
-// is answered as out of range and the call is marked stubbed.
+// Slot 999 reading as empty is inventory_ops-Test's, and a negative slot's refusal is
+// expect_response_add_slot_negative-Test's; a fractional slot has no committed caller, so it is
+// answered as out of range and marks the run stubbed.
 static bool slot_in_range(const struct be* b, double s) {
     if (s >= 0 && s < (double)b->nslots && is_whole(s)) return true;
-    if (!is_whole(s) || s < 0) stubbed = true;  // SMOKETEST_EXCL: no committed test
+    if (!is_whole(s)) stubbed = true;  // SMOKETEST_EXCL: no committed test passes a fractional slot
     return false;
 }
 static struct slot* slot_of(struct be* b, double s) { return slot_in_range(b, s) ? &b->slots[(size_t)s] : NULL; }
@@ -3233,10 +3248,19 @@ static union grug_value BE_set_item_count_in_slot(ARGS) {
     struct be* b = be_of(a[0]._id);
     if (!b) return fail("BlockEntity.set_item_count_in_slot: not a live block entity");  // SMOKETEST_EXCL: no committed test
     struct slot* sl = slot_of(b, a[1]._number);
+    // The adapter reads the slot's stack and changes nothing when there is none: an empty or
+    // out-of-range slot has no count to write, so the call is a no-op rather than an err (#2231).
     if (!sl || !sl->has) return none();
-    if (a[2]._number == 0) slot_clear(sl);
-    else sl->count = a[2]._number;
-    if (!(is_whole(a[2]._number) && a[2]._number >= 0) || a[2]._number > 64) stubbed = true;  // SMOKETEST_EXCL: no committed test
+    double count = a[2]._number;
+    // Every loader's adapter truncates the count to an int. The committed tests write whole counts,
+    // so a fractional one is modelled by that truncation but marks the run stubbed.
+    if (!is_whole(count)) stubbed = true;  // SMOKETEST_EXCL: no committed test writes a fractional count
+    // A count of zero or less empties the slot and a positive one writes the stack's own count
+    // field, which the save keeps, so it is not clamped to the item's limit (item_stack_save). A
+    // count above Integer.MAX_VALUE saturates as every adapter's `(int) count` cast does, so
+    // 2147483648 reads back as 2147483647 (item_count-Test).
+    if (count <= 0) slot_clear(sl);
+    else sl->count = count >= 2147483647.0 ? 2147483647.0 : trunc(count);
     return none();
 }
 REGISTER("BlockEntity", "set_item_count_in_slot", BE_set_item_count_in_slot);
@@ -5852,31 +5876,34 @@ static union grug_value TTC_tick_level(ARGS) {
     long ticks = (long)a[2]._number;
     for (long i = 0; i < ticks; i++) {
         time_offset += 1.0;
+        clock_tick();
         flow_pending();
         tick_bes();
     }
     return num((double)ticks);
 }
 REGISTER("TestTickContext", "tick_level", TTC_tick_level);
-// The toy world has one clock and no separate sky or client copy, so the client's hour is the same
-// clock Level.get_time reads. The real 1.20.6 client is the separate copy this exists to read
-// (#2111).
-static union grug_value TTC_client_day_time(ARGS) { UNUSED; return num((double)cur_tick + time_offset); }
+// The toy world has one world and no separate client copy, so the client's hour is the world's own
+// day time, which is the counter a 1.20.6 client's frame pass draws from. The real 1.20.6 client is
+// the separate copy this exists to read (#2111).
+static union grug_value TTC_client_day_time(ARGS) { UNUSED; return num(day_time); }
 REGISTER("TestTickContext", "client_day_time", TTC_client_day_time);
-// The daylight cycle a test can stop to prove the two clocks apart (#1762). The toy world has no such
-// rule, so the test's arm is skipped and the run is STUBBED, which is honest: it is never PASSED
-// without the rule having had an effect. The toy world has no sky either, so it has no separate day
-// time, and -1 is the API's answer for that.
+// The day time the sky follows (#1762), which this host models as 1.20.6's second counter. It
+// stands still while the daylight cycle is off and Level.get_time keeps counting, so a test proves
+// the two apart instead of skipping its arm. The loaders with one clock answer -1 through their own
+// adapters, never through this host.
 static union grug_value TTC_get_day_time(ARGS) {
     UNUSED;
-    stubbed = true;
-    return num(-1);
+    return num(day_time);
 }
 REGISTER("TestTickContext", "get_day_time", TTC_get_day_time);
+// The rule the day time obeys, which this host has, so a test that stops it reads true and its arm
+// runs rather than being skipped. The answer is whether the loader has the rule, as 1.20.6's
+// setDaylightCycle always answers true and the one-clock loaders answer false.
 static union grug_value TTC_set_daylight_cycle(ARGS) {
     UNUSED;
-    stubbed = true;
-    return boolean(false);
+    daylight_cycle = a[2]._bool;
+    return boolean(true);
 }
 REGISTER("TestTickContext", "set_daylight_cycle", TTC_set_daylight_cycle);
 // A block id above 255 surviving the game's own chunk save and load (high_block_round_trip-Test, #518).
@@ -9293,6 +9320,8 @@ static int run_test(const char* label, uint64_t file_id, uint64_t tick_fn, uint6
     rnd_unseeded = 0;
     memset(inv, 0, sizeof inv);
     time_offset = 0;
+    day_time = 0;
+    daylight_cycle = true;
     operator_status = true;
     bg_missing[0] = 0;
     stubbed = false;
@@ -9358,6 +9387,7 @@ static int run_test(const char* label, uint64_t file_id, uint64_t tick_fn, uint6
                         budget, max_ticks, toy_game_speed);
                 rc = 1;
             }
+            clock_tick();  // the day time follows Level.get_time's tick while its cycle is on
         } else {
             if (expected_error) { report("FAIL", label, "expected an error containing '%s', but it completed without one", expected_error); rc = 1; }
             else report(stubbed ? "STUBBED" : "PASS", label, "%s", "");
