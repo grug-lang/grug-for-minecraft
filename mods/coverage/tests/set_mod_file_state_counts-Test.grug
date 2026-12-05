@@ -1,0 +1,82 @@
+# The mod file state machine and the two counts a hot-reload test waits on (#2225): restoring a file
+# nothing disturbed is a no-op, disturbing a client resource is one engine report and one loader
+# reload, and an invalid grug script is reported by the engine but never reloaded because it does
+# not compile.
+# Counts are compared with a baseline rather than assumed to start at zero, because the real engine
+# keeps them for the whole run, and the waits use ">" so an earlier test's in-flight change cannot
+# make them flaky. The report and the loader's answer are not ordered against one tick: on a
+# dedicated server the joined client can finish the reload inside the forwarded call, so a count is
+# never read as unchanged on the tick that made the change.
+asset: string = "coverage/assets/grug/textures/block/coverage_block.png"
+code: string = "coverage/code/coverage_block-Block.grug"
+step: number = 0
+hot_baseline: number = -1
+reload_baseline: number = -1
+hot_before: number = -1
+reload_before: number = -1
+code_hot: number = -1
+code_reload: number = -1
+
+export tick(ctx: TestTickContext) {
+    if step == 0 {
+        # A "normal" state with no record leaves the file alone, as the real call does when nothing
+        # ever disturbed it, so neither count moves.
+        hot_baseline = ctx.hot_reload_count(asset)
+        reload_baseline = ctx.reload_count(asset)
+        ctx.set_mod_file_state(asset, "normal")
+        ctx.assert(ctx.hot_reload_count(asset) == hot_baseline, "normal with nothing to put back is not a change")
+        ctx.assert(ctx.reload_count(asset) == reload_baseline, "normal with nothing to put back is not a reload")
+        ctx.set_mod_file_state(asset, "swapped")
+        # A reader can ask on the tick that made the change. This host answers the count from before
+        # it, while a dedicated server's joined client can finish the reload inside the forwarded
+        # call, so either answer is possible and nothing is asserted about this read.
+        ctx.reload_count(asset)
+        step = 1
+        ctx.not_done()
+        return
+    }
+    if step == 1 {
+        if ctx.hot_reload_count(asset) <= hot_baseline {
+            ctx.not_done()
+            return
+        }
+        if ctx.reload_count(asset) <= reload_baseline {
+            ctx.not_done()
+            return
+        }
+        # The loader answered the swap, so restoring the shipped bytes is another change and another
+        # reload to wait for.
+        hot_before = ctx.hot_reload_count(asset)
+        reload_before = ctx.reload_count(asset)
+        ctx.set_mod_file_state(asset, "normal")
+        step = 2
+        ctx.not_done()
+        return
+    }
+    if step == 2 {
+        if ctx.hot_reload_count(asset) <= hot_before {
+            ctx.not_done()
+            return
+        }
+        if ctx.reload_count(asset) <= reload_before {
+            ctx.not_done()
+            return
+        }
+        # An invalid grug script is reported, so a test that waits on the report observes even the
+        # compile failure; it does not compile, so no loader reload answers it.
+        code_hot = ctx.hot_reload_count(code)
+        code_reload = ctx.reload_count(code)
+        ctx.set_mod_file_state(code, "invalid")
+        ctx.assert(ctx.reload_count(code) == code_reload, "an invalid script never compiles, so no reload answers it")
+        step = 3
+        ctx.not_done()
+        return
+    }
+    if ctx.hot_reload_count(code) <= code_hot {
+        ctx.not_done()
+        return
+    }
+    # Restoring makes the script valid again, and a valid block script does make a loader reload, so
+    # this leaves that to the runner's wait between tests rather than asserting a count here.
+    ctx.set_mod_file_state(code, "normal")
+}

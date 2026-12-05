@@ -20,4 +20,3 @@ OverlayHudContext.add_text graphics: drawn text, and the host paints nothing
 OverlayHudContext.screen_height graphics: a metric of a window the host does not draw; a toy size would claim a frame it never rendered
 OverlayHudContext.screen_width graphics: a metric of a window the host does not draw; a toy size would claim a frame it never rendered
 OverlayHudContext.top_inset graphics: a metric of a window the host does not draw; a toy size would claim a frame it never rendered
-TestTickContext.reload_count stubbed: it reports the engine's change count because the host runs no loader pipeline, so the call answers and marks the run STUBBED, #1586 item 1

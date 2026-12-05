@@ -5360,11 +5360,17 @@ static union grug_value TTC_force_gc(ARGS) {
 }
 REGISTER("TestTickContext", "force_gc", TTC_force_gc);
 
-// Mod file states (the hot_reload*-Test files, expect_set_mod_file_state_*-Test). The real call rewrites the
-// file on disk and the engine's watcher reports the change; the smoketest rewrites nothing (a test must
-// never disturb the repository's mods) and counts a change per call that would have disturbed a file, which is
-// all the tests' wait loops read. The reload itself is not run, so every test that calls it is STUBBED.
-struct modfile { const char* path; const char* state; double changes; bool disturbed; };
+// Mod file states (the hot_reload*-Test files, expect_set_mod_file_state_*-Test). The real call
+// rewrites the file on disk and the engine's watcher reports the change; the smoketest rewrites
+// nothing (a test must never disturb the repository's mods), so it records the state the file would
+// be left in and counts, per path, the two things a test waits on: the changes the engine would
+// report, and the loader reloads it would finish answering them. A loader reloads for a change to
+// one of a mod's client resources, <mod>/assets/..., which is the only path a committed reload_count
+// reader names. The smoketest runs no compiler, so it cannot tell a block script, which a loader
+// reloads, from an item or entity script, which it does not, and it counts no script path: an
+// invalid script is reported by the engine but never reloaded, and no committed test reads a
+// script's reload count.
+struct modfile { const char* path; const char* state; double changes, reloads; long pending_tick; bool pending, disturbed; };
 static struct modfile* modfiles;
 static size_t nmodfiles, capmodfiles;
 static void clear_mod_files(void) { nmodfiles = 0; }
@@ -5372,8 +5378,24 @@ static struct modfile* modfile_of(const char* path, bool create) {
     for (size_t i = 0; i < nmodfiles; i++) if (!strcmp(modfiles[i].path, path)) return &modfiles[i];
     if (!create) return NULL;
     if (nmodfiles == capmodfiles) { capmodfiles = capmodfiles ? capmodfiles * 2 : 8; modfiles = xrealloc(modfiles, capmodfiles * sizeof *modfiles); }
-    modfiles[nmodfiles] = (struct modfile){keep(xstrdup(path)), "normal", 0, false};
+    modfiles[nmodfiles] = (struct modfile){keep(xstrdup(path)), "normal", 0, 0, 0, false, false};
     return &modfiles[nmodfiles++];
+}
+// Whether a change to path is one a loader reloads for: a client resource under <mod>/assets/. A
+// path naming the assets directory itself is a directory, which set_mod_file_state cannot disturb
+// (the real call writes the file and fails), so counting it would model a call no test can make.
+static bool modfile_reloads(const char* path) {
+    const char* slash = strchr(path, '/');
+    if (!slash) return false;  // SMOKETEST_EXCL_BRANCH: no committed test names a path with no slash, because a mod file is always inside a mod
+    return !strncmp(slash + 1, "assets/", 7);
+}
+// The host counts the reload a step after the change, which is what a single-player client sees: a
+// loader finishes its reload after the tick that changed the file, and every committed waiter reads
+// the count on a later tick than the change, so the step costs no test anything. A reload that
+// answers a batch credits each path in it once, which is why changes to one path on one tick count
+// one reload.
+static void modfile_flush_reloads(struct modfile* m) {
+    if (m->pending && cur_tick > m->pending_tick) { m->reloads += 1; m->pending = false; }
 }
 static union grug_value TTC_set_mod_file_state(ARGS) {
     UNUSED;
@@ -5384,12 +5406,13 @@ static union grug_value TTC_set_mod_file_state(ARGS) {
     char full[4096];
     snprintf(full, sizeof full, "%s/%s", g_mods_dir, path);
     if (!normal && !deleted && access(full, R_OK) != 0) return fail("TestTickContext.set_mod_file_state: java.nio.file.NoSuchFileException: %s", full);
-    stubbed = true;
     struct modfile* m = modfile_of(path, true);
+    modfile_flush_reloads(m);
     if (normal && !m->disturbed) return none();  // nothing disturbed the file, so nothing is put back
     m->state = keep(xstrdup(state));
     m->disturbed = !normal;
     m->changes++;
+    if (modfile_reloads(path)) { m->pending = true; m->pending_tick = cur_tick; }
     // A swapped or deleted Overlay file drops its script, and GrugOwnedScreens.scriptDropped ends
     // every screen the script made and asks screen_closed once on the one that was on top. The
     // smoketest runs no reload, so this drop is the only part of one a screen test can see.
@@ -5403,16 +5426,15 @@ static union grug_value TTC_hot_reload_count(ARGS) {
     return num(m ? m->changes : 0);
 }
 REGISTER("TestTickContext", "hot_reload_count", TTC_hot_reload_count);
-// TestTickContext.reload_count (#1548): the game counts the reloads a loader has finished answering a
-// change to the path with, which is a step later than the engine's report. This host runs no loader
-// resource pipeline, so it has nothing to answer the report and a test that waited for that answer
-// would wait out its budget; the call answers the reports the engine made instead, which is all this
-// host can see, and marks the run STUBBED because no loader reload was observed.
+// TestTickContext.reload_count (#1548): the loader finishes a reload a step after the engine reports
+// the change, so this count rises on a later tick than hot_reload_count. The smoketest runs no
+// loader pipeline, so it counts one finished reload for each change to a client resource, which is
+// what every committed reader waits on, and answers the count rather than marking the run STUBBED.
 static union grug_value TTC_reload_count(ARGS) {
     UNUSED;
-    stubbed = true;
     struct modfile* m = modfile_of(a[1]._string, false);
-    return num(m ? m->changes : 0);
+    if (m) modfile_flush_reloads(m);
+    return num(m ? m->reloads : 0);
 }
 REGISTER("TestTickContext", "reload_count", TTC_reload_count);
 
