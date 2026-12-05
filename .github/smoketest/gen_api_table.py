@@ -32,9 +32,11 @@ def main(argv):
         rows_out.append("{%s, %s, stub_%d}" % (cls, json.dumps(name), i))
         label = name if class_name is None else class_name + "." + name
         # Each unimplemented entry gets its own stub, so a failing test names the entry it needs.
+        # The stub marks the entry before it fails, which is how a pass tells the host's gap from a
+        # script's own error that quotes the same words (#2282).
         stubs.append(
             'static union grug_value stub_%d(ARGS) { UNUSED; return fail("the smoketest does not '
-            'implement %s"); }' % (i, label)
+            'implement %%s", mark_missing_entry(%s)); }' % (i, json.dumps(label))
         )
     # One output file, so a build never sees the rows without the stubs they name.
     with open(argv[2], "w", encoding="utf-8") as f:
