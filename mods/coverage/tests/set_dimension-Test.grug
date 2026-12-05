@@ -7,21 +7,32 @@
 
 # Each travel that really moves the player is made in its own tick and followed by a world_settled
 # wait before the next one. The game sends a respawn and a teleport for the travel, and the joined
-# client answers with its own move packets; a second travel in the same tick puts two teleport
-# targets in one burst of queued move packets, and Beta 1.7.3's server kicks a client whose move is
-# far from the target it just set (`handlePlayerMove`, "You moved too quickly"). The wait drains the
-# burst while the client is in one dimension, so the next travel starts clean. The test ends in the
-# overworld, where the next test's room is built. The clock it found is put back at the end, because
-# the waits for the travels advance it by hundreds of ticks and a capture later in the run whose
-# backdrop is lit by the hour would otherwise move (#2158).
+# client answers with its own move packets; a respawn leaves it at that level's world spawn, far
+# from the destination the next travel answers, and it sends position packets from there until it
+# lands. Beta 1.7.3's server reads such a move as a hack and kicks the player (#2241, #2273). The
+# dedicated b1.7.3-stationapi leg makes that burst on purpose: after the nether travel's wait, it
+# blocks the server so the client's fall at the nether spawn is queued, and then travels back, so
+# the queued moves drain against the overworld player and the server resyncs the client. The wait
+# below the round checks the player survived at the destination. The test ends in the overworld,
+# where the next test's room is built. The clock it found is put back at the end, because the waits
+# for the travels advance it by hundreds of ticks and a capture later in the run whose backdrop is
+# lit by the hour would otherwise move (#2158).
 step: number = 0
 start_time: number = 0
 start_day: number = 0
+destination_x: number = 0
+destination_y: number = 0
+destination_z: number = 0
 
 export init(ctx: TestInitContext) {
     # Four travels, each with a dimension load and a settle wait before the next one, so the default
-    # 200 ticks is a tight bound; every wait ends on its own condition.
+    # 200 ticks is a tight bound; every wait ends on its own condition. The dedicated
+    # b1.7.3-stationapi leg adds the stall that queues the burst and one wait that reads the player
+    # after it, so its bound holds one settle and the stall more.
     ctx.set_max_ticks(1200)
+    if me.on_dedicated_server() and me.loader_name() == "b1.7.3-stationapi" {
+        ctx.set_max_ticks(1600)
+    }
 }
 
 export tick(ctx: TestTickContext) {
@@ -79,6 +90,15 @@ export tick(ctx: TestTickContext) {
         if not me.on_dedicated_server() and me.loader_name() != "1.20.6-forge" {
             ctx.assert(ctx.get_client_level().dimension() == "the_nether", "The client's level is the nether after the switch.")
         }
+        # The nether respawn left the client at the nether's world spawn, far from the overworld
+        # destination the return answers, and it sends position packets while it falls there.
+        # Blocking the server lets those queue, so the return reads them as the burst rather than
+        # leaving its arrival to how fast the client happens to tick (#2273). Only this leg needs
+        # the burst proved: the client legs travel in process, and the other dedicated legs cannot
+        # carry the player through a travel yet.
+        if me.on_dedicated_server() and me.loader_name() == "b1.7.3-stationapi" {
+            ctx.stall(500)
+        }
         ctx.assert(ctx.set_dimension("overworld"), "The travel back answers true.")
         step = 2
         ctx.not_done()
@@ -123,6 +143,39 @@ export tick(ctx: TestTickContext) {
         if not me.on_dedicated_server() and me.loader_name() != "1.20.6-forge" {
             ctx.assert(ctx.get_client_level().dimension() == "overworld", "The client's level is the overworld after the numbered return.")
         }
+        # The queued nether moves drain after the return above, while the dedicated server holds
+        # the player at the overworld destination, so the server tolerates them and resyncs the
+        # client (#2273). The step below then reads the player again to prove the resync left it
+        # at the destination rather than at the nether world spawn. Every other leg ends here.
+        if me.on_dedicated_server() and me.loader_name() == "b1.7.3-stationapi" {
+            destination: Vec3 = ctx.get_player().position()
+            destination_x = destination.x()
+            destination_y = destination.y()
+            destination_z = destination.z()
+            step = 6
+            ctx.not_done()
+            return
+        }
+        step = 5
+        ctx.not_done()
+        return
+    }
+
+    if step == 6 {
+        # The burst the nether respawn leaves queued is the kick #2273 fixes. The harness fails the
+        # run when the joined player leaves, so this wait only returns while the client is still
+        # connected, and the assertion then proves the travel resynced it to the destination rather
+        # than leaving it at the nether world spawn.
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        ctx.assert(ctx.get_client_level().dimension() == "overworld", "The player is in the overworld after the burst.")
+        feet: Vec3 = ctx.get_player().position()
+        dx: number = feet.x() - destination_x
+        dy: number = feet.y() - destination_y
+        dz: number = feet.z() - destination_z
+        ctx.assert(dx * dx + dy * dy + dz * dz < 4.0, "The player is still at the destination after the travel's move burst.")
         step = 5
         ctx.not_done()
         return
