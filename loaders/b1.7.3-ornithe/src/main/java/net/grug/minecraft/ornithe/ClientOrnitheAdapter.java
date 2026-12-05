@@ -1,13 +1,16 @@
 package net.grug.minecraft.ornithe;
 
+import net.grug.minecraft.core.GrugBlockRegion;
 import net.grug.minecraft.core.GrugCore;
 import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.grug.GrugJoinedLevel;
 import net.grug.minecraft.grug.GrugLevelKey;
 import net.grug.minecraft.grug.GrugOwnedScreen;
+import net.grug.minecraft.ornithe.client.GrugClientBlocks;
 import net.grug.minecraft.ornithe.client.GrugOwnedScreenHost;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.SurvivalInteractionManager;
+import net.minecraft.world.World;
 import net.ornithemc.osl.lifecycle.api.client.MinecraftInstance;
 
 /**
@@ -160,6 +163,29 @@ public class ClientOrnitheAdapter extends OrnitheAdapter {
     @Override
     public void clearChatForTest() {
         MinecraftInstance.get().gui.clearChat();
+    }
+
+    /**
+     * The joined client's own copy of the level, for the settle ask a dedicated server sends after
+     * a dimension travel (#2242). A chunk the client has not received is the shared empty chunk,
+     * whose ids are all air, so it answers {@link GrugBlockRegion#ABSENT} rather than a checksum
+     * that could agree with the server's.
+     */
+    @Override
+    @GrugGenerated(
+            "only a joined client answers a settle ask that carries a region (#2242), and the"
+                    + " coverage gate counts no joined client's run: a client-only run never"
+                    + " receives one, so no test the gate counts can reach it")
+    public boolean holdsBlockRegion(GrugBlockRegion.Expected expected) {
+        if (expected == null) {
+            return true;
+        }
+        Object levelObj = getLevel();
+        if (levelObj == null) {
+            return false;
+        }
+        World world = (World) levelObj;
+        return GrugBlockRegion.holds(expected, new GrugClientBlocks(world));
     }
 
     /**

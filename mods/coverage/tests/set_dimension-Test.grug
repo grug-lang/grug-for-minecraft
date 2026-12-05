@@ -54,10 +54,10 @@ export tick(ctx: TestTickContext) {
         ctx.assert(not ctx.set_dimension("dimension_grug~a_test_dimension"), "A named dimension the save does not carry answers false.")
 
         # The nether is the second dimension every loader but Alpha ships. A loader without it
-        # answers false, and the test then leaves the player where they were; so does a host that
-        # cannot carry the player, which a dedicated `b1.7.3-ornithe` server is until #2242 is
-        # fixed, so that leg skips the same arm. The dedicated `b1.7.3-stationapi` host travels
-        # here, because #2243 removed its deferral.
+        # answers false, and the test then leaves the player where they were. Every dedicated host
+        # travels: a `1.2.5-forge` server tolerates the respawn's moves (#2241), the
+        # `b1.7.3-stationapi` host removed its deferral (#2243), and a `b1.7.3-ornithe` host waits
+        # for the joined client's blocks and player (#2242).
         if not ctx.set_dimension("the_nether") {
             step = 5
             ctx.not_done()

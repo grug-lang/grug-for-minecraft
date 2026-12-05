@@ -1215,15 +1215,26 @@ public class OrnitheAdapter implements ModLoaderAdapter {
     @Override
     public int getMobCap(Object levelObj, String category) {
         World world = (World) levelObj;
+        // The client's dimension change leaves its previous copy of the player in this list, no
+        // longer alive: Minecraft.setWorld spawns it into the new world and then loadPlayer spawns
+        // it a second time, and Minecraft.respawnPlayer removes it once, so a run that travelled
+        // has one entry the server's own spawner never sees. A removed player is not a spawn
+        // anchor, and counting it widens the overlay's cap by its own 17x17 chunks (#2242). The
+        // server's list never holds that copy, so only the joined client's answer changes. This
+        // generation marks the copy removed rather than dead, and MobEntity's dead field is
+        // protected, so isAlive() is the read.
         int n = world.players.size();
         int[] xs = new int[n];
         int[] zs = new int[n];
+        boolean[] dead = new boolean[n];
         for (int i = 0; i < n; i++) {
             PlayerEntity player = (PlayerEntity) world.players.get(i);
             xs[i] = MathHelper.floor(player.x / 16.0);
             zs[i] = MathHelper.floor(player.z / 16.0);
+            dead[i] = !player.isAlive();
         }
-        return GrugMobCap.cap(GrugMobCap.indexOf(category), GrugMobCap.eligibleChunks(xs, zs));
+        return GrugMobCap.cap(
+                GrugMobCap.indexOf(category), GrugMobCap.eligibleChunks(xs, zs, dead));
     }
 
     /**

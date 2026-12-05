@@ -227,10 +227,39 @@ public final class GrugTestCamera {
      * for both rather than reading a frame nobody has.
      */
     public static boolean cameraAt(Vec3 camera, Vec3 eye) {
+        return cameraAt(camera, eye, CAPTURE_EYE_TOLERANCE);
+    }
+
+    /**
+     * Whether {@code camera} is within {@code tolerance} of {@code eye} on every axis, for a caller
+     * whose own bound differs from a capture's: a dimension travel waits for a client that lands a
+     * fraction of a block from the teleport target (#2242). A side with no camera, or a request
+     * that named no eye, is never at it.
+     *
+     * <p>Pure over the values the loader reads, so its unit test covers every axis and both null
+     * arms, and a loader keeps only the read.
+     */
+    public static boolean cameraAt(Vec3 camera, Vec3 eye, double tolerance) {
         if (camera == null || eye == null) return false;
-        return Math.abs(camera.x() - eye.x()) <= CAPTURE_EYE_TOLERANCE
-                && Math.abs(camera.y() - eye.y()) <= CAPTURE_EYE_TOLERANCE
-                && Math.abs(camera.z() - eye.z()) <= CAPTURE_EYE_TOLERANCE;
+        return Math.abs(camera.x() - eye.x()) <= tolerance
+                && Math.abs(camera.y() - eye.y()) <= tolerance
+                && Math.abs(camera.z() - eye.z()) <= tolerance;
+    }
+
+    /**
+     * Whether a client has arrived at a destination: {@code camera} is within {@code tolerance} of
+     * {@code eye}, and within {@code stillTolerance} of the camera the previous poll read. A first
+     * poll passes no previous camera and is never enough, and a client still falling or walking
+     * through the destination changes by more than {@code stillTolerance} between two polls, so a
+     * wait does not end in the neighbourhood of the destination (#2242).
+     *
+     * <p>Pure over the values the loader reads, so its unit test covers a missing camera, eye or
+     * previous poll, a camera at the level the client left, one still moving, and a still one
+     * inside the bound.
+     */
+    public static boolean arrivedAt(
+            Vec3 camera, Vec3 eye, Vec3 previous, double tolerance, double stillTolerance) {
+        return cameraAt(camera, eye, tolerance) && cameraAt(previous, camera, stillTolerance);
     }
 
     /**
