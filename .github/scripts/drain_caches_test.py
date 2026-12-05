@@ -289,6 +289,18 @@ class DrainCachesTest(unittest.TestCase):
         self.assertEqual(self.deleted(), [])
         self.assertIn("names no pull request", err)
 
+    def test_a_push_whose_after_is_all_zeroes_drains_nothing(self):
+        # A branch deletion reports an all-zero `after`, and main is never deleted, but a regression
+        # to a bare `if not sha` would then ask GitHub about a commit that does not exist.
+        code, out, err = self.run_push(after="0" * 40)
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.deleted(), [])
+        self.assertIn("names no pull request", err)
+        self.assertFalse(
+            any("/commits/" in path for _, path, _ in self.server.requests),
+            "an all-zero after must not be looked up as a commit",
+        )
+
     def test_a_dry_run_deletes_nothing(self):
         code, out, err = self.run_script("--dry-run")
         self.assertEqual(code, 0, err)

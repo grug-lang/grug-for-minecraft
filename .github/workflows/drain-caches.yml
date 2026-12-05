@@ -27,9 +27,9 @@ name: Drain caches
 # head commit of a push that was not a merge, such as a revert made on main, maps to no pull request
 # and the second event names none either, so both skip it.
 #
-# Both triggers read this file and the script from main, so the code that runs with `actions: write`
-# is the reviewed code on main, never a version a pull request brought with it. No code of the pull
-# request is checked out or run.
+# The workflow_run trigger reads this file and the script from main. The push trigger runs the
+# versions on the pushed commit, which is code the merge already brought to main. Neither runs a
+# pull request that has not merged, and no checkout of a pull request is executed.
 on:
   push:
     branches: [main]
