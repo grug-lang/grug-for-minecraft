@@ -1,0 +1,65 @@
+# Every kind of state a grug block entity writes to its own NBT, carried through a round trip: a saved
+# number, saved text (an empty one too), a saved list of records (their numbers, an item and text), an
+# inventory stack's item, count and damage, the inventory's size, and the crafting result. A chunk
+# reload reads these back from the NBT, which round_trip_nbt does without a world save, so a kind the
+# save forgot would be missing here. A stack's count is a byte on the four older loaders, so 127 is the
+# largest both formats keep, and a record's item is its identity alone (#473).
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y() + 20
+    z: number = origin.z()
+
+    level.place_block(x, y, z, "grug:coverage_block")
+    be: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    wheat: Item = item(resource_location("minecraft:wheat"))
+    sword: Item = item(resource_location("minecraft:diamond_sword"))
+    stick: Item = item(resource_location("minecraft:stick"))
+
+    # Three wheat in a row craft a bread, which is then the cached result the NBT has to keep.
+    be.set_item_in_slot(0, wheat, 1)
+    be.set_item_in_slot(1, wheat, 1)
+    be.set_item_in_slot(2, wheat, 1)
+    be.update_recipe_output(0)
+    ctx.assert(be.get_crafting_result_item().has(), "Three wheat should craft a result to save.")
+
+    be.set_saved_number("amount", 10.5)
+    be.set_saved_string("full", "minecraft:water")
+    be.set_saved_string("empty", "")
+    index: number = be.append_saved_list_record("sides")
+    be.set_saved_list_number("sides", index, "signal", 7)
+    be.set_saved_list_item("sides", index, stick)
+    be.set_saved_list_string("sides", index, "north")
+    empty_index: number = be.append_saved_list_record("sides")
+    ctx.assert(empty_index == 1, "The second record should be at index 1.")
+
+    # The sword replaces the wheat in the grid. The result is already cached, so it stays until a take
+    # removes it, and the stack's count and damage are the record the save has to keep.
+    be.set_item_in_slot(0, sword, 1)
+    be.set_item_count_in_slot(0, 127)
+    be.set_item_damage_in_slot(0, 7)
+    ctx.assert(be.get_inventory_size() == 9, "The inventory should have the size its block declared.")
+
+    ctx.round_trip_nbt(be)
+
+    ctx.assert(be.get_saved_number("amount") == 10.5, "A saved number should survive the round trip.")
+    ctx.assert(be.get_saved_string("full").unwrap() == "minecraft:water", "Saved text should survive it.")
+    saved_empty: Option[string] = be.get_saved_string("empty")
+    ctx.assert(saved_empty.has(), "An empty saved string should survive it.")
+    ctx.assert(saved_empty.unwrap() == "", "The empty string should come back as itself.")
+    ctx.assert(be.get_saved_list_size("sides") == 2, "Both records should survive it.")
+    ctx.assert(be.get_saved_list_number("sides", 0, "signal") == 7, "A record's number should survive it.")
+    ctx.assert(be.get_saved_list_string("sides", 0).unwrap() == "north", "A record's text should survive it.")
+    ctx.assert(equals(be.get_saved_list_item("sides", 0).unwrap(), stick), "A record's item should survive it.")
+    ctx.assert(not be.get_saved_list_item("sides", 1).has(), "A record with no item should still have none.")
+    ctx.assert(be.get_inventory_size() == 9, "The inventory size should survive it.")
+    held: Option[Item] = be.get_item_in_slot(0)
+    ctx.assert(held.has(), "The inventory's stack should survive it.")
+    ctx.assert(equals(held.unwrap(), sword), "The stack should keep its item.")
+    ctx.assert(be.get_item_count_in_slot(0) == 127, "The stack should keep its count.")
+    ctx.assert(be.get_item_damage_in_slot(0) == 7, "The stack should keep its damage.")
+    result: Option[Item] = be.get_crafting_result_item()
+    ctx.assert(result.has(), "The crafting result should survive it.")
+    ctx.assert(equals(result.unwrap(), item(resource_location("minecraft:bread"))), "The result should still be a bread.")
+}
