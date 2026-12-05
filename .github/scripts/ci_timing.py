@@ -11,8 +11,10 @@ end. The run's `run_attempt` is read and every attempt's pages are asked for, si
 records of the jobs an attempt did rerun are only there. A record that two attempts report with the
 same name and times is one run of one job and counts once, so the report's runner time is what the
 attempts really spent together. The second form reads the same JSON from a file, a list of job
-objects or the `{"jobs": [...]}` the API returns, so a saved run can be analysed again offline; that
-file holds one page, so it reports one attempt's view.
+objects or the `{"jobs": [...]}` the API returns, so a saved run can be analysed again offline. A
+saved latest-attempt page is that page's union and not one attempt's: it carries the earlier
+attempts' records of the jobs the run did not rerun, and leaves out only the earlier time of the jobs
+it did rerun, so the run-id total cannot be reproduced from it.
 
 The report has four parts:
 
