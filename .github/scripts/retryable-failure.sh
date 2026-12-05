@@ -24,7 +24,11 @@
 # "Could not resolve dependency" is ForgeGradle's own message when MinecraftUserRepo's manual
 # download of the userdev artifact came back empty, which is one failed fetch from the Forge maven
 # rather than a build the code broke, so it gets the same retry (#1173). The coordinate after it
-# keeps a build script's own message from matching, as the "Could not find" pattern does.
+# keeps a build script's own message from matching, as the "Could not find" pattern does. The same
+# repository reports the other patcher artifacts (`universal`, `sources`) as "Invalid patcher
+# dependency, could not resolve <name>: null" when that download comes back empty, which the
+# dependency pattern does not see, so that wording is matched too; it names only the patcher's own
+# message, which no build script prints.
 #
 # portablemc, which installs the game in a production launch, prints its own batch failure as
 # "[ ERRO ] Failed to download 1 out of 3934 entries" and then the URL and reason on the following
@@ -37,7 +41,7 @@
 # on stderr when such a host answers badly. That fetch fails before the game exists, so it earns the
 # same one retry. Only a 5xx is matched: a 404 is the host's final answer, and repeating it would
 # only delay the job.
-RETRYABLE_FAILURE_RE='\[ ERRO \] Failed to download|curl: .*The requested URL returned error: 5[0-9][0-9]|net\.fabricmc\.loom\.util\.download\.DownloadException|Failed download after [0-9]+ attempts|Failed to get asset:|Some assets failed to download or validate|Could not find [^ :]+:[^ :]+:[^ :]+\.|Could not resolve all (files|artifacts) for configuration|Could not resolve dependency: [^ :]+:[^ :]+:[^ :]+|Could not (GET|HEAD) .https?://'
+RETRYABLE_FAILURE_RE='\[ ERRO \] Failed to download|curl: .*The requested URL returned error: 5[0-9][0-9]|net\.fabricmc\.loom\.util\.download\.DownloadException|Failed download after [0-9]+ attempts|Failed to get asset:|Some assets failed to download or validate|Could not find [^ :]+:[^ :]+:[^ :]+\.|Could not resolve all (files|artifacts) for configuration|Could not resolve dependency: [^ :]+:[^ :]+:[^ :]+|Invalid patcher dependency, could not resolve|Could not (GET|HEAD) .https?://'
 retryable_failure() {
   grep -m1 -E "$RETRYABLE_FAILURE_RE" "$1" 2>/dev/null
 }
