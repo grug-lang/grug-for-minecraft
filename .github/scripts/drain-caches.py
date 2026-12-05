@@ -24,8 +24,9 @@ its saves, so the workflow drains the pull requests that event names and the lat
 ``--push-event`` is the first pass now that GitHub refuses the ``pull_request_target`` event in a
 public repository unless a repository policy allows it (#2210). A rebase merge is a push to
 ``main``, and GitHub records the pushed head commit under the pull request it came from, so the
-push names the pull request to drain. The workflow file and script are the merged ones on ``main``,
-never a version the pull request brought with it.
+push names the pull request to drain. The workflow file and script are the ones on the pushed
+commit, which is code the merge already brought to ``main``, and no pull request that has not
+merged is run.
 
 It reads the pull request itself rather than trusting its caller, so running it by hand for a pull
 request that has not merged deletes nothing. ``--dry-run`` prints what it would delete.
