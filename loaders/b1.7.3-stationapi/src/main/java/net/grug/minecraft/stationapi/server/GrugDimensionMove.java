@@ -86,10 +86,11 @@ public final class GrugDimensionMove {
     /**
      * One packet inside the limit: a position packet counts toward {@link #CALM}, while a look-only
      * packet does nothing, so a client reporting only its look cannot settle or end the travel. The
-     * {@link #CALM}-th position packet in a row ends the tolerance.
+     * {@link #CALM}-th position packet in a row ends the tolerance. The packet handler calls this
+     * only while the guard is armed, so it needs no armed check of its own.
      */
     public void moveInLimit(boolean hasPosition) {
-        if (!armed || !hasPosition) {
+        if (!hasPosition) {
             return;
         }
         calm++;
