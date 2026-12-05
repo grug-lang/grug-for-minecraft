@@ -13,8 +13,13 @@ overlay_path: string = "buildguide/code/buildguide-Overlay.grug"
 scaled: bool = false
 shifts: number = 0
 # How many rows the open screen had asked when the delete loop last read the count, so a frame that
-# asks more proves the list still holds a set.
+# asks more proves the list still holds a set, and how many deletes it has made, which bounds a list
+# that never empties.
 rows_before: number = 0
+deletes: number = 0
+# The world frame the delete loop's last click was sent on, so the count it reads next belongs to a
+# frame drawn after that click rather than to the frame before it.
+frames_before: number = 0
 
 # The pair of captures _settled reuses, how many captures in a row have matched under the floor, how
 # many of those matched exactly, how many attempts it has made, and which of the pair holds the older
@@ -26,10 +31,6 @@ settle_run: number = 0
 settle_exact: number = 0
 settle_tries: number = 0
 settle_flip: bool = false
-
-# The one-pixel capture the delete loop serves a frame with, reused so a loop over the list's sets
-# does not root an image per delete (#2076).
-probe: Option[Screenshot] = Option.new()
 
 export init(ctx: TestInitContext) {
     # The settle wait and the reset's clicks can take more ticks than the default 200 on the older
@@ -188,15 +189,26 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
-        # A capture is served by the first frame drawn after its ask, so the count read below belongs
-        # to a frame drawn after the previous click and before this one.
-        if not probe.has() {
-            probe.set(ctx.screenshot().capture(0, 0, 1, 1))
-        } else {
-            probe.set(probe.unwrap().capture(0, 0, 1, 1))
+        # The overlay publishes its world frame count, and the screen's rows are asked on that same
+        # frame, so waiting for two frames past the click makes the count below belong to a frame
+        # drawn after it. A capture is not that barrier on the older Ornithe client: it reads the
+        # frame before the call rather than waiting for a new one, so a loop keyed to it could exit
+        # while the click was still waiting to be drawn (#2213).
+        frames: number = ctx.reported_number("world_frames")
+        if frames < frames_before + 2 {
+            ctx.not_done()
+            return
         }
-        if ctx.rows_asked() > rows_before {
-            rows_before = ctx.rows_asked()
+        now: number = ctx.rows_asked()
+        if now > rows_before {
+            grew: number = now - rows_before
+            rows_before = now
+            deletes = deletes + 1
+            if deletes > 64 {
+                ctx.assert(false, String.concat("The set list still asked ", String.concat(String.from_number(grew), " more rows after 64 deletes, so it holds more sets than this reset bounds.")))
+                return
+            }
+            frames_before = frames
             ctx.click_screen(85, 165, 0)
             ctx.not_done()
             return
