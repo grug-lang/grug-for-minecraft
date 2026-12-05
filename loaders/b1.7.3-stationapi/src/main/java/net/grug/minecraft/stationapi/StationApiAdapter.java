@@ -1770,15 +1770,23 @@ public class StationApiAdapter implements ModLoaderAdapter {
     @Override
     public int getMobCap(Object levelObj, String category) {
         World world = (World) levelObj;
+        // The client's dimension change leaves its previous copy of the player dead in this list:
+        // Minecraft.setWorld spawns it into the new world and then addPlayer spawns it a second
+        // time, and Minecraft.respawnPlayer removes it once, so a run that travelled has one entry
+        // the server's own spawner never sees. A dead player is not a spawn anchor, and counting it
+        // widens the overlay's cap by its own 17x17 chunks (#2243).
         int n = world.players.size();
         int[] xs = new int[n];
         int[] zs = new int[n];
+        boolean[] dead = new boolean[n];
         for (int i = 0; i < n; i++) {
             PlayerEntity player = (PlayerEntity) world.players.get(i);
             xs[i] = MathHelper.floor(player.x / 16.0);
             zs[i] = MathHelper.floor(player.z / 16.0);
+            dead[i] = player.dead;
         }
-        return GrugMobCap.cap(GrugMobCap.indexOf(category), GrugMobCap.eligibleChunks(xs, zs));
+        return GrugMobCap.cap(
+                GrugMobCap.indexOf(category), GrugMobCap.eligibleChunks(xs, zs, dead));
     }
 
     /**
