@@ -1,10 +1,17 @@
-# Closing a screen while the cursor carries a stack is STUBBED, and where the stack ends up is not
-# modelled here (#1287). This test opens the inventory screen: 1.2.5, Alpha and Beta drop the stack
-# at the player there, and 1.20.6's client loses it. A 1.20.6 non-inventory menu is different: its
-# server hands the stack back to the inventory when it closes the menu, through the vanilla
-# AbstractContainerMenu.removed. That path is not modelled either. The screen still closes, which is
-# the logic this test asserts.
+# Closing a screen while the cursor carries a stack: where the stack ends up is the loader's own
+# close path (#1287). This test opens the player's own inventory screen and closes it. 1.2.5, Alpha
+# and Beta drop the carried stack at the player and empty the cursor (Container.onCraftGuiClosed,
+# SurvivalInventoryScreen.removed and InventoryMenu.close). 1.20.6's client close leaves its own
+# inventory menu alone, so the stack stays carried and nothing falls on the ground. The screen still
+# closes, which the earlier version of this test asserted on its own.
+# On a joined server the close is the client's call, so the server's own menu keeps the stack and the
+# destination it can see is its cursor: still carried, and nothing dropped in its world. The client
+# closes its own screen and drops its own copy there, which the server never receives.
+# The test clears the cursor it set before it returns, on every arm that leaves the stack carried,
+# because the runner's reset between tests clears the inventory and not a player's cursor, so the
+# stack would otherwise leak into every later test.
 started: bool = false
+loader: string = ""
 
 export tick(ctx: TestTickContext) {
     if not started {
@@ -12,10 +19,47 @@ export tick(ctx: TestTickContext) {
         if not me.overlay_supported() {
             return
         }
+        loader = me.loader_name()
         ctx.open_inventory(ctx.get_player())
         ctx.assert(ctx.screen_open(), "The screen should be open before it is closed.")
         ctx.set_carried_item(item_at(0))
         ctx.close_screen()
         ctx.assert(not ctx.screen_open(), "The screen should close with a carried stack.")
+        ctx.not_done()
+        return
     }
+
+    # The drop and the menu the close leaves are settled by the next tick, so the destination is read
+    # there rather than in the tick that closed the screen.
+    held: Item = item_at(0)
+    level: Level = ctx.get_client_level()
+    position: Vec3 = ctx.get_player().position()
+    # A joined server keeps the stack on its own menu of the player's inventory: close_screen is the
+    # client's call, and each loader's server half closes only a menu that is not the player's own
+    # inventory (1.2.5's closeOpenContainer, Beta's closeMenuIfOther, StationAPI's closeIfOpen and
+    # 1.20.6's closeServerMenu), so its cursor keeps what set_carried_item put there. The client
+    # drops its own copy in its own world, which the server never receives. The host is never a
+    # joined server, and asking it would stub this run.
+    if loader != "smoketest" and me.on_dedicated_server() {
+        server_carried: Option[Item] = ctx.get_carried_item()
+        ctx.assert(server_carried.has(), "A joined server should keep the carried stack on the player's own menu.")
+        if server_carried.has() {
+            ctx.assert(equals(server_carried.unwrap(), held), "A joined server should keep the same item carried.")
+        }
+        ctx.assert(level.count_item_entities_of(position.x(), position.y(), position.z(), 2, held) == 0, "A joined server should drop nothing: the client's close drops only its own copy.")
+        ctx.clear_carried_item()
+        return
+    }
+    if loader == "1.20.6-forge" {
+        carried: Option[Item] = ctx.get_carried_item()
+        ctx.assert(carried.has(), "1.20.6 should leave the carried stack on the menu when the screen closes.")
+        if carried.has() {
+            ctx.assert(equals(carried.unwrap(), held), "1.20.6 should leave the same item carried.")
+        }
+        ctx.assert(level.count_item_entities_of(position.x(), position.y(), position.z(), 2, held) == 0, "1.20.6 should drop nothing when the screen closes.")
+        ctx.clear_carried_item()
+        return
+    }
+    ctx.assert(not ctx.get_carried_item().has(), "The close should take the carried stack off the cursor.")
+    ctx.assert(level.count_item_entities_of(position.x(), position.y(), position.z(), 2, held) == 1, "The close should drop the carried stack at the player.")
 }

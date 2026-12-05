@@ -1,0 +1,113 @@
+# A chest screen's contents: the host maps a press on the game's own chest screen to the chest's
+# block entity, not only to a mod GUI's crafting grid. A chest's slots start 8 pixels in and 18 down
+# from the panel's corner, one 18-pixel cell each, so the last of a three-row chest's 27 slots sits
+# 152 across and 54 down and is a 16-pixel square. A left click with an empty cursor picks the stack
+# up, the way vanilla's pickup does, and the press's effect is the server's, so the result is read on
+# the tick after the press rather than in the tick that made it. Two slots are pressed: the last one,
+# because a row and a column that are both past the first prove the mapping's reach, and slot 1 at
+# column 1, row 0, which a mapping that swapped row and column would read as slot 3 and pick nothing
+# from, so the pair proves row-major order.
+# Only 1.20.6, 1.2.5 and the host measure the game's own container screen, so the panel's corner the
+# click is offset from is known only there. Alpha, Beta and Beta's StationAPI answer their gui_*
+# calls only for a mod's own GrugScreen.
+started: bool = false
+opened: bool = false
+pressed: bool = false
+first_taken: bool = false
+second_pressed: bool = false
+second_taken: bool = false
+loader: string = ""
+waited: number = 0
+
+export tick(ctx: TestTickContext) {
+    if not started {
+        started = true
+        loader = me.loader_name()
+        if loader != "smoketest" and loader != "1.20.6-forge" and loader != "1.2.5-forge" {
+            return
+        }
+        ctx.close_screen()
+        ctx.clear_carried_item()
+        level: Level = ctx.get_client_level()
+        origin: Vec3 = ctx.get_origin()
+        x: number = origin.x()
+        y: number = origin.y()
+        z: number = origin.z()
+        level.place_block(x, y, z, "minecraft:chest")
+        chest: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+        chest.set_item_in_slot(26, item(resource_location("minecraft:diamond")), 1)
+        # Slot 1 is the order probe: it is at column 1, row 0, and a mapping that swapped row and
+        # column would look in slot 3 instead, which this leaves empty.
+        chest.set_item_in_slot(1, item(resource_location("minecraft:diamond")), 1)
+        # A vanilla chest opens only on a right-click with an empty hand.
+        ctx.clear_held_item(ctx.get_player())
+        ctx.use_block(level, x, y, z)
+        ctx.not_done()
+        return
+    }
+    if not opened {
+        waited = waited + 1
+        ctx.assert(waited < 200, "A chest should open its screen on a right-click with an empty hand.")
+        if not ctx.screen_open() {
+            ctx.not_done()
+            return
+        }
+        opened = true
+        waited = 0
+    }
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    chest: BlockEntity = level.get_block_entity(origin.x(), origin.y(), origin.z()).unwrap()
+    if not pressed {
+        ctx.assert(chest.get_item_count_in_slot(26) == 1, "The chest should hold the diamond before the click.")
+        # The last slot's 16-pixel square starts 152 across and 54 down, so this presses its centre.
+        left: number = ctx.gui_left()
+        top: number = ctx.gui_top()
+        ctx.assert(not ctx.click_screen(left + 160, top + 62, 0), "A press no overlay took should answer false.")
+        pressed = true
+        ctx.not_done()
+        return
+    }
+    if not first_taken {
+        in_hand: Option[Item] = ctx.get_carried_item()
+        if chest.get_item_count_in_slot(26) != 0 or not in_hand.has() {
+            waited = waited + 1
+            ctx.assert(waited < 400, "The click should take the chest's diamond and put it on the cursor.")
+            ctx.not_done()
+            return
+        }
+        ctx.assert(chest.get_item_count_in_slot(26) == 0, "The click should have emptied the chest's last slot.")
+        ctx.assert(equals(in_hand.unwrap(), item(resource_location("minecraft:diamond"))), "The cursor should hold the chest's diamond.")
+        ctx.clear_carried_item()
+        first_taken = true
+        ctx.not_done()
+        return
+    }
+    if not second_pressed {
+        # Slot 1's square starts 26 across and 18 down, so this presses its centre. A mapping that
+        # swapped row and column would read this cell as slot 3, which is empty, and pick nothing,
+        # so a transposed host fails the wait below while a row-major one takes slot 1's diamond.
+        ctx.assert(chest.get_item_count_in_slot(1) == 1, "The chest should hold slot 1's diamond before the click.")
+        left_second: number = ctx.gui_left()
+        top_second: number = ctx.gui_top()
+        ctx.assert(not ctx.click_screen(left_second + 34, top_second + 26, 0), "A press no overlay took should answer false.")
+        second_pressed = true
+        waited = 0
+        ctx.not_done()
+        return
+    }
+    if not second_taken {
+        second_hand: Option[Item] = ctx.get_carried_item()
+        if chest.get_item_count_in_slot(1) != 0 or not second_hand.has() {
+            waited = waited + 1
+            ctx.assert(waited < 400, "The click should take slot 1's diamond and put it on the cursor.")
+            ctx.not_done()
+            return
+        }
+        ctx.assert(chest.get_item_count_in_slot(1) == 0, "The click should have emptied slot 1.")
+        ctx.assert(equals(second_hand.unwrap(), item(resource_location("minecraft:diamond"))), "The cursor should hold slot 1's diamond.")
+        ctx.clear_carried_item()
+        second_taken = true
+    }
+    ctx.close_screen()
+}
