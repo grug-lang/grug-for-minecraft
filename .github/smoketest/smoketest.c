@@ -264,7 +264,7 @@ static void mod_screen_render(void);
 static void mod_screen_close_open(void);
 static void note_screen_closed(void);
 static void note_screen_opened(void);
-static bool open_vanilla_container(const char* name);
+static bool open_vanilla_container(const char* name, long x, long y, long z);
 // Defined with the screen stack, which owns the scripts a covered screen belongs to.
 static bool take_missed_close(void* entity);
 static void clear_missed_closes(void);
@@ -4625,7 +4625,7 @@ static union grug_value TTC_use_block(ARGS) {
     // (decline_use_replaces_own_block-Test), and the name read before the export stays valid because
     // no export ran to replace and free it.
     if (!fi && !inv[0].has) {
-        if (open_vanilla_container(name)) return none();
+        if (open_vanilla_container(name, p[0], p[1], p[2])) return none();
     }
     if (handled || !inv[0].has) return none();
     long at[3];
@@ -5616,15 +5616,19 @@ REGISTER("TestTickContext", "reload_count", TTC_reload_count);
 struct gui { size_t ngrids; int32_t grid_start[GUI_MAX_ENTRIES], grid_x[GUI_MAX_ENTRIES], grid_y[GUI_MAX_ENTRIES]; size_t nresults, ntexts; };
 static struct gui* guis;
 static size_t nguis, capguis;
-// The open screen: the GUI it was built from (an index into guis) and the block entity handle it opened on.
-// carried is the mouse cursor's stack, which only exists while a screen is open.
+// The open screen: the kind of screen it is, the GUI it was built from (an index into guis) and the
+// block entity handle its slots read (a mod GUI's crafting grid or a vanilla chest). carried is the
+// mouse cursor's stack, which only exists while a screen is open. A mod-owned screen is not this
+// one: the Screen API below models those itself, and screen_is_open is false while one is up.
+enum screen_kind { SCREEN_NONE, SCREEN_GUI, SCREEN_CHEST, SCREEN_INVENTORY };
 static bool screen_is_open;
+static enum screen_kind screen_kind;
 static size_t screen_gui;
 static uint64_t screen_be;
 static bool carried_has;
 static uint64_t carried_item;
 static double carried_count, carried_damage;
-static void clear_guis(void) { nguis = 0; screen_is_open = false; carried_has = false; }
+static void clear_guis(void) { nguis = 0; screen_is_open = false; screen_kind = SCREEN_NONE; carried_has = false; }
 
 // Why Color.rgba refuses these values (the Java colorProblem message), or false when each is a whole number from 0 to 255.
 // SMOKETEST_EXCL_START: no committed test that reaches Color.rgba passes the smoketest yet; selftest.c checks the helper
@@ -5936,11 +5940,11 @@ static union grug_value GUI_open(ARGS) {
                 return fail("GUI.open: The GUI uses slot %ld, but the block entity only has %zu inventory slots.", slot, b->nslots);
         }
     screen_is_open = true;
+    screen_kind = SCREEN_GUI;
     screen_gui = (size_t)(gu - guis);
     screen_be = a[2]._id;
     carried_has = false;
     mod_screen_close_open();
-    stubbed = true;  // no capture exists behind the screen, and its window is an assumed one (see the screen geometry)
     return none();
 }
 REGISTER("GUI", "open", GUI_open);
@@ -5950,13 +5954,17 @@ REGISTER("TestTickContext", "screen_open", TTC_screen_open);
 
 // Screen geometry and clicks (gui_click-Test, gui_click_empty-Test, forwarded_gui_*-Test, forwarded_screen_*-Test,
 // forwarded_screen_geometry-Test). AbstractContainerScreen's panel is imageWidth by imageHeight, 176 by 166,
-// centered in the window with integer division, and a GrugScreen adds nothing to that. The CI runner's window is
-// 1280 by 720 at GUI scale 3 (gui_builder-Test's own measurement), so the window is 427 by 240 scaled pixels; no
-// test pins the window, only that the panel is centered in it, so the number is an assumption the pass inherits
-// (GUI.open already marks the run stubbed). With no screen open every read answers 0, as a client with no container
-// screen does (1.2.5 leaves an empty screen up there, which loader_name == "1.2.5-forge" tests branch on).
+// centered in the window with integer division, and a GrugScreen adds nothing to that. A vanilla chest's
+// panel is 176 wide and 114 plus 18 per row tall; the smoketest models one row count, three, as the older
+// versions draw a single chest. The CI runner's window is 1280 by 720 at GUI scale 3 (gui_builder-Test's own
+// measurement), so the window is 427 by 240 scaled pixels; no test pins the window, only that the panel is
+// centered in it, so the number is the runner's window rather than an assumption a screen open stubs over.
+// With no screen open every read answers 0, as a client with no container screen does (1.2.5 leaves an empty
+// screen up there, which loader_name == "1.2.5-forge" tests branch on).
 #define PANEL_W 176
 #define PANEL_H 166
+#define CHEST_ROWS 3
+#define CHEST_PANEL_H (114 + CHEST_ROWS * 18)
 #define WIDTH_PX 1280
 #define HEIGHT_PX 720
 #define WINDOW_W 427
@@ -5969,14 +5977,15 @@ static int scaled_window_edge(int raw) { return (raw + gui_scale - 1) / gui_scal
 // A screen a mod owns is the client's own screen while it is open, so it answers the screen's
 // geometry, its press, key and wheel passes and its frame, and the section that owns it is below.
 // make_overlays binds the screens a script's member scope creates to the entity that script makes.
+static int panel_height(void) { return screen_kind == SCREEN_CHEST ? CHEST_PANEL_H : PANEL_H; }
 static double gui_geometry(int which) {  // 0 left, 1 top, 2 width, 3 height, 4 window width
     if (mod_screen_open()) return mod_screen_geometry(which);
     if (!screen_is_open) return 0;
     switch (which) {
     case 0: return (scaled_window_edge(WIDTH_PX) - PANEL_W) / 2;
-    case 1: return (scaled_window_edge(HEIGHT_PX) - PANEL_H) / 2;
+    case 1: return (scaled_window_edge(HEIGHT_PX) - panel_height()) / 2;
     case 2: return PANEL_W;
-    case 3: return PANEL_H;
+    case 3: return panel_height();
     default: return scaled_window_edge(WIDTH_PX);
     }
 }
@@ -6044,10 +6053,12 @@ static bool overlay_click_taken(double x, double y, double button);
 // took answers true and never reaches the screen. A press no overlay took is the screen's own: on a
 // chest or a GUI it reaches the slot model below, which takes a left click the way vanilla's pickup
 // does for the two cases the committed tests assert: an empty cursor picks the slot's stack up, and a
-// carried stack goes whole into an empty slot. Every other click (a right or middle button, a slot that already
-// holds something while the cursor carries, the result slot, a press outside every grid slot) is not modelled and
-// marks the run stubbed. A slot answers a press from one pixel left of and above its 16 by 16 square to one pixel
-// past it (AbstractContainerScreen.isHovering).
+// carried stack goes whole into an empty slot. A chest's slots are the block entity the click opened;
+// a GUI's are the grids it built. The player's inventory screen has no block entity the model could
+// move, so a press on it stays unmodelled. Every other click (a right or middle button, a slot that
+// already holds something while the cursor carries, the result slot, a press outside every slot) is
+// not modelled and marks the run stubbed. A slot answers a press from one pixel left of and above
+// its 16 by 16 square to one pixel past it (AbstractContainerScreen.isHovering).
 static union grug_value TTC_click_screen(ARGS) {
     UNUSED;
     char msg[600];
@@ -6057,15 +6068,26 @@ static union grug_value TTC_click_screen(ARGS) {
     if (!screen_is_open) { stubbed = true; return boolean(false); }  // SMOKETEST_EXCL: every committed click that passes has a screen open
     struct be* b = be_of(screen_be);
     if (!b) { stubbed = true; return boolean(false); }  // the player's inventory screen has no block entity, and the vanilla slot overlay-Test presses on it is not modelled, so that run is STUBBED
-    struct gui* gu = &guis[screen_gui];
     double mx = a[1]._number - gui_geometry(0), my = a[2]._number - gui_geometry(1);
     struct slot* hit = NULL;
-    for (size_t g = 0; g < gu->ngrids && !hit; g++)  // SMOKETEST_EXCL_BRANCH: every committed press hits a slot of the first grid, so no loop runs out of grids
-        for (int k = 0; k < 9 && !hit; k++) {  // SMOKETEST_EXCL_BRANCH: the committed presses hit slot 0 of the grid, so the nine slots never run out
-            double sx = gu->grid_x[g] + (k % 3) * 18, sy = gu->grid_y[g] + (k / 3) * 18;
-            if (slot_hovered(mx, my, sx, sy)) hit = slot_of(b, (double)(int32_t)((uint32_t)gu->grid_start[g] + (uint32_t)k));
+    if (screen_kind == SCREEN_CHEST) {
+        // A chest's 27 slots start 8 pixels in and 18 down, one 18-pixel cell per slot, the layout
+        // every version's container menu adds them in (ContainerChest / ChestMenu). The cell is
+        // measured from one pixel left of and above the slot's 16 by 16 square, the border
+        // AbstractContainerScreen.isHovering accepts, so the division and that rectangle agree.
+        long col = (long) floor((mx - 7) / 18), row = (long) floor((my - 17) / 18);
+        if (col >= 0 && col < 9 && row >= 0 && row < CHEST_ROWS) {  // SMOKETEST_EXCL_BRANCH: every committed chest press is inside the nine-by-three slot block; a press elsewhere is a click on the player's inventory or the panel, which the host does not model
+            hit = slot_of(b, (double)(row * 9 + col));
         }
-    if (a[3]._number != 0 || !hit) { stubbed = true; return boolean(false); }  // SMOKETEST_EXCL_BRANCH: the committed presses are all left clicks on a grid slot
+    } else {
+        struct gui* gu = &guis[screen_gui];
+        for (size_t g = 0; g < gu->ngrids && !hit; g++)  // SMOKETEST_EXCL_BRANCH: every committed press hits a slot of the first grid, so no loop runs out of grids
+            for (int k = 0; k < 9 && !hit; k++) {  // SMOKETEST_EXCL_BRANCH: the committed presses hit slot 0 of the grid, so the nine slots never run out
+                double sx = gu->grid_x[g] + (k % 3) * 18, sy = gu->grid_y[g] + (k / 3) * 18;
+                if (slot_hovered(mx, my, sx, sy)) hit = slot_of(b, (double)(int32_t)((uint32_t)gu->grid_start[g] + (uint32_t)k));
+            }
+    }
+    if (a[3]._number != 0 || !hit) { stubbed = true; return boolean(false); }  // SMOKETEST_EXCL_BRANCH: the committed presses are all left clicks on a slot
     if (!carried_has && hit->has) {
         carried_has = true; carried_item = hit->item; carried_count = hit->count; carried_damage = hit->damage;
         slot_clear(hit);
@@ -6907,17 +6929,24 @@ static union grug_value TTC_stall(ARGS) {
 }
 REGISTER("TestTickContext", "stall", TTC_stall);
 REGISTER("TestInitContext", "stall", TTC_stall);
-// Closing a screen with an empty cursor is only a close. This host models the close, not where a
-// stack the cursor still carries goes: on the inventory screen this test opens, 1.2.5, Alpha and
-// Beta drop it at the player and 1.20.6's client loses it, while a 1.20.6 non-inventory menu hands
-// it back to the inventory through the vanilla AbstractContainerMenu.removed. That difference is
-// not modelled here (#1287), so a close with a carried stack marks the run STUBBED.
+// Closing a screen. A cursor the screen still carries goes where the game puts it, which the host
+// models for the older loaders it stands in for: 1.2.5, Alpha and Beta drop the stack at the
+// player and empty the cursor (Container.onCraftGuiClosed, SurvivalInventoryScreen.removed and
+// InventoryMenu.close). 1.20.6's client close does nothing to its own inventory menu, which leaves
+// the stack carried and drops nothing, and close_screen_carried-Test branches on the loader to
+// assert each (#1287).
 static union grug_value TTC_close_screen(ARGS) {
     UNUSED;
-    if (carried_has) stubbed = true;  // the carried stack's destination is not modelled (#1287)
+    if (carried_has) {
+        struct ent* e = ent_new();
+        e->x = player_x; e->y = player_y; e->z = player_z;
+        e->item = carried_item; e->count = carried_count; e->damage = carried_damage;
+        e->spawned = true;
+    }
     bool container = screen_is_open;
     mod_screen_close_open();
     screen_is_open = false;
+    screen_kind = SCREEN_NONE;
     // A container screen's close runs the same hook a mod screen's does, so the drawn mark it left
     // does not outlive it.
     if (container) note_screen_closed();
@@ -7064,17 +7093,19 @@ static void note_screen_closed(void) {
     overlay_first_frame_cleared = false;
 }
 // A vanilla container block's right-click with an empty hand, which opens the game's own screen
-// (see TTC_use_block). The host models the game's screens as "a screen is open", not their
-// contents: the player's inventory screen below is the same shape, and a press that needs a slot
-// of one is marked stubbed where it is read. Only the chest is named, because it is the fixture
-// the committed forwarded tests open; another container block is one table entry away.
-static bool open_vanilla_container(const char* name) {
+// (see TTC_use_block). The host models the screen's kind and, for a chest, the block entity its
+// slots read: the player's inventory screen below is the same shape without one, and a press of
+// either is mapped by TTC_click_screen. Only the chest is named, because it is the fixture the
+// committed forwarded tests open; another container block is one table entry away.
+static bool open_vanilla_container(const char* name, long x, long y, long z) {
     if (strcmp(name, "minecraft:chest")) return false;
     // A loader never reaches this with a screen already up, because the click goes to the screen;
     // setting the same screen again is what makes this one state write.
+    struct be* b = be_at(x, y, z);
     screen_is_open = true;
+    screen_kind = SCREEN_CHEST;
     screen_gui = 0;
-    screen_be = 0;
+    screen_be = b ? BE_BASE + (uint64_t)(b - bes) : 0;  // SMOKETEST_EXCL_BRANCH: on_block_placed gives every placed chest its block entity, so be_at always finds one here
     carried_has = false;
     note_screen_opened();
     return true;
@@ -7084,6 +7115,7 @@ static union grug_value TTC_open_inventory(ARGS) {
     if (!get_obj(a[1]._id, K_PLAYER)) return fail("TestTickContext.open_inventory: not a Player");  // SMOKETEST_EXCL_BRANCH: no committed test opens the inventory for anything but the player
     mod_screen_close_open();
     screen_is_open = true;
+    screen_kind = SCREEN_INVENTORY;
     screen_gui = 0;
     screen_be = 0;
     carried_has = false;
@@ -7102,6 +7134,7 @@ static union grug_value TTC_press_game_key(ARGS) {
     if (!tracked) return fail("TestTickContext.press_game_key: The key has to be the upper case character code of a letter or a digit, and was %g.", key);
     if (key == 'E' && !screen_is_open) {
         screen_is_open = true;
+        screen_kind = SCREEN_INVENTORY;
         screen_gui = 0;
         screen_be = 0;
         carried_has = false;
