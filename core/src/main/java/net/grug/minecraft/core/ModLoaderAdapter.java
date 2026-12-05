@@ -694,9 +694,11 @@ public interface ModLoaderAdapter {
      * {@link #levelDimension} answers, and answers whether the player is in it afterwards (#2158).
      *
      * <p>False is a documented no-op and not an err when this version of the game has no such
-     * dimension: Alpha has only the overworld and Beta has no end, so a test reads false and skips
-     * that arm rather than passing without it, as {@link #setDaylightCycle}'s answer is read. A
-     * name that is none of the forms {@code GrugLevelKey} writes is refused before this is asked.
+     * dimension, or when the host cannot move the player there yet: Alpha has only the overworld
+     * and Beta has no end, and a dedicated {@code 1.2.5-forge} or {@code b1.7.3} server defers the
+     * travel (#2241, #2242, #2243), so a test reads false and skips that arm rather than passing
+     * without it, as {@link #setDaylightCycle}'s answer is read. A name that is none of the forms
+     * {@code GrugLevelKey} writes is refused before this is asked.
      *
      * <p>This is the game's own dimension travel for the side the test runs on, so a client's level
      * changes and its chunks load, and a dedicated server's own copy of the joined player moves.

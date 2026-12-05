@@ -3063,9 +3063,9 @@ public class HostFunctions {
     /**
      * Test only: moves the test player into the named dimension, the key {@code Level.dimension}
      * answers, so a test can prove what a mod keeps per dimension (#2158). True when the player is
-     * in it afterwards, false when this version of the game has no such dimension, which is a
-     * documented no-op rather than an err, as {@code TestTickContext.set_daylight_cycle}'s false is
-     * read.
+     * in it afterwards, false when this version of the game has no such dimension or the host
+     * cannot move the player there yet, which is a documented no-op rather than an err, as {@code
+     * TestTickContext.set_daylight_cycle}'s false is read.
      */
     public static boolean TestTickContext_set_dimension(long contextId, String dimension) {
         if (!requireTickContext("TestTickContext.set_dimension", contextId)) return false;

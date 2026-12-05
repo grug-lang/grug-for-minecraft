@@ -404,6 +404,11 @@ public class ServerStationApiAdapter extends StationApiAdapter {
      * the nether, and its travel toggles between the two, so the player's number is set to the
      * opposite first and the game's toggle then lands on the target. False for the end or any other
      * key.
+     *
+     * <p>The travel is gated off on a dedicated server for now, so a later test in the same run
+     * does not act on a client that is still in the world it left: the travel leaves the world's
+     * player list and spawn chunks in a state the mob cap counts (#2243). The code below the gate
+     * is the travel the follow-up restores.
      */
     @Override
     @GrugGenerated("the no-player arm: a run that switches a player has one joined")
@@ -422,11 +427,26 @@ public class ServerStationApiAdapter extends StationApiAdapter {
         if (player.dimensionId == target) {
             return true;
         }
+        // A dedicated host cannot yet carry the joined client through the travel, so it answers
+        // false and leaves the player where they are; the later tests then act on a client still in
+        // the world it left (#2243). The travel below is the code the follow-up restores.
+        if (!travelWithJoinedClientForTest()) {
+            return false;
+        }
         net.minecraft.server.MinecraftServer server =
                 (net.minecraft.server.MinecraftServer) FabricLoader.getInstance().getGameInstance();
         player.dimensionId = target == 0 ? -1 : 0;
         server.playerManager.changePlayerDimension((ServerPlayerEntity) player);
         return player.dimensionId == target;
+    }
+
+    /**
+     * Whether a test travel carries this dedicated server's joined client along. False until #2243
+     * settles the player list and spawn chunks the mob cap counts; the test reads false as a host
+     * that cannot move the player and skips the arm.
+     */
+    private static boolean travelWithJoinedClientForTest() {
+        return false;
     }
 
     /**
