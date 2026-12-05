@@ -102,6 +102,29 @@ public final class GrugBlockSync {
         return owed.size();
     }
 
+    /**
+     * The first edit the client is still owed and the block it reads there, for a loader's settle
+     * diagnostic, as "x,y,z expected client"; "none" when nothing is owed. See #2203.
+     */
+    public synchronized String describeFirstOwed(Blocks client) {
+        for (Map.Entry<Long, String> edit : owed.entrySet()) {
+            long at = edit.getKey();
+            int x = unpackX(at);
+            int y = unpackY(at);
+            int z = unpackZ(at);
+            return x
+                    + ","
+                    + y
+                    + ","
+                    + z
+                    + " "
+                    + edit.getValue()
+                    + " "
+                    + client.blockNameAt(x, y, z);
+        }
+        return "none";
+    }
+
     /** Whether every edit a test made has been seen in the client's copy, as of the last answer. */
     public synchronized boolean settled() {
         return owed.isEmpty();

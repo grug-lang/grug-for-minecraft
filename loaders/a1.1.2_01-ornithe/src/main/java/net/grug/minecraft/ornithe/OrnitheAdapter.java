@@ -2016,6 +2016,47 @@ public class OrnitheAdapter implements ModLoaderAdapter {
     private boolean diagLastHandMoved;
     private long diagLastFrameScreen;
     private boolean diagLastFrameBusy;
+    private int diagDrainIterations;
+
+    /**
+     * Why the last {@link #frameHadPendingWork} could have answered true, read when a diagnostic
+     * line is written rather than on every poll so a normal run pays nothing for it. Diagnostic for
+     * #2203, removed with the branch.
+     */
+    @GrugGenerated("diagnostic for #2203, never merged")
+    private String settlePendingReason() {
+        Minecraft minecraft = MinecraftInstance.get();
+        World world = minecraft.world;
+        WorldRenderer renderer = minecraft.worldRenderer;
+        PlayerEntity player = GrugClientPlayer.of(minecraft);
+        if (world == null || renderer == null || player == null) {
+            return "missing";
+        }
+        int visible = 0;
+        int total = 0;
+        for (Object entry : ((WorldRendererAccess) renderer).grug$dirtyChunks()) {
+            total++;
+            if (((RenderChunk) entry).visible) {
+                visible++;
+            }
+        }
+        ItemInHandRendererAccess hand =
+                (ItemInHandRendererAccess) minecraft.gameRenderer.itemInHandRenderer;
+        return "dirty="
+                + visible
+                + "/"
+                + total
+                + " hand="
+                + hand.grug$handHeight()
+                + "/"
+                + hand.grug$lastHandHeight()
+                + " swing="
+                + player.getAttackAnimationProgress(1.0F)
+                + "/"
+                + player.getAttackAnimationProgress(0.0F)
+                + " drain="
+                + diagDrainIterations;
+    }
 
     /** One completed frame, counted for the line the next settle poll writes. */
     @GrugGenerated("diagnostic for #2203, never merged")
@@ -2099,6 +2140,11 @@ public class OrnitheAdapter implements ModLoaderAdapter {
                         + blocksIdle
                         + " owed="
                         + blockSync.owedCount()
+                        + " firstOwed="
+                        + blockSync.describeFirstOwed(
+                                (x, y, z) -> getBlock(minecraft.world, x, y, z))
+                        + " pendingWhy="
+                        + settlePendingReason()
                         + " screenNow="
                         + screenNow
                         + " frameScreen="
@@ -2269,7 +2315,11 @@ public class OrnitheAdapter implements ModLoaderAdapter {
         // until a remesh marks it, and the field it leaves is not the one the blocks define. A test
         // that writes blocks after the room build settled can therefore still capture light it
         // moved; #1825 holds what that costs the a1 capture and the fix it needs here.
-        while (world.doLightUpdates()) {}
+        int drainIterations = 0;
+        while (world.doLightUpdates()) {
+            drainIterations++;
+        }
+        diagDrainIterations = drainIterations;
         for (Object entry : ((WorldRendererAccess) worldRenderer).grug$dirtyChunks()) {
             // Every chunk the frame's cull kept counts, however far: the force pass the frame hook
             // runs compiles each of them before the next frame draws, so a farther one is one busy

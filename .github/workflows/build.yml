@@ -2348,10 +2348,14 @@ jobs:
       fail-fast: false
       matrix:
         # Diagnostic branch for #2203: the a1 installed leg is the only one that reproduces the
-        # flake, so the matrix is pinned to it instead of every loader a dispatch selects.
+        # flake, so the matrix is pinned to it instead of every loader a dispatch selects. Two
+        # copies run in parallel, each with every mod's tests, because the runs that failed had the
+        # full suite and one leg has passed on its own before.
         include:
           - dir: a1.1.2_01-ornithe
-            mods: buildcraft
+            mods: ''
+          - dir: a1.1.2_01-ornithe
+            mods: ''
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
