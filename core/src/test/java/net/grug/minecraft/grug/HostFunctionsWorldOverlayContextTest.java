@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import net.grug.minecraft.core.GrugCore;
+import net.grug.minecraft.core.GrugSide;
 import net.grug.minecraft.core.ModLoaderAdapter;
 
 import org.junit.jupiter.api.AfterEach;
@@ -84,6 +85,40 @@ class HostFunctionsWorldOverlayContextTest {
         }
     }
 
+    /** Installs a stand-in loader that answers the client's own level, or null for none yet. */
+    private void installAdapterThatAnswersTheClientLevel(Object level) {
+        try {
+            Field field = GrugCore.class.getDeclaredField("adapter");
+            field.setAccessible(true);
+            field.set(
+                    null,
+                    Proxy.newProxyInstance(
+                            getClass().getClassLoader(),
+                            new Class<?>[] {ModLoaderAdapter.class},
+                            (proxy, method, args) -> {
+                                if (method.isDefault()) {
+                                    return InvocationHandler.invokeDefault(proxy, method, args);
+                                }
+                                switch (method.getName()) {
+                                    case "clientLevel":
+                                    case "getLevel":
+                                        return level;
+                                    case "getSide":
+                                        return GrugSide.CLIENT;
+                                    case "logError":
+                                        return null;
+                                    default:
+                                        throw new AssertionError(
+                                                "a level test does not ask "
+                                                        + method.getName()
+                                                        + " of the adapter");
+                                }
+                            }));
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError(e);
+        }
+    }
+
     @Test
     void aHudContextAnswersTheFramesSizeAndRecordsItsTexts() {
         long color = GrugEntities.addEntity(GrugEntityType.Color, new Color(255, 0, 0));
@@ -103,6 +138,42 @@ class HostFunctionsWorldOverlayContextTest {
         assertEquals(4, texts.get(0).x());
         assertEquals(5, texts.get(0).y());
         assertEquals(0xff0000, texts.get(0).rgb());
+    }
+
+    @Test
+    void aHudContextAnswersTheFramesLevel() {
+        Object level = new Object();
+        installAdapterThatAnswersTheClientLevel(level);
+        GrugWorldOverlay.openHud(426, 240);
+        long context =
+                GrugEntities.addEntity(
+                        GrugEntityType.OverlayHudContext, GrugWorldOverlay.context());
+
+        long levelId = HostFunctions.OverlayHudContext_get_level(context);
+
+        assertTrue(levelId != 0, "A world in the frame is answered.");
+        GrugObject held = GrugEntities.entityData.get(levelId);
+        assertNotNull(held, "The answer is a host entity.");
+        assertEquals(GrugEntityType.Level, held.type);
+        assertTrue(held.object == level, "The answer is the client's own level.");
+        assertTrue(drain().isEmpty(), "A legal pass reports nothing.");
+    }
+
+    @Test
+    void aHudContextReportsThereIsNoLevelBeforeAWorldIsJoined() {
+        installAdapterThatAnswersTheClientLevel(null);
+        GrugWorldOverlay.openHud(426, 240);
+        long context =
+                GrugEntities.addEntity(
+                        GrugEntityType.OverlayHudContext, GrugWorldOverlay.context());
+
+        assertEquals(0L, HostFunctions.OverlayHudContext_get_level(context));
+
+        assertEquals(
+                List.of(
+                        "OverlayHudContext.get_level: There is no level to test in on a client"
+                                + " yet."),
+                drain());
     }
 
     @Test

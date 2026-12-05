@@ -1,0 +1,37 @@
+# Reports the level a HUD frame is drawn in, for coverage_hud_level-Test (#2222). The game asks an
+# overlay's render_hud once per frame while a world is shown and no screen is open, and
+# OverlayHudContext.get_level answers that frame's world. The report goes to a file, because a test
+# cannot ask an overlay export for a value directly. World key 1 arms it, because an overlay is one
+# entity for the whole run and a report on every frame would write the file for every test. The
+# report is the level's name and dimension, which the test compares against the level its own tick
+# reads, so a get_level that answered another world or a stale one fails it. Only a client leg asks
+# render_hud; a dedicated server forwards the frame to its joined client and never runs this.
+armed: bool = false
+written: bool = false
+
+export render_hud(ctx: OverlayHudContext) {
+    if not armed or written {
+        return
+    }
+    written = true
+    level: Level = ctx.get_level()
+    files: File = File.open(r"files")
+    files.write_text("hud_level/name.txt", level.name())
+    files.write_text("hud_level/dimension.txt", level.dimension())
+    # The marker goes last, so a test that reads it after the name and the dimension has read two
+    # writes that already finished, even though a client's frame runs on another thread.
+    files.write_text("hud_level/done.txt", "done")
+}
+
+export world_key(ctx: OverlayWorldKeyContext) {
+    # 1 (49) is no other coverage overlay's world key, and no committed test presses it. Arming
+    # again on every press is what lets a repeat of the whole suite in one session report again.
+    if ctx.key() == 49 {
+        armed = true
+        written = false
+        files: File = File.open(r"files")
+        files.write_text("hud_level/name.txt", "")
+        files.write_text("hud_level/dimension.txt", "")
+        files.write_text("hud_level/done.txt", "")
+    }
+}
