@@ -35,9 +35,33 @@ public final class GrugClientSavedNumbers {
     public static double read(ModLoaderAdapter adapter, double x, double y, double z, String name) {
         Object level = adapter.clientLevel();
         if (level == null) {
+            System.out.println("[GRUG CI] saved-diag read \"" + name + "\": no client level");
             return 0.0;
         }
-        return GrugSavedNumbers.get(adapter.getBlockEntity(level, x, y, z), name);
+        Object blockEntity = adapter.getBlockEntity(level, x, y, z);
+        double answer = GrugSavedNumbers.get(blockEntity, name);
+        if (name.equals("refused_box")) {
+            System.out.println(
+                    "[GRUG CI] saved-diag read \""
+                            + name
+                            + "\" at ("
+                            + x
+                            + ", "
+                            + y
+                            + ", "
+                            + z
+                            + ") level="
+                            + level.getClass().getName()
+                            + "@"
+                            + Integer.toHexString(System.identityHashCode(level))
+                            + " be="
+                            + (blockEntity == null
+                                    ? "null"
+                                    : Integer.toHexString(System.identityHashCode(blockEntity)))
+                            + " -> "
+                            + answer);
+        }
+        return answer;
     }
 
     /**

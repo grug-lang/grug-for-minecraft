@@ -56,11 +56,25 @@ public final class GrugSavedNumbers {
      */
     public static synchronized double get(Object blockEntity, String name) {
         Map<String, Double> numbers = NUMBERS.get(blockEntity);
-        if (numbers == null) {
-            return 0.0;
+        double answer = 0.0;
+        if (numbers != null) {
+            Double value = numbers.get(name);
+            answer = value != null ? value : 0.0;
         }
-        Double value = numbers.get(name);
-        return value != null ? value : 0.0;
+        if (name.equals("refused_box")) {
+            System.out.println(
+                    "[GRUG CI] saved-diag get \""
+                            + name
+                            + "\" on "
+                            + (blockEntity == null
+                                    ? "null"
+                                    : Integer.toHexString(System.identityHashCode(blockEntity)))
+                            + " keys="
+                            + (numbers == null ? "null" : numbers.keySet())
+                            + " -> "
+                            + answer);
+        }
+        return answer;
     }
 
     /**
@@ -98,6 +112,17 @@ public final class GrugSavedNumbers {
         if (changed) {
             ((Holder) blockEntity).markSavedNumbersChanged();
         }
+        if (name.equals("refused_box")) {
+            System.out.println(
+                    "[GRUG CI] saved-diag set \""
+                            + name
+                            + "\" = "
+                            + value
+                            + " on "
+                            + Integer.toHexString(System.identityHashCode(blockEntity))
+                            + " thread="
+                            + Thread.currentThread().getName());
+        }
         return true;
     }
 
@@ -118,6 +143,11 @@ public final class GrugSavedNumbers {
      * NBT means: a name the saved data does not have is not kept from before the load.
      */
     public static synchronized void replace(Object blockEntity, Map<String, Double> numbers) {
+        System.out.println(
+                "[GRUG CI] saved-diag replace on "
+                        + Integer.toHexString(System.identityHashCode(blockEntity))
+                        + " keys="
+                        + numbers.keySet());
         NUMBERS.put(blockEntity, new HashMap<>(numbers));
     }
 }
