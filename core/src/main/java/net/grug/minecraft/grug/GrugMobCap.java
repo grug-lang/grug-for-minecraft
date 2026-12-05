@@ -38,8 +38,12 @@ public final class GrugMobCap {
 
     /**
      * {@link #eligibleChunks(int[], int[])} over the players whose {@code dead} entry is false, or
-     * every player when {@code dead} is null. A dimension change can leave a dead copy of the
-     * client's own player in its level's list, and a dead player is not a spawn anchor (#2158).
+     * every player when {@code dead} is null. That is not the game's own rule: b1.7.3's {@code
+     * World.tick} -> {@code NaturalSpawner.tick} adds every {@code world.players} entry without
+     * checking {@code dead}. A joined client's own level keeps a dead copy of its player after a
+     * dimension change, and its overlay reads that level, while the dedicated server's list never
+     * holds the stale copy. Skipping the dead entry is therefore what makes the client's answer the
+     * one the server's spawner gives (#2158).
      */
     public static int eligibleChunks(int[] chunkXs, int[] chunkZs, boolean[] dead) {
         Set<Long> chunks = new HashSet<>();
