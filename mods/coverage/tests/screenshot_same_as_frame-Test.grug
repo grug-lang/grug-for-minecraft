@@ -1,30 +1,30 @@
-# Covers the four answers Screenshot.same_as gives (#2233), all from a frame's recorded draws: two
-# captures of one unchanged frame are the same content at the same size, a frame from before a block
-# drew anything and one the block drew in are not, two frames that drew different things are not, and
-# one frame's captures of two rectangles are not one rendering even though their content matches.
-# The logic host paints nothing, so it answers from the draws the frame pass recorded; each loader
-# answers from pixels, and every case here must hold on both. That is why the scene is the
-# coverage_frame block, which draws a plate and two stacks every frame, and its "box" number, which
-# adds one box, and why nothing else in the crop moves: the stone wall behind the block covers the
-# crop of the captures taken before the block exists, because a crop that held sky would let drifting
-# clouds change it between two captures.
+# Covers the four answers Screenshot.same_as gives (#2233): two captures of one unchanged frame are
+# the same rendering at the same rectangle, a frame from before the block's box is drawn and one
+# after it are not, two differently drawn frames are not, and the same frame in rectangles that
+# differ in one side each, or only by origin at the same size, is not the same rendering even though
+# the frame is. The logic host answers from the frame pass' recorded draws and has no projection, so
+# a draw anywhere in the frame counts, the crop's own included and outside it: the last case pins
+# that answer for a block behind the camera. A loader answers from the crop's pixels instead, where
+# that block draws nothing, so the off-camera case is asserted only where no pixels are read.
+# The coverage_frame block's three once-only refused draws happen in its first three rendered frames,
+# and a refusal raised while a capture renders one fails that capture on 1.20.6. The block saves
+# "refused_box" before the last of them, and the first capture waits for that number on the copy the
+# frame pass draws from instead of for a tick count: a tick does not map to a rendered frame (#2233).
 origin_x: number = 0
 origin_y: number = 0
 origin_z: number = 0
 step: number = 0
 attempts: number = 0
 saved_tick: number = 0
-
-# The runner tick the frame block was placed on.
-placed_tick: number = 0
-blank: Option[Screenshot] = Option.new()
-drawn: Option[Screenshot] = Option.new()
-box_frame: Option[Screenshot] = Option.new()
+base: Option[Screenshot] = Option.new()
+boxed: Option[Screenshot] = Option.new()
+marked: Option[Screenshot] = Option.new()
 frame_block: Option[BlockEntity] = Option.new()
+far_block: Option[BlockEntity] = Option.new()
 
 export init(ctx: TestInitContext) {
-    # The settle waits and eight 30-tick attempts pass the default 200.
-    ctx.set_max_ticks(600)
+    # Three 30-tick waits with their retries, beside the setup, pass the default 200.
+    ctx.set_max_ticks(800)
 }
 
 export tick(ctx: TestTickContext) {
@@ -33,86 +33,145 @@ export tick(ctx: TestTickContext) {
         ctx.not_done()
         return
     }
+    if not ctx.world_settled() {
+        ctx.not_done()
+        return
+    }
     if step == 0 {
-        if not ctx.world_settled() {
+        # The client's own copy is the one the frame pass runs render_frame on, and on a dedicated
+        # server the host forwards this read to the joined client. The logic host has one copy, and
+        # its frame pass is that copy's. The read is made on every tick, which is what names the
+        # state rather than guessing when the third frame has passed.
+        seen: number = 0
+        if me.screenshots_supported() {
+            seen = ctx.client_saved_number(frame_block.unwrap(), "refused_box")
+        } else {
+            seen = frame_block.unwrap().get_saved_number("refused_box")
+        }
+        if seen == 0 {
+            attempts = attempts + 1
+            ctx.assert(attempts < 100, "The frame block's once-only refused draws never finished.")
             ctx.not_done()
             return
         }
-        blank.set(ctx.screenshot().capture(500, 60, 780, 440))
+        base.set(ctx.screenshot().capture(500, 60, 780, 440))
         # A second capture of the same rectangle, of the scene the first read: two frames of one
-        # unchanged scene are the same rendering, and a same_as that always answered false would fail
-        # this half. The two entities are distinct, so this is not a capture compared with itself.
+        # unchanged scene are the same rendering, and a same_as that always answered false would
+        # fail this half. The two entities are distinct, so this is not a capture compared with
+        # itself.
         again: Screenshot = ctx.screenshot().capture(500, 60, 780, 440)
-        ctx.assert(blank.unwrap().same_as(again), "Two captures of one unchanged frame should be the same rendering.")
-        level: Level = ctx.get_client_level()
-        level.place_block(origin_x, origin_y - 1.88, origin_z + 4, "grug:coverage_frame")
-        be_opt: Option[BlockEntity] = level.get_block_entity(origin_x, origin_y - 1.88, origin_z + 4)
-        ctx.assert(be_opt.has(), "The frame-rendered block should have a block entity.")
-        frame_block.set(be_opt.unwrap())
-        placed_tick = ctx.current_tick()
+        ctx.assert(base.unwrap().same_as(again), "Two captures of one unchanged frame should be the same rendering.")
+        frame_block.unwrap().set_saved_number("box", 1)
+        saved_tick = ctx.current_tick()
+        attempts = 0
         step = 1
         ctx.not_done()
         return
     }
     if step == 1 {
-        # The block's render_frame makes three once-only refused draws on its first frames: a stack
-        # whose count is not whole, a model with no elements, and a reversed box. A refusal raised
-        # while a capture renders the frame fails that capture on 1.20.6, so the first capture of
-        # the block waits until the frame pass has spent all three.
-        if ctx.current_tick() < placed_tick + 5 {
+        if ctx.current_tick() < saved_tick + 30 {
+            # Nothing marks the world unsettled for a saved-number change, so this short wait keeps
+            # the captures from spinning; whether the box arrived is decided by the capture below.
             ctx.not_done()
             return
         }
-        if not ctx.world_settled() {
+        candidate: Screenshot = ctx.screenshot().capture(500, 60, 780, 440)
+        if candidate.same_as(base.unwrap()) {
+            attempts = attempts + 1
+            ctx.assert(attempts < 8, "The box the saved number draws never reached the client's frame.")
+            saved_tick = ctx.current_tick()
             ctx.not_done()
             return
         }
-        drawn.set(ctx.screenshot().capture(500, 60, 780, 440))
-        ctx.assert(not blank.unwrap().same_as(drawn.unwrap()), "A frame the block draws in should not be the same rendering as one from before the block existed.")
-        frame_block.unwrap().set_saved_number("box", 1)
+        boxed.set(candidate)
+        ctx.assert(not base.unwrap().same_as(boxed.unwrap()), "A frame the block draws a box in should not be the same rendering as one from before the box.")
+        frame_block.unwrap().set_saved_number("marker", 1)
         saved_tick = ctx.current_tick()
         attempts = 0
         step = 2
         ctx.not_done()
         return
     }
-    if ctx.current_tick() < saved_tick + 30 {
-        # Nothing marks the world unsettled for a saved-number change, so this short wait keeps the
-        # captures from spinning; whether the box arrived is decided by the capture below.
-        ctx.not_done()
-        return
-    }
-    candidate: Screenshot = ctx.screenshot().capture(500, 60, 780, 440)
-    if candidate.same_as(drawn.unwrap()) {
-        attempts = attempts + 1
-        ctx.assert(attempts < 8, "The box the saved number draws never reached the client's frame.")
+    if step == 2 {
+        if ctx.current_tick() < saved_tick + 30 {
+            ctx.not_done()
+            return
+        }
+        candidate: Screenshot = ctx.screenshot().capture(500, 60, 780, 440)
+        if candidate.same_as(boxed.unwrap()) {
+            attempts = attempts + 1
+            ctx.assert(attempts < 8, "The row the saved number draws never reached the client's frame.")
+            saved_tick = ctx.current_tick()
+            ctx.not_done()
+            return
+        }
+        marked.set(candidate)
+        ctx.assert(not boxed.unwrap().same_as(marked.unwrap()), "Two frames that drew different things should not be the same rendering.")
+        # The same frame in rectangles that differ in one side each, a wider one and a same-size
+        # shifted one: the rectangle itself has to decide these answers, not only its size, so two
+        # crops of one frame that differ only by where they start are not the same rendering either.
+        # One rectangle per side makes every side's comparison reachable, which is the branch the
+        # host must answer.
+        wide: Screenshot = ctx.screenshot().capture(480, 60, 780, 440)
+        nudged: Screenshot = ctx.screenshot().capture(500, 50, 780, 430)
+        nar: Screenshot = ctx.screenshot().capture(500, 60, 770, 440)
+        tall: Screenshot = ctx.screenshot().capture(500, 60, 780, 460)
+        shifted: Screenshot = ctx.screenshot().capture(510, 70, 790, 450)
+        ctx.assert(not marked.unwrap().same_as(wide), "A wider capture of one frame should not be the same rendering.")
+        ctx.assert(not marked.unwrap().same_as(nudged), "A capture of one frame at another top edge should not be the same rendering.")
+        ctx.assert(not marked.unwrap().same_as(nar), "A narrower capture of one frame should not be the same rendering.")
+        ctx.assert(not marked.unwrap().same_as(tall), "A taller capture of one frame should not be the same rendering.")
+        ctx.assert(not marked.unwrap().same_as(shifted), "A same-size capture of one frame at another origin should not be the same rendering.")
+        if me.screenshots_supported() {
+            # A loader answers from the crop's pixels, and the block behind the camera draws none in
+            # it, so the off-camera case below is the logic host's answer alone.
+            return
+        }
+        far_block.unwrap().set_saved_number("box", 1)
         saved_tick = ctx.current_tick()
+        step = 3
         ctx.not_done()
         return
     }
-    box_frame.set(candidate)
-    # The same frame captured into two other rectangles, so its content matches box_frame's and the
-    # size alone has to decide these two answers. Without the size check one of them would pass.
-    wide: Screenshot = ctx.screenshot().capture(500, 60, 800, 440)
-    tall: Screenshot = ctx.screenshot().capture(500, 60, 780, 460)
-    ctx.assert(not drawn.unwrap().same_as(box_frame.unwrap()), "Two frames that drew different things should not be the same rendering.")
-    ctx.assert(not box_frame.unwrap().same_as(wide), "A wider capture of one frame should not be the same rendering.")
-    ctx.assert(not box_frame.unwrap().same_as(tall), "A taller capture of one frame should not be the same rendering.")
+    if ctx.current_tick() < saved_tick + 30 {
+        ctx.not_done()
+        return
+    }
+    off: Screenshot = ctx.screenshot().capture(500, 60, 780, 440)
+    # The far block's box is drawn behind the camera, so a loader's crop would not change and the
+    # host that reads no pixels still answers "different": it records the whole frame's draws and
+    # cannot project them into the rectangle.
+    ctx.assert(not marked.unwrap().same_as(off), "A draw outside the captured rectangle still makes the logic host's answer \"different\".")
 }
 
 local _setup(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
     ctx.set_box_radius(6)
     origin: Vec3 = ctx.get_origin()
     origin_x = origin.x()
     origin_y = origin.y()
     origin_z = origin.z()
+
+    # The same place screenshot_same_as_content uses, with the wall that test's goldens use: the crop
+    # keeps a margin around the block for a dedicated server, whose room is built from its own copy
+    # of the player and can sit a block off the joined client's.
+    level.place_block(origin_x, origin_y - 1.88, origin_z + 4, "grug:coverage_frame")
+    # A second frame block behind the camera, which draws its frame there and never in the crop.
+    level.place_block(origin_x, origin_y - 1.88, origin_z - 4, "grug:coverage_frame")
     wy: number = origin_y - 9
     while wy < origin_y + 4 {
         wx: number = origin_x - 6
         while wx < origin_x + 7 {
-            ctx.get_client_level().place_block(wx, wy, origin_z + 6, "minecraft:stone")
+            level.place_block(wx, wy, origin_z + 6, "minecraft:stone")
             wx = wx + 1
         }
         wy = wy + 1
     }
+
+    near_opt: Option[BlockEntity] = level.get_block_entity(origin_x, origin_y - 1.88, origin_z + 4)
+    ctx.assert(near_opt.has(), "The frame-rendered block should have a block entity.")
+    frame_block.set(near_opt.unwrap())
+    far_opt: Option[BlockEntity] = level.get_block_entity(origin_x, origin_y - 1.88, origin_z - 4)
+    ctx.assert(far_opt.has(), "The frame block behind the camera should have a block entity.")
+    far_block.set(far_opt.unwrap())
 }

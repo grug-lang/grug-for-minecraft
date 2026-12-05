@@ -106,8 +106,9 @@ export tick(ctx: TestTickContext) {
     # frame in the installed client than in the dev one, and the hand is not what this test compares
     # (#1472). The square's lowest row is 324 in the capture and the hand's highest is 347.
     # A golden comparison is a capture, and the logic host paints nothing, so it is skipped there.
-    # The pair above is the logic answer same_as gives on that host, so the test still proves the
-    # camera settled before it ends.
+    # The pair above reads the crop's pixels, so on a loader it is the proof the camera settled. The
+    # logic host models no camera and hashes the same recorded draws either way, so its pair agrees
+    # on the first try and proves nothing there, and no camera check runs on that host.
     if me.screenshots_supported() {
         ctx.screenshot().equals(r"screenshots/overlay_triangles", 589, 160, 1069, 500)
     }
