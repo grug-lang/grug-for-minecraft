@@ -1,7 +1,7 @@
-# Covers the mining crack on a block that draws its own geometry. A block being mined shows the
-# game's destroy-stage crack, and a custom-rendered block has to show it over the geometry it drew
-# rather than over the cube it replaced, or not at all. The hook used to cancel the tesselation call
-# the overlay draws from, which is what this test is about.
+# Covers the mining crack on a block that draws its own geometry, and on one that draws none. A block
+# being mined shows the game's destroy-stage crack, and a custom-rendered block has to show it over
+# the geometry it drew rather than over the cube it replaced, or not at all. The hook used to cancel
+# the tesselation call the overlay draws from, which is what this test is about.
 # The crack cannot be held on screen for a capture: the versions whose overlay follows the local
 # player's own mining clear that state on every tick the attack button is not held, and a test has
 # no way to hold it, so a screenshot of a mined block would show no crack whatever the hook did.
@@ -19,8 +19,9 @@ block_x: number = 0.0
 block_y: number = 0.0
 block_z: number = 0.0
 
-# A block whose script draws nothing of its own, for the other half of the check. It keeps the model
-# the game provides, which is the cube the crack is drawn over.
+# A block whose script draws nothing of its own, for the other half of the check. It keeps the cube
+# model its blockstate names, which the game draws the crack over; the answer is about geometry the
+# block's own render drew, which is none.
 plain_x: number = 0.0
 plain_y: number = 0.0
 plain_z: number = 0.0
@@ -56,8 +57,8 @@ local _setup(ctx: TestTickContext) {
     block_z = z + 4
     level.place_block(block_x, block_y, block_z, "grug:coverage_crack")
 
-    # Beside it, a block whose script has no render export, so the game draws its own model and the
-    # crack follows that model's cube.
+    # Beside it, a block whose script has no render export, so the game draws its own model: the
+    # crack is over that model's cube, not over geometry the block drew.
     plain_x = block_x - 2
     plain_y = block_y
     plain_z = block_z
@@ -79,13 +80,10 @@ local _check(ctx: TestTickContext) {
     ctx.assert(ctx.mining_crack(level, block_x, block_y, block_z), "The mining crack should be drawn over the block's own geometry.")
     ctx.assert(level.get_block(block_x, block_y, block_z) == "grug:coverage_crack", "Showing the crack should not break the block.")
 
-    # A block whose script has no render export keeps the model its blockstate names, so 1.20.6 asks
-    # that model and finds its cube, and the host answers the same. The Alpha, Beta and 1.2.5 probes
-    # count only a box a custom render drew, so they answer false; that difference is the loaders'
-    # and is pinned here rather than hidden.
-    if me.loader_name() == "1.20.6-forge" or me.loader_name() == "smoketest" {
-        ctx.assert(ctx.mining_crack(level, plain_x, plain_y, plain_z), "A block that keeps the game's model should report the crack over its cube.")
-    } else {
-        ctx.assert(not ctx.mining_crack(level, plain_x, plain_y, plain_z), "The overlay probe should not report a crack this loader did not draw.")
-    }
+    # A block that draws nothing of its own reports no crack over its own geometry, and every version
+    # answers false. 1.20.6 asks its baked model's null-direction pass, where a custom block's
+    # geometry is emitted; the cube model this block keeps sets cullface on all six faces, so its
+    # quads are in the game's direction passes and that pass is empty. The Alpha, Beta and 1.2.5
+    # probes count only a box a custom render drew. The host answers the same.
+    ctx.assert(not ctx.mining_crack(level, plain_x, plain_y, plain_z), "A block that draws no geometry of its own should not report a crack.")
 }

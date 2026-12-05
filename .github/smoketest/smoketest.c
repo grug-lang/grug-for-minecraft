@@ -6246,17 +6246,21 @@ REGISTER("RenderContext", "draw_box", RenderContext_draw_box);
 // (GrugBakedModel.customGeometry), so every loader asks one question: did the block's own render
 // pass draw anything. This host runs that pass into a record of its own, as a chunk build does, and
 // answers whether the record holds a box or a model face, which is what the baked model's
-// empty-or-not quads say. A block that never declared custom rendering keeps the model its
-// blockstate names, which every version draws and which has the block's cube, so the crack is drawn
-// over it: this host answers true, as 1.20.6's quads do, without running a pass there is none of.
+// empty-or-not quads say.
+// A block that draws nothing of its own answers false, and every version answers it the same way.
+// 1.20.6 reads the null-direction pass, where a wrapped model emits a custom block's geometry; a
+// plain grug block keeps the cube model its blockstate names, that model sets cullface on all six
+// faces, so its quads are in the game's direction passes and its null-direction pass is empty. The
+// Alpha, Beta and 1.2.5 overlay probes count only a box a custom render drew. The crack is still
+// drawn over that cube; the question is whether it follows geometry the block's own render drew, and
+// coverage_render_mining pins the false answer with coverage_block. A custom-rendered block that
+// lost its block entity falls to the plain model and is the same false answer.
 // A frame-only block (set_frame_render) holds nothing in the chunk, so it answers false, and no
-// committed test asks about one. The Alpha, Beta and 1.2.5 overlay probes set their flag per box
-// only, so a block that draws only model faces in render answers true here and on 1.20.6 but false
-// there, and for a block with no render export the probe answers false where 1.20.6's model and
-// this host answer true; coverage_render_mining pins that difference by loader name. A box the pass
-// refuses fails the call, as the overlay's own pass would report it. The game also checks that the
-// pass left the block's shared shape a full cube; this host keeps no shared block shape, so there
-// is nothing it could leave behind. The block stays in place.
+// committed test asks about one. The Alpha, Beta and 1.2.5 probes also answer false for a block that
+// draws only model faces in render, where 1.20.6 and this host answer true, and no committed test
+// reaches that. A box the pass refuses fails the call, as the overlay's own pass would report it.
+// The game also checks that the pass left the block's shared shape a full cube; this host keeps no
+// shared block shape, so there is nothing it could leave behind. The block stays in place.
 static struct draw_list crack_draws;  // the draws the mining crack's render pass made
 static union grug_value TTC_mining_crack(ARGS) {
     UNUSED;
@@ -6266,10 +6270,12 @@ static union grug_value TTC_mining_crack(ARGS) {
     if (!b) return fail("TestTickContext.mining_crack: There is no block at %ld, %ld, %ld.", x, y, z);  // SMOKETEST_EXCL_BRANCH: the committed test places its block before it asks, so there is always one
     long file = resolve_block(b->name);
     draws_clear(&crack_draws);
-    // 1.20.6 leaves a block with no block entity to its ordinary model, which draws the cube, and a
-    // block that never declared custom rendering is that model anyway; no committed test asks about
-    // a custom-rendered block that lost its entity, or about a block of another namespace.
-    if (!resolved_custom_render || file < 0) return boolean(true);  // SMOKETEST_EXCL_BRANCH: the file < 0 arm has no committed caller, see above
+    // A block that never declared custom rendering draws none of its own geometry, and the null
+    // pass of its plain cube model is empty because all six faces are culled, so the answer is
+    // false; the same goes for a custom-rendered block with no block entity, whose model is asked
+    // in its place. No committed test asks about the second case, or about a block of another
+    // namespace.
+    if (!resolved_custom_render || file < 0) return boolean(false);  // SMOKETEST_EXCL_BRANCH: the file < 0 arm has no committed caller, see above
     if (!file_has_export(file, "render")) return boolean(false);  // SMOKETEST_EXCL_BRANCH: a frame-only block keeps no chunk geometry, and no committed test asks about one
     struct be* e = be_at(x, y, z);
     if (!e || !e->entity) return boolean(false);  // SMOKETEST_EXCL_BRANCH: a block whose script declares render has its block entity from the placement that made the block
