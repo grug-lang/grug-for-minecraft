@@ -120,10 +120,22 @@ public final class GrugRenderSettle {
     }
 
     /**
-     * {@link #settled}, also asking the renderer, the client's copy of a test's blocks and the
-     * screen it has now. A change that left rebuilds pending is not settled however idle the last
-     * frames were, and the frames after it are the ones that count. An edit the client has not
-     * shown yet is the same: every frame counted so far describes a world without it.
+     * {@link #settled}, also asking about the hand, the client's copy of a test's blocks and the
+     * screen it has now. A hand that moved after the last drawn frame is not settled however idle
+     * the last frames were, and the frames after it are the ones that count. An edit the client has
+     * not shown yet is the same: every frame counted so far describes a world without it.
+     *
+     * <p>The hand is the only renderer work asked for here, because a capture reads the frame drawn
+     * most recently and a hand that started its rise on a tick since that frame is in no frame the
+     * count has seen (#961). A visible dirty chunk a poll can see in the renderer's list is
+     * deliberately not asked for: the next frame compiles every visible one at its HEAD before it
+     * draws, and the frame hook already counts the frame that still had one. Asking for it reset
+     * the two-idle-frame count between every two frames whenever the world's own simulation dirtied
+     * a chunk in each interval, which is a wait that can never end: #2203's redstone engine test
+     * polled a visible dirty chunk on every frame, all 36 frames in the failing second were idle at
+     * their own end, and the answer stayed false for the whole bound. A test's own block edit is
+     * asked through {@code blocksIdle}, which {@link GrugBlockSync} answers, so no test edit needs
+     * the dirty list here either.
      *
      * <p>The block answer and the screen are passed in rather than combined by the loader, so no
      * loader carries a branch that only a poll landing while an edit is owed, or on the tick a
@@ -131,15 +143,15 @@ public final class GrugRenderSettle {
      * already counts the first frame drawn with a different screen, and only a frame can say what
      * the client drew. See #804 and #2071.
      *
-     * @param workPendingNow whether the renderer has work for a frame that has not been drawn yet,
-     *     which the loader reads at the moment of the question.
+     * @param handMovedNow whether the hand moved after the last drawn frame, which is work no frame
+     *     has seen yet, or whether the client has no world or player to read a hand from.
      * @param blocksIdle whether the client holds every block a test has placed.
      * @param screenNow the screen the client has now, as {@link
      *     ModLoaderAdapter#screenIdentityForTest()} names it, or 0 when a test can see none.
      */
     public synchronized boolean settledNow(
-            boolean workPendingNow, boolean blocksIdle, long screenNow) {
-        if (workPendingNow) {
+            boolean handMovedNow, boolean blocksIdle, long screenNow) {
+        if (handMovedNow) {
             noteBusy();
             return false;
         }

@@ -28,14 +28,51 @@ class GrugRenderSettleTest {
     }
 
     @Test
-    void pendingWorkAtTheMomentOfTheQuestionIsNotSettledAndCountsAsBusy() {
+    void aHandThatMovedAtTheMomentOfTheQuestionIsNotSettledAndCountsAsBusy() {
         GrugRenderSettle settle = new GrugRenderSettle();
         settle.onFrame(false, false, 0);
         settle.onFrame(false, false, 0);
 
         assertFalse(settle.settledNow(true, true, 0));
-        assertFalse(settle.settledNow(false, true, 0), "No frame has been drawn since the work.");
+        assertFalse(settle.settledNow(false, true, 0), "No frame has been drawn since the rise.");
         settle.onFrame(false, false, 0);
+        settle.onFrame(false, false, 0);
+        assertTrue(settle.settledNow(false, true, 0));
+    }
+
+    @Test
+    void aPollWithTheHandAtRestSettlesHoweverOftenTheWorldDirtiedAChunk() {
+        // #2203: the poll used to pass the renderer's dirty-chunk answer as its first argument, and
+        // noteBusy() reset the count on it. The world's own simulation dirtied a visible chunk in
+        // every frame interval, so the count never reached two and world_settled stayed false for
+        // the whole bound while every frame was idle at its own end. The next frame drains that
+        // work at its HEAD before drawing, so the poll asks only about the hand and this call is
+        // the one a loader now makes: the issue's alternation with the renderer answer removed.
+        // Run as it was written, with the renderer answer true every frame, it fails on the commit
+        // before this fix and would fail here too, because that argument now means the hand moved.
+        GrugRenderSettle settle = new GrugRenderSettle();
+        for (int frame = 0; frame < 10; frame++) {
+            boolean poll = settle.settledNow(false, true, 0);
+            assertEquals(frame >= 2, poll, "frame=" + frame);
+            settle.onFrame(false, false, 0);
+        }
+    }
+
+    @Test
+    void aRiseThatFinishesBeforeAFrameIsDrawnIsHeldBackByThePoll() {
+        // Alpha's hand moves 0.4 of the equip height a tick, so a rise can start and finish inside
+        // one frame's batch of ten ticks: no frame hook ever sees the pair differ. The poll is what
+        // counts it, and without noteBusy the frames drawn before the item change would answer
+        // settled and a capture in the same batch would read the hand from before the rise (#961).
+        GrugRenderSettle settle = new GrugRenderSettle();
+        settle.onFrame(false, false, 0);
+        settle.onFrame(false, false, 0);
+        assertTrue(settle.settledNow(false, true, 0));
+
+        assertFalse(settle.settledNow(true, true, 0));
+        assertFalse(settle.settledNow(false, true, 0), "No frame has been drawn since the rise.");
+        settle.onFrame(false, false, 0);
+        assertFalse(settle.settledNow(false, true, 0));
         settle.onFrame(false, false, 0);
         assertTrue(settle.settledNow(false, true, 0));
     }
@@ -122,20 +159,21 @@ class GrugRenderSettleTest {
     }
 
     @Test
-    void anEditTheClientHasNotShownIsNotSettledInEveryCombination() {
-        // As above: the loader passes the client's block answer in, so both outcomes of it have to
-        // be reached here rather than by a poll landing at the right moment. See #804.
+    void aHandOrABlockTheClientHasNotShownIsNotSettledInEveryCombination() {
+        // As above: the loader passes the client's hand and block answers in, so both outcomes of
+        // each have to be reached here rather than by a poll landing at the right moment. See #804
+        // and #961.
         for (int combination = 0; combination < 4; combination++) {
-            boolean workPendingNow = (combination & 1) != 0;
+            boolean handMovedNow = (combination & 1) != 0;
             boolean blocksIdle = (combination & 2) != 0;
             GrugRenderSettle settle = new GrugRenderSettle();
             settle.onFrame(false, false, 0);
             settle.onFrame(false, false, 0);
 
             assertEquals(
-                    !workPendingNow && blocksIdle,
-                    settle.settledNow(workPendingNow, blocksIdle, 0),
-                    "workPendingNow=" + workPendingNow + " blocksIdle=" + blocksIdle);
+                    !handMovedNow && blocksIdle,
+                    settle.settledNow(handMovedNow, blocksIdle, 0),
+                    "handMovedNow=" + handMovedNow + " blocksIdle=" + blocksIdle);
         }
     }
 
