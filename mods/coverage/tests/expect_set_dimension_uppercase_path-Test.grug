@@ -1,0 +1,7 @@
+# A resource location's path holds only [a-z0-9/._-], so a key naming a path with an uppercase
+# letter is a typo no dimension can have: the host reports it rather than answering false, which a
+# test reads as this version lacking the dimension (#2262).
+export tick(ctx: TestTickContext) {
+    ctx.expect_error("TestTickContext.set_dimension: The dimension has to be the key")
+    ctx.set_dimension("dimension_minecraft~Overworld")
+}

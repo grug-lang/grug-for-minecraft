@@ -138,6 +138,35 @@ class GrugLevelKeyTest {
     }
 
     @Test
+    void aNamespaceAResourceLocationRefusesIsNotAKey() {
+        // 1.20.6's ResourceLocation.tryBuild holds only [a-z0-9_.-] in the namespace, so an
+        // uppercase letter, a space or a + is a typo rather than a dimension this version lacks
+        // (#2262). A + is never part of a namespace, so it is not the encoded form of anything.
+        assertEquals(null, GrugLevelKey.parse("dimension_Minecraft~overworld"));
+        assertEquals(null, GrugLevelKey.parse("dimension_a b~overworld"));
+        assertEquals(null, GrugLevelKey.parse("dimension_a+b~overworld"));
+    }
+
+    @Test
+    void aPathAResourceLocationRefusesIsNotAKey() {
+        // A path holds only [a-z0-9/._-], so an uppercase letter or a space is refused, while a +
+        // is the encoded / and is read as one.
+        assertEquals(null, GrugLevelKey.parse("dimension_minecraft~Overworld"));
+        assertEquals(null, GrugLevelKey.parse("dimension_minecraft~a b"));
+        GrugLevelKey.Parsed slashed = GrugLevelKey.parse("dimension_minecraft~a+b");
+        assertEquals("minecraft", slashed.namespace());
+        assertEquals("a/b", slashed.path());
+    }
+
+    @Test
+    void everyCharacterAResourceLocationAllowsParses() {
+        GrugLevelKey.Parsed parsed = GrugLevelKey.parse("dimension_a.b-c_9~a.b-c_9+x");
+        assertEquals(false, parsed.numbered());
+        assertEquals("a.b-c_9", parsed.namespace());
+        assertEquals("a.b-c_9/x", parsed.path());
+    }
+
+    @Test
     void aStringInNoFormThisClassWritesIsNotAKey() {
         for (String key :
                 new String[] {

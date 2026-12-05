@@ -919,10 +919,25 @@ static union grug_value TTC_set_player_position(ARGS) {
     return none();
 }
 REGISTER("TestTickContext", "set_player_position", TTC_set_player_position);
+// Whether every character of the first length bytes of text is one a resource location's namespace
+// holds, or, with path, one its path holds: the charset 1.20.6's ResourceLocation.tryBuild enforces
+// and GrugLevelKey.parse refuses a key outside of (#2262). A path's + is the encoded / of the form
+// GrugLevelKey.ofKey writes, so it is allowed here and the host reads it as /.
+static bool resource_location_chars(const char* text, size_t length, bool path) {
+    for (size_t i = 0; i < length; i++) {
+        char c = text[i];
+        bool lower = c >= 'a' && c <= 'z';
+        bool digit = c >= '0' && c <= '9';
+        if (!(lower || digit || c == '_' || c == '-' || c == '.'
+              || (path && (c == '/' || c == '+')))) return false;
+    }
+    return true;
+}
 // Whether name is a dimension key GrugLevelKey writes: one of the three the game ships, or the
 // dimension_ form, which is a number or a namespace and a path joined by ~, with a + for each /.
 // A path may not hold a second ~ and neither part may be empty, because GrugLevelKey.ofKey never
-// writes those, so such a name is a typo rather than a dimension this version lacks.
+// writes those, so such a name is a typo rather than a dimension this version lacks. Neither part
+// may hold a character a resource location refuses either, for the same reason (#2262).
 static bool dimension_name_ok(const char* name) {
     // One line per form the game names, so the shipped names are one branch a test can take both
     // ways without travelling to the end, which no test does because it has no portal back.
@@ -955,6 +970,8 @@ static bool dimension_name_ok(const char* name) {
     if (tilde == rest) return false;
     if (!tilde[1]) return false;
     if (strchr(tilde + 1, '~')) return false;
+    if (!resource_location_chars(rest, (size_t)(tilde - rest), false)) return false;
+    if (!resource_location_chars(tilde + 1, strlen(tilde + 1), true)) return false;
     return true;
 }
 // The toy world's dimension a well-formed key names when it is one this version has: the overworld
