@@ -2,9 +2,11 @@
 # persisted float written as -NaN or +Infinity restores as the value it names. The unsigned and the
 # negative Infinity spellings are in string_to_float-Test.
 export tick(ctx: TestTickContext) {
+    plus_nan: number = String.to_float("+NaN").unwrap()
     minus_nan: number = String.to_float("-NaN").unwrap()
     plus_infinity: number = String.to_float("+Infinity").unwrap()
 
+    ctx.assert(String.from_float(plus_nan) == "NaN", "+NaN should read as NaN.")
     ctx.assert(String.from_float(minus_nan) == "NaN", "-NaN should read as NaN.")
     ctx.assert(plus_infinity == String.to_float("Infinity").unwrap(), "+Infinity should read as Infinity.")
 }

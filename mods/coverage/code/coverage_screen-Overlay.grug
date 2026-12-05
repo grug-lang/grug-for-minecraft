@@ -74,6 +74,12 @@ row_mode: number = 0
 # every frame clears the responses it rooted.
 kept_row: Option[ListRowResponse] = Option.new()
 
+# A ScreenWidgetContext kept from a widget change and used again in the same frame's screen_render,
+# after the call it was passed to returned. The host refuses it, which is the rule the context's own
+# class states; `stale_widget_once` arms the use so one test reads it (#2237).
+kept_widget_ctx: Option[ScreenWidgetContext] = Option.new()
+stale_widget_once: bool = false
+
 # What the screen's own Escape does to the text field: 0 nothing, 1 rewrites the field's text and
 # moves to 2, 2 deactivates the field and moves to 3, and 3 writes what the field still holds to
 # `screen_typing/left.txt` when Left is pressed. A test arms 1 with O before it opens the screen, so
@@ -431,6 +437,12 @@ export screen_render(ctx: OverlayRenderContext) {
         kept_row.unwrap().set_text_colour(Color.rgb(255, 255, 255))
         ctx.draw_text(String.from_number(index), 160, ctx.screen_height() - 20, Color.rgb(255, 255, 255))
     }
+    if stale_widget_once and kept_widget_ctx.has() {
+        # The same rule for a ScreenWidgetContext: the context saved when the widget changed is
+        # refused in the frame that follows the change (#2237).
+        stale_widget_once = false
+        kept_widget_ctx.unwrap().widget()
+    }
     if row_min >= 0 and row_min != rows_written {
         rows_written = row_min
         files: File = File.open(r"files")
@@ -559,6 +571,12 @@ export screen_key(ctx: OverlayKeyContext) {
         overlap_mode = 2
         return
     }
+    # T arms the next widget change to keep its context, which the same frame's screen_render then
+    # uses after the call returned (#2237).
+    if key == 84 {
+        stale_widget_once = true
+        return
+    }
     # I and U move the button's left edge to the two doubles whose rounding a click test separates:
     # the double below a half, and -0.5 (#2039).
     if key == 73 {
@@ -605,6 +623,9 @@ export screen_scroll(ctx: OverlayScrollContext) {
 # screen took it. No other widget is observed here (#1884).
 export screen_widget_changed(ctx: ScreenWidgetContext) {
     widget: Widget = ctx.widget()
+    if stale_widget_once {
+        kept_widget_ctx.set(ctx)
+    }
     if stack_top == "other" {
         if other_button.has() and equals(widget, other_button.unwrap()) {
             _stack_write("screen_stack/widget.txt", "other")

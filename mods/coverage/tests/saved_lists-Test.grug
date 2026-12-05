@@ -29,6 +29,10 @@ export tick(ctx: TestTickContext) {
     be.set_saved_list_number("things", 0, "speed", 0.5)
     ctx.assert(be.get_saved_list_number("things", 0, "speed") == 0.5, "A saved number should read back.")
 
+    # Writing a key the record already holds replaces its value rather than adding a second one.
+    be.set_saved_list_number("things", 0, "speed", 0.25)
+    ctx.assert(be.get_saved_list_number("things", 0, "speed") == 0.25, "A second write to a key should replace its value.")
+
     diamond: Item = item(resource_location("minecraft:diamond"))
     be.set_saved_list_item("things", 0, diamond)
     item_opt: Option[Item] = be.get_saved_list_item("things", 0)
