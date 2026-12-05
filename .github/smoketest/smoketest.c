@@ -158,10 +158,11 @@ enum kind {
     K_RENDER_CTX,
     K_FRAME_CTX,
 };
-// What a Screenshot's capture recorded, as GrugScreenshot holds it: the rectangle it read and a
-// token of the drawn state the frame had. Capturing replaces the entity in the game, so the fields
-// are replaced here rather than kept on the builder.
-struct shot { bool captured; int left, top, right, bottom; double tolerance; uint64_t content; };
+// What a Screenshot's capture recorded, as GrugScreenshot holds it: the rectangle it read, a token
+// of the whole drawn state the frame had, and the record of what the frame pass was asked to draw,
+// which is what same_as compares beside the rectangle. Capturing replaces the entity in the game,
+// so the fields are replaced here rather than kept on the builder.
+struct shot { bool captured; int left, top, right, bottom; double tolerance; uint64_t content; uint64_t frame; };
 struct obj {
     enum kind kind;
     double x, y, z;
@@ -6475,14 +6476,19 @@ static union grug_value TTC_mining_crack(ARGS) {
 }
 REGISTER("TestTickContext", "mining_crack", TTC_mining_crack);
 
-// Screenshots (#1548, #1586, #2183). This host paints nothing, so a capture holds the rectangle it
-// was asked for and the record of what the last frame was asked to draw: the chunk geometry a
-// custom render built and each block entity's render_frame, with the screen that is up, whether the
-// test mod's world overlay drew, where the player stands and which blocks the world holds. Two
-// captures of one record are 0% changed and a record that differs is 100%. A plain block is in the
-// record as its position, though the host cannot project it into the rectangle: a block behind the
-// camera counts as a change, which is why every run that compares captures is STUBBED rather than
-// passing on the comparison.
+// Screenshots (#1548, #1586, #2183, #2233). This host paints nothing, so a capture holds the
+// rectangle it was asked for, a record of what the last frame was asked to draw, and the frame pass'
+// own record of those draws: the chunk geometry a custom render built and each block entity's
+// render_frame, with the screen that is up, whether the test mod's world overlay drew, where the
+// player stands and which blocks the world holds. Two captures of one record are 0% changed and a
+// record that differs is 100%, which is the answer change_from gives. A plain block is in the record
+// as its position, though the host cannot project it into the rectangle: a block behind the camera
+// counts as a change. same_as is the exact question a golden asks, and this host can only answer it
+// from the frame pass' record: two captures are the same rendering when their rectangles are
+// identical and the frames they record were asked to draw the same calls. A draw outside the
+// rectangle still makes them answer "different", because the host records model-space draws and
+// cannot project them into the rectangle, so it never claims what the crop's pixels are; a
+// difference it reads as no draw at all cannot make it answer "different".
 #define SHOT_FRAME_W 1280
 #define SHOT_FRAME_H 720
 // The CI harness's fault injection for a forwarded capture (#1094, run-multiplayer.sh): the joined
@@ -6676,6 +6682,9 @@ static union grug_value Shot_capture(ARGS) {
     s->shot.right = java_int(a[3]._number);
     s->shot.bottom = java_int(a[4]._number);
     s->shot.content = shot_content();
+    // The frame's own draws, which same_as compares: this is what the last completed frame pass was
+    // asked to draw, not the state a capture reads now (#2233).
+    s->shot.frame = last_frame_draws;
     // A screen is the game's own drawing, which this host models nothing of, so a capture of one is
     // a frame it cannot vouch for (overlay_tooltip skips its look here for the same reason).
     if (screen_is_open || mod_screen_open()) stubbed = true;
@@ -6699,6 +6708,7 @@ static union grug_value Shot_tolerance(ARGS) {
     s->shot.tolerance = percent;
     s->shot.captured = false;
     s->shot.content = 0;
+    s->shot.frame = 0;
     return a[0];
 }
 REGISTER("Screenshot", "tolerance", Shot_tolerance);
@@ -6724,21 +6734,26 @@ static union grug_value Shot_change_from(ARGS) {
     return num(shot_changed_share(s, o));
 }
 REGISTER("Screenshot", "change_from", Shot_change_from);
-// The exact comparison a golden makes, answered from the recorded drawn state the way change_from
-// answers its share: two captures of one rectangle are the same rendering when the state they
-// recorded is the same, and two sizes are "not the same rendering" rather than an error, because the
-// question is answered by "no". A host that paints nothing cannot compare pixels, so the answer is
-// marked STUBBED as change_from's is.
+// The exact comparison a golden makes, answered from the frame pass' recorded draws: this host
+// paints nothing, so two captures are the same rendering when they read the same rectangle and the
+// frames they recorded were asked to draw the same calls, and two sizes are "not the same
+// rendering" rather than an error, because the question is answered by "no". The rectangle is
+// compared as well as its size, so the same frame in two places is never "same". A draw anywhere in
+// the frame counts, inside the rectangle's crop or outside it: the host records model-space draws
+// and has no projection, so it cannot filter them by the rectangle and answers "different" for a
+// block behind the camera too. It therefore never claims to know what the crop's pixels are. The
+// record is the frame's own, not the state a capture reads now, so the answer is the pixels' as far
+// as the host can know them; change_from keeps its STUBBED mark because a share of pixels is not
+// what a draw list can say (#2233).
 static union grug_value Shot_same_as(ARGS) {
     UNUSED;
     struct obj* s = get_obj(a[0]._id, K_SHOT);
     struct obj* o = get_obj(a[1]._id, K_SHOT);
     const char* problem = shot_captured_problem(s, o);
     if (problem) return fail("Screenshot.same_as: %s", problem);
-    int one_w = s->shot.right - s->shot.left, one_h = s->shot.bottom - s->shot.top;
-    int other_w = o->shot.right - o->shot.left, other_h = o->shot.bottom - o->shot.top;
-    stubbed = true;
-    return boolean(one_w == other_w && one_h == other_h && s->shot.content == o->shot.content);
+    return boolean(s->shot.left == o->shot.left && s->shot.top == o->shot.top &&
+                   s->shot.right == o->shot.right && s->shot.bottom == o->shot.bottom &&
+                   s->shot.frame == o->shot.frame);
 }
 REGISTER("Screenshot", "same_as", Shot_same_as);
 static union grug_value Shot_differs_from(ARGS) {
