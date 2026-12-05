@@ -220,6 +220,56 @@ class GrugTestCameraTest {
     }
 
     @Test
+    void aCallerWithItsOwnBoundComparesWithinItAndTheCaptureKeepsTheTightOne() {
+        Vec3 eye = new Vec3(0.5, 0.5, -0.5);
+
+        // Inside the bound on every axis, and exactly at it.
+        assertTrue(GrugTestCamera.cameraAt(new Vec3(0.6, 0.4, -0.4), eye, 0.5));
+        assertTrue(GrugTestCamera.cameraAt(new Vec3(1.0, 1.0, 0.0), eye, 0.5));
+        // Outside it on one axis is enough to fail.
+        assertFalse(GrugTestCamera.cameraAt(new Vec3(1.0000001, 0.5, -0.5), eye, 0.5));
+        assertFalse(GrugTestCamera.cameraAt(new Vec3(0.5, 1.0000001, -0.5), eye, 0.5));
+        assertFalse(GrugTestCamera.cameraAt(new Vec3(0.5, 0.5, 0.0000001), eye, 0.5));
+        // The capture's bound stays the tight one, so a loose caller's camera is not its eye.
+        assertFalse(GrugTestCamera.cameraAt(new Vec3(1.0, 0.5, -0.5), eye));
+        assertTrue(GrugTestCamera.cameraAt(eye, eye));
+        // The null arms hold at any bound.
+        assertFalse(GrugTestCamera.cameraAt(null, eye, 1.0));
+        assertFalse(GrugTestCamera.cameraAt(eye, null, 1.0));
+    }
+
+    @Test
+    void anArrivedClientIsAtTheEyeAndHasNotMovedSinceThePreviousPoll() {
+        Vec3 eye = new Vec3(0.5, 70.62, -0.5);
+        double still = 1.0 / 1024;
+
+        // No camera, no eye or no previous poll is never an arrival: the first poll cannot end a
+        // wait, because a single read can catch the client between two positions.
+        assertFalse(GrugTestCamera.arrivedAt(null, eye, eye, 1.0, still));
+        assertFalse(GrugTestCamera.arrivedAt(eye, null, eye, 1.0, still));
+        assertFalse(GrugTestCamera.arrivedAt(eye, eye, null, 1.0, still));
+        // A camera at the level the client left is not there, however still it is.
+        assertFalse(
+                GrugTestCamera.arrivedAt(
+                        new Vec3(0.5, 48.18, -0.5), eye, new Vec3(0.5, 48.18, -0.5), 1.0, still));
+        // Near the eye but still moving between the two polls is not there yet.
+        assertFalse(GrugTestCamera.arrivedAt(eye, eye, new Vec3(0.5, 70.12, -0.5), 1.0, still));
+        // Within the travel's loose bound and unchanged across the two polls is an arrival; the
+        // bound is inclusive, and the capture's still bound stays the tight one.
+        assertTrue(GrugTestCamera.arrivedAt(eye, eye, new Vec3(0.5, 70.62, -0.4995), 1.0, still));
+        assertTrue(
+                GrugTestCamera.arrivedAt(
+                        new Vec3(1.5, 70.62, -0.5), eye, new Vec3(1.5, 70.62, -0.5), 1.0, still));
+        assertFalse(
+                GrugTestCamera.arrivedAt(
+                        new Vec3(1.5000001, 70.62, -0.5),
+                        eye,
+                        new Vec3(1.5000001, 70.62, -0.5),
+                        1.0,
+                        still));
+    }
+
+    @Test
     void aPendingCapturePinsTheFrameAtItsEye() {
         Vec3 eye = new Vec3(12.5, 65.62, -3.5);
         List<Vec3> pinned = new ArrayList<>();
