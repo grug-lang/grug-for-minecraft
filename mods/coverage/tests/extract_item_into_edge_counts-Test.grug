@@ -1,0 +1,37 @@
+# extract_item_into takes what the source offers, capped by the slot's own count, and treats a
+# destination slot that holds a zero-sized stack as empty. These are the amounts at the edges of
+# what a slot can hold (#2237).
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y() + 20
+    z: number = origin.z()
+
+    level.place_block(x, y, z, "grug:coverage_response_block")
+    source: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    level.place_block(x + 1, y, z, "grug:coverage_block")
+    destination: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
+    diamond: Item = item(resource_location("minecraft:diamond"))
+    source.set_saved_number("extract_mode", 1)
+    source.set_saved_number("slot", 1)
+
+    # A stack of size zero is an empty slot: the host may write through it rather than refuse.
+    source.set_item_in_slot(1, diamond, 3)
+    destination.set_item_in_slot(0, diamond, 0)
+    source.set_saved_number("amount", 3)
+    ctx.assert(source.extract_item_into(destination, 0, 0) == 3, "A zero-sized destination stack should take the move.")
+    ctx.assert(destination.get_item_count_in_slot(0) == 3, "The destination should hold all three.")
+
+    # A response of zero moves nothing and leaves the source alone.
+    source.set_item_in_slot(1, diamond, 3)
+    destination.set_item_count_in_slot(0, 0)
+    source.set_saved_number("amount", 0)
+    ctx.assert(source.extract_item_into(destination, 0, 0) == 0, "A zero amount should move nothing.")
+    ctx.assert(source.get_item_count_in_slot(1) == 3, "A zero amount should leave the source alone.")
+
+    # An amount above the slot's count is capped by the count.
+    source.set_saved_number("amount", 100)
+    ctx.assert(source.extract_item_into(destination, 0, 0) == 3, "An amount above the slot should be capped by it.")
+    ctx.assert(destination.get_item_count_in_slot(0) == 3, "The destination should hold the capped amount.")
+}
