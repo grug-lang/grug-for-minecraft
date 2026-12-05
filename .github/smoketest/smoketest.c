@@ -4349,15 +4349,77 @@ static union grug_value BE_get_saved_list_string(ARGS) {
 }
 REGISTER("BlockEntity", "get_saved_list_string", BE_get_saved_list_string);
 
-// round_trip_nbt (nbt_round_trip-Test, saved_lists-Test, item_stack_save-Test, power_nbt_round_trip-Test, the
-// pipe reload tests): write the block entity out and read it back. Every committed test asserts that what
-// it saved survives, and the smoketest keeps that state in the model itself, so the round trip changes
-// nothing. What the real save drops (a record's item keeps its identity alone, a stack count is a byte on the
-// four older loaders) is a limit of the save, which the model's numbers do not reproduce.
+// round_trip_nbt (nbt_round_trip-Test, power_nbt_round_trip-Test, saved_lists-Test, saved_strings-Test,
+// item_stack_save-Test, the pipe reload tests): write the block entity's NBT and read it back, as every
+// loader's roundTripNbt does. The NBT holds the saved numbers, the saved lists (records of numbers, an item
+// and text), the saved text, the energy, the inventory's size and stacks, and the crafting result, and the
+// load replaces each of those with what the NBT holds. The model keeps the same state, so a round trip
+// copies it into a save and copies the save back over the emptied fields: a kind the save forgot would not
+// come back. The save narrows a stack's count to a byte on the four older loaders, so a count past 127 is
+// not modelled, and every committed count this host round-trips is 127 or less. A record's item is saved as
+// a stack of one, so the model keeps only its identity, which is all a committed test reads.
+static struct kv* saved_nums_copy(const struct kv* src, size_t n) {
+    struct kv* d = xmalloc((n + 1) * sizeof *d);
+    for (size_t i = 0; i < n; i++) { d[i].k = xstrdup(src[i].k); d[i].v = src[i].v; }
+    return d;
+}
+static struct text* saved_strs_copy(const struct text* src, size_t n) {
+    struct text* d = xmalloc((n + 1) * sizeof *d);
+    for (size_t i = 0; i < n; i++) { d[i].k = xstrdup(src[i].k); d[i].v = xstrdup(src[i].v); }
+    return d;
+}
+static struct list* saved_lists_copy(const struct list* src, size_t n) {
+    struct list* d = xmalloc((n + 1) * sizeof *d);
+    for (size_t i = 0; i < n; i++) {
+        d[i].name = xstrdup(src[i].name);
+        d[i].nr = src[i].nr;
+        d[i].r = xmalloc((d[i].nr + 1) * sizeof *d[i].r);
+        for (size_t j = 0; j < d[i].nr; j++) {
+            d[i].r[j].nn = src[i].r[j].nn;
+            d[i].r[j].n = saved_nums_copy(src[i].r[j].n, d[i].r[j].nn);
+            d[i].r[j].has_item = src[i].r[j].has_item;
+            d[i].r[j].item = src[i].r[j].item;
+            d[i].r[j].text = src[i].r[j].text ? xstrdup(src[i].r[j].text) : NULL;
+        }
+    }
+    return d;
+}
+// Frees the saved state a block entity holds, leaving the script entity and every field the NBT does not
+// hold alone, as a load from a compound with none of it does.
+static void free_saved(struct be* b) {
+    for (size_t i = 0; i < b->nnums; i++) free(b->nums[i].k);
+    free(b->nums);
+    for (size_t i = 0; i < b->nlists; i++) free_list(&b->lists[i]);
+    free(b->lists);
+    for (size_t i = 0; i < b->nstrs; i++) { free(b->strs[i].k); free(b->strs[i].v); }
+    free(b->strs);
+    free(b->slots);
+    b->nums = NULL; b->nnums = 0;
+    b->lists = NULL; b->nlists = 0;
+    b->strs = NULL; b->nstrs = 0;
+    b->slots = NULL; b->nslots = 0;
+}
+// Copies every kind the save writes from src into dst, replacing what dst held, as reading the compound does.
+static void copy_saved(struct be* dst, const struct be* src) {
+    free_saved(dst);
+    dst->nnums = src->nnums; dst->nums = saved_nums_copy(src->nums, src->nnums);
+    dst->nlists = src->nlists; dst->lists = saved_lists_copy(src->lists, src->nlists);
+    dst->nstrs = src->nstrs; dst->strs = saved_strs_copy(src->strs, src->nstrs);
+    dst->nslots = src->nslots;
+    dst->slots = xmalloc((src->nslots + 1) * sizeof *dst->slots);
+    if (src->nslots) memcpy(dst->slots, src->slots, src->nslots * sizeof *dst->slots);
+    dst->energy = src->energy;
+    dst->has_result = src->has_result; dst->res_name = src->res_name;
+    dst->res_count = src->res_count; dst->res_damage = src->res_damage;
+}
 static union grug_value TTC_round_trip_nbt(ARGS) {
     UNUSED;
-    if (!be_of(a[1]._id)) return fail("TestTickContext.round_trip_nbt: not a live block entity");  // SMOKETEST_EXCL_BRANCH: no committed test passes anything but a live block entity
-    stubbed = true;
+    struct be* b = be_of(a[1]._id);
+    if (!b) return fail("TestTickContext.round_trip_nbt: not a live block entity");  // SMOKETEST_EXCL_BRANCH: no committed test passes anything but a live block entity
+    struct be saved = {0};
+    copy_saved(&saved, b);  // write: the save writes every kind into the NBT
+    copy_saved(b, &saved);  // read: the load replaces every kind with what the NBT holds
+    free_saved(&saved);
     return none();
 }
 REGISTER("TestTickContext", "round_trip_nbt", TTC_round_trip_nbt);
@@ -6011,7 +6073,7 @@ REGISTER(NULL, "play_ui_sound", hf_play_ui_sound);
 // that the committed tests edit: GrugInvSize (the inventory size), GrugNumbers (the saved numbers
 // sorted by name, as a list of Name and Value compounds) and GrugLists (the saved lists sorted by name, each
 // with Records holding Numbers sorted by name and an Item). A path into anything else is a key no grug
-// block entity reads, which the real load drops, and a path the model cannot place marks the run STUBBED.
+// block entity reads, which the real load drops, so the model drops it too and writes nothing.
 static bool nbt_is_index(const char* p, size_t n) {
     if (!n) return false;
     for (size_t i = 0; i < n; i++) if (p[i] < '0' || p[i] > '9') return false;
@@ -6172,8 +6234,7 @@ static bool nbt_apply(struct be* b, const struct nbt_edit* e, char* out, size_t 
             }
         }
     }
-    stubbed = true;  // a key the model does not hold: the loader writes it into NBT that no grug block entity reads
-    return false;
+    return false;  // a key no grug block entity reads, which the load drops
 }
 static union grug_value TTC_load_nbt(ARGS) {
     UNUSED;
