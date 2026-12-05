@@ -1,0 +1,22 @@
+# The selection-box call runs the block's own shape export, so an error that export raises has to be
+# reported rather than answered with the full cube. Only the smoketest asks the shape at call time; a
+# loader asks the client's outline, which was built when the shape was last redrawn, so this arm is a
+# host check (#2236).
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "smoketest" {
+        return
+    }
+
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y() + 20
+    z: number = origin.z()
+
+    level.place_block(x, y, z, "grug:coverage_shape")
+    be: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    be.set_saved_number("arm_bad", 1)
+
+    ctx.expect_error("The box was not recorded")
+    ctx.block_selection(level, x, y, z, 0.3, 0.3, 0.3)
+}
