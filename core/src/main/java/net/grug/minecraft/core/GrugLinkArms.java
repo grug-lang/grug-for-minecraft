@@ -65,6 +65,15 @@ public final class GrugLinkArms {
         return player != null && world != null && playersOf.apply(world).contains(player);
     }
 
+    /**
+     * The world {@code player} is in, asked of the player, or null when the player is not known. A
+     * link hands this to {@link #stillHere}, so the loader keeps no null check of its own and the
+     * unit test here covers the player that left.
+     */
+    public static <T> Object worldOf(T player, Function<T, ?> world) {
+        return player != null ? world.apply(player) : null;
+    }
+
     /** Whether {@code player} is known and {@code connected} says they are still on the server. */
     public static <T> boolean stillConnected(T player, Predicate<T> connected) {
         return player != null && connected.test(player);

@@ -2,6 +2,7 @@ package net.grug.minecraft.core;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
@@ -53,6 +54,12 @@ class GrugLinkArmsTest {
         assertFalse(GrugLinkArms.stillHere(null, world, w -> w));
         assertFalse(GrugLinkArms.stillHere("a", (List<String>) null, w -> w));
         assertFalse(GrugLinkArms.stillHere(null, (List<String>) null, w -> w));
+    }
+
+    @Test
+    void theWorldOfAPlayerThatIsNotKnownIsNull() {
+        assertEquals("world", GrugLinkArms.worldOf("a", p -> "world"));
+        assertNull(GrugLinkArms.worldOf(null, p -> "world"));
     }
 
     @Test

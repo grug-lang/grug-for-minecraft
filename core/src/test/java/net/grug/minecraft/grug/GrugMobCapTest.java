@@ -61,4 +61,17 @@ class GrugMobCapTest {
     void negativeChunkCoordinatesDoNotCollideWithPositiveOnes() {
         assertEquals(578, GrugMobCap.eligibleChunks(new int[] {0, -100}, new int[] {-1, 0}));
     }
+
+    @Test
+    void deadPlayersDoNotAnchorTheCap() {
+        assertEquals(
+                289,
+                GrugMobCap.eligibleChunks(new int[] {0}, new int[] {0}, new boolean[] {false}));
+        assertEquals(
+                0, GrugMobCap.eligibleChunks(new int[] {0}, new int[] {0}, new boolean[] {true}));
+        assertEquals(
+                289,
+                GrugMobCap.eligibleChunks(
+                        new int[] {0, 100}, new int[] {0, 0}, new boolean[] {false, true}));
+    }
 }
