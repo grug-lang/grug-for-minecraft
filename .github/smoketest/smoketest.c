@@ -9549,6 +9549,10 @@ static int run_test(const char* label, uint64_t file_id, uint64_t tick_fn, uint6
         // A false with no error recorded is a file that has no init, which most tests do not.
         if (!grug_call_export_fn(g_state, entity, init_fn, &iarg, 1) && last_error[0]) {  // SMOKETEST_EXCL_BRANCH: no committed test's init() reports an error, so this branch is never taken
             // SMOKETEST_EXCL_START: no committed test's init() reports an error. runner_first_tick-Test was the only init that failed, on TestInitContext.stall, which the host now implements, and a test that asserted this path would itself be the failing init.
+            // An init that needed a missing entry is tallied as --all's old text search tallied it:
+            // no committed init fails, and grug refuses to call the four HUD entries from init, so
+            // this arm is unobservable and the selftest covers the tally.
+            if (missing_entry[0]) note_failed_missing_entry(missing_entry);
             report("FAIL", label, "init stopped: %s", last_error);
             rc = 1;
             // SMOKETEST_EXCL_STOP
