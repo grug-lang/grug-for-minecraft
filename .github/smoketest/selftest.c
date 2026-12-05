@@ -494,6 +494,43 @@ static void test_test_box_build(void) {
     clear_world();
 }
 
+static void test_mob_cap(void) {
+    // Level.get_mob_cap and Level.has_mob_category (#2221), with the expected numbers the contract
+    // states for one player alone: Alpha's flat 200 and 15 and no water, Beta 1.7.3 and 1.2.5's 70,
+    // 15 and 5 over the 256 (289 chunks give 79, 16 and 5), and 1.20.6's 70, 10 and 5 over the 289
+    // (the same 289 chunks give the base caps). Every arm is checked here because the host runs only
+    // the Beta one, and a committed coverage test can never reach the other two.
+    CHECK(mob_cap_of(MOB_CAP_ALPHA, "hostile", 289) == 200, "Alpha's hostile cap is flat 200");
+    CHECK(mob_cap_of(MOB_CAP_ALPHA, "passive", 289) == 15, "Alpha's passive cap is flat 15");
+    CHECK(mob_cap_of(MOB_CAP_ALPHA, "hostile", 0) == 200, "Alpha's caps ignore the players");
+    CHECK(mob_cap_of(MOB_CAP_ALPHA, "water", 289) == 0, "Alpha has no water mobs, so no water cap");
+    CHECK(mob_cap_of(MOB_CAP_BETA_1_7_3, "hostile", 289) == 79, "one player's hostile cap on Beta");
+    CHECK(mob_cap_of(MOB_CAP_BETA_1_7_3, "passive", 289) == 16, "one player's passive cap on Beta");
+    CHECK(mob_cap_of(MOB_CAP_BETA_1_7_3, "water", 289) == 5, "one player's water cap on Beta");
+    CHECK(mob_cap_of(MOB_CAP_1_20_6, "hostile", 289) == 70, "one player's hostile cap on 1.20.6");
+    CHECK(mob_cap_of(MOB_CAP_1_20_6, "passive", 289) == 10, "one player's passive cap on 1.20.6");
+    CHECK(mob_cap_of(MOB_CAP_1_20_6, "water", 289) == 5, "one player's water cap on 1.20.6");
+    // The scaling floors, as the game's integer division does: 306 chunks, one 17 by 18 square, give
+    // 83, 17 and 5 on Beta and 74, 10 and 5 on 1.20.6, and no chunks give 0 on both.
+    CHECK(mob_cap_of(MOB_CAP_BETA_1_7_3, "hostile", 306) == 83, "306 chunks scale Beta's hostile cap and floor it");
+    CHECK(mob_cap_of(MOB_CAP_BETA_1_7_3, "passive", 306) == 17, "306 chunks scale Beta's passive cap and floor it");
+    CHECK(mob_cap_of(MOB_CAP_BETA_1_7_3, "water", 306) == 5, "306 chunks scale Beta's water cap and floor it");
+    CHECK(mob_cap_of(MOB_CAP_1_20_6, "hostile", 306) == 74, "306 chunks scale 1.20.6's hostile cap and floor it");
+    CHECK(mob_cap_of(MOB_CAP_BETA_1_7_3, "hostile", 0) == 0, "no player anchors no chunks and so no Beta cap");
+    CHECK(mob_cap_of(MOB_CAP_1_20_6, "hostile", 0) == 0, "no player anchors no chunks and so no 1.20.6 cap");
+
+    // Level.has_mob_category: all three everywhere except Alpha, which has no water mobs, and false
+    // for a name that is not a category at all.
+    CHECK(mob_has_category(MOB_CAP_ALPHA, "hostile"), "Alpha has monsters");
+    CHECK(mob_has_category(MOB_CAP_ALPHA, "passive"), "Alpha has animals");
+    CHECK(!mob_has_category(MOB_CAP_ALPHA, "water"), "Alpha has no water mobs");
+    CHECK(mob_has_category(MOB_CAP_BETA_1_7_3, "hostile") && mob_has_category(MOB_CAP_BETA_1_7_3, "passive") &&
+          mob_has_category(MOB_CAP_BETA_1_7_3, "water"), "Beta has all three categories");
+    CHECK(mob_has_category(MOB_CAP_1_20_6, "water"), "1.20.6 has water mobs");
+    CHECK(!mob_has_category(MOB_CAP_BETA_1_7_3, "ghost"), "a name that is no category is not one");
+    CHECK(!mob_has_category(MOB_CAP_BETA_1_7_3, ""), "the empty name is no category");
+}
+
 static void test_nbt_helpers(void) {
     char m[256];
     // Messages and verdicts mirror GrugBlockEntityNbt.parsePath and checkValue.
@@ -658,6 +695,7 @@ int main(void) {
     test_liquid_flow();
     test_test_box_layout();
     test_test_box_build();
+    test_mob_cap();
     test_nbt_helpers();
     test_file_charge();
     test_argument_checks();

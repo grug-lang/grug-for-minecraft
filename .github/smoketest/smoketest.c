@@ -5016,6 +5016,36 @@ static union grug_value Level_count_item_entities(ARGS) {
     return num(items_near(a, &first, 0));
 }
 REGISTER("Level", "count_item_entities", Level_count_item_entities);
+// The mob cap rules Level.get_mob_cap follows, by the version that owns each (#2221, #1252). The
+// smoketest models one version, named "smoketest", which is neither 1.20.6 nor Alpha, so the rule it
+// answers by is the one Beta 1.7.3 and 1.2.5 share, and the other two are their loaders' own rules.
+enum mob_cap_rule { MOB_CAP_ALPHA, MOB_CAP_BETA_1_7_3, MOB_CAP_1_20_6 };
+// The version the host models, and the chunks its one player anchors: 17 by 17 chunks within 8
+// chunks of the player, the 289 the game counts for one player alone. The contract's one-player
+// examples come from that count, 79, 16 and 5 for Beta's 70, 15 and 5 over 256.
+#define HOST_MOB_CAP_RULE MOB_CAP_BETA_1_7_3
+#define HOST_MOB_CAP_CHUNKS 289
+// Whether one version's game has the category, Level.has_mob_category's answer and what the calls
+// that take a category refuse by. Every version has all three except Alpha, which has monsters and
+// animals but no water mobs.
+static bool mob_has_category(enum mob_cap_rule rule, const char* category) {
+    if (!is_mob_category(category)) return false;
+    return rule != MOB_CAP_ALPHA || strcmp(category, "water") != 0;  // SMOKETEST_EXCL_BRANCH: only a1.1.2_01-ornithe lacks water mobs, and the host models neither it nor 1.20.6
+}
+// Level.get_mob_cap's arithmetic (#1252): the category's base cap times the number of chunks within
+// 8 chunks of any player, divided down as the game's integer division does. Alpha's 200 for hostile
+// and 15 for passive are flat, whatever the players; Beta 1.7.3 and 1.2.5 divide their 70, 15 and 5
+// by 256; 1.20.6 divides its 70, 10 and 5 by 289, which is 17 squared. Water's base cap is 5 on every
+// version that has water mobs, and 0 on Alpha, which refuses the category before this helper is
+// reached.
+static double mob_cap_of(enum mob_cap_rule rule, const char* category, long chunks) {
+    // Alpha 1.1.2_01's flat caps, which take no chunk count.
+    if (rule == MOB_CAP_ALPHA) return !strcmp(category, "hostile") ? 200 : (!strcmp(category, "passive") ? 15 : 0);  // SMOKETEST_EXCL_BRANCH: a1.1.2_01-ornithe's rule, which the host does not run
+    // 1.20.6's 70, 10 and 5 over the 289 chunks one player alone anchors.
+    if (rule == MOB_CAP_1_20_6) return (!strcmp(category, "hostile") ? 70 : (!strcmp(category, "passive") ? 10 : 5)) * chunks / 289;  // SMOKETEST_EXCL_BRANCH: 1.20.6-forge's rule, which the host does not run
+    // Beta 1.7.3 and 1.2.5's 70, 15 and 5 over 256, the rule the host answers by.
+    return (!strcmp(category, "hostile") ? 70 : (!strcmp(category, "passive") ? 15 : 5)) * chunks / 256;
+}
 // Level.count_mobs (#1252): the spawned mobs of one category. The category names are checked as the
 // contract checks them, so an unknown one is an error rather than an empty count.
 static union grug_value Level_count_mobs(ARGS) {
@@ -5030,6 +5060,29 @@ static union grug_value Level_count_mobs(ARGS) {
     return num((double)count);
 }
 REGISTER("Level", "count_mobs", Level_count_mobs);
+// Level.get_mob_cap (#1252): the spawner's own bound for a category, which it compares
+// Level.count_mobs with before it lets the category spawn. The comparison differs per version: Alpha
+// and 1.20.6 let a category spawn only while its count is below this, and Beta 1.7.3 and 1.2.5 only
+// while it is at most this, which is why a test that wants a count that holds fills to one more than
+// the cap. An unknown name is reported rather than answered with 0, and so is water on Alpha, which
+// has no water mobs.
+static union grug_value Level_get_mob_cap(ARGS) {
+    UNUSED;
+    const char* category = a[1]._string;
+    if (!is_mob_category(category)) {
+        return fail("Level.get_mob_cap: The category has to be one of hostile, passive, water, and was \"%s\".", category);
+    }
+    if (!mob_has_category(HOST_MOB_CAP_RULE, category)) return fail("Level.get_mob_cap: This version of the game has no \"%s\" mobs, which Level.has_mob_category tells beforehand.", category);  // SMOKETEST_EXCL_BRANCH: only a1.1.2_01-ornithe lacks water mobs, and the host models neither it nor 1.20.6
+    return num(mob_cap_of(HOST_MOB_CAP_RULE, category, HOST_MOB_CAP_CHUNKS));
+}
+REGISTER("Level", "get_mob_cap", Level_get_mob_cap);
+// Level.has_mob_category (#1252): whether this version of the game has the category, so a mod that
+// lists the categories shows only the ones that exist. Every version has all three except Alpha.
+static union grug_value Level_has_mob_category(ARGS) {
+    UNUSED;
+    return boolean(mob_has_category(HOST_MOB_CAP_RULE, a[1]._string));
+}
+REGISTER("Level", "has_mob_category", Level_has_mob_category);
 // The item is at a[5], after the point and the radius the shared sweep reads.
 static union grug_value Level_count_item_entities_of(ARGS) {
     UNUSED;
@@ -7972,7 +8025,10 @@ REGISTER("ListRowResponse", "set_text_colour", LRR_set_text_colour);
 // per code point and skips a formatting code (a section sign and the character after it), which is
 // an estimate rather than the font's own width. A grug screen that centres a label from this lands
 // where the estimate puts it, so the run is STUBBED and no committed smoketest test may assert a
-// position derived from it; only the loader's own run proves the placement.
+// position derived from it; only the loader's own run proves the placement. #2234 settled the 18
+// coverage screen tests that read it as #2217's exception C: "coverage screen" measures 88 pixels on
+// 1.2.5, b1.7.3 and 1.20.6, where the estimate of six per code point answers 90 for its 15 code
+// points, so no estimate the host can make is the loaders' own.
 static double estimated_text_width(const char* text) {
     double width = 0;
     const unsigned char* p = (const unsigned char*) text;
