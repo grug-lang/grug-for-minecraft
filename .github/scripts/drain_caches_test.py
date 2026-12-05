@@ -62,6 +62,9 @@ class ApiHandler(http.server.BaseHTTPRequestHandler):
             else:
                 self._reply(200, self.server.routes["pull"])
             return
+        if parsed.path.startswith(f"/repos/{SLUG}/commits/") and parsed.path.endswith("/pulls"):
+            self._reply(200, self.server.routes["commit_pulls"])
+            return
         if parsed.path == f"/repos/{SLUG}/actions/caches":
             ref = query.get("ref", [""])[0]
             page = int(query.get("page", ["1"])[0])
@@ -124,6 +127,7 @@ class DrainCachesTest(unittest.TestCase):
             "flaky": {},
             "vanished": set(),
             "pull_error": False,
+            "commit_pulls": [{"number": NUMBER}],
         }
         # The retry waits seconds between attempts, which a test that refuses a delete would spend
         # for real; the attempts and their order are what these tests judge, not the wait.
@@ -168,6 +172,15 @@ class DrainCachesTest(unittest.TestCase):
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             code = drain_caches.main(["--run-event", str(payload), *args])
+        return code, out.getvalue(), err.getvalue()
+
+    def run_push(self, *args, after="abc123"):
+        """Run the first pass, with the payload a push to main would hand the workflow."""
+        payload = Path(self.tmp.name) / "push.json"
+        payload.write_text(json.dumps({"after": after, "commits": []}))
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = drain_caches.main(["--push-event", str(payload), *args])
         return code, out.getvalue(), err.getvalue()
 
     def deleted(self):
@@ -234,6 +247,47 @@ class DrainCachesTest(unittest.TestCase):
         self.assertEqual(code, 0, err)
         self.assertEqual(self.deleted(), [])
         self.assertIn("has not merged", err)
+
+    def test_a_push_to_main_drains_the_pull_request_its_head_belongs_to(self):
+        # The merge is a push to main, and GitHub maps the pushed head commit back to the merged
+        # pull request. That is the first pass now that GitHub refuses pull_request_target in a
+        # public repository (#2210).
+        code, out, err = self.run_push()
+        self.assertEqual(code, 0, err)
+        self.assertEqual(
+            self.deleted(),
+            [
+                f"/repos/{SLUG}/actions/caches/1",
+                f"/repos/{SLUG}/actions/caches/2",
+                f"/repos/{SLUG}/actions/caches/3",
+            ],
+        )
+        self.assertIn(f"{MERGE_REF}: 2 entries, 39.0 MB deleted", out)
+        self.assertTrue(
+            any(
+                f"/repos/{SLUG}/commits/abc123/pulls" in path for _, path, _ in self.server.requests
+            )
+        )
+
+    def test_a_push_whose_head_names_no_pull_request_drains_nothing(self):
+        self.server.routes["commit_pulls"] = []
+        code, out, err = self.run_push()
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.deleted(), [])
+        self.assertIn("the pushed commit names no pull request", err)
+
+    def test_a_push_whose_pull_request_has_not_merged_deletes_nothing(self):
+        self.server.routes["pull"] = merged_pull(merged_at=None)
+        code, out, err = self.run_push()
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.deleted(), [])
+        self.assertIn("has not merged", err)
+
+    def test_a_push_without_a_head_commit_drains_nothing(self):
+        code, out, err = self.run_push(after="")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.deleted(), [])
+        self.assertIn("names no pull request", err)
 
     def test_a_dry_run_deletes_nothing(self):
         code, out, err = self.run_script("--dry-run")
