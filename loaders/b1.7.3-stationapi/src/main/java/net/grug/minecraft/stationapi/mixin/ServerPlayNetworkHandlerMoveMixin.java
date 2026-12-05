@@ -23,9 +23,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * guard is answered the way the game's own "moved wrongly" branch does: the server sends the
  * position it answered, so the client adopts the destination instead of staying at the world spawn,
  * and the move is dropped. The landing packet that adopts the destination does not end the
- * tolerance, and the first move inside the limit after it does, so every move the burst carries is
- * answered. {@link GrugDimensionMove#LIMIT} bounds the tolerance, and a respawn clears it, so every
- * other move keeps the game's own disconnect.
+ * tolerance; only {@link GrugDimensionMove#CALM} position packets in a row inside the limit do, and
+ * a look-only packet neither counts nor ends it, so the idle packets between the landing and the
+ * burst cannot disarm the guard. {@link GrugDimensionMove#LIMIT} bounds the tolerance, and a
+ * respawn clears it, so every other move keeps the game's own disconnect.
  */
 @GrugGenerated(
         "a mixin merged into the game's server handler, which the game runs; "
@@ -72,7 +73,6 @@ public abstract class ServerPlayNetworkHandlerMoveMixin implements GrugDimension
             // can still be answered when it arrives after this one.
             return;
         }
-        boolean landing = !this.teleported;
         boolean hasPosition =
                 packet.changePosition && !(packet.y == -999.0 && packet.eyeHeight == -999.0);
         if (hasPosition) {
@@ -111,9 +111,7 @@ public abstract class ServerPlayNetworkHandlerMoveMixin implements GrugDimension
                 return;
             }
         }
-        if (!landing) {
-            state.moveInLimit();
-        }
+        state.moveInLimit(hasPosition);
     }
 
     /**

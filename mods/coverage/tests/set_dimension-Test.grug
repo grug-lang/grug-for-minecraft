@@ -7,39 +7,37 @@
 
 # Each travel that really moves the player is made in its own tick and followed by a world_settled
 # wait before the next one. The game sends a respawn and a teleport for the travel, and the joined
-# client answers with its own move packets; a second travel in the same tick puts two teleport
-# targets in one burst of queued move packets. The wait drains the world, not the client's move
-# stream, so a burst can still reach the server after it, and a dedicated Beta 1.7.3 server then
-# reads a move far from the teleport target as a hack and kicks the player (#2241, #2273). A
-# dedicated server therefore repeats the four travels twice more, and its server resyncs the client
-# through that burst; the client legs keep the single set. The test ends in the overworld, where the
-# next test's room is built. The clock it found is put back at the end, because the waits for the
-# travels advance it by hundreds of ticks and a capture later in the run whose backdrop is lit by the
-# hour would otherwise move (#2158).
+# client answers with its own move packets; two travels in one tick put two teleport targets in one
+# burst of queued move packets. That burst is what the dedicated b1.7.3-stationapi leg makes on
+# purpose, because Beta 1.7.3's server reads a move far from the last teleport target as a hack and
+# kicks the player (#2241, #2273). The wait drains the world, not the client's move stream, so the
+# test waits for the burst's destination before it reads the player again. The test ends in the
+# overworld, where the next test's room is built. The clock it found is put back at the end, because
+# the waits for the travels advance it by hundreds of ticks and a capture later in the run whose
+# backdrop is lit by the hour would otherwise move (#2158).
 step: number = 0
 start_time: number = 0
 start_day: number = 0
-started: bool = false
-rounds: number = 0
+destination_x: number = 0
+destination_y: number = 0
+destination_z: number = 0
 
 export init(ctx: TestInitContext) {
     # Four travels, each with a dimension load and a settle wait before the next one, so the default
-    # 200 ticks is a tight bound; every wait ends on its own condition. The dedicated server repeats
-    # them twice, because one travel's burst only races occasionally (#2273).
+    # 200 ticks is a tight bound; every wait ends on its own condition. The dedicated
+    # b1.7.3-stationapi leg makes two more travels in one tick, which is the kick (#2273), so its
+    # bound holds two dimension loads more.
     ctx.set_max_ticks(1200)
-    if me.on_dedicated_server() {
-        ctx.set_max_ticks(2400)
+    if me.on_dedicated_server() and me.loader_name() == "b1.7.3-stationapi" {
+        ctx.set_max_ticks(1600)
     }
 }
 
 export tick(ctx: TestTickContext) {
     if step == 0 {
         level: Level = ctx.get_client_level()
-        if not started {
-            started = true
-            start_time = level.get_time()
-            start_day = ctx.get_day_time(level)
-        }
+        start_time = level.get_time()
+        start_day = ctx.get_day_time(level)
         ctx.assert(level.dimension() == "overworld", "The test world starts in the overworld.")
 
         # The dimension the player is already in: the travel is the game's own no-op, not a report.
@@ -134,14 +132,47 @@ export tick(ctx: TestTickContext) {
         if not me.on_dedicated_server() and me.loader_name() != "1.20.6-forge" {
             ctx.assert(ctx.get_client_level().dimension() == "overworld", "The client's level is the overworld after the numbered return.")
         }
-        # A travel's burst races only occasionally, so a dedicated server repeats the four travels
-        # twice more before the next test acts on the player (#2273). The client legs keep one set.
-        if me.on_dedicated_server() and rounds < 2 {
-            rounds = rounds + 1
-            step = 0
+        # The dedicated b1.7.3-stationapi leg makes the kick on purpose: two travels in one tick put
+        # the nether spawn's queued move packets in one burst whose last target is the overworld
+        # destination, which is far from the nether spawn. The server resyncs the client through
+        # that burst (#2273), and the step below checks the player survived it at the destination.
+        # Every other leg keeps the four travels above and ends here.
+        if me.on_dedicated_server() and me.loader_name() == "b1.7.3-stationapi" {
+            ctx.assert(ctx.set_dimension("the_nether"), "The nether answers true again before the burst.")
+            ctx.assert(ctx.set_dimension("overworld"), "The return in the same tick answers true.")
+            # Both travels sent their respawn and destination in one burst, and the client answers
+            # with a move from each world spawn it adopted. Blocking the server here lets those
+            # moves queue on it, so the next server tick reads them as the burst rather than
+            # leaving the count to how fast the client happens to tick (#2273).
+            ctx.stall(500)
+            destination: Vec3 = ctx.get_player().position()
+            destination_x = destination.x()
+            destination_y = destination.y()
+            destination_z = destination.z()
+            step = 6
             ctx.not_done()
             return
         }
+        step = 5
+        ctx.not_done()
+        return
+    }
+
+    if step == 6 {
+        # The burst a pair of travels in one tick leaves behind is the kick #2273 fixes. The harness
+        # fails the run when the joined player leaves, so this wait only returns while the client is
+        # still connected, and the assertion then proves it settled at the destination rather than
+        # at the new level's world spawn the resync replaced.
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        ctx.assert(ctx.get_client_level().dimension() == "overworld", "The player is in the overworld after the burst.")
+        feet: Vec3 = ctx.get_player().position()
+        dx: number = feet.x() - destination_x
+        dy: number = feet.y() - destination_y
+        dz: number = feet.z() - destination_z
+        ctx.assert(dx * dx + dy * dy + dz * dz < 4.0, "The player is still at the destination after the travel's move burst.")
         step = 5
         ctx.not_done()
         return
