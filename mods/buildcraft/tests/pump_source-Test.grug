@@ -13,16 +13,20 @@
 # loader. The four older loaders only start that fall when a neighbour of the source changes, so the
 # cell above each source is notified, as notify_liquid-Test.grug does; 1.20.6 falls on its own. One
 # notify is not enough on 1.2.5: the block update it sends can be lost before the client's level
-# schedules the flow, and nothing retries it, which once left the fall unstarted on main (#2211).
-# The trigger is therefore replayed every twenty runner ticks, at least four of the flow's five-tick
-# delays even at real time, until _falls_ready. The wait fails only after eighty runner ticks, four
-# chances, and names both sources and the cells below them as the world has them then, so an
+# schedules the flow, and the game turns a still block into its flowing one once, so a later notify
+# on the flowing block starts nothing and the fall never arrives, which once left the fall unstarted
+# on main (#2211). The trigger is therefore replayed every twenty runner ticks, at least four of the
+# flow's five-tick delays even at real time, until _falls_ready, and a replay clears the source and
+# places the still block again so the change that starts the fall is fresh, as
+# level_is_liquid_source-Test.grug does since #2196. The wait fails only after eighty runner ticks,
+# four chances, and names both sources and the cells below them as the world has them then, so an
 # occurrence names its cause instead of only its timeout. The whole build, wait and pump run is
-# repeated four times, at two offsets inside the cleared area, with the previous round's blocks put
-# back to air first, so a lost trigger shows up in one run rather than one run in many. Only after a
-# round's fall has arrived is a pump placed, and the source above the falling cell is then swapped
-# for the pump; a pump standing there during the wait would find the source in its column, aim at
-# it and pump it away, which is the reference's own column walk rather than what this test shows.
+# repeated four times, at four spots no two of which are the same, with the previous round's blocks
+# and liquid put back to air first, so a lost trigger shows up in one run rather than one run in many
+# and no round's pump, tank or liquid can reach the next. Only after a round's fall has arrived is a
+# pump placed, and the source above the falling cell is then swapped for the pump; a pump standing
+# there during the wait would find the source in its column, aim at it and pump it away, which is the
+# reference's own column walk rather than what this test shows.
 # Everything a round's assertions read runs inside the one test tick in which its falls are seen, so
 # the falling cell is still there when the pump reads it.
 pump: Option[BlockEntity] = Option.new()
@@ -77,7 +81,7 @@ export tick(ctx: TestTickContext) {
         }
         stalled = stalled + 1
         if stalled >= 20 {
-            _notify(ctx)
+            _start_fall(ctx)
             stalled = 0
         }
         ctx.not_done()
@@ -90,9 +94,10 @@ export tick(ctx: TestTickContext) {
     ctx.not_done()
 }
 
-# Starts a round's two falls: a solid floor, an air cell over it, and a source above the air. Nothing
-# is pumped here, because no pump is placed until the water has arrived. The two round spots are
-# eight blocks apart, so four rounds fit inside the sixteen blocks the runner clears around the feet.
+# Starts a round's two falls: a solid floor and an air cell over it, then _start_fall places each
+# source. Nothing is pumped here, because no pump is placed until the water has arrived. The four
+# round spots sit on a square eight blocks apart, so every round fits inside the sixteen blocks the
+# runner clears around the feet.
 local _build(ctx: TestTickContext) {
     level: Level = ctx.get_client_level()
     if not chosen {
@@ -102,10 +107,11 @@ local _build(ctx: TestTickContext) {
         base_z = Math.floor(origin.z())
         chosen = true
     }
-    spot: number = Math.remainder(finished, 2)
-    x = base_x + spot * 8
+    spot_x: number = Math.remainder(finished, 2)
+    spot_z: number = Math.floor(finished / 2)
+    x = base_x + spot_x * 8
     y = base_y
-    z = base_z
+    z = base_z + spot_z * 8
     x2 = x + 6
     a = y - 1
 
@@ -113,22 +119,30 @@ local _build(ctx: TestTickContext) {
     # which is the first pump's column.
     level.place_block(x, a - 1, z, "minecraft:stone")
     level.place_block(x, a, z, "minecraft:air")
-    level.place_block(x, y, z, "minecraft:water")
 
     # The mixed case: the falling cell is beside the seed's cell, which stays air until _run places
     # the still seed, and the source above the falling cell becomes the tank's space.
     level.place_block(x2, a - 1, z, "minecraft:stone")
     level.place_block(x2 + 1, a - 1, z, "minecraft:stone")
     level.place_block(x2 + 1, a, z, "minecraft:air")
-    level.place_block(x2 + 1, y, z, "minecraft:water")
 
-    _notify(ctx)
+    _start_fall(ctx)
 }
 
-# Re-issues the trigger that starts both falls. The notify is idempotent and the sources do not
-# change while the wait runs, so replaying it only gives a lost block update another chance.
-local _notify(ctx: TestTickContext) {
+# Starts both falls, and restarts them on a retry. The falling cell, the cell over the source and
+# the source itself go back to air first, then the still source is placed afresh: writing the water
+# a cell already holds is not a change and starts nothing, so only a fresh still source can restart
+# a trigger that was lost after the game had turned the block into its flowing one.
+local _start_fall(ctx: TestTickContext) {
     level: Level = ctx.get_client_level()
+    level.place_block(x, a, z, "minecraft:air")
+    level.place_block(x, y + 1, z, "minecraft:air")
+    level.place_block(x2 + 1, a, z, "minecraft:air")
+    level.place_block(x2 + 1, y + 1, z, "minecraft:air")
+    level.place_block(x, y, z, "minecraft:air")
+    level.place_block(x2 + 1, y, z, "minecraft:air")
+    level.place_block(x, y, z, "minecraft:water")
+    level.place_block(x2 + 1, y, z, "minecraft:water")
     ctx.notify_neighbors(level, x, y + 1, z)
     ctx.notify_neighbors(level, x2 + 1, y + 1, z)
 }
@@ -152,18 +166,19 @@ local _falls_ready(ctx: TestTickContext) bool {
     return true
 }
 
-# Puts a finished round's fixture back to air, so the next round starts from the empty spot the
-# runner cleared and a liquid the fall left cannot be read as the next round's arrival. A flowing
-# cell can reach one block sideways, and a pump or tank replaces each source, so the box covers the
-# fixture and the cells around it a flowing liquid can reach.
+# Puts a finished round's fixture back to air, so the next round starts from ground the runner cleared
+# and a liquid the fall left cannot be read as the next round's arrival. A flowing liquid reaches
+# seven blocks sideways and a pump or tank replaces each source, so the box covers the fixture and
+# those sideways cells. Rounds are eight blocks apart, so one round's box also clears the spot the
+# next round builds on.
 local _clear(ctx: TestTickContext) {
     level: Level = ctx.get_client_level()
-    dx: number = -2
+    dx: number = -8
     while dx <= 8 {
         dy: number = a - 2
         while dy <= y + 1 {
-            dz: number = -2
-            while dz <= 2 {
+            dz: number = -8
+            while dz <= 8 {
                 if not level.is_air(x + dx, dy, z + dz) {
                     level.place_block(x + dx, dy, z + dz, "minecraft:air")
                 }
