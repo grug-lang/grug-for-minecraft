@@ -3,6 +3,7 @@
 
     drain-caches.py <pull-request> [--dry-run] [--api-base <url>] [--repo-slug <owner/repo>]
     drain-caches.py --run-event <workflow_run payload> [--dry-run] [--api-base <url>] [--repo-slug ...]
+    drain-caches.py --push-event <push payload> [--dry-run] [--api-base <url>] [--repo-slug ...]
 
 A cache entry is readable only from the ref that wrote it and from the default branch, so the
 entries under a pull request's ``refs/pull/<n>/merge`` and under its head branch cannot be restored
@@ -17,8 +18,14 @@ in ``main``, and a branch kept for later is new work that warms its own caches.
 
 ``--run-event`` is the second pass. A pull request merged before its run finished still has jobs
 going, and a job saves its caches at the end, so entries land under those refs after the
-``pull_request_target: closed`` drain has run. The run's own completion is later than every one of
+``--push-event`` drain has run. The run's own completion is later than every one of
 its saves, so the workflow drains the pull requests that event names and the late entries go too.
+
+``--push-event`` is the first pass now that GitHub refuses the ``pull_request_target`` event in a
+public repository unless a repository policy allows it (#2210). A rebase merge is a push to
+``main``, and GitHub records the pushed head commit under the pull request it came from, so the
+push names the pull request to drain. The workflow file and script are the merged ones on ``main``,
+never a version the pull request brought with it.
 
 It reads the pull request itself rather than trusting its caller, so running it by hand for a pull
 request that has not merged deletes nothing. ``--dry-run`` prints what it would delete.
@@ -110,6 +117,26 @@ def pull_requests_in_run(event: dict) -> list[int]:
     """
     numbers: list[int] = []
     for pull in (event.get("workflow_run") or {}).get("pull_requests") or []:
+        number = (pull or {}).get("number")
+        if isinstance(number, int) and number not in numbers:
+            numbers.append(number)
+    return numbers
+
+
+def pull_requests_in_push(payload: dict, api_base: str, slug: str, token: str) -> list[int]:
+    """The pull requests GitHub records the pushed head commit under, in order and without repeats.
+
+    A rebase merge is a push to ``main`` whose head is a commit of the merged pull request, and
+    GitHub maps that commit back to the pull request (#2210). A push of a commit no pull request
+    holds, such as a merge commit made on ``main`` itself, names none. The caller re-reads each pull
+    request before deleting anything, so a number whose pull request has not merged drains nothing.
+    """
+    sha = payload.get("after") or (payload.get("head_commit") or {}).get("id") or ""
+    if not sha or not sha.strip("0"):
+        return []
+    pulls = api(f"{api_base}/repos/{slug}/commits/{sha}/pulls", token) or []
+    numbers: list[int] = []
+    for pull in pulls:
         number = (pull or {}).get("number")
         if isinstance(number, int) and number not in numbers:
             numbers.append(number)
@@ -218,6 +245,11 @@ def main(argv: list[str] | None = None) -> int:
         help="a workflow_run event payload: drain every pull request the run names",
     )
     parser.add_argument(
+        "--push-event",
+        metavar="PATH",
+        help="a push event payload: drain the pull request its head commit belongs to",
+    )
+    parser.add_argument(
         "--dry-run",
         action="store_true",
         help="print what would be deleted, and delete nothing",
@@ -240,17 +272,32 @@ def main(argv: list[str] | None = None) -> int:
             file=sys.stderr,
         )
         return 1
-    if args.run_event and args.number is not None:
-        parser.error("a pull request number and --run-event name different things")
-    if not args.run_event and args.number is None:
-        parser.error("a pull request number or --run-event is required")
+    if (args.run_event is not None) + (args.push_event is not None) + (args.number is not None) > 1:
+        parser.error("a pull request number, --run-event and --push-event name different things")
+    if args.number is None and args.run_event is None and args.push_event is None:
+        parser.error("a pull request number, --run-event or --push-event is required")
     try:
-        if args.run_event:
+        if args.run_event is not None:
             with open(args.run_event, encoding="utf-8") as payload:
                 numbers = pull_requests_in_run(json.load(payload))
             if not numbers:
                 print(
                     "drain-caches: the run names no pull request, so there is nothing to drain",
+                    file=sys.stderr,
+                )
+                return 0
+            return max(
+                drain(args.api_base, args.repo_slug, n, token, args.dry_run) for n in numbers
+            )
+        if args.push_event is not None:
+            with open(args.push_event, encoding="utf-8") as payload:
+                numbers = pull_requests_in_push(
+                    json.load(payload), args.api_base, args.repo_slug, token
+                )
+            if not numbers:
+                print(
+                    "drain-caches: the pushed commit names no pull request,"
+                    " so there is nothing to drain",
                     file=sys.stderr,
                 )
                 return 0

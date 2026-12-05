@@ -15,20 +15,24 @@ name: Drain caches
 #
 # Two triggers, because the merge and the last save are different moments:
 #
-# - pull_request_target: closed drains at the merge everything the pull request had by then.
+# - push to main drains at the merge everything the pull request had by then. A rebase merge is a
+#   push to main, and GitHub maps the pushed head commit back to the merged pull request (#2210).
 # - workflow_run: completed drains again when a run of the pull request finishes. This repository
 #   merges on partial CI, so a job of the merged pull request is often still going and saves its
-#   cache after the closed event; the run's completion is later than every one of its saves.
+#   cache after the merge; the run's completion is later than every one of its saves.
 #
-# A push to main and a dispatch on a branch name no pull request, so the second job skips them; a run
-# of an unmerged pull request names one, and the script reads merged_at itself and deletes nothing.
+# The first trigger used to be pull_request_target: closed. Since 2026-12-02 GitHub refuses that
+# event in a public repository unless an Actions event policy allows it, and every merge run failed
+# as startup_failure with no job (#2210). A push to main is the same moment and needs no policy. The
+# head commit of a push that was not a merge, such as a revert made on main, maps to no pull request
+# and the second event names none either, so both skip it.
 #
-# Both triggers read this file from the default branch (workflow_run only ever does), so the code
-# that runs with `actions: write` is the reviewed code on main, never a version a pull request
-# brought with it. No code of the pull request is checked out or run.
+# Both triggers read this file and the script from main, so the code that runs with `actions: write`
+# is the reviewed code on main, never a version a pull request brought with it. No code of the pull
+# request is checked out or run.
 on:
-  pull_request_target:
-    types: [closed]
+  push:
+    branches: [main]
   workflow_run:
     # The workflows that write caches. One that starts writing them belongs here too.
     workflows: [Build, Pre-commit]
@@ -43,10 +47,10 @@ permissions:
 
 jobs:
   on-merge:
-    name: drain ${{ github.event.pull_request.number }}
-    # A pull request closed without merging can be reopened and run again, so its entries are still
-    # its own. The script reads merged_at itself, so this guard only saves the job.
-    if: github.event_name == 'pull_request_target' && github.event.pull_request.merged == true
+    name: drain the merge ${{ github.sha }}
+    # The script maps the pushed commit to its pull request and reads merged_at itself, so a push
+    # that names no merged pull request drains nothing.
+    if: github.event_name == 'push'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -61,7 +65,7 @@ jobs:
       - name: Delete the merged pull request's cache refs
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: python3 .github/scripts/drain-caches.py "${{ github.event.pull_request.number }}"
+        run: python3 .github/scripts/drain-caches.py --push-event "$GITHUB_EVENT_PATH"
 
   after-run:
     name: drain after ${{ github.event.workflow_run.head_branch }}
