@@ -7,7 +7,15 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from ci_timing import critical_path, flatten, fmt, parse_jobs, report  # noqa: E402
+from ci_timing import (  # noqa: E402
+    attempt_urls,
+    critical_path,
+    fetch_jobs,
+    flatten,
+    fmt,
+    parse_jobs,
+    report,
+)
 
 
 def at(seconds: int) -> str:
@@ -97,6 +105,68 @@ class CiTimingTest(unittest.TestCase):
         self.assertEqual(flatten({"jobs": [a]}), [a])
         self.assertEqual(flatten([{"jobs": [a]}, {"jobs": [b]}]), [a, b])
         self.assertEqual(flatten([a, b]), [a, b])
+
+    def test_attempt_urls_names_every_attempts_jobs_page(self):
+        self.assertEqual(
+            attempt_urls("7", "o/r", 1),
+            ["repos/o/r/actions/runs/7/attempts/1/jobs?per_page=100"],
+        )
+        self.assertEqual(
+            attempt_urls("7", "o/r", 3),
+            [
+                "repos/o/r/actions/runs/7/attempts/1/jobs?per_page=100",
+                "repos/o/r/actions/runs/7/attempts/2/jobs?per_page=100",
+                "repos/o/r/actions/runs/7/attempts/3/jobs?per_page=100",
+            ],
+        )
+
+    def test_a_run_of_two_attempts_sums_both_attempts_jobs(self):
+        # The plain jobs endpoint reports only the latest attempt's page, which repeats the jobs the
+        # rerun did not rerun, so the earlier attempt's page is asked for too and a repeat counts once.
+        run = "repos/o/r/actions/runs/7"
+        carried = job("discover", 0, 0, 10)
+        first = job("build", 0, 10, 70)
+        rerun = job("build", 10, 20, 50)
+        pages = {
+            run: [{"run_attempt": 2}],
+            f"{run}/attempts/1/jobs?per_page=100": [{"jobs": [carried, first]}],
+            f"{run}/attempts/2/jobs?per_page=100": [
+                {"jobs": [rerun]},
+                {"jobs": [carried]},
+            ],
+        }
+        seen = []
+
+        def api(url):
+            seen.append(url)
+            return pages[url]
+
+        raw = fetch_jobs("7", "o/r", api)
+        self.assertEqual(
+            seen,
+            [
+                run,
+                f"{run}/attempts/1/jobs?per_page=100",
+                f"{run}/attempts/2/jobs?per_page=100",
+            ],
+        )
+        self.assertEqual([j.name for j in parse_jobs(raw)], ["discover", "build", "build"])
+        self.assertIn("3 jobs, 1m40s of runner time", report(parse_jobs(raw)))
+
+    def test_a_run_of_one_attempt_fetches_only_that_attempt(self):
+        run = "repos/o/r/actions/runs/7"
+        pages = {
+            run: [{"run_attempt": 1}],
+            f"{run}/attempts/1/jobs?per_page=100": [{"jobs": [job("build", 0, 0, 60)]}],
+        }
+        seen = []
+
+        def api(url):
+            seen.append(url)
+            return pages[url]
+
+        self.assertEqual([j.name for j in parse_jobs(fetch_jobs("7", "o/r", api))], ["build"])
+        self.assertEqual(seen, [run, f"{run}/attempts/1/jobs?per_page=100"])
 
     def test_fmt(self):
         self.assertEqual((fmt(9.4), fmt(60), fmt(125)), ("9s", "1m00s", "2m05s"))

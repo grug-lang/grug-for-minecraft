@@ -4,9 +4,15 @@
     ci_timing.py <run-id> [--repo OWNER/REPO] [--top N]
     ci_timing.py --jobs-json FILE [--top N]
 
-The first form asks `gh api` for the run's jobs and steps. The second reads the same JSON from a
-file, a list of job objects or the `{"jobs": [...]}` the API returns, so a saved run can be analysed
-again offline.
+The first form asks `gh api` for the run's jobs and steps. A rerun keeps one set of job records per
+attempt, but `repos/{repo}/actions/runs/{id}/jobs` reports the latest attempt's page, and that page
+lists every job of the run: a job whose attempt was not rerun keeps the earlier attempt's start and
+end. The run's `run_attempt` is read and every attempt's pages are asked for, since the earlier
+records of the jobs an attempt did rerun are only there. A record that two attempts report with the
+same name and times is one run of one job and counts once, so the report's runner time is what the
+attempts really spent together. The second form reads the same JSON from a file, a list of job
+objects or the `{"jobs": [...]}` the API returns, so a saved run can be analysed again offline; that
+file holds one page, so it reports one attempt's view.
 
 The report has four parts:
 
@@ -173,20 +179,46 @@ def flatten(raw: dict | list) -> list[dict]:
     return [job for item in raw for job in (item["jobs"] if "jobs" in item else [item])]
 
 
-def fetch_jobs(run_id: str, repo: str) -> list[dict]:
+def attempt_urls(run_id: str, repo: str, run_attempt: int) -> list[str]:
+    """The jobs pages of every attempt of the run, the first attempt first."""
+    return [
+        f"repos/{repo}/actions/runs/{run_id}/attempts/{attempt}/jobs?per_page=100"
+        for attempt in range(1, run_attempt + 1)
+    ]
+
+
+def gh_api(url: str) -> dict | list:
     result = subprocess.run(
-        [
-            "gh",
-            "api",
-            "--paginate",
-            "--slurp",
-            f"repos/{repo}/actions/runs/{run_id}/jobs?per_page=100",
-        ],
+        ["gh", "api", "--paginate", "--slurp", url],
         check=True,
         capture_output=True,
         text=True,
     )
-    return flatten(json.loads(result.stdout))
+    return json.loads(result.stdout)
+
+
+def merge_attempts(pages: list[list[dict]]) -> list[dict]:
+    """The job objects of every attempt, with a record that two attempts report kept once.
+
+    A rerun's latest page lists every job of the run, and a job whose attempt was not rerun keeps its
+    original start and end there, so the pages of two attempts overlap. A record with the same name
+    and the same times is one run of one job, however many pages report it; a job the later attempt
+    did rerun has different times and is a real second spend.
+    """
+    jobs: dict[tuple, dict] = {}
+    for page in pages:
+        for job in page:
+            jobs.setdefault((job.get("name"), job.get("started_at"), job.get("completed_at")), job)
+    return list(jobs.values())
+
+
+def fetch_jobs(run_id: str, repo: str, api=gh_api) -> list[dict]:
+    """Every attempt's job objects, because the plain jobs endpoint reports only the latest one."""
+    run = api(f"repos/{repo}/actions/runs/{run_id}")
+    if isinstance(run, list):
+        run = run[0]
+    urls = attempt_urls(run_id, repo, run.get("run_attempt") or 1)
+    return merge_attempts([flatten(api(url)) for url in urls])
 
 
 def main() -> int:

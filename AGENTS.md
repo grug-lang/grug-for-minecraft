@@ -100,7 +100,10 @@ revision goes to `main`. The measurement follows the evidence rules like any oth
   A dispatch whose new tests fail is a local failure found late, not a measurement. A new grug test
   that only the game can run is tried with one `-f mods=<mod>` dispatch of its branch before the pull
   request opens, because the local checks above cannot reach it and #1768 spent six pull request runs
-  on one such test before its green head.
+  on one such test before its green head. A change to an existing test's wait or trigger is proved on
+  the installed matrix with one installed-only dispatch of a throwaway branch before the pull request
+  opens, because a test-only diff runs no installed leg and #2214's replay passed every client leg
+  before it reddened `main`'s a1 installed leg (#2247, 138.8 runner minutes).
   Every subagent runs at its default thinking level, as the review
   subagent below does: the orchestrator sets no reasoning-effort override, whatever the task. A
   measurement arm's brief says its instrumentation must not land or must be excluded from the
