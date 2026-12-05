@@ -31,10 +31,15 @@ settle_exact: number = 0
 settle_tries: number = 0
 settle_flip: bool = false
 
-# The guide-off crop of the golden's rectangle, taken once the room settled: the wait for the guide
-# compares against it, because a reference run draws a shape only when its own thread finished and
-# sets no overlay mark a grug test reads (#2066).
-baseline: Option[Screenshot] = Option.new()
+# The band of the golden's crop that only the Catenary's own cells draw into, taken once the room
+# settled: the wait for the guide compares this band with it, because a reference run draws a shape
+# only when its own thread finished and sets no overlay mark a grug test reads (#2066). The band
+# stops left of the crosshair and the set's origin cube, so neither can satisfy the wait, which a
+# whole-crop comparison against the baseline could (#2213, #2165). Its working capture is separate
+# from _settled's pair: the band is 125 by 80 where the pair is 480 by 480, and the host refuses to
+# compare two sizes, so a band image never touches that pair.
+band_baseline: Option[Screenshot] = Option.new()
+band: Option[Screenshot] = Option.new()
 
 export init(ctx: TestInitContext) {
     # The settle wait and the reset's clicks can take more ticks than the default 200 on the older
@@ -106,9 +111,10 @@ export tick(ctx: TestTickContext) {
         ox = Math.floor(feet.x())
         oy = Math.floor(feet.y())
         oz = Math.floor(feet.z())
-        # The guide-off crop the capture's own rectangle is compared against: a reference run draws
-        # a shape only after its own thread finished, and it sets no mark a grug test reads (#2066).
-        baseline.set(ctx.screenshot().capture(400, 120, 880, 600))
+        # The guide-off band the drawn wait compares against: a reference run draws a shape only
+        # after its own thread finished, and it sets no mark a grug test reads (#2066). The band
+        # holds the Catenary's cells left of the crosshair and clear of the origin cube (#2213).
+        band_baseline.set(ctx.screenshot().capture(490, 385, 615, 465))
         step = 1
         ctx.not_done()
         return
@@ -286,7 +292,10 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 17 {
-        if not _guide_drawn(ctx, 400, 120, 880, 600) {
+        # The band holds only the Catenary's own cells, so the origin cube alone cannot satisfy
+        # this wait. The crop is the golden's own, so what the run compares is what the golden
+        # holds.
+        if not _guide_drawn(ctx, 490, 385, 615, 465) {
             ctx.not_done()
             return
         }
@@ -375,17 +384,21 @@ local _open(ctx: TestTickContext) {
     ctx.press_world_key(66, false)
 }
 
-# Whether a frame has drawn the enabled guide: the golden's own crop now differs from the guide-off
-# baseline taken when the room settled. A reference run computes a shape on a thread of its own and
-# draws nothing until it is ready, and it sets no mark a grug test reads, so the crop is the signal
-# both runs share; the settle wait that follows pins the rest of the shape's generation (#2066).
+# Whether a frame has drawn the Catenary's own cells: the band left of the crosshair now differs
+# from the same band on the guide-off frame taken when the room settled. The band stops before the
+# crosshair and the set's origin cube, so neither can satisfy this, which a whole-crop comparison
+# against the baseline could (#2213, #2165). A reference run computes a shape on a thread of its own
+# and draws nothing until it is ready, and it sets no mark a grug test reads, so the band is the
+# signal both runs share; the settle wait that follows pins the rest of the shape's generation
+# (#2066). The band's captures use their own entity: handing a 125 by 80 band to _settled's 480 by
+# 480 pair would compare two sizes the host refuses.
 local _guide_drawn(ctx: TestTickContext, x1: number, y1: number, x2: number, y2: number) bool {
-    if not settle_b.has() {
-        settle_b.set(ctx.screenshot().capture(x1, y1, x2, y2))
+    if not band.has() {
+        band.set(ctx.screenshot().capture(x1, y1, x2, y2))
         return false
     }
-    settle_b.set(settle_b.unwrap().capture(x1, y1, x2, y2))
-    return settle_b.unwrap().change_from(baseline.unwrap()) > 0
+    band.set(band.unwrap().capture(x1, y1, x2, y2))
+    return band.unwrap().change_from(band_baseline.unwrap()) > 0
 }
 
 # True once forty captures of the golden's own crop in a row agree, so the golden is accepted from a

@@ -3,8 +3,9 @@
 # draws nothing cannot pass the blank golden that follows, and the box is then clicked off, so the
 # golden shows a room with no guide in it at all. The waits are five settled world frames rather than
 # the overlay's drawn mark, because an overlay that draws nothing never sets that mark, and the first
-# capture has to differ from the guide-off baseline, which is what proves the Circle drew. A set
-# drawn while visible is false fails here.
+# capture has to differ from the guide-off baseline in a band only the Circle's own cells draw into,
+# which is what proves the Circle drew rather than only the set's origin cube. A set drawn while
+# visible is false fails here.
 step: number = 0
 # Absolute entry (#2126): the reset below, so a capture test that a mismatch ended before its own
 # restore cannot hand the next one a flipped config, a turned-on guide or a depth test that is off.
@@ -19,7 +20,7 @@ shifts: number = 0
 ox: number = 0
 oy: number = 0
 oz: number = 0
-settled_ticks: number = 0
+settled_frames: number = 0
 
 # The pair of captures _settled reuses, how many captures in a row have matched under the floor, how
 # many of those matched exactly, how many attempts it has made, and which of the pair holds the older
@@ -32,11 +33,15 @@ settle_exact: number = 0
 settle_tries: number = 0
 settle_flip: bool = false
 
-# The guide-off crop of the golden's rectangle, taken once the room settled, and the same crop with
-# the Circle drawn. A reference run draws a shape only when its own thread finished; the first
-# capture has to differ from the baseline, and the second from the first, so neither a renderer that
-# draws nothing nor a visible box that does nothing can pass (#2066).
-baseline: Option[Screenshot] = Option.new()
+# The band of the golden's crop that only the Circle's own cells draw into, taken once the room
+# settled, and the same band with the Circle drawn. The band lies above the crosshair and clear of
+# the set's origin cube, so a crop-wide change from the guide-off baseline is not enough: only the
+# shape's cells can satisfy this wait (#2213, #2165). A reference run draws a shape only when its own
+# thread finished; the band has to differ from the baseline, which a renderer that draws nothing
+# cannot pass. The band's own captures never touch _settled's pair: the band is 32 by 70 where the
+# pair is 480 by 480, and the host refuses to compare two sizes.
+band_baseline: Option[Screenshot] = Option.new()
+band: Option[Screenshot] = Option.new()
 shown: Option[Screenshot] = Option.new()
 blank: Option[Screenshot] = Option.new()
 
@@ -110,9 +115,11 @@ export tick(ctx: TestTickContext) {
         ox = Math.floor(feet.x())
         oy = Math.floor(feet.y())
         oz = Math.floor(feet.z())
-        # The guide-off crop the two captures below are compared against: a reference run draws a
-        # shape only after its own thread finished, and it sets no mark a grug test reads (#2066).
-        baseline.set(ctx.screenshot().capture(400, 120, 880, 600))
+        # The guide-off band the drawn wait compares against: a reference run draws a shape only
+        # after its own thread finished, and it sets no mark a grug test reads (#2066). The band is
+        # the strip of the Circle's own cells above the crosshair, so the origin cube alone cannot
+        # satisfy that wait (#2213).
+        band_baseline.set(ctx.screenshot().capture(624, 255, 656, 325))
         step = 1
         ctx.not_done()
         return
@@ -290,28 +297,23 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 17 {
-        # The guide is on, so the room has to hold still before the drawn capture. Five settled
-        # answers in a row leave a frame that has had the screen gone for several frames.
-        if not ctx.world_settled() {
-            settled_ticks = 0
+        # The guide is on, so the room has to hold still before the drawn capture. Five captures on
+        # settled frames leave a frame that has had the screen gone for several frames; counting
+        # world_settled answers instead could end on one frame, because the runner draws fewer
+        # frames than it runs ticks.
+        if not _settled_frames(ctx, 400, 120, 880, 600) {
             ctx.not_done()
             return
         }
-        settled_ticks = settled_ticks + 1
-        if settled_ticks < 5 {
-            ctx.not_done()
-            return
-        }
-        settled_ticks = 0
         step = 18
         ctx.not_done()
         return
     }
 
     if step == 18 {
-        # W8: the Circle has to appear before the box can be shown to hide it. The crop is the
-        # golden's own, so what is measured is what the golden holds.
-        if not _guide_drawn(ctx, 400, 120, 880, 600) {
+        # W8: the Circle has to appear before the box can be shown to hide it. The band holds only
+        # the cells above the crosshair, so the origin cube alone cannot satisfy this.
+        if not _guide_drawn(ctx, 624, 255, 656, 325) {
             ctx.not_done()
             return
         }
@@ -329,6 +331,9 @@ export tick(ctx: TestTickContext) {
         shown.set(ctx.screenshot().capture(400, 120, 880, 600))
         settle_run = 0
         settle_exact = 0
+        # The drawn wait spent this cap on its own captures. The blank wait counts a fresh 400, so
+        # neither wait's attempts can cut the other's short, as edge_two_sets' second wait does.
+        settle_tries = 0
         step = 20
         ctx.not_done()
         return
@@ -397,7 +402,7 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
-        settled_ticks = 0
+        settled_frames = 0
         step = 27
         ctx.not_done()
         return
@@ -417,19 +422,12 @@ export tick(ctx: TestTickContext) {
 
     if step == 28 {
         # The set is invisible, so the overlay never draws and its mark could never be set: five
-        # settled answers in a row leave a world frame that has had the screen gone for several
-        # frames.
-        if not ctx.world_settled() {
-            settled_ticks = 0
+        # captures on settled frames leave a world frame that has had the screen gone for several
+        # frames, where five settled answers could all fall on one frame.
+        if not _settled_frames(ctx, 400, 120, 880, 600) {
             ctx.not_done()
             return
         }
-        settled_ticks = settled_ticks + 1
-        if settled_ticks < 5 {
-            ctx.not_done()
-            return
-        }
-        settled_ticks = 0
         step = 29
         ctx.not_done()
         return
@@ -516,17 +514,40 @@ local _open(ctx: TestTickContext) {
     ctx.press_world_key(66, false)
 }
 
-# Whether a frame has drawn the enabled guide: the golden's own crop now differs from the guide-off
-# baseline taken when the room settled. A reference run computes a shape on a thread of its own and
-# draws nothing until it is ready, and it sets no mark a grug test reads, so the crop is the signal
-# both runs share; the settle wait that follows pins the rest of the shape's generation (#2066).
+# Whether a frame has drawn the Circle's own cells: the band above the crosshair now differs from
+# the same band on the guide-off frame taken when the room settled. The origin cube draws below the
+# band and the crosshair is a vanilla pixel the guide never changes, so neither can satisfy this,
+# which a whole-crop comparison against the baseline could (#2213, #2165). A reference run computes
+# a shape on a thread of its own and draws nothing until it is ready, and it sets no mark a grug
+# test reads, so the band is the signal both runs share; the settle wait that follows pins the rest
+# of the shape's generation (#2066). The band's captures use their own entity: handing a 32 by 70
+# band to _settled's 480 by 480 pair would compare two sizes the host refuses.
 local _guide_drawn(ctx: TestTickContext, x1: number, y1: number, x2: number, y2: number) bool {
-    if not settle_b.has() {
-        settle_b.set(ctx.screenshot().capture(x1, y1, x2, y2))
+    if not band.has() {
+        band.set(ctx.screenshot().capture(x1, y1, x2, y2))
         return false
     }
-    settle_b.set(settle_b.unwrap().capture(x1, y1, x2, y2))
-    return settle_b.unwrap().change_from(baseline.unwrap()) > 0
+    band.set(band.unwrap().capture(x1, y1, x2, y2))
+    return band.unwrap().change_from(band_baseline.unwrap()) > 0
+}
+
+# Waits out five captures of the golden's own crop on settled frames. A capture is served by the
+# first frame drawn after its ask, so five captures are five distinct frames, where five
+# world_settled answers can all land on one frame at the runner's clock speed. The second entity
+# _settled uses holds them, so no new image is rooted per attempt (#2076); _settled overwrites it on
+# its next capture before it compares two frames.
+local _settled_frames(ctx: TestTickContext, x1: number, y1: number, x2: number, y2: number) bool {
+    if not ctx.world_settled() {
+        settled_frames = 0
+        return false
+    }
+    if not settle_b.has() {
+        settle_b.set(ctx.screenshot().capture(x1, y1, x2, y2))
+    } else {
+        settle_b.set(settle_b.unwrap().capture(x1, y1, x2, y2))
+    }
+    settled_frames = settled_frames + 1
+    return settled_frames >= 5
 }
 
 # True once forty captures of the golden's own crop in a row agree, so the golden is accepted from a
