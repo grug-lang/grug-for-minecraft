@@ -1,5 +1,7 @@
 package net.grug.minecraft.grug;
 
+import java.util.regex.Pattern;
+
 /**
  * The two per-world strings a mod keys its files on, decided in one place so every loader answers
  * the same way and so every arm is a unit test's to force: a dimension's key and a world's name.
@@ -12,6 +14,15 @@ package net.grug.minecraft.grug;
  * game holds none, so a call never throws and never answers an empty string.
  */
 public final class GrugLevelKey {
+
+    /**
+     * The characters a resource location's namespace may hold, and its path's, which is the charset
+     * {@code ResourceLocation.tryBuild} enforces on 1.20.6. Neither allows an uppercase letter, a
+     * space or a {@code +}, and only the path allows {@code /}.
+     */
+    private static final Pattern NAMESPACE_CHARS = Pattern.compile("[a-z0-9_.-]+");
+
+    private static final Pattern PATH_CHARS = Pattern.compile("[a-z0-9/._-]+");
 
     private GrugLevelKey() {}
 
@@ -92,8 +103,11 @@ public final class GrugLevelKey {
      * The key taken apart, or null when the string is no key at all. The numbered arm accepts any
      * integer spelling the game's own parser accepts after {@code dimension_}, a leading sign and
      * leading zeros included, so {@code dimension_00} and {@code dimension_-0} name the overworld
-     * rather than being refused as a typo. A named form this class never writes, such as an empty
-     * namespace or path or a second {@code ~}, is refused.
+     * rather than being refused as a typo. A named form this class never writes is refused: an
+     * empty namespace or path, a second {@code ~}, or a part that is not a charset a resource
+     * location can hold (an uppercase letter, a space, a {@code +} in the namespace). A path's
+     * {@code +} is the encoded {@code /} and is read as one, so {@code dimension_minecraft~a+b}
+     * names the path {@code a/b}.
      */
     public static Parsed parse(String key) {
         if ("overworld".equals(key)) {
@@ -118,13 +132,19 @@ public final class GrugLevelKey {
             }
         }
         String namespace = rest.substring(0, tilde);
-        String path = rest.substring(tilde + 1);
+        String encodedPath = rest.substring(tilde + 1);
         // Neither part of a resource location may hold ~ or +, which is what makes ofKey
-        // injective, so a key with a second ~ or an empty part is not one this class wrote.
-        if (namespace.isEmpty() || path.isEmpty() || path.indexOf('~') >= 0) {
+        // injective, so a key with a second ~ or an empty part is not one this class wrote. A part
+        // outside a resource location's charset is the same kind of typo: no dimension this host
+        // can name has it, and a false here would let a test read the typo as a missing dimension.
+        if (namespace.isEmpty() || encodedPath.isEmpty() || encodedPath.indexOf('~') >= 0) {
             return null;
         }
-        return new Parsed(false, 0, namespace, path.replace('+', '/'));
+        String path = encodedPath.replace('+', '/');
+        if (!NAMESPACE_CHARS.matcher(namespace).matches() || !PATH_CHARS.matcher(path).matches()) {
+            return null;
+        }
+        return new Parsed(false, 0, namespace, path);
     }
 
     /**
