@@ -5344,14 +5344,18 @@ static union grug_value Level_get_block_drop(ARGS) {
 }
 REGISTER("Level", "get_block_drop", Level_get_block_drop);
 
-// TestTickContext.force_gc (#1586): the game asks the JVM for a full collection so a host entity a
-// test dropped is gone before the next assertion instead of at some GC the test cannot control.
-// This host frees a dropped block entity at the end of the call that dropped it, so nothing is owed
-// by the time a test's tick reaches here and there is nothing for this call to release. It still
-// answers, and marks the run STUBBED, because the game's collection is not what did the work.
+// TestTickContext.force_gc (#1586, #2223): the game asks the JVM for a full collection so a host
+// entity a test dropped is gone before the next assertion instead of at some GC the test cannot
+// control. This host frees a dropped block entity at the end of the call that dropped it, so by the
+// time a test's tick reaches here there is nothing left for a collection to release and nothing is
+// owed. The two committed callers observe none of it: hot_reload_entity_removed checks that the
+// block is gone and that a hot reload of its removed entity does not crash, self_destruct_level
+// checks that a block entity which removed its own block keeps using its Level, and neither reads
+// whether an entity survived a collection. The deterministic proof that a removed block entity
+// releases the host entities it rooted is core's GrugEntityRootTest, which drives a real collection.
+// So the call answers, with no stub, because the game's collection has no work this host withholds.
 static union grug_value TTC_force_gc(ARGS) {
     UNUSED;
-    stubbed = true;
     return none();
 }
 REGISTER("TestTickContext", "force_gc", TTC_force_gc);
@@ -6215,40 +6219,45 @@ static union grug_value TTC_set_box_radius(ARGS) {
 REGISTER("TestTickContext", "set_box_radius", TTC_set_box_radius);
 
 // RenderContext (#201, #1586): the context of a chunk render pass, which a block entity's render()
-// draws its own geometry through. The smoketest has no chunk mesh, so the only pass it makes is the
-// one TestTickContext.mining_crack asks for: the boxes drawn are counted, which is how that call
-// learns whether the block has geometry of its own to draw the mining crack over. A box whose
-// corners are the wrong way round is reported and not drawn, as the game reports it, because the
-// game builds each face from the shape as it stands and a reversed axis would draw a culled mess.
-// No committed test asserts that refusal: 1.20.6's mining_crack asks the baked model instead of
-// running the block's render, so a mods/coverage test would redden that loader, and the branch stays
-// because a mod can draw a reversed box and mod_api.json requires the report.
-static long render_boxes;  // the boxes the render pass mining_crack is running has drawn so far
+// draws its own geometry through. The smoketest has no chunk mesh, so the passes it makes are a
+// test's chunk build and the one TestTickContext.mining_crack asks for: each draw is recorded into
+// the pass's own list, which is how mining_crack learns whether the block drew any geometry of its
+// own to draw the mining crack over. A box whose corners are the wrong way round is reported and not
+// drawn, as the game reports it, because the game builds each face from the shape as it stands and a
+// reversed axis would draw a culled mess. No committed test asserts that refusal: 1.20.6's
+// mining_crack asks the baked model instead of running the block's render, so a mods/coverage test
+// would redden that loader, and the branch stays because a mod can draw a reversed box and
+// mod_api.json requires the report.
 static union grug_value RenderContext_draw_box(ARGS) {
     UNUSED;
     if (!pass_ctx(a, K_RENDER_CTX, "RenderContext.draw_box", "render")) return none();  // SMOKETEST_EXCL_BRANCH: only a test that saved a render context and used it after the pass could have it refused, and no committed test does
     if (!(a[1]._number <= a[4]._number && a[2]._number <= a[5]._number && a[3]._number <= a[6]._number))  // SMOKETEST_EXCL_BRANCH: 1.20.6's mining_crack asks the baked model instead of running the block's render, so a committed test for this refusal would redden that loader; the valid-box path is coverage_render_mining's
         return fail("RenderContext.draw_box: The box was not recorded. Its corners have to be the right way round: the first of each pair is the near corner and must be no greater than the second, so draw_box(0, 0, 0, 1, 1, 1) and not draw_box(1, 0, 0, 0, 1, 1).");  // SMOKETEST_EXCL: 1.20.6's mining_crack asks the baked model instead of running the block's render, so a committed test for this refusal would redden that loader
-    render_boxes++;
-    if (cur_chunk) {
-        double v[6] = {a[1]._number, a[2]._number, a[3]._number, a[4]._number, a[5]._number, a[6]._number};
-        draws_add(cur_chunk, DRAW_BOX, NULL, v, 6);
-    }
+    double v[6] = {a[1]._number, a[2]._number, a[3]._number, a[4]._number, a[5]._number, a[6]._number};
+    draws_add(cur_chunk, DRAW_BOX, NULL, v, 6);
     return none();
 }
 REGISTER("RenderContext", "draw_box", RenderContext_draw_box);
-// TestTickContext.mining_crack (#201): the game shows the destroy-stage overlay over the block being
-// mined, and for a custom-rendered block it has to follow the geometry the block's own render() drew
-// rather than the cube the block replaced. 1.20.6 asks the block's baked model for its quads; the
-// other loaders draw one overlay pass from an explicit call. This host has no baked model, so it
-// runs the block entity's own render() and counts its boxes instead, an answer the loaders can
-// disagree with when their baked model and render differ. Every answer that comes from that pass is
-// therefore STUBBED. A box the pass refuses fails the call, as the overlay's own pass would report
-// it. The game also checks that the pass left the block's shared shape a full cube; this host keeps
-// no shared block shape, so there is nothing it could leave behind. A block with no render of its
-// own keeps the host's fixed cube, which always has geometry, so that answer is true, but the cube
-// is the host's stand-in for the loader's model, so it marks the run STUBBED as the pass's answers
-// do. A baked model that is not a cube is out of reach. The block stays in place.
+// TestTickContext.mining_crack (#201, #2224): the game shows the destroy-stage overlay over the
+// block being mined, and for a custom-rendered block it has to follow the geometry the block's own
+// render() drew rather than the cube the block replaced. 1.20.6 asks the block's baked model for its
+// quads; the other loaders draw one overlay pass from an explicit call. The baked model is built
+// from the same GrugBlockGeometry.draw pass over the same recorded boxes and model faces
+// (GrugBakedModel.customGeometry), so every loader asks one question: did the block's own render
+// pass draw anything. This host runs that pass into a record of its own, as a chunk build does, and
+// answers whether the record holds a box or a model face, which is what the baked model's
+// empty-or-not quads say. A block that never declared custom rendering keeps the model its
+// blockstate names, which every version draws and which has the block's cube, so the crack is drawn
+// over it: this host answers true, as 1.20.6's quads do, without running a pass there is none of.
+// A frame-only block (set_frame_render) holds nothing in the chunk, so it answers false, and no
+// committed test asks about one. The Alpha, Beta and 1.2.5 overlay probes set their flag per box
+// only, so a block that draws only model faces in render answers true here and on 1.20.6 but false
+// there, and for a block with no render export the probe answers false where 1.20.6's model and
+// this host answer true; coverage_render_mining pins that difference by loader name. A box the pass
+// refuses fails the call, as the overlay's own pass would report it. The game also checks that the
+// pass left the block's shared shape a full cube; this host keeps no shared block shape, so there
+// is nothing it could leave behind. The block stays in place.
+static struct draw_list crack_draws;  // the draws the mining crack's render pass made
 static union grug_value TTC_mining_crack(ARGS) {
     UNUSED;
     if (!get_obj(a[1]._id, K_LEVEL)) return fail("TestTickContext.mining_crack: not a Level");  // SMOKETEST_EXCL_BRANCH: no committed test passes anything but a Level
@@ -6256,21 +6265,27 @@ static union grug_value TTC_mining_crack(ARGS) {
     struct block* b = find_block(x, y, z);
     if (!b) return fail("TestTickContext.mining_crack: There is no block at %ld, %ld, %ld.", x, y, z);  // SMOKETEST_EXCL_BRANCH: the committed test places its block before it asks, so there is always one
     long file = resolve_block(b->name);
-    if (file < 0 || !file_has_export(file, "render")) { stubbed = true; return boolean(true); }  // SMOKETEST_EXCL_BRANCH: both committed tests ask about a block whose block entity draws, so the fixed-cube answer has no committed caller
-    stubbed = true;  // the pass below stands in for the loader's own model, so the answer is not the game's
+    draws_clear(&crack_draws);
+    // 1.20.6 leaves a block with no block entity to its ordinary model, which draws the cube, and a
+    // block that never declared custom rendering is that model anyway; no committed test asks about
+    // a custom-rendered block that lost its entity, or about a block of another namespace.
+    if (!resolved_custom_render || file < 0) return boolean(true);  // SMOKETEST_EXCL_BRANCH: the file < 0 arm has no committed caller, see above
+    if (!file_has_export(file, "render")) return boolean(false);  // SMOKETEST_EXCL_BRANCH: a frame-only block keeps no chunk geometry, and no committed test asks about one
     struct be* e = be_at(x, y, z);
     if (!e || !e->entity) return boolean(false);  // SMOKETEST_EXCL_BRANCH: a block whose script declares render has its block entity from the placement that made the block
     char err[sizeof last_msg];
+    struct draw_list* outer_chunk = cur_chunk;
     world_pass_serial = ++world_pass_count;
-    render_boxes = 0;
+    cur_chunk = &crack_draws;
     uint64_t ctx = new_obj(K_RENDER_CTX);
     objs[ctx - 1].x = (double)world_pass_serial;
     union grug_value arg = id(ctx);
     bool ran = call_export(e->entity, be_render_fn, &arg, 1, err);
+    cur_chunk = outer_chunk;
     world_pass_serial = 0;
     if (err[0]) return fail("%s", err);  // SMOKETEST_EXCL_BRANCH: no committed test's render export reports an error, because the only fixture that draws a reversed box is coverage_render's, and no committed test runs its render
     if (!ran) return boolean(false);  // SMOKETEST_EXCL_BRANCH: file_has_export just proved the export exists, so only a missing one answers false
-    return boolean(render_boxes > 0);
+    return boolean(crack_draws.n > 0);
 }
 REGISTER("TestTickContext", "mining_crack", TTC_mining_crack);
 
@@ -8759,7 +8774,6 @@ static union grug_value draw_model_entry(const union grug_value a[], enum kind c
     for (int i = 5; i <= 7; i++)  // SMOKETEST_EXCL_BRANCH: every committed draw_model passes finite offsets
         if (!isfinite(a[i]._number)) return fail("%s: The offsets have to be finite numbers, and one was not, so the model was not drawn.", method);  // SMOKETEST_EXCL: as above
     struct draw_list* out = ctx_kind == K_FRAME_CTX ? &frame_draws : cur_chunk;
-    if (!out) return none();  // SMOKETEST_EXCL_BRANCH: the mining_crack pass keeps no geometry of its own, and no committed test draws a model in it
     double v[6] = {a[2]._number, a[3]._number, a[4]._number, a[5]._number, a[6]._number, a[7]._number};
     draws_add(out, DRAW_MODEL, resource, v, 6);
     return none();
