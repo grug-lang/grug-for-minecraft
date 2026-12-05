@@ -3263,9 +3263,9 @@ static union grug_value BE_set_item_in_slot(ARGS) {
     // The 1.2.5 adapter writes `new ItemStack(item, count)`, so the stack starts undamaged.
     sl->has = true; sl->item = a[2]._id; sl->count = count; sl->damage = 0;
     // block_entity_me-Test: the block entity's item_inserted runs at once, once per write. Its amount is
-    // the count written, which no committed test reads.
+    // the clamped count the game passes, which no committed test reads.
     if (b->entity) {
-        union grug_value args[2] = {num(a[1]._number), num(a[3]._number)};
+        union grug_value args[2] = {num(a[1]._number), num(count)};
         call_contained(b->entity, be_inserted_fn, args, 2);
     }
     return none();
