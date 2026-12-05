@@ -6,6 +6,9 @@
 # a draw anywhere in the frame counts, the crop's own included and outside it: the last case pins
 # that answer for a block behind the camera. A loader answers from the crop's pixels instead, where
 # that block draws nothing, so the off-camera case is asserted only where no pixels are read.
+# The two drawn frames are the box and, after the box is asked away, the number's row: the row stands
+# inside the box's volume, so a loader's pixels would not see it while the box is drawn, though the
+# logic host's draw list would.
 # The coverage_frame block's three once-only refused draws happen in its first three rendered frames,
 # and a refusal raised while a capture renders one fails that capture on 1.20.6. The block saves
 # "refused_box" before the last of them, and the first capture waits for that number on the copy the
@@ -18,13 +21,15 @@ attempts: number = 0
 saved_tick: number = 0
 base: Option[Screenshot] = Option.new()
 boxed: Option[Screenshot] = Option.new()
+plain: Option[Screenshot] = Option.new()
 marked: Option[Screenshot] = Option.new()
 frame_block: Option[BlockEntity] = Option.new()
 far_block: Option[BlockEntity] = Option.new()
 
 export init(ctx: TestInitContext) {
-    # Three 30-tick waits with their retries, beside the setup, pass the default 200.
-    ctx.set_max_ticks(800)
+    # Four 30-tick waits with their retries, beside the setup and the refusal state, pass the
+    # default 200.
+    ctx.set_max_ticks(1200)
 }
 
 export tick(ctx: TestTickContext) {
@@ -85,7 +90,7 @@ export tick(ctx: TestTickContext) {
         }
         boxed.set(candidate)
         ctx.assert(not base.unwrap().same_as(boxed.unwrap()), "A frame the block draws a box in should not be the same rendering as one from before the box.")
-        frame_block.unwrap().set_saved_number("marker", 1)
+        frame_block.unwrap().set_saved_number("box", 0)
         saved_tick = ctx.current_tick()
         attempts = 0
         step = 2
@@ -100,13 +105,35 @@ export tick(ctx: TestTickContext) {
         candidate: Screenshot = ctx.screenshot().capture(500, 60, 780, 440)
         if candidate.same_as(boxed.unwrap()) {
             attempts = attempts + 1
+            ctx.assert(attempts < 8, "The box never left the client's frame.")
+            saved_tick = ctx.current_tick()
+            ctx.not_done()
+            return
+        }
+        plain.set(candidate)
+        ctx.assert(not boxed.unwrap().same_as(plain.unwrap()), "A frame after the box is asked away should not be the same rendering as one with the box.")
+        frame_block.unwrap().set_saved_number("marker", 1)
+        saved_tick = ctx.current_tick()
+        attempts = 0
+        step = 3
+        ctx.not_done()
+        return
+    }
+    if step == 3 {
+        if ctx.current_tick() < saved_tick + 30 {
+            ctx.not_done()
+            return
+        }
+        candidate: Screenshot = ctx.screenshot().capture(500, 60, 780, 440)
+        if candidate.same_as(plain.unwrap()) {
+            attempts = attempts + 1
             ctx.assert(attempts < 8, "The row the saved number draws never reached the client's frame.")
             saved_tick = ctx.current_tick()
             ctx.not_done()
             return
         }
         marked.set(candidate)
-        ctx.assert(not boxed.unwrap().same_as(marked.unwrap()), "Two frames that drew different things should not be the same rendering.")
+        ctx.assert(not plain.unwrap().same_as(marked.unwrap()), "A frame the block draws its row in should not be the same rendering as one from before the row.")
         # The same frame in rectangles that differ in one side each, a wider one and a same-size
         # shifted one: the rectangle itself has to decide these answers, not only its size, so two
         # crops of one frame that differ only by where they start are not the same rendering either.
@@ -129,7 +156,7 @@ export tick(ctx: TestTickContext) {
         }
         far_block.unwrap().set_saved_number("box", 1)
         saved_tick = ctx.current_tick()
-        step = 3
+        step = 4
         ctx.not_done()
         return
     }
