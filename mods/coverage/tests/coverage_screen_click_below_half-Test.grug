@@ -65,6 +65,14 @@ export tick(ctx: TestTickContext) {
         }
         # I arms the next init to declare the button's x at 0.49999999999999994.
         ctx.press_screen_key(73, false, false, true)
+        if me.loader_name() == "smoketest" {
+            # T arms the click below to keep its ScreenWidgetContext for the frame's
+            # screen_render, which uses it after the call returned (#2237). The host's own refusal
+            # of the stale context is what this checks, so a loader run skips the arm: core's
+            # ScreenWidgetContext.widget would report a mod-tree defect there and fail the leg,
+            # which is not what this test is about. Core's own Java test already covers that path.
+            ctx.press_screen_key(84, false, false, true)
+        }
         step = 2
         ctx.not_done()
         return

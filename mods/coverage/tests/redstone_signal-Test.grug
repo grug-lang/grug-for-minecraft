@@ -15,4 +15,26 @@ export tick(ctx: TestTickContext) {
     ctx.assert(level.has_neighbor_signal(x, y + 2, z), "The block above a redstone torch should be powered.")
 
     ctx.assert(not level.has_neighbor_signal(x + 8, y + 8, z + 8), "A block away from any torch should not be powered.")
+
+    # A vanilla stone and a grug block are neighbours that give no signal.
+    level.place_block(x + 8, y, z, "minecraft:stone")
+    level.place_block(x + 10, y, z, "grug:coverage_block")
+    ctx.assert(not level.has_neighbor_signal(x + 9, y, z), "A stone and a grug block should not power a neighbour.")
+
+    # The host models the other power sources it cannot ask the game about and marks the run
+    # STUBBED. The answer is not asserted, because the game's own attachment rules decide whether a
+    # wire, a lever or a button powers the block beside it; only the smoketest has this model. The
+    # block under a torch is the torch's attachment, and the same attachment differs between the
+    # host's model and the game, so it is asked here too (#2237).
+    if me.loader_name() == "smoketest" {
+        level.place_block(x, y + 11, z, "minecraft:redstone_torch")
+        ctx.assert(not level.has_neighbor_signal(x, y + 10, z), "The block under a torch should not be powered by it.")
+        level.place_block(x + 20, y - 1, z, "minecraft:redstone_wire")
+        level.place_block(x + 22, y - 1, z, "minecraft:lever")
+        level.place_block(x + 21, y - 1, z - 1, "minecraft:stone_button")
+        # A plain neighbour beside the queried block, so the last comparison of the power-source
+        # condition is answered false as well.
+        level.place_block(x + 21, y - 1, z + 1, "minecraft:stone")
+        level.has_neighbor_signal(x + 21, y - 1, z)
+    }
 }

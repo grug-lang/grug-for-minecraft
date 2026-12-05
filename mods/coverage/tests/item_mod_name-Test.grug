@@ -19,5 +19,16 @@ export tick(ctx: TestTickContext) {
         } else {
             ctx.assert(grug == "Grug", "A grug item's mod should be the mod id upper-cased.")
         }
+        # The host's fallback for an item outside its toy list names the part before the colon, and a
+        # namespace the game's registry never holds is a name only this host can resolve. These are
+        # therefore host checks a loader run skips (#2237).
+        if me.loader_name() == "smoketest" {
+            upper: string = item_mod_name(item(resource_location("ABC:stone")))
+            ctx.assert(upper == "ABC", "A namespace that starts upper case should keep that letter.")
+            beyond: string = item_mod_name(item(resource_location("{:stone")))
+            ctx.assert(beyond == "{", "A namespace whose first code point is past z should be left alone.")
+            long_name: string = item_mod_name(item(resource_location("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:stone")))
+            ctx.assert(long_name == "Aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "A namespace longer than the buffer should be cut to 31 characters and upper-cased at the front.")
+        }
     }
 }

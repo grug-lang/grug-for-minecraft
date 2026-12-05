@@ -29,6 +29,7 @@ export tick(ctx: TestTickContext) {
         ctx.assert(block.get_item_damage_in_slot(1) == 0, "An empty slot should report no damage.")
         block.set_item_damage_in_slot(1, 4)
         ctx.assert(not block.get_item_in_slot(1).has(), "Slot 1 should report no item.")
+        ctx.assert(block.take_item_from_slot(1, 1) == 0, "Taking from an empty slot should remove nothing.")
 
         # Taking more than the stack holds empties the slot.
         block.set_item_in_slot(0, diamond, 5)

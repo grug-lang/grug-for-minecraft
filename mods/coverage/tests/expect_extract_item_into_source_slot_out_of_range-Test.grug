@@ -1,0 +1,29 @@
+# A response that names a slot the source's inventory does not have is an err, not a read past the
+# end. The dry run's own refusal is covered by expect_response_extract_slot_out_of_range-Test; this
+# is the same answer through extract_item_into, which performs the move (#2237).
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y() + 20
+    z: number = origin.z()
+
+    level.place_block(x, y, z, "grug:coverage_response_block")
+    source: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    level.place_block(x + 1, y, z, "grug:coverage_block")
+    destination: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
+    diamond: Item = item(resource_location("minecraft:diamond"))
+    source.set_item_in_slot(1, diamond, 3)
+    source.set_saved_number("extract_mode", 1)
+    source.set_saved_number("slot", 7)
+    source.set_saved_number("amount", 1)
+
+    ctx.expect_error("named slot 7")
+    source.extract_item_into(destination, 0, 0)
+
+    # The err read above would also pass if the host read a wrapped-around slot or took the stack
+    # before refusing, so both slots are read back: the source's stack is untouched and the
+    # destination is empty.
+    ctx.assert(source.get_item_count_in_slot(1) == 3, "The refused slot should leave the source's stack.")
+    ctx.assert(destination.get_item_count_in_slot(0) == 0, "The refused slot should leave the destination empty.")
+}

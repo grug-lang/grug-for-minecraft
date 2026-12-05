@@ -1,0 +1,25 @@
+# An extract_item export that errors ends extract_item_into with the export's err, and nothing moves
+# (#2237). The add_item side of the same rule is expect_response_add_export_errors-Test.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y() + 20
+    z: number = origin.z()
+
+    level.place_block(x, y, z, "grug:coverage_response_block")
+    source: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    level.place_block(x + 1, y, z, "grug:coverage_block")
+    destination: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
+    diamond: Item = item(resource_location("minecraft:diamond"))
+    source.set_item_in_slot(1, diamond, 3)
+    source.set_saved_number("extract_mode", 9)
+
+    ctx.expect_error("unwrap an empty Option")
+    source.extract_item_into(destination, 0, 0)
+
+    # The err read above would also pass if the host took the source's stack before asking the
+    # export, so both slots are read back: neither side changed.
+    ctx.assert(source.get_item_count_in_slot(1) == 3, "The errored export should leave the source's stack.")
+    ctx.assert(destination.get_item_count_in_slot(0) == 0, "The errored export should leave the destination empty.")
+}

@@ -83,14 +83,24 @@ export tick(ctx: TestTickContext) {
         ctx.set_carried_item(item_at(0))
         ctx.assert(ctx.get_carried_item().has(), "The test should be able to put an item on the cursor.")
         if me.loader_name() == "smoketest" {
-            # Nothing is drawn there, so no capture can show the message; the host marks the calls
-            # above STUBBED and the jei golden proves the look itself.
-            ctx.close_screen()
+            # The host has no cursor position of its own, so a right click over the box parks the
+            # mouse there; the button draws nothing and keeps the stack, so the frame at the end of
+            # this tick runs the overlay's OverlayRenderContext.draw_tooltip call. Nothing is drawn,
+            # so no capture is taken and the jei golden proves the look itself.
+            ctx.click_screen(_middle_x(ctx), _middle_y(ctx), 1)
+            step = 3
+            ctx.not_done()
             return
         }
         retry_at = ctx.current_tick()
         step = 2
         ctx.not_done()
+        return
+    }
+
+    if step == 3 {
+        # The frame that drew the message has run, so the render export's draw_tooltip call is done.
+        ctx.close_screen()
         return
     }
 

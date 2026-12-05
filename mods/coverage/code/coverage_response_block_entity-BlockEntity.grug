@@ -9,6 +9,7 @@
 #   6 answers, and keeps the response so that on_neighbor_change can use it after the call
 #   8 gives from slot 0 and then gives the crafting result (extract_item only)
 #   7 answers the first time it is asked and errors on every later ask (add_item only)
+#   9 errors, so the host reports the export's err and moves nothing (extract_item only)
 # liquid_mode behaves the same way for offer_liquid: 2 and 3 answer twice, 4 says nothing, 5 keeps the
 # response for on_neighbor_change, 9 answers a liquid where an amount was asked for, 10 answers a
 # negative amount, 16 a NaN and 17 an infinity, 18 answers the amount it was offered, in that amount's
@@ -70,6 +71,10 @@ export extract_item(from_side: number, remove: bool, response: ExtractResponse) 
     } else if mode == 6 {
         kept_extract.set(response)
         response.refuse()
+    } else if mode == 9 {
+        # The export errors, so the host reports it and moves nothing (#2237).
+        empty: Option[Item] = Option.new()
+        empty.unwrap()
     } else {
         response.refuse()
     }
