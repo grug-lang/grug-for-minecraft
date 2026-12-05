@@ -62,7 +62,8 @@ public abstract class ServerPlayNetworkHandlerMoveMixin implements GrugDimension
         return state;
     }
 
-    @Inject(method = "onPlayerMove", at = @At("HEAD"), cancellable = true)
+    // CONTROL ARM: the injection is removed, so the queued burst reaches the game's own distance
+    // check and kicks the test player. This branch exists only to prove the fix is what stops it.
     private void grug$tolerateTravelMove(PlayerMovePacket packet, CallbackInfo ci) {
         GrugDimensionMove state = grug$dimensionMoveState();
         if (!state.isArmed()) {
