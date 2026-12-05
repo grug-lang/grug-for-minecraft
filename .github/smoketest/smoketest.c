@@ -1495,6 +1495,18 @@ static bool daylight_cycle = true;
 // One tick of the game's clock: Level.get_time's counter is moved by whoever advances the tick, and
 // the day time moves only while the cycle is on.
 static void clock_tick(void) { if (daylight_cycle) day_time += 1.0; }
+// The world ticks a stall leaves for the server to apply when its thread wakes (#2232). A stall
+// sleeps the thread the test runs on while the joined client keeps drawing, so the client makes a
+// frame per 50 ms that the server has not acted on. The next runner tick catches the world up by
+// those ticks, which is what Level.get_time reads, and the frames never become the test's own
+// ticks: the runner drops the client ticks it queued while the server thread was blocked (#688,
+// #709, #717). See TTC_stall.
+static long stall_backlog;
+static void drain_stall_backlog(void) {
+    for (long i = 0; i < stall_backlog; i++) clock_tick();
+    time_offset += (double) stall_backlog;
+    stall_backlog = 0;
+}
 static union grug_value Level_get_time(ARGS) { UNUSED; return num((double)cur_tick + time_offset); }
 REGISTER("Level", "get_time", Level_get_time);
 // As 1.20.6's /time set, which sets the day time the sky follows and the level data's game time
@@ -1505,6 +1517,8 @@ static union grug_value Level_set_time(ARGS) {
     if (!is_whole(t) || t < 0 || t > 9007199254740991.0) return fail("Level.set_time: The time has to be a whole number of ticks from 0 to 9007199254740991");
     time_offset = t - (double)cur_tick;
     day_time = t;
+    // An explicit clock replaces whatever a stall still owed the world.
+    stall_backlog = 0;
     return none();
 }
 REGISTER("Level", "set_time", Level_set_time);
@@ -6812,24 +6826,20 @@ static union grug_value TTC_light_applied(ARGS) {
     return boolean(true);
 }
 REGISTER("TestTickContext", "light_applied", TTC_light_applied);
-// The 0 to 10000 ms limit is asserted by expect_stall_negative-Test and expect_stall_too_long-Test;
-// nothing blocks, so a pass is STUBBED. TestInitContext.stall is the same call from init() (its only
-// committed caller is runner_first_tick-Test, and the smoketest has no queued ticks to replay), so it
-// shares this implementation.
+// The 0 to 10000 ms limit is asserted by expect_stall_negative-Test and expect_stall_too_long-Test.
+// A stall holds the thread the test runs on, while the joined client keeps drawing at the game's 20
+// ticks a second, one frame per 50 ms, so the test's own tick does not run for the pause. A frame
+// stands for a settle tick and draws the frame a capture reads (#1658), and the world ticks the
+// stall was worth go to the next runner tick rather than being replayed as the test's ticks
+// (#688, #709, #717). TestInitContext.stall is the same call from init(), whose backlog the first
+// runner tick applies, so it shares this implementation.
 static union grug_value TTC_stall(ARGS) {
     UNUSED;
-    stubbed = true;
     if (!(a[1]._number >= 0 && a[1]._number <= 10000)) return fail("The time has to be from 0 to 10000 milliseconds");
-    // Nothing blocks here, so the pause the call models goes on the wall clock instead, which is
-    // what elapsed_millis reads (#2053).
+    // The pause the call models goes on the wall clock, which is what elapsed_millis reads (#2053).
     test_elapsed_ms += a[1]._number;
-    // The real stall sleeps the server-side test thread while the joined client keeps drawing, so
-    // it gives the client a frame per 50 ms at the game's 20 a second, and a settle wait that asks
-    // the client to have drawn the change comes true inside the stall (#1658). This host has one
-    // process, so those frames are the settle count plus the frame pass each stands for: drawing
-    // the frame before its settle tick is what makes a redraw() the stall waits for rebuild the
-    // record a capture reads. The test's own tick does not run, which is the server thread's sleep.
-    for (int i = 0; i < (int) (a[1]._number / 50) && settle_ticks > 0; i++) {
+    long frames = (long) (a[1]._number / 50);
+    for (long i = 0; i < frames; i++) {
         draws_clear(&frame_draws);
         frame_recording = true;
         overlay_render_world();
@@ -6838,6 +6848,7 @@ static union grug_value TTC_stall(ARGS) {
         frame_recording = false;
         settle_after_tick();
     }
+    stall_backlog += frames;
     return none();
 }
 REGISTER("TestTickContext", "stall", TTC_stall);
@@ -9561,6 +9572,7 @@ static int run_test(const char* label, uint64_t file_id, uint64_t tick_fn, uint6
     missing_entry[0] = 0;
     stubbed = false;
     settle_ticks = 0;
+    stall_backlog = 0;
     cur_tick = 0;
     capture_requests = 0;
     test_elapsed_ms = 0;
@@ -9597,6 +9609,7 @@ static int run_test(const char* label, uint64_t file_id, uint64_t tick_fn, uint6
         }
     }
     while (!rc) {
+        drain_stall_backlog();
         last_error[0] = 0;
         last_msg[0] = 0;
         contained_error[0] = 0;

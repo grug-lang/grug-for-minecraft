@@ -1,0 +1,38 @@
+# The world ticks a stall leaves behind drain once, on the next runner tick (#2232). A 500 ms stall
+# is ten frames at the game's 20 ticks a second, so the toy host draws ten frames and owes the world
+# ten ticks. The next runner tick applies all ten at once, the way a server that wakes catches up,
+# and the tick after it applies nothing more: the ten never run as the test's own ticks, which is
+# what keeps a test from counting time that did not pass (#688, #709, #717). Only the host can say
+# the ten arrive on one tick; a real loader's catch-up may spread them, and the runner tests bound
+# its distance from the world's clock there.
+step: number = 0
+world: number = 0
+at: number = 0
+
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "smoketest" {
+        return
+    }
+    level: Level = ctx.get_client_level()
+    if step == 0 {
+        step = 1
+        world = level.get_time()
+        at = ctx.current_tick()
+        before: number = ctx.elapsed_millis()
+        ctx.stall(500)
+        ctx.assert(ctx.elapsed_millis() - before >= 490, "A 500 ms stall should move the wall clock by at least 490 ms.")
+        ctx.assert(level.get_time() == world, "A stall should not advance the world clock inside the tick.")
+        ctx.assert(ctx.current_tick() == at, "A stall should not run the test's tick.")
+        ctx.not_done()
+        return
+    }
+    if step == 1 {
+        step = 2
+        ctx.assert(ctx.current_tick() - at == 1, "One runner tick should have run since the stall.")
+        ctx.assert(level.get_time() - world == 11, "The ten stalled frames and the runner tick should advance the world clock by eleven.")
+        ctx.not_done()
+        return
+    }
+    ctx.assert(ctx.current_tick() - at == 2, "Two runner ticks should have run since the stall.")
+    ctx.assert(level.get_time() - world == 12, "The ten stalled frames should drain on one runner tick, not on every later one.")
+}

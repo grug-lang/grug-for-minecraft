@@ -1,0 +1,20 @@
+# The toy host's stall asks for no frame at zero milliseconds (#2232). A real stall sleeps the
+# thread the test runs on, and the host gives the joined client one frame per 50 ms at the game's 20
+# ticks a second, so a zero stall models no frame and no world tick: the wall clock, the world's
+# clock and the test's own tick all stand still. Only the host answers this: a real loader sleeps
+# for real time there, and the frames a sleep gives it are what the runner tests read.
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "smoketest" {
+        return
+    }
+    level: Level = ctx.get_client_level()
+    before: number = ctx.elapsed_millis()
+    world: number = level.get_time()
+    at: number = ctx.current_tick()
+    ctx.stall(0)
+    # Real time still passes between the two reads, so the wall clock is compared with the 50 ms a
+    # frame takes rather than with itself exactly.
+    ctx.assert(ctx.elapsed_millis() - before < 50, "A zero stall should give no frame, so the wall clock should stay under one frame.")
+    ctx.assert(level.get_time() == world, "A zero stall should not advance the world clock.")
+    ctx.assert(ctx.current_tick() == at, "A zero stall should not run a tick.")
+}
