@@ -15,8 +15,9 @@ prints the discover job's outputs, one ``key=value`` line each, ready for ``$GIT
 ``build`` is the matrix of the development loader jobs, ``installed`` the matrix of the jobs that run
 the suite again in a player's install, and ``mods`` the selection those jobs run, empty for "every
 mod". ``smoke`` and ``reference`` say whether those two jobs can see anything the diff changed, and
-``tier`` says which of the three answers below the diff got: ``code`` runs the jobs the two axes
-select, and the two narrower tiers select no coverage, dedicated, layer or reference job. The reasons
+``tier`` says which of the four answers below the diff got: ``code`` runs the jobs the two axes
+select, the three narrower tiers select no coverage, dedicated, layer or reference job, and
+``version`` also keeps the one loader job whose build reads the repository version. The reasons
 go to stderr, so the discover job's log says why the run got the selection it did.
 
 A pull request's ``installed`` matrix is narrower than its ``build`` one: it holds the loaders whose
@@ -37,13 +38,14 @@ Three rules, from #707's design (#909):
 3. A workflow_dispatch and the weekly schedule (#909's third rule) select nothing away: every loader
    runs every mod, which is the full pass #310 asks for and the run no selection can shrink.
 
-A pull request whose diff cannot change a compiled class runs no loader job, no dedicated leg, no
-layer job and no coverage gate (#1815), because such a diff costs 21 job slots that the real work
-waits behind, and none of them can say anything about it. The gate is the safety net that notices a
-class nobody covers, so the predicate is exact and every doubt runs more: only a path that is the
-CI's own machinery, prose or an editor's configuration is outside it, and one path that is not makes
-the run the full answer. There are two tiers, because a script can break the pipeline and a paragraph
-cannot:
+A diff that changes nothing a test can measure runs at most the one build whose configuration reads
+the changed value, and no dedicated leg, layer job or coverage gate (#1815), because such a diff
+costs job slots that the real work waits behind, and none of them can say anything about it. The gate
+is the safety net that notices a class nobody covers, so the predicate is exact and every doubt runs
+more: only a path that is the CI's own machinery, prose, an editor's configuration or the
+repository's own version is outside it, and one path that is not makes the run the full answer. There
+are three narrower answers, because a script can break the pipeline, a paragraph cannot, and a
+release's version bump cannot change an outcome:
 
 - ``scripts``: every changed path is under ``.github/scripts/``, ``.github/workflows/``,
   ``.github/actions/`` or ``.github/smoketest/``, or is ``.pre-commit-config.yaml``. The run is
@@ -52,13 +54,26 @@ cannot:
   dedicated, layer or reference job can see anything they changed.
 - ``docs``: every changed path is prose or an editor's configuration (the ``DOCS_*`` sets below), so
   only ``discover``, ``pre-commit`` and the fixed ``pr gate`` job run.
+- ``version``: the only changed file is the root ``gradle.properties`` and its only changed line is
+  ``mod_version=<major>.<minor>.<patch>``, which is a release's own bump (#2264, #2266) and changes
+  no class any test measures. Core's ``gradle/grug-core.gradle`` reads it for the core jar's version,
+  the 1.20.6-forge build stamps it into ``META-INF/mods.toml``, and 1.2.5-forge generates a string
+  constant from it for ModLoader's ``getVersion``, whose digits this shape already fixes, so no test
+  can fail on it. The two release workflows compare it with a tag on their own events, and the
+  universal jar's check reads the nested versions the layers were stamped with. So that build and
+  core's tests run the gate's own mod, while the nested versions are left to the release's full
+  dispatch, which assembles a layer for every loader. Every other ``gradle.properties`` change, one
+  under ``loaders/`` and a diff that also touches anything else keeps the answer it had.
 - ``code``: everything else, which keeps the whole answer above, including a diff that mixes a
   workflow with one ``.grug`` file, because that file is code.
 
-The tier narrows a pull request only. A push to main runs every loader's job because main is the run
-that has to count every loader (#909), and its prose-alone narrowing is no-tests.py's (#822); a
-dispatch and the schedule are the full runs. A skipped ``coverage`` job leaves ``pr gate`` green,
-which already counts a skipped need as satisfied and still fails a red one.
+The scripts and docs tiers narrow a pull request only. A push to main runs every loader's job because
+main is the run that has to count every loader (#909), and its prose-alone narrowing is no-tests.py's
+(#822); a dispatch and the schedule are the full runs. The version tier narrows a push too, because
+the release's version bump is a one-line merge whose push run would otherwise be that same full
+matrix, while the release dispatch still assembles and checks the universal jar. A skipped
+``coverage`` job leaves ``pr gate`` green, which already counts a skipped need as satisfied and still
+fails a red one.
 
 A run that compares a head tree with a base commit (a push to main and a pull request) asks the
 first two; an empty base, a base it cannot read, an empty diff and any error in this script answer
@@ -87,6 +102,7 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import json
+import re
 import sys
 from functools import lru_cache
 from pathlib import Path, PurePosixPath
@@ -110,6 +126,13 @@ DOCS_SUFFIXES = (".md",)
 # The events that build a head tree from a base commit, and so can narrow what they run. Every other
 # event a dispatch or the schedule can deliver is the full run.
 DIFFED = ("push", "pull_request")
+# A release's own commit raises the repository version and changes nothing else (#2264, #2266).
+ROOT_PROPERTIES = "gradle.properties"
+# The one loader whose build stamps the repository version into a resource, through its
+# `version = mod_version` and the processResources expansion of META-INF/mods.toml.
+VERSION_LOADER = "1.20.6-forge"
+# The one line such a bump may change, with the value the release workflows require of it.
+VERSION_LINE = re.compile(r"mod_version=[0-9]+\.[0-9]+\.[0-9]+")
 
 
 @lru_cache(maxsize=None)
@@ -228,6 +251,74 @@ def diff_tier(paths: list[str]) -> tuple[str, str]:
             " compiles, no mod ships and the gate never counts, so the run is the docs tier"
         )
     return "code", ""
+
+
+def version_only(repo: Path, base: str, paths: list[str], loaders: list[str]) -> str | None:
+    """Why this diff is the repository version's bump alone, or None when anything else changed.
+
+    The rule is exact so that a change beside the version keeps the answer it had: one changed path,
+    the root ``gradle.properties``, and one changed line, ``mod_version=<major>.<minor>.<patch>``.
+    The loader job that reads the value has to exist in the head tree, and a file this cannot read
+    is no narrowing at all.
+    """
+    if paths != [ROOT_PROPERTIES] or VERSION_LOADER not in loaders:
+        return None
+    git = sibling("affected-mods").git
+    try:
+        before = git(repo, "show", f"{base}:{ROOT_PROPERTIES}").decode("utf-8", "replace")
+        after = git(repo, "show", f"HEAD:{ROOT_PROPERTIES}").decode("utf-8", "replace")
+    except Exception:  # noqa: BLE001 - a file this cannot read keeps today's selection
+        return None
+    old, new = before.splitlines(), after.splitlines()
+    if len(old) != len(new):
+        return None
+    changed = [(was, now) for was, now in zip(old, new) if was != now]
+    if len(changed) != 1:
+        return None
+    was, now = changed[0]
+    if not was.startswith("mod_version=") or VERSION_LINE.fullmatch(now) is None:
+        return None
+    return (
+        f"the only changed line is {now} in the root {ROOT_PROPERTIES}, which changes no class a"
+        " test measures, so the run is the version tier"
+    )
+
+
+def version_tier(reason: str) -> tuple[dict, list[str]]:
+    """The outputs of a diff that only raises the repository version, and the lines saying why.
+
+    The readers a job here can measure are core's configuration of ``gradle/grug-core.gradle`` and
+    the 1.20.6-forge build's stamp into ``META-INF/mods.toml``, so those two jobs run the gate's own
+    mod. The 1.2.5-forge build also turns the value into a generated constant, whose digits this shape
+    already fixes, and the universal jar's check reads the nested versions that cannot be seen without
+    a layer for every loader, so the log names those rather than spending that matrix here (#2266).
+    """
+    mods = sibling("affected-mods").ALWAYS
+    lines = [
+        reason,
+        "no core class changed, so no coverage can move: the coverage, dedicated and layer jobs are"
+        f" skipped, and {VERSION_LOADER}'s build alone runs {mods}'s tests",
+        "core's tests configure gradle/grug-core.gradle, which reads mod_version for the core jar's"
+        " version, and 1.20.6-forge's build stamps it into META-INF/mods.toml, so those two jobs"
+        " prove the readers a test can measure",
+        "1.2.5-forge generates a GrugVersion constant from the value for ModLoader's getVersion,"
+        " which this shape already fixes and no test asserts, so its job is left to the next full"
+        " run",
+        "the nested versions universal_jar.py check reads need a layer for every loader, so only the"
+        " release's full dispatch proves them; release.yml and weekly-release.yml read the value"
+        " from git on their own events, and a value that is not <major>.<minor>.<patch> keeps the"
+        " full selection",
+        "the smoke games boot the universal jar, which this run does not assemble, so they are"
+        " skipped with it",
+    ]
+    return {
+        "build": [{"dir": VERSION_LOADER, "mods": mods}],
+        "installed": [],
+        "mods": mods,
+        "smoke": "false",
+        "reference": "false",
+        "tier": "version",
+    }, lines
 
 
 def newest_loader(repo: Path, loaders: list[str]) -> str:
@@ -354,6 +445,12 @@ def decide(repo: Path, event: str, base: str = ""):
         )
     if not paths:
         return everything(repo, "the diff is empty, which is more likely a mistake than a no-op")
+
+    # A release's own version bump reads like no class: the reader it keeps is named in its log. The
+    # rule answers on a push too, because the bump's push run is the full matrix it exists to avoid.
+    version_reason = version_only(repo, base, paths, loaders)
+    if version_reason is not None:
+        return version_tier(version_reason)
 
     # A diff that changes no class runs none of the jobs that could only tell about a class (#1815).
     # A push is not narrowed this way: main is the run that has to count every loader, and its

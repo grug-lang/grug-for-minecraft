@@ -140,7 +140,9 @@ jobs:
       smoke-needed: ${{ steps.selection.outputs.smoke }}
       reference: ${{ steps.selection.outputs.reference }}
       # Which answer the diff got (#1815): `code` runs the jobs the axes select, `scripts` and
-      # `docs` run only what proves the pipeline still runs, because no class can change.
+      # `docs` run only what proves the pipeline still runs, because no class can change, and
+      # `version` runs core and the 1.20.6-forge build for a release's one-line mod_version bump
+      # (#2266), whose remaining readers are named in the discover log.
       tier: ${{ steps.selection.outputs.tier }}
       # Whether the diff is prose alone, which no test can read (#785).
       no-tests: ${{ steps.no-tests.outputs.no-tests }}
@@ -473,11 +475,13 @@ jobs:
           # sees when it passes it in.
           GITHUB_TOKEN: ${{ github.token }}
         run: |
-          # No class changed, so no server class's bytes moved: the legs and the layer jobs could
-          # only tell about a class, and the coverage job that reads their data is skipped too. Only
-          # an explicit narrower tier skips them, so a step that wrote no output runs them.
-          if [ "$TIER" = 'docs' ] || [ "$TIER" = 'scripts' ]; then
-            echo "Skipping the dedicated-server legs and the layer jobs: every changed path is outside what a loader compiles, so no class changed, so no coverage can move."
+          # Nothing a server test can measure changed: the legs and the layer jobs could only tell
+          # about a class, and the coverage job that reads their data is skipped too. Only an
+          # explicit narrower tier skips them, so a step that wrote no output runs them. A version
+          # bump's tier is one of them (#2266): no world data or tested class changes, and the
+          # universal jar's own check is left to the release's full dispatch.
+          if [ "$TIER" = 'docs' ] || [ "$TIER" = 'scripts' ] || [ "$TIER" = 'version' ]; then
+            echo "Skipping the dedicated-server legs and the layer jobs: every changed path is outside what a loader compiles, so no class a test measures changed, so no coverage can move."
             echo "dedicated=false" >> "$GITHUB_OUTPUT"
             echo "loaders=[]" >> "$GITHUB_OUTPUT"
             echo "layer=[]" >> "$GITHUB_OUTPUT"
@@ -2778,14 +2782,15 @@ jobs:
     # run the legs of the loaders their diff touches (#1601) and of the loaders whose carried-over
     # server exec data no longer matches their class bytes (#1739), and !cancelled() keeps this job running when a need was skipped or failed:
     # its own verdict is what the gate reports, and a failed leg already fails the run.
-    if: ${{ !cancelled() && needs.discover.outputs.no-tests != 'true' && needs.discover.outputs.tier != 'docs' && needs.discover.outputs.tier != 'scripts' && inputs.accept != true }}
+    if: ${{ !cancelled() && needs.discover.outputs.no-tests != 'true' && needs.discover.outputs.tier != 'docs' && needs.discover.outputs.tier != 'scripts' && needs.discover.outputs.tier != 'version' && inputs.accept != true }}
     # discover is a need because this job reads its carry-over: the two outputs are what names
     # the base run and the tests the loader jobs skipped (#786).
     # layer is a need so the Ornithe server set's jar is there when this job reads it (#169): it
     # needs only discover and grug-rs, so it finishes with the loader jobs this job already waits for.
     # The docs and scripts tiers skip it (#1815): no class changed, so no coverage can move, and the
-    # line that says so is in the discover job's log. A skipped need counts as satisfied in `pr gate`,
-    # which still fails a red one.
+    # line that says so is in the discover job's log. The version tier skips it too (#2266): its one
+    # loader job runs only the gate's own mod, so the report would be short of every other loader.
+    # A skipped need counts as satisfied in `pr gate`, which still fails a red one.
     needs: [discover, core, build, multiplayer, layer]
     permissions:
       contents: read
