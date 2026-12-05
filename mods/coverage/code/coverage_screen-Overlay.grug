@@ -425,6 +425,10 @@ export screen_render(ctx: OverlayRenderContext) {
     ctx.draw_text("coverage screen", 10, ctx.screen_height() - 20, Color.rgb(255, 255, 255))
     if row_mode == 3 and kept_row.has() {
         index: number = kept_row.unwrap().index()
+        # The widget and the colour are the response's other two calls, and both refuse a response
+        # whose call has returned. The first refusal is the one the row test reads (#2236).
+        kept_row.unwrap().widget()
+        kept_row.unwrap().set_text_colour(Color.rgb(255, 255, 255))
         ctx.draw_text(String.from_number(index), 160, ctx.screen_height() - 20, Color.rgb(255, 255, 255))
     }
     if row_min >= 0 and row_min != rows_written {
@@ -696,6 +700,10 @@ export screen_list_row(ctx: ListRowResponse) {
     }
     ctx.set_text("first")
     if row_mode == 3 {
+        # The two other calls on a live response: the widget the row belongs to and a colour that
+        # is not an answer. The same calls after the call returned are in `screen_render` (#2236).
+        row_widget: Widget = ctx.widget()
+        ctx.set_text_colour(Color.rgb(255, 255, 255))
         kept_row.set(ctx)
     }
 }

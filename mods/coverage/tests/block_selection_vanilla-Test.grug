@@ -1,0 +1,40 @@
+# A vanilla block's selection box comes from the game, not from a grug shape, so a corner point of
+# a stone cube is inside it on every client. The smoketest keeps no vanilla box and marks the call
+# STUBBED, but the point is inside the full cube the host guesses in both places. A dedicated
+# server has no vanilla outline to ask about, so the test ends there (#2236).
+placed: bool = false
+waited: number = 0
+
+# The block has to reach the joined client's copy before its outline can be asked about, which the
+# same-frame settle wait allows for with room to spare.
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(2000)
+}
+
+export tick(ctx: TestTickContext) {
+    # The vanilla box belongs to the client's outline; a dedicated server answers only a grug
+    # block's own shape, so asking it there would see a client-only method on the older loaders.
+    if me.on_dedicated_server() {
+        return
+    }
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y() + 20
+    z: number = origin.z()
+
+    if not placed {
+        level.place_block(x, y, z, "minecraft:stone")
+        placed = true
+        ctx.not_done()
+        return
+    }
+    if not ctx.world_settled() {
+        waited = waited + 1
+        ctx.assert(waited < 1000, "The world should settle before the vanilla block is asked about.")
+        ctx.not_done()
+        return
+    }
+    ctx.assert(ctx.block_selection(level, x, y, z, 0.1, 0.1, 0.1), "A vanilla stone should be selected in its corner.")
+    ctx.assert(ctx.block_selection(level, x, y, z, 0.5, 0.5, 0.5), "A vanilla stone should be selected at its centre.")
+}
