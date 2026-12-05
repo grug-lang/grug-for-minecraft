@@ -1,0 +1,65 @@
+# OverlayHudContext.get_level answers the level a HUD frame is drawn in (#2222): the same world
+# TestTickContext.get_client_level answers. The game asks an overlay's render_hud once per frame
+# while a world is shown and no screen is open, and coverage_hud_level-Overlay writes the level that
+# pass read to a file when world key 1 arms it. The test presses that key and compares the report
+# against the level its own tick reads, so a get_level that answered another world, an earlier
+# frame's world or no level at all fails it.
+# A dedicated server forwards the frame to its joined client, whose files this process never reads,
+# so the test returns there. The host runs one process and its toy world is always loaded, which is
+# also why the no-world error cannot be driven from here: a client's frame runs only while a world
+# is shown, and HostFunctionsWorldOverlayContextTest covers that arm instead.
+started: bool = false
+pressed: bool = false
+waited: number = 0
+
+export tick(ctx: TestTickContext) {
+    if not started {
+        started = true
+        # A loader without the world overlay hooks never asks render_hud at all.
+        if not me.world_overlay_supported() {
+            return
+        }
+        # A dedicated server's overlay runs on the joined client, which is another process.
+        if me.loader_name() != "smoketest" {
+            if me.on_dedicated_server() {
+                return
+            }
+        }
+        # A report an earlier run in the same session left must not pass this test before its own
+        # frame runs; the press clears it again, so a press that never arrives cannot pass either.
+        files: File = File.open(r"files")
+        files.write_text("hud_level/name.txt", "")
+        files.write_text("hud_level/dimension.txt", "")
+        files.write_text("hud_level/done.txt", "")
+        ctx.not_done()
+        return
+    }
+
+    files: File = File.open(r"files")
+    if not pressed {
+        pressed = true
+        # The press arms the overlay, which also clears its report.
+        ctx.press_world_key(49, false)
+        ctx.not_done()
+        return
+    }
+
+    done: Option[string] = files.read_text("hud_level/done.txt")
+    if not done.has() or done.unwrap() != "done" {
+        waited = waited + 1
+        ctx.assert(waited < 1500, "The HUD pass should have reported the level it drew.")
+        # A loader skips the frames of a test that never asks for one, and the HUD pass runs in the
+        # frame. Asking whether the world has settled asks the client for a frame, which is how a
+        # wait here gets the pass to run; the answer is not what this test is about.
+        ctx.world_settled()
+        ctx.not_done()
+        return
+    }
+
+    name: Option[string] = files.read_text("hud_level/name.txt")
+    dimension: Option[string] = files.read_text("hud_level/dimension.txt")
+    ctx.assert(name.has() and dimension.has(), "The HUD pass should have reported a name and a dimension.")
+    level: Level = ctx.get_client_level()
+    ctx.assert(name.unwrap() == level.name(), String.concat("The HUD pass should read the level the test reads, not ", name.unwrap()))
+    ctx.assert(dimension.unwrap() == level.dimension(), String.concat("The HUD pass should read the world's dimension, not ", dimension.unwrap()))
+}

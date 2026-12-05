@@ -143,6 +143,7 @@ enum kind {
     K_FILE,
     K_LIQUID_RESPONSE,
     K_WORLD_CTX,
+    K_HUD_CTX,
     K_WORLD_KEY_CTX,
     K_BINDING_CTX,
     K_CONFIG,
@@ -675,7 +676,7 @@ static const char* player_dimension = "overworld";
 // overlays themselves are the one entity per file that make_overlays creates: the host gives each
 // overlay file one handle for every export, so a member render_hud sets is the one render_world and
 // world_binding read (#1749's review).
-static uint64_t world_render_fn, world_key_fn, world_binding_fn;
+static uint64_t world_render_fn, hud_render_fn, world_key_fn, world_binding_fn;
 static bool world_overlay_drawn_flag;
 static const char* world_pass_mod;
 // The overlay script whose world export is running, which screen_closed_missed answers for: a
@@ -2566,16 +2567,27 @@ static struct be* be_of(uint64_t h) { return h >= BE_BASE && h - BE_BASE < nbes 
 static int call_depth;
 static void reap_bes(void);
 // Returns whether the export ran (false for an entity without it) and, in `err` when not NULL, the
-// message of an error it raised, which the caller may re-raise.
-static bool call_export(void* entity, uint64_t fn, const union grug_value* args, size_t n, char* err) {
+// message of an error it raised, which the caller may re-raise. A missing entry inside the export
+// fails the run, except in a HUD pass, whose four graphics entries the baseline leaves missing on
+// purpose: that one marks the run STUBBED instead, as a capture does, because the mod called a
+// graphics entry this host cannot answer rather than did something wrong.
+static bool call_export_mode(void* entity, uint64_t fn, const union grug_value* args, size_t n, char* err, bool missing_is_stub) {
     char saved[sizeof last_error], saved_msg[sizeof last_msg];
     memcpy(saved, last_error, sizeof saved);
     memcpy(saved_msg, last_msg, sizeof saved_msg);
     last_error[0] = 0;
     call_depth++;
     bool ok = grug_call_export_fn(g_state, entity, fn, args, n);
-    if (!ok && strstr(last_error, "does not implement") && !bg_missing[0])
-        snprintf(bg_missing, sizeof bg_missing, "%s", last_error);  // SMOKETEST_EXCL: reached only when a block entity export calls an entry the smoketest lacks, which a passing test never does
+    if (!ok && strstr(last_error, "does not implement")) {
+        if (missing_is_stub) {  // SMOKETEST_EXCL_BRANCH: only a HUD pass asks for a stub, because the graphic entries it may call are the gap the baseline records; a world or block entity pass that calls a missing entry fails the run instead, so the false arm is unreachable from a passing test
+            // The host's own frame pass asked, so the gap is the host's and not the test's error:
+            // the run is STUBBED, as for any call the host answers without modelling the loader,
+            // and nothing is reported as stopped. A test that asserts on what the HUD drew still
+            // fails, because the drawing did not happen.
+            stubbed = true;
+            last_error[0] = 0;
+        } else if (!bg_missing[0]) snprintf(bg_missing, sizeof bg_missing, "%s", last_error);  // SMOKETEST_EXCL: reached only when a block entity or world export calls an entry the smoketest lacks, which a passing test never does
+    }
     bool ran = ok || last_error[0];
     // The message is read only when the export raised an error: a missing export fails without one, and
     // last_msg then still holds an earlier error's text.
@@ -2590,6 +2602,9 @@ static bool call_export(void* entity, uint64_t fn, const union grug_value* args,
     memcpy(last_error, saved, sizeof saved);
     memcpy(last_msg, saved_msg, sizeof saved_msg);
     return ran;
+}
+static bool call_export(void* entity, uint64_t fn, const union grug_value* args, size_t n, char* err) {
+    return call_export_mode(entity, fn, args, n, err, false);
 }
 static void call_contained(void* entity, uint64_t fn, const union grug_value* args, size_t n) { (void)call_export(entity, fn, args, n, NULL); }
 
@@ -2620,8 +2635,10 @@ static void clear_world_overlays(void) {
 // kind. A file without the export answers false and no error; an error the export raised is
 // reported as the test's own, because a contained err would leave an overlay that silently draws
 // nothing. The serial advances on every call and is never reused, so a context a script saved from
-// an earlier call is refused rather than taken for the current one (#1749's review).
-static void ask_world_overlays(uint64_t fn, enum kind kind, const char* name) {
+// an earlier call is refused rather than taken for the current one (#1749's review). A HUD pass
+// asks for a stub instead of failing the run, because the four graphics entries it may call are the
+// gap contract_baseline.txt records, and no test can draw them (#2222).
+static void ask_world_overlays(uint64_t fn, enum kind kind, const char* name, bool missing_is_stub) {
     for (size_t i = 0; i < noverlays; i++) {
         if (!cur_test_mod || strcmp(overlays[i].mod, cur_test_mod)) continue;
         if (overlay_disabled(overlays[i].path)) continue;
@@ -2633,7 +2650,7 @@ static void ask_world_overlays(uint64_t fn, enum kind kind, const char* name) {
         union grug_value arg = id(ctx);
         world_pass_mod = overlays[i].mod;
         world_pass_script = overlays[i].entity;
-        bool ran = call_export(overlays[i].entity, fn, &arg, 1, err);
+        bool ran = call_export_mode(overlays[i].entity, fn, &arg, 1, err, missing_is_stub);
         world_pass_mod = NULL;
         world_pass_script = NULL;
         world_pass_serial = 0;
@@ -2645,13 +2662,18 @@ static void overlay_render_world(void) {
     camera_x = player_x;
     camera_y = player_y + (double)1.62F;  // the eye, as TestTickContext.camera answers it
     camera_z = player_z;
-    if (world_render_fn != UINT64_MAX) ask_world_overlays(world_render_fn, K_WORLD_CTX, "render_world");
+    if (world_render_fn != UINT64_MAX) ask_world_overlays(world_render_fn, K_WORLD_CTX, "render_world", false);
+}
+// The game calls render_hud once per frame while a world is shown and no screen is open (#2222).
+static void overlay_render_hud(bool screen_open) {
+    if (screen_open || mod_screen_open()) return;  // SMOKETEST_EXCL_BRANCH: every loader suppresses the HUD pass while any screen is open, a mod's own included, and no committed test leaves a mod screen open while the world HUD pass runs; the false arm is the pass every committed HUD test takes
+    if (hud_render_fn != UINT64_MAX) ask_world_overlays(hud_render_fn, K_HUD_CTX, "render_hud", true);  // SMOKETEST_EXCL_BRANCH: grug_get_on_fn_id answers every export mod_api.json declares, so the false arm needs a mod whose Overlay entity lacks render_hud
 }
 static void overlay_press_world_key(double code, bool ctrl) {
     world_overlay_drawn_flag = false;
     overlay_key_code = code;
     overlay_ctrl = ctrl;
-    if (world_key_fn != UINT64_MAX) ask_world_overlays(world_key_fn, K_WORLD_KEY_CTX, "world_key");
+    if (world_key_fn != UINT64_MAX) ask_world_overlays(world_key_fn, K_WORLD_KEY_CTX, "world_key", false);
     for (size_t k = 0; k < nmod_keys; k++) {
         if (!cur_test_mod || strcmp(mod_keys[k].mod, cur_test_mod)) continue;
         if (mod_keys[k].def[0] != (char)code) continue;
@@ -5483,6 +5505,16 @@ static union grug_value OverlayWorldContext_get_level(ARGS) {
     return pass_ctx(a, K_WORLD_CTX, "OverlayWorldContext.get_level", "render_world") ? id(new_obj(K_LEVEL)) : none();
 }
 REGISTER("OverlayWorldContext", "get_level", OverlayWorldContext_get_level);
+// The level the frame is drawn in, which the toy world has one of and every context answers the
+// same way (#2222). The no-world arm is the shared addLevel error in Java, which
+// HostFunctionsWorldOverlayContextTest covers by installing a stand-in loader with no client level;
+// a client HUD pass runs only while a world is shown, so the toy world, which is always loaded, is
+// never asked without one.
+static union grug_value OverlayHudContext_get_level(ARGS) {
+    UNUSED;
+    return pass_ctx(a, K_HUD_CTX, "OverlayHudContext.get_level", "render_hud") ? id(new_obj(K_LEVEL)) : none();  // SMOKETEST_EXCL_BRANCH: the refusal arm needs a context saved for later, which no committed test does; the Java unit test covers it
+}
+REGISTER("OverlayHudContext", "get_level", OverlayHudContext_get_level);
 // The configuration of the mod whose export is running, which a test's own overlay reads.
 static union grug_value OverlayWorldContext_get_config(ARGS) {
     UNUSED;
@@ -6600,6 +6632,7 @@ static union grug_value TTC_stall(ARGS) {
         draws_clear(&frame_draws);
         frame_recording = true;
         overlay_render_world();
+        overlay_render_hud(screen_is_open);
         frame_pass();
         frame_recording = false;
         settle_after_tick();
@@ -9376,6 +9409,7 @@ static int run_test(const char* label, uint64_t file_id, uint64_t tick_fn, uint6
             draws_clear(&frame_draws);
             frame_recording = true;
             overlay_render_world();
+            overlay_render_hud(screen_is_open);
             flow_pending();
             tick_bes();
             frame_pass();
@@ -9534,6 +9568,7 @@ int main(int argc, char** argv) {
     overlay_key_fn = grug_get_on_fn_id(g_state, "Overlay", "key");
     overlay_scroll_fn = grug_get_on_fn_id(g_state, "Overlay", "scroll");
     world_render_fn = grug_get_on_fn_id(g_state, "Overlay", "render_world");
+    hud_render_fn = grug_get_on_fn_id(g_state, "Overlay", "render_hud");
     world_key_fn = grug_get_on_fn_id(g_state, "Overlay", "world_key");
     world_binding_fn = grug_get_on_fn_id(g_state, "Overlay", "world_binding");
     screen_init_fn = grug_get_on_fn_id(g_state, "Overlay", "screen_init");

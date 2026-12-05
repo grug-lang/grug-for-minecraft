@@ -17,7 +17,6 @@
 #
 # The list is ordered as `smoketest --contract` prints it.
 OverlayHudContext.add_text graphics: drawn text, and the host paints nothing
-OverlayHudContext.get_level temporary: the level an overlay draws for; no committed test reads it on the host yet
 OverlayHudContext.screen_height graphics: a metric of a window the host does not draw; a toy size would claim a frame it never rendered
 OverlayHudContext.screen_width graphics: a metric of a window the host does not draw; a toy size would claim a frame it never rendered
 OverlayHudContext.top_inset graphics: a metric of a window the host does not draw; a toy size would claim a frame it never rendered
