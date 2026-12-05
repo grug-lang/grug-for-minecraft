@@ -14,6 +14,9 @@ origin_z: number = 0
 step: number = 0
 attempts: number = 0
 saved_tick: number = 0
+
+# The runner tick the frame block was placed on.
+placed_tick: number = 0
 blank: Option[Screenshot] = Option.new()
 drawn: Option[Screenshot] = Option.new()
 box_frame: Option[Screenshot] = Option.new()
@@ -46,11 +49,20 @@ export tick(ctx: TestTickContext) {
         be_opt: Option[BlockEntity] = level.get_block_entity(origin_x, origin_y - 1.88, origin_z + 4)
         ctx.assert(be_opt.has(), "The frame-rendered block should have a block entity.")
         frame_block.set(be_opt.unwrap())
+        placed_tick = ctx.current_tick()
         step = 1
         ctx.not_done()
         return
     }
     if step == 1 {
+        # The block's render_frame makes three once-only refused draws on its first frames: a stack
+        # whose count is not whole, a model with no elements, and a reversed box. A refusal raised
+        # while a capture renders the frame fails that capture on 1.20.6, so the first capture of
+        # the block waits until the frame pass has spent all three.
+        if ctx.current_tick() < placed_tick + 5 {
+            ctx.not_done()
+            return
+        }
         if not ctx.world_settled() {
             ctx.not_done()
             return
