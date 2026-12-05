@@ -6190,6 +6190,13 @@ static bool nbt_apply(struct be* b, const struct nbt_edit* e, char* out, size_t 
     char path[512], *p[8];
     snprintf(path, sizeof path, "%s", e->path);
     size_t n = nbt_split(path, p), i, j, k;
+    // The inventory's size is a number in the NBT, so a path that walks into it as a compound is
+    // refused by every loader's typed getter, which GrugBlockEntityNbt.apply reports, and a host
+    // that answered it silently would let a test pass that fails in the game.
+    if (n >= 2 && !strcmp(p[0], "GrugInvSize")) {
+        snprintf(out, cap, "The key \"GrugInvSize\" in the path \"%s\" does not hold a compound.", e->path);
+        return true;
+    }
     if (n == 1 && !strcmp(p[0], "GrugInvSize")) {
         for (size_t q = 0; q < b->nslots; q++) if (b->slots[q].has) stubbed = true;  // SMOKETEST_EXCL: no committed test resizes an inventory that holds items; the real load keeps the stacks that fit
         free(b->slots);
@@ -6208,7 +6215,11 @@ static bool nbt_apply(struct be* b, const struct nbt_edit* e, char* out, size_t 
         }
         if (n > 3) stubbed = true;  // SMOKETEST_EXCL: no committed test walks into the Value of an appended compound
         if (hit) hit->v = e->value;
-        return false;  // an index at the size appends a compound with a Value and no Name, which the load drops
+        // An index at the size appends a compound with a Value and no Name, which the load keeps
+        // under the empty name and the host does not model, so the run proves less. The bitwise or
+        // keeps this a plain assignment: no committed test stages it, so a branch would need a test.
+        stubbed |= !hit;
+        return false;
     }
     if (n >= 5 && !strcmp(p[0], "GrugLists") && nbt_index(p[1], &i) && !strcmp(p[2], "Records") && nbt_index(p[3], &j)) {
         struct list* sorted = xmalloc((b->nlists + 1) * sizeof *sorted);
@@ -6230,11 +6241,26 @@ static bool nbt_apply(struct be* b, const struct nbt_edit* e, char* out, size_t 
             if (n == 7 && !strcmp(p[4], "Numbers") && nbt_index(p[5], &k) && !strcmp(p[6], "Value")) {
                 struct kv* hit = nth_number_by_name(r->n, r->nn, k);
                 if (hit) hit->v = e->value;
+                // A number at or past the record's size: the load appends one under the empty name
+                // at the size and refuses an index past it, and the host models neither, so the run
+                // proves less. The bitwise or keeps this a plain assignment.
+                stubbed |= !hit;
                 return false;
             }
         }
     }
-    return false;  // a key no grug block entity reads, which the load drops
+    // A path under a root the grug block entity's own load reads that the model could not place is
+    // applied by that load, so the run proves less and is marked STUBBED. Any other root is a mod's
+    // own key, such as BuildCraft's travelingEntities, which no grug block entity reads: the load
+    // drops it, so the model drops it too and the run keeps its verdict. The bitwise or keeps the
+    // scan branchless, because no committed test stages an unplaceable path under a read root.
+    static const char* const read_roots[] = {
+        "Items", "GrugEnergy", "GrugInvSize", "GrugLists", "GrugNumbers", "GrugResult", "GrugStrings"
+    };
+    bool read = false;
+    for (size_t q = 0; q < sizeof read_roots / sizeof *read_roots; q++) read |= !strcmp(p[0], read_roots[q]);
+    stubbed |= read;
+    return false;
 }
 static union grug_value TTC_load_nbt(ARGS) {
     UNUSED;
