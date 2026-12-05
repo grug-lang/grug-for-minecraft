@@ -55,9 +55,9 @@ export tick(ctx: TestTickContext) {
 
         # The nether is the second dimension every loader but Alpha ships. A loader without it
         # answers false, and the test then leaves the player where they were; so does a host that
-        # cannot carry the player, which a dedicated `1.2.5-forge` and `b1.7.3-ornithe` server are
-        # until #2241 and #2242 are fixed, so those legs skip the same arm. The dedicated
-        # `b1.7.3-stationapi` host travels here, because #2243 removed its deferral.
+        # cannot carry the player, which a dedicated `b1.7.3-ornithe` server is until #2242 is
+        # fixed, so that leg skips the same arm. The dedicated `b1.7.3-stationapi` host travels
+        # here, because #2243 removed its deferral.
         if not ctx.set_dimension("the_nether") {
             step = 5
             ctx.not_done()

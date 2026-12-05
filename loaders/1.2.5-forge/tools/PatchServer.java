@@ -4,8 +4,12 @@ import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.FieldInsnNode;
+import org.objectweb.asm.tree.FieldNode;
 import org.objectweb.asm.tree.InsnList;
 import org.objectweb.asm.tree.InsnNode;
+import org.objectweb.asm.tree.IntInsnNode;
+import org.objectweb.asm.tree.JumpInsnNode;
+import org.objectweb.asm.tree.LabelNode;
 import org.objectweb.asm.tree.LdcInsnNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
@@ -49,6 +53,12 @@ import java.util.zip.ZipOutputStream;
  * <p>The other FML server patches (login and packet handling, spawn tables, and so on) are for
  * features a mod using them needs; nothing here reaches them.
  *
+ * <p>The joined client's dimension travel is tolerated too: a client that replaces its player at
+ * the new level's world spawn after it answered the destination position would be kicked for moving
+ * too quickly, so a far move after a test travel is answered with the destination again until the
+ * client's moves are inside the limit, with a small budget after which the game's own kick happens,
+ * and only the test's travel arms it (#2241). See {@link #tolerateDimensionMove(Map)}.
+ *
  * <p>Usage: PatchServer &lt;in.jar&gt; &lt;out.jar&gt;, both in searge names.
  */
 public final class PatchServer {
@@ -59,6 +69,9 @@ public final class PatchServer {
     private static final String TICK = "func_6018_h";
     private static final String STARTING = "Starting minecraft server version 1.2.5";
     private static final String MANAGER = "net/minecraft/src/ServerConfigurationManager";
+    private static final int TRAVEL_MOVES = 20;
+    private static final int TRAVEL_CALM = 20;
+    private static final String MOVE_ARMING = "net/grug/minecraft/forge125/GrugDimensionMoveArming";
 
     public static void main(String[] args) throws IOException {
         Map<String, byte[]> entries = new LinkedHashMap<>();
@@ -81,6 +94,7 @@ public final class PatchServer {
         }
         entries.put(target, patch(original));
         addForwarders(entries);
+        tolerateDimensionMove(entries);
         try (ZipOutputStream out = new ZipOutputStream(new FileOutputStream(args[1]))) {
             for (Map.Entry<String, byte[]> entry : entries.entrySet()) {
                 out.putNextEntry(new ZipEntry(entry.getKey()));
@@ -229,6 +243,197 @@ public final class PatchServer {
                 });
     }
 
+    /**
+     * Tolerates the client position a dimension travel of the joined client leaves behind.
+     *
+     * <p>{@code ServerConfigurationManager.sendPlayerToOtherDimension} (searge {@code
+     * func_28168_f}) sends a respawn packet and then the destination position. The joined client
+     * reads the respawn first, replaces its player at the new level's world spawn and reports that
+     * position every tick. Those moves are farther than the ten-block limit from the connection's
+     * last position, and a run slow enough to keep them in flight past the teleport's answer read
+     * the burst as a hack and kicked the test player (#2241).
+     *
+     * <p>{@code NetServerHandler.handleFlying} (searge {@code func_18_a}) now answers, rather than
+     * kicks for, a move over the limit while a travel is armed, with the same {@code teleportTo}
+     * the vanilla resync uses: the destination goes to the client again and the method returns.
+     * Each queued spawn move therefore gets the destination, so the burst converges instead of
+     * being swallowed. The arming lasts at most {@value #TRAVEL_MOVES} answered moves, after which
+     * the game's own kick happens, and {@value #TRAVEL_CALM} in-limit moves in a row disarm it,
+     * whether or not a far move was answered. A far move resets that run. The answer to the
+     * travel's own teleport is itself an in-limit move, and a racing client's queued spawn moves
+     * follow it, so a single in-limit move cannot end the travel. The first answered move per
+     * travel logs one line, so a run's log shows this branch ran.
+     *
+     * <p>Only a test travel arms it. {@code Grug125ServerAdapter.setDimensionForTest} calls the
+     * injected {@code grugArmDimensionTravel} on the player's handler immediately before the
+     * server's travel, and no other path sets the field, so a normal client's distance check is
+     * unchanged and a portal travel never sees the tolerance.
+     */
+    private static void tolerateDimensionMove(Map<String, byte[]> entries) {
+        String src = "net/minecraft/src/";
+        String handler = src + "NetServerHandler";
+        String entity = src + "Entity";
+        String player = src + "EntityPlayerMP";
+        String state = "grugDimensionMove";
+        String budget = "grugDimensionMoves";
+        String calm = "grugDimensionCalm";
+        String arm = "grugArmDimensionTravel";
+        edit(
+                entries,
+                handler,
+                node -> {
+                    node.interfaces.add(MOVE_ARMING);
+                    node.fields.add(new FieldNode(Opcodes.ACC_PRIVATE, state, "I", null, null));
+                    node.fields.add(new FieldNode(Opcodes.ACC_PRIVATE, budget, "I", null, null));
+                    node.fields.add(new FieldNode(Opcodes.ACC_PRIVATE, calm, "I", null, null));
+                    InsnList set = new InsnList();
+                    set.add(new VarInsnNode(Opcodes.ALOAD, 0));
+                    set.add(new InsnNode(Opcodes.ICONST_1));
+                    set.add(new FieldInsnNode(Opcodes.PUTFIELD, node.name, state, "I"));
+                    set.add(new VarInsnNode(Opcodes.ALOAD, 0));
+                    set.add(new IntInsnNode(Opcodes.BIPUSH, TRAVEL_MOVES));
+                    set.add(new FieldInsnNode(Opcodes.PUTFIELD, node.name, budget, "I"));
+                    set.add(new VarInsnNode(Opcodes.ALOAD, 0));
+                    set.add(new InsnNode(Opcodes.ICONST_0));
+                    set.add(new FieldInsnNode(Opcodes.PUTFIELD, node.name, calm, "I"));
+                    set.add(new InsnNode(Opcodes.RETURN));
+                    add(node, Opcodes.ACC_PUBLIC, arm, "()V", set);
+
+                    MethodNode flying =
+                            find(node, "func_18_a", "(L" + src + "Packet10Flying;)V", handler);
+                    JumpInsnNode limit = null;
+                    for (AbstractInsnNode i = flying.instructions.getFirst();
+                            i != null;
+                            i = i.getNext()) {
+                        if (i instanceof LdcInsnNode && ((LdcInsnNode) i).cst.equals(100.0d)) {
+                            AbstractInsnNode compare = nextOpcode(i);
+                            AbstractInsnNode jump = compare == null ? null : nextOpcode(compare);
+                            if (compare == null
+                                    || (compare.getOpcode() != Opcodes.DCMPL
+                                            && compare.getOpcode() != Opcodes.DCMPG)
+                                    || !(jump instanceof JumpInsnNode)
+                                    || jump.getOpcode() != Opcodes.IFLE) {
+                                throw new IllegalStateException(
+                                        handler + "." + flying.name + " no longer tests 100.0");
+                            }
+                            limit = (JumpInsnNode) jump;
+                            break;
+                        }
+                    }
+                    if (limit == null) {
+                        throw new IllegalStateException(
+                                handler + "." + flying.name + " no longer tests 100.0");
+                    }
+
+                    // Inside the branch the limit took: a far move after a travel is answered
+                    // with the destination, and the game's own kick is left for the budget's end.
+                    LabelNode kick = new LabelNode();
+                    LabelNode logged = new LabelNode();
+                    InsnList drop = new InsnList();
+                    drop.add(new VarInsnNode(Opcodes.ALOAD, 0));
+                    drop.add(new FieldInsnNode(Opcodes.GETFIELD, node.name, state, "I"));
+                    drop.add(new JumpInsnNode(Opcodes.IFEQ, kick));
+                    drop.add(new VarInsnNode(Opcodes.ALOAD, 0));
+                    drop.add(new FieldInsnNode(Opcodes.GETFIELD, node.name, budget, "I"));
+                    drop.add(new JumpInsnNode(Opcodes.IFLE, kick));
+                    // One line per travel, in the leg's log, so a run shows this branch ran.
+                    drop.add(new VarInsnNode(Opcodes.ALOAD, 0));
+                    drop.add(new FieldInsnNode(Opcodes.GETFIELD, node.name, state, "I"));
+                    drop.add(new InsnNode(Opcodes.ICONST_1));
+                    drop.add(new JumpInsnNode(Opcodes.IF_ICMPNE, logged));
+                    drop.add(
+                            new FieldInsnNode(
+                                    Opcodes.GETSTATIC,
+                                    node.name,
+                                    "field_20_a",
+                                    "Ljava/util/logging/Logger;"));
+                    drop.add(
+                            new LdcInsnNode(
+                                    "answered a move over the limit for a test dimension travel"
+                                            + " (#2241)"));
+                    drop.add(
+                            new MethodInsnNode(
+                                    Opcodes.INVOKEVIRTUAL,
+                                    "java/util/logging/Logger",
+                                    "info",
+                                    "(Ljava/lang/String;)V",
+                                    false));
+                    drop.add(logged);
+                    drop.add(new VarInsnNode(Opcodes.ALOAD, 0));
+                    drop.add(new InsnNode(Opcodes.DUP));
+                    drop.add(new FieldInsnNode(Opcodes.GETFIELD, node.name, budget, "I"));
+                    drop.add(new InsnNode(Opcodes.ICONST_1));
+                    drop.add(new InsnNode(Opcodes.ISUB));
+                    drop.add(new FieldInsnNode(Opcodes.PUTFIELD, node.name, budget, "I"));
+                    drop.add(new VarInsnNode(Opcodes.ALOAD, 0));
+                    drop.add(new InsnNode(Opcodes.ICONST_2));
+                    drop.add(new FieldInsnNode(Opcodes.PUTFIELD, node.name, state, "I"));
+                    drop.add(new VarInsnNode(Opcodes.ALOAD, 0));
+                    drop.add(new InsnNode(Opcodes.ICONST_0));
+                    drop.add(new FieldInsnNode(Opcodes.PUTFIELD, node.name, calm, "I"));
+                    drop.add(new VarInsnNode(Opcodes.ALOAD, 0));
+                    drop.add(new VarInsnNode(Opcodes.ALOAD, 0));
+                    drop.add(new FieldInsnNode(Opcodes.GETFIELD, node.name, "field_9009_g", "D"));
+                    drop.add(new VarInsnNode(Opcodes.ALOAD, 0));
+                    drop.add(new FieldInsnNode(Opcodes.GETFIELD, node.name, "field_9008_h", "D"));
+                    drop.add(new VarInsnNode(Opcodes.ALOAD, 0));
+                    drop.add(new FieldInsnNode(Opcodes.GETFIELD, node.name, "field_9007_i", "D"));
+                    drop.add(new VarInsnNode(Opcodes.ALOAD, 0));
+                    drop.add(
+                            new FieldInsnNode(
+                                    Opcodes.GETFIELD, node.name, "field_16_e", "L" + player + ";"));
+                    drop.add(new FieldInsnNode(Opcodes.GETFIELD, entity, "field_316_r", "F"));
+                    drop.add(new VarInsnNode(Opcodes.ALOAD, 0));
+                    drop.add(
+                            new FieldInsnNode(
+                                    Opcodes.GETFIELD, node.name, "field_16_e", "L" + player + ";"));
+                    drop.add(new FieldInsnNode(Opcodes.GETFIELD, entity, "field_315_s", "F"));
+                    drop.add(
+                            new MethodInsnNode(
+                                    Opcodes.INVOKEVIRTUAL,
+                                    node.name,
+                                    "func_41_a",
+                                    "(DDDFF)V",
+                                    false));
+                    drop.add(new InsnNode(Opcodes.RETURN));
+                    drop.add(kick);
+                    flying.instructions.insertBefore(nextOpcode(limit), drop);
+
+                    // An in-limit move ends the travel after a run of them in a row. The first
+                    // one after arming can be the answer to the travel's own teleport, and a
+                    // racing client's queued spawn moves follow that answer, so a single in-limit
+                    // move proves nothing; a far move resets the run, and a run of in-limit moves
+                    // ends it. This also disarms a travel that never raced, so the tolerance
+                    // cannot outlive it.
+                    LabelNode inLimit = new LabelNode();
+                    InsnList clear = new InsnList();
+                    clear.add(new VarInsnNode(Opcodes.ALOAD, 0));
+                    clear.add(new FieldInsnNode(Opcodes.GETFIELD, node.name, state, "I"));
+                    clear.add(new JumpInsnNode(Opcodes.IFEQ, inLimit));
+                    clear.add(new VarInsnNode(Opcodes.ALOAD, 0));
+                    clear.add(new InsnNode(Opcodes.DUP));
+                    clear.add(new FieldInsnNode(Opcodes.GETFIELD, node.name, calm, "I"));
+                    clear.add(new InsnNode(Opcodes.ICONST_1));
+                    clear.add(new InsnNode(Opcodes.IADD));
+                    clear.add(new FieldInsnNode(Opcodes.PUTFIELD, node.name, calm, "I"));
+                    clear.add(new VarInsnNode(Opcodes.ALOAD, 0));
+                    clear.add(new FieldInsnNode(Opcodes.GETFIELD, node.name, calm, "I"));
+                    clear.add(new IntInsnNode(Opcodes.BIPUSH, TRAVEL_CALM));
+                    clear.add(new JumpInsnNode(Opcodes.IF_ICMPLT, inLimit));
+                    clear.add(new VarInsnNode(Opcodes.ALOAD, 0));
+                    clear.add(new InsnNode(Opcodes.ICONST_0));
+                    clear.add(new FieldInsnNode(Opcodes.PUTFIELD, node.name, state, "I"));
+                    clear.add(new VarInsnNode(Opcodes.ALOAD, 0));
+                    clear.add(new InsnNode(Opcodes.ICONST_0));
+                    clear.add(new FieldInsnNode(Opcodes.PUTFIELD, node.name, budget, "I"));
+                    clear.add(new VarInsnNode(Opcodes.ALOAD, 0));
+                    clear.add(new InsnNode(Opcodes.ICONST_0));
+                    clear.add(new FieldInsnNode(Opcodes.PUTFIELD, node.name, calm, "I"));
+                    clear.add(inLimit);
+                    flying.instructions.insertBefore(limit.label.getNext(), clear);
+                });
+    }
+
     private static void edit(
             Map<String, byte[]> entries,
             String name,
@@ -332,6 +537,28 @@ public final class PatchServer {
                         Opcodes.INVOKESTATIC, HANDLER, "instance", "()L" + HANDLER + ";", false));
         list.add(new MethodInsnNode(Opcodes.INVOKEVIRTUAL, HANDLER, name, "()V", false));
         return list;
+    }
+
+    /**
+     * The next instruction that runs, skipping the line numbers and labels a decompiled method
+     * carries.
+     */
+    private static AbstractInsnNode nextOpcode(AbstractInsnNode node) {
+        AbstractInsnNode next = node.getNext();
+        while (next != null && next.getOpcode() < 0) {
+            next = next.getNext();
+        }
+        return next;
+    }
+
+    private static MethodNode find(ClassNode node, String name, String desc, String owner) {
+        for (Object o : node.methods) {
+            MethodNode method = (MethodNode) o;
+            if (method.name.equals(name) && method.desc.equals(desc)) {
+                return method;
+            }
+        }
+        throw new IllegalStateException(owner + "." + name + desc + " not found");
     }
 
     private static MethodNode find(ClassNode node, String name, String desc) {

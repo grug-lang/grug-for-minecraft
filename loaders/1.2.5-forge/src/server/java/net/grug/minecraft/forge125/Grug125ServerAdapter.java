@@ -316,10 +316,10 @@ public class Grug125ServerAdapter extends Grug125Adapter {
      * client follows (#2158). Release 1.2.5 names dimensions by number and ships the overworld, the
      * nether and the end; false for any other key.
      *
-     * <p>The travel is gated off on a dedicated server for now, so a later test in the same run
-     * does not act on a client that is still in the world it left: the respawns leave queued move
-     * packets that get the player kicked for moving too quickly (#2241). The code below the gate is
-     * the travel the follow-up restores.
+     * <p>The server's move check tolerates the burst a travel leaves behind: a move too quickly
+     * after this travel is answered with the destination again instead of a kick, until the
+     * client's moves are inside the limit, so the travel cannot kick the joined client (#2241).
+     * Only this test travel arms it. See {@code PatchServer}.
      */
     @Override
     @GrugGenerated("the no-player arm: a run that switches a player has one joined")
@@ -337,28 +337,12 @@ public class Grug125ServerAdapter extends Grug125Adapter {
         if (player.dimension == parsed.number()) {
             return true;
         }
-        // A dedicated host cannot yet carry the joined client through the travel, so it answers
-        // false and leaves the player where they are. The respawns leave queued move packets that
-        // get the player kicked for moving too quickly, and a later test in the same run then acts
-        // on a client still in the world it left (#2241). The travel below is the code the
-        // follow-up restores.
-        if (!travelWithJoinedClientForTest()) {
-            return false;
-        }
+        ((GrugDimensionMoveArming) player.playerNetServerHandler).grugArmDimensionTravel();
         FMLServerHandler.instance()
                 .getServer()
                 .configManager
                 .sendPlayerToOtherDimension(player, parsed.number());
         return player.dimension == parsed.number();
-    }
-
-    /**
-     * Whether a test travel carries this dedicated server's joined client along. False until #2241
-     * fixes the move burst the respawns leave behind; the test reads false as a host that cannot
-     * move the player and skips the arm.
-     */
-    private static boolean travelWithJoinedClientForTest() {
-        return false;
     }
 
     /**
