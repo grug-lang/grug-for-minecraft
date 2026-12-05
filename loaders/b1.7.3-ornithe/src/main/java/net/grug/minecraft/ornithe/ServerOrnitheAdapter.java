@@ -1072,6 +1072,12 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
         // The travel replaced the world the client shows, so an answer it gave before the respawn
         // no longer describes it (#1161).
         GrugWorldRevision.bump();
+        // A respawned client starts its player at the destination's spawn point and moves it to
+        // the teleport target when the game applies the move, which can land a tick or two after
+        // it holds the blocks. The next test's room is built around the server's player, so the
+        // wait also holds the client's player there, or the room is built where the client is not
+        // (#2242).
+        Vec3 eye = testPlayerEye(player);
         long deadline = System.nanoTime() + DESTINATION_BLOCKS_TIMEOUT_NANOS;
         while (System.nanoTime() < deadline) {
             boolean settled =
@@ -1080,7 +1086,7 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
                             "TestTickContext.set_dimension: ",
                             true,
                             ServerOrnitheAdapter::reportFailure);
-            if (settled) {
+            if (settled && clientAt(eye)) {
                 return true;
             }
         }
@@ -1088,10 +1094,33 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
         // harness failure, not a version without the dimension: fail the test instead of letting
         // it skip the arm and pass without having travelled.
         reportFailure(
-                "TestTickContext.set_dimension: the joined client did not hold the destination's"
-                        + " blocks at the player's position within 20 seconds");
+                "TestTickContext.set_dimension: the joined client did not arrive at the"
+                        + " destination the server holds within 20 seconds");
         return false;
     }
+
+    /**
+     * Whether the joined client's own player has followed the travel to {@code eye}, within a
+     * block. The client lands a little below the teleport target while the server's own player is
+     * not ticked during the wait, and the level it left is many blocks away (#2242).
+     */
+    @GrugGenerated("the joined-client arm: no test the coverage gate counts has one")
+    private boolean clientAt(Vec3 eye) {
+        Vec3 clientCamera = camera.camera();
+        if (clientCamera == null) {
+            return false;
+        }
+        return Math.abs(clientCamera.x() - eye.x()) <= DESTINATION_EYE_TOLERANCE
+                && Math.abs(clientCamera.y() - eye.y()) <= DESTINATION_EYE_TOLERANCE
+                && Math.abs(clientCamera.z() - eye.z()) <= DESTINATION_EYE_TOLERANCE;
+    }
+
+    /**
+     * How far the joined client's camera may sit from the server's player and still count as having
+     * followed a travel: the client lands within a block of the teleport target, and the level it
+     * left is many blocks away (#2242).
+     */
+    private static final double DESTINATION_EYE_TOLERANCE = 1.0;
 
     /** How long a dimension travel waits for the joined client's destination blocks. */
     private static final long DESTINATION_BLOCKS_TIMEOUT_NANOS = 20_000_000_000L;
