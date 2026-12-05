@@ -167,14 +167,14 @@ local _falls_ready(ctx: TestTickContext) bool {
 }
 
 # Puts a finished round's fixture back to air, so the next round starts from ground the runner cleared
-# and a liquid the fall left cannot be read as the next round's arrival. A flowing liquid reaches
-# seven blocks sideways and a pump or tank replaces each source, so the box covers the fixture and
-# those sideways cells. Rounds are eight blocks apart, so one round's box also clears the spot the
-# next round builds on.
+# and a liquid the fall left cannot be read as the next round's arrival. The first source is at x and
+# the second at x2 + 1, which is x + 7, and a flowing liquid reaches seven blocks sideways from each,
+# so the box reaches x + 14 in x and seven blocks either way in z. Rounds are eight blocks apart, so
+# one round's box also clears the spot the next round builds on.
 local _clear(ctx: TestTickContext) {
     level: Level = ctx.get_client_level()
     dx: number = -8
-    while dx <= 8 {
+    while dx <= x2 + 8 - x {
         dy: number = a - 2
         while dy <= y + 1 {
             dz: number = -8
