@@ -1,0 +1,42 @@
+# A 160 ms stall gives the joined client three frames at the game's 20 ticks a second, one per 50 ms
+# (#2232). The toy host draws them and hands the three world ticks they were worth to the next runner
+# tick, so the world's clock the runner tests read gains those three plus the runner tick's own,
+# while the test's own tick count gains only that one: a backlog that the runner drops instead of
+# replaying as the test's ticks (#688, #709, #717). Only the host answers this with an exact count: a
+# real loader's world may catch up by any amount after the sleep, and the runner tests already bound
+# it there.
+step: number = 0
+world: number = 0
+at: number = 0
+before: number = 0
+
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "smoketest" {
+        return
+    }
+    level: Level = ctx.get_client_level()
+    if step == 0 {
+        step = 1
+        before = ctx.elapsed_millis()
+        world = level.get_time()
+        at = ctx.current_tick()
+        ctx.stall(160)
+        ctx.assert(ctx.elapsed_millis() - before >= 150, "A 160 ms stall should move the wall clock by at least 150 ms.")
+        # The frames are drawn, but the world catches up on the next runner tick, not inside this one.
+        ctx.assert(level.get_time() == world, "A stall should not advance the world clock inside the tick.")
+        ctx.assert(ctx.current_tick() == at, "A stall should not run the test's tick.")
+        ctx.not_done()
+        return
+    }
+    if step == 1 {
+        step = 2
+        # One runner tick has run, and the three stalled frames catch the world up with it.
+        ctx.assert(ctx.current_tick() - at == 1, "One runner tick should have run since the stall.")
+        ctx.assert(level.get_time() - world == 4, "Three stalled frames and one runner tick should advance the world clock by four.")
+        ctx.not_done()
+        return
+    }
+    # The backlog was applied once; the next runner tick moves the world clock by its own tick only.
+    ctx.assert(ctx.current_tick() - at == 2, "Two runner ticks should have run since the stall.")
+    ctx.assert(level.get_time() - world == 5, "The stalled frames should not be replayed after the tick that applied them.")
+}

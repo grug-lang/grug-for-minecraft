@@ -1,0 +1,18 @@
+# A stall shorter than the 50 ms one frame takes at the game's 20 ticks a second gives the joined
+# client no frame (#2232). The toy host still moves its wall clock by the time asked, since the
+# thread would really sleep that long, and leaves the world's clock and the test's own tick where
+# they were. Only the host answers this: a real loader's 30 ms sleep is real time, and the frames it
+# does or does not give the client are not what this test models.
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "smoketest" {
+        return
+    }
+    level: Level = ctx.get_client_level()
+    before: number = ctx.elapsed_millis()
+    world: number = level.get_time()
+    at: number = ctx.current_tick()
+    ctx.stall(30)
+    ctx.assert(ctx.elapsed_millis() - before >= 20, "A 30 ms stall should move the wall clock by about 30 ms.")
+    ctx.assert(level.get_time() == world, "A stall shorter than a frame should not advance the world clock.")
+    ctx.assert(ctx.current_tick() == at, "A stall should not run a tick.")
+}
