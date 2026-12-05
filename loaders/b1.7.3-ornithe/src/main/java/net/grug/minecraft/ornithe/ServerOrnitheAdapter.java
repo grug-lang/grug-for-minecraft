@@ -281,6 +281,13 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
                     GrugControlBeta::server, ServerOrnitheAdapter::reportFailure);
 
     /**
+     * Whether a travel has left the joined client somewhere the next test would inherit: its
+     * respawn replaces the player, and the restore's teleport can still be in flight when the next
+     * test starts (#2242). Only a test that travelled sets this.
+     */
+    private boolean travelRestorePending;
+
+    /**
      * The saved-number reads this server makes, which its joined client answers from its own copy
      * of the block entity: a dedicated server holds the simulated copy, not the one the client's
      * frame pass reads (#1162).
@@ -1023,7 +1030,9 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
         if (player.dimension != target) {
             return false;
         }
-        return awaitClientDestination(player, target);
+        boolean arrived = awaitClientDestination(player, target);
+        travelRestorePending = arrived;
+        return arrived;
     }
 
     /**
@@ -1033,9 +1042,11 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
      *
      * <p>The ask carries the three blocks of the player's column, through the same checksum a
      * client-only settle uses ({@link GrugBlockRegion}): an unreceived chunk answers absent, so the
-     * wait ends only once the client's copy is the server's. A server with no starter has no client
-     * to wait for. The deadline bounds a client that never gets the chunk, and the test then fails
-     * with the reason rather than skipping the arm as a host that cannot travel.
+     * wait ends only once the client's copy is the server's. The client's own player must also be
+     * at the server's eye and stay there across two polls, so a client still moving through the
+     * destination does not end the wait early. A server with no starter has no client to wait for.
+     * One deadline bounds both waits, and the test then fails with the reason rather than skipping
+     * the arm as a host that cannot travel.
      */
     @GrugGenerated(
             "the timeout arm: a healthy client holds the destination's blocks within a few frames")
@@ -1074,21 +1085,35 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
         GrugWorldRevision.bump();
         // A respawned client starts its player at the destination's spawn point and moves it to
         // the teleport target when the game applies the move, which can land a tick or two after
-        // it holds the blocks. The next test's room is built around the server's player, so the
-        // wait also holds the client's player there, or the room is built where the client is not
-        // (#2242).
+        // it holds the blocks, and a respawn can replace the player once more after that. The next
+        // test's room is built around the server's player, so the wait also holds the client's
+        // player there, or the room is built where the client is not (#2242).
         Vec3 eye = testPlayerEye(player);
-        long deadline = System.nanoTime() + DESTINATION_BLOCKS_TIMEOUT_NANOS;
+        // One deadline covers the blocks and the player: a dead client spends the wait on one of
+        // them, not twenty seconds on each.
+        long deadline = System.nanoTime() + DESTINATION_TIMEOUT_NANOS;
+        boolean settled = false;
+        // The camera of the previous poll. A single read can catch the client between two
+        // positions, so the wait answers only after two polls agree on the destination.
+        Vec3 previous = null;
         while (System.nanoTime() < deadline) {
-            boolean settled =
-                    GrugLinkArms.callOrReport(
-                            () -> GrugControlBeta.server().worldSettled(ask),
-                            "TestTickContext.set_dimension: ",
-                            true,
-                            ServerOrnitheAdapter::reportFailure);
-            if (settled && clientAt(eye)) {
+            if (!settled) {
+                settled =
+                        GrugLinkArms.callOrReport(
+                                () -> GrugControlBeta.server().worldSettled(ask),
+                                "TestTickContext.set_dimension: ",
+                                true,
+                                ServerOrnitheAdapter::reportFailure);
+                if (!settled) {
+                    previous = null;
+                    continue;
+                }
+            }
+            Vec3 clientCamera = clientCamera();
+            if (arrived(clientCamera, eye, previous)) {
                 return true;
             }
+            previous = clientCamera;
         }
         // The host can travel (the chunk is sent above), so a client that still lacks it is a
         // harness failure, not a version without the dimension: fail the test instead of letting
@@ -1100,30 +1125,43 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
     }
 
     /**
-     * Whether the joined client's own player has followed the travel to {@code eye}, within a
-     * block. The client lands a little below the teleport target while the server's own player is
-     * not ticked during the wait, and the level it left is many blocks away (#2242).
+     * The joined client's own camera, which is its player's eye, or null when the client has no
+     * player to read.
      */
-    @GrugGenerated("the joined-client arm: no test the coverage gate counts has one")
-    private boolean clientAt(Vec3 eye) {
-        Vec3 clientCamera = camera.camera();
-        if (clientCamera == null) {
-            return false;
-        }
-        return Math.abs(clientCamera.x() - eye.x()) <= DESTINATION_EYE_TOLERANCE
-                && Math.abs(clientCamera.y() - eye.y()) <= DESTINATION_EYE_TOLERANCE
-                && Math.abs(clientCamera.z() - eye.z()) <= DESTINATION_EYE_TOLERANCE;
+    private Vec3 clientCamera() {
+        return camera.camera();
+    }
+
+    /**
+     * Whether the joined client has arrived where the server's player is: its camera is within a
+     * block of the server's eye and the previous poll found the same position, so a client still
+     * moving through the level does not end a wait early. The rule is core's and its unit test
+     * covers every arm; a travel only supplies its own loose destination bound and the tight bound
+     * two polls must agree within.
+     */
+    private static boolean arrived(Vec3 camera, Vec3 eye, Vec3 previous) {
+        return GrugTestCamera.arrivedAt(
+                camera,
+                eye,
+                previous,
+                DESTINATION_EYE_TOLERANCE,
+                GrugTestCamera.CAPTURE_EYE_TOLERANCE);
     }
 
     /**
      * How far the joined client's camera may sit from the server's player and still count as having
-     * followed a travel: the client lands within a block of the teleport target, and the level it
-     * left is many blocks away (#2242).
+     * followed a travel: the client can land a fraction of a block from the teleport target while
+     * the server's own player is not ticked during the wait, and the level it left is many blocks
+     * away (#2242). A second poll then has to find the same camera, so a client still moving
+     * through the destination does not end the wait early.
      */
     private static final double DESTINATION_EYE_TOLERANCE = 1.0;
 
-    /** How long a dimension travel waits for the joined client's destination blocks. */
-    private static final long DESTINATION_BLOCKS_TIMEOUT_NANOS = 20_000_000_000L;
+    /**
+     * How long a dimension travel waits for the joined client: the destination's blocks and player
+     * during the travel, and the restored player before the next test.
+     */
+    private static final long DESTINATION_TIMEOUT_NANOS = 20_000_000_000L;
 
     /**
      * Snaps this server's copy of the test player to their block centre, so the room, origin and
@@ -1142,7 +1180,44 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
      */
     @Override
     public void restorePlayerAfterTest() {
-        GrugServerRun.restoreTestPlayer((PlayerEntity) testPlayer());
+        PlayerEntity player = (PlayerEntity) testPlayer();
+        GrugServerRun.restoreTestPlayer(player);
+        if (!travelRestorePending) {
+            return;
+        }
+        travelRestorePending = false;
+        awaitRestoredClient(player);
+    }
+
+    /**
+     * Waits until the joined client is back at the position the restore put the server's player, so
+     * the next test's room is built around a player the client already has (#2242).
+     *
+     * <p>A travel's respawn replaced the client's player, and the restore's teleport can still be
+     * in flight when the next test starts. The camera's answer is read the same way as the
+     * destination's: within a block of the server's eye and unchanged across two polls, so a client
+     * still moving does not end the wait. A client that never arrives fails after one deadline, as
+     * a dead client does during the travel.
+     */
+    @GrugGenerated(
+            "the no-starter, no-player and timeout arms: a traveling test has a joined client")
+    private void awaitRestoredClient(PlayerEntity player) {
+        if (player == null || !GrugControlBeta.server().hasStarter()) {
+            return;
+        }
+        Vec3 eye = testPlayerEye(player);
+        long deadline = System.nanoTime() + DESTINATION_TIMEOUT_NANOS;
+        Vec3 previous = null;
+        while (System.nanoTime() < deadline) {
+            Vec3 clientCamera = clientCamera();
+            if (arrived(clientCamera, eye, previous)) {
+                return;
+            }
+            previous = clientCamera;
+        }
+        reportFailure(
+                "TestTickContext.set_dimension: the joined client did not return to the test's"
+                        + " position within 20 seconds");
     }
 
     /** The world's own tick, as on the other loaders, so a test need not wait for the server. */
