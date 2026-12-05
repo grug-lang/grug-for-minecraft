@@ -3,6 +3,7 @@ package net.grug.minecraft.ornithe;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.loader.api.FabricLoader;
 import net.grug.minecraft.grug.GrugGenerated;
+import net.minecraft.block.entity.FurnaceBlockEntity;
 import net.minecraft.inventory.Inventory;
 import net.minecraft.item.ItemStack;
 
@@ -22,8 +23,8 @@ import java.lang.reflect.Method;
  * removes), gets the removal built from {@code getItem} and {@code setItem}. The a0.2.1 server's
  * furnace is the one inventory with no write of any kind: it implements the server's two-method
  * inventory and keeps its slots in a private array its own tick writes, so that array is written in
- * place, which is all the client's {@code setItem} does before it clamps the stack (#2105). See
- * #1021.
+ * place and then the stack is clamped to the inventory's {@code getMaxStackSize()}, exactly as the
+ * client's {@code setItem} does after its own array write (#2105, #2280). See #1021.
  */
 @GrugGenerated("the server's inventory, which only the dedicated-server job reaches")
 final class GrugInventoryAccess {
@@ -68,8 +69,9 @@ final class GrugInventoryAccess {
 
     /**
      * Writes the a0.2.1 server's furnace, which has no setter to call: its slots are the private
-     * array its own tick reads, so the array is written in place. That is what the client's {@code
-     * setItem} does before it clamps the stack.
+     * array its own tick reads, so the array is written in place and then the stack is clamped to
+     * the furnace's {@code getMaxStackSize()}, which is what the client's {@code setItem} does
+     * after its own array write.
      */
     private static void setFurnaceItem(Inventory inventory, int slot, ItemStack stack) {
         try {
@@ -87,7 +89,11 @@ final class GrugInventoryAccess {
                 throw new IllegalStateException(
                         inventory.getClass().getName() + " holds no inventory array.");
             }
+            FurnaceBlockEntity furnace = (FurnaceBlockEntity) inventory;
             ((ItemStack[]) array)[slot] = stack;
+            if (stack != null && stack.size > furnace.getMaxStackSize()) {
+                stack.size = furnace.getMaxStackSize();
+            }
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException(
                     inventory.getClass().getName()

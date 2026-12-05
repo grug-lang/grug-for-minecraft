@@ -66,6 +66,17 @@ local _check_furnace(ctx: TestTickContext, level: Level, x: number, y: number, z
     ctx.assert(furnace.get_item_count_in_slot(2) == 64, "The result slot should be full.")
     ctx.assert(furnace.insert_item_into_inventory(coal, 0, 1, 4, false) == 0, "A full result slot should refuse a horizontal side.")
     ctx.assert(furnace.insert_item_into_inventory(diamond, 0, 1, 1, false) == 1, "The input slot should still take from above.")
+
+    # set_item_in_slot writes whatever count it is given, while a furnace clamps the stack to its
+    # own stack limit when it stores it. Every loader clamps here: a1.1.2_01 and b1.7.3 in their
+    # furnace's setItem, b1.7.3-stationapi in setStack, 1.2.5 in setInventorySlotContents, and
+    # 1.20.6 in AbstractFurnaceBlockEntity.setItem. The a0.2.1 server's furnace has no setter, so
+    # the array write in GrugInventoryAccess has to clamp too (#2280), which only its dedicated leg
+    # reaches.
+    level.place_block(x + 1, y, z, "minecraft:furnace")
+    clamped: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
+    clamped.set_item_in_slot(0, diamond, 100)
+    ctx.assert(clamped.get_item_count_in_slot(0) == 64, "A count above 64 should be clamped to the furnace's stack limit.")
 }
 
 # A vanilla brewing stand is the reference's sided four-slot tile: the ingredient slot from above
