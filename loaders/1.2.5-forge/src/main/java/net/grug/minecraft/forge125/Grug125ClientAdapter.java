@@ -529,15 +529,15 @@ public class Grug125ClientAdapter extends Grug125Adapter {
     public boolean isWorldSettled() {
         // What the client owes is the simulated world's current block, not the one the test placed.
         Object simulated = getLevel();
-        // Asked now as well as per frame: the runner runs up to 10 ticks for a frame, so a change a
-        // test just made has not been in a frame yet, and only the renderer's list knows it.
-        // The client and the server share this loader's world, so a placed block is there, but the
-        // settlement still waits for a frame that shows it. Both answers are combined inside
-        // GrugRenderSettle, whose unit test covers every combination, so no branch here depends on
-        // whether an edit happened to be owed. The block answer refreshes from the world it is
-        // given first, so it compares the client against what the world holds now. See #804.
+        // The poll asks about the hand and nothing the renderer still owes. The runner runs up to
+        // 10 ticks for a frame, so a held item changed on one of them starts a rise no frame has
+        // drawn, and the frames counted so far would let a capture read the hand from before it.
+        // A visible dirty chunk is the next frame's work, which it drains at its HEAD before
+        // drawing, and the frame hook counts the frame that still had one; asking for it here reset
+        // the two-idle-frame count on every poll while the world's own simulation kept a chunk
+        // dirty, which is #2203's wait that never ended. See #804, #961 and #2203.
         return renderSettle.settledNow(
-                frameHadPendingWork(ModLoader.getMinecraftInstance()),
+                handMovedNow(ModLoader.getMinecraftInstance()),
                 blockSync.settled((x, y, z) -> getBlock(simulated, x, y, z)),
                 screenIdentityForTest());
     }
@@ -671,6 +671,27 @@ public class Grug125ClientAdapter extends Grug125Adapter {
     }
 
     /**
+     * Whether the hand moved after the frame that finished last, which is the work a settle poll
+     * asks about. The rise a held item change starts can finish inside one frame's batch of ticks,
+     * so no frame hook may ever see the pair differ; the poll is what holds the answer back until
+     * two frames have been drawn after it (#961, #2203).
+     *
+     * <p>A client with no renderer or player draws no frame a capture could read, and every frame
+     * it did draw was counted busy by {@link #frameHadPendingWork}, so the answer is true for it
+     * too. That guard is unreachable from a test's settle wait, which runs in a world with a
+     * player.
+     */
+    @GrugGenerated(
+            "the no-renderer and no-player arms: a settle wait runs in a world with a player")
+    private boolean handMovedNow(Minecraft minecraft) {
+        EntityPlayer player = minecraft.thePlayer;
+        if (minecraft.renderGlobal == null || player == null) {
+            return true;
+        }
+        return handMoved(minecraft, player);
+    }
+
+    /**
      * Whether the client's first-person hand is still easing into place, so the frame it just drew
      * is not one a capture may read.
      *
@@ -681,10 +702,10 @@ public class Grug125ClientAdapter extends Grug125Adapter {
      * its rise (#961). A frame whose pair is equal draws the hand at rest, which is the pose every
      * golden was accepted with. See {@link GrugRenderSettle#handMoved}.
      *
-     * <p>Its only caller reaches it once the core answer says a player exists, so it reads the
-     * renderer and the player without a guard of its own. The frame hook and the settle ask both
-     * run that caller, {@code frameHadPendingWork}, so the hand is read when the question is asked
-     * as well as at the end of a frame.
+     * <p>Its two callers have already returned when the renderer or the player is missing: the
+     * frame hook asks after {@link #frameHadPendingWork} proved both, and the settle poll through
+     * {@link #handMovedNow}, so the renderer it reads is the one a client with a world has and it
+     * carries no guard of its own.
      */
     private boolean handMoved(Minecraft minecraft, EntityPlayer player) {
         return GrugRenderSettle.handMoved(
