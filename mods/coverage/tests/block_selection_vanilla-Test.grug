@@ -1,7 +1,8 @@
 # A vanilla block's selection box comes from the game, not from a grug shape, so a corner point of
 # a stone cube is inside it on every client. The smoketest keeps no vanilla box and marks the call
 # STUBBED, but the point is inside the full cube the host guesses in both places. A dedicated
-# server has no vanilla outline to ask about, so the test ends there (#2236).
+# server's vanilla arm is #2292's: the a1 and b1.7.3 ornithe servers throw there, so the test ends
+# on a dedicated leg until that fix lands.
 placed: bool = false
 waited: number = 0
 
@@ -12,8 +13,10 @@ export init(ctx: TestInitContext) {
 }
 
 export tick(ctx: TestTickContext) {
-    # The vanilla box belongs to the client's outline; a dedicated server answers only a grug
-    # block's own shape, so asking it there would see a client-only method on the older loaders.
+    # The vanilla box belongs to the client's outline. A dedicated a1.1.2_01 or b1.7.3 ornithe
+    # server calls the client-only Block.getOutlineShape and throws (#2292); StationAPI asks the
+    # bounding box and answers, and 1.20.6 and 1.2.5 answer through their own paths. The arm stays
+    # skipped on every dedicated leg until #2292 lands.
     if me.on_dedicated_server() {
         return
     }
