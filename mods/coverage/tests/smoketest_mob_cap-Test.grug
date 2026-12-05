@@ -1,0 +1,30 @@
+# The smoketest host's own answer for Level.get_mob_cap and Level.has_mob_category (#2221): the host
+# models one version, named "smoketest", which is neither Alpha nor 1.20.6, so its caps are the Beta
+# 1.7.3 and 1.2.5 rule over its one player's chunks. Those 289 chunks within 8 of the player are 17 by
+# 17, and 70, 15 and 5 scaled by them and divided by 256 floor to 79, 16 and 5, the numbers the
+# contract states for one player alone. Every category exists, and a name that is no category answers
+# false rather than erroring, because a mod that lists the categories asks first. The caps do not move
+# with the counts: a spawn changes count_mobs and leaves get_mob_cap alone, which is the pair the
+# overlay draws and the spawner compares. The real loaders answer their own numbers in mob_cap-Test,
+# which its loader guard keeps the host out of.
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "smoketest" {
+        return
+    }
+    level: Level = ctx.get_client_level()
+    ctx.assert(level.has_mob_category("hostile"), "The host should have hostile mobs.")
+    ctx.assert(level.has_mob_category("passive"), "The host should have passive mobs.")
+    ctx.assert(level.has_mob_category("water"), "The host should have water mobs.")
+    ctx.assert(not level.has_mob_category("ghost"), "A name that is no category should not be one.")
+    ctx.assert(not level.has_mob_category(""), "The empty name should not be a category.")
+
+    ctx.assert(level.get_mob_cap("hostile") == 79, "One player alone should give the Beta hostile cap.")
+    ctx.assert(level.get_mob_cap("passive") == 16, "One player alone should give the Beta passive cap.")
+    ctx.assert(level.get_mob_cap("water") == 5, "One player alone should give the Beta water cap.")
+
+    origin: Vec3 = ctx.get_origin()
+    ctx.spawn_mob(level, "Pig", origin.x() + 3, origin.y(), origin.z() + 3)
+    ctx.assert(level.count_mobs("passive") == 1, "The host's passive count should be its one spawn.")
+    ctx.assert(level.count_mobs("hostile") == 0, "A pig should not count as a hostile mob.")
+    ctx.assert(level.get_mob_cap("passive") == 16, "A spawn should leave the passive cap alone.")
+}
