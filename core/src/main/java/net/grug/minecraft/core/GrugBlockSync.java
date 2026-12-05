@@ -97,6 +97,11 @@ public final class GrugBlockSync {
         return true;
     }
 
+    /** How many edits the client is still owed, for a loader's settle diagnostic. See #2203. */
+    public synchronized int owedCount() {
+        return owed.size();
+    }
+
     /** Whether every edit a test made has been seen in the client's copy, as of the last answer. */
     public synchronized boolean settled() {
         return owed.isEmpty();

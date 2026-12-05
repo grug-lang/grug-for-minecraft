@@ -43,6 +43,7 @@ import net.grug.minecraft.ornithe.block.GrugBlock;
 import net.grug.minecraft.ornithe.block.GrugBlockEntityNbtAccess;
 import net.grug.minecraft.ornithe.block.GrugBoxRenderer;
 import net.grug.minecraft.ornithe.block.entity.GrugBlockEntity;
+import net.grug.minecraft.ornithe.client.GrugAlphaSettleDiag;
 import net.grug.minecraft.ornithe.client.GrugClientPlayer;
 import net.grug.minecraft.ornithe.client.GrugGuiScale;
 import net.grug.minecraft.ornithe.client.GrugOverlayHost;
@@ -1950,10 +1951,15 @@ public class OrnitheAdapter implements ModLoaderAdapter {
         // GrugRenderSettle, whose unit test covers every combination, so no branch here depends on
         // whether an edit happened to be owed. The block answer refreshes from the world it is
         // given first, so it compares the client against what the world holds now. See #804.
-        return renderSettle.settledNow(
-                frameHadPendingWork(),
-                blockSync.settled((x, y, z) -> getBlock(simulated, x, y, z)),
-                screenIdentityForTest());
+        // Diagnostic for #2203: the three answers are hoisted so one log line can name which of
+        // them
+        // was false, and the order they are read in is unchanged.
+        boolean workPendingNow = frameHadPendingWork();
+        boolean blocksIdle = blockSync.settled((x, y, z) -> getBlock(simulated, x, y, z));
+        long screenNow = screenIdentityForTest();
+        boolean answer = renderSettle.settledNow(workPendingNow, blocksIdle, screenNow);
+        logSettleState(workPendingNow, blocksIdle, screenNow, answer);
+        return answer;
     }
 
     @Override
@@ -1973,14 +1979,187 @@ public class OrnitheAdapter implements ModLoaderAdapter {
         // test runner of its own, so its control run owns the view too (#1161). The two flags are
         // combined with a non-short-circuit | so a client run and a joined client both evaluate
         // the control-run answer.
-        renderSettle.onFrame(
+        boolean frameBusy =
                 GrugTestCamera.frameBusy(
                         frameHadPendingWork(),
                         testPlayerSnapped | GrugClientHooks.isControlRunActive(),
                         testPlayer(),
-                        CAMERA_VIEW),
-                blocksPending,
-                screenIdentityForTest());
+                        CAMERA_VIEW);
+        long screen = screenIdentityForTest();
+        renderSettle.onFrame(frameBusy, blocksPending, screen);
+        countFrameForSettleLog(frameBusy, blocksPending, screen);
+    }
+
+    // Diagnostic for #2203, removed with the branch. A settle wait in the a1 installed leg stays
+    // false for a whole 946-tick window, and the answer to which arm of settledNow stays false is
+    // decided by what the frames saw, which only a frame hook can count. While a wait is unresolved
+    // the poll writes at most one line a second, and it writes the last state when the wait
+    // resolves,
+    // so a red job's log names the component and a green job's log says what a normal resolve looks
+    // like. Everything here reads only, so a diagnostic run settles exactly as a normal run does.
+
+    /** One diagnostic line a second at most, while a settle wait is unresolved. */
+    private static final long SETTLE_LOG_PERIOD_NANOS = 1_000_000_000L;
+
+    private long settleLogLastNanos;
+    private long settleLogFramesAtLast;
+    private boolean settleLogEverAnswered;
+    private boolean settleLogLastAnswer;
+    private long diagFramesSinceLog;
+    private long diagBusyFramesSinceLog;
+    private long diagBlockFramesSinceLog;
+    private long diagHandFramesSinceLog;
+    private int diagMaxDirtyVisible;
+    private int diagMaxDirtyTotal;
+    private int diagLastDirtyVisible;
+    private int diagLastDirtyTotal;
+    private boolean diagLastHandMoved;
+    private long diagLastFrameScreen;
+    private boolean diagLastFrameBusy;
+
+    /** One completed frame, counted for the line the next settle poll writes. */
+    @GrugGenerated("diagnostic for #2203, never merged")
+    private void countFrameForSettleLog(boolean frameBusy, boolean blocksPending, long screen) {
+        diagFramesSinceLog++;
+        if (frameBusy) {
+            diagBusyFramesSinceLog++;
+        }
+        if (blocksPending) {
+            diagBlockFramesSinceLog++;
+        }
+        Minecraft minecraft = MinecraftInstance.get();
+        World world = minecraft.world;
+        WorldRenderer renderer = minecraft.worldRenderer;
+        PlayerEntity player = GrugClientPlayer.of(minecraft);
+        if (world == null || renderer == null || player == null) {
+            return;
+        }
+        int visible = 0;
+        int total = 0;
+        for (Object entry : ((WorldRendererAccess) renderer).grug$dirtyChunks()) {
+            total++;
+            RenderChunk chunk = (RenderChunk) entry;
+            if (chunk.visible) {
+                visible++;
+            }
+        }
+        if (handMoved(minecraft, player)) {
+            diagHandFramesSinceLog++;
+        }
+        diagLastDirtyVisible = visible;
+        diagLastDirtyTotal = total;
+        diagMaxDirtyVisible = Math.max(diagMaxDirtyVisible, visible);
+        diagMaxDirtyTotal = Math.max(diagMaxDirtyTotal, total);
+        diagLastHandMoved = handMoved(minecraft, player);
+        diagLastFrameScreen = screen;
+        diagLastFrameBusy = frameBusy;
+    }
+
+    /**
+     * Writes the settle state of one poll, at most once a second while the answer is false and once
+     * when it turns true, so a wait that never comes true spends the log on the values that hold it
+     * false rather than on every tick. See #2203.
+     */
+    @GrugGenerated("diagnostic for #2203, never merged")
+    private void logSettleState(
+            boolean workPendingNow, boolean blocksIdle, long screenNow, boolean answer) {
+        long now = System.nanoTime();
+        if (answer) {
+            if (settleLogEverAnswered && settleLogLastAnswer) {
+                return;
+            }
+        } else if (settleLogLastNanos != 0 && now - settleLogLastNanos < SETTLE_LOG_PERIOD_NANOS) {
+            return;
+        }
+        Minecraft minecraft = MinecraftInstance.get();
+        World world = minecraft.world;
+        WorldRenderer renderer = minecraft.worldRenderer;
+        PlayerEntity player = GrugClientPlayer.of(minecraft);
+        long ticks = world == null ? -1 : world.ticks;
+        long frames = renderSettle.framesDrawn();
+        String hand = "absent";
+        if (player != null) {
+            ItemInHandRendererAccess handRenderer =
+                    (ItemInHandRendererAccess) minecraft.gameRenderer.itemInHandRenderer;
+            hand =
+                    handRenderer.grug$handHeight()
+                            + "/"
+                            + handRenderer.grug$lastHandHeight()
+                            + " swing "
+                            + player.getAttackAnimationProgress(1.0F)
+                            + "/"
+                            + player.getAttackAnimationProgress(0.0F);
+        }
+        GrugModLoader.LOGGER.info(
+                "[GRUG SETTLE] answer="
+                        + answer
+                        + " workPendingNow="
+                        + workPendingNow
+                        + " blocksIdle="
+                        + blocksIdle
+                        + " owed="
+                        + blockSync.owedCount()
+                        + " screenNow="
+                        + screenNow
+                        + " frameScreen="
+                        + renderSettle.lastFrameScreen()
+                        + " lastFrameScreen="
+                        + diagLastFrameScreen
+                        + " frames="
+                        + frames
+                        + " (+"
+                        + (frames - settleLogFramesAtLast)
+                        + ") lastBusyFrame="
+                        + renderSettle.lastBusyFrame()
+                        + " busyFrames=+"
+                        + diagBusyFramesSinceLog
+                        + " of +"
+                        + diagFramesSinceLog
+                        + " blockFrames=+"
+                        + diagBlockFramesSinceLog
+                        + " handFrames=+"
+                        + diagHandFramesSinceLog
+                        + " dirty=+"
+                        + diagMaxDirtyVisible
+                        + "/"
+                        + diagMaxDirtyTotal
+                        + "(visible) now "
+                        + diagLastDirtyVisible
+                        + "/"
+                        + diagLastDirtyTotal
+                        + " handMoved="
+                        + diagLastHandMoved
+                        + " hand="
+                        + hand
+                        + " lastFrameBusy="
+                        + diagLastFrameBusy
+                        + " force=+"
+                        + GrugAlphaSettleDiag.forceRuns
+                        + " compiled=+"
+                        + GrugAlphaSettleDiag.forceCompiled
+                        + " lastForce="
+                        + GrugAlphaSettleDiag.lastForceBefore
+                        + "->"
+                        + GrugAlphaSettleDiag.lastForceAfter
+                        + " world="
+                        + (world != null)
+                        + " renderer="
+                        + (renderer != null)
+                        + " player="
+                        + (player != null)
+                        + " ticks="
+                        + ticks);
+        settleLogLastNanos = now;
+        settleLogEverAnswered = true;
+        settleLogLastAnswer = answer;
+        settleLogFramesAtLast = frames;
+        diagFramesSinceLog = 0;
+        diagBusyFramesSinceLog = 0;
+        diagBlockFramesSinceLog = 0;
+        diagHandFramesSinceLog = 0;
+        diagMaxDirtyVisible = 0;
+        diagMaxDirtyTotal = 0;
+        GrugAlphaSettleDiag.resetCounters();
     }
 
     /**

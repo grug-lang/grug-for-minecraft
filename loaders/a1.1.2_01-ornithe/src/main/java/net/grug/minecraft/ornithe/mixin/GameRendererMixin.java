@@ -84,7 +84,12 @@ public class GameRendererMixin {
     private static void grug$forceChunkCompiles(Minecraft minecraft) {
         PlayerEntity player = GrugClientPlayer.of(minecraft);
         if (player != null && minecraft.worldRenderer != null) {
+            // Diagnostic for #2203: how many dirty chunks the pass found and cleared, so a settle
+            // that never comes true can be told from a pass that never compiled its list.
+            int before = ((WorldRendererAccess) minecraft.worldRenderer).grug$dirtyChunks().size();
             minecraft.worldRenderer.compileChunks(player, true);
+            int after = ((WorldRendererAccess) minecraft.worldRenderer).grug$dirtyChunks().size();
+            net.grug.minecraft.ornithe.client.GrugAlphaSettleDiag.forcePass(before, after);
         }
     }
 

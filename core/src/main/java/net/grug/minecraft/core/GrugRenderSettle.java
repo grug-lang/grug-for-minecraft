@@ -106,6 +106,21 @@ public final class GrugRenderSettle {
     }
 
     /**
+     * The value {@link #frames} had when the frame that finished last had work in it, for a
+     * loader's settle diagnostic that has to say which half of {@link #settled} failed. See #2203.
+     */
+    public synchronized long lastBusyFrame() {
+        return lastBusyFrame;
+    }
+
+    /**
+     * The screen the frame that finished last was drawn with, for the same diagnostic. See #2203.
+     */
+    public synchronized long lastFrameScreen() {
+        return frameScreen;
+    }
+
+    /**
      * Notes that work for the renderer has just been made, which the next frames have not seen yet,
      * so the frame a capture would read is not settled until two frames after it have ended idle.
      *
