@@ -81,7 +81,7 @@ public final class GrugControlStation {
             // travelled to another dimension is in that world's list, not the overworld's, so the
             // world asked is the one holding them (#2158).
             PlayerEntity player = PLAYERS.get((Connection) starter);
-            World world = player == null ? null : player.world;
+            World world = (World) GrugLinkArms.worldOf(player, p -> p.world);
             return GrugLinkArms.deliverIf(
                     GrugLinkArms.stillHere(player, world, found -> new ArrayList<>(found.players)),
                     (Connection) starter,

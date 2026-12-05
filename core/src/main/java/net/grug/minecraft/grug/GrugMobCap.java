@@ -33,8 +33,20 @@ public final class GrugMobCap {
      * coordinates are {@code chunkXs[i], chunkZs[i]}: two players near one another share chunks.
      */
     public static int eligibleChunks(int[] chunkXs, int[] chunkZs) {
+        return eligibleChunks(chunkXs, chunkZs, null);
+    }
+
+    /**
+     * {@link #eligibleChunks(int[], int[])} over the players whose {@code dead} entry is false, or
+     * every player when {@code dead} is null. A dimension change can leave a dead copy of the
+     * client's own player in its level's list, and a dead player is not a spawn anchor (#2158).
+     */
+    public static int eligibleChunks(int[] chunkXs, int[] chunkZs, boolean[] dead) {
         Set<Long> chunks = new HashSet<>();
         for (int i = 0; i < chunkXs.length; i++) {
+            if (dead != null && dead[i]) {
+                continue;
+            }
             for (int dx = -8; dx <= 8; dx++) {
                 for (int dz = -8; dz <= 8; dz++) {
                     chunks.add(
