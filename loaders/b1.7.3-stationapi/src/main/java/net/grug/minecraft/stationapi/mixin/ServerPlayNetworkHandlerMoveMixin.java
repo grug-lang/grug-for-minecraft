@@ -1,0 +1,130 @@
+package net.grug.minecraft.stationapi.mixin;
+
+import net.grug.minecraft.grug.GrugGenerated;
+import net.grug.minecraft.stationapi.GrugDimensionMoveAccess;
+import net.grug.minecraft.stationapi.server.GrugDimensionMove;
+import net.minecraft.entity.player.ServerPlayerEntity;
+import net.minecraft.network.packet.play.PlayerMovePacket;
+import net.minecraft.server.network.ServerPlayNetworkHandler;
+
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+
+/**
+ * Tolerates the world-spawn moves a joined client's test dimension travel leaves queued (#2273).
+ *
+ * <p>Beta 1.7.3's {@code onPlayerMove} disconnects a player whose move is over the ten-block limit
+ * from the positions the server set, and a travel's respawn and destination can arrive while the
+ * client's own spawn moves are still queued. An over-limit move while the test travel armed the
+ * guard is answered the way the game's own "moved wrongly" branch does: the server sends the
+ * position it answered, so the client adopts the destination instead of staying at the world spawn,
+ * and the move is dropped. The landing packet that adopts the destination does not end the
+ * tolerance, and the first move inside the limit after it does, so every move the burst carries is
+ * answered. {@link GrugDimensionMove#LIMIT} bounds the tolerance, and a respawn clears it, so every
+ * other move keeps the game's own disconnect.
+ */
+@GrugGenerated(
+        "a mixin merged into the game's server handler, which the game runs; "
+                + "coverage/tests/set_dimension-Test.grug is its test")
+@Mixin(ServerPlayNetworkHandler.class)
+public abstract class ServerPlayNetworkHandlerMoveMixin implements GrugDimensionMoveAccess {
+
+    @Shadow private ServerPlayerEntity player;
+    @Shadow private boolean teleported;
+    @Shadow private double teleportTargetX;
+    @Shadow private double teleportTargetY;
+    @Shadow private double teleportTargetZ;
+
+    @Unique private GrugDimensionMove grug$dimensionMove;
+
+    @Override
+    public void grug$armDimensionMove() {
+        grug$dimensionMoveState().arm();
+    }
+
+    @Override
+    public void grug$disarmDimensionMove() {
+        grug$dimensionMoveState().disarm();
+    }
+
+    @Unique
+    private GrugDimensionMove grug$dimensionMoveState() {
+        GrugDimensionMove state = this.grug$dimensionMove;
+        if (state == null) {
+            state = new GrugDimensionMove();
+            this.grug$dimensionMove = state;
+        }
+        return state;
+    }
+
+    @Inject(method = "onPlayerMove", at = @At("HEAD"), cancellable = true)
+    private void grug$tolerateTravelMove(PlayerMovePacket packet, CallbackInfo ci) {
+        GrugDimensionMove state = grug$dimensionMoveState();
+        if (!state.isArmed()) {
+            return;
+        }
+        if (!this.teleported && !grug$landsOnTarget(packet)) {
+            // The game ignores a move that has not reached the teleport target yet, so the burst
+            // can still be answered when it arrives after this one.
+            return;
+        }
+        boolean landing = !this.teleported;
+        boolean hasPosition =
+                packet.changePosition && !(packet.y == -999.0 && packet.eyeHeight == -999.0);
+        if (hasPosition) {
+            double dx = packet.x - this.player.x;
+            double dy = packet.y - this.player.y;
+            double dz = packet.z - this.player.z;
+            if (dx * dx + dy * dy + dz * dz > 100.0) {
+                if (state.tolerateOverLimit()) {
+                    System.out.println(
+                            "[GRUG CI] tolerated move "
+                                    + state.tolerated()
+                                    + " of a dimension travel: client at "
+                                    + packet.x
+                                    + ", "
+                                    + packet.y
+                                    + ", "
+                                    + packet.z
+                                    + ", server at "
+                                    + this.player.x
+                                    + ", "
+                                    + this.player.y
+                                    + ", "
+                                    + this.player.z
+                                    + "; resending the server's position");
+                    // The game's own resync, as its "moved wrongly" branch does: the client adopts
+                    // the position the server answered instead of staying at the world spawn.
+                    ((ServerPlayNetworkHandler) (Object) this)
+                            .teleport(
+                                    this.player.x,
+                                    this.player.y,
+                                    this.player.z,
+                                    this.player.yaw,
+                                    this.player.pitch);
+                    ci.cancel();
+                }
+                return;
+            }
+        }
+        if (!landing) {
+            state.moveInLimit();
+        }
+    }
+
+    /**
+     * Whether this packet is the one the game's own {@code teleported} flag waits for: the client
+     * reporting exactly the teleport target.
+     */
+    @Unique
+    private boolean grug$landsOnTarget(PlayerMovePacket packet) {
+        double dy = packet.y - this.teleportTargetY;
+        return packet.x == this.teleportTargetX
+                && dy * dy < 0.01
+                && packet.z == this.teleportTargetZ;
+    }
+}
