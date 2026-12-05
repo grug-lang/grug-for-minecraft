@@ -937,11 +937,20 @@ static bool dimension_name_ok(const char* name) {
     rest += prefix_len;
     const char* tilde = strchr(rest, '~');
     if (!tilde) {
-        if (*rest == '-' || *rest == '+') rest++;
+        bool negative = *rest == '-';
+        if (negative || *rest == '+') rest++;
         if (!*rest) return false;
-        for (const char* p = rest; *p; p++)
-            if (!isdigit((unsigned char)*p)) return false;
-        return true;
+        // Only the ASCII digits, and only a number the host's Integer.parseInt accepts: a value
+        // outside int is a typo the host reports, so a toy host that answered false would let a
+        // test skip here and fail in CI. The digits are the ones GrugLevelKey.ofNumber writes.
+        unsigned long long magnitude = 0;
+        for (const char* p = rest; *p; p++) {
+            if (*p < '0' || *p > '9') return false;
+            unsigned digit = (unsigned)(*p - '0');
+            if (magnitude > (2147483648ULL - digit) / 10) return false;
+            magnitude = magnitude * 10 + digit;
+        }
+        return magnitude <= (negative ? 2147483648ULL : 2147483647ULL);
     }
     if (tilde == rest) return false;
     if (!tilde[1]) return false;
