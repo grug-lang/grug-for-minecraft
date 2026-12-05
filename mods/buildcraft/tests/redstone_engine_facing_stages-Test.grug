@@ -6,17 +6,19 @@
 # in the green stage (251 to 500 of 1000 energy) and the second six in the red stage (over 750), facing
 # 0 at the right and 5 at the left, since the camera looks towards +z, each with its plate out at a
 # progress of 0.5. The energy is set near the top of the stage, 495 and 995, so the one energy an
-# unpowered engine loses each tick cannot take it out of the stage while the capture's wait runs, and
-# the wait asks for the stage rather than for that number. The reference run has no grug saved data,
-# so it sets the real TileEngine's "orientation", "progress" and "energy" through its NBT, and
-# ctx.load_nbt replaces the engine with one loaded from it and redraws the block.
+# unpowered engine loses each tick cannot take it out of the stage before the 200-tick bound on the
+# wait after the set, and the port's wait asks for the stage rather than for that number. The
+# reference run has no grug saved data, so it sets the real TileEngine's "orientation", "progress" and
+# "energy" through its NBT, and ctx.load_nbt replaces the engine with one loaded from it and redraws
+# the block.
 # The capture stops high on the screen because the runner prints each test's name to the chat on
 # every loader but 1.2.5, and that readout grows to ten lines of 27 pixels once a repeat has run, so
 # anything below about y=250 holds text in a later repeat. Each capture first lets the engines at rest
-# settle, be meshed and take the light, then sets the six engines' numbers once and waits only for the
-# client's copy of them, which is the copy the frame pass draws, and for a frame drawn after it: the
-# energy is a number that pass reads, so no mesh and no light depends on it, and the full settle is not
-# repeated for it. See _showed, _drawn and #1811.
+# settle, be meshed and take the light, then sets the six engines' numbers once and waits only for a
+# frame drawn after the set: the energy is a number the frame pass reads, so no mesh and no light
+# depends on it, and the full settle is not repeated for it. The port also waits for its client's
+# copy of the numbers first, which is the copy the frame pass draws; the reference writes them into
+# the client's own level, so its _drawn follows _ready directly. See _showed, _drawn and #1811.
 # Every wait in this file is bounded in ticks, because none of them can be satisfied late: an
 # unpowered engine only loses energy, so a copy that never takes the set, or a frame not drawn before
 # the stage has gone, leaves a wait that can never be satisfied, and the tick budget then reported
@@ -32,8 +34,9 @@ ez: number = 0
 capture: number = 0
 
 # Whether the capture's orientation, progress and energy have been set. A capture needs the scene
-# settled and lit before them, which is _ready, the client's copy of them after, which is _showed, and
-# a frame drawn after that copy, which is _drawn.
+# settled and lit before them, which is _ready, the port's client copy of them after, which is
+# _showed, and a frame drawn after the set, which is _drawn. The reference's set lands in the client's
+# own level, so it has no copy to wait on and its _drawn follows _ready directly.
 changed: bool = false
 
 # Whether the block swap that gives the renderer work after the numbers are set has been made. See
@@ -45,12 +48,13 @@ swapped: bool = false
 # satisfied late, which is why every one of them is bounded: an unpowered engine loses one energy a
 # tick, so the client's copy leaves the capture's stage 244 ticks after the set, and a copy that
 # never takes the set has no stage to wait for at all. See _ready, _showed, _drawn and #2181.
-# The bound on the two waits after the numbers are set is 200 ticks, inside that 244, so the failure
-# names the copy while the energy it reports still belongs to the stage the capture asked for, and it
-# is far past the packet and the two frames either wait needs. The bound on the scene's own wait is
-# 1500 ticks, because a busy runner builds and meshes the room for a while; a scene that is not ready
-# in three quarters of the whole budget is not going to be. Each is cut to the ticks left before the
-# budget, less 50, so a wait that starts late in the test still names itself before the budget does.
+# The bound on the waits after the numbers are set is 200 ticks, inside that 244, so however slow the
+# settle is the energy cannot leave the stage the capture asked for: 995 less 199 is 796, still red,
+# and 495 less 199 is 296, still green. It is far past the packet and the frames either wait needs.
+# The bound on the scene's own wait is 1500 ticks, because a busy runner builds and meshes the room for
+# a while; a scene that is not ready in three quarters of the whole budget is not going to be. Each is
+# cut to the ticks left before the budget, less 50, so a wait that starts late in the test still names
+# itself before the budget does.
 ready_ticks: number = 0
 copy_ticks: number = 0
 drawn_ticks: number = 0
@@ -82,8 +86,8 @@ export tick(ctx: TestTickContext) {
 
     # The scene is settled, meshed and lit once, with every engine at rest and facing up, before any
     # energy is set. The energy is only a number the frame pass reads, so nothing is settled for it a
-    # second time: the wait after it is the client's own copy, which is the copy that pass reads, and
-    # then a frame drawn after it. See _ready, _showed and _drawn.
+    # second time: the port waits for its client's copy, which is the copy that pass reads, and both
+    # runs then wait for a frame drawn after the set. See _ready, _showed and _drawn.
     if not changed {
         if not _ready(ctx) {
             ready_ticks = ready_ticks + 1
@@ -103,31 +107,11 @@ export tick(ctx: TestTickContext) {
         swapped = false
         copy_ticks = 0
         drawn_ticks = 0
-        if me.is_reference() {
-            # The reference's engines are the real TileEngine, and load_nbt replaced each one with a
-            # tile loaded from its NBT and redrew the block, so its capture has to wait for frames
-            # drawn after that edit, which is a settle wait again. There is no grug saved number to
-            # wait on instead: set_saved_number is the port's, and client_saved_number answers 0 for
-            # a copy that never saved one. The wait stays short because the reference run is a client
-            # leg, where each of these calls is local.
-            settled_ticks = 0
-            remeshed = false
-        }
         ctx.not_done()
         return
     }
 
-    if me.is_reference() {
-        if not _ready(ctx) {
-            ready_ticks = ready_ticks + 1
-            if ready_ticks >= Math.min(1500, 1950 - ctx.current_tick()) {
-                ctx.assert(false, _ready_message())
-                return
-            }
-            ctx.not_done()
-            return
-        }
-    } else {
+    if not me.is_reference() {
         if not _showed(ctx) {
             copy_ticks = copy_ticks + 1
             if copy_ticks >= Math.min(200, 1950 - ctx.current_tick()) {
@@ -137,15 +121,15 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
-        if not _drawn(ctx) {
-            drawn_ticks = drawn_ticks + 1
-            if drawn_ticks >= Math.min(200, 1950 - ctx.current_tick()) {
-                ctx.assert(false, _drawn_message())
-                return
-            }
-            ctx.not_done()
+    }
+    if not _drawn(ctx) {
+        drawn_ticks = drawn_ticks + 1
+        if drawn_ticks >= Math.min(200, 1950 - ctx.current_tick()) {
+            ctx.assert(false, _drawn_message())
             return
         }
+        ctx.not_done()
+        return
     }
 
     # Both runs compare against the same committed pixels, because the port draws the engine from the
@@ -238,15 +222,17 @@ local _showed(ctx: TestTickContext) bool {
     return true
 }
 
-# Whether a frame has been drawn since the client's copy held the numbers. A client's copy is the copy
-# its own process writes, so _showed answers on the very tick the numbers are set, and a capture then
-# reads the framebuffer of the frame drawn before them: the four client legs of #1812, 1.2.5-forge,
+# Whether a frame has been drawn since the numbers were set. The port's own copy is the copy its
+# process writes, so _showed answers on the very tick the numbers are set, and a capture then reads
+# the framebuffer of the frame drawn before them: the four client legs of #1812, 1.2.5-forge,
 # a1.1.2_01-ornithe, b1.7.3-ornithe and b1.7.3-stationapi, drew all six engines at rest with the
-# numbers already in the copy, while every dedicated leg passed. A block swap outside the crop is work
-# the renderer owes, so a settled answer can only come from a frame drawn after the set, and that
-# frame's pass reads the numbers. The light has not changed since _ready, so that wait is not repeated.
-# The wait that calls this is bounded, because a settle that never came left the copy's energy falling
-# out of its stage and then no wait could be satisfied (#2181).
+# numbers already in the copy, while every dedicated leg passed. The reference writes into the
+# client's own level, so its set is a redraw the renderer owes. A block swap outside the crop is work
+# the renderer owes either way, so a settled answer can only come from a frame drawn after the set,
+# and that frame's pass reads the numbers. The light has not changed since _ready, so that wait is not
+# repeated. The wait that calls this is bounded, because a settle that never came left the energy
+# falling out of its stage and then no wait could be satisfied (#2181), and a bound inside the stage's
+# 244 ticks is also what keeps the captured frame in the stage however slow the settle is.
 local _drawn(ctx: TestTickContext) bool {
     if not swapped {
         _force_remesh(ctx)
@@ -346,11 +332,11 @@ local _ready_message() string {
 }
 
 # Whether the frame is ready for a capture: the same waits as coverage_render-Test.grug, for the
-# light to settle, for the section to be meshed again from it, and for that mesh to be drawn. The port
-# runs it before the engines' numbers are set, which says the scene they are drawn on is the settled
-# one; the reference runs it after load_nbt too, where its swap is also the anchor for the edit. The
-# port's anchor is _drawn. None of these waits can be satisfied late, so the caller bounds them, and
-# each false return records which wait it was for _ready_message (#2181).
+# light to settle, for the section to be meshed again from it, and for that mesh to be drawn. Both
+# runs call it before the engines' numbers are set, which says the scene they are drawn on is the
+# settled one; the anchor for the set itself is _drawn, because a redraw or a swap is what makes a
+# settle answer count a frame drawn after it. None of these waits can be satisfied late, so the caller
+# bounds them, and each false return records which wait it was for _ready_message (#2181).
 local _ready(ctx: TestTickContext) bool {
     if not ctx.world_settled() {
         settled_ticks = 0
