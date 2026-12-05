@@ -2889,13 +2889,22 @@ public class OrnitheAdapter implements ModLoaderAdapter {
         // The game itself asks this after the block's state has set its shape, which is what the
         // world relies on before it draws the outline.
         block.updateShape(world, blockX, blockY, blockZ);
-        // A dedicated server's Block has no outline method, so a grug block answers through its own
-        // selectionBox, which is the same box.
-        Box box =
-                block instanceof GrugBlock
-                        ? ((GrugBlock) block).selectionBox(world, blockX, blockY, blockZ)
-                        : block.getOutlineShape(world, blockX, blockY, blockZ);
-        ;
+        Box box;
+        if (block instanceof GrugBlock) {
+            // A grug block answers with the outline its own shape declared, which its selectionBox
+            // returns on either side.
+            box = ((GrugBlock) block).selectionBox(world, blockX, blockY, blockZ);
+        } else if (getSide() == GrugSide.CLIENT) {
+            // Only a client's Block has getOutlineShape: it is the box the client's renderer draws
+            // around the block its player targets.
+            box = block.getOutlineShape(world, blockX, blockY, blockZ);
+        } else {
+            // A dedicated server's Block has no outline method, so it answers with the collision
+            // box it does have, the one its entities collide with. A full cube such as stone, which
+            // the coverage test asks about, has the same box both ways; a slab or a stair would
+            // differ, and this side cannot answer such a block's outline at all.
+            box = block.getCollisionShape(world, blockX, blockY, blockZ);
+        }
         if (box == null) {
             return false;
         }
