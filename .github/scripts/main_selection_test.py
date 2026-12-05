@@ -31,8 +31,20 @@ sourceSets {
     }
 }
 """
+# The root properties a release bumps, and the value it leaves behind, which is the one-line diff
+# main-selection.py has to recognise (#2266).
+PROPERTIES = """minecraft_version=b1.7.3
+mod_version=1.7.0
+mod_id=grug
+"""
+BUMPED = """minecraft_version=b1.7.3
+mod_version=1.7.1
+mod_id=grug
+"""
 BASE = {
+    "gradle.properties": PROPERTIES,
     "loaders/1.20.6-forge/build.gradle": "plugins { id 'net.minecraftforge.gradle' }\n",
+    "loaders/1.20.6-forge/gradle.properties": "minecraft_version=1.20.6\n",
     "loaders/1.20.6-forge/src/main/java/Forge.java": "class Forge {}\n",
     "loaders/1.2.5-forge/build.gradle": "sourceSets { main { java { srcDir generatedSourcesDir } } }\n",
     "loaders/1.2.5-forge/src/main/java/Forge125.java": "class Forge125 {}\n",
@@ -366,6 +378,86 @@ class PushTest(SelectionCase):
         )
         self.assertEqual(outputs["mods"], "")
         self.assertEqual(outputs["build"], {loader: "" for loader in ALL})
+
+
+class VersionBumpTest(SelectionCase):
+    """A release's one-line mod_version bump runs only the jobs that read the value (#2266)."""
+
+    def test_a_version_only_push_runs_the_two_readers_and_skips_the_matrix(self):
+        outputs = self.answer(self.select("push", {"gradle.properties": BUMPED}))
+        # The jobs that read the value: core's configuration of gradle/grug-core.gradle and the
+        # 1.20.6-forge build, which is the only one that stamps it into META-INF/mods.toml. No
+        # coverage, dedicated, layer, installed, smoke or reference job can see the change; the
+        # universal jar's check and 1.2.5-forge's generated constant are left to the next full run.
+        self.assertEqual(outputs["build"], {"1.20.6-forge": "coverage"})
+        self.assertEqual(outputs["installed"], {})
+        self.assertEqual(outputs["mods"], "coverage")
+        self.assertEqual(outputs["smoke"], "false")
+        self.assertEqual(outputs["reference"], "false")
+        self.assertEqual(outputs["tier"], "version")
+        self.assertIn("the run is the version tier", self.reason)
+        self.assertIn("universal_jar.py check", self.reason)
+
+    def test_a_version_only_pull_request_runs_the_same_two_readers(self):
+        outputs = self.answer(self.select("pull_request", {"gradle.properties": BUMPED}))
+        self.assertEqual(outputs["build"], {"1.20.6-forge": "coverage"})
+        self.assertEqual(outputs["installed"], {})
+        self.assertEqual(outputs["tier"], "version")
+        self.assertIn("the run is the version tier", self.reason)
+
+    def test_a_second_changed_key_keeps_today_s_answer(self):
+        outputs = self.answer(
+            self.select(
+                "push",
+                {
+                    "gradle.properties": (
+                        "minecraft_version=b1.7.4\nmod_version=1.7.1\nmod_id=grug\n"
+                    )
+                },
+            )
+        )
+        self.assertEqual(outputs["tier"], "code")
+        self.assertEqual(outputs["mods"], "")
+        self.assertEqual(
+            outputs["build"],
+            {
+                "1.2.5-forge": "",
+                "1.20.6-forge": "",
+                "a1.1.2_01-ornithe": "coverage",
+                "b1.7.3-ornithe": "coverage",
+                "b1.7.3-stationapi": "",
+            },
+        )
+        self.assertEqual(outputs["installed"], {loader: "" for loader in REPRESENTATIVES})
+
+    def test_a_loader_s_own_properties_keeps_today_s_answer(self):
+        outputs = self.answer(
+            self.select(
+                "push",
+                {"loaders/1.20.6-forge/gradle.properties": "minecraft_version=1.20.7\n"},
+            )
+        )
+        self.assertEqual(outputs["tier"], "code")
+        self.assertEqual(outputs["mods"], "")
+        self.assertEqual(sorted(outputs["build"]), ALL)
+        self.assertEqual(outputs["installed"], {loader: "" for loader in REPRESENTATIVES})
+
+    def test_a_value_that_is_not_major_minor_patch_keeps_today_s_answer(self):
+        outputs = self.answer(
+            self.select(
+                "push",
+                {"gradle.properties": "minecraft_version=b1.7.3\nmod_version=1.7\nmod_id=grug\n"},
+            )
+        )
+        self.assertEqual(outputs["tier"], "code")
+        self.assertEqual(outputs["mods"], "")
+        self.assertEqual(sorted(outputs["build"]), ALL)
+
+    def test_a_root_file_other_than_the_properties_keeps_today_s_answer(self):
+        outputs = self.answer(self.select("push", {"settings.gradle.kts": "// changed\n"}))
+        self.assertEqual(outputs["tier"], "code")
+        self.assertEqual(outputs["mods"], "")
+        self.assertEqual(sorted(outputs["build"]), ALL)
 
 
 class PullRequestTest(SelectionCase):
