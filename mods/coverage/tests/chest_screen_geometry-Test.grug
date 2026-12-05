@@ -1,0 +1,51 @@
+# The game's own chest screen is a container screen the host does not build: a vanilla chest opens
+# one on a right-click with an empty hand. Its panel is 176 wide and 114 plus 18 per chest row tall,
+# so a three-row chest is 168 high, where a mod GUI's own panel is 166. The panel is centred in the
+# window with integer division, as every container screen is.
+# Only 1.20.6, 1.2.5 and the host measure the game's own container screen: Alpha, Beta and Beta's
+# StationAPI answer their gui_* calls only for a mod's own GrugScreen, so they have no chest panel to
+# read, and the host is the fixture this test exists for. Its chest model is the three-row one the
+# older games draw.
+started: bool = false
+opened: bool = false
+loader: string = ""
+waited: number = 0
+
+export tick(ctx: TestTickContext) {
+    if not started {
+        started = true
+        loader = me.loader_name()
+        if loader != "smoketest" and loader != "1.20.6-forge" and loader != "1.2.5-forge" {
+            return
+        }
+        ctx.close_screen()
+        level: Level = ctx.get_client_level()
+        origin: Vec3 = ctx.get_origin()
+        level.place_block(origin.x(), origin.y(), origin.z(), "minecraft:chest")
+        # A vanilla chest opens only on a right-click with an empty hand.
+        ctx.clear_held_item(ctx.get_player())
+        ctx.use_block(level, origin.x(), origin.y(), origin.z())
+        ctx.not_done()
+        return
+    }
+    if not opened {
+        waited = waited + 1
+        ctx.assert(waited < 200, "A chest should open its screen on a right-click with an empty hand.")
+        if not ctx.screen_open() {
+            ctx.not_done()
+            return
+        }
+        opened = true
+    }
+    left: number = ctx.gui_left()
+    top: number = ctx.gui_top()
+    width: number = ctx.gui_width()
+    height: number = ctx.gui_height()
+    screen_width: number = ctx.screen_width()
+    ctx.assert(width == 176, "The chest panel should be 176 pixels wide.")
+    ctx.assert(height == 168, "A three-row chest panel should be 114 plus three rows of 18, 168 pixels high.")
+    ctx.assert(left == Math.floor((screen_width - width) / 2), "A centred chest panel's left should be half the window left of it.")
+    ctx.assert(top > 0, "A centred chest panel's top should be inside the window.")
+    ctx.close_screen()
+    ctx.assert(not ctx.screen_open(), "The chest screen should close.")
+}
