@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import net.grug.minecraft.core.GrugCore;
+import net.grug.minecraft.core.GrugTestRunner;
 import net.grug.minecraft.core.ModLoaderAdapter;
 
 import org.junit.jupiter.api.AfterEach;
@@ -86,6 +87,104 @@ class GrugConfigTest {
 
     private static GrugMetadata.Mod metadata() {
         return GrugMetadata.read(DECLARATION);
+    }
+
+    /** A test whose member scope and init each read one configuration value (#2366). */
+    private static final class ConfigReadingOps implements GrugTestRunner.TestEntityOps {
+        private final Runnable onMemberScope;
+        private final Runnable onInit;
+        private long nextHandle = 100;
+
+        ConfigReadingOps(Runnable onMemberScope, Runnable onInit) {
+            this.onMemberScope = onMemberScope;
+            this.onInit = onInit;
+        }
+
+        @Override
+        public long createEntity(long fileId) {
+            onMemberScope.run();
+            return nextHandle++;
+        }
+
+        @Override
+        public long getExportFnId(String entityType, String fnName) {
+            return 1;
+        }
+
+        @Override
+        public boolean callExportFn(long entityHandle, long exportFnId) {
+            return true;
+        }
+
+        @Override
+        public boolean callInitFn(long entityHandle, long exportFnId) {
+            onInit.run();
+            return true;
+        }
+
+        @Override
+        public void destroyEntity(long entityHandle) {}
+    }
+
+    @Test
+    void aRepeatedSuiteReportsTheSameUnknownOptionInEveryPass() throws Exception {
+        installAdapter(tmp.toFile(), tmp.toFile());
+        GrugConfig.Values values = new GrugConfig.Values("m", metadata(), new HashMap<>());
+        List<String> firstPass = new ArrayList<>();
+        List<String> secondPass = new ArrayList<>();
+        // A creation is a pass start, so the reporter routes a report to the pass whose entity was
+        // just created and the assertion tells one report per pass from two in the first.
+        int[] pass = {0};
+        int[] creations = {0};
+        GrugConfig.reporter =
+                problem -> {
+                    reports.add(problem);
+                    (pass[0] == 0 ? firstPass : secondPass).add(problem);
+                };
+        Runnable memberScope =
+                () -> {
+                    pass[0] = creations[0]++;
+                    values.bool("nope");
+                };
+        Runnable init = () -> values.bool("nope");
+        GrugTestRunner.TestBoxBuilder noRoom =
+                new GrugTestRunner.TestBoxBuilder() {
+                    @Override
+                    public void build(int radius) {}
+
+                    @Override
+                    public void sweepItems() {}
+                };
+        GrugTestRunner runner =
+                new GrugTestRunner(
+                        Map.of("m/tests/expect_config_unknown_option-Test.grug", 1L),
+                        List.of(),
+                        new ConfigReadingOps(memberScope, init),
+                        System::nanoTime,
+                        noRoom,
+                        2);
+
+        try {
+            for (int i = 0; i < 50 && !runner.isFinished(); i++) {
+                runner.tick(null);
+            }
+
+            assertTrue(runner.isFinished(), "Both passes ran.");
+            assertTrue(runner.isPassed(), "Both passes passed.");
+            assertEquals(
+                    1,
+                    firstPass.size(),
+                    "The first pass reports its unknown option once: " + reports);
+            assertEquals(
+                    1,
+                    secondPass.size(),
+                    "The second pass reports its unknown option once: " + reports);
+            assertEquals(firstPass, secondPass, "Both passes report the same problem: " + reports);
+        } finally {
+            GrugTestState.currentTestMod = null;
+            GrugTestState.currentTestPath = null;
+            GrugErrors.printQueue.clear();
+        }
     }
 
     @Test
@@ -365,6 +464,7 @@ class GrugConfigTest {
                             }
                             if (method.getName().equals("getGameDirectory")) return gameDir;
                             if (method.getName().equals("getGrugModsDirectory")) return modsDir;
+                            if (method.getName().equals("restorePlayerAfterTest")) return null;
                             if (method.getName().equals("logError")) return null;
                             throw new AssertionError("unexpected adapter call " + method.getName());
                         }));

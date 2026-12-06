@@ -8,10 +8,10 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 
 /**
@@ -150,8 +150,15 @@ public final class GrugConfig {
 
     private static final Map<String, Cached> cache = new HashMap<>();
 
-    /** The problems already reported, so a value read every frame reports its cause once. */
-    private static final Set<String> reported = new HashSet<>();
+    /**
+     * The problems already reported, so a value read every frame reports its cause once. The runner
+     * forgets them before every test starts, so each sample of one test reports its own cause
+     * rather than the first sample suppressing every later one (#2337).
+     *
+     * <p>Concurrent because a render-thread overlay pass can report a problem while the runner
+     * forgets the set at a test start: the same reason {@link GrugReportedNumbers} uses one.
+     */
+    private static final Set<String> reported = ConcurrentHashMap.newKeySet();
 
     /** Where a problem is reported, which a unit test replaces to read it. */
     static Consumer<String> reporter =
@@ -262,6 +269,16 @@ public final class GrugConfig {
             values.put(key, value);
         }
         return values;
+    }
+
+    /**
+     * Forgets the problems already reported, which the runner does before a test starts and before
+     * its entity exists: the suppression lasts one test, so a member scope and an init that read
+     * the same undeclared option report it once, while a second sample of the same test reports its
+     * own unknown option again.
+     */
+    public static void forgetReportedProblems() {
+        reported.clear();
     }
 
     private static void report(String problem) {
