@@ -3384,7 +3384,9 @@ static union grug_value BE_get_item_damage_in_slot(ARGS) {
     struct be* b = be_of(a[0]._id);
     if (!b) return fail("BlockEntity.get_item_damage_in_slot: not a live block entity");  // SMOKETEST_EXCL: no committed test
     struct slot* sl = slot_of(b, a[1]._number);
-    return num(sl && sl->has ? sl->damage : 0);
+    // A stack of size 0 is the empty slot every version's isEmpty() reports, so it answers no damage
+    // either, as 1.20.6 already does and inventory_slot_edges-Test asserts on every version.
+    return num(sl && sl->has && sl->count > 0 ? sl->damage : 0);
 }
 REGISTER("BlockEntity", "get_item_damage_in_slot", BE_get_item_damage_in_slot);
 static union grug_value BE_set_item_damage_in_slot(ARGS) {
@@ -3747,9 +3749,11 @@ static union grug_value BE_update_recipe_output(ARGS) {
     struct be* b = be_of(a[0]._id);
     if (!b) return fail("BlockEntity.update_recipe_output: not a live block entity");  // SMOKETEST_EXCL_BRANCH: no committed test passes anything but a live block entity
     if (!b->entity) return fail("update_recipe_output: the block entity has no crafting result container.");
-    // The adapters read a start below slot 0 as empty cells, as crafting_grid_edges-Test asks; a
-    // fractional start is not modelled.
-    if (!is_whole(a[1]._number)) stubbed = true;  // SMOKETEST_EXCL_BRANCH: no committed test starts the grid at a fraction
+    // A cell reads the slot at the start plus the cell's offset, so a cell whose slot falls outside
+    // the inventory reads empty, which crafting_grid_edges-Test asserts. Every adapter truncates a
+    // fractional start to a whole slot and so does the cast below, which crafting_grid_fraction-Test
+    // reads, but a fraction is not part of what this model answers, so it marks the run stubbed.
+    if (!is_whole(a[1]._number)) stubbed = true;
     const char* grid[9];
     for (int c = 0; c < 9; c++) {
         double slot = a[1]._number + c;

@@ -795,7 +795,9 @@ public class StationApiAdapter implements ModLoaderAdapter {
     @Override
     public double getItemDamageInSlot(Object blockEntityObj, double slot) {
         ItemStack stack = ((Inventory) blockEntityObj).getStack((int) slot);
-        return stack != null ? stack.getDamage() : 0;
+        // A stack of count 0 is an empty slot, as it is on 1.20.6 and in the smoketest's model, so
+        // it has no damage either.
+        return (stack != null && stack.count > 0) ? stack.getDamage() : 0;
     }
 
     @Override

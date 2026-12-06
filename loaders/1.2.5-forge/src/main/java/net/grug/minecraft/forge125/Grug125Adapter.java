@@ -451,7 +451,9 @@ public abstract class Grug125Adapter implements ModLoaderAdapter {
     @Override
     public double getItemDamageInSlot(Object blockEntityObj, double slot) {
         ItemStack stack = ((IInventory) blockEntityObj).getStackInSlot((int) slot);
-        return stack != null ? stack.getItemDamage() : 0;
+        // A stack of size 0 is an empty slot, as it is on 1.20.6 and in the smoketest's model, so
+        // it has no damage either.
+        return (stack != null && stack.stackSize > 0) ? stack.getItemDamage() : 0;
     }
 
     @Override

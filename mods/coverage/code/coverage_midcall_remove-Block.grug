@@ -1,8 +1,10 @@
 # Fixture block for the mid-call removal tests: its block entity removes its own block from inside an
 # inventory callback, as an explosion does, and the caller then runs on with no block entity left.
+# Four slots, because a two- or three-slot inventory offers at most one slot from any side, so an
+# insert would stop after that slot whether or not the block entity was still there.
 export init(ctx: BlockInitContext) {
     ctx.set_hardness(1)
     ctx.set_material("stone")
     ctx.set_block_entity(e"coverage_midcall_remove_entity")
-    ctx.set_inventory_size(1)
+    ctx.set_inventory_size(4)
 }
