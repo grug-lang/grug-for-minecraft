@@ -241,7 +241,9 @@ jobs:
       # starts, and a pull request then keeps every loader in its matrix, because no map can stand
       # in for a skipped loader's own core coverage (#2313). Those ways are a push to main and a
       # dispatch, an unfetchable or unreadable base, a base without a successful run on main that
-      # uploaded a map, and any error, which the scripts answer with the same fallback themselves.
+      # uploaded a map, an empty list because the diff leaves no coverage test it can prove
+      # unaffected (a `core/` or `mod_api.json` change, a block or item file added, coverage's own
+      # non-test files), and any error, which the scripts answer with the same fallback themselves.
       # The list goes to the development loader jobs as GRUG_CI_COVERAGE_CARRY_OVER, whose
       # assertions the run does not rerun, and to the coverage job, which counts the base commit's
       # recorded coverage of exactly these tests in their place.

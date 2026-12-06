@@ -97,10 +97,12 @@ A pull request that carries over no coverage test is the exception. No map then 
 loader the axes leave out, so each loader has to measure its own core coverage: the development
 matrix is the full one, with the loaders the axes left out on ``mods/coverage``'s tests alone
 (#2313). That is the common race, a base commit whose run has not uploaded a map yet (#786), and
-also a selector that can carry none of the tests over. The workflow passes ``--no-carry-over`` when
-its lookup carried nothing over, and the normal case, a base whose map covers the tests that would
-run, keeps the narrowed matrix. A push, a dispatch and the schedule answer the same whether or not
-the flag is set, since they never narrow the loader axis.
+also a selector that can carry none of the tests over (a ``core/`` or ``mod_api.json`` change, a
+block or item file added, coverage's own non-test files): the map then counts no carried test, so it
+stands in for nothing. The workflow passes ``--no-carry-over`` when its lookup carried nothing over,
+and the normal case, a base whose map covers the tests that would run, keeps the narrowed matrix. A
+push, a dispatch and the schedule answer the same whether or not the flag is set, since they never
+narrow the loader axis.
 
 The smoke games and the reference job are asked separately, because they observe other things: the
 smoke games boot the universal jar on games grug has no layer for, which no file inside a mod can
