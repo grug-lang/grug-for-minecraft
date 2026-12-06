@@ -979,12 +979,15 @@ jobs:
     # The game's own cap is 2100 s on 1.20.6-forge and 1200 s on the other four, so a single pass
     # needs more than the 900 s this wall used to give it. A single pass now runs up to three
     # launches: the suite, and the restart proof's two (#2145), which a buildguide selection adds on
-    # every loader. Each has its own 600 s run cap, so the wall is 2100 s for the suite plus 600 s
-    # for each launch plus the job's setup, build and upload (about 150 s): 58 minutes, inside this
-    # one. A leg with the 1200 s suite cap still ends in the script long before this wall. A repeats
-    # run's cap is 2100 s plus 200 s per extra pass, and 26 passes is 7100 s, so its wall is 125
-    # minutes; it skips the restart proof, which is why it does not need the launches' share.
-    timeout-minutes: ${{ (inputs.repeats || vars.GRUG_CI_REPEATS || '1') == '1' && 60 || 125 }}
+    # every loader. The build before the first launch has a 600 s cap of its own, and each launch
+    # has a 600 s run cap, so the caps sum to 2100 s for the suite plus 600 s for the build plus
+    # 600 s for each launch, and the job's setup and uploads add about 150 s: 67.5 minutes, which is
+    # why this wall is 75. The 60-minute wall it replaces killed a 1.20.6-forge push leg at
+    # 47588099407's job wall after 65 minutes and left the coverage job with no exec data. A leg
+    # with the 1200 s suite cap still ends in the script long before this wall. A repeats run's cap
+    # is 2100 s plus 200 s per extra pass, and 26 passes is 7100 s, so its wall is 125 minutes; it
+    # skips the restart proof, which is why it does not need the launches' share.
+    timeout-minutes: ${{ (inputs.repeats || vars.GRUG_CI_REPEATS || '1') == '1' && 75 || 125 }}
     strategy:
       fail-fast: false
       matrix:

@@ -97,6 +97,10 @@ revision goes to `main`. The measurement follows the evidence rules like any oth
   holds the issue and its acceptance points, the rules of this file that apply, the exact steps,
   that the change's own unit tests and grug compile pass before the first dispatch, that Minecraft
   runs only in CI (except the debugger exception under "Where Minecraft runs"), and how to report.
+  It installs the `pre-push` guard at the start of a session and after every change to the script
+  (`cmp -s` the shared copy), because one install serves every worktree and a stale or missing copy
+  refuses nothing: 10 of the 17 cancelled runs in the 2026-12-06 window were pull request runs
+  superseded by a push while the tree had the script and the shared hooks directory did not.
   A dispatch whose new tests fail is a local failure found late, not a measurement. A new grug test
   that only the game can run is tried with one `-f mods=<mod>` dispatch of its branch before the pull
   request opens, because the local checks above cannot reach it and #1768 spent six pull request runs
