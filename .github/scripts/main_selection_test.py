@@ -614,7 +614,7 @@ class NoCarryOverTest(SelectionCase):
         )
         # The installed jobs are decided on their own and stay as they were.
         self.assertEqual(outputs["installed"], {})
-        self.assertIn("no coverage map", self.reason)
+        self.assertIn("carries over no coverage test", self.reason)
         self.assertIn("#2313", self.reason)
 
     def test_a_core_pull_request_without_a_carry_over_runs_every_loader(self):
