@@ -1,0 +1,19 @@
+# Fixture block entity for the mid-call removal tests (#2325). A test saves "remove_mode" to say where
+# it removes its own block, and it still answers the call that removed it:
+#   1 removes the block from inside add_item, before the answer, so the caller finds no block entity.
+#   2 removes the block from inside item_inserted, while an insert fills the block entity's one slot.
+level: Level = me.level()
+center: Vec3 = me.block_pos().center()
+
+export item_inserted(slot: number, amount: number) {
+    if me.get_saved_number("remove_mode") == 2 {
+        level.place_block(center.x(), center.y(), center.z(), "minecraft:air")
+    }
+}
+
+export add_item(item: Item, damage: number, count: number, from_side: number, add: bool, response: AddResponse) {
+    if me.get_saved_number("remove_mode") == 1 {
+        level.place_block(center.x(), center.y(), center.z(), "minecraft:air")
+    }
+    response.accept_into_slot(0)
+}
