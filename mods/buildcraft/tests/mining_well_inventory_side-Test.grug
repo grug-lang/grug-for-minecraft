@@ -62,6 +62,9 @@ export tick(ctx: TestTickContext) {
     # size-first insert does. There is no chest here, so the furnace must be found as a candidate on
     # its own, and its fuel slot is the only place the coal can go.
     vx: number = x + 4
+    # DIAG: what is in the column before this test builds anything.
+    print3(level.count_item_entities(x + 0.5, y + 0.5, z + 0.5, 2.0), level.count_item_entities(vx + 0.5, y + 0.5, z + 0.5, 2.0), level.get_block(vx, y + 1, z))
+    print3(level.get_block(vx, y, z), level.get_block(x, y, z - 1), level.get_block(x, y, z + 1))
     level.place_block(vx, y, z, "grug:mining_well")
     level.place_block(vx, y - 1, z, "minecraft:coal_ore")
     level.place_block(vx, y + 1, z, "minecraft:furnace")
@@ -75,6 +78,15 @@ export tick(ctx: TestTickContext) {
     ctx.assert(vertical_furnace.get_item_count_in_slot(1) == 1, "A furnace above the well should take the coal into its fuel slot.")
     ctx.assert(vertical_furnace.get_item_count_in_slot(0) == 0, "The furnace's input slot should stay empty from below.")
     ctx.assert(vertical_furnace.get_item_count_in_slot(2) == 0, "The furnace's result slot should stay empty from below.")
+    # DIAG: name the entity that is there, if any.
+    found: Option[ItemEntity] = level.find_item_entity(vx + 0.5, y + 0.5, z + 0.5, 2.0)
+    if found.has() {
+        item: ItemEntity = found.unwrap()
+        pos: Vec3 = ctx.item_entity_position(item)
+        print3(pos.x(), pos.y(), pos.z())
+        print3(item.count(), item.damage(), level.count_item_entities_of(vx + 0.5, y + 0.5, z + 0.5, 2.0, coal))
+        print3(level.get_block(vx, y + 1, z), vertical_furnace.get_item_count_in_slot(1), level.count_item_entities(x + 0.5, y + 0.5, z + 0.5, 2.0))
+    }
     ctx.assert(level.count_item_entities(vx + 0.5, y + 0.5, z + 0.5, 2.0) == 0, "No item should be dropped when the furnace above is a candidate.")
 
     level.set_time(original_time)
