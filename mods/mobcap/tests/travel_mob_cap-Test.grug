@@ -1,0 +1,108 @@
+# Pins the mob cap a client reads in a level it travelled to, with the travel and the read in this
+# one test (#2268).
+# #2243 fixed a cap reader that counted the dead copy of the player a dimension change leaves in the
+# client's level. Minecraft.setWorld spawns the old player into the new level and world.addPlayer
+# spawns it again, while Minecraft.respawnPlayer removes one reference, so the level's player list
+# keeps one dead entry. The live player anchors the 289 chunks within 8 of them, so Beta 1.7.3 and
+# 1.2.5 answer 70*289/256 = 79 hostile, 15*289/256 = 16 passive and 5*289/256 = 5 water. The dead
+# copy stays where the respawn left it, and at #2243's measured 2 by 3 chunk offset the two 17 by 17
+# squares share 15*14 = 210 chunks, so a reader that counts it answers 578 - 210 = 368 chunks,
+# which is 100, 21 and 7. The assertions below name 79, 16 and 5, so the reader that stops ignoring
+# the dead copy fails here, not only in a capture, whatever its offset turns out to be.
+# The travel is in this test because overlay_labels reads the same cap without one: it saw a dead
+# copy only when coverage's set_dimension-Test had travelled earlier in the launch. GrugTestOrder
+# orders by name unless the record holds durations, and a refresh-test-times dispatch records
+# overlay_labels (about 20 s) before set_dimension (about 5 s), which leaves no travel before that
+# read and lets the regression pass green. Here set_dimension, the world_settled wait for the joined
+# client to hold the new level, and the read are one test, so no order can separate the two halves.
+# The read is the client's own level, the one the overlay draws and the one a travel leaves the dead
+# copy in. A dedicated server's get_client_level is its own world, whose player list never holds the
+# copy; 1.20.6's is the integrated server's overworld, which a travel does not change. Both end here
+# without the assertion, because the read cannot tell a stale reader from the fixed one there, and
+# the joined client's overlay capture (overlay_labels' golden) is the observable that can. A loader
+# whose set_dimension answers false for the nether (Alpha 1.1.2_01 ships only the overworld) has no
+# travel to pin and also ends the test. The singleplayer b1.7.3 world spawns the player once on a
+# dimension change, so no dead copy exists to count there, and the 1.2.5 client is the leg that
+# leaves one (#2158, #2263).
+# Travel back so the next test's room is built in the overworld, and put the clock the waits
+# advanced back, as coverage's set_dimension-Test does (#2158).
+step: number = 0
+start_time: number = 0
+start_day: number = 0
+
+export init(ctx: TestInitContext) {
+    # Two travels, each with a dimension load and a world_settled wait, so the default 200 ticks is a
+    # tight bound; every wait ends on its own condition.
+    ctx.set_max_ticks(1200)
+}
+
+export tick(ctx: TestTickContext) {
+    if step == 0 {
+        if me.on_dedicated_server() {
+            return
+        }
+        if me.loader_name() == "1.20.6-forge" {
+            return
+        }
+        level: Level = ctx.get_client_level()
+        start_time = level.get_time()
+        start_day = ctx.get_day_time(level)
+        if not ctx.set_dimension("the_nether") {
+            return
+        }
+        step = 1
+        ctx.not_done()
+        return
+    }
+
+    if step == 1 {
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        ctx.assert(ctx.get_client_level().dimension() == "the_nether", "The client's level is the nether after the switch.")
+        # The nether holds the live player and the dead copy the travel left, and the fixed reader
+        # answers one live player's caps: 79, 16 and 5. A reader that counts the copy answers more
+        # than that (100, 21 and 7 at #2243's offset), so it fails here.
+        _assert_caps(ctx)
+        ctx.assert(ctx.set_dimension("overworld"), "The travel back answers true.")
+        step = 2
+        ctx.not_done()
+        return
+    }
+
+    if step == 2 {
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        ctx.assert(ctx.get_client_level().dimension() == "overworld", "The client's level is the overworld after the return.")
+        # The return leaves its own copy in the overworld, which was the level overlay_labels read.
+        _assert_caps(ctx)
+        # Put the clock back so a capture later in the run sees the hour this one found. The day time
+        # is the clock the sky follows; the loaders with a single clock answer -1 for it and are
+        # restored through Level.get_time, which is that same clock.
+        level: Level = ctx.get_client_level()
+        if start_day >= 0 {
+            level.set_time(start_day)
+        } else {
+            level.set_time(start_time)
+        }
+        return
+    }
+}
+
+# Asserts the three caps one live player anchors, which the travel's dead copy must not widen. The
+# live player anchors 289 chunks and Beta 1.7.3 and 1.2.5 divide 70, 15 and 5 by 256, so the caps
+# are 79, 16 and 5; a reader that counts the dead copy at its own 17 by 17 square says 100, 21 and 7.
+local _assert_caps(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    hostile: number = level.get_mob_cap("hostile")
+    passive: number = level.get_mob_cap("passive")
+    ctx.assert(hostile == 79, String.concat("The hostile cap should be 79 for the 289 chunks one live player anchors, not the number a counted dead copy gives, and was ", String.from_number(hostile)))
+    ctx.assert(passive == 16, String.concat("The passive cap should be 16 for the 289 chunks one live player anchors, not the number a counted dead copy gives, and was ", String.from_number(passive)))
+    if level.has_mob_category("water") {
+        water: number = level.get_mob_cap("water")
+        ctx.assert(water == 5, String.concat("The water cap should be 5 for the 289 chunks one live player anchors, not the number a counted dead copy gives, and was ", String.from_number(water)))
+    }
+}
