@@ -1123,10 +1123,24 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
         // One deadline covers the blocks and the player: a dead client spends the wait on one of
         // them, not twenty seconds on each.
         long deadline = System.nanoTime() + DESTINATION_TIMEOUT_NANOS;
-        // The camera of the previous poll. A single read can catch the client between two
-        // positions, so the wait answers only after two polls agree on the destination.
+        // The camera of the previous sample. A single read can catch the client between two
+        // positions, so the wait answers only after two samples agree on one. Each sample is read
+        // at its own settle generation: the new revision makes the client forget the frames it
+        // has counted, and a generation answers settled only after the two idle frames that follow
+        // it, so the camera of a later generation is drawn after the previous sample. The polls
+        // that wait for that answer keep the revision, so the count accumulates instead of being
+        // forgotten again each poll, and a client drawing fewer than two frames between two polls
+        // still settles (#2242).
         Vec3 previous = null;
-        while (System.nanoTime() < deadline) {
+        long previousGeneration = Long.MIN_VALUE;
+        long generation = Long.MIN_VALUE;
+        boolean sampleOpen = false;
+        while (true) {
+            // No request starts after the deadline. A client that stopped answering already spent
+            // one request's timeout, and a second request would hold the server tick past it.
+            if (System.nanoTime() >= deadline) {
+                break;
+            }
             if (resendTeleport) {
                 // The restore's first teleport may have landed before the chunk did, leaving the
                 // client falling through a level it does not hold; sending the position again
@@ -1134,15 +1148,40 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
                 joined.networkHandler.teleport(
                         player.x, player.y, player.z, player.yaw, player.pitch);
             }
-            if (!settledAfterAFrame(ask)) {
-                previous = null;
+            if (GrugTestCamera.opensSettleGeneration(sampleOpen)) {
+                GrugWorldRevision.bump();
+                generation = GrugWorldRevision.current();
+                sampleOpen = true;
+            }
+            Boolean settled = askSettled(ask);
+            if (settled == null) {
+                // The refusal is reported and the client is not answering, so another ask would
+                // only spend a second timeout on it.
+                return false;
+            }
+            if (!settled) {
+                // The client has not drawn this sample's two idle frames yet, so the next poll asks
+                // at the same generation and the frames it has drawn keep counting. The world did
+                // not move, so the previous sample still stands.
                 continue;
             }
+            // The settled answer took the rest of the budget, so the camera reads it would start
+            // are after the deadline: fail the wait rather than begin them.
+            if (System.nanoTime() >= deadline) {
+                break;
+            }
             Vec3 clientCamera = clientCamera();
-            if (arrived(clientCamera, eye, previous)) {
+            // A camera read at this generation is from a later client update than the previous
+            // sample, which was read before this generation's revision was made (#2242).
+            boolean laterUpdate = GrugTestCamera.laterUpdate(generation, previousGeneration);
+            if (arrived(clientCamera, eye, previous, laterUpdate)) {
                 return true;
             }
             previous = clientCamera;
+            previousGeneration = generation;
+            // The sample is read, so the next one opens a generation the server has no settled
+            // answer for: its camera has to come from the client after this one.
+            sampleOpen = false;
         }
         // The host can travel (the chunk is sent above), so a client that still lacks it is a
         // harness failure, not a version without the dimension: fail the test instead of letting
@@ -1154,29 +1193,18 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
     }
 
     /**
-     * Asks the joined client whether it holds {@code ask} after it has drawn a frame, so the answer
-     * describes a client update later than the previous poll's rather than a second read of the one
-     * it already gave. A new world revision makes the client forget the frames it has counted and
-     * answer unsettled to the first ask; the ask after that can answer settled only once a frame
-     * has been drawn since the first reached the client, which is also the answer that says the
-     * travel replaced the world the client shows (#1161, #2242).
-     *
-     * <p>The server remembers a settled answer for its revision, so the second ask of the same
-     * revision would otherwise be answered from that memory and the client could have run no frame
-     * at all between two camera samples.
+     * Asks the joined client whether it holds {@code ask} at the settle generation the wait has
+     * open, and answers its answer, or null when the client refused the ask, whose refusal is
+     * reported. The answer is settled only once the client has drawn that generation's two idle
+     * frames, and an ask at a revision whose handshake the server remembered as unsettled always
+     * reaches the client, so no poll can be answered from the memory without the client having
+     * drawn a frame (#2242).
      */
-    private static boolean settledAfterAFrame(String ask) {
-        GrugWorldRevision.bump();
-        // The first answer is the client forgetting its frames: its value is the handshake, and
-        // the second ask is the one that says whether a frame has been drawn since.
-        GrugLinkArms.runOrReport(
-                () -> GrugControlBeta.server().worldSettled(ask),
-                "TestTickContext.set_dimension: ",
-                ServerOrnitheAdapter::reportFailure);
+    private static Boolean askSettled(String ask) {
         return GrugLinkArms.callOrReport(
                 () -> GrugControlBeta.server().worldSettled(ask),
                 "TestTickContext.set_dimension: ",
-                true,
+                (Boolean) null,
                 ServerOrnitheAdapter::reportFailure);
     }
 
@@ -1190,16 +1218,17 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
 
     /**
      * Whether the joined client has arrived where the server's player is: its camera is within a
-     * block of the server's eye and the previous poll found the same position, so a client still
+     * block of the server's eye and the previous sample found the same position, so a client still
      * moving through the level does not end a wait early. The rule is core's and its unit test
-     * covers every arm; a travel only supplies its own loose destination bound and the tight bound
-     * two polls must agree within.
+     * covers every arm; a travel only supplies its own loose destination bound, the tight bound two
+     * samples must agree within, and whether this sample is from a later client update.
      */
-    private static boolean arrived(Vec3 camera, Vec3 eye, Vec3 previous) {
+    private static boolean arrived(Vec3 camera, Vec3 eye, Vec3 previous, boolean laterUpdate) {
         return GrugTestCamera.arrivedAt(
                 camera,
                 eye,
                 previous,
+                laterUpdate,
                 DESTINATION_EYE_TOLERANCE,
                 GrugTestCamera.CAPTURE_EYE_TOLERANCE);
     }
