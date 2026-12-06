@@ -11,5 +11,9 @@ package net.grug.minecraft.ornithe;
 public interface GrugServerTravelArmed {
     void grug$armDimensionTravel();
 
-    void grug$disarmDimensionTravel();
+    /**
+     * Ends the travel: disarms it unless {@code travelled} says the client reached the destination.
+     * The loader calls this on every exit, so a failed exit cannot leave the tolerance armed.
+     */
+    void grug$disarmDimensionTravel(boolean travelled);
 }
