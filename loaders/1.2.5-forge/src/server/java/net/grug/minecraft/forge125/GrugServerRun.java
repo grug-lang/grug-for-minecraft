@@ -65,7 +65,7 @@ public final class GrugServerRun implements ITickHandler {
     private static final GrugSendBuffer SEND_BUFFER = new GrugSendBuffer(System::getenv);
 
     /** What the joined client's connection still holds unwritten, which the pace is decided on. */
-    private static final IntSupplier QUEUED_BYTES = GrugServerRun::queuedBytes;
+    static final IntSupplier QUEUED_BYTES = GrugServerRun::queuedBytes;
 
     /**
      * Where the test save's own player stands, as feet: the position a client-only run's room is
@@ -122,9 +122,6 @@ public final class GrugServerRun implements ITickHandler {
         GrugSavedDataPacket.register();
         GrugScreenPacket.register();
         GrugSavedDataSync.install(new GrugSavedDataServer125());
-        // #2317: a test's tick_level batch is paced too, so it waits for the joined client rather
-        // than queueing a burst the connection's 1 MiB check closes it on.
-        Grug125Adapter.paceBy(QUEUED_BYTES);
         cpw.mods.fml.common.FMLCommonHandler.instance().registerTickHandler(new GrugServerRun());
     }
 

@@ -97,13 +97,12 @@ public abstract class Grug125Adapter implements ModLoaderAdapter {
 
     /**
      * The pace a {@code tick_level} batch runs its world ticks at, given the joined client's
-     * connection (#2317). Only the dedicated server installs a supplier; a client has no joined
-     * client, so its default answers 0 and a batch never waits there.
+     * connection (#2317).
      */
     private static final GrugSendBuffer SEND_BUFFER = new GrugSendBuffer(System::getenv);
 
-    /** What the joined client's connection still holds unwritten, or 0 before one is installed. */
-    private static IntSupplier queuedBytes = () -> 0;
+    /** A batch on a process with no joined client, which never waits. */
+    private static final IntSupplier NO_QUEUE = () -> 0;
 
     /**
      * Whether this version of the game ships the dimension {@code number} names. Release 1.2.5 has
@@ -2408,7 +2407,16 @@ public abstract class Grug125Adapter implements ModLoaderAdapter {
                             + " this is not one.");
             return 0;
         }
-        return advanceLevelTicks((World) levelObj, ticks);
+        return advanceLevelTicks((World) levelObj, queuedBytes(), ticks);
+    }
+
+    /**
+     * What the joined client's connection still holds unwritten, which a dedicated server's adapter
+     * answers from its own connection. A client has no joined client, so it answers 0 and its
+     * batches never wait.
+     */
+    protected IntSupplier queuedBytes() {
+        return NO_QUEUE;
     }
 
     /**
@@ -2422,11 +2430,11 @@ public abstract class Grug125Adapter implements ModLoaderAdapter {
      *
      * <p>#2317: a batch queues block updates for the joined client faster than it applies them, and
      * the game closes a connection that passes 1 MiB, so the batch waits for the client and answers
-     * what it ran, as a1's {@code GrugServerRun.advance} does (#1802). The pace is the dedicated
-     * server's: the supplier it installs reads the joined client's connection, and a client has no
-     * joined client, so the default supplier answers 0 and a batch there never waits.
+     * what it ran, as a1's {@code GrugServerRun.advance} does (#1802). The dedicated server's
+     * adapter hands in its own connection's backlog; a client hands in 0, so a batch there never
+     * waits.
      */
-    private static int advanceLevelTicks(World world, int ticks) {
+    private static int advanceLevelTicks(World world, IntSupplier queuedBytes, int ticks) {
         return SEND_BUFFER.advance(
                 queuedBytes,
                 ticks,
@@ -2438,15 +2446,6 @@ public abstract class Grug125Adapter implements ModLoaderAdapter {
                     applySpawnFlags(world);
                     world.tick();
                 });
-    }
-
-    /**
-     * Gives the pace the dedicated server's read of the joined client's connection (#2317). A
-     * client installs nothing, so its default stands and a batch there runs every tick it asked
-     * for.
-     */
-    public static void paceBy(IntSupplier queued) {
-        queuedBytes = queued;
     }
 
     /**

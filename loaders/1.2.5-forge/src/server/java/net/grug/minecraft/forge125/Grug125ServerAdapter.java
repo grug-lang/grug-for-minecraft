@@ -53,6 +53,7 @@ import net.minecraft.src.World;
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.IntSupplier;
 
 /**
  * The adapter for a 1.2.5 dedicated server: everything that is not about which process this is
@@ -1123,5 +1124,14 @@ public class Grug125ServerAdapter extends Grug125Adapter {
     @Override
     public boolean forwardsClientCalls() {
         return true;
+    }
+
+    /**
+     * The joined client's connection, so a test's {@code tick_level} batch waits for it rather than
+     * queueing a burst the game's 1 MiB check closes it on (#2317).
+     */
+    @Override
+    protected IntSupplier queuedBytes() {
+        return GrugServerRun.QUEUED_BYTES;
     }
 }
