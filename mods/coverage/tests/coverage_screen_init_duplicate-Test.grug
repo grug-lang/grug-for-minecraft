@@ -1,0 +1,88 @@
+# A screen_init that declares a name it already declared in the same init is refused, because the
+# layout would otherwise hold two widgets under one handle (#2326). Ctrl+5 arms the probe and T arms
+# the frame's one-shot reopen, so the next frame's screen_render closes and opens the screen, and the
+# init that open runs ends in the refusal. A refusal in a screen export is contained, so the frame
+# stops there and the test keeps running. The probe writes the before marker before its refusing call
+# and the after marker only when the call returns, so an empty after marker is the proof that the
+# second declaration was refused rather than taken as a widget.
+# A loader without a screen host answers an err to Screen.open, so the test returns early there, and
+# it ends early on the dedicated server, whose joined client owns the screen.
+started: bool = false
+step: number = 0
+waited: number = 0
+screen_waited: number = 0
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(2000)
+}
+
+export tick(ctx: TestTickContext) {
+    if not started {
+        started = true
+        if not me.owned_screens_supported() or not me.world_overlay_supported() or me.on_dedicated_server() {
+            return
+        }
+        files: File = File.open(r"files")
+        files.write_text("screen_probe/init_before.txt", "")
+        files.write_text("screen_probe/init_after.txt", "")
+        ctx.not_done()
+        return
+    }
+
+    if step == 0 {
+        if not ctx.world_settled() {
+            waited = waited + 1
+            ctx.assert(waited < 1000, "The world should settle before the screen opens.")
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        if ctx.screen_open() {
+            screen_waited = screen_waited + 1
+            ctx.assert(screen_waited < 200, "No screen should be open before the test opens its own.")
+            ctx.not_done()
+            return
+        }
+        screen_waited = 0
+        # 0 clears the mod's own state and H opens the screen with the normal layout.
+        ctx.press_world_key(48, false)
+        ctx.press_world_key(72, false)
+        step = 1
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    if step == 1 {
+        if not ctx.screen_open() or not ctx.overlay_drawn() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The coverage screen should draw a frame before the probe runs.")
+            ctx.not_done()
+            return
+        }
+        # Ctrl+5 arms the duplicate declaration and T arms the reopen that runs it in a frame.
+        ctx.press_world_key(53, true)
+        ctx.press_world_key(84, false)
+        step = 2
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    if step == 2 {
+        files: File = File.open(r"files")
+        marker: Option[string] = files.read_text("screen_probe/init_before.txt")
+        if not marker.has() or marker.unwrap() != "3" {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The reopen's init should run the duplicate declaration probe.")
+            ctx.not_done()
+            return
+        }
+        ctx.assert(files.read_text("screen_probe/init_after.txt").unwrap() == "", "The duplicate declaration should be refused, so the after marker must stay empty.")
+        ctx.close_screen()
+        ctx.assert(not ctx.screen_open(), "The test's own close should leave no screen open.")
+        return
+    }
+
+    ctx.not_done()
+}

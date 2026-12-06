@@ -1,0 +1,92 @@
+# An inactive list does not scroll, and the movement does not fall through to a list behind it; a
+# hidden list is skipped before the active test, and a wheel outside every list reaches none (#2326).
+# P gives the list ten rows, A deactivates it, C hides it, and each wheel must leave the first row at
+# zero; a wheel over the button's point is outside the list as well. The wheel that reaches an active
+# list is proved by coverage_screen_scroll_take-Test.grug, which wheels before it takes the point.
+# A loader without a screen host answers an err to Screen.open, so the test returns early there, and
+# it ends early on the dedicated server, whose joined client owns the screen.
+started: bool = false
+step: number = 0
+waited: number = 0
+screen_waited: number = 0
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(2000)
+}
+
+export tick(ctx: TestTickContext) {
+    if not started {
+        started = true
+        if not me.owned_screens_supported() or not me.world_overlay_supported() or me.on_dedicated_server() {
+            return
+        }
+        files: File = File.open(r"files")
+        files.write_text("screen_reopen/rows.txt", "")
+        ctx.not_done()
+        return
+    }
+
+    if step == 0 {
+        if not ctx.world_settled() {
+            waited = waited + 1
+            ctx.assert(waited < 1000, "The world should settle before the screen opens.")
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        if ctx.screen_open() {
+            screen_waited = screen_waited + 1
+            ctx.assert(screen_waited < 200, "No screen should be open before the test opens its own.")
+            ctx.not_done()
+            return
+        }
+        screen_waited = 0
+        ctx.press_world_key(48, false)
+        ctx.press_world_key(80, false)
+        ctx.press_world_key(72, false)
+        step = 1
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    if step == 1 {
+        if not ctx.screen_open() or not ctx.overlay_drawn() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The coverage screen should open and draw a frame before the wheel turns.")
+            ctx.not_done()
+            return
+        }
+        files: File = File.open(r"files")
+        if files.read_text("screen_reopen/rows.txt").unwrap() != "0" {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The list should start at its first row.")
+            ctx.not_done()
+            return
+        }
+        # A deactivates the list: a wheel over it still matches the list but does not move it.
+        ctx.press_screen_key(65, false, false, true)
+        ctx.scroll_screen(ctx.screen_width() - 130, 150, -1)
+        ctx.assert(files.read_text("screen_reopen/rows.txt").unwrap() == "0", "A wheel over an inactive list must not move it.")
+        step = 2
+        ctx.not_done()
+        return
+    }
+
+    if step == 2 {
+        # C hides the list: the wheel skips it before the active test.
+        ctx.press_screen_key(67, false, false, true)
+        ctx.scroll_screen(ctx.screen_width() - 130, 150, -1)
+        # A wheel over the button, outside every list, reaches none either.
+        ctx.scroll_screen(40, 20, -1)
+        files: File = File.open(r"files")
+        ctx.assert(files.read_text("screen_reopen/rows.txt").unwrap() == "0", "A wheel over a hidden list or outside it must move nothing.")
+        ctx.close_screen()
+        ctx.assert(not ctx.screen_open(), "The test's own close should leave no screen open.")
+        # 8 gives the list its default rows back, so no test that runs after this one inherits ten rows.
+        ctx.press_world_key(56, false)
+        return
+    }
+
+    ctx.not_done()
+}

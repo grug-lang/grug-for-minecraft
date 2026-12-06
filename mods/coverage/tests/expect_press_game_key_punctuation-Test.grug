@@ -1,0 +1,6 @@
+# A punctuation key is not a letter or a digit, so press_game_key reports it. 58 is the colon key's
+# unshifted code, below the letters and above the digits' range.
+export tick(ctx: TestTickContext) {
+    ctx.expect_error("TestTickContext.press_game_key: The key has to be the upper case character code of a letter or a digit")
+    ctx.press_game_key(58)
+}

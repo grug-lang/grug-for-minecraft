@@ -1,0 +1,66 @@
+# A mod's own screen fills the game's window, so its geometry answered while it is open is the
+# window's: left and top 0, and the width and height the frame is drawn in (#2326). A screen that
+# answers the vanilla panel geometry instead would be caught by the left and top being non-zero on
+# a window wider than the panel.
+# A loader without a screen host answers an err to Screen.open, so the test returns early there, and
+# it ends early on the dedicated server, whose joined client owns the screen.
+started: bool = false
+step: number = 0
+waited: number = 0
+screen_waited: number = 0
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(2000)
+}
+
+export tick(ctx: TestTickContext) {
+    if not started {
+        started = true
+        if not me.owned_screens_supported() or not me.world_overlay_supported() or me.on_dedicated_server() {
+            return
+        }
+        ctx.not_done()
+        return
+    }
+
+    if step == 0 {
+        if not ctx.world_settled() {
+            waited = waited + 1
+            ctx.assert(waited < 1000, "The world should settle before the screen opens.")
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        if ctx.screen_open() {
+            screen_waited = screen_waited + 1
+            ctx.assert(screen_waited < 200, "No screen should be open before the test opens its own.")
+            ctx.not_done()
+            return
+        }
+        screen_waited = 0
+        ctx.press_world_key(48, false)
+        ctx.press_world_key(72, false)
+        step = 1
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    if step == 1 {
+        if not ctx.screen_open() or not ctx.overlay_drawn() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The coverage screen should open and draw a frame before its geometry is read.")
+            ctx.not_done()
+            return
+        }
+        ctx.assert(ctx.gui_left() == 0, "A mod screen's left should be the window's left, 0.")
+        ctx.assert(ctx.gui_top() == 0, "A mod screen's top should be the window's top, 0.")
+        ctx.assert(ctx.gui_width() == ctx.screen_width(), "A mod screen's width should be the window's width.")
+        ctx.assert(ctx.gui_height() > 0, "A mod screen should answer a height, not the 0 of no screen.")
+        ctx.close_screen()
+        ctx.assert(not ctx.screen_open(), "The test's own close should leave no screen open.")
+        return
+    }
+
+    ctx.not_done()
+}

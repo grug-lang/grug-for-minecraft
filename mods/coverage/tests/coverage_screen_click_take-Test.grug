@@ -1,0 +1,91 @@
+# A screen_click answer that takes the press stops the host before its widget loop, so no widget
+# under the point hears a press the mod already handled (#2326). Q, pressed on the open screen, arms
+# the take for the next click: the press on the button's point must leave the button's marker empty.
+# The press after it with no arm reaches the same button and writes the marker, which proves the
+# point is over one and the empty file is the take's doing.
+# A loader without a screen host answers an err to Screen.open, so the test returns early there, and
+# it ends early on the dedicated server, whose joined client owns the screen.
+started: bool = false
+step: number = 0
+waited: number = 0
+screen_waited: number = 0
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(2000)
+}
+
+export tick(ctx: TestTickContext) {
+    if not started {
+        started = true
+        if not me.owned_screens_supported() or not me.world_overlay_supported() or me.on_dedicated_server() {
+            return
+        }
+        files: File = File.open(r"files")
+        files.write_text("screen_reopen/click.txt", "")
+        ctx.not_done()
+        return
+    }
+
+    if step == 0 {
+        if not ctx.world_settled() {
+            waited = waited + 1
+            ctx.assert(waited < 1000, "The world should settle before the screen opens.")
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        if ctx.screen_open() {
+            screen_waited = screen_waited + 1
+            ctx.assert(screen_waited < 200, "No screen should be open before the test opens its own.")
+            ctx.not_done()
+            return
+        }
+        screen_waited = 0
+        ctx.press_world_key(48, false)
+        ctx.press_world_key(72, false)
+        step = 1
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    if step == 1 {
+        if not ctx.screen_open() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "H should open the coverage screen.")
+            ctx.not_done()
+            return
+        }
+        if not ctx.overlay_drawn() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The coverage screen should draw a frame before it is pressed.")
+            ctx.not_done()
+            return
+        }
+        # Q arms the one-shot take and the press lands on the button at (10, 10), 70 wide by 20 high.
+        ctx.press_screen_key(81, false, false, true)
+        ctx.click_screen(40, 20, 0)
+        files: File = File.open(r"files")
+        ctx.assert(files.read_text("screen_reopen/click.txt").unwrap() == "", "A press the mod took must not reach the button.")
+        step = 2
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    if step == 2 {
+        ctx.click_screen(40, 20, 0)
+        files: File = File.open(r"files")
+        if files.read_text("screen_reopen/click.txt").unwrap() == "" {
+            waited = waited + 1
+            ctx.assert(waited < 200, "A press on the button should reach it once no take is armed.")
+            ctx.not_done()
+            return
+        }
+        ctx.close_screen()
+        ctx.assert(not ctx.screen_open(), "The test's own close should leave no screen open.")
+        return
+    }
+
+    ctx.not_done()
+}

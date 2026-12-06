@@ -49,6 +49,23 @@ screen: Screen = Screen.new()
 other: Screen = Screen.new()
 other_button: Option[Widget] = Option.new()
 
+# Seven more screens the nine-deep stack test opens over the first, so the host's stack store has
+# to grow past its first eight entries; the ninth screen it pushes is the existing `other`. Each is
+# a distinct member-scope Screen, because `open_over` refuses a screen that is already in the stack
+# (#2326).
+stack3: Screen = Screen.new()
+stack4: Screen = Screen.new()
+stack5: Screen = Screen.new()
+stack6: Screen = Screen.new()
+stack7: Screen = Screen.new()
+stack8: Screen = Screen.new()
+stack9: Screen = Screen.new()
+
+# How many screens the nine-deep stack test has pushed and not yet ended: 0 while it is not running,
+# 1 for the bottom screen and 9 for the top. `screen_init` writes it for the test, and Escape ends
+# the whole stack when the test is done with it.
+stack_depth: number = 0
+
 # Which of the two screens the host is initialising or drawing: one export serves both, so the mod
 # sets this before every open and close it asks for, and `screen_init` and `screen_widget_changed`
 # read it to know whose widgets to declare and whose name to record. The default is the first
@@ -94,6 +111,27 @@ init_height: number = 0
 # per later step, because a host refusal ends the export that made it. Ctrl+D arms it (#2235).
 api_step: number = -1
 
+# The declaration refusal the next screen_init asks for, armed with a world key before the open or
+# the rebuild that runs it: 1 declares an extra widget (the setup for the kind mismatch), 2 declares
+# an existing name as the wrong kind, and 3 declares a name twice in one init. Each writes a before
+# marker, and the after marker proves whether the call returned (#2326).
+declare_probe: number = 0
+
+# Whether the next init declares its button zero pixels wide or its list zero pixels high, which the
+# hit-test and list-math tests need: a side below one is clamped to one pixel, and a list that tall
+# has no row inside it (#2326). Armed with a world key before the open.
+zero_button: bool = false
+zero_list: bool = false
+
+# A one-shot take inside screen_click or screen_scroll, armed with a screen key: the export takes the
+# pass, so no widget sees the press and no list takes the wheel (#2326).
+click_take_once: bool = false
+scroll_take_once: bool = false
+# A one-shot mark the next frame writes, armed with a screen key: a test that changed the screen and
+# then waits for the mark has seen a frame with that change, which no tick count proves at the
+# loader's maximum game speed (#2326).
+frame_mark_once: bool = false
+
 # What the screen's own Escape does to the text field: 0 nothing, 1 rewrites the field's text and
 # moves to 2, 2 deactivates the field and moves to 3, and 3 writes what the field still holds to
 # `screen_typing/left.txt` when Left is pressed. A test arms 1 with O before it opens the screen, so
@@ -112,6 +150,11 @@ click_reopen_once: bool = false
 click_close_once: bool = false
 render_reopen_once: bool = false
 scroll_reopen_once: bool = false
+# Whether the next frame of the second screen closes it, which brings the first screen back and runs
+# its init from inside a frame pass. A refusal there is contained, as the game contains a screen
+# export's err, so a test can prove the init's declaration refusals without its own tick failing
+# (#2326). Ctrl+7 arms it.
+close_other_once: bool = false
 
 # Whether the next `screen_init` leaves the button out, which is a narrower layout after a resize:
 # a widget the init does not declare is taken off the screen and its saved handle stops resolving
@@ -130,8 +173,9 @@ overlap_mode: number = 0
 # 1), and 2 is -0.5 (which Math.round puts at 0 where llround puts it at -1). A screen key arms it.
 button_x_mode: number = 0
 
-# How many rows the list has. P sets ten, which is more than its viewport shows, so a wheel over it
-# moves the first row a test reads. Every other test leaves the default, which fits the viewport.
+# How many rows the list has. P gives it ten, which is more than its viewport shows, so a wheel over
+# it moves the first row a test reads, and 8 gives it the default three again. Every other test
+# leaves the default, which fits the viewport.
 list_rows: number = 3
 
 # Whether the next screen_init runs the selection-after-rows-change arm (#2238): the digit 2 (50)
@@ -260,6 +304,52 @@ export world_key(ctx: OverlayWorldKeyContext) {
         # overlay reads one, so the press changes nothing else this test would have to put back.
         stack_top = "other"
         other.open_over()
+    } else if key == 51 and ctx.ctrl() {
+        # Ctrl+3 arms the next init to declare an extra widget, the setup for the kind mismatch the
+        # Ctrl+4 rebuild asks for (#2326).
+        declare_probe = 1
+    } else if key == 52 and ctx.ctrl() {
+        # Ctrl+4 arms the next init to declare that widget as the wrong kind.
+        declare_probe = 2
+    } else if key == 53 and ctx.ctrl() {
+        # Ctrl+5 arms the next init to declare a name it already declared in the same init.
+        declare_probe = 3
+    } else if key == 56 and ctx.ctrl() {
+        # Ctrl+8 makes the next init declare a zero-width button, whose drawn side is one pixel.
+        zero_button = true
+    } else if key == 57 and ctx.ctrl() {
+        # Ctrl+9 makes the next init declare a zero-height list, which holds no row.
+        zero_list = true
+    } else if key == 55 and ctx.ctrl() {
+        # Ctrl+7 makes the second screen's next frame close it, which brings the first screen back
+        # and runs its init inside that frame, where a declaration refusal is contained (#2326).
+        close_other_once = true
+    } else if key == 54 and ctx.ctrl() {
+        # Ctrl+6 opens nine distinct screens from one world pass, the first with open that replaces
+        # whatever stack was there and the other eight with open_over, so the host's eight-entry
+        # stack store has to grow. Each init writes the depth it belonged to, and the ninth writes
+        # 9, which is the init that only runs after the store doubled (#2326).
+        stack_top = "screen"
+        stack_depth = 1
+        screen.open()
+        stack_depth = 2
+        stack3.open_over()
+        stack_depth = 3
+        stack4.open_over()
+        stack_depth = 4
+        stack5.open_over()
+        stack_depth = 5
+        stack6.open_over()
+        stack_depth = 6
+        stack7.open_over()
+        stack_depth = 7
+        stack8.open_over()
+        stack_depth = 8
+        stack9.open_over()
+        # The ninth screen is `other`, which no test has in its stack here, so the push that makes
+        # the store hold nine entries is the one that has to grow it.
+        stack_depth = 9
+        other.open_over()
     } else if key == 72 {
         stack_top = "screen"
         # Ctrl with the open key arms the one-shot close from screen_list_row, which the row close
@@ -288,7 +378,14 @@ export world_key(ctx: OverlayWorldKeyContext) {
         field_text = "text"
         screen_renders = 0
         stack_op = 0
+        stack_depth = 0
         api_step = -1
+        declare_probe = 0
+        zero_button = false
+        zero_list = false
+        click_take_once = false
+        scroll_take_once = false
+        frame_mark_once = false
         drop_button_once = false
         overlap_mode = 0
         button_x_mode = 0
@@ -302,6 +399,7 @@ export world_key(ctx: OverlayWorldKeyContext) {
         _stack_write("screen_stack/tick.txt", "")
         _stack_write("screen_stack/counts.txt", "")
         _stack_write("screen_stack/covered.txt", "")
+        _stack_write("screen_stack/depth.txt", "")
         missed_closes = 0
     } else if key == 75 {
         reopen_once = true
@@ -316,13 +414,14 @@ export world_key(ctx: OverlayWorldKeyContext) {
     } else if key == 79 {
         field_mode = 1
     } else if key == 80 {
-        # P flips the list between its default and more rows than the viewport shows, so a wheel
-        # over it moves the first row the scroll test reads. A test flips it back before it ends.
-        if list_rows == 3 {
-            list_rows = 10
-        } else {
-            list_rows = 3
-        }
+        # P gives the list ten rows, more than its viewport shows, so a wheel over it moves the first
+        # row a test reads. It sets the count rather than flipping it, so a test does not depend on
+        # how many tests before it pressed the key (#2326).
+        list_rows = 10
+    } else if key == 56 {
+        # 8 sets the list back to the three rows that fit its viewport, which a test presses before
+        # it ends when it gave the list ten (#2326).
+        list_rows = 3
     } else if key == 89 {
         # Y flips the fractional positions, so the hit-test test presses the pixel the frame drew
         # rather than the rectangle the raw bounds name (#1908).
@@ -354,6 +453,16 @@ export world_key(ctx: OverlayWorldKeyContext) {
 
 export screen_init(ctx: ScreenInitContext) {
     init_count = init_count + 1
+    # The nine-deep stack test reads the depth whose screen this init belonged to. A screen opened
+    # over the first keeps no widgets of its own, so only the depth-1 init declares any, and the
+    # ninth init writes 9 after the host's stack store grew to hold it (#2326).
+    if stack_depth > 1 {
+        _stack_write("screen_stack/depth.txt", String.from_number(stack_depth))
+        return
+    }
+    if stack_depth == 1 {
+        _stack_write("screen_stack/depth.txt", "1")
+    }
     # The rows a frame draws are compared within one open time, so the first frame of this one
     # writes the row it starts at even when an earlier open time already wrote the same number.
     row_min = -1
@@ -379,7 +488,12 @@ export screen_init(ctx: ScreenInitContext) {
     if overlap_mode == 2 {
         checkbox.set(screen.add_checkbox("tick", "Tick", tick_checked, 10, 10, 70, 20))
     }
-    if not drop_button_once {
+    if zero_button {
+        # A zero pixel wide button draws a one pixel side, which is the side the hit test clamps
+        # (#2326).
+        zero_button = false
+        button.set(screen.add_button("press", String.translate("translate.known"), 10, 10, 0, 20))
+    } else if not drop_button_once {
         if button_x_mode == 0 {
             button.set(screen.add_button("press", String.translate("translate.known"), 10, 10, 70, 20))
         } else {
@@ -409,7 +523,13 @@ export screen_init(ctx: ScreenInitContext) {
     # presses (#1908). The list keeps its fixed height down the screen, because the widget hit tests
     # the game does are in GUI-scaled pixels and the rows have to be inside the smallest window a
     # run uses.
-    if fractional {
+    if zero_list {
+        # A zero pixel high list draws a one pixel side and holds no row, which is the list math the
+        # guard tests read (#2326).
+        zero_list = false
+        field.set(screen.add_text_field("type", field_text, 10, 100, 160, 20))
+        list.set(screen.add_list("rows", width - 150, 130, 140, 0, 10))
+    } else if fractional {
         field.set(screen.add_text_field("type", field_text, 10.25, 100.25, 160, 20))
         list.set(screen.add_list("rows", width - 150, 130.25, 140, 80, 10))
     } else {
@@ -426,6 +546,9 @@ export screen_init(ctx: ScreenInitContext) {
         past_end: number = list.unwrap().selected()
         list.unwrap().set_rows(3)
         list.unwrap().select(1)
+        # A change to the row count while the selected row is still in range keeps the selection,
+        # which is the arm a change that clears it does not take.
+        list.unwrap().set_rows(3)
         kept: number = list.unwrap().selected()
         _stack_write("screen_selection/after.txt", String.concat(String.from_number(past_end), String.concat(":", String.from_number(kept))))
     }
@@ -442,6 +565,21 @@ export screen_init(ctx: ScreenInitContext) {
     }
     _stack_write("screen_stack/init.txt", String.concat(String.from_number(init_count), ":screen"))
     _stack_write("screen_stack/tick.txt", _bool_text(tick_checked))
+    # The declaration refusals the api tests read (#2326). The probe runs after the layout, so the
+    # screen keeps its widgets when the refusing call ends this export.
+    if declare_probe != 0 {
+        probe: number = declare_probe
+        declare_probe = 0
+        _stack_write("screen_probe/init_before.txt", String.from_number(probe))
+        if probe == 1 {
+            screen.add_button("kind_probe", "k", 0, 0, 10, 10)
+        } else if probe == 2 {
+            screen.add_checkbox("kind_probe", "k", false, 0, 0, 10, 10)
+        } else {
+            screen.add_button("press", "dup", 0, 0, 10, 10)
+        }
+        _stack_write("screen_probe/init_after.txt", String.from_number(probe))
+    }
 }
 
 # Draws a title and, in stale mode, uses the row response the same frame's `screen_list_row` kept.
@@ -459,7 +597,24 @@ export screen_render(ctx: OverlayRenderContext) {
         frame_written = stack_top
         _stack_write("screen_stack/frame.txt", stack_top)
     }
+    # A frame a test asked to mark. The mark is written before any early return below, so the test
+    # sees a frame even when a probe or a one-shot reopen ends it early (#2326).
+    if frame_mark_once {
+        frame_mark_once = false
+        _stack_write("screen_mark/frame.txt", "frame")
+    }
     if stack_top == "other" {
+        # A frame this screen's own render pass closes, which brings the first screen back and runs
+        # its init here, inside the frame pass where a refusal is contained (#2326).
+        if close_other_once {
+            close_other_once = false
+            # The close brings the first screen back and its fresh host asks screen_init while
+            # this call is still running, so the mod names the screen that will be on top first,
+            # as the stack-close click does (#2326).
+            stack_top = "screen"
+            other.close()
+            return
+        }
         ctx.draw_text("other screen", 10, 10, Color.rgb(255, 255, 255))
         return
     }
@@ -516,6 +671,7 @@ export screen_render(ctx: OverlayRenderContext) {
         # call has returned, and the row test reads only the first refusal (#2236).
         kept_row.unwrap().widget()
         kept_row.unwrap().set_text_colour(Color.rgb(255, 255, 255))
+        kept_row.unwrap().set_text("later")
         ctx.draw_text(String.from_number(index), 160, ctx.screen_height() - 20, Color.rgb(255, 255, 255))
     }
     if stale_widget_once and kept_widget_ctx.has() {
@@ -538,6 +694,13 @@ export screen_render(ctx: OverlayRenderContext) {
 # new one laid out (#1885). A click the test did not arm is left alone, so the widget under the
 # point still hears it.
 export screen_click(ctx: OverlayClickContext) {
+    # A click the mod takes ends the pass before the host's widget loop, as a real screen's button
+    # does when it has already handled the press (#2326).
+    if click_take_once {
+        click_take_once = false
+        ctx.take()
+        return
+    }
     if stack_op == 1 {
         stack_op = 0
         # The frames the covered screen had drawn when it was covered, so a later close can prove
@@ -674,6 +837,54 @@ export screen_key(ctx: OverlayKeyContext) {
         button_x_mode = 2
         return
     }
+    # J marks the next frame, so a test that changed the screen waits for the frame the change
+    # reached instead of a tick count at the loader's maximum game speed (#2326).
+    if key == 74 {
+        frame_mark_once = true
+        return
+    }
+    # Q and R arm a one-shot take in screen_click and screen_scroll, so a test proves the pass stops
+    # before the widgets and the list (#2326). O and S deactivate and hide the button, so a press on
+    # its point reaches no widget through either guard. A and C do the same to the list, and F sets
+    # its rows to zero, which is the empty list the row guards read.
+    if key == 81 {
+        click_take_once = true
+        return
+    }
+    if key == 82 {
+        scroll_take_once = true
+        return
+    }
+    if key == 79 {
+        if button.has() {
+            button.unwrap().set_active(false)
+        }
+        return
+    }
+    if key == 83 {
+        if button.has() {
+            button.unwrap().set_visible(false)
+        }
+        return
+    }
+    if key == 65 {
+        if list.has() {
+            list.unwrap().set_active(false)
+        }
+        return
+    }
+    if key == 67 {
+        if list.has() {
+            list.unwrap().set_visible(false)
+        }
+        return
+    }
+    if key == 70 {
+        if list.has() {
+            list.unwrap().set_rows(0)
+        }
+        return
+    }
     if key == 256 {
         ctx.take()
         _stack_write("screen_typing/key.txt", stack_top)
@@ -693,6 +904,12 @@ export screen_key(ctx: OverlayKeyContext) {
 # (#1885). A movement the test did not arm is left alone, so the list under the point still takes
 # it.
 export screen_scroll(ctx: OverlayScrollContext) {
+    # A wheel the mod takes never reaches the list under the point (#2326).
+    if scroll_take_once {
+        scroll_take_once = false
+        ctx.take()
+        return
+    }
     if scroll_reopen_once {
         scroll_reopen_once = false
         screen.close()
@@ -892,7 +1109,7 @@ local _api_probe(ctx: OverlayRenderContext) {
     }
     # The step advances before the call, because the refused call ends this export and nothing after
     # it runs. The last step turns the probe off first for the same reason.
-    if step == 22 {
+    if step == 43 {
         api_step = -1
     } else {
         api_step = step + 1
@@ -959,9 +1176,61 @@ local _api_probe(ctx: OverlayRenderContext) {
     } else if step == 21 {
         # The screen is the one that is open, so opening it over would put it in the stack twice.
         screen.open_over()
-    } else {
+    } else if step == 22 {
         # A close reaches only the screen that is open, and the other screen is not.
         other.close()
+    } else if step == 23 {
+        # A slider is not a checkbox, and each getter of a kind a widget is not asks the subtype guard.
+        slider.unwrap().checked()
+    } else if step == 24 {
+        slider.unwrap().selected()
+    } else if step == 25 {
+        checkbox.unwrap().set_value(1)
+    } else if step == 26 {
+        checkbox.unwrap().value()
+    } else if step == 27 {
+        # A list has no text of its own, so reading it is refused before the text getter runs.
+        list.unwrap().text()
+    } else if step == 28 {
+        # A count past the largest a list can hold is refused, and so is one that is not whole.
+        list.unwrap().set_rows(2147483648)
+    } else if step == 29 {
+        list.unwrap().set_rows(1.5)
+    } else if step == 30 {
+        # The rectangle check refuses each of its four values when it is not finite, which the four
+        # add entries share; the button is the one that proves each arm (#2326).
+        screen.add_button("probe_button", "p", nan, 10, 70, 20)
+    } else if step == 31 {
+        screen.add_button("probe_button", "p", 10, nan, 70, 20)
+    } else if step == 32 {
+        screen.add_button("probe_button", "p", 10, 10, nan, 20)
+    } else if step == 33 {
+        screen.add_button("probe_button", "p", 10, 10, 70, nan)
+    } else if step == 34 {
+        # Each entry checks its own rectangle and its own row height before the declaration, so the
+        # refusing call reaches that entry's own guard (#2326).
+        screen.add_checkbox("probe_check", "p", false, nan, 10, 70, 20)
+    } else if step == 35 {
+        screen.add_list("probe_list", nan, 10, 70, 20, 10)
+    } else if step == 36 {
+        # A row height has to be positive and finite, which the list checks on its own line.
+        screen.add_list("probe_list", 10, 10, 70, 20, nan)
+    } else if step == 37 {
+        screen.add_list("probe_list", 10, 10, 70, 20, 0)
+    } else if step == 38 {
+        screen.add_list("probe_list", 10, 10, 70, 20, -1)
+    } else if step == 39 {
+        screen.add_text_field("probe_field", "p", nan, 10, 70, 20)
+    } else if step == 40 {
+        # A finite rectangle outside screen_init reaches the declaration's own refusal, which each
+        # entry reports before it takes the widget (#2326).
+        screen.add_button("probe_button", "p", 10, 10, 70, 20)
+    } else if step == 41 {
+        screen.add_checkbox("probe_check", "p", false, 10, 10, 70, 20)
+    } else if step == 42 {
+        screen.add_list("probe_list", 10, 10, 70, 20, 10)
+    } else {
+        screen.add_text_field("probe_field", "p", 10, 10, 70, 20)
     }
     files.write_text("screen_api/after.txt", String.from_number(step))
 }

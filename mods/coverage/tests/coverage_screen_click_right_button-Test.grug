@@ -1,0 +1,82 @@
+# Only the left button moves a mod screen's widgets, so a right click on the button's point must
+# answer without reaching it, while the left click on the same point writes the button's marker
+# (#2326). The host's screen_click answer is still asked for the right click first, so this is the
+# button guard after the export and not a press aimed at nothing.
+# A loader without a screen host answers an err to Screen.open, so the test returns early there, and
+# it ends early on the dedicated server, whose joined client owns the screen.
+started: bool = false
+step: number = 0
+waited: number = 0
+screen_waited: number = 0
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(2000)
+}
+
+export tick(ctx: TestTickContext) {
+    if not started {
+        started = true
+        if not me.owned_screens_supported() or not me.world_overlay_supported() or me.on_dedicated_server() {
+            return
+        }
+        files: File = File.open(r"files")
+        files.write_text("screen_reopen/click.txt", "")
+        ctx.not_done()
+        return
+    }
+
+    if step == 0 {
+        if not ctx.world_settled() {
+            waited = waited + 1
+            ctx.assert(waited < 1000, "The world should settle before the screen opens.")
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        if ctx.screen_open() {
+            screen_waited = screen_waited + 1
+            ctx.assert(screen_waited < 200, "No screen should be open before the test opens its own.")
+            ctx.not_done()
+            return
+        }
+        screen_waited = 0
+        ctx.press_world_key(48, false)
+        ctx.press_world_key(72, false)
+        step = 1
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    if step == 1 {
+        if not ctx.screen_open() or not ctx.overlay_drawn() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The coverage screen should open and draw a frame before it is pressed.")
+            ctx.not_done()
+            return
+        }
+        # Button 1 is the right button, over the button at (10, 10), 70 wide by 20 high.
+        ctx.click_screen(40, 20, 1)
+        files: File = File.open(r"files")
+        ctx.assert(files.read_text("screen_reopen/click.txt").unwrap() == "", "A right click must reach no widget.")
+        step = 2
+        ctx.not_done()
+        return
+    }
+
+    if step == 2 {
+        ctx.click_screen(40, 20, 0)
+        files: File = File.open(r"files")
+        if files.read_text("screen_reopen/click.txt").unwrap() == "" {
+            waited = waited + 1
+            ctx.assert(waited < 200, "A left click on the button's point should reach it.")
+            ctx.not_done()
+            return
+        }
+        ctx.close_screen()
+        ctx.assert(not ctx.screen_open(), "The test's own close should leave no screen open.")
+        return
+    }
+
+    ctx.not_done()
+}

@@ -1,0 +1,81 @@
+# A list declared zero pixels high still hit-tests a one pixel side, and the row math of a list whose
+# declared height is zero still runs on the clamp the game uses: the press reaches row 0 of the one
+# pixel the list draws, and a wheel over it leaves the list where it is because the declared viewport
+# has no height (#2326). Ctrl+9 makes the init declare the list at height 0 and H opens the screen.
+# A loader without a screen host answers an err to Screen.open, so the test returns early there, and
+# it ends early on the dedicated server, whose joined client owns the screen.
+started: bool = false
+step: number = 0
+waited: number = 0
+screen_waited: number = 0
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(2000)
+}
+
+export tick(ctx: TestTickContext) {
+    if not started {
+        started = true
+        if not me.owned_screens_supported() or not me.world_overlay_supported() or me.on_dedicated_server() {
+            return
+        }
+        files: File = File.open(r"files")
+        files.write_text("screen_widget/list.txt", "")
+        files.write_text("screen_reopen/rows.txt", "")
+        ctx.not_done()
+        return
+    }
+
+    if step == 0 {
+        if not ctx.world_settled() {
+            waited = waited + 1
+            ctx.assert(waited < 1000, "The world should settle before the screen opens.")
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        if ctx.screen_open() {
+            screen_waited = screen_waited + 1
+            ctx.assert(screen_waited < 200, "No screen should be open before the test opens its own.")
+            ctx.not_done()
+            return
+        }
+        screen_waited = 0
+        ctx.press_world_key(48, false)
+        ctx.press_world_key(57, true)
+        ctx.press_world_key(72, false)
+        step = 1
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    if step == 1 {
+        if not ctx.screen_open() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "H should open the coverage screen.")
+            ctx.not_done()
+            return
+        }
+        if not ctx.overlay_drawn() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The coverage screen should draw a frame before it is pressed.")
+            ctx.not_done()
+            return
+        }
+        # The list is at (screen width - 150, 130) and 140 wide by 0 high, so its drawn side is the
+        # row of pixels at y 130. The press reaches the list's one pixel side, and the viewport the
+        # game hit-tests is at least one pixel tall, so the press selects row 0.
+        ctx.click_screen(ctx.screen_width() - 100, 130, 0)
+        files: File = File.open(r"files")
+        ctx.assert(files.read_text("screen_widget/list.txt").unwrap() == "0", "A press on a zero-height list's one pixel side should select row 0.")
+        # A wheel over the list has no row to move to, because its declared viewport has no height.
+        ctx.scroll_screen(ctx.screen_width() - 100, 130, -1)
+        ctx.assert(files.read_text("screen_reopen/rows.txt").unwrap() == "", "A zero-height list should draw no row, so no first row is written.")
+        ctx.close_screen()
+        ctx.assert(not ctx.screen_open(), "The test's own close should leave no screen open.")
+        return
+    }
+
+    ctx.not_done()
+}

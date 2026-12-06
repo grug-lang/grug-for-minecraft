@@ -871,8 +871,11 @@ public final class GrugOverlayHost {
     private static void appendMouseEvent(
             GuiScreen screen, int x, int y, int button, boolean state, int wheel) {
         Minecraft minecraft = ModLoader.getMinecraftInstance();
-        int rawX = x * minecraft.displayWidth / screen.width;
-        int rawY = (screen.height - y - 1) * minecraft.displayHeight / screen.height;
+        // The screen maps the event back with the game's own integer division, so the window
+        // coordinate is rounded up: an exact inverse puts the press on the pixel the test named
+        // rather than the one to its left, which a one-pixel-wide widget needs (#2326).
+        int rawX = rawPixel(x, screen.width, minecraft.displayWidth);
+        int rawY = rawPixel(screen.height - y - 1, screen.height, minecraft.displayHeight);
         try {
             Field field = Mouse.class.getDeclaredField("readBuffer");
             field.setAccessible(true);
@@ -903,6 +906,15 @@ public final class GrugOverlayHost {
                     "TestTickContext.click_screen: LWJGL's mouse event buffer cannot be reached.",
                     e);
         }
+    }
+
+    /**
+     * The window coordinate whose division by the screen's own scale maps back to {@code pixel}
+     * exactly, which is {@code pixel * displaySize / screenSize} rounded up because the screen
+     * floors the reverse.
+     */
+    private static int rawPixel(int pixel, int screenSize, int displaySize) {
+        return (pixel * displaySize + screenSize - 1) / screenSize;
     }
 
     /** The container screen an overlay may draw on, or null when this screen is not one. */
