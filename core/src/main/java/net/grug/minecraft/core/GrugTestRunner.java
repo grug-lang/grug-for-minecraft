@@ -5,6 +5,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 
 import net.grug.minecraft.grug.Grug;
+import net.grug.minecraft.grug.GrugConfig;
 import net.grug.minecraft.grug.GrugEntities;
 import net.grug.minecraft.grug.GrugErrors;
 import net.grug.minecraft.grug.GrugFileIndex;
@@ -1987,6 +1988,10 @@ public class GrugTestRunner {
         // A number a mod reported for a test is that test's, so this one starts with none and a
         // read of one cannot answer with what an earlier test's world pass published (#1957).
         GrugReportedNumbers.clear();
+        // A problem already reported is that test's too: a repeated suite runs the same test again
+        // in one process, and the second sample has to report its own unknown option rather than
+        // be silenced by the first sample's report (#2337).
+        GrugConfig.forgetReportedProblems();
         // The point the last test parked the cursor at belongs to that test, so this one's frames
         // park in the window's corner until it asks for a point of its own.
         GrugRunWindow.forgetParkPoint();

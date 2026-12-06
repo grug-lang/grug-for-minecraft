@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import net.grug.minecraft.core.GrugCore;
+import net.grug.minecraft.core.GrugTestRunner;
 import net.grug.minecraft.core.ModLoaderAdapter;
 
 import org.junit.jupiter.api.AfterEach;
@@ -86,6 +87,77 @@ class GrugConfigTest {
 
     private static GrugMetadata.Mod metadata() {
         return GrugMetadata.read(DECLARATION);
+    }
+
+    /** A test whose tick reads one configuration value, as the coverage test of #2337 does. */
+    private static final class ConfigReadingOps implements GrugTestRunner.TestEntityOps {
+        private final Runnable onTick;
+        private long nextHandle = 100;
+
+        ConfigReadingOps(Runnable onTick) {
+            this.onTick = onTick;
+        }
+
+        @Override
+        public long createEntity(long fileId) {
+            return nextHandle++;
+        }
+
+        @Override
+        public long getExportFnId(String entityType, String fnName) {
+            return 1;
+        }
+
+        @Override
+        public boolean callExportFn(long entityHandle, long exportFnId) {
+            onTick.run();
+            return true;
+        }
+
+        @Override
+        public boolean callInitFn(long entityHandle, long exportFnId) {
+            return true;
+        }
+
+        @Override
+        public void destroyEntity(long entityHandle) {}
+    }
+
+    @Test
+    void aRepeatedSuiteReportsTheSameUnknownOptionInEveryPass() throws Exception {
+        installAdapter(tmp.toFile(), tmp.toFile());
+        GrugConfig.Values values = new GrugConfig.Values("m", metadata(), new HashMap<>());
+        GrugTestRunner.TestBoxBuilder noRoom =
+                new GrugTestRunner.TestBoxBuilder() {
+                    @Override
+                    public void build(int radius) {}
+
+                    @Override
+                    public void sweepItems() {}
+                };
+        GrugTestRunner runner =
+                new GrugTestRunner(
+                        Map.of("m/tests/expect_config_unknown_option-Test.grug", 1L),
+                        List.of(),
+                        new ConfigReadingOps(() -> values.bool("nope")),
+                        System::nanoTime,
+                        noRoom,
+                        2);
+
+        try {
+            for (int i = 0; i < 50 && !runner.isFinished(); i++) {
+                runner.tick(null);
+            }
+
+            assertTrue(runner.isFinished(), "Both passes ran.");
+            assertTrue(runner.isPassed(), "Both passes passed.");
+            assertEquals(2, reports.size(), "Each pass reports its own unknown option: " + reports);
+            assertEquals(reports.get(0), reports.get(1));
+        } finally {
+            GrugTestState.currentTestMod = null;
+            GrugTestState.currentTestPath = null;
+            GrugErrors.printQueue.clear();
+        }
     }
 
     @Test
@@ -365,6 +437,7 @@ class GrugConfigTest {
                             }
                             if (method.getName().equals("getGameDirectory")) return gameDir;
                             if (method.getName().equals("getGrugModsDirectory")) return modsDir;
+                            if (method.getName().equals("restorePlayerAfterTest")) return null;
                             if (method.getName().equals("logError")) return null;
                             throw new AssertionError("unexpected adapter call " + method.getName());
                         }));
