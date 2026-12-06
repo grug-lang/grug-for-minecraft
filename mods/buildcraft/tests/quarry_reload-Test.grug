@@ -4,9 +4,9 @@
 # the blueprint builder and the digging flag are derived again.
 # The quarry's box comes from a Land Mark group, so it is not the default box a reload could rebuild
 # from the metadata: it is 5 by 5 by 5 at the group's corner, and the frame overwrites the group's
-# markers after the first tick, so the markers are gone by the reload. Two stones stand in a column
-# only the group's box reaches; the first is mined before the reload and the second after it, which
-# fails if the box was not read back.
+# markers after the first tick, so the markers are gone by the reload. Two stones stand in the box's
+# interior columns, one below its bottom, in columns only the group's box reaches; the first is
+# mined before the reload and the second after it, which fails if the box was not read back.
 # load_nbt replaces the block entity with one loaded from its own NBT, so init runs again on the
 # next tick and reads the saved numbers; round_trip_nbt would not, because it keeps the same grug
 # entity.
@@ -20,22 +20,25 @@ export tick(ctx: TestTickContext) {
     y: number = Math.floor(origin.y())
     z: number = Math.floor(origin.z())
 
-    qx: number = x + 1
-    qy: number = y + 3
-    qz: number = z + 2
-    box_x: number = x - 4
-    box_z: number = z + 2
+    # The clicked marker is the group's north-east corner, and the group runs 4 west and 4 south of
+    # it, with the group's up marker 2 above it, so the group is 5 by 3 by 5 around the player.
+    # The quarry is the clicked marker's north neighbour.
+    qx: number = x + 2
+    qy: number = y + 2
+    qz: number = z - 3
+    box_x: number = x - 2
+    box_z: number = z - 2
 
     if step == 0 {
-        level.place_block(x, y + 3, z + 2, "grug:marker")
-        level.place_block(x - 4, y + 3, z + 2, "grug:marker")
-        level.place_block(x, y + 5, z + 2, "grug:marker")
-        level.place_block(x, y + 3, z + 6, "grug:marker")
-        ctx.use_block(level, x, y + 3, z + 2)
+        level.place_block(x + 2, y + 2, z - 2, "grug:marker")
+        level.place_block(x - 2, y + 2, z - 2, "grug:marker")
+        level.place_block(x + 2, y + 4, z - 2, "grug:marker")
+        level.place_block(x + 2, y + 2, z + 2, "grug:marker")
+        ctx.use_block(level, x + 2, y + 2, z - 2)
         step = 1
         ctx.not_done()
     } else {
-        marker: BlockEntity = _entity(ctx, level, x, y + 3, z + 2)
+        marker: BlockEntity = _entity(ctx, level, x + 2, y + 2, z - 2)
         if marker.get_saved_number("linked") == 0 {
             waited = waited + 1
             ctx.assert(waited < 100, "A right click on a Land Mark should link the group the quarry adopts.")
@@ -50,10 +53,10 @@ export tick(ctx: TestTickContext) {
         ctx.tick_block_entity(quarry, 1)
         ctx.assert(quarry.get_saved_number("box_size_x") == 5, "The box should take the group's x size.")
 
-        # The frame and two stones in the last column the group's box reaches, one below its bottom.
+        # The frame and two stones in the box's interior columns, one below its bottom.
         _frame(level, box_x, qy, box_z, 5, 5, 5)
-        level.place_block(x - 1, qy - 1, z + 3, "minecraft:stone")
-        level.place_block(x - 1, qy - 1, z + 4, "minecraft:stone")
+        level.place_block(x - 1, qy - 1, z + 1, "minecraft:stone")
+        level.place_block(x - 1, qy - 1, z - 1, "minecraft:stone")
 
         original_time: number = level.get_time()
         time: number = 50
@@ -63,18 +66,20 @@ export tick(ctx: TestTickContext) {
 
         # The quarry makes its arm and mines the first stone. The loop stops on the tick the stone
         # goes, so the other is still there and the saved target is still the mined one.
+        first_z: number = z + 1
+        second_z: number = z - 1
         ticks: number = 1
-        while ticks < 600 and level.get_block(x - 1, qy - 1, z + 3) != "minecraft:air" and level.get_block(x - 1, qy - 1, z + 4) != "minecraft:air" {
+        while ticks < 600 and level.get_block(x - 1, qy - 1, first_z) != "minecraft:air" and level.get_block(x - 1, qy - 1, second_z) != "minecraft:air" {
             time = time + 20
             level.set_time(time)
             ctx.tick_block_entity(quarry, 1)
             ticks = ticks + 1
         }
-        mined_z: number = z + 3
-        remaining_z: number = z + 4
-        if level.get_block(x - 1, qy - 1, z + 3) != "minecraft:air" {
-            mined_z = z + 4
-            remaining_z = z + 3
+        mined_z: number = first_z
+        remaining_z: number = second_z
+        if level.get_block(x - 1, qy - 1, first_z) != "minecraft:air" {
+            mined_z = second_z
+            remaining_z = first_z
         }
         ctx.assert(level.get_block(x - 1, qy - 1, mined_z) == "minecraft:air", "The first stone in the group's box should be mined.")
         ctx.assert(level.get_block(x - 1, qy - 1, remaining_z) == "minecraft:stone", "The second stone should wait for the reload.")
