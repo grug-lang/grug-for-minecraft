@@ -148,6 +148,16 @@ public final class GrugControlClient {
         boolean clientBlockEntityPresent(double x, double y, double z);
 
         /**
+         * The sequence number of the last saved-data packet this client applied to the world it is
+         * in now, 0 before any such packet, as a dimension travel's destination wait asks (#2306).
+         * A respawn replaces the client's world, so the new world starts at 0 and an answer from
+         * the world it left cannot end a wait for the new one.
+         */
+        default long savedDataApplied() {
+            return 0L;
+        }
+
+        /**
          * The fingerprint of the block light of the section the position falls in, in this client's
          * own copy of the world, which is the copy its mesher bakes the room from (#1207).
          */
@@ -326,6 +336,11 @@ public final class GrugControlClient {
             @Override
             public boolean clientBlockEntityPresent(double x, double y, double z) {
                 return adapter.get().clientBlockEntityPresent(x, y, z);
+            }
+
+            @Override
+            public long savedDataApplied() {
+                return adapter.get().savedDataApplied();
             }
 
             @Override
@@ -764,6 +779,10 @@ public final class GrugControlClient {
                         caller.clientBlockEntityPresent(
                                 message.volume, message.pitch, message.third);
                 link.send(GrugControlWire.answerValue(message.id, (byte) (present ? 1 : 0)));
+            } else if (message.call == GrugControlWire.CALL_SAVED_DATA_APPLIED) {
+                link.send(
+                        GrugControlWire.answerNumber(
+                                message.id, (double) caller.savedDataApplied()));
             } else if (message.call == GrugControlWire.CALL_CLIENT_LIGHT) {
                 link.send(
                         GrugControlWire.answerNumber(

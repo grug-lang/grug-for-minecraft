@@ -43,6 +43,7 @@ import net.grug.minecraft.ornithe.block.GrugBlock;
 import net.grug.minecraft.ornithe.block.GrugBlockEntityNbtAccess;
 import net.grug.minecraft.ornithe.block.GrugBoxRenderer;
 import net.grug.minecraft.ornithe.block.entity.GrugBlockEntity;
+import net.grug.minecraft.ornithe.block.entity.GrugSavedDataPacket;
 import net.grug.minecraft.ornithe.client.GrugClientPlayer;
 import net.grug.minecraft.ornithe.client.GrugOverlayHost;
 import net.grug.minecraft.ornithe.client.GrugScreen;
@@ -1482,6 +1483,23 @@ public class OrnitheAdapter implements ModLoaderAdapter {
     @Override
     public Object getLevel() {
         return MinecraftInstance.get().world;
+    }
+
+    /**
+     * The highest tag this client applied to its own copy of the world it is in, which a travel's
+     * wait reads to know the destination's resent saved data arrived (#2306). A respawn replaces
+     * the client's world, and the record is per world, so the level it left answers nothing for the
+     * new one.
+     */
+    @GrugGenerated(
+            "joined client: only the client joined to a dedicated server answers a travel's"
+                + " saved-data wait, and that client runs without coverage instrumentation, so no"
+                + " CI run counts this method; a client with no world answers 0 as well, which no"
+                + " run can force")
+    @Override
+    public long savedDataApplied() {
+        Object level = getLevel();
+        return level instanceof World ? GrugSavedDataPacket.applied((World) level) : 0L;
     }
 
     /**
