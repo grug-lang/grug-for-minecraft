@@ -93,13 +93,14 @@ selected loaders and nothing else (#637: the 20 job cap), and a push runs every 
 main is the run that has to count every loader; the installed suite is the suite again, so it runs on
 the selected loaders with the same mods.
 
-A pull request that carries over no coverage test is the exception. Its base commit's run has not
-uploaded the map the gate reconstructs a skipped loader's coverage from (#786, #2062), so no loader
-can lean on another's data and each one has to measure its own core coverage: the development matrix
-is then the full one, with the loaders the axes left out on ``mods/coverage``'s tests alone (#2313).
-The workflow passes ``--no-carry-over`` when its lookup found no map, and the normal case, a base
-whose run uploaded one, keeps the narrowed matrix. A push, a dispatch and the schedule answer the
-same whether or not the flag is set, since they never narrow the loader axis.
+A pull request that carries over no coverage test is the exception. No map then stands in for a
+loader the axes leave out, so each loader has to measure its own core coverage: the development
+matrix is the full one, with the loaders the axes left out on ``mods/coverage``'s tests alone
+(#2313). That is the common race, a base commit whose run has not uploaded a map yet (#786), and
+also a selector that can carry none of the tests over. The workflow passes ``--no-carry-over`` when
+its lookup carried nothing over, and the normal case, a base whose map covers the tests that would
+run, keeps the narrowed matrix. A push, a dispatch and the schedule answer the same whether or not
+the flag is set, since they never narrow the loader axis.
 
 The smoke games and the reference job are asked separately, because they observe other things: the
 smoke games boot the universal jar on games grug has no layer for, which no file inside a mod can
@@ -500,15 +501,15 @@ def decide(repo: Path, event: str, base: str = "", no_carry_over: bool = False):
     if event == "pull_request":
         # A pull request runs only the loaders it selected (#637: the plan allows 20 concurrent jobs
         # shared by the whole organisation), so its matrix is the selection and not every loader.
-        # Unless it carries over no coverage test: then the base commit's run has uploaded no map for
-        # the gate to reconstruct a skipped loader's coverage from (#2062), so every loader's own
-        # exec data is the only source of that loader's core coverage and the full matrix above is
-        # kept (#2313).
+        # Unless it carries over no coverage test: then no map stands in for a loader the selection
+        # leaves out, so every loader's own exec data is the only source of that loader's core
+        # coverage and the full matrix above is kept (#2313).
         if no_carry_over and has_coverage:
             lines.append(
-                "the base commit's run uploaded no coverage map, so no coverage test is carried over"
-                f" and every loader measures its own core coverage: {len(loaders)} development jobs"
-                f" run, the unselected ones on {affected.ALWAYS}'s tests alone (#2313)"
+                "the run carries over no coverage test, so no map stands in for a loader the"
+                " selection leaves out: every loader measures its own core coverage,"
+                f" {len(loaders)} development jobs run with the unselected ones on"
+                f" {affected.ALWAYS}'s tests alone (#2313)"
             )
         else:
             build = installed
@@ -583,8 +584,8 @@ def main(argv: list[str]) -> int:
         "--no-carry-over",
         action="store_true",
         help=(
-            "the run carries over no coverage test, because the base commit's run uploaded no map,"
-            " so a pull request keeps every loader in its development matrix (#2313)"
+            "the run carries over no coverage test, so a pull request keeps every loader in its"
+            " development matrix (#2313)"
         ),
     )
     parser.add_argument(
