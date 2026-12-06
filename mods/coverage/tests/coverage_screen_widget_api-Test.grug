@@ -2,8 +2,9 @@
 # screen's own screen_render steps through the widget api probe, which makes the calls that have to
 # succeed and writes what the getters answer, then ends one frame in each call that has to be
 # refused. A refused call ends that export, so the probe's step marker proves the call ran while the
-# empty after file proves it did not return, and the later steps call each entry with the handle a
-# dropped button leaves behind. The last two steps ask the stack entries to change the wrong screen.
+# empty after file proves it did not return. Step 13 holds the probe while the test rebuilds the
+# screen without the button, and the later steps call each entry with the handle that rebuild left
+# behind. The last two steps ask the stack entries to change the wrong screen.
 # A loader without a screen host or a world overlay cannot open the screen, and a dedicated server's
 # joined client owns it, so the test returns early on those.
 started: bool = false
@@ -80,8 +81,23 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 2 {
-        # The last step is 24, and each step is one rendered frame.
-        if _read(ctx, "screen_api/step.txt") != "24" {
+        # Step 13 is the hold the probe takes before the rebuild that leaves the button out.
+        if _read(ctx, "screen_api/step.txt") != "13" {
+            api_waited = api_waited + 1
+            ctx.assert(api_waited < 500, "The widget api probe should step to the rebuild hold.")
+            ctx.not_done()
+            return
+        }
+        ctx.rebuild_screen()
+        step = 3
+        api_waited = 0
+        ctx.not_done()
+        return
+    }
+
+    if step == 3 {
+        # The last step is 22, and each step is one rendered frame.
+        if _read(ctx, "screen_api/step.txt") != "22" {
             api_waited = api_waited + 1
             ctx.assert(api_waited < 500, "The widget api probe should step through its last refusal.")
             ctx.not_done()
@@ -92,7 +108,8 @@ export tick(ctx: TestTickContext) {
         ctx.assert(_read(ctx, "screen_api/checked.txt") == "false", "Widget.set_checked should keep the check it was given.")
         ctx.assert(_read(ctx, "screen_api/width.txt") == String.from_number(ctx.screen_width()), "ScreenInitContext.screen_width should answer the window width.")
         ctx.assert(String.to_number(_read(ctx, "screen_api/height.txt")).unwrap() > 0, "ScreenInitContext.screen_height should answer a height above zero.")
-        # Every step from 1 on ends in a refused call, so no after marker may have been written.
+        # Every step from 1 on ends in a refused call or the rebuild hold, so no after marker may
+        # have been written.
         ctx.assert(_read(ctx, "screen_api/after.txt") == "", String.concat("Every probe call after step 0 should be refused, and the after file holds ", _read(ctx, "screen_api/after.txt")))
         ctx.close_screen()
         ctx.assert(not ctx.screen_open(), "The test's own close should leave no screen open.")
