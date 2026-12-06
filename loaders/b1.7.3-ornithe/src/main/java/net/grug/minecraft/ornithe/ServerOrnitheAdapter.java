@@ -283,7 +283,8 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
     /**
      * Whether a travel has left the joined client somewhere the next test would inherit: its
      * respawn replaces the player, and the restore's teleport can still be in flight when the next
-     * test starts (#2242). Only a test that travelled sets this.
+     * test starts (#2242). Only a test that travelled sets this, and a later travel that fails
+     * leaves an earlier one's restore pending rather than clearing it.
      */
     private boolean travelRestorePending;
 
@@ -1037,7 +1038,10 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
                 return false;
             }
             travelled = awaitClientDestination(player, target, false);
-            travelRestorePending = travelled;
+            // A later travel that fails must not drop an earlier one's pending restore: that
+            // restore's client is still where its respawn left it, and the cleanup has to wait
+            // for it (#2242).
+            travelRestorePending |= travelled;
             return travelled;
         } finally {
             // A travel that failed before the client reached the destination would otherwise leave
@@ -1061,10 +1065,10 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
      * <p>The ask carries the three blocks of the player's column, through the same checksum a
      * client-only settle uses ({@link GrugBlockRegion}): an unreceived chunk answers absent, so the
      * wait ends only once the client's copy is the server's. The client's own player must also be
-     * at the server's eye and stay there across two polls, so a client still moving through the
-     * destination does not end the wait early. A server with no starter has no client to wait for.
-     * One deadline bounds both waits, and the test then fails with the reason rather than skipping
-     * the arm as a host that cannot travel.
+     * at the server's eye and stay there across two polls, each taken after the client has drawn a
+     * new frame, so a client still moving through the destination does not end the wait early. A
+     * server with no starter has no client to wait for. One deadline bounds both waits, and the
+     * test then fails with the reason rather than skipping the arm as a host that cannot travel.
      *
      * <p>The restore after a travel uses the same wait for the position it puts the player in, with
      * {@code resendTeleport}: the client lost its copy of that level with the respawn and can
@@ -1110,9 +1114,6 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
         region.note(x, feet, z);
         region.note(x, feet + 1, z);
         String ask = region.ask((bx, by, bz) -> destination.getBlock(bx, by, bz), (cx, cz) -> true);
-        // The travel replaced the world the client shows, so an answer it gave before the respawn
-        // no longer describes it (#1161).
-        GrugWorldRevision.bump();
         // A respawned client starts its player at the destination's spawn point and moves it to
         // the teleport target when the game applies the move, which can land a tick or two after
         // it holds the blocks, and a respawn can replace the player once more after that. The next
@@ -1122,7 +1123,6 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
         // One deadline covers the blocks and the player: a dead client spends the wait on one of
         // them, not twenty seconds on each.
         long deadline = System.nanoTime() + DESTINATION_TIMEOUT_NANOS;
-        boolean settled = false;
         // The camera of the previous poll. A single read can catch the client between two
         // positions, so the wait answers only after two polls agree on the destination.
         Vec3 previous = null;
@@ -1134,17 +1134,9 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
                 joined.networkHandler.teleport(
                         player.x, player.y, player.z, player.yaw, player.pitch);
             }
-            if (!settled) {
-                settled =
-                        GrugLinkArms.callOrReport(
-                                () -> GrugControlBeta.server().worldSettled(ask),
-                                "TestTickContext.set_dimension: ",
-                                true,
-                                ServerOrnitheAdapter::reportFailure);
-                if (!settled) {
-                    previous = null;
-                    continue;
-                }
+            if (!settledAfterAFrame(ask)) {
+                previous = null;
+                continue;
             }
             Vec3 clientCamera = clientCamera();
             if (arrived(clientCamera, eye, previous)) {
@@ -1159,6 +1151,33 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
                 "TestTickContext.set_dimension: the joined client did not reach the position the"
                         + " server holds within 20 seconds");
         return false;
+    }
+
+    /**
+     * Asks the joined client whether it holds {@code ask} after it has drawn a frame, so the answer
+     * describes a client update later than the previous poll's rather than a second read of the one
+     * it already gave. A new world revision makes the client forget the frames it has counted and
+     * answer unsettled to the first ask; the ask after that can answer settled only once a frame
+     * has been drawn since the first reached the client, which is also the answer that says the
+     * travel replaced the world the client shows (#1161, #2242).
+     *
+     * <p>The server remembers a settled answer for its revision, so the second ask of the same
+     * revision would otherwise be answered from that memory and the client could have run no frame
+     * at all between two camera samples.
+     */
+    private static boolean settledAfterAFrame(String ask) {
+        GrugWorldRevision.bump();
+        // The first answer is the client forgetting its frames: its value is the handshake, and
+        // the second ask is the one that says whether a frame has been drawn since.
+        GrugLinkArms.runOrReport(
+                () -> GrugControlBeta.server().worldSettled(ask),
+                "TestTickContext.set_dimension: ",
+                ServerOrnitheAdapter::reportFailure);
+        return GrugLinkArms.callOrReport(
+                () -> GrugControlBeta.server().worldSettled(ask),
+                "TestTickContext.set_dimension: ",
+                true,
+                ServerOrnitheAdapter::reportFailure);
     }
 
     /**
