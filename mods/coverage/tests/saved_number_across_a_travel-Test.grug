@@ -19,9 +19,16 @@
 block: Option[BlockEntity] = Option.new()
 room_block: Option[BlockEntity] = Option.new()
 step: number = 0
-saved_tick: number = 0
 read_tick: number = 0
 misses: number = 0
+presence_tick: number = 0
+presence_misses: number = 0
+room_x: number = 0
+room_y: number = 0
+room_z: number = 0
+dest_x: number = 0
+dest_y: number = 0
+dest_z: number = 0
 
 export init(ctx: TestInitContext) {
     # Four travels, each with its own settle reads, and the room's save before them are more than
@@ -35,7 +42,6 @@ export tick(ctx: TestTickContext) {
     }
     if step == 0 {
         _place_room(ctx)
-        saved_tick = ctx.current_tick()
         step = 1
         ctx.not_done()
         return
@@ -45,11 +51,11 @@ export tick(ctx: TestTickContext) {
         return
     }
     if step == 1 {
-        # The save waits until the joined client has the block, because the block goes in on the
-        # same server tick the first test ticks run in: the server queues the block change for the
-        # end of that tick and sends a saved change at once, so a save in that tick reaches the
-        # client before the block it belongs to and is dropped as a packet for another block.
-        if ctx.current_tick() < saved_tick + 5 {
+        # The save waits until the joined client holds the block: the server queues the block
+        # change on the delayed queue and sends a saved change on the ordinary one, so a save made
+        # while the block change is still queued reaches the client as a packet for a block that
+        # reads as air and is dropped.
+        if not _client_has_block(ctx, room_x, room_y, room_z, "The room block entity never reached the joined client.") {
             ctx.not_done()
             return
         }
@@ -95,13 +101,12 @@ export tick(ctx: TestTickContext) {
         # A second block entity in the chunk a later return lands in: only that chunk's data is
         # resent, because it is the one the wait is known to fill.
         _place_destination(ctx)
-        saved_tick = ctx.current_tick()
         step = 6
         ctx.not_done()
         return
     }
     if step == 6 {
-        if ctx.current_tick() < saved_tick + 5 {
+        if not _client_has_block(ctx, dest_x, dest_y, dest_z, "The destination block entity never reached the joined client.") {
             ctx.not_done()
             return
         }
@@ -168,6 +173,11 @@ local _place_room(ctx: TestTickContext) {
     be_opt: Option[BlockEntity] = level.get_block_entity(x, y - 1.88, z)
     ctx.assert(be_opt.has(), "The room's chunk-mesh block should have a block entity.")
     room_block.set(be_opt.unwrap())
+    room_x = x
+    room_y = y - 1.88
+    room_z = z
+    presence_tick = ctx.current_tick() + 5
+    presence_misses = 0
 }
 
 local _place_destination(ctx: TestTickContext) {
@@ -186,4 +196,27 @@ local _place_destination(ctx: TestTickContext) {
     be_opt: Option[BlockEntity] = level.get_block_entity(cx, cy, cz)
     ctx.assert(be_opt.has(), "The destination chunk-mesh block should have a block entity.")
     block.set(be_opt.unwrap())
+    dest_x = cx
+    dest_y = cy
+    dest_z = cz
+    presence_tick = ctx.current_tick() + 5
+    presence_misses = 0
+}
+
+# Whether the joined client's chunk map holds a block entity at the position this test just
+# placed, asked every five ticks until it does. The client builds a block entity when it applies
+# the block change, and the server queues that change on the delayed queue while a saved change
+# rides the ordinary one, so a save sent before the block is there is dropped.
+local _client_has_block(ctx: TestTickContext, x: number, y: number, z: number, message: string) bool {
+    if ctx.current_tick() < presence_tick {
+        return false
+    }
+    if ctx.client_block_entity_present(x, y, z) {
+        presence_misses = 0
+        return true
+    }
+    presence_misses = presence_misses + 1
+    ctx.assert(presence_misses < 40, message)
+    presence_tick = ctx.current_tick() + 5
+    return false
 }
