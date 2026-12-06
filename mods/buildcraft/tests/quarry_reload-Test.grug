@@ -92,8 +92,15 @@ export tick(ctx: TestTickContext) {
         ctx.assert(quarry.get_saved_number("has_arm") == 1, "The arm should be saved once it exists.")
         ctx.assert(quarry.get_saved_number("arm_head_x") != 0, "The arm's head should be saved.")
 
+        # Drain the store, so the reloaded quarry starts empty and its saved activation can be
+        # exercised with less energy than it needs.
+        stored: number = quarry.get_energy_stored()
+        ctx.assert(quarry.extract_energy(100000) == stored, "The drain should take exactly what the quarry holds.")
+        ctx.assert(quarry.get_energy_stored() == 0, "The quarry should hold no energy after the drain.")
+
         # The reload: stage a key the load drops, then replace the block entity with one loaded from
-        # the NBT, as a chunk loading again does.
+        # the NBT, as a chunk loading again does. Grug cannot read an arbitrary NBT tag back, so the
+        # key's absence is not asserted; the restored numbers and the stone left prove the load.
         ctx.set_nbt_number(quarry, "GrugExtra.b", "byte", 1)
         ctx.load_nbt(quarry)
         reloaded: BlockEntity = _entity(ctx, level, qx, qy, qz)
@@ -107,15 +114,31 @@ export tick(ctx: TestTickContext) {
         ctx.assert(reloaded.get_saved_number("target_z") == mined_z, "The tile's target z should be saved.")
         ctx.assert(reloaded.get_saved_number("min_activation") == 50, "The provider's mining activation should be saved.")
 
-        # The first tick after the reload reads the arm and the box in init and goes on to the stone
-        # that is left. A default box could not reach it, so mining it proves the box was read back.
-        reloaded.receive_energy(6000)
+        # The first tick after the reload runs init, which declares the receiver again and reads the
+        # arm and the box from the saved numbers. The drained store comes back empty, so no work
+        # step runs.
+        ctx.tick_block_entity(reloaded, 1)
+        ctx.assert(reloaded.get_energy_stored() == 0, "The reload should bring the drained store back empty.")
+
+        # A store of 30 is below the 50 the mining provider saved, so it runs no work step and spends
+        # none of it. A restored activation of 25 would take the 30 and look for the next stone.
+        ctx.assert(reloaded.receive_energy(30) == 30, "The reloaded quarry should take 30 energy.")
+        time = time + 20
+        level.set_time(time)
+        ctx.tick_block_entity(reloaded, 1)
+        ctx.assert(reloaded.get_energy_stored() == 30, "A store of 30 should be below the restored activation and unspent.")
+        ctx.assert(reloaded.get_saved_number("target_z") == mined_z, "A store of 30 should run no work step and keep the mined target.")
+
+        # With the energy the arm needs, the next work step looks in the saved box and targets the
+        # stone that is left.
+        ctx.assert(reloaded.receive_energy(6000) == 6000, "The reloaded quarry should take the energy its arm needs.")
         time = time + 20
         level.set_time(time)
         ctx.tick_block_entity(reloaded, 1)
         ctx.assert(reloaded.get_saved_number("target_x") == x - 1, "The reloaded quarry should look in the saved box.")
         ctx.assert(reloaded.get_saved_number("target_y") == qy, "The reloaded quarry should aim at the stone left.")
         ctx.assert(reloaded.get_saved_number("target_z") == remaining_z, "The reloaded quarry should go on to the stone left.")
+        ctx.assert(remaining_z > qz - 1, "The stone left should be outside the default box, which ends north of the quarry.")
 
         ticks = 1
         while ticks < 600 and level.get_block(x - 1, qy - 1, remaining_z) != "minecraft:air" {
