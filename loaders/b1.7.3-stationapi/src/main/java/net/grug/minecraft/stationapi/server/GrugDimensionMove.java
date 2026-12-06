@@ -10,16 +10,16 @@ package net.grug.minecraft.stationapi.server;
  * the player. While this guard is armed, an over-limit move is answered by resending the server's
  * position, which the client adopts, and the offending move is dropped.
  *
- * <p>A travel whose burst raced ends once the client has echoed a tolerated answer and no queued
- * move is left behind it: the echo is the client at the destination, so the packet handler disarms
- * there. A travel that never raced has no such echo, and a client standing still sends only
- * look-only packets, which cannot end a run of position packets. {@link #BUDGET} therefore bounds
- * every arm inside one test by counting every move packet, look-only ones included. {@link #CALM}
- * ends an arm that settled into position packets, {@link #LIMIT} bounds how many over-limit moves
- * one arm tolerates, and a respawn clears it. The hard bound is the test boundary: the adapter's
- * per-test reset disarms the guard, so an arm never outlives its test, and a later test's ordinary
- * portal travel and real over-limit moves keep the game's check. Only {@code set_dimension}'s test
- * travel arms it.
+ * <p>A travel that raced is not over when the client echoes a tolerated answer: that echo can be
+ * the client answering the resync the tolerated move sent, while the travel's spawn moves are still
+ * in flight behind it (#2273). {@link #CALM} in-limit position packets in a row are what prove the
+ * client settled at the destination. A travel that never raced has no tolerated answer, and a
+ * client standing still sends only look-only packets, which cannot end that run, so {@link #BUDGET}
+ * also bounds an arm by counting every move packet, look-only ones included. {@link #LIMIT} bounds
+ * how many over-limit moves one arm tolerates, and a respawn clears it. The hard bound is the test
+ * boundary: the adapter's per-test reset disarms the guard, so an arm never outlives its test, and
+ * a later test's ordinary portal travel and real over-limit moves keep the game's check. Only
+ * {@code set_dimension}'s test travel arms it.
  */
 public final class GrugDimensionMove {
     /** How many over-limit moves one travel tolerates before the game's own check answers. */
@@ -71,6 +71,25 @@ public final class GrugDimensionMove {
     /** How many over-limit moves this arm has tolerated so far. */
     public int tolerated() {
         return tolerated;
+    }
+
+    /** What the packet handler does with a landing packet after the game has handled it. */
+    public enum LandingAction {
+        /** A stored move is waiting: play it back under this arm. */
+        REPLAY,
+        /** Nothing is waiting: the arm continues. */
+        CONTINUE
+    }
+
+    /**
+     * What a landing packet leaves the handler to do. A stored move must be played back under the
+     * arm that stored it. With nothing behind it the arm continues rather than ending: the echo can
+     * be the client answering the resync a tolerated move sent, while the travel's spawn moves are
+     * still in flight, so it is not proof the burst is over (#2273). {@link #CALM} and {@link
+     * #BUDGET} are what end an arm.
+     */
+    public LandingAction landing(boolean hasQueuedMove) {
+        return hasQueuedMove ? LandingAction.REPLAY : LandingAction.CONTINUE;
     }
 
     /** How many in-limit position packets this arm has seen in a row. */

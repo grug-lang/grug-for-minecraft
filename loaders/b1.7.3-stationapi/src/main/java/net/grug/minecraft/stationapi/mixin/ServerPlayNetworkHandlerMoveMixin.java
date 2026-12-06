@@ -23,12 +23,12 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * guard is answered the way the game's own "moved wrongly" branch does: the server sends the
  * position it answered, so the client adopts the destination instead of staying at the world spawn,
  * and the move is dropped. The travel's own landing packet does not end the tolerance, because the
- * queued burst can follow it, but once a tolerated answer's landing echo arrives with no queued
- * move left behind it, the client is at the destination and the guard disarms. A travel that never
- * races has no such echo, so {@link GrugDimensionMove#BUDGET} also ends the arm after a bounded
- * number of packets, look-only ones included; {@link GrugDimensionMove#CALM}, {@link
- * GrugDimensionMove#LIMIT}, a respawn and the budget all end the tolerance, so every other move
- * keeps the game's own disconnect.
+ * queued burst can follow it, and neither does the echo of a tolerated answer: the client sends
+ * that echo when it answers the resync, and the travel's spawn moves can still be in flight behind
+ * it (#2273). {@link GrugDimensionMove#CALM} in-limit position packets in a row end the arm once
+ * the client settles, and {@link GrugDimensionMove#BUDGET} bounds one whose still client sends only
+ * look-only packets; {@link GrugDimensionMove#LIMIT}, a respawn and the budget all end the
+ * tolerance, so every other move keeps the game's own disconnect.
  *
  * <p>The queued move reaches the game's check only after the landing packet has set {@code
  * teleported}, because before that the game ignores every move. Whether the client writes one of
@@ -168,9 +168,10 @@ public abstract class ServerPlayNetworkHandlerMoveMixin implements GrugDimension
      * Plays the queued move back after the landing packet, as the client's race can order them, so
      * an armed test travel answers a move the game would otherwise kick for on every run.
      *
-     * <p>A landing echo of a tolerated answer with nothing queued behind it is the client back at
-     * the destination, so the burst has drained and the guard ends here. The travel's own landing
-     * has no tolerated answer yet, which keeps the guard armed for the burst that can follow it.
+     * <p>A landing echo with nothing queued behind it does not end the arm: the echo can be the
+     * client answering the resync a tolerated move sent, and the travel's spawn moves can still be
+     * in flight behind it, which is how the burst reached the game's check in run 47699617342
+     * (#2273). The calm run and the packet budget are what end the tolerance.
      */
     @Inject(method = "onPlayerMove", at = @At("TAIL"))
     private void grug$replayQueuedMove(PlayerMovePacket packet, CallbackInfo ci) {
@@ -180,18 +181,15 @@ public abstract class ServerPlayNetworkHandlerMoveMixin implements GrugDimension
         this.grug$landing = false;
         PlayerMovePacket queued = this.grug$queuedMove;
         this.grug$queuedMove = null;
-        if (queued != null) {
-            this.grug$replaying = true;
-            try {
-                ((ServerPlayNetworkHandler) (Object) this).onPlayerMove(queued);
-            } finally {
-                this.grug$replaying = false;
-            }
+        if (grug$dimensionMoveState().landing(queued != null)
+                == GrugDimensionMove.LandingAction.CONTINUE) {
             return;
         }
-        GrugDimensionMove state = this.grug$dimensionMove;
-        if (state != null && state.tolerated() > 0) {
-            state.disarm();
+        this.grug$replaying = true;
+        try {
+            ((ServerPlayNetworkHandler) (Object) this).onPlayerMove(queued);
+        } finally {
+            this.grug$replaying = false;
         }
     }
 

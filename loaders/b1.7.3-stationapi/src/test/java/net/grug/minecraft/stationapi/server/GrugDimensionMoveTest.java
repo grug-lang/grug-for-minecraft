@@ -8,9 +8,10 @@ import org.junit.jupiter.api.Test;
 
 /**
  * The state machine of the dimension-travel tolerance (#2273): an armed travel tolerates a bounded
- * run of over-limit moves, a run of in-limit position packets after the landing ends it, a packet
- * budget ends an arm whose still client never sends a position packet, look-only packets cannot
- * start the calm run, and an unarmed or exhausted guard leaves the game's own disconnect in place.
+ * run of over-limit moves, a run of in-limit position packets after the landing ends it, a landing
+ * echo does not end it while the rest of the spawn burst can still follow, a packet budget ends an
+ * arm whose still client never sends a position packet, look-only packets cannot start the calm
+ * run, and an unarmed or exhausted guard leaves the game's own disconnect in place.
  */
 class GrugDimensionMoveTest {
 
@@ -186,6 +187,32 @@ class GrugDimensionMoveTest {
                 move.tolerateOverLimit(), "the replay is tolerated under the arm that stored it");
         assertTrue(move.isArmed(), "the landing did not disarm before the replay");
         assertEquals(0, move.calm());
+    }
+
+    @Test
+    void aToleratedReplaySurvivesItsEchoAndTheRestOfTheBurst() {
+        GrugDimensionMove move = new GrugDimensionMove();
+        move.arm();
+
+        // The landing echo carried a stored spawn move, which the handler replays under this arm.
+        assertEquals(GrugDimensionMove.LandingAction.REPLAY, move.landing(true));
+        assertTrue(move.tolerateOverLimit(), "the replayed move is tolerated");
+
+        // The client answers the resync the tolerated move sent. The rest of its spawn burst is
+        // still in flight behind that echo, so the echo is not the end of the travel.
+        assertEquals(GrugDimensionMove.LandingAction.CONTINUE, move.landing(false));
+        assertTrue(move.isArmed(), "an echo with no queued move is not proof the burst drained");
+
+        // The queued spawn moves that follow the echo are all tolerated under the same arm.
+        for (int i = 2; i <= 15; i++) {
+            assertTrue(move.tolerateOverLimit(), "tolerated move " + i);
+        }
+
+        // The client settles at the destination, and a run of position packets ends the arm.
+        for (int i = 0; i < GrugDimensionMove.CALM; i++) {
+            move.moveInLimit(true);
+        }
+        assertFalse(move.isArmed(), "the destination's calm run ends the arm");
     }
 
     @Test

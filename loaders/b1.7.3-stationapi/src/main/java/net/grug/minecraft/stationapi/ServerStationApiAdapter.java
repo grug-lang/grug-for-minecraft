@@ -410,11 +410,12 @@ public class ServerStationApiAdapter extends StationApiAdapter {
      * would read one of those as a hack and kick the player (#2273). The travel's own end cannot
      * disarm it: {@code changePlayerDimension} returns as soon as the destination is queued, and
      * the client's queued moves arrive after that return, so disarming there would leave the burst
-     * to the game's own check. The guard instead ends when a tolerated answer's landing echo has no
-     * queued move behind it, or after a run of {@code GrugDimensionMove.CALM} position packets
-     * inside the limit, which is the client settled at the destination, and {@code
+     * to the game's own check. The guard ends after a run of {@code GrugDimensionMove.CALM}
+     * position packets inside the limit, which is the client settled at the destination, and {@code
      * GrugDimensionMove.BUDGET} bounds an arming that never settles by counting all moves, because
-     * a client that never reports a position cannot start that run. {@code GrugDimensionMove.LIMIT}
+     * a client that never reports a position cannot start that run. An echo of a tolerated answer
+     * does not end it: the travel's spawn moves can still be in flight behind that echo, so only
+     * the calm run and the budget prove the burst is over (#2273). {@code GrugDimensionMove.LIMIT}
      * bounds how many over-limit moves one arming answers, and a respawn clears it. Only this test
      * travel arms it, and {@link #forgetQueuedGivesForTest} disarms it at the next test's reset, so
      * an ordinary portal travel in a later test keeps the game's own check.
