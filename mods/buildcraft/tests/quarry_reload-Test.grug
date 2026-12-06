@@ -7,8 +7,9 @@
 # markers after the first tick, so the markers are gone by the reload. Two stones stand in the box's
 # interior columns, one below its bottom, in columns only the group's box reaches; the first is
 # mined before the reload and the second after it, which fails if the box was not read back.
-# The room is asked for a radius of 6, whose ceiling at the feet plus 13 clears the box whose top is
-# at the feet plus 10; the default radius of 3 would put the ceiling through the box.
+# The group is 5 by 3 by 5, so its height is the raised one. The quarry and the group's markers sit
+# at the test origin's y minus 2, the feet plus 2, and the raised group reaches the feet plus 6, the
+# default room's top interior layer; the ceiling at the feet plus 7 clears it.
 # load_nbt replaces the block entity with one loaded from its own NBT, so init runs again on the
 # next tick and reads the saved numbers; round_trip_nbt would not, because it keeps the same grug
 # entity.
@@ -23,26 +24,24 @@ export tick(ctx: TestTickContext) {
     z: number = Math.floor(origin.z())
 
     # The clicked marker is the group's north-east corner, and the group runs 4 west and 4 south of
-    # it, with the group's up marker 2 above it, so the group is 5 by 3 by 5 above the player.
-    # The quarry is the clicked marker's north neighbour.
+    # it, with the group's up marker 2 above it, so the group is 5 by 3 by 5 at the origin's y minus
+    # 2. The quarry is the clicked marker's north neighbour.
     qx: number = x + 2
-    qy: number = y + 2
+    qy: number = y - 2
     qz: number = z - 3
     box_x: number = x - 2
     box_z: number = z - 2
 
     if step == 0 {
-        # A radius of 6 holds the box: its ceiling is the feet plus 13 and the box's top is plus 10.
-        ctx.set_box_radius(6)
-        level.place_block(x + 2, y + 2, z - 2, "grug:marker")
-        level.place_block(x - 2, y + 2, z - 2, "grug:marker")
-        level.place_block(x + 2, y + 4, z - 2, "grug:marker")
-        level.place_block(x + 2, y + 2, z + 2, "grug:marker")
-        ctx.use_block(level, x + 2, y + 2, z - 2)
+        level.place_block(x + 2, y - 2, z - 2, "grug:marker")
+        level.place_block(x - 2, y - 2, z - 2, "grug:marker")
+        level.place_block(x + 2, y, z - 2, "grug:marker")
+        level.place_block(x + 2, y - 2, z + 2, "grug:marker")
+        ctx.use_block(level, x + 2, y - 2, z - 2)
         step = 1
         ctx.not_done()
     } else {
-        marker: BlockEntity = _entity(ctx, level, x + 2, y + 2, z - 2)
+        marker: BlockEntity = _entity(ctx, level, x + 2, y - 2, z - 2)
         if marker.get_saved_number("linked") == 0 {
             waited = waited + 1
             ctx.assert(waited < 100, "A right click on a Land Mark should link the group the quarry adopts.")
@@ -57,10 +56,16 @@ export tick(ctx: TestTickContext) {
         ctx.tick_block_entity(quarry, 1)
         ctx.assert(quarry.get_saved_number("box_size_x") == 5, "The box should take the group's x size.")
 
-        # The frame and two stones in the box's interior columns, one below its bottom.
+        # The frame, two stones in the box's interior columns, one below its bottom, and a chest
+        # beside the quarry. The chest is the only inventory, so both stones' drops go into it, and
+        # its slot 0 counts them: the second count is the proof that the loaded quarry's arm mined
+        # the stone left, in a column the default box cannot reach.
         _frame(level, box_x, qy, box_z, 5, 5, 5)
         level.place_block(x - 1, qy - 1, z + 1, "minecraft:stone")
         level.place_block(x - 1, qy - 1, z - 1, "minecraft:stone")
+        level.place_block(qx + 1, qy, qz, "minecraft:chest")
+        chest: BlockEntity = _entity(ctx, level, qx + 1, qy, qz)
+        ctx.assert(chest.get_item_count_in_slot(0) == 0, "The chest should start empty.")
 
         original_time: number = level.get_time()
         time: number = 50
@@ -91,6 +96,7 @@ export tick(ctx: TestTickContext) {
         ctx.assert(quarry.get_saved_number("target_z") == mined_z, "The saved target should be the mined stone.")
         ctx.assert(quarry.get_saved_number("has_arm") == 1, "The arm should be saved once it exists.")
         ctx.assert(quarry.get_saved_number("arm_head_x") != 0, "The arm's head should be saved.")
+        ctx.assert(chest.get_item_count_in_slot(0) == 1, "The chest should take the first stone's drop.")
 
         # Drain the store, so the reloaded quarry starts empty and its saved activation can be
         # exercised with less energy than it needs.
@@ -148,6 +154,7 @@ export tick(ctx: TestTickContext) {
             ticks = ticks + 1
         }
         ctx.assert(level.get_block(x - 1, qy - 1, remaining_z) == "minecraft:air", "The reloaded quarry should mine the stone left in the saved box.")
+        ctx.assert(chest.get_item_count_in_slot(0) == 2, "The reloaded arm's stone should go into the chest.")
 
         # The clock goes back where it was, so a later test's sky and light are not this test's.
         level.set_time(original_time)
