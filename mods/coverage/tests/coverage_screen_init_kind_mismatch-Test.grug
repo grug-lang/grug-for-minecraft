@@ -1,0 +1,115 @@
+# A name another init declared as a different kind of widget cannot be declared as this kind on the
+# same screen, because a player's saved handle would then name a widget of the wrong type (#2326).
+# Ctrl+3 makes the opening init declare an extra button named `kind_probe` and write the after
+# marker, which proves that declaration returned. Ctrl+1 then opens the second screen over the first
+# without dropping the first screen's widgets, and Ctrl+7, pressed once that second screen has drawn,
+# makes its next frame close itself. The close brings the first screen back and runs its init inside
+# the frame pass, where a refusal is contained, and Ctrl+4 has armed that init to declare the old
+# name as a checkbox: the init did not declare it, so the old button is still there and the
+# declaration is refused. The probe's before marker proves the call ran and its empty after marker
+# proves it did not return.
+# A loader without a screen host answers an err to Screen.open, so the test returns early there, and
+# it ends early on the dedicated server, whose joined client owns the screen.
+started: bool = false
+step: number = 0
+waited: number = 0
+screen_waited: number = 0
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(2000)
+}
+
+export tick(ctx: TestTickContext) {
+    if not started {
+        started = true
+        if not me.owned_screens_supported() or not me.world_overlay_supported() or me.on_dedicated_server() {
+            return
+        }
+        files: File = File.open(r"files")
+        files.write_text("screen_probe/init_before.txt", "")
+        files.write_text("screen_probe/init_after.txt", "")
+        ctx.not_done()
+        return
+    }
+
+    if step == 0 {
+        if not ctx.world_settled() {
+            waited = waited + 1
+            ctx.assert(waited < 1000, "The world should settle before the screen opens.")
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        if ctx.screen_open() {
+            screen_waited = screen_waited + 1
+            ctx.assert(screen_waited < 200, "No screen should be open before the test opens its own.")
+            ctx.not_done()
+            return
+        }
+        screen_waited = 0
+        # 0 clears the mod's own state and frame markers, Ctrl+3 arms the extra button and H opens
+        # the screen.
+        ctx.press_world_key(48, false)
+        ctx.press_world_key(51, true)
+        ctx.press_world_key(72, false)
+        step = 1
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    if step == 1 {
+        files: File = File.open(r"files")
+        marker: Option[string] = files.read_text("screen_probe/init_after.txt")
+        if not ctx.screen_open() or not marker.has() or marker.unwrap() != "1" {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The first init should declare the extra button and write the after marker.")
+            ctx.not_done()
+            return
+        }
+        # The setup declaration returned, so the mismatch probe's own after marker has to start
+        # empty. Ctrl+1 opens the second screen over the first, whose widgets the open_over keeps.
+        files.write_text("screen_probe/init_after.txt", "")
+        ctx.press_world_key(49, true)
+        step = 2
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    if step == 2 {
+        files: File = File.open(r"files")
+        marker: Option[string] = files.read_text("screen_stack/frame.txt")
+        if not marker.has() or marker.unwrap() != "other" {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The second screen should draw a frame before it is closed.")
+            ctx.not_done()
+            return
+        }
+        # Ctrl+4 arms the wrong-kind declaration for the first screen's next init and Ctrl+7 makes
+        # the second screen's next frame close it, which runs that init.
+        ctx.press_world_key(52, true)
+        ctx.press_world_key(55, true)
+        step = 3
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    if step == 3 {
+        files: File = File.open(r"files")
+        marker: Option[string] = files.read_text("screen_probe/init_before.txt")
+        if not marker.has() or marker.unwrap() != "2" {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The closed second screen should bring the first back and run the wrong-kind declaration probe.")
+            ctx.not_done()
+            return
+        }
+        ctx.assert(files.read_text("screen_probe/init_after.txt").unwrap() == "", "The wrong-kind declaration should be refused, so the after marker must stay empty.")
+        ctx.close_screen()
+        ctx.assert(not ctx.screen_open(), "The test's own close should leave no screen open.")
+        return
+    }
+
+    ctx.not_done()
+}

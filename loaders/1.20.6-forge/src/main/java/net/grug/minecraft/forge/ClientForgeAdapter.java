@@ -650,6 +650,10 @@ public class ClientForgeAdapter extends ForgeAdapter {
     @GrugGenerated("the no-screen arm: a run measures the screen it just opened")
     public double guiWidthForTest() {
         if (refuseWithoutAClient("TestTickContext.gui_width")) return 0.0;
+        // A mod owns the whole window, and its screen_render context is given that rectangle, so
+        // the measure it is given is the window's width rather than a container panel's (#2326).
+        Screen screen = Minecraft.getInstance().screen;
+        if (screen instanceof GrugOwnedScreenHost) return screen.width;
         AbstractContainerScreen<?> container = openContainerScreen();
         return container == null ? 0.0 : container.getXSize();
     }
@@ -666,6 +670,9 @@ public class ClientForgeAdapter extends ForgeAdapter {
     @GrugGenerated("the no-screen arm: a run measures the screen it just opened")
     public double guiHeightForTest() {
         if (refuseWithoutAClient("TestTickContext.gui_height")) return 0.0;
+        // As gui_width: a mod screen's screen_render context is given the whole window (#2326).
+        Screen screen = Minecraft.getInstance().screen;
+        if (screen instanceof GrugOwnedScreenHost) return screen.height;
         AbstractContainerScreen<?> container = openContainerScreen();
         return container == null ? 0.0 : container.getYSize();
     }

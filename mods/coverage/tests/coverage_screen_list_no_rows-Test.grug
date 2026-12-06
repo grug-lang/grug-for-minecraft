@@ -1,0 +1,144 @@
+# A list with no rows draws no row and selects none, and a wheel over it moves nothing (#2326). F,
+# pressed on the open screen, sets the list's rows to zero while it stays visible, so a frame skips
+# its row answers. C hides a list the rebuild brought back, so a frame skips it before its rows are
+# asked. J marks the next frame, so each check reads a frame that came after its change at the
+# loader's maximum game speed.
+# A loader without a screen host answers an err to Screen.open, so the test returns early there, and
+# it ends early on the dedicated server, whose joined client owns the screen.
+started: bool = false
+step: number = 0
+waited: number = 0
+screen_waited: number = 0
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(2000)
+}
+
+export tick(ctx: TestTickContext) {
+    if not started {
+        started = true
+        if not me.owned_screens_supported() or not me.world_overlay_supported() or me.on_dedicated_server() {
+            return
+        }
+        files: File = File.open(r"files")
+        files.write_text("screen_widget/list.txt", "")
+        files.write_text("screen_reopen/rows.txt", "")
+        files.write_text("screen_mark/frame.txt", "")
+        ctx.not_done()
+        return
+    }
+
+    if step == 0 {
+        if not ctx.world_settled() {
+            waited = waited + 1
+            ctx.assert(waited < 1000, "The world should settle before the screen opens.")
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        if ctx.screen_open() {
+            screen_waited = screen_waited + 1
+            ctx.assert(screen_waited < 200, "No screen should be open before the test opens its own.")
+            ctx.not_done()
+            return
+        }
+        screen_waited = 0
+        # 0 clears the mod's own state, 8 gives the rebuild its three rows and H opens the screen.
+        ctx.press_world_key(48, false)
+        ctx.press_world_key(56, false)
+        ctx.press_world_key(72, false)
+        step = 1
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    if step == 1 {
+        if not ctx.screen_open() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "H should open the coverage screen.")
+            ctx.not_done()
+            return
+        }
+        if not ctx.overlay_drawn() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The coverage screen should draw a frame before the list empties.")
+            ctx.not_done()
+            return
+        }
+        # F sets the list's row count to zero. J marks the frame after it, so the checks below run
+        # only once a frame has drawn the visible list with no rows (#2326).
+        ctx.press_screen_key(70, false, false, true)
+        files: File = File.open(r"files")
+        files.write_text("screen_reopen/rows.txt", "")
+        files.write_text("screen_widget/list.txt", "")
+        files.write_text("screen_mark/frame.txt", "")
+        ctx.press_screen_key(74, false, false, true)
+        step = 2
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    if step == 2 {
+        files: File = File.open(r"files")
+        if files.read_text("screen_mark/frame.txt").unwrap() != "frame" {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The empty list should draw a frame before the press and the wheel.")
+            ctx.not_done()
+            return
+        }
+        ctx.click_screen(ctx.screen_width() - 100, 150, 0)
+        ctx.scroll_screen(ctx.screen_width() - 100, 150, -1)
+        ctx.assert(files.read_text("screen_widget/list.txt").unwrap() == "", "A press on a list with no rows must select none.")
+        # J marks the frame after the press and the wheel, where a list that drew a row would write
+        # it (#2326).
+        files.write_text("screen_reopen/rows.txt", "")
+        files.write_text("screen_mark/frame.txt", "")
+        ctx.press_screen_key(74, false, false, true)
+        step = 3
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    if step == 3 {
+        files: File = File.open(r"files")
+        if files.read_text("screen_mark/frame.txt").unwrap() != "frame" {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The press and the wheel on the empty list should be followed by a frame.")
+            ctx.not_done()
+            return
+        }
+        ctx.assert(files.read_text("screen_reopen/rows.txt").unwrap() == "", "A list with no rows should draw no row, so no first row is written.")
+        # A rebuild brings the list back with its three rows, and C hides it, both before J marks
+        # the next frame: a hidden list must be skipped before its rows are asked, so a list that
+        # would draw a row while visible leaves the marker empty (#2326).
+        ctx.rebuild_screen()
+        ctx.press_screen_key(67, false, false, true)
+        files.write_text("screen_reopen/rows.txt", "")
+        files.write_text("screen_mark/frame.txt", "")
+        ctx.press_screen_key(74, false, false, true)
+        step = 4
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    if step == 4 {
+        files: File = File.open(r"files")
+        if files.read_text("screen_mark/frame.txt").unwrap() != "frame" {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The hidden list should be followed by a frame.")
+            ctx.not_done()
+            return
+        }
+        ctx.assert(files.read_text("screen_reopen/rows.txt").unwrap() == "", "A hidden list should draw no row, so no first row is written.")
+        ctx.close_screen()
+        ctx.assert(not ctx.screen_open(), "The test's own close should leave no screen open.")
+        ctx.press_world_key(56, false)
+        return
+    }
+
+    ctx.not_done()
+}

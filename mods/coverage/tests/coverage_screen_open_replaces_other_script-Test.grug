@@ -1,0 +1,101 @@
+# A screen opened with `open` replaces the whole stack, and every screen it replaces that belongs
+# to another script is noted as a close its script never heard, so that script learns of it in its
+# next world pass (#1939, #2326). This test builds a stack of two other scripts' screens,
+# `coverage_long_field` below and `coverage_screen`'s second screen above it, then presses Control+A,
+# which makes `coverage_item_colour` open its own screen with `open`. Both covered screens belong to
+# scripts other than the opener, so the one call notes two different scripts: the long-field note
+# stays first in the list, and the coverage_screen note behind it is the one its world pass takes
+# after walking past the first. That count is what this test reads, and it proves both the note of a
+# second script and the take of a list whose first entry is another script.
+# A loader without a screen host answers an err to Screen.open, so the test returns early there, and
+# it ends early on the dedicated server, whose joined client owns the screen.
+started: bool = false
+step: number = 0
+waited: number = 0
+screen_waited: number = 0
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(2000)
+}
+
+export tick(ctx: TestTickContext) {
+    if not started {
+        started = true
+        if not me.owned_screens_supported() or not me.world_overlay_supported() or me.on_dedicated_server() {
+            return
+        }
+        ctx.not_done()
+        return
+    }
+
+    if step == 0 {
+        if not ctx.world_settled() {
+            waited = waited + 1
+            ctx.assert(waited < 1000, "The world should settle before the screen opens.")
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        if ctx.screen_open() {
+            screen_waited = screen_waited + 1
+            ctx.assert(screen_waited < 200, "No screen should be open before the test opens its own.")
+            ctx.not_done()
+            return
+        }
+        screen_waited = 0
+        # 0 clears the missed-close count, L opens the long-field screen, and Ctrl+1 opens this
+        # script's second screen over it, so the stack is long-field below and this script above.
+        ctx.press_world_key(48, false)
+        ctx.press_world_key(76, false)
+        ctx.press_world_key(49, true)
+        step = 1
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    if step == 1 {
+        if not ctx.screen_open() or not ctx.overlay_drawn() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The second screen should be open over the long-field one.")
+            ctx.not_done()
+            return
+        }
+        files: File = File.open(r"files")
+        marker: Option[string] = files.read_text("screen_stack/frame.txt")
+        if not marker.has() or marker.unwrap() != "other" {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The second screen should draw a frame over the long-field one.")
+            ctx.not_done()
+            return
+        }
+        # Control+A makes coverage_item_colour open its own screen with `open`, which replaces both
+        # covered screens and notes both scripts in the one call.
+        ctx.press_world_key(65, true)
+        step = 2
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    if step == 2 {
+        if not ctx.screen_open() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The item-colour screen should be open after it replaces the stack.")
+            ctx.not_done()
+            return
+        }
+        if ctx.reported_number("missed_closes") < 1 {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The covered script's world pass should hear the close the stack did not ask it.")
+            ctx.not_done()
+            return
+        }
+        ctx.assert(ctx.reported_number("missed_closes") == 1, "The covered screen should be one missed close.")
+        ctx.close_screen()
+        ctx.assert(not ctx.screen_open(), "The test's own close should leave no screen open.")
+        return
+    }
+
+    ctx.not_done()
+}

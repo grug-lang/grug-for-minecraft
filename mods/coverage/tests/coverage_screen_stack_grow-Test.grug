@@ -1,0 +1,67 @@
+# A screen stack that grows past the host's first eight entries: one screen is opened with `open`
+# and eight more with `open_over`, so the host's stack store has to reallocate instead of dropping
+# the ninth. Each init writes the depth it belonged to, and the ninth writes 9, which is the init
+# that only runs after the store doubled (#2326). Escape then ends the whole stack, so no screen is
+# left for a later test to find.
+# A loader without a screen host answers an err to Screen.open, so the test returns early there, and
+# it ends early on the dedicated server, whose joined client owns the screen.
+started: bool = false
+step: number = 0
+waited: number = 0
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(2000)
+}
+
+export tick(ctx: TestTickContext) {
+    if not started {
+        started = true
+        if not me.owned_screens_supported() or not me.world_overlay_supported() or me.on_dedicated_server() {
+            return
+        }
+        ctx.not_done()
+        return
+    }
+
+    if step == 0 {
+        if not ctx.world_settled() {
+            waited = waited + 1
+            ctx.assert(waited < 1000, "The world should settle before the screens open.")
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        if ctx.screen_open() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "No screen should be open before the test opens its stack.")
+            ctx.not_done()
+            return
+        }
+        # 0 clears the stack markers and the counters, so the files this test reads are its own.
+        ctx.press_world_key(48, false)
+        # Ctrl+6 opens the nine screens in one world pass.
+        ctx.press_world_key(54, true)
+        step = 1
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    if step == 1 {
+        files: File = File.open(r"files")
+        ctx.assert(ctx.screen_open(), "Ctrl+6 should leave the ninth screen open.")
+        ctx.assert(files.read_text("screen_stack/depth.txt").unwrap() == "9", "The ninth screen's init should write depth 9, which only runs once the stack store grows.")
+        # Escape ends the whole stack, which leaves no screen for a later test to find.
+        ctx.press_screen_key(256, false, false, true)
+        step = 2
+        ctx.not_done()
+        return
+    }
+
+    if step == 2 {
+        ctx.assert(not ctx.screen_open(), "Escape should end the nine-deep stack.")
+        # The reset also clears the depth, so a later test's init declares its widgets instead of
+        # returning early on this test's last depth.
+        ctx.press_world_key(48, false)
+    }
+}

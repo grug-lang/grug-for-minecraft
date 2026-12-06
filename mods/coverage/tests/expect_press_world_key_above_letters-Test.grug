@@ -1,0 +1,6 @@
+# A number above the letters names no letter or digit, so press_world_key reports it. 91 is the code
+# of the left bracket, which is a character but no key a world binding is pressed with.
+export tick(ctx: TestTickContext) {
+    ctx.expect_error("TestTickContext.press_world_key: The key has to be the upper case character code of a letter or a digit")
+    ctx.press_world_key(91, false)
+}

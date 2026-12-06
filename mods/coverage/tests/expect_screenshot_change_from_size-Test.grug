@@ -1,0 +1,11 @@
+# The share of pixels that changed, change_from, refuses two captures of different rectangles,
+# because a percentage needs the same pixels on both sides (#2326). same_as answers "no" for that
+# pair instead, so this is the arm only change_from and differs_from take.
+export tick(ctx: TestTickContext) {
+    if ctx.current_tick() == 0 {
+        ctx.expect_error("not two views of the same rectangle")
+        wide: Screenshot = ctx.screenshot().capture(590, 310, 710, 410)
+        small: Screenshot = ctx.screenshot().capture(590, 310, 690, 410)
+        wide.change_from(small)
+    }
+}

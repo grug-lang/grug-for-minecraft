@@ -155,9 +155,9 @@ export tick(ctx: TestTickContext) {
         }
         ctx.close_screen()
         ctx.assert(not ctx.screen_open(), "The test's own close should leave no screen open.")
-        # P flips the list back to its default, so no test that runs after this one inherits ten
+        # 8 gives the list its default rows back, so no test that runs after this one inherits ten
         # rows.
-        ctx.press_world_key(80, false)
+        ctx.press_world_key(56, false)
         return
     }
 

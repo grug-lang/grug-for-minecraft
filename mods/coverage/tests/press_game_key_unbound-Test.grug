@@ -1,0 +1,17 @@
+# press_game_key delivers a key the game's own bindings do not use: a letter other than the
+# inventory key and a digit the hotbar binds. Neither opens a screen, and both are accepted without a
+# world, as a press of a key no binding reads changes nothing. A dedicated server has no client to
+# press a key on, so the entry reports that, and the test asserts that report on that leg.
+export tick(ctx: TestTickContext) {
+    if me.on_dedicated_server() {
+        # The shared adapters keep a real guard for this leg, and asserting it here is what covers
+        # the guard's refusal arm in those loaders.
+        ctx.expect_error("TestTickContext.press_game_key: This needs a client, and grug is running on a dedicated server.")
+        ctx.press_game_key(65)
+        return
+    }
+    ctx.close_screen()
+    ctx.press_game_key(65)
+    ctx.press_game_key(48)
+    ctx.assert(not ctx.screen_open(), "A key the game binds to no screen should leave no screen open.")
+}

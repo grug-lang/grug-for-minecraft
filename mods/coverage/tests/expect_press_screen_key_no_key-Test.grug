@@ -52,6 +52,10 @@ export tick(ctx: TestTickContext) {
         ctx.assert(not ctx.screen_open(), "Escape should close the screen.")
         ctx.close_screen()
     }
+    # The space bar is a key with no unshifted punctuation symbol above it, so its shifted press types
+    # the space itself rather than looking one up. The press is asked before the error because the
+    # error ends the test.
+    ctx.press_screen_key(32, false, true, true)
     # A number that names no key and types no character presses nothing on any screen, so the error
     # is asked for last, after Escape has closed the screen on 1.20.6: the error it raises aborts the
     # test, which expecting it turns into a pass.

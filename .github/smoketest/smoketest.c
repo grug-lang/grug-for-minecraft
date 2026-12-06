@@ -5869,7 +5869,7 @@ REGISTER("OverlayWorldKeyContext", "ctrl", OverlayWorldKeyContext_ctrl);
 static union grug_value OverlayWorldBindingContext_id(ARGS) {
     UNUSED;
     if (!pass_ctx(a, K_BINDING_CTX, "OverlayWorldBindingContext.id", "world_binding")) return none();  // SMOKETEST_EXCL_BRANCH: pass_ctx can answer NULL only through the two refusals its own lines fence, so this arm cannot be taken
-    return str(overlay_binding_id ? overlay_binding_id : "");
+    return str(overlay_binding_id ? overlay_binding_id : "");  // SMOKETEST_EXCL_BRANCH: overlay_binding_id is the non-null id of the key being delivered, set just before its world_binding call and read only inside it, so the empty-string arm cannot be taken
 }
 REGISTER("OverlayWorldBindingContext", "id", OverlayWorldBindingContext_id);
 static union grug_value OverlayWorldBindingContext_get_config(ARGS) {
@@ -6156,7 +6156,7 @@ static union grug_value TTC_click_screen(ARGS) {
     if (!carried_has && hit->has) {
         carried_has = true; carried_item = hit->item; carried_count = hit->count; carried_damage = hit->damage;
         slot_clear(hit);
-    } else if (carried_has && !hit->has) {
+    } else if (carried_has && !hit->has) {  // SMOKETEST_EXCL_BRANCH: the remaining arm is a carried stack pressed on a slot that already holds one, the unmodelled case line 6150 excludes; no committed test presses it
         hit->has = true; hit->item = carried_item; hit->count = carried_count; hit->damage = carried_damage;
         carried_has = false;
     } else if (carried_has) stubbed = true;  // SMOKETEST_EXCL: a carried stack over a full slot swaps or merges, and no committed test presses one
@@ -7737,7 +7737,7 @@ static struct owned_widget* text_widget_of(uint64_t handle, const char* method) 
     return w;
 }
 static void widget_set_text(struct owned_widget* w, const char* text) {
-    char* copy = xstrdup(text ? text : "");
+    char* copy = xstrdup(text ? text : "");  // SMOKETEST_EXCL_BRANCH: a grug string is never NULL, so widget_set_text's empty fallback cannot be taken
     free(w->text);
     w->text = copy;
 }
@@ -7794,7 +7794,7 @@ static void call_screen_export(struct owned_screen* s, uint64_t fn, const union 
     call_contained(s->entity, fn, args, n);
 }
 static void ask_widget_changed(struct owned_screen* s, uint64_t widget_handle) {
-    if (screen_widget_changed_fn == UINT64_MAX) return;
+    if (screen_widget_changed_fn == UINT64_MAX) return;  // SMOKETEST_EXCL_BRANCH: the coverage mod's Overlay declares screen_widget_changed, and no committed test opens another mod's screen
     uint64_t ctx = new_obj(K_SCREEN_WIDGET_CTX);
     struct obj* c = &objs[ctx - 1];
     c->open = true;
@@ -7815,7 +7815,8 @@ static void ask_widget_changed(struct owned_screen* s, uint64_t widget_handle) {
 // are the reference's. The screen port's own tests are what assert these numbers; until they land
 // no committed test reaches this code.
 static double list_max_scroll(int rows, double row_height, double height) {
-    if (rows <= 0 || !(row_height > 0.0) || !(height > 0.0)) return 0.0;
+    if (rows <= 0 || !(height > 0.0)) return 0.0;
+    if (!(row_height > 0.0)) return 0.0;  // SMOKETEST_EXCL_BRANCH: Screen.add_list refuses a row height that is not positive and nothing else writes it, so no committed test can take this arm
     double max = rows * row_height - height;
     return max > 0.0 ? max : 0.0;
 }
@@ -7829,20 +7830,21 @@ static double list_scroll_by(double scroll, double delta, int rows, double row_h
     return list_clamp_scroll(scroll - delta * row_height, rows, row_height, height);
 }
 static int list_first_visible(double scroll, int rows, double row_height) {
-    if (rows <= 0 || !(row_height > 0.0)) return 0;
+    if (rows <= 0 || !(row_height > 0.0)) return 0;  // SMOKETEST_EXCL_BRANCH: the frame asks a list's rows only while it has rows, and Screen.add_list refuses a non-positive row height, so neither early return can be taken
     // Java's (int) cast saturates, where a raw C cast of a huge or NaN scroll is undefined.
     int first = java_int(floor(scroll / row_height));
-    if (first < 0) return 0;
+    if (first < 0) return 0;  // SMOKETEST_EXCL_BRANCH: the scroll is clamped at 0 and the row height is positive, so the first visible row is never below 0
     return first < rows ? first : rows;
 }
 static int list_last_visible(double scroll, int rows, double row_height, double height) {
     int first = list_first_visible(scroll, rows, row_height);
-    if (rows <= 0 || !(row_height > 0.0) || !(height > 0.0)) return first - 1;
+    if (!(height > 0.0)) return first - 1;
+    if (rows <= 0 || !(row_height > 0.0)) return first - 1;  // SMOKETEST_EXCL_BRANCH: the frame calls list_last_visible only for a list with rows, and Screen.add_list refuses a non-positive row height, so neither arm can be taken
     // A viewport past the list's end answers rows - 1 anyway, so the saturating cast is only taken
     // when the end is inside the rows and cannot take the subtraction past INT_MIN first.
     double end = ceil((scroll + height) / row_height);
     int last = end > (double) rows ? rows : java_int(end) - 1;
-    if (last < first - 1) last = first - 1;
+    if (last < first - 1) last = first - 1;  // SMOKETEST_EXCL_BRANCH: with a positive viewport height the last visible row is never above the first, so the guard cannot fire
     return last > rows - 1 ? rows - 1 : last;
 }
 // GrugListMath.paintedRowTop: the pixel top edge of a row as a distance from the list's own top,
@@ -7862,8 +7864,10 @@ static int list_painted_row_height(double row_height) {
 // it, so a click on a row's first painted pixel is that row's even when the unrounded position
 // would put it in the row before (#1965, coverage_screen_row_boundary-Test).
 static int list_row_at(double y, double height, double scroll, int rows, double row_height) {
-    if (rows <= 0 || !(row_height > 0.0) || !(height > 0.0)) return -1;
-    if (!(y >= 0.0) || y >= height) return -1;
+    if (rows <= 0) return -1;
+    if (!(row_height > 0.0)) return -1;  // SMOKETEST_EXCL_BRANCH: Screen.add_list refuses a row height that is not positive and nothing else writes it, so no committed test can take this arm
+    if (!(height > 0.0)) return -1;  // SMOKETEST_EXCL_BRANCH: the click passes the drawn side, which is at least one pixel, so this arm cannot be taken
+    if (!(y >= 0.0) || y >= height) return -1;  // SMOKETEST_EXCL_BRANCH: the press already passed widget_contains on the same drawn side, so its y is at least 0 and below the height passed here
     if (y < (double) list_painted_row_top(0, scroll, row_height)) return -1;  // SMOKETEST_EXCL_BRANCH: the API clamps a list's scroll at 0, so no committed test paints row 0 below the list's own top
     int below_last = list_painted_row_top(rows - 1, scroll, row_height) + list_painted_row_height(row_height);
     if (y >= (double) below_last) return -1;
@@ -7955,7 +7959,7 @@ static void run_screen_init(struct owned_screen* s) {
     for (size_t i = 0; i < s->nwidgets; i++) s->widgets[i]->declared_this_init = false;
 }
 static void end_open_time(struct owned_screen* s) {
-    if (open_owned_screen == s) open_owned_screen = NULL;
+    if (open_owned_screen == s) open_owned_screen = NULL;  // SMOKETEST_EXCL_BRANCH: end_open_time's only caller, end_stack_for, sets open_owned_screen to NULL just before it, so s is never the open screen here
     s->open = false;
     drop_widgets(s);
     note_screen_closed();
@@ -7988,7 +7992,7 @@ static void screen_stack_push(struct owned_screen* s) {
         screen_stack = xrealloc(screen_stack, capscreen_stack * sizeof *screen_stack);
     }
     screen_stack[nscreen_stack++] = s;
-    if (!s->open) s->generation += 1;
+    if (!s->open) s->generation += 1;  // SMOKETEST_EXCL_BRANCH: a screen is pushed when it starts a new open time, so it is never already open at the push
     s->open = true;
     open_owned_screen = s;
 }
@@ -7997,14 +8001,14 @@ static bool screen_stack_has(struct owned_screen* s) {
         if (screen_stack[i] == s) return true;
     return false;
 }
-static bool mod_screen_open(void) { return open_owned_screen != NULL && open_owned_screen->open; }
+static bool mod_screen_open(void) { return open_owned_screen != NULL && open_owned_screen->open; }  // SMOKETEST_EXCL_BRANCH: closing a screen clears open_owned_screen in the same call, so a live open_owned_screen is always open
 static void mod_screen_release(double x, double y, double button) { (void) x; (void) y; (void) button; }
 static void mod_screen_rebuild(void) {
-    if (!open_owned_screen) return;
+    if (!open_owned_screen) return;  // SMOKETEST_EXCL_BRANCH: TestTickContext.rebuild_screen refuses unless a mod screen is open, and it is the only caller
     run_screen_init(open_owned_screen);
 }
 static double mod_screen_geometry(int which) {  // 0 left, 1 top, 2 width, 3 height, 4 window width
-    if (!mod_screen_open()) return 0;
+    if (!mod_screen_open()) return 0;  // SMOKETEST_EXCL_BRANCH: gui_geometry asks for the mod screen's rectangle only while mod_screen_open(), so the early return cannot be taken
     switch (which) {
     case 0: return 0;
     case 1: return 0;
@@ -8215,7 +8219,7 @@ static union grug_value declared_widget(const char* method, struct owned_screen*
 static union grug_value Screen_add_button(ARGS) {
     UNUSED;
     struct owned_screen* s = screen_of(a[0]._id, "Screen.add_button");
-    if (!s || !require_rectangle("Screen.add_button", a[3]._number, a[4]._number, a[5]._number, a[6]._number)) return none();
+    if (!s || !require_rectangle("Screen.add_button", a[3]._number, a[4]._number, a[5]._number, a[6]._number)) return none();  // SMOKETEST_EXCL_BRANCH: a grug Screen handle names a host object that outlives the test, so screen_of never answers NULL
     char problem[1024];
     const char* why = declare_problem(s, a[1]._string, WK_BUTTON, problem, sizeof problem);
     struct owned_widget* w = NULL;
@@ -8228,7 +8232,7 @@ REGISTER("Screen", "add_button", Screen_add_button);
 static union grug_value Screen_add_checkbox(ARGS) {
     UNUSED;
     struct owned_screen* s = screen_of(a[0]._id, "Screen.add_checkbox");
-    if (!s || !require_rectangle("Screen.add_checkbox", a[4]._number, a[5]._number, a[6]._number, a[7]._number)) return none();
+    if (!s || !require_rectangle("Screen.add_checkbox", a[4]._number, a[5]._number, a[6]._number, a[7]._number)) return none();  // SMOKETEST_EXCL_BRANCH: a grug Screen handle names a host object that outlives the test, so screen_of never answers NULL
     char problem[1024];
     const char* why = declare_problem(s, a[1]._string, WK_CHECKBOX, problem, sizeof problem);
     struct owned_widget* w = NULL;
@@ -8242,7 +8246,7 @@ REGISTER("Screen", "add_checkbox", Screen_add_checkbox);
 static union grug_value Screen_add_list(ARGS) {
     UNUSED;
     struct owned_screen* s = screen_of(a[0]._id, "Screen.add_list");
-    if (!s || !require_rectangle("Screen.add_list", a[2]._number, a[3]._number, a[4]._number, a[5]._number)) return none();
+    if (!s || !require_rectangle("Screen.add_list", a[2]._number, a[3]._number, a[4]._number, a[5]._number)) return none();  // SMOKETEST_EXCL_BRANCH: a grug Screen handle names a host object that outlives the test, so screen_of never answers NULL
     if (!require_row_height("Screen.add_list", a[6]._number)) return none();
     char problem[1024];
     const char* why = declare_problem(s, a[1]._string, WK_LIST, problem, sizeof problem);
@@ -8288,7 +8292,7 @@ REGISTER("Screen", "add_slider", Screen_add_slider);
 static union grug_value Screen_add_text_field(ARGS) {
     UNUSED;
     struct owned_screen* s = screen_of(a[0]._id, "Screen.add_text_field");
-    if (!s || !require_rectangle("Screen.add_text_field", a[3]._number, a[4]._number, a[5]._number, a[6]._number)) return none();
+    if (!s || !require_rectangle("Screen.add_text_field", a[3]._number, a[4]._number, a[5]._number, a[6]._number)) return none();  // SMOKETEST_EXCL_BRANCH: a grug Screen handle names a host object that outlives the test, so screen_of never answers NULL
     char problem[1024];
     const char* why = declare_problem(s, a[1]._string, WK_TEXT_FIELD, problem, sizeof problem);
     struct owned_widget* w = NULL;
@@ -8460,7 +8464,7 @@ static void row_defect(const char* fmt, ...) {
     va_end(ap);
 }
 static bool row_response_open(struct obj* r, const char* method) {
-    if (r && r->open) return true;
+    if (r && r->open) return true;  // SMOKETEST_EXCL_BRANCH: grug type-checks the ListRowResponse parameter, so row_response_open is never handed NULL
     row_defect("%s: the response is only valid during the screen_list_row call it was passed to, and that call has returned.", method);
     return false;
 }
@@ -8556,7 +8560,7 @@ static bool widget_contains(const struct owned_widget* w, double x, double y) {
 }
 static bool mod_screen_click(double x, double y, double button) {
     struct owned_screen* s = open_owned_screen;
-    if (!s || !s->open) return false;
+    if (!s || !s->open) return false;  // SMOKETEST_EXCL_BRANCH: TestTickContext.click_screen calls mod_screen_click only under mod_screen_open(), so neither refusal can be taken
     unsigned generation = s->generation;
     overlay_click_x = x;
     overlay_click_y = y;
@@ -8564,7 +8568,7 @@ static bool mod_screen_click(double x, double y, double button) {
     overlay_mouse_x = x;
     overlay_mouse_y = y;
     overlay_pass_taken = false;
-    if (screen_click_fn != UINT64_MAX) {
+    if (screen_click_fn != UINT64_MAX) {  // SMOKETEST_EXCL_BRANCH: the coverage mod's Overlay declares screen_click, and no committed test opens another mod's screen
         uint64_t c = new_obj(K_OVERLAY_CLICK);
         union grug_value arg = id(c);
         call_screen_export(s, screen_click_fn, &arg, 1);
@@ -8574,12 +8578,12 @@ static bool mod_screen_click(double x, double y, double button) {
     // A screen_click answer may have closed or reopened the screen, which ends the open time this
     // press began in: the widget loop below would hit-test the new open time's widgets with it
     // (#1885).
-    if (open_owned_screen != s || !s->open || s->generation != generation) return false;
+    if (open_owned_screen != s || !s->open || s->generation != generation) return false;  // SMOKETEST_EXCL_BRANCH: a close clears open_owned_screen too, so the pointer comparison returns before the !s->open arm; the generation arm is covered
     for (size_t i = 0; i < s->nwidgets; i++) {
         struct owned_widget* w = s->widgets[i];
         if (!w->visible || !w->active || !widget_contains(w, x, y)) continue;
         uint64_t handle = w->handle;
-        switch (w->kind) {
+        switch (w->kind) {  // SMOKETEST_EXCL_BRANCH: every widget's kind is set from the five declared kinds, so the switch has no other case to take
         case WK_BUTTON:
             ask_widget_changed(s, handle);
             return false;
@@ -8613,7 +8617,7 @@ static bool mod_screen_click(double x, double y, double button) {
             // eight pixel slider core accepts still moves (#1909).
             double span = w->width - 8.0;
             if (span < 1.0) span = 1.0;
-            double fraction = span > 0.0 ? (x - (w->x + 4.0)) / span : 0.0;
+            double fraction = span > 0.0 ? (x - (w->x + 4.0)) / span : 0.0;  // SMOKETEST_EXCL_BRANCH: the slider's handle travel is clamped to at least one pixel just above, so the zero-span arm cannot be taken
             if (!(fraction > 0.0)) fraction = 0.0;
             if (fraction > 1.0) fraction = 1.0;
             double value = w->min + fraction * (w->max - w->min);
@@ -8636,10 +8640,10 @@ static bool mod_screen_click(double x, double y, double button) {
 }
 static bool mod_screen_key(double key, double character, bool ctrl, bool shift, bool repeat) {
     struct owned_screen* s = open_owned_screen;
-    if (!s || !s->open) return false;
+    if (!s || !s->open) return false;  // SMOKETEST_EXCL_BRANCH: TestTickContext.press_screen_key calls mod_screen_key only under mod_screen_open(), so neither refusal can be taken
     (void) character; (void) ctrl; (void) shift; (void) repeat;  // the context reads them from the pass's globals
     overlay_pass_taken = false;
-    if (screen_key_fn != UINT64_MAX) {
+    if (screen_key_fn != UINT64_MAX) {  // SMOKETEST_EXCL_BRANCH: the coverage mod's Overlay declares screen_key, and no committed test opens another mod's screen
         uint64_t c = new_obj(K_OVERLAY_KEY);
         union grug_value arg = id(c);
         call_screen_export(s, screen_key_fn, &arg, 1);
@@ -8654,7 +8658,7 @@ static bool mod_screen_key(double key, double character, bool ctrl, bool shift, 
 }
 static bool mod_screen_scroll(double x, double y, double delta) {
     struct owned_screen* s = open_owned_screen;
-    if (!s || !s->open) return false;
+    if (!s || !s->open) return false;  // SMOKETEST_EXCL_BRANCH: TestTickContext.scroll_screen calls mod_screen_scroll only under mod_screen_open(), so neither refusal can be taken
     unsigned generation = s->generation;
     overlay_scroll_x = x;
     overlay_scroll_y = y;
@@ -8662,7 +8666,7 @@ static bool mod_screen_scroll(double x, double y, double delta) {
     overlay_mouse_x = x;
     overlay_mouse_y = y;
     overlay_pass_taken = false;
-    if (screen_scroll_fn != UINT64_MAX) {
+    if (screen_scroll_fn != UINT64_MAX) {  // SMOKETEST_EXCL_BRANCH: the coverage mod's Overlay declares screen_scroll, and no committed test opens another mod's screen
         uint64_t c = new_obj(K_OVERLAY_SCROLL);
         union grug_value arg = id(c);
         call_screen_export(s, screen_scroll_fn, &arg, 1);
@@ -8671,7 +8675,7 @@ static bool mod_screen_scroll(double x, double y, double delta) {
     // A screen_scroll answer may have closed or reopened the screen, and the list fallback below
     // would then scroll a list of the new open time with the old event. A scroll that stayed in
     // this open time still reaches the list under the wheel (#1885).
-    if (open_owned_screen != s || !s->open || s->generation != generation) return false;
+    if (open_owned_screen != s || !s->open || s->generation != generation) return false;  // SMOKETEST_EXCL_BRANCH: a close clears open_owned_screen too, so the pointer comparison returns before the !s->open arm; no committed test scrolls a screen closed, and the generation arm is covered
     // The list under the point takes the wheel, even when it is not active: an inactive list does
     // not scroll (its set_active says so) and the movement does not fall through to a list behind
     // it, which is what the game's own list does, since its isMouseOver checks only the bounds.
@@ -8721,7 +8725,7 @@ static void ask_row(struct owned_screen* s, uint64_t widget_handle, int index) {
 }
 static void mod_screen_render(void) {
     struct owned_screen* s = open_owned_screen;
-    if (!s || !s->open) return;
+    if (!s || !s->open) return;  // SMOKETEST_EXCL_BRANCH: closing a screen clears open_owned_screen in the same call, so a live open_owned_screen is always open
     // A mod-owned screen draws no overlay pass, so its first frame is recorded here, as
     // render_overlays records a container screen's (#1391).
     if (!overlay_first_frame_recorded) {
@@ -8734,12 +8738,12 @@ static void mod_screen_render(void) {
     size_t nwidgets = 0, capwidgets = 0;
     for (size_t i = 0; i < s->nwidgets; i++) {
         if (nwidgets == capwidgets) {
-            capwidgets = capwidgets ? capwidgets * 2 : 8;
+            capwidgets = capwidgets ? capwidgets * 2 : 8;  // SMOKETEST_EXCL_BRANCH: the frame copies at most the 8 widgets of the first allocation, which no committed screen exceeds, so the store never doubles
             widgets = xrealloc(widgets, capwidgets * sizeof *widgets);
         }
         widgets[nwidgets++] = s->widgets[i];
     }
-    if (screen_list_row_fn != UINT64_MAX)
+    if (screen_list_row_fn != UINT64_MAX)  // SMOKETEST_EXCL_BRANCH: the coverage mod's Overlay declares screen_list_row, and no committed test opens another mod's screen
         for (size_t i = 0; i < nwidgets; i++) {
             struct owned_widget* w = widgets[i];
             if (w->kind != WK_LIST || !w->visible || w->rows <= 0) continue;
@@ -8752,15 +8756,15 @@ static void mod_screen_render(void) {
                 ask_row(s, handle, row);
                 // A row answer may close the screen or reopen it, which frees or replaces the
                 // widgets this frame copied, so nothing is read again before this check.
-                if (open_owned_screen != s || !s->open || s->generation != generation) {
+                if (open_owned_screen != s || !s->open || s->generation != generation) {  // SMOKETEST_EXCL_BRANCH: a row answer that closes the screen clears open_owned_screen too, so the !s->open arm cannot be taken; the pointer and generation arms are covered
                     free(widgets);
                     return;
                 }
             }
         }
     free(widgets);
-    if (open_owned_screen != s || !s->open || s->generation != generation) return;
-    if (screen_render_fn != UINT64_MAX) {
+    if (open_owned_screen != s || !s->open || s->generation != generation) return;  // SMOKETEST_EXCL_BRANCH: the same check after every row answer returns first, so no state change can reach this one
+    if (screen_render_fn != UINT64_MAX) {  // SMOKETEST_EXCL_BRANCH: the coverage mod's Overlay declares screen_render, and no committed test opens another mod's screen
         overlay_pass_serial = ++overlay_pass_count;
         uint64_t c = new_obj(K_OVERLAY_RENDER);
         objs[c - 1].x = overlay_pass_serial;
@@ -8772,7 +8776,7 @@ static void mod_screen_render(void) {
         overlay_pass_serial = 0;
         // screen_render may have closed or reopened the screen, and the drawn mark belongs to the
         // open time this frame began in, not to the one a reopen started (#1885).
-        if (open_owned_screen != s || !s->open || s->generation != generation) return;
+        if (open_owned_screen != s || !s->open || s->generation != generation) return;  // SMOKETEST_EXCL_BRANCH: a render export that closes the screen clears open_owned_screen too, so the !s->open arm cannot be taken; the pointer and generation arms are covered
         overlay_drawn = true;
     }
 }

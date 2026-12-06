@@ -126,11 +126,16 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
+        # A wheel that moves by no row still clamps the scroll it has, and a wheel past the list's
+        # end clamps at the last row the viewport can start on. Both are list arithmetic the frame
+        # then draws from, and neither may move the first row differently than the clamp says.
+        ctx.scroll_screen(ctx.screen_width() - 130, 150, 0)
+        ctx.scroll_screen(ctx.screen_width() - 130, 150, -10)
         ctx.close_screen()
         ctx.assert(not ctx.screen_open(), "The test's own close should leave no screen open.")
-        # P flips the list back to its default, so no test that runs after this one inherits ten
+        # 8 gives the list its default rows back, so no test that runs after this one inherits ten
         # rows.
-        ctx.press_world_key(80, false)
+        ctx.press_world_key(56, false)
         return
     }
 

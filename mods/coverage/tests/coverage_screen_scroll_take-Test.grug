@@ -1,0 +1,125 @@
+# A screen_scroll answer that takes the wheel stops the host before the list under the point, so a
+# list of the same open time does not move after the mod already handled the movement (#2326). P
+# gives the list ten rows, more than its viewport shows, and the first wheel, which no export takes,
+# moves the first row it draws to 1. R then arms the take, and the wheel at the same point with the
+# take armed must leave that row at 1, which proves the take stopped the list and the point was not
+# a miss. J marks the frame after the taken wheel, so the check reads a frame at the loader's
+# maximum game speed.
+# A loader without a screen host answers an err to Screen.open, so the test returns early there, and
+# it ends early on the dedicated server, whose joined client owns the screen.
+started: bool = false
+step: number = 0
+waited: number = 0
+screen_waited: number = 0
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(2000)
+}
+
+export tick(ctx: TestTickContext) {
+    if not started {
+        started = true
+        if not me.owned_screens_supported() or not me.world_overlay_supported() or me.on_dedicated_server() {
+            return
+        }
+        files: File = File.open(r"files")
+        files.write_text("screen_reopen/rows.txt", "")
+        ctx.not_done()
+        return
+    }
+
+    if step == 0 {
+        if not ctx.world_settled() {
+            waited = waited + 1
+            ctx.assert(waited < 1000, "The world should settle before the screen opens.")
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        if ctx.screen_open() {
+            screen_waited = screen_waited + 1
+            ctx.assert(screen_waited < 200, "No screen should be open before the test opens its own.")
+            ctx.not_done()
+            return
+        }
+        screen_waited = 0
+        # 0 clears the mod's own state, P gives the list ten rows and H opens the screen.
+        ctx.press_world_key(48, false)
+        ctx.press_world_key(80, false)
+        ctx.press_world_key(72, false)
+        step = 1
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    if step == 1 {
+        if not ctx.screen_open() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "H should open the coverage screen.")
+            ctx.not_done()
+            return
+        }
+        if not ctx.overlay_drawn() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The coverage screen should draw a frame before the wheel turns.")
+            ctx.not_done()
+            return
+        }
+        files: File = File.open(r"files")
+        if files.read_text("screen_reopen/rows.txt").unwrap() != "0" {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The list should start at its first row.")
+            ctx.not_done()
+            return
+        }
+        # The unarmed wheel proves the point is over the list before the take hides what it did. The
+        # list is at (screen width - 150, 130) and is 140 wide by 80 high.
+        taken: bool = ctx.scroll_screen(ctx.screen_width() - 130, 150, -1)
+        ctx.assert(not taken, "A wheel no overlay took should answer false.")
+        step = 2
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    if step == 2 {
+        files: File = File.open(r"files")
+        if files.read_text("screen_reopen/rows.txt").unwrap() != "1" {
+            waited = waited + 1
+            ctx.assert(waited < 200, "A wheel over the list should move its first row to 1.")
+            ctx.not_done()
+            return
+        }
+        # R arms the one-shot take; the wheel at the same point must leave the first row where the
+        # unarmed wheel put it. J marks the next frame so a list that wrongly moved has a frame to
+        # draw its new row in (#2326).
+        ctx.press_screen_key(82, false, false, true)
+        taken: bool = ctx.scroll_screen(ctx.screen_width() - 130, 150, -1)
+        ctx.assert(taken, "A wheel the mod took should answer true.")
+        files.write_text("screen_mark/frame.txt", "")
+        ctx.press_screen_key(74, false, false, true)
+        step = 3
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    if step == 3 {
+        files: File = File.open(r"files")
+        if files.read_text("screen_mark/frame.txt").unwrap() != "frame" {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The taken wheel should be followed by a frame.")
+            ctx.not_done()
+            return
+        }
+        ctx.assert(files.read_text("screen_reopen/rows.txt").unwrap() == "1", "A wheel the mod took must not scroll the list.")
+        ctx.close_screen()
+        ctx.assert(not ctx.screen_open(), "The test's own close should leave no screen open.")
+        # 8 gives the list its default rows back, so no test that runs after this one inherits ten.
+        ctx.press_world_key(56, false)
+        return
+    }
+
+    ctx.not_done()
+}

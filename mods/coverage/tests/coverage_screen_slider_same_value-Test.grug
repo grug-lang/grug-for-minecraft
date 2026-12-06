@@ -1,0 +1,101 @@
+# A press on a slider at the value it already holds leaves the value unchanged, so the mod hears no
+# change; a press along the track moves it and reports once (#2326). The slider is declared at
+# (10, 70), 100 wide, from 0 to 10, and the first press lands on its last pixel, where the fraction
+# clamps to the maximum, so a repeated press names that same value. A press at x 60 then moves the
+# slider and reports.
+# A loader without a screen host answers an err to Screen.open, so the test returns early there, and
+# it ends early on the dedicated server, whose joined client owns the screen.
+started: bool = false
+step: number = 0
+waited: number = 0
+screen_waited: number = 0
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(2000)
+}
+
+export tick(ctx: TestTickContext) {
+    if not started {
+        started = true
+        if not me.owned_screens_supported() or not me.world_overlay_supported() or me.on_dedicated_server() {
+            return
+        }
+        files: File = File.open(r"files")
+        files.write_text("screen_slider/value.txt", "")
+        ctx.not_done()
+        return
+    }
+
+    if step == 0 {
+        if not ctx.world_settled() {
+            waited = waited + 1
+            ctx.assert(waited < 1000, "The world should settle before the screen opens.")
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        if ctx.screen_open() {
+            screen_waited = screen_waited + 1
+            ctx.assert(screen_waited < 200, "No screen should be open before the test opens its own.")
+            ctx.not_done()
+            return
+        }
+        screen_waited = 0
+        # 0 clears the mod's own state, so a mode an earlier test left on cannot narrow the slider or
+        # change what its callback does, and H opens the screen.
+        ctx.press_world_key(48, false)
+        ctx.press_world_key(72, false)
+        step = 1
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    if step == 1 {
+        if not ctx.screen_open() or not ctx.overlay_drawn() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The coverage screen should open and draw a frame before it is pressed.")
+            ctx.not_done()
+            return
+        }
+        # The last pixel of the track clamps to the maximum, so the value becomes 10.
+        ctx.click_screen(109, 80, 0)
+        step = 2
+        ctx.not_done()
+        return
+    }
+
+    if step == 2 {
+        files: File = File.open(r"files")
+        value: Option[string] = files.read_text("screen_slider/value.txt")
+        if not value.has() or value.unwrap() != "10" {
+            waited = waited + 1
+            ctx.assert(waited < 200, "A press on the last pixel of the track should move the slider to its maximum.")
+            ctx.not_done()
+            return
+        }
+        # The same press again lands on the value the slider now holds, so nothing changes.
+        ctx.click_screen(109, 80, 0)
+        ctx.assert(files.read_text("screen_slider/value.txt").unwrap() == "10", "A press on the slider's current value must not report a change.")
+        step = 3
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    if step == 3 {
+        ctx.click_screen(60, 80, 0)
+        files: File = File.open(r"files")
+        if files.read_text("screen_slider/value.txt").unwrap() == "10" {
+            waited = waited + 1
+            ctx.assert(waited < 200, "A press along the track should move the slider and report it.")
+            ctx.not_done()
+            return
+        }
+        ctx.close_screen()
+        ctx.assert(not ctx.screen_open(), "The test's own close should leave no screen open.")
+        return
+    }
+
+    ctx.not_done()
+}

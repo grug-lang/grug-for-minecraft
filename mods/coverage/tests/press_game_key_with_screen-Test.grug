@@ -1,0 +1,66 @@
+# A press of the game's inventory key with a screen already open takes the arm where the game's own
+# open condition is false, so it opens no second inventory (#2326). A version whose screen handles
+# that key itself may close the screen instead, so the test does not assert which of the two. It
+# waits for a queued press to be delivered, then closes whatever is still open, so no screen leaks
+# into the next test. A dedicated server has no client to press a key on.
+started: bool = false
+opened: bool = false
+pressed: bool = false
+waited: number = 0
+pressed_at: number = 0
+key: number = 69
+
+export tick(ctx: TestTickContext) {
+    if pressed {
+        # A frame runs at most ten runner ticks at the game's maximum speed, and a queued press is
+        # delivered at the next frame's input pass, so two frames of ticks is past that pass on every
+        # loader.
+        if ctx.current_tick() - pressed_at < 20 {
+            ctx.not_done()
+            return
+        }
+        ctx.close_screen()
+        ctx.assert(not ctx.screen_open(), "The test's own close should leave no screen open.")
+        return
+    }
+
+    if not started {
+        started = true
+        if me.on_dedicated_server() {
+            return
+        }
+        ctx.close_screen()
+        ctx.not_done()
+        return
+    }
+
+    if not opened {
+        waited = waited + 1
+        ctx.assert(waited < 1000, "The world should settle before the inventory opens.")
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        if me.loader_name() == "a1.1.2_01-ornithe" {
+            key = 73
+        }
+        ctx.open_inventory(ctx.get_player())
+        opened = true
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    if not ctx.screen_open() {
+        waited = waited + 1
+        ctx.assert(waited < 100, "The player's inventory screen should open.")
+        ctx.not_done()
+        return
+    }
+
+    # The inventory is open, so the game's own open condition is false for this press.
+    ctx.press_game_key(key)
+    pressed = true
+    pressed_at = ctx.current_tick()
+    ctx.not_done()
+}

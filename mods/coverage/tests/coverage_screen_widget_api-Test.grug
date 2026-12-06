@@ -96,8 +96,8 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 3 {
-        # The last step is 22, and each step is one rendered frame.
-        if _read(ctx, "screen_api/step.txt") != "22" {
+        # The last step is 43, and each step is one rendered frame.
+        if _read(ctx, "screen_api/step.txt") != "43" {
             api_waited = api_waited + 1
             ctx.assert(api_waited < 500, "The widget api probe should step through its last refusal.")
             ctx.not_done()
