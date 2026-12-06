@@ -21,4 +21,10 @@ export tick(ctx: TestTickContext) {
     # rather than as a liquid with no name.
     be.set_saved_number("liquid_mode", 8)
     ctx.assert(not be.get_liquid().has(), "A block entity that holds nothing should answer no liquid.")
+
+    # An export that returns without answering its capacity response is an err raised by the host
+    # that asked, because silence is not the amount the question wanted.
+    be.set_saved_number("capacity_mode", 2)
+    ctx.expect_error("returned without answering")
+    be.get_liquid_capacity()
 }

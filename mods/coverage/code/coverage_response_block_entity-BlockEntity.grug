@@ -170,6 +170,8 @@ export get_liquid_capacity(response: LiquidResponse) {
     mode: number = me.get_saved_number("capacity_mode")
     if mode == 1 {
         response.answer_liquid("minecraft:water")
+    } else if mode == 2 {
+        # Deliberately says nothing, which the host reports as an error.
     } else {
         response.answer_amount(16000)
     }

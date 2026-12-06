@@ -6,7 +6,9 @@
 # arrangement could not tell a shapeless match from a shaped one, because any two grid cells fit
 # inside a shaped pattern with blanks around them, so the pair has to move to prove anything.
 # The result is a count of 2 rather than 1, so the assertions can tell this recipe's own output from
-# whatever else might answer a grid, and the wrong-multiset grid has to answer nothing at all.
+# whatever else might answer a grid, and a grid with the wrong multiset, two sticks or the two
+# ingredients plus one more item, has to answer nothing at all. The result of 2 also lets the take
+# be split: a take smaller than the result leaves the rest cached.
 # Band 10 is free: the coverage tests use 0, 20 and 30 and the pipe tests 25, 35, 40, 45 and 50.
 export tick(ctx: TestTickContext) {
     # A loader that registers no mod recipe and one that failed to register this recipe both answer
@@ -26,13 +28,16 @@ export tick(ctx: TestTickContext) {
     # name resolves to the block there and cannot go in a slot.
     stick: Item = item(resource_location("minecraft:stick"))
     ingot: Item = item(resource_location("minecraft:iron_ingot"))
+    diamond: Item = item(resource_location("minecraft:diamond"))
 
     # Slots 0 and 1 are neighbours, in the order the recipe file lists its ingredients.
     adjacent: BlockEntity = _grid(ctx, level, x, y, z)
     adjacent.set_item_in_slot(0, stick, 1)
     adjacent.set_item_in_slot(1, ingot, 1)
     adjacent.update_recipe_output(0)
-    ctx.assert(adjacent.take_crafting_result(2) == 2, "The adjacent ingredients should craft the shapeless recipe's two results.")
+    # A take smaller than the result leaves the rest cached, and the second take empties it.
+    ctx.assert(adjacent.take_crafting_result(1) == 1, "A partial take should move one of the two results.")
+    ctx.assert(adjacent.take_crafting_result(1) == 1, "A second take should move the result the first left.")
     ctx.assert(adjacent.take_crafting_result(1) == 0, "The shapeless recipe should have nothing left to give.")
 
     # Slots 4 and 8 are diagonal, and the items are the other way round.
@@ -49,6 +54,15 @@ export tick(ctx: TestTickContext) {
     wrong.set_item_in_slot(1, stick, 1)
     wrong.update_recipe_output(0)
     ctx.assert(wrong.take_crafting_result(1) == 0, "Two sticks should not match a recipe naming a stick and an iron ingot.")
+
+    # The recipe's own ingredients plus one more item is a different multiset too: every ingredient
+    # matches, but the grid holds more than the recipe lists, so nothing matches.
+    extra: BlockEntity = _grid(ctx, level, x + 9, y, z)
+    extra.set_item_in_slot(0, stick, 1)
+    extra.set_item_in_slot(1, ingot, 1)
+    extra.set_item_in_slot(2, diamond, 1)
+    extra.update_recipe_output(0)
+    ctx.assert(extra.take_crafting_result(1) == 0, "An extra ingredient should not match the recipe.")
 }
 
 # The coverage block's block entity has the nine slots a crafting grid reads, which is why this is

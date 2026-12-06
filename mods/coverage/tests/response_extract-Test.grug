@@ -46,6 +46,19 @@ export tick(ctx: TestTickContext) {
     ctx.assert(source.ask_extract_item(2) == 0, "A missing crafting result should offer nothing.")
     ctx.assert(source.extract_item_into(destination, 0, 2) == 0, "A missing crafting result should move nothing.")
 
+    # A crafting result it does have is offered with its own count.
+    if me.registers_mod_recipes() {
+        stick: Item = item(resource_location("minecraft:stick"))
+        ingot: Item = item(resource_location("minecraft:iron_ingot"))
+        source.set_item_in_slot(1, diamond, 0)
+        source.set_item_in_slot(0, ingot, 1)
+        source.set_item_in_slot(2, stick, 1)
+        source.update_recipe_output(0)
+        ctx.assert(source.ask_extract_item(2) == 2, "An existing crafting result should offer its two results.")
+        source.set_item_in_slot(0, ingot, 0)
+        source.set_item_in_slot(2, stick, 0)
+    }
+
     # A block entity without the export decides nothing for itself.
     plain: BlockEntity = destination
     ctx.assert(plain.ask_extract_item(0) == -1, "A block entity without the export should answer -1.")
