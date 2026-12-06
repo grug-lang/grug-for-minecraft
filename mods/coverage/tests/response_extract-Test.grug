@@ -50,13 +50,15 @@ export tick(ctx: TestTickContext) {
     if me.registers_mod_recipes() {
         stick: Item = item(resource_location("minecraft:stick"))
         ingot: Item = item(resource_location("minecraft:iron_ingot"))
-        source.set_item_in_slot(1, diamond, 0)
+        # Clearing slot 1 is set_item_count_in_slot's job: a count-0 stack left by set_item_in_slot
+        # is empty on 1.20.6 but still an ingredient to the older versions' vanilla recipe matcher.
+        source.set_item_count_in_slot(1, 0)
         source.set_item_in_slot(0, ingot, 1)
         source.set_item_in_slot(2, stick, 1)
         source.update_recipe_output(0)
         ctx.assert(source.ask_extract_item(2) == 2, "An existing crafting result should offer its two results.")
-        source.set_item_in_slot(0, ingot, 0)
-        source.set_item_in_slot(2, stick, 0)
+        source.set_item_count_in_slot(0, 0)
+        source.set_item_count_in_slot(2, 0)
     }
 
     # A block entity without the export decides nothing for itself.
