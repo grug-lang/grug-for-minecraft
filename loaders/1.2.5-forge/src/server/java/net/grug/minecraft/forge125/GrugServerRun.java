@@ -108,6 +108,13 @@ public final class GrugServerRun implements ITickHandler {
      */
     private static boolean heldOnFloorThisTick = false;
 
+    /**
+     * Whether a step of this server tick built a room, which ends the tick's remaining steps: the
+     * runner builds a test's room before its first tick and the room must not tick again before the
+     * client sees it. Reset at the top of every server tick.
+     */
+    private static boolean batchDone = false;
+
     /** Registers the run's tick with FML, on a server. Called by reflection from mod_Grug. */
     public static void install() {
         GrugControlPacket.register();
@@ -115,6 +122,9 @@ public final class GrugServerRun implements ITickHandler {
         GrugSavedDataPacket.register();
         GrugScreenPacket.register();
         GrugSavedDataSync.install(new GrugSavedDataServer125());
+        // #2317: a test's tick_level batch is paced too, so it waits for the joined client rather
+        // than queueing a burst the connection's 1 MiB check closes it on.
+        Grug125Adapter.paceBy(QUEUED_BYTES);
         cpw.mods.fml.common.FMLCommonHandler.instance().registerTickHandler(new GrugServerRun());
     }
 
@@ -432,8 +442,8 @@ public final class GrugServerRun implements ITickHandler {
      * falls added up), and no test reads the player's health, so they are healed before each runner
      * tick. A player who is dead already, or who is no longer the one the run started with, fails
      * the run with a message instead of letting every later test fail in a way that hides the
-     * cause; {@link #failIfPlayerLost} makes that check once per server tick, outside the steps the
-     * pace can hold back.
+     * cause; {@link #failIfPlayerLost} makes that check before every step's heal, and once more per
+     * server tick so a death during a pace pause is caught too.
      */
     private static void holdPlayer(EntityPlayerMP player) {
         healedHealth += GrugForge125Arms.healed(player.getHealth(), player.getMaxHealth());
@@ -516,6 +526,7 @@ public final class GrugServerRun implements ITickHandler {
         List<?> players = players();
         pollModFiles();
         heldOnFloorThisTick = false;
+        batchDone = false;
 
         if (runner == null && !awaitStart(players)) {
             return;
@@ -537,23 +548,53 @@ public final class GrugServerRun implements ITickHandler {
      * Runs the game's speed for one server tick: the runner ticks once per world tick, as the
      * client's does at speed. A server tick has run the world once already, and each extra tick of
      * a faster game is a world tick followed by a runner tick (#163).
+     *
+     * <p>#2317: the extra steps are a batch handed to the pace, so a step that queues more than the
+     * joined client can read stops before the next one instead of reaching the game's 1 MiB drop
+     * inside a single server tick. The first step is the tick the server's own loop just ran, so it
+     * is not part of the batch.
      */
     private static void runSteps() {
-        for (int step = 0; step < gameSpeed; step++) {
-            if (step > 0) {
-                advance(server().worldMngr[0], 1);
-            }
-            holdPlayer(testPlayer);
-            // Applies what the joined client sent during the previous tick's calls, which here is a
-            // forwarded click's packet (#1094). The game's own tick reads the connection too, but
-            // only after this whole game-speed loop, and a test asserts on the tick after its
-            // click.
-            GrugControlServer125.server().applyClientWork();
-            runner.tick(testPlayer);
-            GrugRunOrigin.reportOnce(GrugCore.getAdapter().getTestOrigin());
-            if (runner.roomBuiltThisTick()) return;
-            finishIfDone();
+        runStep();
+        if (!batchDone) {
+            SEND_BUFFER.advance(QUEUED_BYTES, gameSpeed - 1, GrugServerRun::runExtraStep);
         }
+    }
+
+    /**
+     * One extra step of a faster game: the world tick this step owns, then the runner's tick. The
+     * pace calls it once per extra step, and once this server tick's batch has built a room it does
+     * nothing more for the steps left in the batch.
+     */
+    private static void runExtraStep() {
+        if (batchDone) {
+            return;
+        }
+        advance(server().worldMngr[0], 1);
+        runStep();
+    }
+
+    /**
+     * The runner's tick for one world tick: the player's death check before the heal, then the hold
+     * and the tick itself. The check sits here as well as in {@link #tick} because a later step of
+     * the same server tick would heal a player an earlier step lost before the next server tick saw
+     * it (#2317).
+     */
+    private static void runStep() {
+        failIfPlayerLost(testPlayer);
+        holdPlayer(testPlayer);
+        // Applies what the joined client sent during the previous tick's calls, which here is a
+        // forwarded click's packet (#1094). The game's own tick reads the connection too, but
+        // only after this whole game-speed loop, and a test asserts on the tick after its
+        // click.
+        GrugControlServer125.server().applyClientWork();
+        runner.tick(testPlayer);
+        GrugRunOrigin.reportOnce(GrugCore.getAdapter().getTestOrigin());
+        if (runner.roomBuiltThisTick()) {
+            batchDone = true;
+            return;
+        }
+        finishIfDone();
     }
 
     /**

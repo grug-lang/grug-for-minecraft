@@ -14,6 +14,7 @@ import net.grug.minecraft.core.GrugRegistryNames;
 import net.grug.minecraft.core.GrugRelitSections;
 import net.grug.minecraft.core.GrugRenderSettle;
 import net.grug.minecraft.core.GrugSavedDataSync;
+import net.grug.minecraft.core.GrugSendBuffer;
 import net.grug.minecraft.core.GrugSide;
 import net.grug.minecraft.core.GrugTestBox;
 import net.grug.minecraft.core.GrugTestPlayerPin;
@@ -77,6 +78,7 @@ import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.function.IntSupplier;
 
 /**
  * The Forge 1.2.5 adapter: translates grug host functions onto the decompiled 1.2.5 API.
@@ -92,6 +94,16 @@ public abstract class Grug125Adapter implements ModLoaderAdapter {
      * produces.
      */
     private static final String LOADER_NAME = "1.2.5-forge";
+
+    /**
+     * The pace a {@code tick_level} batch runs its world ticks at, given the joined client's
+     * connection (#2317). Only the dedicated server installs a supplier; a client has no joined
+     * client, so its default answers 0 and a batch never waits there.
+     */
+    private static final GrugSendBuffer SEND_BUFFER = new GrugSendBuffer(System::getenv);
+
+    /** What the joined client's connection still holds unwritten, or 0 before one is installed. */
+    private static IntSupplier queuedBytes = () -> 0;
 
     /**
      * Whether this version of the game ships the dimension {@code number} names. Release 1.2.5 has
@@ -2407,16 +2419,34 @@ public abstract class Grug125Adapter implements ModLoaderAdapter {
      * every tick it asked for, and grug has no way to schedule a block update that comes due at a
      * chosen tick of the advance, so the order is checked against the client's own game tick that
      * this method follows, not by a test.
+     *
+     * <p>#2317: a batch queues block updates for the joined client faster than it applies them, and
+     * the game closes a connection that passes 1 MiB, so the batch waits for the client and answers
+     * what it ran, as a1's {@code GrugServerRun.advance} does (#1802). The pace is the dedicated
+     * server's: the supplier it installs reads the joined client's connection, and a client has no
+     * joined client, so the default supplier answers 0 and a batch there never waits.
      */
     private static int advanceLevelTicks(World world, int ticks) {
-        for (int tick = 0; tick < ticks; tick++) {
-            world.updateEntities();
-            // The client sets the spawn flags from its difficulty before every world tick, so the
-            // advance does the same rather than leave a flag a difficulty change made stale.
-            applySpawnFlags(world);
-            world.tick();
-        }
-        return ticks;
+        return SEND_BUFFER.advance(
+                queuedBytes,
+                ticks,
+                () -> {
+                    world.updateEntities();
+                    // The client sets the spawn flags from its difficulty before every world tick,
+                    // so the advance does the same rather than leave a flag a difficulty change
+                    // made stale.
+                    applySpawnFlags(world);
+                    world.tick();
+                });
+    }
+
+    /**
+     * Gives the pace the dedicated server's read of the joined client's connection (#2317). A
+     * client installs nothing, so its default stands and a batch there runs every tick it asked
+     * for.
+     */
+    public static void paceBy(IntSupplier queued) {
+        queuedBytes = queued;
     }
 
     /**
