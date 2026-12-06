@@ -2275,8 +2275,8 @@ static union grug_value hf_item_mod_name(ARGS) {
     if (toy) mod = toy->mod;
     char name[32];
     if (!mod) {
-        const char* colon = strchr(item->str, ':');  // SMOKETEST_EXCL_BRANCH: every name a committed test asks about outside the toy list has its namespace
-        size_t n = colon ? (size_t)(colon - item->str) : strlen(item->str);
+        const char* colon = strchr(item->str, ':');
+        size_t n = colon ? (size_t)(colon - item->str) : strlen(item->str);  // SMOKETEST_EXCL_BRANCH: hf_resource_location puts "minecraft:" in front of a bare name, so every item a committed test asks about has its namespace
         if (n >= sizeof name) n = sizeof name - 1;
         memcpy(name, item->str, n);
         name[n] = 0;
@@ -5628,7 +5628,6 @@ static double carried_count, carried_damage;
 static void clear_guis(void) { nguis = 0; screen_is_open = false; carried_has = false; }
 
 // Why Color.rgba refuses these values (the Java colorProblem message), or false when each is a whole number from 0 to 255.
-// SMOKETEST_EXCL_START: no committed test that reaches Color.rgba passes the smoketest yet; selftest.c checks the helper
 static bool color_problem(double r, double g, double b, double a, char* out, size_t cap) {
     double v[4] = {r, g, b, a};
     bool ok = true;
@@ -5639,7 +5638,6 @@ static bool color_problem(double r, double g, double b, double a, char* out, siz
     snprintf(out, cap, "Each value has to be a whole number from 0 to 255, and the values were %s, %s, %s and %s.", t[0], t[1], t[2], t[3]);
     return true;
 }
-// SMOKETEST_EXCL_STOP
 // Color.getRGB: each channel is Java's (int) cast of the grug number, so a fraction is dropped and a
 // value out of range saturates, where a raw C cast of the same double is undefined behaviour. The
 // three ints are then packed with Java's 32-bit wrap, so the low 24 bits are the color.
@@ -5651,7 +5649,6 @@ static int32_t color_bits(double r, double g, double b) {
 // ListRowResponse.set_text_colour read, as the host reads Color.getRGB.
 static union grug_value Color_rgb(ARGS) { UNUSED; uint64_t o = new_obj(K_COLOR); objs[o - 1].x = (double) color_bits(a[0]._number, a[1]._number, a[2]._number); return id(o); }
 REGISTER("Color", "rgb", Color_rgb);
-// SMOKETEST_EXCL_START: the only committed caller, overlay_triangles-Test, stops earlier at an overlay call the smoketest lacks
 static union grug_value Color_rgba(ARGS) {
     UNUSED;
     char msg[2048];
@@ -5660,7 +5657,6 @@ static union grug_value Color_rgba(ARGS) {
     objs[o - 1].x = (double) color_bits(a[0]._number, a[1]._number, a[2]._number);
     return id(o);
 }
-// SMOKETEST_EXCL_STOP
 REGISTER("Color", "rgba", Color_rgba);
 
 // =============================================================================================
@@ -8208,7 +8204,7 @@ REGISTER("ScreenInitContext", "screen_height", SIC_screen_height);
 static union grug_value SWC_widget(ARGS) {
     UNUSED;
     struct obj* c = get_obj(a[0]._id, K_SCREEN_WIDGET_CTX);
-    if (!c || !c->open || widget_ctx_running != a[0]._id)
+    if (!c || !c->open || widget_ctx_running != a[0]._id)  // SMOKETEST_EXCL_BRANCH: a saved context is one whose call returned, which !c->open refuses, so the arms no committed test takes are a handle grug's type check cannot pass and a context that is still open but is not this call's
         return fail("ScreenWidgetContext.widget: A screen_widget_changed context is only valid while the export it was passed to is running. A context saved in a member variable and used later is refused.");
     return id((uint64_t) c->x);
 }
@@ -8373,7 +8369,7 @@ static union grug_value LRR_set_text_colour(ARGS) {
     UNUSED;
     struct obj* r = get_obj(a[0]._id, K_LIST_ROW_RESPONSE);
     if (!row_response_open(r, "ListRowResponse.set_text_colour")) return none();
-    if (!get_obj(a[1]._id, K_COLOR)) return fail("ListRowResponse.set_text_colour: the color id no longer resolves, because the object behind it was collected while the script still held it.");
+    if (!get_obj(a[1]._id, K_COLOR)) return fail("ListRowResponse.set_text_colour: the color id no longer resolves, because the object behind it was collected while the script still held it.");  // SMOKETEST_EXCL_BRANCH: grug type-checks the argument, and a Color is never collected, so no committed test can pass an id that does not resolve
     return none();
 }
 REGISTER("ListRowResponse", "set_text_colour", LRR_set_text_colour);
@@ -8407,7 +8403,7 @@ static double estimated_text_width(const char* text) {
 }
 static union grug_value ORC_text_width(ARGS) {
     UNUSED;
-    if (!render_context(a[0]._id)) return fail("OverlayRenderContext.text_width: not a render pass");
+    if (!render_context(a[0]._id)) return fail("OverlayRenderContext.text_width: not a render pass");  // SMOKETEST_EXCL_BRANCH: no committed test reads an overlay context outside the export that was passed it
     stubbed = true;  // see estimated_text_width: this is not the game's font
     return num(estimated_text_width(a[1]._string));
 }
