@@ -1295,10 +1295,13 @@ REGISTER("Level", "explode", Level_explode);
 // has_neighbor_signal (redstone_signal-Test, redstone_engine-Test, wooden_pipe-Test): a redstone
 // torch gives off a signal to every adjacent block but the one under it, which is the block it is
 // attached to (RedstoneTorchBlock.getSignal answers 15 unless the queried side is UP). Every torch a
-// committed test places is lit. A grug block cannot emit redstone power, because no host function
-// gives it a signal to send, so an engine beside the queried block is not a source. Another vanilla
-// redstone part, or a lever or a button, has no modelled attachment, so such a neighbour marks the
-// test stubbed.
+// committed test places is lit. place_block writes a lever's or a button's default state, which is
+// off in every version, and no host call flips or presses one, so such a neighbour sends nothing. A
+// redstone wire is placed unpowered the same way, and this host keeps no wire power, so a wire with
+// any neighbour that is not air marks the run STUBBED, because that neighbour could have powered it.
+// A grug block cannot emit redstone power, because no host function gives it a signal to send, so an
+// engine beside the queried block is not a source. Another vanilla redstone part has no model, so
+// such a neighbour marks the test stubbed.
 static union grug_value Level_has_neighbor_signal(ARGS) {
     UNUSED;
     long p[3];
@@ -1306,14 +1309,23 @@ static union grug_value Level_has_neighbor_signal(ARGS) {
     static const long d[6][3] = {{0,-1,0},{0,1,0},{-1,0,0},{1,0,0},{0,0,-1},{0,0,1}};
     bool powered = false;
     for (int i = 0; i < 6; i++) {
-        struct block* b = find_block(p[0] + d[i][0], p[1] + d[i][1], p[2] + d[i][2]);
+        long nx = p[0] + d[i][0], ny = p[1] + d[i][1], nz = p[2] + d[i][2];
+        struct block* b = find_block(nx, ny, nz);
         if (!b || strncmp(b->name, "minecraft:", 10)) continue;
         if (strcmp(b->name, "minecraft:redstone_torch") == 0) {
             // i 1 is the block above the queried one, the torch's own attachment, which it does not
             // power; the other five are the sides it does.
             if (i != 1) powered = true;
-        } else if (strstr(b->name, "redstone") || strstr(b->name, "lever") || strstr(b->name, "button")) {
-            stubbed = true;  // SMOKETEST_EXCL: no committed test places another power source beside a queried block
+        } else if (strcmp(b->name, "minecraft:redstone_wire") == 0) {
+            for (int j = 0; j < 6; j++) {
+                struct block* n = find_block(nx + d[j][0], ny + d[j][1], nz + d[j][2]);
+                if (n && strcmp(n->name, "minecraft:air")) stubbed = true;  // SMOKETEST_EXCL_BRANCH: no committed test places a wire next to a block, which could have powered it
+            }
+        } else if (strstr(b->name, "lever") || strstr(b->name, "button")) {
+            // A lever or a button placed by place_block is off in every version, and nothing here
+            // turns one on, so it sends no signal.
+        } else if (strstr(b->name, "redstone")) {  // SMOKETEST_EXCL_BRANCH: no committed test places a redstone block, a repeater or another redstone part beside a queried block
+            stubbed = true;  // SMOKETEST_EXCL: no committed test places a redstone block, a repeater or another redstone part beside a queried block
         }
     }
     return boolean(powered);
@@ -3300,16 +3312,16 @@ static union grug_value BE_get_item_count_in_slot(ARGS) {
     return num(sl ? sl->count : 0);
 }
 REGISTER("BlockEntity", "get_item_count_in_slot", BE_get_item_count_in_slot);
-static uint64_t be_inserted_fn, be_neighbor_fn, be_output_taken_fn;
+static uint64_t be_inserted_fn, be_extracted_fn, be_neighbor_fn, be_output_taken_fn;
 static union grug_value BE_set_item_in_slot(ARGS) {
     UNUSED;
     struct be* b = be_of(a[0]._id);
     if (!b) return fail("BlockEntity.set_item_in_slot: not a live block entity");  // SMOKETEST_EXCL: no committed test
     if (!slot_in_range(b, a[1]._number)) return fail("BlockEntity.set_item_in_slot: there is no slot %g, the inventory has %zu", a[1]._number, b->nslots);
     struct slot* sl = &b->slots[(size_t)a[1]._number];
-    // The tests write whole positive counts; any other count (negative, fractional, NaN) is not
+    // The tests write whole counts from 0 up; any other count (negative, fractional, NaN) is not
     // asserted by a test, so it is stored as given and the test is marked stubbed.
-    if (!(is_whole(a[3]._number) && a[3]._number > 0)) stubbed = true;  // SMOKETEST_EXCL: no committed test
+    if (!(is_whole(a[3]._number) && a[3]._number >= 0)) stubbed = true;  // SMOKETEST_EXCL_BRANCH: no committed test writes a negative, fractional or NaN count
     double count = a[3]._number;
     // Every inventory here clamps a stack above its stack limit when it stores it, and that limit
     // is 64: the vanilla tiles and a grug block entity's getMaxStackSize. 1.20.6 also caps at the
@@ -3317,6 +3329,10 @@ static union grug_value BE_set_item_in_slot(ARGS) {
     // stores is a diamond's, and a diamond stacks to 64). inventory_insert_side-Test asserts the
     // furnace's clamp.
     if (count > 64) count = 64;
+    // A stack of size zero is the empty slot: every version's isEmpty() is true for it, so a read
+    // answers no item, and a slot holding one accepts a move into it
+    // (extract_item_into_edge_counts-Test writes one through a destination). The slot keeps the
+    // stack rather than clearing, as setItem does in every version.
     // The 1.2.5 adapter writes `new ItemStack(item, count)`, so the stack starts undamaged.
     sl->has = true; sl->item = a[2]._id; sl->count = count; sl->damage = 0;
     // block_entity_me-Test: the block entity's item_inserted runs at once, once per write. Its amount is
@@ -3399,10 +3415,18 @@ static union grug_value BE_take_item_from_slot(ARGS) {
     if (!b) return fail("BlockEntity.take_item_from_slot: not a live block entity");  // SMOKETEST_EXCL: no committed test
     struct slot* sl = slot_of(b, a[1]._number);
     if (!sl || !sl->has) return num(0);
-    // item_extracted ("immediately when an item is removed") is not run: no committed test reads it,
-    // so a block entity whose script declares it marks the test stubbed.
-    if (b->item_extracted) stubbed = true;
-    return num(slot_take(sl, a[2]._number));
+    double took = slot_take(sl, a[2]._number);
+    // item_extracted ("immediately when an item is removed") runs when the removal left a stack,
+    // as every loader's removeItem runs it, with the slot and the amount the caller asked for
+    // (take_item_from_slot_item_extracted-Test). Only a zero or negative amount takes nothing, and
+    // slot_take marks such an amount stubbed, so no committed test reaches the other arm.
+    if (took > 0) {  // SMOKETEST_EXCL_BRANCH: no committed test takes a zero amount, whose item_extracted call differs between the loaders
+        if (b->item_extracted) {
+            union grug_value args[2] = {num(a[1]._number), num(a[2]._number)};
+            call_contained(b->entity, be_extracted_fn, args, 2);
+        }
+    }
+    return num(took);
 }
 REGISTER("BlockEntity", "take_item_from_slot", BE_take_item_from_slot);
 // GrugSlotAccess truncates the slot to an int before it tests the range, so 0.5 asks about slot 0.
@@ -3425,7 +3449,7 @@ static union grug_value BE_extract_item_from_inventory(ARGS) {
     UNUSED;
     struct be* b = be_of(a[0]._id);
     if (!b) return fail("BlockEntity.extract_item_from_inventory: not a live block entity");  // SMOKETEST_EXCL: no committed test
-    if (b->item_extracted) stubbed = true;  // item_extracted is not run, as in take_item_from_slot
+    if (b->item_extracted) stubbed = true;  // item_extracted is not run by extract_item_from_inventory
     if (!is_whole(a[2]._number) || !is_whole(a[3]._number)) stubbed = true;  // SMOKETEST_EXCL: no committed test
     double left = a[3]._number, total = 0;
     for (size_t i = 0; i < b->nslots && left > 0; i++)
@@ -3827,7 +3851,7 @@ static union grug_value BE_extract_item_into(ARGS) {
         double count = r.y < sl->count ? r.y : sl->count;
         if (count == 0) return num(0);
         item = sl->item; damage = sl->damage;
-        if (b->item_extracted) stubbed = true;  // SMOKETEST_EXCL_BRANCH: item_extracted is not run, as in take_item_from_slot
+        if (b->item_extracted) stubbed = true;  // SMOKETEST_EXCL_BRANCH: item_extracted is not run by extract_item_into
         taken = slot_take(sl, count);
     } else if (r.z == ANS_CRAFT) {
         if (!b->has_result) return num(0);  // SMOKETEST_EXCL_BRANCH: no committed test answers a result that is not there
@@ -4820,11 +4844,20 @@ static union grug_value TTC_block_collision(ARGS) {
     return boolean(hit);
 }
 REGISTER("TestTickContext", "block_collision", TTC_block_collision);
+// The vanilla blocks a committed test asks the selection box of whose box is the whole cube, so the
+// full-cube guess is the game's answer for them: block_selection_vanilla-Test asks about stone. A
+// vanilla block the table does not name may draw any box (a torch's is no cube), so the guess marks
+// the run STUBBED. The rows are the blocks a committed test asks, as vanilla_resistance's are the
+// ones a test explodes.
+static bool vanilla_selection_is_full_cube(const char* name) {
+    return !strcmp(name, "minecraft:stone");
+}
 // The block's own selection box (block_shape-Test, wooden_pipe_boxes-Test): whether the box the game
 // targets and outlines contains a block-local point. The boxes are the shape's selection boxes, or its
 // collision boxes when it declared none (GrugShapes.Context.selection). A grug block that never called
-// set_shape, and a shape that adds nothing, keep the game's full cube. A vanilla block's own box is not
-// kept here, so it answers the full cube and marks the test STUBBED, since a torch's box is no cube.
+// set_shape, and a shape that adds nothing, keep the game's full cube. A vanilla block's own box is
+// not kept here, so it answers the full cube, and the blocks whose box really is the cube are named;
+// any other marks the test STUBBED.
 static union grug_value TTC_block_selection(ARGS) {
     UNUSED;
     if (!get_obj(a[1]._id, K_LEVEL)) return fail("TestTickContext.block_selection: not a Level");  // SMOKETEST_EXCL_BRANCH: no committed test passes anything but a Level
@@ -4836,7 +4869,7 @@ static union grug_value TTC_block_selection(ARGS) {
     if (!b || !strcmp(b->name, "minecraft:air")) return boolean(false);  // SMOKETEST_EXCL_BRANCH: no committed test asks about air, which the game draws no outline around
     struct grug_file_info* fi = block_file_of(b->name);
     if (!fi) {
-        stubbed = true;  // SMOKETEST_EXCL_BRANCH: no committed test asks about a vanilla block, whose real box (a torch's is not a cube) this host does not keep
+        if (!vanilla_selection_is_full_cube(b->name)) stubbed = true;  // SMOKETEST_EXCL_BRANCH: no committed test asks a vanilla block whose selection box is not the full cube
         return boolean(box_contains(cube, px, py, pz));
     }
     if (!block_declares_shape(b->name)) return boolean(box_contains(cube, px, py, pz));
@@ -9899,6 +9932,7 @@ int main(int argc, char** argv) {
     be_render_fn = grug_get_on_fn_id(g_state, "BlockEntity", "render");
     be_frame_fn = grug_get_on_fn_id(g_state, "BlockEntity", "render_frame");
     be_inserted_fn = grug_get_on_fn_id(g_state, "BlockEntity", "item_inserted");
+    be_extracted_fn = grug_get_on_fn_id(g_state, "BlockEntity", "item_extracted");
     be_output_taken_fn = grug_get_on_fn_id(g_state, "BlockEntity", "output_taken");
     be_neighbor_fn = grug_get_on_fn_id(g_state, "BlockEntity", "on_neighbor_change");
     G.be_extract_item = grug_get_on_fn_id(g_state, "BlockEntity", "extract_item");
