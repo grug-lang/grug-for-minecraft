@@ -755,6 +755,18 @@ public abstract class Grug125Adapter implements ModLoaderAdapter {
                 world.getEntitiesWithinAABB(
                         EntityItem.class, AxisAlignedBB.getBoundingBox(x1, y1, z1, x2, y2, z2))) {
             EntityItem item = (EntityItem) entity;
+            // DIAG (#2323): what the sweep takes, and where.
+            System.out.println(
+                    "[GRUG DIAG] sweep removes an item at "
+                            + item.posX
+                            + ", "
+                            + item.posY
+                            + ", "
+                            + item.posZ
+                            + " count "
+                            + (item.item == null ? "none" : ((ItemStack) item.item).stackSize)
+                            + " item "
+                            + (item.item == null ? "none" : ((ItemStack) item.item).itemID));
             item.setDead();
             // setDead() alone leaves the entity in the loaded list until the world's own update,
             // which runs after the runner's tick, so a test that queries in the same tick would
@@ -1281,9 +1293,32 @@ public abstract class Grug125Adapter implements ModLoaderAdapter {
 
     /** The write of one block of a batch, at a position the bounds check has accepted. */
     private void writeBatchBlock(World world, int x, int y, int z, int blockId) {
+        int entitiesBefore = world.loadedEntityList.size();
         boolean changed =
                 world.getChunkFromChunkCoords(x >> 4, z >> 4)
                         .setBlockID(x & 15, y, z & 15, blockId);
+        // DIAG (#2323): a write that spawned an entity, which is how a 1.2.5 container drops its
+        // contents.
+        if (world.loadedEntityList.size() != entitiesBefore) {
+            Entity spawned = (Entity) world.loadedEntityList.get(world.loadedEntityList.size() - 1);
+            System.out.println(
+                    "[GRUG DIAG] writing "
+                            + blockId
+                            + " at "
+                            + x
+                            + ", "
+                            + y
+                            + ", "
+                            + z
+                            + " spawned "
+                            + spawned.getClass().getSimpleName()
+                            + " at "
+                            + spawned.posX
+                            + ", "
+                            + spawned.posY
+                            + ", "
+                            + spawned.posZ);
+        }
         GrugLightBatch.wrote(changed, x, y, z);
         if (changed) {
             world.notifyBlockChange(x, y, z, blockId);
