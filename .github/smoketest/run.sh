@@ -20,7 +20,7 @@
 # Switches. The contract and test assertions are on by default, and off only when set to exactly
 # `false` (so `true`, `0` and empty leave them on), which is how a diagnostic run turns one off
 # without touching a repository setting. SMOKETEST_ASSERT_COVERAGE stays off until #2220 reaches 100%
-# (the host is 99.0% of lines and 86.4% of branch outcomes on main), and is on only when set to
+# (the host is about 99% of lines and 86% of branch outcomes on main), and is on only when set to
 # exactly `true` (so `false`, `0` and empty leave it off):
 #   SMOKETEST_ASSERT_CONTRACT   fail unless the only entries still missing are the graphical ones
 #                               contract_baseline.txt allows, the #1548 closure check
