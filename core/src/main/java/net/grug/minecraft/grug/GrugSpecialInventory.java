@@ -139,7 +139,14 @@ final class GrugSpecialInventory {
                 // in an err.
                 return remaining == count ? NO_EXPORT : total;
             }
-            if (response.refused() || !validSlot(blockEntity, response.slot(), "add_item")) {
+            if (response.refused()) {
+                break;
+            }
+            // The export may have removed its own block entity (a mid-call removal, #2237), which
+            // kills the handle. Inserting now would write into an object the world no longer holds,
+            // and the caller would report items moved that the game cannot see.
+            if (adapter.getGrugEntityHandle(blockEntity) == 0
+                    || !validSlot(blockEntity, response.slot(), "add_item")) {
                 break;
             }
             double moved =

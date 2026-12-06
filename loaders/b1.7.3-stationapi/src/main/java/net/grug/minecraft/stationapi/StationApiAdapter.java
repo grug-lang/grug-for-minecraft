@@ -801,7 +801,8 @@ public class StationApiAdapter implements ModLoaderAdapter {
     @Override
     public Object getItemInSlot(Object blockEntityObj, double slot) {
         ItemStack stack = ((Inventory) blockEntityObj).getStack((int) slot);
-        return (stack != null) ? stack.getItem() : null;
+        // A stack of count 0 is an empty slot, as it is on 1.20.6 and in the smoketest's model.
+        return (stack != null && stack.count > 0) ? stack.getItem() : null;
     }
 
     @Override

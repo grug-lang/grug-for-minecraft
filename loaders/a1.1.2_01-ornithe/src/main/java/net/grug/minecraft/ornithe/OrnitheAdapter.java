@@ -425,7 +425,8 @@ public class OrnitheAdapter implements ModLoaderAdapter {
     @Override
     public Object getItemInSlot(Object blockEntityObj, double slot) {
         ItemStack stack = ((Inventory) blockEntityObj).getItem((int) slot);
-        return (stack != null) ? stack.getItem() : null;
+        // A stack of size 0 is an empty slot, as it is on 1.20.6 and in the smoketest's model.
+        return (stack != null && stack.size > 0) ? stack.getItem() : null;
     }
 
     @Override
