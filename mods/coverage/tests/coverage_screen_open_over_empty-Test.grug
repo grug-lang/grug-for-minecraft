@@ -1,0 +1,87 @@
+# Screen.open_over can open a screen over an empty stack, which a mod's own screen export cannot
+# reach because its screen is already in the stack by then (#2235). The world pass opens the second
+# screen from a key, and the test reads the init marker and the open state to see that the host laid
+# it out and made it the screen the game shows.
+# A loader without a screen host or a world overlay cannot open the screen, and a dedicated server's
+# joined client owns it, so the test returns early on those.
+started: bool = false
+step: number = 0
+waited: number = 0
+screen_waited: number = 0
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(2000)
+}
+
+export tick(ctx: TestTickContext) {
+    if not started {
+        started = true
+        if not me.owned_screens_supported() or not me.world_overlay_supported() or me.on_dedicated_server() {
+            return
+        }
+        File.open(r"files").write_text("screen_stack/init.txt", "")
+        ctx.not_done()
+        return
+    }
+
+    if step == 0 {
+        if not ctx.world_settled() {
+            waited = waited + 1
+            ctx.assert(waited < 1000, "The world should settle before the second screen opens.")
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        if ctx.screen_open() {
+            screen_waited = screen_waited + 1
+            ctx.assert(screen_waited < 200, "No screen should be open before the test opens the second.")
+            ctx.not_done()
+            return
+        }
+        screen_waited = 0
+        # 0 clears what an earlier test left, and Ctrl+1 opens the second screen over the empty stack
+        # from the world pass.
+        ctx.press_world_key(48, false)
+        ctx.press_world_key(49, true)
+        step = 1
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    if step == 1 {
+        if not ctx.screen_open() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The world pass should open the second screen over the empty stack.")
+            ctx.not_done()
+            return
+        }
+        if not ctx.overlay_drawn() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The second screen should draw a frame.")
+            ctx.not_done()
+            return
+        }
+        ctx.assert(_init_screen(ctx) == "other", String.concat("The open_over over an empty stack should init the second screen, and the marker holds ", _init_screen(ctx)))
+        ctx.close_screen()
+        ctx.assert(not ctx.screen_open(), "The test's own close should leave no screen open.")
+        return
+    }
+
+    ctx.not_done()
+}
+
+# The screen the mod last laid out, which screen_init writes after the count in
+# screen_stack/init.txt.
+local _init_screen(ctx: TestTickContext) string {
+    files: File = File.open(r"files")
+    written: Option[string] = files.read_text("screen_stack/init.txt")
+    if not written.has() {
+        return ""
+    }
+    text: string = written.unwrap()
+    if String.index_of(text, ":") < 0 {
+        return text
+    }
+    return String.substring(text, String.index_of(text, ":") + 1, String.length(text))
+}

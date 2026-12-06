@@ -1,0 +1,112 @@
+# The widget and screen-size entries answer from a committed test alone (#2235): the coverage
+# screen's own screen_render steps through the widget api probe, which makes the calls that have to
+# succeed and writes what the getters answer, then ends one frame in each call that has to be
+# refused. A refused call ends that export, so the probe's step marker proves the call ran while the
+# empty after file proves it did not return, and the later steps call each entry with the handle a
+# dropped button leaves behind. The last two steps ask the stack entries to change the wrong screen.
+# A loader without a screen host or a world overlay cannot open the screen, and a dedicated server's
+# joined client owns it, so the test returns early on those.
+started: bool = false
+step: number = 0
+waited: number = 0
+screen_waited: number = 0
+api_waited: number = 0
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(3000)
+}
+
+export tick(ctx: TestTickContext) {
+    if not started {
+        started = true
+        if not me.owned_screens_supported() or not me.world_overlay_supported() or me.on_dedicated_server() {
+            return
+        }
+        # The mod's own entity outlives a test, so every marker the probe writes starts empty here.
+        files: File = File.open(r"files")
+        files.write_text("screen_api/step.txt", "")
+        files.write_text("screen_api/after.txt", "")
+        files.write_text("screen_api/selected.txt", "")
+        files.write_text("screen_api/text.txt", "")
+        files.write_text("screen_api/checked.txt", "")
+        files.write_text("screen_api/width.txt", "")
+        files.write_text("screen_api/height.txt", "")
+        ctx.not_done()
+        return
+    }
+
+    if step == 0 {
+        if not ctx.world_settled() {
+            waited = waited + 1
+            ctx.assert(waited < 1000, "The world should settle before the screen opens.")
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        if ctx.screen_open() {
+            screen_waited = screen_waited + 1
+            ctx.assert(screen_waited < 200, "No screen should be open before the test opens its own.")
+            ctx.not_done()
+            return
+        }
+        screen_waited = 0
+        # 0 clears what an earlier test left, Ctrl+D arms the widget api probe, and H opens the
+        # coverage screen.
+        ctx.press_world_key(48, false)
+        ctx.press_world_key(68, true)
+        ctx.press_world_key(72, false)
+        step = 1
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    if step == 1 {
+        if not ctx.screen_open() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "H should open the coverage screen.")
+            ctx.not_done()
+            return
+        }
+        if not ctx.overlay_drawn() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The coverage screen should draw a frame before the probe runs.")
+            ctx.not_done()
+            return
+        }
+        step = 2
+        ctx.not_done()
+        return
+    }
+
+    if step == 2 {
+        # The last step is 24, and each step is one rendered frame.
+        if _read(ctx, "screen_api/step.txt") != "24" {
+            api_waited = api_waited + 1
+            ctx.assert(api_waited < 500, "The widget api probe should step through its last refusal.")
+            ctx.not_done()
+            return
+        }
+        ctx.assert(_read(ctx, "screen_api/selected.txt") == "1", "Widget.select should select the row it names.")
+        ctx.assert(_read(ctx, "screen_api/text.txt") == "probe", "Widget.set_text should keep the text it was given.")
+        ctx.assert(_read(ctx, "screen_api/checked.txt") == "false", "Widget.set_checked should keep the check it was given.")
+        ctx.assert(_read(ctx, "screen_api/width.txt") == String.from_number(ctx.screen_width()), "ScreenInitContext.screen_width should answer the window width.")
+        ctx.assert(String.to_number(_read(ctx, "screen_api/height.txt")).unwrap() > 0, "ScreenInitContext.screen_height should answer a height above zero.")
+        # Every step from 1 on ends in a refused call, so no after marker may have been written.
+        ctx.assert(_read(ctx, "screen_api/after.txt") == "", String.concat("Every probe call after step 0 should be refused, and the after file holds ", _read(ctx, "screen_api/after.txt")))
+        ctx.close_screen()
+        ctx.assert(not ctx.screen_open(), "The test's own close should leave no screen open.")
+        return
+    }
+
+    ctx.not_done()
+}
+
+local _read(ctx: TestTickContext, path: string) string {
+    files: File = File.open(r"files")
+    written: Option[string] = files.read_text(path)
+    if written.has() {
+        return written.unwrap()
+    }
+    return ""
+}

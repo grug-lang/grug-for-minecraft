@@ -85,6 +85,17 @@ stale_widget_once: bool = false
 kept_render_ctx: Option[OverlayRenderContext] = Option.new()
 stale_render_once: bool = false
 
+# The ScreenInitContext of the first init, kept so a later frame can use it after that call
+# returned, which the host refuses; the same rules apply as for the render context (#2235). The
+# size the init read is kept for the api probe's file, so a test can compare it with the window.
+kept_init_ctx: Option[ScreenInitContext] = Option.new()
+init_width: number = 0
+init_height: number = 0
+
+# The step of the widget api probe: -1 off, 0 the calls that have to succeed, and one refusing call
+# per later step, because a host refusal ends the export that made it. Ctrl+D arms it (#2235).
+api_step: number = -1
+
 # What the screen's own Escape does to the text field: 0 nothing, 1 rewrites the field's text and
 # moves to 2, 2 deactivates the field and moves to 3, and 3 writes what the field still holds to
 # `screen_typing/left.txt` when Left is pressed. A test arms 1 with O before it opens the screen, so
@@ -224,7 +235,14 @@ export world_key(ctx: OverlayWorldKeyContext) {
     if key == 67 {
         row_mode = 0
     } else if key == 68 {
-        row_mode = 1
+        # Ctrl+D arms the widget api probe, which each frame of the next open time steps through
+        # one call at a time: every refusing call ends its frame, so the test waits for the last
+        # step. Plain D keeps choosing the row mode, and the chord is one no other test presses.
+        if ctx.ctrl() {
+            api_step = 0
+        } else {
+            row_mode = 1
+        }
     } else if key == 69 {
         row_mode = 2
     } else if key == 70 {
@@ -233,6 +251,13 @@ export world_key(ctx: OverlayWorldKeyContext) {
         row_mode = 4
     } else if key == 88 {
         row_mode = 5
+    } else if key == 49 and ctx.ctrl() {
+        # Ctrl+1 opens the second screen over an empty stack from the world pass, which is the one
+        # open_over a mod's own screen export cannot reach, and which leaves no screen below to
+        # mark closed (#2235). A digit collides with no declared binding and no other coverage
+        # overlay reads one, so the press changes nothing else this test would have to put back.
+        stack_top = "other"
+        other.open_over()
     } else if key == 72 {
         stack_top = "screen"
         # Ctrl with the open key arms the one-shot close from screen_list_row, which the row close
@@ -261,6 +286,7 @@ export world_key(ctx: OverlayWorldKeyContext) {
         field_text = "text"
         screen_renders = 0
         stack_op = 0
+        api_step = -1
         overlap_mode = 0
         button_x_mode = 0
         # The widths the last frame wrote are a cache, not a value the test reads: without this a
@@ -333,6 +359,13 @@ export screen_init(ctx: ScreenInitContext) {
         other_button.set(other.add_button("other_press", "Other", 10, 150, 70, 20))
         _stack_write("screen_stack/init.txt", String.concat(String.from_number(init_count), ":other"))
         return
+    }
+    # The first screen's size, which the api probe writes for a test to compare with the window, and
+    # the context kept so a later frame can show the host refusing it after this call returned.
+    init_width = width
+    init_height = ctx.screen_height()
+    if not kept_init_ctx.has() {
+        kept_init_ctx.set(ctx)
     }
     # The button's and the slider's labels are read back through Widget.text by the screen test that
     # presses Y, which is how String.translate's text reaches a widget a player sees. The button is
@@ -413,6 +446,13 @@ export screen_render(ctx: OverlayRenderContext) {
     }
     if stack_top == "other" {
         ctx.draw_text("other screen", 10, 10, Color.rgb(255, 255, 255))
+        return
+    }
+    # The widget api probe, which Ctrl+D arms before the screen opens. It runs before the frame's own
+    # drawing so a refused call ends this export without the rest of the frame doing work for a
+    # screen whose state the refusal left alone.
+    if api_step >= 0 {
+        _api_probe(ctx)
         return
     }
     # A render context saved by an earlier frame is refused in the frame that uses it: the export
@@ -793,4 +833,112 @@ local _button_x() number {
         return -0.5
     }
     return 10
+}
+
+# Steps the widget api probe Ctrl+D arms. Step 0 makes one call of each kind that has to succeed and
+# writes what the getters answer. Every later step ends in a call the host has to refuse, so the err
+# ends this export and the next frame runs the next step; the step marker is written before that call
+# and the after marker only if it returned, so a test reads one marker for every refusal and an empty
+# after file. Step 15 drops the button from the next init, which is the only saved handle that stops
+# resolving, and the steps after it call each entry with that dead handle. The last two steps ask the
+# stack entries to change the wrong screen, which the host refuses too (#2235).
+local _api_probe(ctx: OverlayRenderContext) {
+    step: number = api_step
+    if step == 0 {
+        api_step = 1
+        list.unwrap().set_rows(5)
+        list.unwrap().select(1)
+        button.unwrap().set_active(false)
+        checkbox.unwrap().set_checked(false)
+        button.unwrap().set_position(30, 70)
+        field.unwrap().set_text("probe")
+        field.unwrap().set_text_colour(Color.rgb(1, 2, 3))
+        button.unwrap().set_visible(false)
+        files: File = File.open(r"files")
+        files.write_text("screen_api/step.txt", "0")
+        files.write_text("screen_api/selected.txt", String.from_number(list.unwrap().selected()))
+        files.write_text("screen_api/text.txt", field.unwrap().text())
+        files.write_text("screen_api/checked.txt", _bool_text(checkbox.unwrap().checked()))
+        files.write_text("screen_api/width.txt", String.from_number(init_width))
+        files.write_text("screen_api/height.txt", String.from_number(init_height))
+        return
+    }
+    # The step advances before the call, because the refused call ends this export and nothing after
+    # it runs. The last step turns the probe off first for the same reason.
+    if step == 24 {
+        api_step = -1
+    } else {
+        api_step = step + 1
+    }
+    files: File = File.open(r"files")
+    files.write_text("screen_api/step.txt", String.from_number(step))
+    # Squaring 10000000000.0 five times overflows a double to infinity, and infinity minus infinity
+    # is the NaN and the infinity the range and finiteness checks refuse.
+    infinity: number = 10000000000.0
+    infinity = infinity * infinity
+    infinity = infinity * infinity
+    infinity = infinity * infinity
+    infinity = infinity * infinity
+    infinity = infinity * infinity
+    nan: number = infinity - infinity
+    if step == 1 {
+        button.unwrap().set_position(nan, 0)
+    } else if step == 2 {
+        button.unwrap().set_position(0, nan)
+    } else if step == 3 {
+        list.unwrap().set_rows(nan)
+    } else if step == 4 {
+        list.unwrap().select(nan)
+    } else if step == 5 {
+        list.unwrap().set_rows(0)
+        list.unwrap().select(0)
+    } else if step == 6 {
+        list.unwrap().set_rows(3)
+        list.unwrap().select(3)
+    } else if step == 7 {
+        button.unwrap().select(0)
+    } else if step == 8 {
+        screen.add_slider("slide_probe", "p", nan, 10, 5, 0, 0, 100, 20)
+    } else if step == 9 {
+        screen.add_slider("slide_probe", "p", 0, nan, 5, 0, 0, 100, 20)
+    } else if step == 10 {
+        screen.add_slider("slide_probe", "p", 10, 5, 5, 0, 0, 100, 20)
+    } else if step == 11 {
+        screen.add_slider("slide_probe", "p", 0, 10, 5, nan, 0, 100, 20)
+    } else if step == 12 {
+        screen.add_slider("slide", "p", 0, 10, 5, 0, 0, 100, 20)
+    } else if step == 13 {
+        kept_init_ctx.unwrap().screen_width()
+    } else if step == 14 {
+        kept_init_ctx.unwrap().screen_height()
+    } else if step == 15 {
+        # Drop the button from the next init, then end this open time and start a new one, which is
+        # the reopen the render test arms. The saved handle stops resolving when the init leaves the
+        # button out.
+        drop_button_once = true
+        screen.close()
+        screen.open()
+        return
+    } else if step == 16 {
+        button.unwrap().set_active(true)
+    } else if step == 17 {
+        button.unwrap().set_visible(true)
+    } else if step == 18 {
+        button.unwrap().set_position(1, 1)
+    } else if step == 19 {
+        button.unwrap().set_text("probe")
+    } else if step == 20 {
+        button.unwrap().set_checked(true)
+    } else if step == 21 {
+        button.unwrap().set_rows(2)
+    } else if step == 22 {
+        button.unwrap().set_text_colour(Color.rgb(1, 2, 3))
+    } else if step == 23 {
+        # The screen is the one that is open, so opening it over would put it in the stack twice.
+        screen.open_over()
+    } else {
+        # A close reaches only the screen that is open, and the other screen is not.
+        other.close()
+    }
+    files.write_text("screen_api/after.txt", String.from_number(step))
 }

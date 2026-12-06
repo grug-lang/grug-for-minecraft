@@ -8007,11 +8007,11 @@ REGISTER("Screen", "open", Screen_open);
 static union grug_value Screen_open_over(ARGS) {
     UNUSED;
     struct owned_screen* s = screen_of(a[0]._id, "Screen.open_over");
-    if (!s) return none();
+    if (!s) return none();  // SMOKETEST_EXCL_BRANCH: a screen is held at its overlay script's member scope and stays rooted for the script's life, so no committed test can pass an id that no longer resolves
     // The toy world is always loaded, so the game's no-world refusal is not modelled.
     if (screen_stack_has(s))
         return fail("Screen.open_over: This screen is already in the player's screen stack, so opening it over would put it there twice.");
-    if (screen_is_open) stubbed = true;
+    if (screen_is_open) stubbed = true;  // SMOKETEST_EXCL_BRANCH: a mod screen replaces the game's own container screen only when a test opens one first, and the host cannot model whether the carried stack comes back, so a test that took this arm would report STUBBED
     screen_is_open = false;
     screen_gui = 0;
     screen_be = 0;
@@ -8031,7 +8031,7 @@ REGISTER("Screen", "open_over", Screen_open_over);
 static union grug_value Screen_close(ARGS) {
     UNUSED;
     struct owned_screen* s = screen_of(a[0]._id, "Screen.close");
-    if (!s) return none();
+    if (!s) return none();  // SMOKETEST_EXCL_BRANCH: the same rooted member-scope screen handle, so no committed test can pass an id that no longer resolves
     if (open_owned_screen != s)
         return fail("Screen.close: This screen is not the one that is open, so closing it would either do nothing or close the screen that is open instead.");
     // A close swaps screens silently: the closed screen hears no screen_closed, and the screen
@@ -8050,7 +8050,7 @@ static union grug_value Screen_close(ARGS) {
     open_owned_screen = screen_stack[nscreen_stack - 1];
     // The screen below comes back as a new open time, as the Java model's showTop counts it: its
     // fresh host records the generation, so the removal of the host the game replaced is stale.
-    if (!open_owned_screen->open) open_owned_screen->generation += 1;
+    if (!open_owned_screen->open) open_owned_screen->generation += 1;  // SMOKETEST_EXCL_BRANCH: open_over clears the screen it covers and open replaces the whole stack, so a screen a close brings back is never still open
     open_owned_screen->open = true;
     note_screen_opened();
     run_screen_init(open_owned_screen);
@@ -8187,7 +8187,8 @@ REGISTER("Screen", "add_list", Screen_add_list);
 static union grug_value Screen_add_slider(ARGS) {
     UNUSED;
     struct owned_screen* s = screen_of(a[0]._id, "Screen.add_slider");
-    if (!s || !require_rectangle("Screen.add_slider", a[6]._number, a[7]._number, a[8]._number, a[9]._number)) return none();
+    if (!s) return none();  // SMOKETEST_EXCL_BRANCH: the same rooted member-scope screen handle, so no committed test can pass an id that no longer resolves
+    if (!require_rectangle("Screen.add_slider", a[6]._number, a[7]._number, a[8]._number, a[9]._number)) return none();
     char problem[1024];
     if (!isfinite(a[3]._number) || !isfinite(a[4]._number)) {
         char tmin[400], tmax[400];
@@ -8233,7 +8234,11 @@ REGISTER("Screen", "add_text_field", Screen_add_text_field);
 static union grug_value SIC_screen_width(ARGS) {
     UNUSED;
     struct obj* c = get_obj(a[0]._id, K_SCREEN_INIT_CTX);
-    if (!c || !c->open || init_ctx_running != a[0]._id)
+    // The !c->open arm is taken by the coverage screen's widget api probe, which uses a context it
+    // kept after that init returned. Grug's type check keeps the handle a context, and no committed
+    // test nests screen_init, so the other two arms cannot be taken and only their branches are
+    // excluded here (#2235).
+    if (!c || !c->open || init_ctx_running != a[0]._id)  // SMOKETEST_EXCL_BRANCH: !c and init_ctx_running != the running context cannot happen, because grug's type check keeps the handle a context and a context saved in a member is one whose call returned, which !c->open refuses
         return fail("ScreenInitContext.screen_width: A screen_init context is only valid while the export it was passed to is running. A context saved in a member variable and used later is refused.");
     return num(c->x);
 }
@@ -8241,7 +8246,7 @@ REGISTER("ScreenInitContext", "screen_width", SIC_screen_width);
 static union grug_value SIC_screen_height(ARGS) {
     UNUSED;
     struct obj* c = get_obj(a[0]._id, K_SCREEN_INIT_CTX);
-    if (!c || !c->open || init_ctx_running != a[0]._id)
+    if (!c || !c->open || init_ctx_running != a[0]._id)  // SMOKETEST_EXCL_BRANCH: the same rules as screen_width: !c and a context that is not the running one are impossible, and the probe takes the saved-context arm
         return fail("ScreenInitContext.screen_height: A screen_init context is only valid while the export it was passed to is running. A context saved in a member variable and used later is refused.");
     return num(c->y);
 }
@@ -8274,7 +8279,7 @@ static union grug_value Widget_select(ARGS) {
         return fail("Widget.select: %s", problem);
     if (w->rows == 0) return fail("Widget.select: This list has no rows, so there is no row to select.");
     int index = (int) a[1]._number;
-    if (index < 0 || index >= w->rows)
+    if (index < 0 || index >= w->rows)  // SMOKETEST_EXCL_BRANCH: whole_number_problem above refuses a negative index, so only the too-large arm can be taken
         return fail("Widget.select: This list has %d rows, so there is no row %d.", w->rows, index);
     w->selected = index;
     return none();
@@ -8334,7 +8339,7 @@ static union grug_value Widget_set_text_colour(ARGS) {
     struct owned_widget* w = widget_of_kind(a[0]._id, "Widget.set_text_colour", WK_TEXT_FIELD);
     if (!w) return none();
     struct obj* colour = get_obj(a[1]._id, K_COLOR);
-    if (!colour) return fail("Widget.set_text_colour: the color id no longer resolves, because the object behind it was collected while the script still held it.");
+    if (!colour) return fail("Widget.set_text_colour: the color id no longer resolves, because the object behind it was collected while the script still held it.");  // SMOKETEST_EXCL_BRANCH: grug's type check keeps the argument a Color, and the Color a test passes is made in the same call, so no committed test can pass an id that no longer resolves
     w->text_rgb = (int) colour->x & 0xFFFFFF;
     return none();
 }
