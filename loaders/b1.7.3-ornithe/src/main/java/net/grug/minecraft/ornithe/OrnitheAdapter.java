@@ -1231,10 +1231,23 @@ public class OrnitheAdapter implements ModLoaderAdapter {
             PlayerEntity player = (PlayerEntity) world.players.get(i);
             xs[i] = MathHelper.floor(player.x / 16.0);
             zs[i] = MathHelper.floor(player.z / 16.0);
-            dead[i] = !player.isAlive();
+            dead[i] = dead(player);
         }
         return GrugMobCap.cap(
                 GrugMobCap.indexOf(category), GrugMobCap.eligibleChunks(xs, zs, dead));
+    }
+
+    /**
+     * Whether the client's level counts this player as dead, which keeps the stale copy a dimension
+     * change leaves out of the spawn anchors. The copy is removed before any test can read the cap,
+     * so no game run takes this branch; stationapi's adapter carries the same read and its overlay
+     * test covers it (#2242, #2243).
+     */
+    @GrugGenerated(
+            "the client removes the stale copy before a test reads the cap; stationapi's overlay"
+                    + " test covers the same read")
+    private static boolean dead(PlayerEntity player) {
+        return !player.isAlive();
     }
 
     /**
