@@ -355,7 +355,11 @@ class SmokeLaunchTest(unittest.TestCase):
         self.assertTrue((work / "launch.log").exists())
 
     def test_a_game_that_goes_quiet_after_launched_is_left_to_its_own_deadline(self):
-        result, _ = self.run_script(HUNG_GAME_WITHOUT_ERROR, timeout="4", install="1")
+        # The install budget is not the phase under test, and the launcher's first line is three
+        # process starts away from its spawn, so a budget shorter than the window can expire on a
+        # loaded runner before the game says `Launched` and retry the launch this test wants quiet
+        # (#2300).
+        result, _ = self.run_script(HUNG_GAME_WITHOUT_ERROR, timeout="4", install="10")
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertIn("grug's error did not appear within the timeout", result.stderr)
         self.assertNotIn("install budget", result.stderr)
