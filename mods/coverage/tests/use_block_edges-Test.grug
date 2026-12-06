@@ -1,7 +1,8 @@
 # use_block with an empty hand on a vanilla block runs no grug export and opens no screen, and a
-# vanilla block that declines the click while an item is held places the held block and takes one
-# from the stack, which keeps the rest of a stack of more than one. The host model also clicks a
-# position with no block, which the loaders report as a mistake in the test
+# vanilla block that declines the click while an item is held places the held block on the face the
+# click reached, which keeps the rest of a stack of more than one in survival; the 1.20.6 test save is
+# creative, where the game places the block without shrinking the held stack. The host model also
+# clicks a position with no block, which the loaders report as a mistake in the test
 # (expect_use_block_no_block-Test), so that click runs on the smoketest alone.
 step: number = 0
 held_before: number = 0
@@ -58,10 +59,15 @@ export tick(ctx: TestTickContext) {
         return
     }
 
-    if ctx.get_held_count(player) == held_before {
+    # The clicked block stands above the eye, so the bottom face takes the placement directly below
+    # it. 1.20.6's test save is creative, where BlockItem.place does not shrink the held stack, so
+    # the count is either one less or still the whole stack; both leave a stack of more than one.
+    if level.get_block(x + 1, y - 1, z) != "grug:coverage_placed" {
         ctx.not_done()
         return
     }
+    now: number = ctx.get_held_count(player)
+    ctx.assert(now == held_before or now == held_before - 1, "Placing one block should take one from the stack, or none in a creative save.")
     ctx.assert(player.get_held_item().has(), "The rest of the placed stack should stay in the hand.")
-    ctx.assert(ctx.get_held_count(player) > 0, "Placing one block should leave the rest of the stack.")
+    ctx.assert(now > 0, "Placing one block should leave the rest of the stack.")
 }
