@@ -3316,11 +3316,12 @@ static union grug_value BE_get_inventory_size(ARGS) {
 }
 REGISTER("BlockEntity", "get_inventory_size", BE_get_inventory_size);
 // Slot 999 reading as empty is inventory_ops-Test's, and a negative slot's refusal is
-// expect_response_add_slot_negative-Test's; a fractional slot has no committed caller, so it is
-// answered as out of range and marks the run stubbed.
+// expect_response_add_slot_negative-Test's; a fractional slot names no slot here, which
+// inventory_slot_edges-Test reads, and the answer marks the run stubbed because the loaders truncate
+// the slot to a whole one instead.
 static bool slot_in_range(const struct be* b, double s) {
     if (s >= 0 && s < (double)b->nslots && is_whole(s)) return true;
-    if (!is_whole(s)) stubbed = true;  // SMOKETEST_EXCL: no committed test passes a fractional slot
+    if (!is_whole(s)) stubbed = true;
     return false;
 }
 static struct slot* slot_of(struct be* b, double s) { return slot_in_range(b, s) ? &b->slots[(size_t)s] : NULL; }
@@ -3908,7 +3909,10 @@ static union grug_value BE_add_item(ARGS) {
     while (remaining > 0) {
         struct obj r; bool errored;
         union grug_value args[5] = {a[1], num(a[2]._number), num(remaining), num(a[4]._number), boolean(a[5]._bool)};
-        if (!ask_response(be_of(self), G.be_add_item, K_ADD_RESPONSE, args, 5, &r, &errored, "add_item")) return remaining == count ? num(-1) : num(count - remaining);  // SMOKETEST_EXCL: no committed test asks twice
+        // A second ask finds no block entity when item_inserted removed it, as
+        // midcall_remove_on_insert_add-Test's does; the answer is what moved so far, or -1 when
+        // nothing did.
+        if (!ask_response(be_of(self), G.be_add_item, K_ADD_RESPONSE, args, 5, &r, &errored, "add_item")) return remaining == count ? num(-1) : num(count - remaining);
         if (errored) return none();
         b = be_of(self);
         if (r.z == ANS_REFUSE || !b || !slot_named_ok(b, r.x, "add_item")) break;

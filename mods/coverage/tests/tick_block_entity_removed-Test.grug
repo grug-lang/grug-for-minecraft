@@ -12,7 +12,8 @@ export tick(ctx: TestTickContext) {
     level.place_block(x, y, z, "grug:coverage_self_destruct")
     block: BlockEntity = level.get_block_entity(x, y, z).unwrap()
 
-    # The first tick removes the block. The second round finds no live block entity and stops.
+    # The first tick removes the block. The smoketest's loop stops before its second round because
+    # the block entity is no longer live; the loaders resolve the handle once and run both rounds.
     ctx.tick_block_entity(block, 2)
     ctx.assert(level.is_air(x, y, z), "A tick that removes its own block should leave air.")
 
