@@ -12,7 +12,10 @@ package net.grug.minecraft.grug;
  *
  * <p>{@value #CALM} in-limit moves in a row disarm the travel, whether or not a far move was
  * answered. The count runs from the moment of arming, not only after the first answer, so a travel
- * whose client never raced cannot stay armed and mask a later desync; a far move restarts the run.
+ * whose client never raced is disarmed by its ordinary moves instead of staying armed and masking a
+ * later desync; a far move restarts the run. The loader also disarms a travel that fails before the
+ * client reaches the destination, so a failed exit cannot leave the guard armed either, and a
+ * client that sends no moves at all never triggers the guard, so a silent client answers nothing.
  * The answer to the travel's own teleport is an in-limit move, and a racing client's queued spawn
  * moves follow it, so one in-limit move cannot end the travel.
  *
@@ -52,6 +55,17 @@ public final class GrugTravelMoveGuard {
     /** Whether a travel is armed, which is the only time a caller reads the move. */
     public boolean armed() {
         return armed;
+    }
+
+    /**
+     * Disarms the travel at once. The loader calls this when a travel fails before the client
+     * reaches the destination, so an arm that nothing will answer does not outlive the travel.
+     */
+    public void disarm() {
+        armed = false;
+        budget = 0;
+        calm = 0;
+        answered = false;
     }
 
     /**
