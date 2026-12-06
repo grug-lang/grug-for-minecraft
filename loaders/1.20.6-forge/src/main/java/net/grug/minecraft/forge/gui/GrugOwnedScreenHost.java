@@ -215,12 +215,32 @@ public final class GrugOwnedScreenHost extends Screen {
         super.setInitialFocus();
     }
 
+    /**
+     * The width the frame draws for a widget, which is the declared one rounded to whole pixels
+     * with a side of at least one, the same rectangle {@link GrugWidget#drawnContains} hit-tests
+     * (#2326). The game's own widget is the copy a press is routed through on this loader, so its
+     * bounds have to be that drawn rectangle: a zero pixel side the mod declares still draws one
+     * pixel, and a copy built from the unrounded declaration would refuse the press the player sees
+     * land on it.
+     */
+    private static int drawnWidth(GrugWidget widget) {
+        return Math.max(1, (int) Math.round(widget.width()));
+    }
+
+    /**
+     * The height the frame draws for a widget, with the same one pixel floor as {@link
+     * #drawnWidth}.
+     */
+    private static int drawnHeight(GrugWidget widget) {
+        return Math.max(1, (int) Math.round(widget.height()));
+    }
+
     /** The game's own widget for one the mod declared, at the state the mod last set it to. */
     private AbstractWidget mirrorOf(GrugWidget widget) {
         int x = (int) Math.round(widget.x());
         int y = (int) Math.round(widget.y());
-        int widgetWidth = (int) Math.round(widget.width());
-        int widgetHeight = (int) Math.round(widget.height());
+        int widgetWidth = drawnWidth(widget);
+        int widgetHeight = drawnHeight(widget);
         if (widget.kind() == GrugWidgetKind.BUTTON) {
             return Button.builder(
                             Component.literal(widget.text()),
@@ -285,8 +305,8 @@ public final class GrugOwnedScreenHost extends Screen {
                 } else if (widget.kind() == GrugWidgetKind.SLIDER) {
                     ((GrugSlider) mirror).mirrorModel();
                 } else {
-                    mirror.setWidth((int) Math.round(widget.width()));
-                    mirror.setHeight((int) Math.round(widget.height()));
+                    mirror.setWidth(drawnWidth(widget));
+                    mirror.setHeight(drawnHeight(widget));
                     // A list's own message is its name, not the mod's text: only a button has a
                     // label to copy here.
                     if (widget.kind() == GrugWidgetKind.BUTTON) {
@@ -316,8 +336,8 @@ public final class GrugOwnedScreenHost extends Screen {
     }
 
     private void syncTextField(GrugWidget widget, EditBox field) {
-        field.setWidth((int) Math.round(widget.width()));
-        field.setHeight((int) Math.round(widget.height()));
+        field.setWidth(drawnWidth(widget));
+        field.setHeight(drawnHeight(widget));
         String text = widget.text();
         if (!field.getValue().equals(text)) {
             field.setValue(text);
@@ -580,8 +600,8 @@ public final class GrugOwnedScreenHost extends Screen {
             super(
                     (int) Math.round(widget.x()),
                     (int) Math.round(widget.y()),
-                    (int) Math.round(widget.width()),
-                    (int) Math.round(widget.height()),
+                    drawnWidth(widget),
+                    drawnHeight(widget),
                     Component.literal(widget.sliderLabel()),
                     widget.sliderFraction());
             this.screen = screen;
@@ -651,8 +671,8 @@ public final class GrugOwnedScreenHost extends Screen {
             super(
                     (int) Math.round(widget.x()),
                     (int) Math.round(widget.y()),
-                    (int) Math.round(widget.width()),
-                    (int) Math.round(widget.height()),
+                    drawnWidth(widget),
+                    drawnHeight(widget),
                     Component.literal(widget.name()));
             this.screen = screen;
             this.widget = widget;
