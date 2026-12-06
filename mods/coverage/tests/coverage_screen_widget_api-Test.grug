@@ -105,7 +105,9 @@ export tick(ctx: TestTickContext) {
         }
         ctx.assert(_read(ctx, "screen_api/selected.txt") == "1", "Widget.select should select the row it names.")
         ctx.assert(_read(ctx, "screen_api/text.txt") == "probe", "Widget.set_text should keep the text it was given.")
-        ctx.assert(_read(ctx, "screen_api/checked.txt") == "false", "Widget.set_checked should keep the check it was given.")
+        # The box starts unchecked, so a true here is the setter's own work and not the value the
+        # init declared.
+        ctx.assert(_read(ctx, "screen_api/checked.txt") == "true", "Widget.set_checked should keep the check it was given.")
         ctx.assert(_read(ctx, "screen_api/width.txt") == String.from_number(ctx.screen_width()), "ScreenInitContext.screen_width should answer the window width.")
         ctx.assert(String.to_number(_read(ctx, "screen_api/height.txt")).unwrap() > 0, "ScreenInitContext.screen_height should answer a height above zero.")
         # Every step from 1 on ends in a refused call or the rebuild hold, so no after marker may
