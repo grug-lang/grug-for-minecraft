@@ -2,11 +2,12 @@
 # block entity, not only to a mod GUI's crafting grid. A chest's slots start 8 pixels in and 18 down
 # from the panel's corner, one 18-pixel cell each, so the last of a three-row chest's 27 slots sits
 # 152 across and 54 down and is a 16-pixel square. A left click with an empty cursor picks the stack
-# up, the way vanilla's pickup does, and the press's effect is the server's, so the result is read on
-# the tick after the press rather than in the tick that made it. Two slots are pressed: the last one,
-# because a row and a column that are both past the first prove the mapping's reach, and slot 1 at
-# column 1, row 0, which a mapping that swapped row and column would read as slot 3 and pick nothing
-# from, so the pair proves row-major order.
+# up, the way vanilla's pickup does. The screen opens on its own packet and its contents arrive in a
+# later one that also advances the menu's state id, and a click sent against the old id is refused,
+# so the press is repeated while the diamond is still there rather than sent once. Two slots are
+# pressed: the last one, because a row and a column that are both past the first prove the mapping's
+# reach, and slot 1 at column 1, row 0, which a mapping that swapped row and column would read as
+# slot 3 and pick nothing from, so the pair proves row-major order.
 # Only 1.20.6, 1.2.5 and the host measure the game's own container screen, so the panel's corner the
 # click is offset from is known only there. Alpha, Beta and Beta's StationAPI answer their gui_*
 # calls only for a mod's own GrugScreen.
@@ -73,6 +74,17 @@ export tick(ctx: TestTickContext) {
         if chest.get_item_count_in_slot(26) != 0 or not in_hand.has() {
             waited = waited + 1
             ctx.assert(waited < 400, "The click should take the chest's diamond and put it on the cursor.")
+            # The press is repeated on a fixed interval until its effect shows, because neither the
+            # menu's state id nor the contents packet that advances it can be read here: a press
+            # refused on a stale id is answered by the server resending the contents, which the test
+            # cannot see, so there is no condition to wait on and the press is tried again instead.
+            # 20 ticks is one second, longer than the resend's round trip and short enough that the
+            # 400-tick assertion still allows about twenty presses.
+            if Math.remainder(waited, 20) == 0 and chest.get_item_count_in_slot(26) == 1 and not in_hand.has() {
+                left_retry: number = ctx.gui_left()
+                top_retry: number = ctx.gui_top()
+                ctx.assert(not ctx.click_screen(left_retry + 160, top_retry + 62, 0), "A press no overlay took should answer false.")
+            }
             ctx.not_done()
             return
         }
@@ -101,6 +113,12 @@ export tick(ctx: TestTickContext) {
         if chest.get_item_count_in_slot(1) != 0 or not second_hand.has() {
             waited = waited + 1
             ctx.assert(waited < 400, "The click should take slot 1's diamond and put it on the cursor.")
+            # Slot 1's press meets the same state-id race, so it is repeated on the same interval.
+            if Math.remainder(waited, 20) == 0 and chest.get_item_count_in_slot(1) == 1 and not second_hand.has() {
+                left_second_retry: number = ctx.gui_left()
+                top_second_retry: number = ctx.gui_top()
+                ctx.assert(not ctx.click_screen(left_second_retry + 34, top_second_retry + 26, 0), "A press no overlay took should answer false.")
+            }
             ctx.not_done()
             return
         }
