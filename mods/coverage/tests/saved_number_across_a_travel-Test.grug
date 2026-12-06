@@ -173,11 +173,12 @@ local _place_room(ctx: TestTickContext) {
 local _place_destination(ctx: TestTickContext) {
     level: Level = ctx.get_client_level()
     position: Vec3 = ctx.get_player().position()
-    # Four blocks off the chunk centre, still inside the returned player's chunk, so a landing that
-    # happens to reuse the room's chunk cannot replace the room's own fixtures at its centre.
-    cx: number = Math.floor(position.x() / 16) * 16 + 12
-    cz: number = Math.floor(position.z() / 16) * 16 + 12
-    cy: number = Math.floor(position.y()) - 1
+    # The player's own column, one block under the block they stand on. A block placed beside the
+    # portal could replace part of its frame and break the return, while the column itself is in
+    # the chunk the wait resends.
+    cx: number = Math.floor(position.x())
+    cz: number = Math.floor(position.z())
+    cy: number = Math.floor(position.y()) - 2
 
     # The returned player's chunk: the wait resends that chunk, so this block entity is one of the
     # ones it must put back on the client.
