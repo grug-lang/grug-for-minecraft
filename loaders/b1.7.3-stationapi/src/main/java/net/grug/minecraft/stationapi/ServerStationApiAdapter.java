@@ -1062,14 +1062,19 @@ public class ServerStationApiAdapter extends StationApiAdapter {
     @Override
     public void forgetQueuedGivesForTest() {
         GrugControlStation.server().forgetQueuedGives();
-        PlayerEntity player = (PlayerEntity) testPlayer();
-        if (player instanceof ServerPlayerEntity
-                && ((ServerPlayerEntity) player).networkHandler
-                        instanceof GrugDimensionMoveAccess) {
-            ((GrugDimensionMoveAccess) ((ServerPlayerEntity) player).networkHandler)
-                    .grug$disarmDimensionMove();
-        }
+        GrugArms.ifType(
+                testPlayer(),
+                ServerPlayerEntity.class,
+                ServerStationApiAdapter::disarmDimensionMove,
+                ServerStationApiAdapter::noPlayerToDisarm);
     }
+
+    private static void disarmDimensionMove(ServerPlayerEntity player) {
+        ((GrugDimensionMoveAccess) player.networkHandler).grug$disarmDimensionMove();
+    }
+
+    @GrugGenerated("a run starts only once its player has joined, so a player is always there")
+    private static void noPlayerToDisarm() {}
 
     /** The client's cap of ticks for one frame, which the server takes as extra ticks per tick. */
     @Override
