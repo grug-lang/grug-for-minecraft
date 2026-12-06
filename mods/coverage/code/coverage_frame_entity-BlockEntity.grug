@@ -128,13 +128,8 @@ export render_frame(ctx: RenderFrameContext) {
         refused_empty_model = true
         ctx.draw_model(r"assets/grug/models/block/coverage_model_empty.json", 0, 0, 0, 0, 0, 0)
     } else if not refused_box {
-        # An inverted pair is reported and nothing of the box is drawn, like the two above. The
-        # number is saved first, because the refusal aborts the export at the call and nothing
-        # after it runs. A test captures this block only after reading the number back, since a
-        # refusal raised while a capture renders the frame fails that capture on 1.20.6, and a
-        # tick count is no state to wait on: a tick does not map to a rendered frame (#2233).
+        # An inverted pair is reported and nothing of the box is drawn, like the two above.
         refused_box = true
-        me.set_saved_number("refused_box", 1)
         ctx.draw_box(r"assets/grug/textures/block/coverage_block.png", 1.0, 0.0, 0.0, 0.0, 1.0, 1.0)
     }
 
