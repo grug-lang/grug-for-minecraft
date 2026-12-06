@@ -153,11 +153,39 @@ class GrugDimensionMoveTest {
         move.arm();
         move.tolerateOverLimit();
         move.moveInLimit(true);
+        for (int i = 1; i < GrugDimensionMove.BUDGET; i++) {
+            move.observePacket();
+        }
+        assertTrue(move.isArmed(), "the first arm still has one packet of its budget");
+
         move.arm();
 
         assertEquals(0, move.tolerated());
         assertEquals(0, move.calm());
-        assertTrue(move.tolerateOverLimit());
+        for (int i = 1; i < GrugDimensionMove.BUDGET; i++) {
+            move.observePacket();
+        }
+        assertTrue(move.isArmed(), "the new arm must start a full packet budget");
+        move.observePacket();
+        assertFalse(
+                move.isArmed(), "the restarted budget ends the new arm, not the previous count");
+    }
+
+    @Test
+    void aLandingWithAQueuedMoveLeavesTheCalmRunToTheReplay() {
+        GrugDimensionMove move = new GrugDimensionMove();
+        move.arm();
+        // The far spawn move is stored by the mixin and never reaches the state machine.
+        for (int i = 0; i < GrugDimensionMove.CALM - 1; i++) {
+            move.moveInLimit(true);
+        }
+
+        // The mixin skips moveInLimit for the landing that has that stored move, so the run is
+        // still one short and the replay is tolerated rather than handed to the game's check.
+        assertTrue(
+                move.tolerateOverLimit(), "the replay is tolerated under the arm that stored it");
+        assertTrue(move.isArmed(), "the landing did not disarm before the replay");
+        assertEquals(0, move.calm());
     }
 
     @Test
@@ -172,5 +200,22 @@ class GrugDimensionMoveTest {
         assertEquals(0, move.tolerated());
         assertEquals(0, move.calm());
         assertFalse(move.tolerateOverLimit());
+    }
+
+    @Test
+    void aTestBoundaryDisarmLeavesTheOrdinaryCheck() {
+        GrugDimensionMove move = new GrugDimensionMove();
+        move.arm();
+        move.tolerateOverLimit();
+        for (int i = 1; i < GrugDimensionMove.BUDGET; i++) {
+            move.observePacket();
+        }
+
+        move.disarm();
+
+        assertFalse(move.isArmed(), "the test boundary ends an arm still open from the last test");
+        assertFalse(
+                move.tolerateOverLimit(),
+                "the next test's ordinary over-limit move is still the game's to disconnect");
     }
 }

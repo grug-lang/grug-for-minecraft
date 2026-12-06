@@ -413,11 +413,11 @@ public class ServerStationApiAdapter extends StationApiAdapter {
      * to the game's own check. The guard instead ends when a tolerated answer's landing echo has no
      * queued move behind it, or after a run of {@code GrugDimensionMove.CALM} position packets
      * inside the limit, which is the client settled at the destination, and {@code
-     * GrugDimensionMove.BUDGET} bounds every arming by counting all moves, because a client that
-     * never reports a position cannot start that run. {@code GrugDimensionMove.LIMIT} bounds how
-     * many over-limit moves one arming answers, and a respawn clears it, so a portal travel inside
-     * that window can be tolerated at most that many times and only while a test travel is still
-     * open. Only this test travel arms it: an ordinary portal travel keeps the game's own check.
+     * GrugDimensionMove.BUDGET} bounds an arming that never settles by counting all moves, because
+     * a client that never reports a position cannot start that run. {@code GrugDimensionMove.LIMIT}
+     * bounds how many over-limit moves one arming answers, and a respawn clears it. Only this test
+     * travel arms it, and {@link #forgetQueuedGivesForTest} disarms it at the next test's reset, so
+     * an ordinary portal travel in a later test keeps the game's own check.
      */
     @Override
     @GrugGenerated("the no-player arm: a run that switches a player has one joined")
@@ -1055,11 +1055,20 @@ public class ServerStationApiAdapter extends StationApiAdapter {
     /**
      * Drops a give the joined client sent for the test that just ended, so the next test starts
      * with the inventory its reset cleared rather than an item that give added (#1144). The queue
-     * lives in core's server, and only this loader holds that server.
+     * lives in core's server, and only this loader holds that server. The same reset disarms a
+     * dimension-travel tolerance still open from the test that just ended, so an ordinary portal
+     * travel in this test keeps the game's own move check rather than being resynced (#2273).
      */
     @Override
     public void forgetQueuedGivesForTest() {
         GrugControlStation.server().forgetQueuedGives();
+        PlayerEntity player = (PlayerEntity) testPlayer();
+        if (player instanceof ServerPlayerEntity
+                && ((ServerPlayerEntity) player).networkHandler
+                        instanceof GrugDimensionMoveAccess) {
+            ((GrugDimensionMoveAccess) ((ServerPlayerEntity) player).networkHandler)
+                    .grug$disarmDimensionMove();
+        }
     }
 
     /** The client's cap of ticks for one frame, which the server takes as extra ticks per tick. */
