@@ -22,11 +22,13 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * client's own spawn moves are still queued. An over-limit move while the test travel armed the
  * guard is answered the way the game's own "moved wrongly" branch does: the server sends the
  * position it answered, so the client adopts the destination instead of staying at the world spawn,
- * and the move is dropped. The landing packet that adopts the destination does not end the
- * tolerance; only {@link GrugDimensionMove#CALM} position packets in a row inside the limit do, and
- * a look-only packet neither counts nor ends it, so the idle packets between the landing and the
- * burst cannot disarm the guard. {@link GrugDimensionMove#LIMIT} bounds the tolerance, and a
- * respawn clears it, so every other move keeps the game's own disconnect.
+ * and the move is dropped. The travel's own landing packet does not end the tolerance, because the
+ * queued burst can follow it, but once a tolerated answer's landing echo arrives with no queued
+ * move left behind it, the client is at the destination and the guard disarms. A travel that never
+ * races has no such echo, so {@link GrugDimensionMove#BUDGET} also ends the arm after a bounded
+ * number of packets, look-only ones included; {@link GrugDimensionMove#CALM}, {@link
+ * GrugDimensionMove#LIMIT}, a respawn and the budget all end the tolerance, so every other move
+ * keeps the game's own disconnect.
  *
  * <p>The queued move reaches the game's check only after the landing packet has set {@code
  * teleported}, because before that the game ignores every move. Whether the client writes one of
@@ -53,12 +55,14 @@ public abstract class ServerPlayNetworkHandlerMoveMixin implements GrugDimension
     @Unique private GrugDimensionMove grug$dimensionMove;
     @Unique private PlayerMovePacket grug$queuedMove;
     @Unique private boolean grug$landing;
+    @Unique private boolean grug$replaying;
 
     @Override
     public void grug$armDimensionMove() {
         grug$dimensionMoveState().arm();
         this.grug$queuedMove = null;
         this.grug$landing = false;
+        this.grug$replaying = false;
     }
 
     @Override
@@ -66,6 +70,7 @@ public abstract class ServerPlayNetworkHandlerMoveMixin implements GrugDimension
         grug$dimensionMoveState().disarm();
         this.grug$queuedMove = null;
         this.grug$landing = false;
+        this.grug$replaying = false;
     }
 
     @Unique
@@ -82,6 +87,10 @@ public abstract class ServerPlayNetworkHandlerMoveMixin implements GrugDimension
     private void grug$tolerateTravelMove(PlayerMovePacket packet, CallbackInfo ci) {
         this.grug$landing = false;
         GrugDimensionMove state = grug$dimensionMoveState();
+        if (!state.isArmed()) {
+            return;
+        }
+        state.observePacket();
         if (!state.isArmed()) {
             return;
         }
@@ -110,7 +119,9 @@ public abstract class ServerPlayNetworkHandlerMoveMixin implements GrugDimension
                     System.out.println(
                             "[GRUG CI] tolerated move "
                                     + state.tolerated()
-                                    + " of a dimension travel: client at "
+                                    + " of a dimension travel ("
+                                    + (this.grug$replaying ? "replayed" : "direct")
+                                    + "): client at "
                                     + packet.x
                                     + ", "
                                     + packet.y
@@ -143,6 +154,10 @@ public abstract class ServerPlayNetworkHandlerMoveMixin implements GrugDimension
     /**
      * Plays the queued move back after the landing packet, as the client's race can order them, so
      * an armed test travel answers a move the game would otherwise kick for on every run.
+     *
+     * <p>A landing echo of a tolerated answer with nothing queued behind it is the client back at
+     * the destination, so the burst has drained and the guard ends here. The travel's own landing
+     * has no tolerated answer yet, which keeps the guard armed for the burst that can follow it.
      */
     @Inject(method = "onPlayerMove", at = @At("TAIL"))
     private void grug$replayQueuedMove(PlayerMovePacket packet, CallbackInfo ci) {
@@ -152,10 +167,19 @@ public abstract class ServerPlayNetworkHandlerMoveMixin implements GrugDimension
         this.grug$landing = false;
         PlayerMovePacket queued = this.grug$queuedMove;
         this.grug$queuedMove = null;
-        if (queued == null) {
+        if (queued != null) {
+            this.grug$replaying = true;
+            try {
+                ((ServerPlayNetworkHandler) (Object) this).onPlayerMove(queued);
+            } finally {
+                this.grug$replaying = false;
+            }
             return;
         }
-        ((ServerPlayNetworkHandler) (Object) this).onPlayerMove(queued);
+        GrugDimensionMove state = this.grug$dimensionMove;
+        if (state != null && state.tolerated() > 0) {
+            state.disarm();
+        }
     }
 
     /**
