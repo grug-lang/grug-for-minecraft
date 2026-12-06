@@ -27,6 +27,16 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * a look-only packet neither counts nor ends it, so the idle packets between the landing and the
  * burst cannot disarm the guard. {@link GrugDimensionMove#LIMIT} bounds the tolerance, and a
  * respawn clears it, so every other move keeps the game's own disconnect.
+ *
+ * <p>The queued move reaches the game's check only after the landing packet has set {@code
+ * teleported}, because before that the game ignores every move. Whether the client writes one of
+ * its queued moves before or after its echo of the teleport is a race between its tick thread and
+ * its packet reader: the server saw a far move after the landing and kicked the test player in run
+ * 47529222875, and the same burst arrived before the landing in the probe run of the same travel. A
+ * test travel's arming therefore keeps the last queued position packet and plays it back once the
+ * landing has been handled, so the arm answers that order on every run instead of one race in many.
+ * The packet is the client's own, unchanged, and only a test travel arms the guard, so no other
+ * move is reordered.
  */
 @GrugGenerated(
         "a mixin merged into the game's server handler, which the game runs; "
@@ -41,15 +51,21 @@ public abstract class ServerPlayNetworkHandlerMoveMixin implements GrugDimension
     @Shadow private double teleportTargetZ;
 
     @Unique private GrugDimensionMove grug$dimensionMove;
+    @Unique private PlayerMovePacket grug$queuedMove;
+    @Unique private boolean grug$landing;
 
     @Override
     public void grug$armDimensionMove() {
         grug$dimensionMoveState().arm();
+        this.grug$queuedMove = null;
+        this.grug$landing = false;
     }
 
     @Override
     public void grug$disarmDimensionMove() {
         grug$dimensionMoveState().disarm();
+        this.grug$queuedMove = null;
+        this.grug$landing = false;
     }
 
     @Unique
@@ -64,17 +80,27 @@ public abstract class ServerPlayNetworkHandlerMoveMixin implements GrugDimension
 
     @Inject(method = "onPlayerMove", at = @At("HEAD"), cancellable = true)
     private void grug$tolerateTravelMove(PlayerMovePacket packet, CallbackInfo ci) {
+        this.grug$landing = false;
         GrugDimensionMove state = grug$dimensionMoveState();
         if (!state.isArmed()) {
             return;
         }
-        if (!this.teleported && !grug$landsOnTarget(packet)) {
-            // The game ignores a move that has not reached the teleport target yet, so the burst
-            // can still be answered when it arrives after this one.
-            return;
-        }
         boolean hasPosition =
                 packet.changePosition && !(packet.y == -999.0 && packet.eyeHeight == -999.0);
+        boolean lands = grug$landsOnTarget(packet);
+        if (!this.teleported) {
+            if (lands) {
+                this.grug$landing = true;
+            } else {
+                // The game ignores a move that has not reached the teleport target yet, so the
+                // burst can still be answered when it arrives after this one. Keep the last
+                // position packet of that burst for the landing to play back (the class comment).
+                if (hasPosition) {
+                    this.grug$queuedMove = packet;
+                }
+                return;
+            }
+        }
         if (hasPosition) {
             double dx = packet.x - this.player.x;
             double dy = packet.y - this.player.y;
@@ -112,6 +138,24 @@ public abstract class ServerPlayNetworkHandlerMoveMixin implements GrugDimension
             }
         }
         state.moveInLimit(hasPosition);
+    }
+
+    /**
+     * Plays the queued move back after the landing packet, as the client's race can order them, so
+     * an armed test travel answers a move the game would otherwise kick for on every run.
+     */
+    @Inject(method = "onPlayerMove", at = @At("TAIL"))
+    private void grug$replayQueuedMove(PlayerMovePacket packet, CallbackInfo ci) {
+        if (!this.grug$landing) {
+            return;
+        }
+        this.grug$landing = false;
+        PlayerMovePacket queued = this.grug$queuedMove;
+        this.grug$queuedMove = null;
+        if (queued == null) {
+            return;
+        }
+        ((ServerPlayNetworkHandler) (Object) this).onPlayerMove(queued);
     }
 
     /**
