@@ -117,11 +117,11 @@ public abstract class ServerPlayNetworkHandlerMoveMixin implements GrugDimension
             if (dx * dx + dy * dy + dz * dz > 100.0) {
                 if (state.tolerateOverLimit()) {
                     System.out.println(
-                            "[GRUG CI] tolerated move "
+                            "[GRUG 2273 CONTROL] tolerated move "
                                     + state.tolerated()
                                     + " of a dimension travel ("
                                     + (this.grug$replaying ? "replayed" : "direct")
-                                    + "): client at "
+                                    + "), returning without the resync: client at "
                                     + packet.x
                                     + ", "
                                     + packet.y
@@ -132,17 +132,11 @@ public abstract class ServerPlayNetworkHandlerMoveMixin implements GrugDimension
                                     + ", "
                                     + this.player.y
                                     + ", "
-                                    + this.player.z
-                                    + "; resending the server's position");
-                    // The game's own resync, as its "moved wrongly" branch does: the client adopts
-                    // the position the server answered instead of staying at the world spawn.
-                    ((ServerPlayNetworkHandler) (Object) this)
-                            .teleport(
-                                    this.player.x,
-                                    this.player.y,
-                                    this.player.z,
-                                    this.player.yaw,
-                                    this.player.pitch);
+                                    + this.player.z);
+                    // CONTROL ARM: the move is dropped but the client is not sent the server's
+                    // position, so a client left at the world spawn stays there and the test's
+                    // camera check must fail. This branch exists only to prove that check observes
+                    // the resync. Nothing here is merged.
                     ci.cancel();
                 }
                 return;
