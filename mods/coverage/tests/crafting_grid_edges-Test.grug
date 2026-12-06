@@ -1,7 +1,7 @@
 # The crafting-grid host entries at the edges of what a grid can hold: a grid start before slot 0
-# and one past the inventory read every cell as empty, a slot a write of a count of 0 left holding
-# an empty stack is an empty cell, and consuming the grid skips that slot while a slot that held one
-# item is emptied. A grid entirely outside the inventory matches no recipe.
+# and one past the inventory read every cell as empty, the host model reads a stack of size 0 as an
+# empty cell, and consuming the grid skips that slot while a slot that held one item is emptied. A
+# grid entirely outside the inventory matches no recipe.
 export tick(ctx: TestTickContext) {
     level: Level = ctx.get_client_level()
     origin: Vec3 = ctx.get_origin()
@@ -11,7 +11,7 @@ export tick(ctx: TestTickContext) {
 
     level.place_block(x, y, z, "grug:coverage_block")
     be: BlockEntity = level.get_block_entity(x, y, z).unwrap()
-    diamond: Item = item(resource_location("minecraft:diamond"))
+    stick: Item = item(resource_location("minecraft:stick"))
 
     # A start before slot 0 and one past the last slot read every cell as empty rather than as a
     # slot of the block entity, so neither matches a recipe.
@@ -19,13 +19,18 @@ export tick(ctx: TestTickContext) {
     be.update_recipe_output(9)
     ctx.assert(not be.get_crafting_result_item().has(), "A grid outside the inventory should match nothing.")
 
-    # A count of 0 empties a slot, so the grid reads it as an empty cell.
-    be.set_item_in_slot(0, diamond, 0)
-    be.update_recipe_output(0)
-    ctx.assert(not be.get_crafting_result_item().has(), "A count of 0 should be an empty grid cell.")
+    # The host model reads a count of 0 as an empty cell, which is what 1.20.6's isEmpty does. The
+    # older versions' vanilla matchers still see a count-0 stack, so a stick there matches their
+    # shaped recipe, and only the smoketest model can make this assertion.
+    if me.loader_name() == "smoketest" {
+        be.set_item_in_slot(0, stick, 0)
+        be.update_recipe_output(0)
+        ctx.assert(not be.get_crafting_result_item().has(), "A count of 0 should be an empty grid cell.")
+    }
 
-    # Consuming skips the count-0 slot and empties the slot that held one item.
-    be.set_item_in_slot(1, diamond, 1)
+    # Consuming skips the count-0 slot in the host model and empties the slot that held one item.
+    be.set_item_in_slot(0, stick, 0)
+    be.set_item_in_slot(1, stick, 1)
     be.consume_crafting_ingredients(0)
     ctx.assert(be.get_item_count_in_slot(0) == 0, "The count-0 slot should still hold nothing.")
     ctx.assert(be.get_item_count_in_slot(1) == 0, "The consumed slot should be empty.")
