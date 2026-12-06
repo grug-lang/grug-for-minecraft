@@ -248,18 +248,72 @@ public final class GrugTestCamera {
 
     /**
      * Whether a client has arrived at a destination: {@code camera} is within {@code tolerance} of
-     * {@code eye}, and within {@code stillTolerance} of the camera the previous poll read. A first
-     * poll passes no previous camera and is never enough, and a client still falling or walking
-     * through the destination changes by more than {@code stillTolerance} between two polls, so a
-     * wait does not end in the neighbourhood of the destination (#2242).
+     * {@code eye}, and within {@code stillTolerance} of the camera the previous sample read. A
+     * first sample passes no previous camera and is never enough, and a client still falling or
+     * walking through the destination changes by more than {@code stillTolerance} between two
+     * samples, so a wait does not end in the neighbourhood of the destination (#2242).
+     *
+     * <p>{@code laterUpdate} is what makes the two cameras two samples rather than two reads of one
+     * client update. The client's {@link GrugRenderSettle} counts the frames it draws, and a settle
+     * generation answers settled only after the two idle frames that follow it, so a camera read at
+     * a later generation is drawn after the previous sample. Two reads at one generation can be
+     * served from the same update, and comparing them would end the wait on a client still moving.
      *
      * <p>Pure over the values the loader reads, so its unit test covers a missing camera, eye or
-     * previous poll, a camera at the level the client left, one still moving, and a still one
-     * inside the bound.
+     * previous sample, two reads of one update, a camera at the level the client left, one still
+     * moving, and a still one inside the bound.
      */
     public static boolean arrivedAt(
-            Vec3 camera, Vec3 eye, Vec3 previous, double tolerance, double stillTolerance) {
-        return cameraAt(camera, eye, tolerance) && cameraAt(previous, camera, stillTolerance);
+            Vec3 camera,
+            Vec3 eye,
+            Vec3 previous,
+            boolean laterUpdate,
+            double tolerance,
+            double stillTolerance) {
+        return laterUpdate
+                && cameraAt(camera, eye, tolerance)
+                && cameraAt(previous, camera, stillTolerance);
+    }
+
+    /**
+     * Whether a camera sample read at {@code generation} comes from a later client update than the
+     * sample read at {@code previousGeneration}.
+     *
+     * <p>The travel wait opens one settle generation per camera sample, and a generation's answer
+     * is settled only after the client has drawn the two idle frames that follow it, so a sample at
+     * a later generation is drawn after the previous sample. Two reads at one generation can be
+     * served by the same client update, so their cameras are not two samples and the wait cannot
+     * compare them (#2242).
+     *
+     * @param generation the settle generation the camera was read at
+     * @param previousGeneration the generation of the previous sample, or {@link Long#MIN_VALUE}
+     *     before there is one
+     */
+    public static boolean laterUpdate(long generation, long previousGeneration) {
+        return generation > previousGeneration;
+    }
+
+    /**
+     * Whether this poll of a travel's camera wait opens a new settle generation, which is a new
+     * world revision, rather than asking at the one it already has open.
+     *
+     * <p>A camera sample is read from one generation: the new revision makes the client forget the
+     * frames it has counted, and the generation answers settled only once the client has drawn the
+     * two idle frames after that forget ({@link GrugRenderSettle}). The polls that wait for that
+     * answer keep the revision, so a client that has not drawn the frames yet answers unsettled and
+     * the next poll counts the frames it has drawn since; opening a new revision on every poll
+     * would make the client forget that count again, and a client drawing fewer than two frames
+     * between two polls could then never answer settled (#2242).
+     *
+     * <p>A sample closes its generation once its camera is read, so the next sample opens another.
+     * The server remembers the settled answer for a revision and screen, so asking again at the
+     * revision the sample used would be answered from that memory without reaching the client, and
+     * two camera samples could be read from the same client update.
+     *
+     * @param sampleOpen whether the sample this poll is about has already opened its generation
+     */
+    public static boolean opensSettleGeneration(boolean sampleOpen) {
+        return !sampleOpen;
     }
 
     /**

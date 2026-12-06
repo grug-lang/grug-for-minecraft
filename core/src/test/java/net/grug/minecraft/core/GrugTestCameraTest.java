@@ -239,34 +239,169 @@ class GrugTestCameraTest {
     }
 
     @Test
-    void anArrivedClientIsAtTheEyeAndHasNotMovedSinceThePreviousPoll() {
+    void anArrivedClientIsAtTheEyeAndHasNotMovedSinceThePreviousSample() {
         Vec3 eye = new Vec3(0.5, 70.62, -0.5);
         double still = 1.0 / 1024;
 
-        // No camera, no eye or no previous poll is never an arrival: the first poll cannot end a
-        // wait, because a single read can catch the client between two positions.
-        assertFalse(GrugTestCamera.arrivedAt(null, eye, eye, 1.0, still));
-        assertFalse(GrugTestCamera.arrivedAt(eye, null, eye, 1.0, still));
-        assertFalse(GrugTestCamera.arrivedAt(eye, eye, null, 1.0, still));
+        // No camera, no eye or no previous sample is never an arrival: the first sample cannot end
+        // a wait, because a single read can catch the client between two positions.
+        assertFalse(GrugTestCamera.arrivedAt(null, eye, eye, true, 1.0, still));
+        assertFalse(GrugTestCamera.arrivedAt(eye, null, eye, true, 1.0, still));
+        assertFalse(GrugTestCamera.arrivedAt(eye, eye, null, true, 1.0, still));
+        // Two reads at one generation can be served by one client update, so their cameras are not
+        // two samples and cannot agree on a destination.
+        assertFalse(GrugTestCamera.arrivedAt(eye, eye, eye, false, 1.0, still));
         // A camera at the level the client left is not there, however still it is.
         assertFalse(
                 GrugTestCamera.arrivedAt(
-                        new Vec3(0.5, 48.18, -0.5), eye, new Vec3(0.5, 48.18, -0.5), 1.0, still));
-        // Near the eye but still moving between the two polls is not there yet.
-        assertFalse(GrugTestCamera.arrivedAt(eye, eye, new Vec3(0.5, 70.12, -0.5), 1.0, still));
-        // Within the travel's loose bound and unchanged across the two polls is an arrival; the
+                        new Vec3(0.5, 48.18, -0.5),
+                        eye,
+                        new Vec3(0.5, 48.18, -0.5),
+                        true,
+                        1.0,
+                        still));
+        // Near the eye but still moving between the two samples is not there yet.
+        assertFalse(
+                GrugTestCamera.arrivedAt(eye, eye, new Vec3(0.5, 70.12, -0.5), true, 1.0, still));
+        // Within the travel's loose bound and unchanged across the two samples is an arrival; the
         // bound is inclusive, and the capture's still bound stays the tight one.
-        assertTrue(GrugTestCamera.arrivedAt(eye, eye, new Vec3(0.5, 70.62, -0.4995), 1.0, still));
         assertTrue(
                 GrugTestCamera.arrivedAt(
-                        new Vec3(1.5, 70.62, -0.5), eye, new Vec3(1.5, 70.62, -0.5), 1.0, still));
+                        eye, eye, new Vec3(0.5, 70.62, -0.4995), true, 1.0, still));
+        assertTrue(
+                GrugTestCamera.arrivedAt(
+                        new Vec3(1.5, 70.62, -0.5),
+                        eye,
+                        new Vec3(1.5, 70.62, -0.5),
+                        true,
+                        1.0,
+                        still));
         assertFalse(
                 GrugTestCamera.arrivedAt(
                         new Vec3(1.5000001, 70.62, -0.5),
                         eye,
                         new Vec3(1.5000001, 70.62, -0.5),
+                        true,
                         1.0,
                         still));
+    }
+
+    @Test
+    void aTravelOpensOneSettleGenerationPerCameraSample() {
+        // The first poll of a sample opens a new revision, which makes the client forget the
+        // frames it has counted.
+        assertTrue(GrugTestCamera.opensSettleGeneration(false));
+        // A client that has not drawn the sample's two idle frames yet answers unsettled; every
+        // later poll of that sample keeps the revision, so the frames it counts accumulate instead
+        // of being forgotten again, however many polls it takes (#2242).
+        for (int poll = 0; poll < 100; poll++) {
+            assertFalse(GrugTestCamera.opensSettleGeneration(true));
+        }
+        // The sample is read and closes its generation, so the next sample opens a revision the
+        // server has no remembered settled answer for, and its camera is drawn after this sample's
+        // frame.
+        assertTrue(GrugTestCamera.opensSettleGeneration(false));
+    }
+
+    /** A camera sample a wait read, with the generation and the client's frame count. */
+    private static final class TravelSample {
+        final int poll;
+        final long generation;
+        final long frames;
+        final boolean fromMemory;
+
+        TravelSample(int poll, long generation, long frames, boolean fromMemory) {
+            this.poll = poll;
+            this.generation = generation;
+            this.frames = frames;
+            this.fromMemory = fromMemory;
+        }
+    }
+
+    /**
+     * Runs the wait's settle loop against a client that draws {@code framesPerPoll[poll]} frames
+     * between polls, and collects the camera samples it takes. {@code revisionEveryPoll} models the
+     * old policy that opened a new revision on every poll, which forgot the frame count before it
+     * could reach two.
+     */
+    private static List<TravelSample> travelSamples(
+            int[] framesPerPoll, boolean revisionEveryPoll) {
+        GrugSettledRevision memo = new GrugSettledRevision();
+        GrugRenderSettle frames = new GrugRenderSettle();
+        long seenRevision = Long.MIN_VALUE;
+        long revision = 0;
+        long screen = 0;
+        long generation = Long.MIN_VALUE;
+        boolean sampleOpen = false;
+        List<TravelSample> samples = new ArrayList<>();
+        for (int poll = 0; poll < framesPerPoll.length; poll++) {
+            if (GrugTestCamera.opensSettleGeneration(revisionEveryPoll ? false : sampleOpen)) {
+                generation = ++revision;
+                sampleOpen = true;
+            }
+            boolean fromMemory = memo.answeredSettled(revision, screen);
+            boolean settled;
+            if (fromMemory) {
+                settled = true;
+            } else {
+                if (revision != seenRevision) {
+                    seenRevision = revision;
+                    frames.reset();
+                    settled = false;
+                } else {
+                    settled = frames.settled();
+                }
+                memo.record(revision, screen, settled);
+            }
+            if (settled) {
+                samples.add(new TravelSample(poll, generation, frames.framesDrawn(), fromMemory));
+                sampleOpen = false;
+            }
+            for (int frame = 0; frame < framesPerPoll[poll]; frame++) {
+                frames.onFrame(false, false, 0);
+            }
+        }
+        return samples;
+    }
+
+    @Test
+    void aTravelSettleCountsFramesAcrossPollsAndOpensOneGenerationPerSample() {
+        // One frame per poll: no single poll sees the two idle frames, but the count accumulates
+        // at the generation the wait keeps open, so the third poll settles (#2242).
+        int[] onePerPoll = {1, 1, 1, 1, 1, 1};
+        List<TravelSample> samples = travelSamples(onePerPoll, false);
+        assertEquals(2, samples.size());
+        assertEquals(2, samples.get(0).poll);
+        assertEquals(1, samples.get(0).generation);
+        assertEquals(2, samples.get(0).frames);
+        assertFalse(samples.get(0).fromMemory);
+
+        // The next sample is at a new generation, so the server's remembered settled answer for
+        // the first generation cannot answer it: the client forgets and draws two frames again.
+        assertEquals(5, samples.get(1).poll);
+        assertEquals(2, samples.get(1).generation);
+        assertEquals(2, samples.get(1).frames);
+        assertFalse(samples.get(1).fromMemory);
+        assertTrue(GrugTestCamera.laterUpdate(2, 1));
+        assertFalse(GrugTestCamera.laterUpdate(1, 1));
+
+        // The old policy opened a revision every poll, which made the client forget the one frame
+        // it had counted, so no poll ever saw two idle frames.
+        assertTrue(travelSamples(onePerPoll, true).isEmpty());
+    }
+
+    @Test
+    void aClientThatDrawsNoFramesForAWhileStillSettles() {
+        int[] late = new int[14];
+        // Ten polls with no frame, then one frame per poll.
+        for (int i = 0; i < late.length; i++) {
+            late[i] = i < 10 ? 0 : 1;
+        }
+        List<TravelSample> samples = travelSamples(late, false);
+        assertEquals(1, samples.size());
+        assertEquals(12, samples.get(0).poll);
+        assertEquals(1, samples.get(0).generation);
+        assertEquals(2, samples.get(0).frames);
     }
 
     @Test
