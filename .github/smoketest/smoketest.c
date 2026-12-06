@@ -8234,20 +8234,23 @@ REGISTER("Screen", "add_text_field", Screen_add_text_field);
 static union grug_value SIC_screen_width(ARGS) {
     UNUSED;
     struct obj* c = get_obj(a[0]._id, K_SCREEN_INIT_CTX);
-    // The !c->open arm is taken by the coverage screen's widget api probe, which uses a context it
-    // kept after that init returned. Grug's type check keeps the handle a context, and no committed
-    // test nests screen_init, so the other two arms cannot be taken and only their branches are
-    // excluded here (#2235).
-    if (!c || !c->open || init_ctx_running != a[0]._id)  // SMOKETEST_EXCL_BRANCH: !c and init_ctx_running != the running context cannot happen, because grug's type check keeps the handle a context and a context saved in a member is one whose call returned, which !c->open refuses
+    // SMOKETEST_EXCL_START: the real host refuses a saved context through GrugModTreeDefect.report,
+    // which adds to the run's error queue and fails the test, so no committed test that uses a
+    // context after its init returned can pass; the success arm is read by every screen_init.
+    if (!c || !c->open || init_ctx_running != a[0]._id)
         return fail("ScreenInitContext.screen_width: A screen_init context is only valid while the export it was passed to is running. A context saved in a member variable and used later is refused.");
+    // SMOKETEST_EXCL_STOP
     return num(c->x);
 }
 REGISTER("ScreenInitContext", "screen_width", SIC_screen_width);
 static union grug_value SIC_screen_height(ARGS) {
     UNUSED;
     struct obj* c = get_obj(a[0]._id, K_SCREEN_INIT_CTX);
-    if (!c || !c->open || init_ctx_running != a[0]._id)  // SMOKETEST_EXCL_BRANCH: the same rules as screen_width: !c and a context that is not the running one are impossible, and the probe takes the saved-context arm
+    // SMOKETEST_EXCL_START: the same rule as screen_width: the real host reports a saved context as
+    // a mod defect and fails the test, so only the success arm can run.
+    if (!c || !c->open || init_ctx_running != a[0]._id)
         return fail("ScreenInitContext.screen_height: A screen_init context is only valid while the export it was passed to is running. A context saved in a member variable and used later is refused.");
+    // SMOKETEST_EXCL_STOP
     return num(c->y);
 }
 REGISTER("ScreenInitContext", "screen_height", SIC_screen_height);

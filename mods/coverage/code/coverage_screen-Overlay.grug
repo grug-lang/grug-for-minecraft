@@ -85,10 +85,8 @@ stale_widget_once: bool = false
 kept_render_ctx: Option[OverlayRenderContext] = Option.new()
 stale_render_once: bool = false
 
-# The ScreenInitContext of the first init, kept so a later frame can use it after that call
-# returned, which the host refuses; the same rules apply as for the render context (#2235). The
-# size the init read is kept for the api probe's file, so a test can compare it with the window.
-kept_init_ctx: Option[ScreenInitContext] = Option.new()
+# The size the first screen's init read, which the api probe writes for a test to compare with the
+# window (#2235).
 init_width: number = 0
 init_height: number = 0
 
@@ -287,6 +285,7 @@ export world_key(ctx: OverlayWorldKeyContext) {
         screen_renders = 0
         stack_op = 0
         api_step = -1
+        drop_button_once = false
         overlap_mode = 0
         button_x_mode = 0
         # The widths the last frame wrote are a cache, not a value the test reads: without this a
@@ -360,13 +359,9 @@ export screen_init(ctx: ScreenInitContext) {
         _stack_write("screen_stack/init.txt", String.concat(String.from_number(init_count), ":other"))
         return
     }
-    # The first screen's size, which the api probe writes for a test to compare with the window, and
-    # the context kept so a later frame can show the host refusing it after this call returned.
+    # The first screen's size, which the api probe writes for a test to compare with the window.
     init_width = width
     init_height = ctx.screen_height()
-    if not kept_init_ctx.has() {
-        kept_init_ctx.set(ctx)
-    }
     # The button's and the slider's labels are read back through Widget.text by the screen test that
     # presses Y, which is how String.translate's text reaches a widget a player sees. The button is
     # one plain key, the slider one filled with an axis letter. The Z arm leaves the button out of
@@ -452,7 +447,9 @@ export screen_render(ctx: OverlayRenderContext) {
     # drawing so a refused call ends this export without the rest of the frame doing work for a
     # screen whose state the refusal left alone.
     if api_step >= 0 {
-        _api_probe(ctx)
+        if not drop_button_once {
+            _api_probe(ctx)
+        }
         return
     }
     # A render context saved by an earlier frame is refused in the frame that uses it: the export
@@ -839,7 +836,7 @@ local _button_x() number {
 # writes what the getters answer. Every later step ends in a call the host has to refuse, so the err
 # ends this export and the next frame runs the next step; the step marker is written before that call
 # and the after marker only if it returned, so a test reads one marker for every refusal and an empty
-# after file. Step 15 drops the button from the next init, which is the only saved handle that stops
+# after file. Step 13 drops the button from the next init, which is the only saved handle that stops
 # resolving, and the steps after it call each entry with that dead handle. The last two steps ask the
 # stack entries to change the wrong screen, which the host refuses too (#2235).
 local _api_probe(ctx: OverlayRenderContext) {
@@ -865,7 +862,7 @@ local _api_probe(ctx: OverlayRenderContext) {
     }
     # The step advances before the call, because the refused call ends this export and nothing after
     # it runs. The last step turns the probe off first for the same reason.
-    if step == 24 {
+    if step == 22 {
         api_step = -1
     } else {
         api_step = step + 1
@@ -908,32 +905,28 @@ local _api_probe(ctx: OverlayRenderContext) {
     } else if step == 12 {
         screen.add_slider("slide", "p", 0, 10, 5, 0, 0, 100, 20)
     } else if step == 13 {
-        kept_init_ctx.unwrap().screen_width()
-    } else if step == 14 {
-        kept_init_ctx.unwrap().screen_height()
-    } else if step == 15 {
-        # Drop the button from the next init, then end this open time and start a new one, which is
-        # the reopen the render test arms. The saved handle stops resolving when the init leaves the
-        # button out.
+        # Hold here until the test rebuilds the screen: the rebuild's init leaves the button out, so
+        # the saved handle stops resolving, and the step after this one calls each entry with it.
+        # The probe skips while `drop_button_once` is set, which the rebuild's init clears, so no
+        # step runs between this one and the rebuild.
+        api_step = 14
         drop_button_once = true
-        screen.close()
-        screen.open()
         return
-    } else if step == 16 {
+    } else if step == 14 {
         button.unwrap().set_active(true)
-    } else if step == 17 {
+    } else if step == 15 {
         button.unwrap().set_visible(true)
-    } else if step == 18 {
+    } else if step == 16 {
         button.unwrap().set_position(1, 1)
-    } else if step == 19 {
+    } else if step == 17 {
         button.unwrap().set_text("probe")
-    } else if step == 20 {
+    } else if step == 18 {
         button.unwrap().set_checked(true)
-    } else if step == 21 {
+    } else if step == 19 {
         button.unwrap().set_rows(2)
-    } else if step == 22 {
+    } else if step == 20 {
         button.unwrap().set_text_colour(Color.rgb(1, 2, 3))
-    } else if step == 23 {
+    } else if step == 21 {
         # The screen is the one that is open, so opening it over would put it in the stack twice.
         screen.open_over()
     } else {
