@@ -1066,6 +1066,15 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
         int feet = (int) Math.floor(player.shape.minY);
         int chunkX = x >> 4;
         int chunkZ = z >> 4;
+        // The ask carries only the player's column, in this one chunk, so one read of the server's
+        // copy covers every box the region can name. A server without the chunk cannot be what the
+        // client is waiting for, and its blocks would all read as air.
+        if (destination.getChunkAt(chunkX, chunkZ).blocks == null) {
+            reportFailure(
+                    "TestTickContext.set_dimension: the destination has no blocks at the player's"
+                            + " column");
+            return false;
+        }
         ServerPlayerEntity joined = (ServerPlayerEntity) player;
         // The respawn replaced the client's level, and the server's own chunk loads run between
         // ticks, which this wait holds. The load makes the chunk exist in the client's copy, and
@@ -1082,10 +1091,7 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
         region.note(x, feet - 1, z);
         region.note(x, feet, z);
         region.note(x, feet + 1, z);
-        String ask =
-                region.ask(
-                        (bx, by, bz) -> destination.getBlock(bx, by, bz),
-                        (cx, cz) -> destination.getChunkAt(cx, cz).blocks != null);
+        String ask = region.ask((bx, by, bz) -> destination.getBlock(bx, by, bz), (cx, cz) -> true);
         // The travel replaced the world the client shows, so an answer it gave before the respawn
         // no longer describes it (#1161).
         GrugWorldRevision.bump();
