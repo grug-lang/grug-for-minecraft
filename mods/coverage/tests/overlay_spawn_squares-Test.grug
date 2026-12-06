@@ -1,0 +1,41 @@
+# A world overlay can ask the host for the spawn-square batch around the player (#2238), which only
+# another mod's overlay calls in the tree, so this mod's overlay asks for it and publishes its count
+# with report_number. The test reads the count back through reported_number, and a name the mod did
+# not report reads as zero. The digit 6 toggles the scan, which is off by default so no other
+# coverage test pays for it.
+# The published numbers live in the JVM that runs the pass, so a dedicated server's test reads none,
+# and the scan and the publish are the smoketest's own model here.
+started: bool = false
+waited: number = 0
+
+export tick(ctx: TestTickContext) {
+    if not started {
+        started = true
+        if me.loader_name() != "smoketest" {
+            return
+        }
+        feet: Vec3 = ctx.get_player().position()
+        cx: number = Math.floor(feet.x())
+        fy: number = Math.floor(feet.y())
+        cz: number = Math.floor(feet.z())
+        level: Level = ctx.get_client_level()
+        # The square above the stone is the one the scan keeps, so the count is at least one
+        # whatever else the room holds.
+        level.place_block(cx, fy - 1, cz, "minecraft:stone")
+        ctx.press_world_key(54, false)
+        ctx.not_done()
+        return
+    }
+
+    if ctx.reported_number("spawn_squares") <= 0 {
+        waited = waited + 1
+        ctx.assert(waited < 200, "The scan around the feet should find the square above the stone.")
+        ctx.not_done()
+        return
+    }
+
+    ctx.assert(ctx.reported_number("spawn_squares") >= 1, "The published scan should hold the square above the stone.")
+    ctx.assert(ctx.reported_number("no_such_report") == 0, "A name the mod did not report should read as zero.")
+    # The toggle is left off, so the scan is not paid by a later open of this script.
+    ctx.press_world_key(54, false)
+}

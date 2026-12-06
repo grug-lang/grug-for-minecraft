@@ -1,0 +1,75 @@
+# Covers the selection a list keeps when its row count changes (#2238): a selected row is cleared
+# when the new count no longer holds it, and a row selected inside the new count is kept. The mod's
+# screen_init runs both changes and writes the two answers to `screen_selection/after.txt`, which
+# the test reads back as "-1:1".
+# A loader without a screen host or a world overlay cannot open the screen, and a dedicated server's
+# joined client owns it, so the test returns early on those.
+started: bool = false
+step: number = 0
+waited: number = 0
+screen_waited: number = 0
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(2000)
+}
+
+export tick(ctx: TestTickContext) {
+    if not started {
+        started = true
+        if not me.owned_screens_supported() or not me.world_overlay_supported() or me.on_dedicated_server() {
+            return
+        }
+        ctx.not_done()
+        return
+    }
+
+    if step == 0 {
+        if not ctx.world_settled() {
+            waited = waited + 1
+            ctx.assert(waited < 1000, "The world should settle before the screen opens.")
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        if ctx.screen_open() {
+            screen_waited = screen_waited + 1
+            ctx.assert(screen_waited < 200, "No screen should be open before the test opens its own.")
+            ctx.not_done()
+            return
+        }
+        screen_waited = 0
+        ctx.press_world_key(48, false)
+        # 6 arms the selection change, then H opens the screen whose init runs it.
+        ctx.press_world_key(50, false)
+        ctx.press_world_key(72, false)
+        step = 1
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    if step == 1 {
+        if not ctx.screen_open() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "H should open the coverage screen.")
+            ctx.not_done()
+            return
+        }
+        files: File = File.open(r"files")
+        answer: Option[string] = files.read_text("screen_selection/after.txt")
+        if not answer.has() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The init's row change should write the selection it ended with.")
+            ctx.not_done()
+            return
+        }
+        ctx.assert(answer.unwrap() == "-1:1", String.concat("A row past a smaller count should clear and a row inside a larger one should stay, and the file holds ", answer.unwrap()))
+        # A wheel over a point no list covers falls through to the screen, which takes nothing.
+        ctx.assert(not ctx.scroll_screen(5, 5, 1), "A wheel over no list should be left to the screen.")
+        ctx.close_screen()
+        ctx.assert(not ctx.screen_open(), "The test's own close should leave no screen open.")
+        return
+    }
+
+    ctx.not_done()
+}

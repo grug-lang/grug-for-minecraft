@@ -29,6 +29,19 @@ export tick(ctx: TestTickContext) {
         empty_record: number = be.append_saved_list_record("lookup")
         ctx.assert(not be.get_saved_list_item("lookup", empty_record).has(), "a record with no item reads back as none.")
 
+        # The saved-list write resolves a grug name against the files the mod declares, so a
+        # declared item is kept (#2238). A name no file declares is only a lookup the smoketest can
+        # make, because a real loader's item() refuses a name it registers no item as, so that arm
+        # and the host's item_known check are covered there alone.
+        declared: Item = item(resource_location("grug:coverage_item"))
+        be.set_saved_list_item("lookup", empty_record, declared)
+        ctx.assert(be.get_saved_list_item("lookup", empty_record).has(), "a saved record keeps a declared grug item.")
+        if me.loader_name() == "smoketest" {
+            undeclared: Item = item(resource_location("grug:coverage_undeclared_item"))
+            be.set_saved_list_item("lookup", empty_record, undeclared)
+            ctx.assert(not be.get_saved_list_item("lookup", empty_record).has(), "a saved record drops a grug name no file declares.")
+        }
+
         level.place_block(x, y, z, "minecraft:crafting_table")
         ctx.assert(true, "a multi-word vanilla block places.")
     }

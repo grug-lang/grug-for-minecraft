@@ -5727,7 +5727,7 @@ REGISTER("Color", "rgba", Color_rgba);
 // saves one and uses it later is refused, as the game refuses it.
 static struct obj* pass_ctx(const union grug_value a[], enum kind kind, const char* method, const char* pass) {
     struct obj* o = get_obj(a[0]._id, kind);
-    if (!o) { fail("%s: The context is not one this host made.", method); return NULL; }
+    if (!o) { fail("%s: The context is not one this host made.", method); return NULL; }  // SMOKETEST_EXCL_BRANCH: grug type-checks the context argument, so no committed test can pass an object of another kind
     // A frame pass has its own serial: a render_frame export can place a block and so run a chunk
     // pass inside the frame's own, and the two must not accept each other's saved contexts.
     double serial = kind == K_FRAME_CTX ? frame_pass_serial : world_pass_serial;
@@ -7689,8 +7689,10 @@ static const char* widget_kind_name(enum widget_kind kind) { return widget_kind_
 static struct owned_screen* screen_of(uint64_t handle, const char* method) {
     struct obj* o = get_obj(handle, K_SCREEN);
     if (!o || !o->priv) {
+        // SMOKETEST_EXCL_START: every test creates its own script, whose Screen.new sets the priv again, and free_test_state empties the object table before each test, so no committed test holds a screen handle the host has collected
         fail("%s: the screen id %llu no longer resolves, because the object behind it was collected while the script still held it.", method, (unsigned long long) handle);
         return NULL;
+        // SMOKETEST_EXCL_STOP
     }
     return o->priv;
 }
@@ -9442,38 +9444,38 @@ static int file_write(const char* mod, const char* path, const char* text, char*
     char parent[4096];
     snprintf(parent, sizeof parent, "%s", full);
     *strrchr(parent, '/') = 0;
-    if (!make_dirs(parent)) {
-        snprintf(problem, cap, "cannot create %s", parent);
-        return WRITE_FS_FAILED;  // SMOKETEST_EXCL: a directory of the host's own temp tree is always creatable
+    if (!make_dirs(parent)) {  // SMOKETEST_EXCL_BRANCH: a directory of the host's own temp tree is always creatable, so no committed test takes the failure arm
+        snprintf(problem, cap, "cannot create %s", parent);  // SMOKETEST_EXCL: the arm above never runs
+        return WRITE_FS_FAILED;  // SMOKETEST_EXCL: the arm above never runs
     }
     char temp_dir[4096];
     snprintf(temp_dir, sizeof temp_dir, "%s/grug_mod_files/.tmp", g_game_dir);
-    if (!make_dirs(temp_dir)) {
-        snprintf(problem, cap, "cannot create %s", temp_dir);
-        return WRITE_FS_FAILED;  // SMOKETEST_EXCL: a directory of the host's own temp tree is always creatable
+    if (!make_dirs(temp_dir)) {  // SMOKETEST_EXCL_BRANCH: a directory of the host's own temp tree is always creatable, so no committed test takes the failure arm
+        snprintf(problem, cap, "cannot create %s", temp_dir);  // SMOKETEST_EXCL: the arm above never runs
+        return WRITE_FS_FAILED;  // SMOKETEST_EXCL: the arm above never runs
     }
     char temp[4200];
     snprintf(temp, sizeof temp, "%s/.grug-write-XXXXXX", temp_dir);
     int fd = mkstemp(temp);
-    if (fd < 0) {
-        snprintf(problem, cap, "cannot make a temporary file in %s", parent);
-        return WRITE_FS_FAILED;  // SMOKETEST_EXCL: the host's own temp tree always accepts one
+    if (fd < 0) {  // SMOKETEST_EXCL_BRANCH: the host's own temp tree always accepts a temporary file, so no committed test takes the failure arm
+        snprintf(problem, cap, "cannot make a temporary file in %s", parent);  // SMOKETEST_EXCL: the arm above never runs
+        return WRITE_FS_FAILED;  // SMOKETEST_EXCL: the arm above never runs
     }
     size_t off = 0, size = strlen(text);
     while (off < size) {
         ssize_t w = write(fd, text + off, size - off);
-        if (w <= 0) {
-            close(fd);
-            unlink(temp);
-            snprintf(problem, cap, "cannot write %s", full);
-            return WRITE_FS_FAILED;  // SMOKETEST_EXCL: a file of the host's own temp tree always accepts its bytes
+        if (w <= 0) {  // SMOKETEST_EXCL_BRANCH: a file of the host's own temp tree always accepts its bytes, so no committed test takes the failure arm
+            close(fd);  // SMOKETEST_EXCL: the arm above never runs
+            unlink(temp);  // SMOKETEST_EXCL: the arm above never runs
+            snprintf(problem, cap, "cannot write %s", full);  // SMOKETEST_EXCL: the arm above never runs
+            return WRITE_FS_FAILED;  // SMOKETEST_EXCL: the arm above never runs
         }
         off += (size_t)w;
     }
-    if (close(fd) != 0) {
-        unlink(temp);
-        snprintf(problem, cap, "cannot close %s", full);
-        return WRITE_FS_FAILED;  // SMOKETEST_EXCL: closing a file of the host's own temp tree does not fail
+    if (close(fd) != 0) {  // SMOKETEST_EXCL_BRANCH: closing a file of the host's own temp tree does not fail, so no committed test takes the failure arm
+        unlink(temp);  // SMOKETEST_EXCL: the arm above never runs
+        snprintf(problem, cap, "cannot close %s", full);  // SMOKETEST_EXCL: the arm above never runs
+        return WRITE_FS_FAILED;  // SMOKETEST_EXCL: the arm above never runs
     }
     // A target that is a directory is the failure a committed test makes, with a directory in the
     // way of the rename; every other arm above is one the host's own temp tree cannot hit.
@@ -9717,7 +9719,7 @@ static void clear_overlays(void);
 static const char* mod_of_file(uint64_t file_id) {
     for (size_t i = 0; i < G.f.len; i++)
         if (G.f.ptr[i].file_id == file_id) return G.f.ptr[i].mod_name;
-    return NULL;
+    return NULL;  // SMOKETEST_EXCL: run_test is only ever handed a file id taken from G.f, so no committed test asks for the mod of any other file
 }
 static int run_test(const char* label, uint64_t file_id, uint64_t tick_fn, uint64_t init_fn) {
     clear_bes();
@@ -9803,10 +9805,10 @@ static int run_test(const char* label, uint64_t file_id, uint64_t tick_fn, uint6
         if (completed && !bg_missing[0]) { render_overlays(); mod_screen_render(); }
         if (bg_missing[0]) { report("FAIL", label, "%s", bg_missing); rc = 1; }
         else if (!completed) {
-            if (expected_error && strstr(last_msg, expected_error)) { report(stubbed ? "STUBBED" : "PASS", label, "%s", ""); break; }
-            if (expected_error) report("FAIL", label, "expected an error containing '%s', but got: %s", expected_error, last_msg);
-            else report("FAIL", label, "%s", last_error[0] ? last_error : contained_error);
-            rc = 1;
+            if (expected_error && strstr(last_msg, expected_error)) { report(stubbed ? "STUBBED" : "PASS", label, "%s", ""); break; }  // SMOKETEST_EXCL_BRANCH: the other arm is the FAIL path below, which no committed test takes
+            if (expected_error) report("FAIL", label, "expected an error containing '%s', but got: %s", expected_error, last_msg);  // SMOKETEST_EXCL: only a failing committed tick reaches this report
+            else report("FAIL", label, "%s", last_error[0] ? last_error : contained_error);  // SMOKETEST_EXCL: only a failing committed tick reaches this report
+            rc = 1;  // SMOKETEST_EXCL: only a failing committed tick reaches this assignment
         } else if (not_done_called) {
             // One runner tick is one frame. The overlay draws first, then the test's world moves,
             // and then the frame's chunk and render_frame passes record what the frame shows.
@@ -9820,10 +9822,10 @@ static int run_test(const char* label, uint64_t file_id, uint64_t tick_fn, uint6
             frame_recording = false;
             settle_after_tick();  // one tick is one frame, which is the work a settle count pictures
             long budget = (long)max_ticks * toy_game_speed;
-            if (++cur_tick >= budget) {
-                report("FAIL", label, "exceeded %ld ticks (%d real-time ticks at speed %d)",
-                        budget, max_ticks, toy_game_speed);
-                rc = 1;
+            if (++cur_tick >= budget) {  // SMOKETEST_EXCL_BRANCH: a committed test that ran out of ticks would fail the suite, so no committed test takes this arm
+                report("FAIL", label, "exceeded %ld ticks (%d real-time ticks at speed %d)",  // SMOKETEST_EXCL: only a test that exceeded its own budget reaches this report
+                        budget, max_ticks, toy_game_speed);  // SMOKETEST_EXCL: only a test that exceeded its own budget reaches this report
+                rc = 1;  // SMOKETEST_EXCL: only a test that exceeded its own budget reaches this assignment
             }
             clock_tick();  // the day time follows Level.get_time's tick while its cycle is on
         } else {

@@ -134,6 +134,10 @@ button_x_mode: number = 0
 # moves the first row a test reads. Every other test leaves the default, which fits the viewport.
 list_rows: number = 3
 
+# Whether the next screen_init runs the selection-after-rows-change arm (#2238): the digit 2 (50)
+# arms it and the init clears it, so one test reads both answers from `screen_selection/after.txt`.
+rows_change_mode: number = 0
+
 # Whether the field and the list are declared at fractional positions, which draws them one pixel
 # before the rectangle their raw bounds name. Y flips it, and the hit-test test presses the first
 # pixel the frame drew (#1908). A test flips it back before it ends.
@@ -341,6 +345,10 @@ export world_key(ctx: OverlayWorldKeyContext) {
         # (#1915). Ctrl is what tells it from the long field overlay's plain L, which opens that
         # overlay's screen and must not leave this screen's field on that text afterwards.
         long_text = true
+    } else if key == 50 {
+        # 2 arms the selection-after-rows-change arm of #2238. The digit is one no other committed
+        # test presses as a world key, so the press reaches only this script.
+        rows_change_mode = 1
     }
 }
 
@@ -409,6 +417,18 @@ export screen_init(ctx: ScreenInitContext) {
         list.set(screen.add_list("rows", width - 150, 130, 140, 80, 10))
     }
     list.unwrap().set_rows(list_rows)
+    # The selection-after-rows-change arm: a selected row survives a change to more rows and is
+    # cleared when the change leaves it past the end. The two results are written for the test.
+    if rows_change_mode == 1 {
+        rows_change_mode = 0
+        list.unwrap().select(2)
+        list.unwrap().set_rows(1)
+        past_end: number = list.unwrap().selected()
+        list.unwrap().set_rows(3)
+        list.unwrap().select(1)
+        kept: number = list.unwrap().selected()
+        _stack_write("screen_selection/after.txt", String.concat(String.from_number(past_end), String.concat(":", String.from_number(kept))))
+    }
     if long_text {
         # The test wrote the text it expects the model to keep, so the count is the test's own and
         # this export only declares it (#1915). L arms the next open alone, because every later
@@ -477,6 +497,12 @@ export screen_render(ctx: OverlayRenderContext) {
     # they change so the text width test can read what the game's font answered.
     title_width = ctx.text_width("coverage screen")
     empty_width = ctx.text_width("")
+    # The shapes the host's section-sign skip tests: the pair a sign and its code point make, a sign
+    # with nothing after it, and a C2 byte whose second byte is no sign. The values are never
+    # asserted, because the host's estimate is not any loader's font.
+    ctx.text_width("§é")
+    ctx.text_width("§")
+    ctx.text_width("¢")
     widths: string = String.concat(String.from_number(title_width), String.concat(":", String.from_number(empty_width)))
     if widths != widths_written {
         widths_written = widths
