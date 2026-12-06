@@ -934,6 +934,36 @@ tasks.register('serverReobfSrg', Exec) {
     }
 }
 
+// GrugSendQueue names NetworkManager's private send queue length the way the classes above name
+// theirs, but the launched server carries the server's srg names, not the client's: this pins the
+// name it reads to the snapshot's server mapping, so a snapshot change that moves the field fails
+// the loader build instead of the dedicated leg.
+tasks.register('verifyServerGameFieldNames') {
+    description = 'Checks the srg name GrugSendQueue reads against the pinned server snapshot.'
+    dependsOn 'serverReobfSrg'
+    inputs.file serverReobfSrgFile
+    doLast {
+        def wanted = [
+            'net/minecraft/src/NetworkManager/sendQueueByteLength': 'x',
+        ]
+        def mapped = [:]
+        serverReobfSrgFile.eachLine { line ->
+            if (!line.startsWith('FD: ')) return
+            def parts = line.substring(4).split(' ')
+            if (parts.length == 2) {
+                mapped[parts[0]] = parts[1]
+            }
+        }
+        wanted.each { dev, srgName ->
+            def obf = mapped[dev]
+            if (obf == null || obf.tokenize('/').last() != srgName) {
+                throw new GradleException(
+                    "${dev} is read as '${srgName}', but the pinned snapshot maps it to ${obf}")
+            }
+        }
+    }
+}
+
 // The vanilla server in the development names the loader is compiled against, for FixInherited to
 // read the hierarchy from.
 tasks.register('serverDevJar') {
@@ -959,7 +989,7 @@ tasks.register('serverDevClasses', Sync) {
 // names, ahead of the client's classes, and join the loader only in the server's jar.
 tasks.register('compileServerJava', JavaCompile) {
     description = 'Compiles the server-only classes against the development-named server.'
-    dependsOn 'compileJava', 'serverDevJar', 'compileFmlServer'
+    dependsOn 'compileJava', 'serverDevJar', 'compileFmlServer', 'verifyServerGameFieldNames'
     source = fileTree(new File(projectDirFile, 'src/server/java')) { include '**/*.java' }
     classpath = files(serverDevJar, fmlServerClasses) +
         files(sourceSets.main.output.classesDirs) + configurations.compileClasspath
