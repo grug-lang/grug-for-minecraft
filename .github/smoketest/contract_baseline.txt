@@ -9,11 +9,12 @@
 # that needs a real frame or a window is out of its scope. A comparison that answers from the
 # recorded drawn state, such as `Screenshot.same_as`, is not one and belongs in smoketest.c.
 # `temporary` is work this issue still owes, and `contract.py --assert-final` fails while any is
-# left, which is what SMOKETEST_ASSERT_CONTRACT turns on. `stubbed` is the middle case: the host
-# registers the entry, because a test that calls a missing one errors, but every call marks the run
-# STUBBED, so the call answers without modelling the loader and a test that passes on it proves
-# nothing about the game. Only an entry the smoketest registers may carry it, and it fails
-# `--assert-final` like `temporary`. Remove a line whenever its entry gains an implementation.
+# left, which SMOKETEST_ASSERT_CONTRACT asserts unless it is exactly `false`. `stubbed` is the
+# middle case: the host registers the entry, because a test that calls a missing one errors, but
+# every call marks the run STUBBED, so the call answers without modelling the loader and a test
+# that passes on it proves nothing about the game. Only an entry the smoketest registers may carry
+# it, and it fails `--assert-final` like `temporary`. Remove a line whenever its entry gains an
+# implementation.
 #
 # The list is ordered as `smoketest --contract` prints it.
 OverlayHudContext.add_text graphics: drawn text, and the host paints nothing

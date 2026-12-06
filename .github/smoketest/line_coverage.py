@@ -17,7 +17,8 @@ test is never hidden by a bare marker:
 The _BRANCH form hides only the branches of its line, so the line itself must still run to count as covered.
 A marker with no reason, a START with no STOP, a STOP with no START and a nested START are errors.
 It prints both percentages and the uncovered ``line`` numbers and branch lines, and exits 0, unless ``--assert`` is given, which
-exits 1 below 100% of either or on a bad marker. The job turns the assertion on with SMOKETEST_ASSERT_COVERAGE.
+exits 1 below 100% of either or on a bad marker. The job runs with the assertion on only when
+SMOKETEST_ASSERT_COVERAGE is exactly `true`: it stays off until #2220 reaches 100%.
 """
 
 from __future__ import annotations
