@@ -9,10 +9,14 @@
 # The two drawn frames are the box and, after the box is asked away, the number's row: the row stands
 # inside the box's volume, so a loader's pixels would not see it while the box is drawn, though the
 # logic host's draw list would.
-# The coverage_frame block's three once-only refused draws happen in its first three rendered frames,
-# and a refusal raised while a capture renders one fails that capture on 1.20.6. The block saves
-# "refused_box" before the last of them, and the first capture waits for that number on the copy the
-# frame pass draws from instead of for a tick count: a tick does not map to a rendered frame (#2233).
+# The coverage_frame block makes three once-only refused draws in its first frame passes, and a
+# refusal raised while a capture renders the frame fails that capture on 1.20.6. The captures below
+# start only after world_settled(), which waits for the client to show the placed block, exactly as
+# screenshot_same_as_content does with this block. A number the block saves from its frame pass is no
+# state to wait on (#2233): this test places the block at the spot screenshot_same_as_content uses,
+# and a loader whose client keeps a tile when the same block is placed at the same spot keeps its
+# script entity too, so the once-only refusal does not run again here, and the server's own data
+# replaces the numbers a frame pass saved. The gate is the world the capture draws, not a save.
 origin_x: number = 0
 origin_y: number = 0
 origin_z: number = 0
@@ -27,8 +31,7 @@ frame_block: Option[BlockEntity] = Option.new()
 far_block: Option[BlockEntity] = Option.new()
 
 export init(ctx: TestInitContext) {
-    # Four 30-tick waits with their retries, beside the setup and the refusal state, pass the
-    # default 200.
+    # Four 30-tick waits with their retries pass the default 200.
     ctx.set_max_ticks(1200)
 }
 
@@ -43,22 +46,6 @@ export tick(ctx: TestTickContext) {
         return
     }
     if step == 0 {
-        # The client's own copy is the one the frame pass runs render_frame on, and on a dedicated
-        # server the host forwards this read to the joined client. The logic host has one copy, and
-        # its frame pass is that copy's. The read is made on every tick, which is what names the
-        # state rather than guessing when the third frame has passed.
-        seen: number = 0
-        if me.screenshots_supported() {
-            seen = ctx.client_saved_number(frame_block.unwrap(), "refused_box")
-        } else {
-            seen = frame_block.unwrap().get_saved_number("refused_box")
-        }
-        if seen == 0 {
-            attempts = attempts + 1
-            ctx.assert(attempts < 100, "The frame block's once-only refused draws never finished.")
-            ctx.not_done()
-            return
-        }
         base.set(ctx.screenshot().capture(500, 60, 780, 440))
         # A second capture of the same rectangle, of the scene the first read: two frames of one
         # unchanged scene are the same rendering, and a same_as that always answered false would
