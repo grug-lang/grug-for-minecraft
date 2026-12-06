@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Choose what a run of build.yml selects: the mods each loader job runs, and which jobs run (#909).
 
-    main-selection.py <event> <base> [--repo <dir>] [--coverage-only] [--everything]
+    main-selection.py <event> <base> [--repo <dir>] [--coverage-only] [--no-carry-over]
+                      [--everything]
 
 prints the discover job's outputs, one ``key=value`` line each, ready for ``$GITHUB_OUTPUT``:
 
@@ -91,6 +92,14 @@ against a suite that gains about 16 s per port per loader. A pull request narrow
 selected loaders and nothing else (#637: the 20 job cap), and a push runs every loader's job, because
 main is the run that has to count every loader; the installed suite is the suite again, so it runs on
 the selected loaders with the same mods.
+
+A pull request that carries over no coverage test is the exception. Its base commit's run has not
+uploaded the map the gate reconstructs a skipped loader's coverage from (#786, #2062), so no loader
+can lean on another's data and each one has to measure its own core coverage: the development matrix
+is then the full one, with the loaders the axes left out on ``mods/coverage``'s tests alone (#2313).
+The workflow passes ``--no-carry-over`` when its lookup found no map, and the normal case, a base
+whose run uploaded one, keeps the narrowed matrix. A push, a dispatch and the schedule answer the
+same whether or not the flag is set, since they never narrow the loader axis.
 
 The smoke games and the reference job are asked separately, because they observe other things: the
 smoke games boot the universal jar on games grug has no layer for, which no file inside a mod can
@@ -425,7 +434,7 @@ def coverage_only(repo: Path) -> tuple[dict, list[str]]:
     ]
 
 
-def decide(repo: Path, event: str, base: str = ""):
+def decide(repo: Path, event: str, base: str = "", no_carry_over: bool = False):
     """The outputs of this run, and one line per reason for the discover job's log."""
     loaders = sorted(sibling("added-loaders").tree_loaders(repo, "HEAD"))
     if event not in DIFFED:
@@ -478,7 +487,8 @@ def decide(repo: Path, event: str, base: str = ""):
     # The mods a loader the axes leave out runs: only the gate's own mod, so its adapter's lines stay
     # in the report the gate reads. A head tree without that mod has nothing to narrow to, so such a
     # loader runs the selection as well, which runs more.
-    gate_mods = affected.ALWAYS if coverage_mod(repo) else selection_text
+    has_coverage = coverage_mod(repo)
+    gate_mods = affected.ALWAYS if has_coverage else selection_text
 
     chosen = set(selected)
     build = [
@@ -490,7 +500,18 @@ def decide(repo: Path, event: str, base: str = ""):
     if event == "pull_request":
         # A pull request runs only the loaders it selected (#637: the plan allows 20 concurrent jobs
         # shared by the whole organisation), so its matrix is the selection and not every loader.
-        build = installed
+        # Unless it carries over no coverage test: then the base commit's run has uploaded no map for
+        # the gate to reconstruct a skipped loader's coverage from (#2062), so every loader's own
+        # exec data is the only source of that loader's core coverage and the full matrix above is
+        # kept (#2313).
+        if no_carry_over and has_coverage:
+            lines.append(
+                "the base commit's run uploaded no coverage map, so no coverage test is carried over"
+                f" and every loader measures its own core coverage: {len(loaders)} development jobs"
+                f" run, the unselected ones on {affected.ALWAYS}'s tests alone (#2313)"
+            )
+        else:
+            build = installed
         # Its installed jobs are narrower still: installed-needed.py runs only the ones whose mod
         # has a capture the diff can move (#2118), and none when no capture changes. The loader
         # jobs keep the whole selection, since a `.grug` file can still change a test's result.
@@ -559,6 +580,14 @@ def main(argv: list[str]) -> int:
         help="run only the coverage mod's tests in the development jobs, a dispatch's input (#831)",
     )
     parser.add_argument(
+        "--no-carry-over",
+        action="store_true",
+        help=(
+            "the run carries over no coverage test, because the base commit's run uploaded no map,"
+            " so a pull request keeps every loader in its development matrix (#2313)"
+        ),
+    )
+    parser.add_argument(
         "--everything",
         action="store_true",
         help="print the full run's outputs without reading a diff, the fallback a failed read uses",
@@ -572,7 +601,7 @@ def main(argv: list[str]) -> int:
         elif args.coverage_only:
             outputs, lines = coverage_only(repo)
         else:
-            outputs, lines = decide(repo, args.event, args.base)
+            outputs, lines = decide(repo, args.event, args.base, args.no_carry_over)
     except Exception as e:  # noqa: BLE001 - whatever went wrong, every loader runs with every mod
         try:
             outputs, lines = everything(repo, f"{type(e).__name__}: {e}, so everything runs")

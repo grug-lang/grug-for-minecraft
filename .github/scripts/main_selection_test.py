@@ -97,7 +97,14 @@ class SelectionCase(unittest.TestCase):
         self.repo = repo_module.Repo(Path(self.tmp.name))
         self.base = self.repo.commit(self.FIXTURE, "base")
 
-    def select(self, event: str, changes: dict, base: str | None = None, coverage_only=False):
+    def select(
+        self,
+        event: str,
+        changes: dict,
+        base: str | None = None,
+        coverage_only=False,
+        no_carry_over=False,
+    ):
         """The script's outputs for a run whose head commit holds these changes."""
         self.repo.commit(changes)
         args = [
@@ -110,6 +117,8 @@ class SelectionCase(unittest.TestCase):
         ]
         if coverage_only:
             args.append("--coverage-only")
+        if no_carry_over:
+            args.append("--no-carry-over")
         result = subprocess.run(args, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.reason = result.stderr
@@ -560,6 +569,102 @@ class PullRequestTest(SelectionCase):
             "pull_request", {"core/src/Main.java": "class Main { int y; }\n"}, base="1" * 40
         )
         self.assertEqual(self.answer(outputs), self.every())
+
+
+class NoCarryOverTest(SelectionCase):
+    """A pull request that carries over no coverage test runs every loader, since no map can stand in.
+
+    A pull request opened before its base commit's main run uploaded a map carries nothing over and
+    runs every coverage test, but a skipped loader's core coverage can only be reconstructed from a
+    map (#2062). Without one, the matrix keeps every loader, the ones the axes did not select on
+    `mods/coverage`'s tests alone (#2313).
+    """
+
+    def test_a_pull_request_with_a_carry_over_keeps_the_representatives(self):
+        # The normal case is unchanged: the base commit's map stands in for the skipped loaders.
+        outputs = self.answer(
+            self.select(
+                "pull_request", {"mods/examplemod/code/foo-Block.grug": "on_tick() { x() }\n"}
+            )
+        )
+        self.assertEqual(
+            outputs["build"], {loader: "coverage,examplemod" for loader in REPRESENTATIVES}
+        )
+        self.assertNotIn("#2313", self.reason)
+
+    def test_a_pull_request_without_a_carry_over_runs_every_loader(self):
+        outputs = self.answer(
+            self.select(
+                "pull_request",
+                {"mods/examplemod/code/foo-Block.grug": "on_tick() { x() }\n"},
+                no_carry_over=True,
+            )
+        )
+        # The unselected loaders run the gate's own mod alone, which is what keeps their adapter's
+        # and their core's coverage in the report the gate reads.
+        self.assertEqual(
+            outputs["build"],
+            {
+                "1.2.5-forge": "coverage,examplemod",
+                "1.20.6-forge": "coverage,examplemod",
+                "a1.1.2_01-ornithe": "coverage",
+                "b1.7.3-ornithe": "coverage",
+                "b1.7.3-stationapi": "coverage,examplemod",
+            },
+        )
+        # The installed jobs are decided on their own and stay as they were.
+        self.assertEqual(outputs["installed"], {})
+        self.assertIn("no coverage map", self.reason)
+        self.assertIn("#2313", self.reason)
+
+    def test_a_core_pull_request_without_a_carry_over_runs_every_loader(self):
+        # The evidence of #2313: a core branch only an unselected loader reaches was counted as
+        # missed, because that loader's own exec data is the only source of its core coverage.
+        outputs = self.answer(
+            self.select(
+                "pull_request",
+                {"core/src/Main.java": "class Main { int x; }\n"},
+                no_carry_over=True,
+            )
+        )
+        self.assertEqual(outputs["mods"], "")
+        self.assertEqual(
+            outputs["build"],
+            {
+                "1.2.5-forge": "",
+                "1.20.6-forge": "",
+                "a1.1.2_01-ornithe": "coverage",
+                "b1.7.3-ornithe": "coverage",
+                "b1.7.3-stationapi": "",
+            },
+        )
+
+    def test_a_push_is_the_same_with_or_without_a_carry_over(self):
+        # A push already runs every loader, so the flag cannot change it.
+        change = {"mods/examplemod/code/foo-Block.grug": "on_tick() { x() }\n"}
+        with_flag = self.answer(self.select("push", change, no_carry_over=True))
+        self.reset()
+        without_flag = self.answer(self.select("push", change))
+        self.assertEqual(with_flag["build"], without_flag["build"])
+        self.assertEqual(sorted(with_flag["build"]), ALL)
+        self.assertNotIn("#2313", self.reason)
+
+    def test_the_narrow_tiers_are_the_same_with_or_without_a_carry_over(self):
+        # A diff of nothing a class reads runs no coverage, dedicated or layer job, so a missing map
+        # cannot widen it; the version tier's two readers are pinned in VersionBumpTest.
+        for changes, build, tier in (
+            (
+                {".github/scripts/run-loader.sh": "# run again\n"},
+                {"1.20.6-forge": "coverage"},
+                "scripts",
+            ),
+            ({"AGENTS.md": "agents changed\n"}, {}, "docs"),
+        ):
+            with self.subTest(tier=tier):
+                self.reset()
+                outputs = self.answer(self.select("pull_request", changes, no_carry_over=True))
+                self.assertEqual(outputs["tier"], tier)
+                self.assertEqual(outputs["build"], build)
 
 
 class CapturedPullRequestTest(SelectionCase):
