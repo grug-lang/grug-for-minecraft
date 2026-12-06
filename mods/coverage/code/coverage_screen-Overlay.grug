@@ -846,7 +846,11 @@ local _api_probe(ctx: OverlayRenderContext) {
         list.unwrap().set_rows(5)
         list.unwrap().select(1)
         button.unwrap().set_active(false)
-        checkbox.unwrap().set_checked(false)
+        # The box is declared from `tick_checked`, which key 48 has already set to false, so the
+        # probe has to set the opposite to prove the setter did anything. The setter changes only
+        # the host widget, never this mod's `tick_checked`, so no later test sees the change: the
+        # next init declares the box from that member again.
+        checkbox.unwrap().set_checked(true)
         button.unwrap().set_position(30, 70)
         field.unwrap().set_text("probe")
         field.unwrap().set_text_colour(Color.rgb(1, 2, 3))
