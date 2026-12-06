@@ -3,11 +3,12 @@
 # from the panel's corner, one 18-pixel cell each, so the last of a three-row chest's 27 slots sits
 # 152 across and 54 down and is a 16-pixel square. A left click with an empty cursor picks the stack
 # up, the way vanilla's pickup does. The screen opens on its own packet and its contents arrive in a
-# later one that also advances the menu's state id, and a click sent against the old id is refused,
-# so the press is repeated while the diamond is still there rather than sent once. Two slots are
-# pressed: the last one, because a row and a column that are both past the first prove the mapping's
-# reach, and slot 1 at column 1, row 0, which a mapping that swapped row and column would read as
-# slot 3 and pick nothing from, so the pair proves row-major order.
+# later one, and a press the client makes before its own menu holds those contents picks nothing
+# up. The test cannot read that menu, so there is no condition to wait on, and the press is
+# repeated while the diamond is still in the chest and the cursor is empty rather than sent once.
+# Two slots are pressed: the last one, because a row and a column that are both past the first prove
+# the mapping's reach, and slot 1 at column 1, row 0, which a mapping that swapped row and column
+# would read as slot 3 and pick nothing from, so the pair proves row-major order.
 # Only 1.20.6, 1.2.5 and the host measure the game's own container screen, so the panel's corner the
 # click is offset from is known only there. Alpha, Beta and Beta's StationAPI answer their gui_*
 # calls only for a mod's own GrugScreen.
@@ -71,16 +72,17 @@ export tick(ctx: TestTickContext) {
     }
     if not first_taken {
         in_hand: Option[Item] = ctx.get_carried_item()
-        if chest.get_item_count_in_slot(26) != 0 or not in_hand.has() {
+        first_count: number = chest.get_item_count_in_slot(26)
+        # A press the client makes before its own menu holds the chest's contents picks nothing
+        # up, and the test cannot read that menu, so it repeats the press while the slot still
+        # holds the diamond and the cursor is empty: those are the states a retry can fix.
+        if first_count == 1 and not in_hand.has() {
             waited = waited + 1
             ctx.assert(waited < 400, "The click should take the chest's diamond and put it on the cursor.")
-            # The press is repeated on a fixed interval until its effect shows, because neither the
-            # menu's state id nor the contents packet that advances it can be read here: a press
-            # refused on a stale id is answered by the server resending the contents, which the test
-            # cannot see, so there is no condition to wait on and the press is tried again instead.
-            # 20 ticks is one second, longer than the resend's round trip and short enough that the
-            # 400-tick assertion still allows about twenty presses.
-            if Math.remainder(waited, 20) == 0 and chest.get_item_count_in_slot(26) == 1 and not in_hand.has() {
+            # 20 ticks is about 0.11 s at a runner ticking ten times a frame, longer than a
+            # localhost round trip and short enough that the 400-tick assertion still allows about
+            # twenty presses.
+            if Math.remainder(waited, 20) == 0 {
                 left_retry: number = ctx.gui_left()
                 top_retry: number = ctx.gui_top()
                 ctx.assert(not ctx.click_screen(left_retry + 160, top_retry + 62, 0), "A press no overlay took should answer false.")
@@ -88,7 +90,8 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
-        ctx.assert(chest.get_item_count_in_slot(26) == 0, "The click should have emptied the chest's last slot.")
+        ctx.assert(first_count == 0, "The click should have emptied the chest's last slot.")
+        ctx.assert(in_hand.has(), "The chest's last slot is empty but the cursor is empty: the diamond went missing.")
         ctx.assert(equals(in_hand.unwrap(), item(resource_location("minecraft:diamond"))), "The cursor should hold the chest's diamond.")
         ctx.clear_carried_item()
         first_taken = true
@@ -110,11 +113,12 @@ export tick(ctx: TestTickContext) {
     }
     if not second_taken {
         second_hand: Option[Item] = ctx.get_carried_item()
-        if chest.get_item_count_in_slot(1) != 0 or not second_hand.has() {
+        second_count: number = chest.get_item_count_in_slot(1)
+        if second_count == 1 and not second_hand.has() {
             waited = waited + 1
             ctx.assert(waited < 400, "The click should take slot 1's diamond and put it on the cursor.")
-            # Slot 1's press meets the same state-id race, so it is repeated on the same interval.
-            if Math.remainder(waited, 20) == 0 and chest.get_item_count_in_slot(1) == 1 and not second_hand.has() {
+            # Slot 1's press can meet the same contents race, so it is repeated on the same interval.
+            if Math.remainder(waited, 20) == 0 {
                 left_second_retry: number = ctx.gui_left()
                 top_second_retry: number = ctx.gui_top()
                 ctx.assert(not ctx.click_screen(left_second_retry + 34, top_second_retry + 26, 0), "A press no overlay took should answer false.")
@@ -122,7 +126,8 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
-        ctx.assert(chest.get_item_count_in_slot(1) == 0, "The click should have emptied slot 1.")
+        ctx.assert(second_count == 0, "The click should have emptied slot 1.")
+        ctx.assert(second_hand.has(), "Slot 1 is empty but the cursor is empty: the diamond went missing.")
         ctx.assert(equals(second_hand.unwrap(), item(resource_location("minecraft:diamond"))), "The cursor should hold slot 1's diamond.")
         ctx.clear_carried_item()
         second_taken = true
