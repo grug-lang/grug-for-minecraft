@@ -407,8 +407,15 @@ public class ServerStationApiAdapter extends StationApiAdapter {
      *
      * <p>The travel arms the handler's move tolerance first, because the respawn and destination it
      * sends can arrive while the joined client's own spawn moves are still queued, and the server
-     * would read one of those as a hack and kick the player (#2273). Only this test travel arms it:
-     * an ordinary portal travel keeps the game's own check.
+     * would read one of those as a hack and kick the player (#2273). The travel's own end cannot
+     * disarm it: {@code changePlayerDimension} returns as soon as the destination is queued, and
+     * the client's queued moves arrive after that return, so disarming there would leave the burst
+     * to the game's own check. The guard's end is instead the run of {@code GrugDimensionMove.CALM}
+     * position packets inside the limit, which is the client settled at the destination, and
+     * {@code GrugDimensionMove.LIMIT} bounds how many over-limit moves one arming answers. So a
+     * portal travel inside that window can be tolerated at most that many times and only while a
+     * test travel is still open. Only this test travel arms it: an ordinary portal travel keeps
+     * the game's own check.
      */
     @Override
     @GrugGenerated("the no-player arm: a run that switches a player has one joined")
