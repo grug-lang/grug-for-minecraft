@@ -52,6 +52,11 @@ public abstract class ServerTravelMoveMixin implements GrugServerTravelArmed {
         grug$travel.arm();
     }
 
+    @Override
+    public void grug$disarmDimensionTravel() {
+        grug$travel.disarm();
+    }
+
     @Inject(method = "handlePlayerMove", at = @At("HEAD"), cancellable = true)
     private void grug$tolerateTravelMove(PlayerMovePacket packet, CallbackInfo ci) {
         if (!grug$travel.armed()) {

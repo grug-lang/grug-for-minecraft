@@ -1238,14 +1238,15 @@ public class OrnitheAdapter implements ModLoaderAdapter {
     }
 
     /**
-     * Whether the client's level counts this player as dead, which keeps the stale copy a dimension
-     * change leaves out of the spawn anchors. The copy is removed before any test can read the cap,
-     * so no game run takes this branch; stationapi's adapter carries the same read and its overlay
-     * test covers it (#2242, #2243).
+     * Whether the joined client's level counts this player as dead, which keeps the stale copy a
+     * dimension change leaves out of the spawn anchors. {@code Minecraft.setWorld} and {@code
+     * loadPlayer} add the player to the new level's list twice and {@code World.removeEntity}
+     * removes only one reference, so the removed copy stays in that client's {@code world.players},
+     * where the mob cap overlay's HUD pass does read it (#2242, #2243).
      */
     @GrugGenerated(
-            "the client removes the stale copy before a test reads the cap; stationapi's overlay"
-                    + " test covers the same read")
+            "the removed copy stays in the joined client's players list and the mob cap overlay"
+                    + " reads it, but a joined client uploads no coverage data")
     private static boolean dead(PlayerEntity player) {
         return !player.isAlive();
     }

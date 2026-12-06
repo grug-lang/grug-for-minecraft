@@ -1001,7 +1001,8 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
      * until that client holds the blocks at the player's feet, or a later test acts on a client
      * still showing the level it left (#2242). The move packets the respawn queues are answered
      * with the destination by {@link GrugServerTravelArmed} until the client reaches it, because
-     * this generation's handler kicks a move that is far from the teleport target (#2273).
+     * this generation's handler kicks a move that is far from the teleport target (#2273); a travel
+     * that returns false or throws disarms that tolerance again.
      */
     @Override
     @GrugGenerated("the no-player arm: a run that switches a player has one joined")
@@ -1020,19 +1021,36 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
         if (player.dimension == target) {
             return true;
         }
-        GrugLinkArms.applyTo(
-                player,
-                ServerPlayerEntity.class,
-                joined ->
-                        ((GrugServerTravelArmed) joined.networkHandler).grug$armDimensionTravel());
-        player.dimension = target == 0 ? -1 : 0;
-        MinecraftServerInstance.get().playerManager.changeDimension((ServerPlayerEntity) player);
-        if (player.dimension != target) {
-            return false;
+        boolean travelled = false;
+        try {
+            GrugLinkArms.applyTo(
+                    player,
+                    ServerPlayerEntity.class,
+                    joined ->
+                            ((GrugServerTravelArmed) joined.networkHandler)
+                                    .grug$armDimensionTravel());
+            player.dimension = target == 0 ? -1 : 0;
+            MinecraftServerInstance.get()
+                    .playerManager
+                    .changeDimension((ServerPlayerEntity) player);
+            if (player.dimension != target) {
+                return false;
+            }
+            travelled = awaitClientDestination(player, target, false);
+            travelRestorePending = travelled;
+            return travelled;
+        } finally {
+            // A travel that failed before the client reached the destination would otherwise leave
+            // the handler answering far moves for a travel nothing is waiting on.
+            if (!travelled) {
+                GrugLinkArms.applyTo(
+                        player,
+                        ServerPlayerEntity.class,
+                        joined ->
+                                ((GrugServerTravelArmed) joined.networkHandler)
+                                        .grug$disarmDimensionTravel());
+            }
         }
-        boolean arrived = awaitClientDestination(player, target, false);
-        travelRestorePending = arrived;
-        return arrived;
     }
 
     /**

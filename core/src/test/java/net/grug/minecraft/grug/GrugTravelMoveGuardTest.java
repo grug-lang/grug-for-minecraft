@@ -80,6 +80,29 @@ class GrugTravelMoveGuardTest {
     }
 
     @Test
+    void theLoaderDisarmsOnlyATravelThatFailed() {
+        // A failed exit (the wrong dimension, a wait timeout or an exception) is disarmed by the
+        // loader, so its far moves go back to the game's own distance check.
+        GrugTravelMoveGuard failed = new GrugTravelMoveGuard();
+        failed.arm();
+        assertTrue(failed.armed());
+        failed.disarm();
+        assertFalse(failed.armed());
+        assertEquals(GrugTravelMoveGuard.Answer.NONE, failed.farMove());
+
+        // A travel that reached the destination stays armed until its calm run disarms it.
+        GrugTravelMoveGuard travelled = new GrugTravelMoveGuard();
+        travelled.arm();
+        assertEquals(GrugTravelMoveGuard.Answer.FIRST_DESTINATION, travelled.farMove());
+        for (int move = 1; move < GrugTravelMoveGuard.CALM; move++) {
+            assertFalse(travelled.calmMove());
+            assertTrue(travelled.armed());
+        }
+        assertTrue(travelled.calmMove());
+        assertFalse(travelled.armed());
+    }
+
+    @Test
     void aSecondArmStartsTheTravelOver() {
         GrugTravelMoveGuard guard = new GrugTravelMoveGuard();
         guard.arm();
