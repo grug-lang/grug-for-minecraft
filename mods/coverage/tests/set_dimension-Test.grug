@@ -12,12 +12,12 @@
 # has already arrived. Beta 1.7.3's server reads such a move as a hack and kicks the player (#2241,
 # #2273). The dedicated b1.7.3-stationapi leg provokes that burst on purpose: after the nether
 # travel's wait it blocks the server so the client's fall at the nether spawn is queued, and then
-# travels back, and after the last travel it holds the test past the burst window before reading
-# the joined client's camera, which shows whether the tolerance left the client at the server's
-# destination or at the world spawn. The test ends in the overworld, where the next test's room is
-# built. The clock it found is put back at the end, because the waits for the travels advance it
-# by hundreds of ticks and a capture later in the run whose backdrop is lit by the hour would
-# otherwise move (#2158).
+# travels back, and after the last travel it holds the test past the burst window, so a kick lands
+# inside this test rather than after it, before reading the joined client's camera. That camera read
+# is the end state: the joined client is at the server's destination when the test ends. The test
+# ends in the overworld, where the next test's room is built. The clock it found is put back at the
+# end, because the waits for the travels advance it by hundreds of ticks and a capture later in the
+# run whose backdrop is lit by the hour would otherwise move (#2158).
 step: number = 0
 start_time: number = 0
 start_day: number = 0
@@ -130,9 +130,8 @@ export tick(ctx: TestTickContext) {
         }
         ctx.assert(ctx.set_dimension("dimension_0"), "The numbered overworld answers true from the nether.")
         # The last travel is the one whose burst the dedicated stationapi leg waits out: the respawn
-        # places the client at the overworld's world spawn and it reports that position about a
-        # second after the destination's teleport, so the test has to stay alive past that window
-        # before its camera read means anything.
+        # can place the client at the overworld's world spawn, and it can report that position about
+        # a second after the destination's teleport, so the test stays alive past that window.
         if me.on_dedicated_server() and me.loader_name() == "b1.7.3-stationapi" {
             burst_until = ctx.elapsed_millis() + 2500
         }
@@ -149,13 +148,13 @@ export tick(ctx: TestTickContext) {
         if not me.on_dedicated_server() and me.loader_name() != "1.20.6-forge" {
             ctx.assert(ctx.get_client_level().dimension() == "overworld", "The client's level is the overworld after the numbered return.")
         }
-        # The travel's respawn puts the joined client at the overworld's world spawn while the
-        # destination's teleport is still in flight, so it reports a move from the spawn about a
-        # second after the travel. The armed tolerance answers that move by resending the
-        # destination (#2273). Stay through the burst window, then read the client's own camera: a
-        # tolerance that only dropped the move would leave the client at the spawn and fail here,
-        # while a client resynced to the server's destination reads the destination. The retry holds
-        # the read until the resync's packet has reached the client too. Every other leg ends here.
+        # The travel's respawn can put the joined client at the overworld's world spawn while the
+        # destination's teleport is still in flight, so a move from the spawn can arrive about a
+        # second after the travel, and the armed tolerance answers it (#2273). Staying through the
+        # burst window is what makes a kick fail this test instead of a later one. The camera read
+        # then asserts the end state, that the joined client is at the server's destination; it does
+        # not isolate the tolerance's resync, because the client adopts the travel's own teleport
+        # whether or not the tolerance resends the destination. Every other leg ends here.
         if me.on_dedicated_server() and me.loader_name() == "b1.7.3-stationapi" {
             if ctx.elapsed_millis() < burst_until {
                 ctx.not_done()
