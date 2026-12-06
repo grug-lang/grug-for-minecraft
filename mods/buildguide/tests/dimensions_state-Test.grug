@@ -19,6 +19,7 @@ reset_clicks: number = 0
 was_persistent: bool = false
 overworld_before: string = ""
 nether_before: string = ""
+started: bool = false
 start_time: number = 0
 start_day: number = 0
 
@@ -35,9 +36,13 @@ export tick(ctx: TestTickContext) {
         }
         # The clock this test finds, put back at the end: its many frames and the two travels advance
         # the day time, and a capture after it draws a sky-lit backdrop whose colour is the hour
-        # (#2158). Recorded before the first settle, so the whole test's own ticks are undone.
-        start_time = ctx.get_client_level().get_time()
-        start_day = ctx.get_day_time(ctx.get_client_level())
+        # (#2158). Recorded once before the first settle, so the whole test's own ticks are undone
+        # rather than the last settling poll's clock kept.
+        if not started {
+            started = true
+            start_time = ctx.get_client_level().get_time()
+            start_day = ctx.get_day_time(ctx.get_client_level())
+        }
         if not ctx.world_settled() {
             ctx.not_done()
             return
@@ -242,12 +247,15 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
-        if not ctx.set_dimension("the_nether") {
-            # Alpha 1.1.2_01 has only the overworld, so there is no second key to prove.
+        # Alpha 1.1.2_01 has only the overworld, so there is no second key to prove; every other
+        # loader ships the nether and its adapter carries the player there, so a false is a defect.
+        if me.loader_name() == "a1.1.2_01-ornithe" {
+            ctx.assert(not ctx.set_dimension("the_nether"), "Alpha 1.1.2_01 has only the overworld, so the nether answers false.")
             step = 33
             ctx.not_done()
             return
         }
+        ctx.assert(ctx.set_dimension("the_nether"), "The nether travel answers true.")
         step = 17
         ctx.not_done()
         return
