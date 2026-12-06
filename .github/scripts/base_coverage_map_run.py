@@ -6,14 +6,14 @@
 prints the id of the successful run of the base commit on main that uploaded a
 coverage-map-<attempt> artifact, so the coverage job can download it, and nothing when no such run
 exists, which is the same fallback as an error: a base commit without a recorded map has nothing to
-carry over, so the pull request runs every coverage test rather than carry one over. A run on main
-whose head is the base commit is a run of the base commit's own code: a push to main and a dispatch
-check the head out, and a pull request checks out its head merged into its base, which is the head's
-own code when its base is behind it; the coverage job then applies the map against the pull
-request's own core classes and fails the run when a class changed under it, which is the direction
-that runs more. A run that failed, or whose map's retention expired, has no artifact to read. The
-lookup is a read of the GitHub API, and a read that cannot be made answers nothing, which is the
-same fallback as a base that is not there to read.
+carry over, so the pull request runs every coverage test on every loader rather than carry one
+over. A run on main whose head is the base commit is a run of the base commit's own code: a push to
+main and a dispatch check the head out, and a pull request checks out its head merged into its base,
+which is the head's own code when its base is behind it; the coverage job then applies the map
+against the pull request's own core classes and fails the run when a class changed under it, which
+is the direction that runs more. A run that failed, or whose map's retention expired, has no
+artifact to read. The lookup is a read of the GitHub API, and a read that cannot be made answers
+nothing, which is the same fallback as a base that is not there to read.
 """
 
 from __future__ import annotations

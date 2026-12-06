@@ -232,6 +232,47 @@ jobs:
           fi
           echo "base=$base" >> "$GITHUB_OUTPUT"
 
+      # The coverage tests the gate may carry over instead of rerunning (#786). A pull request
+      # carries over only the tests select-coverage-tests.py proves its diff cannot affect, from
+      # the base commit's recorded coverage: a successful run of the base commit on main built the
+      # map from its own per-test exec data and uploaded it as the coverage-map-<attempt> artifact
+      # that base_coverage_map_run.py looks up here. It runs before the selection step below, which
+      # reads its answer: every way to not have both runs every coverage test, before any game
+      # starts, and a pull request then keeps every loader in its matrix, because no map can stand
+      # in for a skipped loader's own core coverage (#2313). Those ways are a push to main and a
+      # dispatch, an unfetchable or unreadable base, a base without a successful run on main that
+      # uploaded a map, and any error, which the scripts answer with the same fallback themselves.
+      # The list goes to the development loader jobs as GRUG_CI_COVERAGE_CARRY_OVER, whose
+      # assertions the run does not rerun, and to the coverage job, which counts the base commit's
+      # recorded coverage of exactly these tests in their place.
+      - name: Choose the coverage tests to carry over
+        id: carry-over
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          # A step only sees the workflow's token when it passes it in: the lookup reads the
+          # runs of the base commit with it.
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          carry=
+          base_run=
+          if [ "$EVENT" = pull_request ]; then
+            if [ -z "$BASE_SHA" ] || ! git fetch --quiet --no-tags --depth=1 origin "$BASE_SHA"; then
+              echo "Carrying over no coverage test: the pull request's base commit '$BASE_SHA' could not be fetched."
+            else
+              base_run=$(python3 .github/scripts/base_coverage_map_run.py "$BASE_SHA") || base_run=
+              if [ -z "$base_run" ]; then
+                echo "Carrying over no coverage test: no successful run of the base commit on main uploaded a coverage map."
+              else
+                carry=$(python3 .github/scripts/select-coverage-tests.py "$BASE_SHA" HEAD) || carry=
+              fi
+            fi
+          else
+            echo "Carrying over no coverage test: this is a $EVENT run, which runs every coverage test."
+          fi
+          echo "carry-over=$carry" >> "$GITHUB_OUTPUT"
+          echo "base-run=$base_run" >> "$GITHUB_OUTPUT"
+
       # What this run selects (#909): the mods a push to main runs and the loaders that run them, as
       # the build and installed matrices; whether the smoke games and the reference job can see the
       # diff; and the mods the jobs that run the suite once run. One script answers for every event,
@@ -242,7 +283,9 @@ jobs:
       # mod and every job. The narrowing is these outputs and the jobs' conditions, never a
       # workflow-level paths filter, which would leave a required check pending on a run that never
       # starts. The checkout is one commit, so only the base commit is fetched, and a diff of two
-      # trees needs no more.
+      # trees needs no more. The carry-over step above has already fetched a pull request's base and
+      # says whether it found a map; one that carries none keeps every loader, because no map can
+      # reconstruct a skipped loader's own core coverage (#2313).
       - name: Choose what this run selects
         id: selection
         env:
@@ -250,13 +293,15 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
           DISPATCH_BASE: ${{ steps.base.outputs.base }}
           COVERAGE_ONLY: ${{ inputs.coverage-only == true }}
+          CARRY_OVER: ${{ steps.carry-over.outputs.carry-over }}
         run: |
           # A dispatch's base is the SHA the step above resolved, a pull request's is its own base
           # commit and a push's is the commit it started from.
           base="${DISPATCH_BASE:-$BASE}"
           # A push to main compares against the commit it started from, which the one commit deep
           # checkout does not hold; a pull request's base is its own commit, the same one the
-          # carry-over and no-tests steps below read. A dispatch's base was fetched by the step above.
+          # carry-over step above and the no-tests step below read. A dispatch's base was fetched by
+          # the step above.
           if [ -n "$base" ] && [ "$EVENT" != workflow_dispatch ] && [ "$EVENT" != schedule ] \
             && ! git fetch --quiet --no-tags --depth=1 origin "$base"; then
             echo "::warning::the $EVENT base '$base' could not be fetched, so this run selects everything."
@@ -265,6 +310,11 @@ jobs:
           args=("$EVENT" "$base")
           if [ "$COVERAGE_ONLY" = 'true' ]; then
             args+=(--coverage-only)
+          fi
+          # A pull request that carries over no coverage test has no map to reconstruct the coverage
+          # of a loader it leaves out, so every loader keeps its job and measures its own (#2313).
+          if [ "$EVENT" = pull_request ] && [ -z "$CARRY_OVER" ]; then
+            args+=(--no-carry-over)
           fi
           python3 .github/scripts/main-selection.py "${args[@]}" > "$RUNNER_TEMP/selection.out" || true
           # A selection that was not written cannot narrow anything, and the fallback is the shape of
@@ -301,45 +351,6 @@ jobs:
           matrix=$(python3 .github/scripts/smoke-selection.py "$EVENT" "$BASE") \
             || matrix=$(python3 .github/scripts/universal_jar.py smoke-matrix)
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
-
-      # The coverage tests the gate may carry over instead of rerunning (#786). A pull request
-      # carries over only the tests select-coverage-tests.py proves its diff cannot affect, from
-      # the base commit's recorded coverage: a successful run of the base commit on main built the
-      # map from its own per-test exec data and uploaded it as the coverage-map-<attempt> artifact
-      # that base_coverage_map_run.py looks up here. Every way to not have both runs every coverage
-      # test, before any game starts: a push to main and a dispatch, an unfetchable or unreadable
-      # base, a base without a successful run on main that uploaded a map, and any error, which
-      # the scripts answer with the same fallback themselves. The list goes to the development
-      # loader jobs as GRUG_CI_COVERAGE_CARRY_OVER, whose assertions the run does not rerun, and
-      # to the coverage job, which counts the base commit's recorded coverage of exactly these
-      # tests in their place.
-      - name: Choose the coverage tests to carry over
-        id: carry-over
-        env:
-          EVENT: ${{ github.event_name }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          # A step only sees the workflow's token when it passes it in: the lookup reads the
-          # runs of the base commit with it.
-          GITHUB_TOKEN: ${{ github.token }}
-        run: |
-          carry=
-          base_run=
-          if [ "$EVENT" = pull_request ]; then
-            if [ -z "$BASE_SHA" ] || ! git fetch --quiet --no-tags --depth=1 origin "$BASE_SHA"; then
-              echo "Carrying over no coverage test: the pull request's base commit '$BASE_SHA' could not be fetched."
-            else
-              base_run=$(python3 .github/scripts/base_coverage_map_run.py "$BASE_SHA") || base_run=
-              if [ -z "$base_run" ]; then
-                echo "Carrying over no coverage test: no successful run of the base commit on main uploaded a coverage map."
-              else
-                carry=$(python3 .github/scripts/select-coverage-tests.py "$BASE_SHA" HEAD) || carry=
-              fi
-            fi
-          else
-            echo "Carrying over no coverage test: this is a $EVENT run, which runs every coverage test."
-          fi
-          echo "carry-over=$carry" >> "$GITHUB_OUTPUT"
-          echo "base-run=$base_run" >> "$GITHUB_OUTPUT"
 
       # Whether the test jobs can be skipped (#785): only when every changed path is prose no test
       # reads (no-tests.py). A pull request and a push to main narrow it, each against the commit
