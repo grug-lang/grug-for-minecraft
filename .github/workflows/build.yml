@@ -1453,8 +1453,9 @@ jobs:
         env:
           GRUG_PREBUILT_GRUG_RS: ${{ github.workspace }}/.grug-ci/libgruggers.a
           # Measurement branch for #2273 only: the leg reads no `mods` input, so the proof narrows
-          # it here to the coverage suite, in the order the suite runs.
-          GRUG_CI_MODS: coverage
+          # it here. run-multiplayer.sh requires tests of coverage and buildcraft from every leg,
+          # so a coverage-only selection reddens the leg on its own check.
+          GRUG_CI_MODS: coverage,buildcraft
           # The coverage suite takes about five minutes on b1.7.3-stationapi, and the 300 s cap
           # stopped it before its last tests while it was still passing them. The cap is the hang
           # detector rather than a second budget, so it leaves room for the suite's growth; the
