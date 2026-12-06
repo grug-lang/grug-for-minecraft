@@ -4,8 +4,11 @@
 # 152 across and 54 down and is a 16-pixel square. A left click with an empty cursor picks the stack
 # up, the way vanilla's pickup does. The screen opens on its own packet and its contents arrive in a
 # later one, and a press the client makes before its own menu holds those contents picks nothing
-# up. The test cannot read that menu, so there is no condition to wait on, and the press is
-# repeated while the diamond is still in the chest and the cursor is empty rather than sent once.
+# up. The test cannot read that menu, so the press is repeated while the diamond is still in the
+# chest and the cursor is empty rather than sent once. A completed pickup reaches the client in two
+# packets too, the carried slot and the chest's own contents, and the carried one can arrive first,
+# so a cursor that already holds the diamond while the chest's copy still shows one is waited on
+# without pressing again.
 # Two slots are pressed: the last one, because a row and a column that are both past the first prove
 # the mapping's reach, and slot 1 at column 1, row 0, which a mapping that swapped row and column
 # would read as slot 3 and pick nothing from, so the pair proves row-major order.
@@ -20,6 +23,7 @@ second_pressed: bool = false
 second_taken: bool = false
 loader: string = ""
 waited: number = 0
+settled: number = 0
 
 export tick(ctx: TestTickContext) {
     if not started {
@@ -60,6 +64,7 @@ export tick(ctx: TestTickContext) {
     level: Level = ctx.get_client_level()
     origin: Vec3 = ctx.get_origin()
     chest: BlockEntity = level.get_block_entity(origin.x(), origin.y(), origin.z()).unwrap()
+    diamond: Item = item(resource_location("minecraft:diamond"))
     if not pressed {
         ctx.assert(chest.get_item_count_in_slot(26) == 1, "The chest should hold the diamond before the click.")
         # The last slot's 16-pixel square starts 152 across and 54 down, so this presses its centre.
@@ -73,6 +78,18 @@ export tick(ctx: TestTickContext) {
     if not first_taken {
         in_hand: Option[Item] = ctx.get_carried_item()
         first_count: number = chest.get_item_count_in_slot(26)
+        # The pickup's carried slot can reach the client a packet before the chest's own contents,
+        # so a cursor that already holds the diamond while the chest's copy still shows one is that
+        # pair arriving apart, and waiting is what settles it: a press here would take the diamond
+        # off the cursor again.
+        if first_count == 1 and in_hand.has() and equals(in_hand.unwrap(), diamond) {
+            settled = settled + 1
+            # 40 ticks is a few frames at the runner's speed and far longer than a localhost round
+            # trip, so a chest copy that never catches up is reported quickly.
+            ctx.assert(settled < 40, "The chest's client copy should catch up with the cursor's pickup.")
+            ctx.not_done()
+            return
+        }
         # A press the client makes before its own menu holds the chest's contents picks nothing
         # up, and the test cannot read that menu, so it repeats the press while the slot still
         # holds the diamond and the cursor is empty: those are the states a retry can fix.
@@ -92,7 +109,7 @@ export tick(ctx: TestTickContext) {
         }
         ctx.assert(first_count == 0, "The click should have emptied the chest's last slot.")
         ctx.assert(in_hand.has(), "The chest's last slot is empty but the cursor is empty: the diamond went missing.")
-        ctx.assert(equals(in_hand.unwrap(), item(resource_location("minecraft:diamond"))), "The cursor should hold the chest's diamond.")
+        ctx.assert(equals(in_hand.unwrap(), diamond), "The cursor should hold the chest's diamond.")
         ctx.clear_carried_item()
         first_taken = true
         ctx.not_done()
@@ -108,12 +125,20 @@ export tick(ctx: TestTickContext) {
         ctx.assert(not ctx.click_screen(left_second + 34, top_second + 26, 0), "A press no overlay took should answer false.")
         second_pressed = true
         waited = 0
+        settled = 0
         ctx.not_done()
         return
     }
     if not second_taken {
         second_hand: Option[Item] = ctx.get_carried_item()
         second_count: number = chest.get_item_count_in_slot(1)
+        # Slot 1's pickup has the same two packets, so its chest copy is waited on as well.
+        if second_count == 1 and second_hand.has() and equals(second_hand.unwrap(), diamond) {
+            settled = settled + 1
+            ctx.assert(settled < 40, "The chest's client copy should catch up with the cursor's pickup.")
+            ctx.not_done()
+            return
+        }
         if second_count == 1 and not second_hand.has() {
             waited = waited + 1
             ctx.assert(waited < 400, "The click should take slot 1's diamond and put it on the cursor.")
@@ -128,7 +153,7 @@ export tick(ctx: TestTickContext) {
         }
         ctx.assert(second_count == 0, "The click should have emptied slot 1.")
         ctx.assert(second_hand.has(), "Slot 1 is empty but the cursor is empty: the diamond went missing.")
-        ctx.assert(equals(second_hand.unwrap(), item(resource_location("minecraft:diamond"))), "The cursor should hold slot 1's diamond.")
+        ctx.assert(equals(second_hand.unwrap(), diamond), "The cursor should hold slot 1's diamond.")
         ctx.clear_carried_item()
         second_taken = true
     }
