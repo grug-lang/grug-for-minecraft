@@ -10,15 +10,16 @@ package net.grug.minecraft.stationapi.server;
  * the player. While this guard is armed, an over-limit move is answered by resending the server's
  * position, which the client adopts, and the offending move is dropped.
  *
- * <p>The guard ends after {@link #CALM} position packets in a row inside the limit, because that
- * run is the client settled at the destination rather than a queued spawn move. A look-only packet
- * neither counts nor ends it: a client that stands still after the travel sends those every tick,
- * and ending the tolerance on one of them let the burst that follows kick the player (#2273). A
- * tolerated over-limit move starts the run again, so the count ends the travel only once the burst
- * has stopped. {@link #LIMIT} bounds how many over-limit moves one arm tolerates, so a client that
- * never reaches the destination falls back to the game's own disconnect. Only {@code
- * set_dimension}'s test travel arms it, so an ordinary portal travel and a real over-limit move
- * keep the game's check.
+ * <p>A travel whose burst raced ends once the client has echoed a tolerated answer and no queued
+ * move is left behind it: the echo is the client at the destination, so the packet handler disarms
+ * there. A travel that never raced has no such echo, and a client standing still sends only
+ * look-only packets, which cannot end a run of position packets. {@link #BUDGET} therefore bounds
+ * every arm by counting every move packet, look-only ones included; without it the guard outlived
+ * the travel and a later over-limit move was resynced instead of disconnected (#2273). {@link
+ * #CALM} ends an arm that settled into position packets, {@link #LIMIT} bounds how many over-limit
+ * moves one arm tolerates, and a respawn clears it, so beyond these bounds the game's own
+ * disconnect answers. Only {@code set_dimension}'s test travel arms it, so an ordinary portal
+ * travel and a real over-limit move keep the game's check.
  */
 public final class GrugDimensionMove {
     /** How many over-limit moves one travel tolerates before the game's own check answers. */
@@ -32,15 +33,25 @@ public final class GrugDimensionMove {
      */
     public static final int CALM = 20;
 
+    /**
+     * How many move packets one arm handles before it ends on its own. A joined client sends a move
+     * packet every tick, a look-only one included, so this ends a travel that never raced even
+     * though its look-only packets can never start the calm run. The count restarts at every
+     * tolerated move, because the queued burst around it is what the remaining budget is for.
+     */
+    public static final int BUDGET = 100;
+
     private boolean armed;
     private int tolerated;
     private int calm;
+    private int packets;
 
     /** Arms the guard for one test travel and starts its counts again. */
     public void arm() {
         armed = true;
         tolerated = 0;
         calm = 0;
+        packets = 0;
     }
 
     /** Ends the tolerance, as a respawn does. */
@@ -48,6 +59,7 @@ public final class GrugDimensionMove {
         armed = false;
         tolerated = 0;
         calm = 0;
+        packets = 0;
     }
 
     /** Whether a travel is still being tolerated. */
@@ -80,12 +92,26 @@ public final class GrugDimensionMove {
         }
         tolerated++;
         calm = 0;
+        packets = 0;
         return true;
     }
 
     /**
+     * One move packet handled while the guard is armed, look-only or not. The {@link #BUDGET}-th
+     * packet since the arm or the last tolerated move ends the tolerance, so an arm cannot outlive
+     * the travel's burst when the client never reports a position packet. The packet handler calls
+     * this only while the guard is armed, so it needs no armed check of its own.
+     */
+    public void observePacket() {
+        packets++;
+        if (packets >= BUDGET) {
+            disarm();
+        }
+    }
+
+    /**
      * One packet inside the limit: a position packet counts toward {@link #CALM}, while a look-only
-     * packet does nothing, so a client reporting only its look cannot settle or end the travel. The
+     * packet does nothing here, so a client reporting only its look cannot settle the travel. The
      * {@link #CALM}-th position packet in a row ends the tolerance. The packet handler calls this
      * only while the guard is armed, so it needs no armed check of its own.
      */

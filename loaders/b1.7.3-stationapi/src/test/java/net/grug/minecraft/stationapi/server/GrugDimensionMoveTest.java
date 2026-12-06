@@ -8,9 +8,9 @@ import org.junit.jupiter.api.Test;
 
 /**
  * The state machine of the dimension-travel tolerance (#2273): an armed travel tolerates a bounded
- * run of over-limit moves, a run of in-limit position packets after the landing ends it, look-only
- * packets neither count nor end it, and an unarmed or exhausted guard leaves the game's own
- * disconnect in place.
+ * run of over-limit moves, a run of in-limit position packets after the landing ends it, a packet
+ * budget ends an arm whose still client never sends a position packet, look-only packets cannot
+ * start the calm run, and an unarmed or exhausted guard leaves the game's own disconnect in place.
  */
 class GrugDimensionMoveTest {
 
@@ -90,6 +90,46 @@ class GrugDimensionMoveTest {
         assertFalse(
                 move.isArmed(), "a travel that never raced must not keep tolerating later moves");
         assertFalse(move.tolerateOverLimit());
+    }
+
+    @Test
+    void aStillClientEndsTheArmAfterThePacketBudget() {
+        GrugDimensionMove move = new GrugDimensionMove();
+        move.arm();
+
+        for (int i = 1; i < GrugDimensionMove.BUDGET; i++) {
+            move.observePacket();
+            move.moveInLimit(false);
+        }
+        assertTrue(
+                move.isArmed(),
+                "an idle client's look-only packets keep the arm through the burst window");
+
+        move.observePacket();
+        assertFalse(
+                move.isArmed(),
+                "the budget ends a travel whose still client never reports a position packet");
+        assertFalse(
+                move.tolerateOverLimit(), "the ordinary check is back after the arm's bounded end");
+    }
+
+    @Test
+    void aToleratedMoveRestartsThePacketBudget() {
+        GrugDimensionMove move = new GrugDimensionMove();
+        move.arm();
+
+        for (int i = 1; i < GrugDimensionMove.BUDGET; i++) {
+            move.observePacket();
+        }
+        assertTrue(move.tolerateOverLimit(), "the burst move is still inside the first budget");
+
+        for (int i = 1; i < GrugDimensionMove.BUDGET; i++) {
+            move.observePacket();
+        }
+        assertTrue(move.isArmed(), "the tolerated move started the budget again");
+
+        move.observePacket();
+        assertFalse(move.isArmed(), "the restarted budget ends the arm");
     }
 
     @Test
