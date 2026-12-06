@@ -1,7 +1,8 @@
 # Covers Level.has_neighbor_signal(), the redstone query the redstone engine needs.
-# A redstone torch does not power the block it is attached to, but it does power the block above
-# it, so a torch placed on top of a stone block should make the block above the torch report a
-# signal. A block far from any torch should not.
+# A redstone torch powers the block above it and not the block it is attached to, and a powered
+# redstone wire powers the block it lies on. A lever and a button are off until a player flips or
+# presses them, so neither powers anything. Every one of the five loaders has all five blocks and
+# answers these with its own redstone code, so every assertion below runs on every loader.
 export tick(ctx: TestTickContext) {
     level: Level = ctx.get_client_level()
     origin: Vec3 = ctx.get_origin()
@@ -13,6 +14,7 @@ export tick(ctx: TestTickContext) {
     level.place_block(x, y + 1, z, "minecraft:redstone_torch")
 
     ctx.assert(level.has_neighbor_signal(x, y + 2, z), "The block above a redstone torch should be powered.")
+    ctx.assert(not level.has_neighbor_signal(x, y, z), "The block a redstone torch is attached to should not be powered.")
 
     ctx.assert(not level.has_neighbor_signal(x + 8, y + 8, z + 8), "A block away from any torch should not be powered.")
 
@@ -21,30 +23,43 @@ export tick(ctx: TestTickContext) {
     level.place_block(x + 10, y, z, "grug:coverage_block")
     ctx.assert(not level.has_neighbor_signal(x + 9, y, z), "A stone and a grug block should not power a neighbour.")
 
-    # The other power sources the host models, each alone in the air so that nothing can power it:
-    # the block under a torch is the torch's own attachment, a wire with no source is off, and a
-    # lever and a button are off until a player flips or presses them. A wire beside a lit torch is
-    # powered, and one beside an off lever is not. The game's own redstone code decides these too,
-    # so the host is the only loader asked here (#2237).
-    if me.loader_name() == "smoketest" {
-        level.place_block(x, y + 11, z, "minecraft:redstone_torch")
-        ctx.assert(not level.has_neighbor_signal(x, y + 10, z), "The block under a torch should not be powered by it.")
+    # Each part below sits on a stone support, so it stays attached, and the query is the block it
+    # lies on. A wire with no source is off, a lever and a button are off until a player flips or
+    # presses them, a wire beside a lit torch is on, and one beside an off lever is not.
+    level.place_block(x, y + 19, z + 2, "minecraft:stone")
+    level.place_block(x, y + 20, z + 2, "minecraft:redstone_wire")
+    ctx.assert(not level.has_neighbor_signal(x, y + 19, z + 2), "A wire with no source should not power the block it lies on.")
 
-        level.place_block(x + 14, y + 20, z, "minecraft:redstone_wire")
-        ctx.assert(not level.has_neighbor_signal(x + 15, y + 20, z), "A wire with no source should not power its neighbour.")
+    # A lever can attach to a solid block on any side or below, and a button to one of its four
+    # sides, so each gets a stone wall on every side as well as a floor.
+    level.place_block(x + 4, y + 19, z + 2, "minecraft:stone")
+    level.place_block(x + 3, y + 20, z + 2, "minecraft:stone")
+    level.place_block(x + 5, y + 20, z + 2, "minecraft:stone")
+    level.place_block(x + 4, y + 20, z + 1, "minecraft:stone")
+    level.place_block(x + 4, y + 20, z + 3, "minecraft:stone")
+    level.place_block(x + 4, y + 20, z + 2, "minecraft:lever")
+    ctx.assert(not level.has_neighbor_signal(x + 4, y + 19, z + 2), "A lever that is off should not power the block under it.")
 
-        level.place_block(x + 18, y + 20, z, "minecraft:lever")
-        ctx.assert(not level.has_neighbor_signal(x + 19, y + 20, z), "A lever that is off should not power its neighbour.")
+    level.place_block(x + 8, y + 19, z + 2, "minecraft:stone")
+    level.place_block(x + 7, y + 20, z + 2, "minecraft:stone")
+    level.place_block(x + 9, y + 20, z + 2, "minecraft:stone")
+    level.place_block(x + 8, y + 20, z + 1, "minecraft:stone")
+    level.place_block(x + 8, y + 20, z + 3, "minecraft:stone")
+    level.place_block(x + 8, y + 20, z + 2, "minecraft:stone_button")
+    ctx.assert(not level.has_neighbor_signal(x + 8, y + 19, z + 2), "A button that is not pressed should not power the block under it.")
 
-        level.place_block(x + 22, y + 20, z, "minecraft:stone_button")
-        ctx.assert(not level.has_neighbor_signal(x + 23, y + 20, z), "A button that is not pressed should not power its neighbour.")
+    level.place_block(x + 12, y + 19, z + 2, "minecraft:stone")
+    level.place_block(x + 12, y + 20, z + 2, "minecraft:redstone_torch")
+    level.place_block(x + 13, y + 19, z + 2, "minecraft:stone")
+    level.place_block(x + 13, y + 20, z + 2, "minecraft:redstone_wire")
+    ctx.assert(level.has_neighbor_signal(x + 13, y + 19, z + 2), "A wire beside a lit torch should power the block it lies on.")
 
-        level.place_block(x + 26, y + 20, z, "minecraft:redstone_torch")
-        level.place_block(x + 27, y + 20, z, "minecraft:redstone_wire")
-        ctx.assert(level.has_neighbor_signal(x + 28, y + 20, z), "A wire beside a lit torch should power its neighbour.")
-
-        level.place_block(x + 32, y + 20, z, "minecraft:lever")
-        level.place_block(x + 33, y + 20, z, "minecraft:redstone_wire")
-        ctx.assert(not level.has_neighbor_signal(x + 34, y + 20, z), "A wire beside an off lever should not power its neighbour.")
-    }
+    level.place_block(x + 2, y + 19, z + 6, "minecraft:stone")
+    level.place_block(x + 1, y + 20, z + 6, "minecraft:stone")
+    level.place_block(x + 2, y + 20, z + 5, "minecraft:stone")
+    level.place_block(x + 2, y + 20, z + 7, "minecraft:stone")
+    level.place_block(x + 2, y + 20, z + 6, "minecraft:lever")
+    level.place_block(x + 3, y + 19, z + 6, "minecraft:stone")
+    level.place_block(x + 3, y + 20, z + 6, "minecraft:redstone_wire")
+    ctx.assert(not level.has_neighbor_signal(x + 3, y + 19, z + 6), "A wire beside an off lever should not power the block it lies on.")
 }
