@@ -7,6 +7,8 @@
 # markers after the first tick, so the markers are gone by the reload. Two stones stand in the box's
 # interior columns, one below its bottom, in columns only the group's box reaches; the first is
 # mined before the reload and the second after it, which fails if the box was not read back.
+# The room is asked for a radius of 6, whose ceiling at the feet plus 13 clears the box whose top is
+# at the feet plus 10; the default radius of 3 would put the ceiling through the box.
 # load_nbt replaces the block entity with one loaded from its own NBT, so init runs again on the
 # next tick and reads the saved numbers; round_trip_nbt would not, because it keeps the same grug
 # entity.
@@ -21,7 +23,7 @@ export tick(ctx: TestTickContext) {
     z: number = Math.floor(origin.z())
 
     # The clicked marker is the group's north-east corner, and the group runs 4 west and 4 south of
-    # it, with the group's up marker 2 above it, so the group is 5 by 3 by 5 around the player.
+    # it, with the group's up marker 2 above it, so the group is 5 by 3 by 5 above the player.
     # The quarry is the clicked marker's north neighbour.
     qx: number = x + 2
     qy: number = y + 2
@@ -30,6 +32,8 @@ export tick(ctx: TestTickContext) {
     box_z: number = z - 2
 
     if step == 0 {
+        # A radius of 6 holds the box: its ceiling is the feet plus 13 and the box's top is plus 10.
+        ctx.set_box_radius(6)
         level.place_block(x + 2, y + 2, z - 2, "grug:marker")
         level.place_block(x - 2, y + 2, z - 2, "grug:marker")
         level.place_block(x + 2, y + 4, z - 2, "grug:marker")
