@@ -6950,6 +6950,8 @@ static char current_test_mod[128];
 static bool overlay_drawn;
 static bool overlay_first_frame_recorded, overlay_first_frame_cleared;
 static double overlay_screen_serial;
+static double overlay_pass_serial;  // 0 while no OverlayRenderContext pass is open
+static double overlay_pass_count;   // the serial the last opened pass took, which never repeats
 static double overlay_mouse_x, overlay_mouse_y;
 static bool overlay_pass_drew;
 static bool overlay_key_held;
@@ -7040,9 +7042,12 @@ static void render_overlays(void) {
     for (size_t i = 0; i < noverlays; i++) {
         if (overlay_disabled(overlays[i].path)) continue;
         overlay_pass_drew = false;
+        overlay_pass_serial = ++overlay_pass_count;
         uint64_t context = new_obj(K_OVERLAY_RENDER);
+        objs[context - 1].x = overlay_pass_serial;
         union grug_value arg = id(context);
         call_overlay_export(overlays[i].entity, overlay_render_fn, &arg, 1);
+        overlay_pass_serial = 0;
         if (overlay_pass_drew && !strcmp(overlays[i].mod, current_test_mod)) overlay_drawn = true;
     }
 }
@@ -7152,7 +7157,8 @@ static union grug_value option_of_carried(void) {
 }
 
 static bool render_context(uint64_t handle) {
-    return get_obj(handle, K_OVERLAY_RENDER) != NULL;
+    struct obj* o = get_obj(handle, K_OVERLAY_RENDER);
+    return o && overlay_pass_serial != 0 && o->x == overlay_pass_serial;
 }
 static union grug_value ORC_screen_width(ARGS) { UNUSED; if (!render_context(a[0]._id)) return fail("OverlayRenderContext.screen_width: not a render pass"); return num(gui_geometry(4)); }  // SMOKETEST_EXCL_BRANCH: no committed test reads an overlay context outside the export that was passed it
 REGISTER("OverlayRenderContext", "screen_width", ORC_screen_width);
@@ -8204,7 +8210,7 @@ REGISTER("ScreenInitContext", "screen_height", SIC_screen_height);
 static union grug_value SWC_widget(ARGS) {
     UNUSED;
     struct obj* c = get_obj(a[0]._id, K_SCREEN_WIDGET_CTX);
-    if (!c || !c->open || widget_ctx_running != a[0]._id)  // SMOKETEST_EXCL_BRANCH: a saved context is one whose call returned, which !c->open refuses, so the arms no committed test takes are a handle grug's type check cannot pass and a context that is still open but is not this call's
+    if (!c || !c->open || widget_ctx_running != a[0]._id)  // SMOKETEST_EXCL_BRANCH: a saved context is one whose call returned, which !c->open refuses and the stale-widget test takes, so the arms no committed test takes are a handle grug's type check cannot pass and an open context that is not this call's; ask_widget_changed is only called from the click dispatch, which never nests, so an open context is always the current one
         return fail("ScreenWidgetContext.widget: A screen_widget_changed context is only valid while the export it was passed to is running. A context saved in a member variable and used later is refused.");
     return id((uint64_t) c->x);
 }
@@ -8403,7 +8409,7 @@ static double estimated_text_width(const char* text) {
 }
 static union grug_value ORC_text_width(ARGS) {
     UNUSED;
-    if (!render_context(a[0]._id)) return fail("OverlayRenderContext.text_width: not a render pass");  // SMOKETEST_EXCL_BRANCH: no committed test reads an overlay context outside the export that was passed it
+    if (!render_context(a[0]._id)) return fail("OverlayRenderContext.text_width: not a render pass");
     stubbed = true;  // see estimated_text_width: this is not the game's font
     return num(estimated_text_width(a[1]._string));
 }
@@ -8635,12 +8641,15 @@ static void mod_screen_render(void) {
     free(widgets);
     if (open_owned_screen != s || !s->open || s->generation != generation) return;
     if (screen_render_fn != UINT64_MAX) {
+        overlay_pass_serial = ++overlay_pass_count;
         uint64_t c = new_obj(K_OVERLAY_RENDER);
+        objs[c - 1].x = overlay_pass_serial;
         union grug_value arg = id(c);
         // A mod-owned screen's own frame is what its test waits on: the game marks the overlay
         // drawn when it draws such a frame (GrugOwnedScreens.noteScreenFrame), not when a container
         // screen draws an overlay, so this pass sets the same mark after it draws the screen.
         call_screen_export(s, screen_render_fn, &arg, 1);
+        overlay_pass_serial = 0;
         // screen_render may have closed or reopened the screen, and the drawn mark belongs to the
         // open time this frame began in, not to the one a reopen started (#1885).
         if (open_owned_screen != s || !s->open || s->generation != generation) return;

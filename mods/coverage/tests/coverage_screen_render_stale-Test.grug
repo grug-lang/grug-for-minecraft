@@ -1,0 +1,103 @@
+# An OverlayRenderContext saved by an earlier screen_render and used by a later one is refused: a
+# context is valid only during the export it was passed to, which is what the class states (#2299).
+# The overlay keeps the first frame's context, and P arms the next frame to measure the title with
+# it. That frame writes screen_probe/before.txt and, only when the saved context is accepted, the
+# after marker; a refused call stops the export, so the test waits for the before marker and asserts
+# the after one was never written.
+# A loader without a screen host answers an err to Screen.open, so the test returns early there.
+# It ends early on the dedicated server too, whose joined client owns the screen. A loader run also
+# skips it, as coverage_screen_click_below_half skips its stale-widget arm: core's Java
+# requireOverlayRenderContext reports a mod-tree defect for this deliberate misuse, and that would
+# fail the leg, so the smoketest host's own refusal is what the test proves.
+started: bool = false
+step: number = 0
+waited: number = 0
+screen_waited: number = 0
+
+export init(ctx: TestInitContext) {
+    # The settle wait and the screen guard together pass the default 200 ticks.
+    ctx.set_max_ticks(2000)
+}
+
+export tick(ctx: TestTickContext) {
+    if not started {
+        started = true
+        if not me.owned_screens_supported() or not me.world_overlay_supported() or me.on_dedicated_server() {
+            return
+        }
+        if me.loader_name() != "smoketest" {
+            return
+        }
+        files: File = File.open(r"files")
+        # The writable directory outlives a run, so both markers start empty.
+        files.write_text("screen_probe/before.txt", "")
+        files.write_text("screen_probe/after.txt", "")
+        ctx.not_done()
+        return
+    }
+
+    if step == 0 {
+        if not ctx.world_settled() {
+            waited = waited + 1
+            ctx.assert(waited < 1000, "The world should settle before the screen opens.")
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        if ctx.screen_open() {
+            screen_waited = screen_waited + 1
+            ctx.assert(screen_waited < 200, "No screen should be open before the test opens its own.")
+            ctx.not_done()
+            return
+        }
+        screen_waited = 0
+        # H is the overlay's open key.
+        ctx.press_world_key(72, false)
+        step = 1
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    if step == 1 {
+        if not ctx.screen_open() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "H should open the coverage screen.")
+            ctx.not_done()
+            return
+        }
+        # The first frame keeps the context a later frame will use, so the arm waits for that frame.
+        if not ctx.overlay_drawn() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The coverage screen should draw a frame before its context is saved.")
+            ctx.not_done()
+            return
+        }
+        # P arms the next frame's screen_render to use the saved context.
+        ctx.press_screen_key(80, false, false, true)
+        step = 2
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    if step == 2 {
+        files: File = File.open(r"files")
+        before: string = files.read_text("screen_probe/before.txt").unwrap()
+        after: string = files.read_text("screen_probe/after.txt").unwrap()
+        if before == "" {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The frame should use the saved context and write the before marker.")
+            ctx.not_done()
+            return
+        }
+        ctx.assert(before == "before", "The before marker should be written before the saved context is used.")
+        ctx.assert(after == "", "The saved render context should be refused before the after marker is written.")
+        ctx.close_screen()
+        step = 3
+        ctx.not_done()
+        return
+    }
+
+    ctx.assert(not ctx.screen_open(), "The test's own close should leave no screen open.")
+}

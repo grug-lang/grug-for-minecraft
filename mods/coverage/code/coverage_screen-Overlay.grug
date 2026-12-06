@@ -80,6 +80,11 @@ kept_row: Option[ListRowResponse] = Option.new()
 kept_widget_ctx: Option[ScreenWidgetContext] = Option.new()
 stale_widget_once: bool = false
 
+# An OverlayRenderContext kept from the first frame and used again by a later screen_render, which
+# the host refuses, as the context's own class states; P arms the use so one test reads it (#2299).
+kept_render_ctx: Option[OverlayRenderContext] = Option.new()
+stale_render_once: bool = false
+
 # What the screen's own Escape does to the text field: 0 nothing, 1 rewrites the field's text and
 # moves to 2, 2 deactivates the field and moves to 3, and 3 writes what the field still holds to
 # `screen_typing/left.txt` when Left is pressed. A test arms 1 with O before it opens the screen, so
@@ -410,6 +415,18 @@ export screen_render(ctx: OverlayRenderContext) {
         ctx.draw_text("other screen", 10, 10, Color.rgb(255, 255, 255))
         return
     }
+    # A render context saved by an earlier frame is refused in the frame that uses it: the export
+    # writes the before marker and the refusing call stops it before the after marker (#2299). The
+    # first frame keeps its own context, which is the one a later frame uses.
+    if stale_render_once and kept_render_ctx.has() {
+        stale_render_once = false
+        _stack_write("screen_probe/before.txt", "before")
+        kept_render_ctx.unwrap().text_width("coverage screen")
+        _stack_write("screen_probe/after.txt", "after")
+    }
+    if not kept_render_ctx.has() {
+        kept_render_ctx.set(ctx)
+    }
     screen_renders = screen_renders + 1
     if render_reopen_once {
         render_reopen_once = false
@@ -576,6 +593,12 @@ export screen_key(ctx: OverlayKeyContext) {
     # uses after the call returned (#2237).
     if key == 84 {
         stale_widget_once = true
+        return
+    }
+    # P arms the next screen_render to use the first frame's render context, which the host refuses
+    # because the call it was passed to has returned (#2299).
+    if key == 80 {
+        stale_render_once = true
         return
     }
     # I and U move the button's left edge to the two doubles whose rounding a click test separates:
