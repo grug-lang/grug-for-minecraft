@@ -1,8 +1,12 @@
 # BuildCraft 2.2.14's TileQuarry, as far as its facing, its box, its energy, the frame it builds
-# around its box and the mining its arm does inside it go: the arm's drawing and its saving are later
-# pieces of #1543.
+# around its box, the mining its arm does inside it and the state all of that keeps across a world
+# reload go: the arm's drawing is step 5 of #1543.
 # The block's placed export saves the metadata as "meta", 2 to 5 as Orientations numbers the side the
 # front faces, and 0 for a quarry nothing placed, which BlockQuarry.a(side, meta) draws like a 3.
+# TileQuarry.writeToNBT saves the box, the tile's target, whether it has an arm (and that arm's own
+# numbers) and the provider's configuration, and TileQuarry.readFromNBT reads them in that order.
+# Everything the reference derives again on the next tick, such as the blueprint builder, whether
+# the box is done and isDigging, is not saved here either.
 
 # The time of the last energy loss: SafeTimeTracker's lastMark, which is not saved, so it starts again
 # at 0 whenever the quarry's chunk is loaded.
@@ -25,6 +29,7 @@ work_mark: number = 0
 # PowerProvider.configure's minimum activation energy: TileQuarry.doWork sets 25 while it builds the
 # frame and 50 once it mines, and the receptor's doWork runs only with at least that much stored.
 # configure's two received-energy numbers are the host's business, as the power pipes' own gap says.
+# The reference's savePowerProvider writes minActivationEnergy with the tile, so it is saved here too.
 min_activation: number = 25
 
 # TileQuarry.createUtilsIfNeeded makes the arm once the frame is done, and loadArm joins it to the
@@ -36,8 +41,11 @@ in_process: bool = false
 next_found: bool = false
 
 # EntityMechanicalArm: the head's position, its target, the angle towards it and whether it is still
-# moving across (xz) or up and down (y). sizeX is the number findTarget falls back to when the box has
-# no block to mine. None of it is saved yet, so a reloaded quarry starts its arm over.
+# moving across (xz) or up and down (y). size_x and size_z are the reference's two sizes after its
+# constructor swaps them, which draw the x and z bars and give findTarget's fallback its half size.
+# They, the head, the target, the angle, the progression flags and base_y are saved, as the reference
+# saves its arm's NBT with the tile. speed is not a member here: the quarry's own tick moves the head,
+# and a reloaded arm never moves by its own tick before the quarry sets in_process again.
 head_x: number = 0
 head_y: number = 0
 head_z: number = 0
@@ -45,7 +53,9 @@ arm_target_x: number = 0
 arm_target_y: number = 0
 arm_target_z: number = 0
 arm_angle: number = 0
-arm_size: number = 0
+arm_size_x: number = 0
+arm_size_z: number = 0
+arm_base_y: number = 0
 arm_xz: bool = false
 arm_y: bool = false
 
@@ -55,6 +65,13 @@ tile_target_x: number = 0
 tile_target_y: number = 0
 tile_target_z: number = 0
 
+# Whether the box needs no more work: a valid saved box, a save from before the port saved the box
+# sizes (which uses the default area, as the reference's loadDefaultBoundaries does for a save with no
+# box), or a box set on an earlier tick. A fresh quarry searches the six neighbours for a Land Mark
+# on its first tick, which the reference's loadDefaultBoundaries allows only there.
+box_ready: bool = false
+box_default: bool = false
+
 # The block BluePrintBuilder.findNextBlock found: its coordinates, and whether it is a frame to be
 # placed rather than a block to be cleared.
 found_x: number = 0
@@ -63,9 +80,12 @@ found_z: number = 0
 found_frame: bool = false
 
 # The provider the constructor configures holds at most 7000, and the reference saves it with the
-# tile, which the energy host functions do too.
+# tile, which the energy host functions do too. TileQuarry.readFromNBT runs before this when the tile
+# is created from a save, so the arm and the provider's activation are read here, before the first
+# tick derives the builder again.
 export init(ctx: BlockEntityInitContext) {
     ctx.set_power_receiver(7000)
+    _load()
 }
 
 # BlockQuarry.a(side, meta): the front on the side the metadata names, the top texture on the top and
@@ -84,11 +104,15 @@ export render(ctx: RenderContext) {
 }
 
 export tick() {
-    # TileQuarry.setBoundaries with the default area. The reference does it when the quarry first needs
-    # its box, which only the block's own position and metadata decide, so the first tick gives the
-    # same box. A nearby laser marker's area, which the reference prefers, is a later piece.
-    if me.get_saved_number("box_set") == 0 {
-        _set_default_box()
+    if not box_ready {
+        # A fresh quarry searches a Land Mark first, and so does one saved before its box was set,
+        # which is the reference's answer to a box it read uninitialized. A save whose box cannot be
+        # rebuilt takes the default area, as loadDefaultBoundaries does for a save with no box.
+        if box_default {
+            _set_default_box()
+        } else {
+            _set_boundaries()
+        }
     }
     if not builder_ready {
         _create_utils_if_needed()
@@ -131,6 +155,80 @@ export tick() {
     }
 }
 
+# TileQuarry.setBoundaries. It prefers the area of a Land Mark among the six neighbours, in
+# Utils.getNearbyAreaProvider's order, and takes the first one it finds even when that area is too
+# small: a box narrower than 3 on x or z is replaced by the default area at the quarry itself, and a
+# box shorter than 5 is raised to 5. A box the marker gave keeps its own x and z corner; only the
+# default goes to the side the quarry does not face.
+# The reference calls a.removeFromWorld() on the provider it used, which clears an adopted Land Mark
+# group. The port cannot clear a group yet, so an adopted group stays in the world (#2084).
+local _set_boundaries() {
+    marker_opt: Option[BlockEntity] = _nearby_marker()
+    if not marker_opt.has() {
+        _set_default_box()
+        return
+    }
+
+    marker: BlockEntity = marker_opt.unwrap()
+    x_min: number = marker.get_saved_number("x_min")
+    z_min: number = marker.get_saved_number("z_min")
+    x_size: number = marker.get_saved_number("x_max") - x_min + 1
+    y_size: number = marker.get_saved_number("y_max") - marker.get_saved_number("y_min") + 1
+    z_size: number = marker.get_saved_number("z_max") - z_min + 1
+    if x_size < 3 or z_size < 3 {
+        _set_default_box()
+        return
+    }
+    if y_size < 5 {
+        y_size = 5
+    }
+    _set_box(x_min, z_min, x_size, y_size, z_size)
+}
+
+# Utils.getNearbyAreaProvider: the first IAreaProvider among the six neighbours, in the order east,
+# west, south, north, up, down. Only the Land Mark is one in the reference's factory, so the block is
+# asked by name before its block entity, and a marker whose entity is not readable is passed over. A
+# marker that is not linked answers a one-block area, which _set_boundaries rejects as too small.
+local _nearby_marker() Option[BlockEntity] {
+    if level.get_block(x + 1, y, z) == "grug:marker" {
+        east: Option[BlockEntity] = level.get_block_entity(x + 1, y, z)
+        if east.has() {
+            return east
+        }
+    }
+    if level.get_block(x - 1, y, z) == "grug:marker" {
+        west: Option[BlockEntity] = level.get_block_entity(x - 1, y, z)
+        if west.has() {
+            return west
+        }
+    }
+    if level.get_block(x, y, z + 1) == "grug:marker" {
+        south: Option[BlockEntity] = level.get_block_entity(x, y, z + 1)
+        if south.has() {
+            return south
+        }
+    }
+    if level.get_block(x, y, z - 1) == "grug:marker" {
+        north: Option[BlockEntity] = level.get_block_entity(x, y, z - 1)
+        if north.has() {
+            return north
+        }
+    }
+    if level.get_block(x, y + 1, z) == "grug:marker" {
+        up: Option[BlockEntity] = level.get_block_entity(x, y + 1, z)
+        if up.has() {
+            return up
+        }
+    }
+    if level.get_block(x, y - 1, z) == "grug:marker" {
+        down: Option[BlockEntity] = level.get_block_entity(x, y - 1, z)
+        if down.has() {
+            return down
+        }
+    }
+    return Option.new()
+}
+
 # The default area is 11 by 5 by 11 from the quarry's own coordinates, and the box starts on the side
 # the quarry does not face: Orientations.values()[meta].reverse() is the placer's orientation, which
 # is XPos for a front on the west.
@@ -152,9 +250,19 @@ local _set_default_box() {
         box_x = x - 4 - 1
         box_z = z - 9 - 2
     }
+    _set_box(box_x, box_z, 11, 5, 11)
+}
 
+# Box.initialize: the box's corner on x and z and its three sizes. The box's y is not kept because
+# nothing reads it: the blueprint builder and the arm start at the quarry's own y and only take the
+# box's height, as the reference does with this.k and bluePrintBuilder.bluePrint.sizeY.
+local _set_box(box_x: number, box_z: number, size_x: number, size_y: number, size_z: number) {
+    box_ready = true
     me.set_saved_number("box_x", box_x)
     me.set_saved_number("box_z", box_z)
+    me.set_saved_number("box_size_x", size_x)
+    me.set_saved_number("box_size_y", size_y)
+    me.set_saved_number("box_size_z", size_z)
     me.set_saved_number("box_set", 1)
     me.redraw()
 }
@@ -188,17 +296,27 @@ local _create_utils_if_needed() {
 
 # TileQuarry.createArm: the arm hangs from the top of the box at the box's first corner, 0.75 in
 # from both sides, with its head two blocks below. The constructor points it at its own head and then
-# clears both progression flags, so it does not move until findTarget sets a target.
+# clears both progression flags, so it does not move until findTarget sets a target. Its two
+# constructor sizes are the box's sizeZ - 2 + 0.5 and sizeX - 2 + 0.5, and the constructor swaps them
+# into sizeX and sizeZ, which is why the z bar's size becomes the x bar's.
 local _create_arm() {
+    box_x: number = me.get_saved_number("box_x")
+    box_z: number = me.get_saved_number("box_z")
+    size_x: number = me.get_saved_number("box_size_x")
+    size_y: number = me.get_saved_number("box_size_y")
+    size_z: number = me.get_saved_number("box_size_z")
     arm_made = true
     load_arm = true
-    arm_size = 11 - 2 + 0.5
-    head_x = me.get_saved_number("box_x") + 0.75
-    head_y = y + 5 - 1 + 0.25 - 2
-    head_z = me.get_saved_number("box_z") + 0.75
+    arm_size_x = size_z - 2 + 0.5
+    arm_size_z = size_x - 2 + 0.5
+    arm_base_y = y + size_y - 1 + 0.25
+    head_x = box_x + 0.75
+    head_y = arm_base_y - 2
+    head_z = box_z + 0.75
     _set_arm_target(head_x, head_y, head_z)
     arm_xz = false
     arm_y = false
+    _save_arm()
 }
 
 # EntityMechanicalArm.setTarget: the angle is that of the direction across the ground to the target,
@@ -210,6 +328,7 @@ local _set_arm_target(target_x: number, target_y: number, target_z: number) {
     arm_angle = Math.atan2(target_z - head_z, target_x - head_x)
     arm_xz = true
     arm_y = true
+    _save_arm()
 }
 
 # TileQuarry.doWork. While the arm moves nothing happens. Otherwise the builder is asked again, and
@@ -225,7 +344,7 @@ local _do_work() {
     _create_utils_if_needed()
 
     if not done {
-        min_activation = 25
+        _set_min_activation(25)
         # PowerProvider.configure(20, 25, 25, 25, 7000) and useEnergy(25, 25, true) == 25: a store of
         # at least 25 gives 25.
         if me.get_energy_stored() >= 25 {
@@ -240,14 +359,22 @@ local _do_work() {
         }
     } else {
         # PowerProvider.configure(20, 30, 200, 50, 7000).
-        min_activation = 50
+        _set_min_activation(50)
         if not _find_target(true) {
-            half: number = arm_size / 2
+            half: number = arm_size_x / 2
             _set_arm_target(me.get_saved_number("box_x") + half, y + 2, me.get_saved_number("box_z") + half)
             digging = false
         }
         in_process = true
     }
+}
+
+# The provider's minimum activation energy, which the reference's savePowerProvider keeps with the
+# tile: a reloaded quarry that mined at 50 must not start a work step at 30 before its provider has
+# 50 again.
+local _set_min_activation(value: number) {
+    min_activation = value
+    me.set_saved_number("min_activation", value)
 }
 
 # TileQuarry.findTarget: the blocks inside the frame, from three above the quarry down to the bottom of
@@ -260,7 +387,8 @@ local _do_work() {
 # also what keeps a deep box within one call: re-reading every cell above a cell for every layer
 # below it would not.
 local _find_target(do_set: bool) bool {
-    size: number = 11 - 2
+    columns_x: number = me.get_saved_number("box_size_x") - 2
+    columns_z: number = me.get_saved_number("box_size_z") - 2
     box_x: number = me.get_saved_number("box_x")
     box_z: number = me.get_saved_number("box_z")
 
@@ -270,9 +398,9 @@ local _find_target(do_set: bool) bool {
     best_z: number = 0
 
     search_x: number = 0
-    while search_x < size {
+    while search_x < columns_x {
         search_z: number = 0
-        while search_z < size {
+        while search_z < columns_z {
             bx: number = box_x + search_x + 1
             bz: number = box_z + search_z + 1
             hit_y: number = -1
@@ -290,7 +418,7 @@ local _find_target(do_set: bool) bool {
                 search_y = search_y - 1
             }
             if hit_y >= 0 {
-                rank: number = _snake_rank(search_x, search_z, hit_y, size)
+                rank: number = _snake_rank(search_x, search_z, hit_y, columns_x, columns_z)
                 if hit_y > best_y or (hit_y == best_y and rank < best_rank) {
                     best_y = hit_y
                     best_rank = rank
@@ -311,23 +439,25 @@ local _find_target(do_set: bool) bool {
         tile_target_x = best_x
         tile_target_y = best_y + 1
         tile_target_z = best_z
+        _save_targets()
     }
     return true
 }
 
-# Where a cell comes in findTarget's snake order within its layer: the layer runs from x 0 to 8, or
-# the other way when it is odd, and each column runs along z the way its own parity matches the
-# layer's.
-local _snake_rank(column_x: number, column_z: number, layer: number, size: number) number {
+# Where a cell comes in findTarget's snake order within its layer: the layer runs from x 0 to
+# columns_x - 1, or the other way when it is odd, and each column runs along z the way its own parity
+# matches the layer's. The rank only orders cells of one layer, so any value that compares as
+# (x_order, z_order) does.
+local _snake_rank(column_x: number, column_z: number, layer: number, columns_x: number, columns_z: number) number {
     x_order: number = column_x
     if Math.remainder(layer, 2) != 0 {
-        x_order = size - 1 - column_x
+        x_order = columns_x - 1 - column_x
     }
     z_order: number = column_z
     if Math.remainder(column_x, 2) != Math.remainder(layer, 2) {
-        z_order = size - 1 - column_z
+        z_order = columns_z - 1 - column_z
     }
-    return x_order * size + z_order
+    return x_order * columns_z + z_order
 }
 
 # EntityMechanicalArm.doMove: the head moves across along the angle, and up or down at half the speed,
@@ -360,6 +490,7 @@ local _do_move(instant_speed: number) {
             head_y = head_y - instant_speed / 2
         }
     }
+    _save_arm()
 }
 
 # TileQuarry.positionReached: the quarry is free to work again, and a block it can mine at the target
@@ -396,9 +527,9 @@ local _can_dig(block: string, liquid: Option[string]) bool {
 # matched by a frame already there or by a block the quarry may not break; an air cell by any block that
 # is soft or that it may not break.
 local _find_next_block() bool {
-    size_x: number = 11
-    size_y: number = 5
-    size_z: number = 11
+    size_x: number = me.get_saved_number("box_size_x")
+    size_y: number = me.get_saved_number("box_size_y")
+    size_z: number = me.get_saved_number("box_size_z")
     box_x: number = me.get_saved_number("box_x")
     box_z: number = me.get_saved_number("box_z")
 
@@ -824,4 +955,84 @@ local _dir_z(direction: number) number {
         return 1
     }
     return 0
+}
+
+# TileQuarry.readFromNBT, in its order: the tile's target, the provider's activation, then whether
+# the arm exists and its numbers. The box's corner and sizes stay as saved numbers and are read where
+# they are used, so this only records whether the save held a usable box. A save with no box keys is
+# a fresh quarry or one written before its first tick, and both search a Land Mark on the next tick,
+# which is what the reference does when the box it read is not initialized. A box recorded without
+# usable sizes takes the default area instead, as loadDefaultBoundaries does for a save with no box:
+# the reference's legacy xSize keys belong to saves from before its box tag, which a grug mod's
+# saved numbers cannot carry.
+local _load() {
+    tile_target_x = me.get_saved_number("target_x")
+    tile_target_y = me.get_saved_number("target_y")
+    tile_target_z = me.get_saved_number("target_z")
+
+    min_activation = me.get_saved_number("min_activation")
+    if min_activation <= 0 {
+        min_activation = 25
+    }
+
+    if me.get_saved_number("has_arm") != 0 {
+        arm_made = true
+        load_arm = true
+        arm_size_x = me.get_saved_number("arm_size_x")
+        arm_size_z = me.get_saved_number("arm_size_z")
+        arm_target_x = me.get_saved_number("arm_target_x")
+        arm_target_y = me.get_saved_number("arm_target_y")
+        arm_target_z = me.get_saved_number("arm_target_z")
+        arm_angle = me.get_saved_number("arm_angle")
+        head_x = me.get_saved_number("arm_head_x")
+        head_y = me.get_saved_number("arm_head_y")
+        head_z = me.get_saved_number("arm_head_z")
+        arm_base_y = me.get_saved_number("arm_base_y")
+        arm_xz = me.get_saved_number("arm_xz") != 0
+        arm_y = me.get_saved_number("arm_y") != 0
+    }
+
+    size_x: number = me.get_saved_number("box_size_x")
+    size_y: number = me.get_saved_number("box_size_y")
+    size_z: number = me.get_saved_number("box_size_z")
+    if me.get_saved_number("box_set") != 0 {
+        if size_x >= 3 and size_y >= 5 and size_z >= 3 {
+            box_ready = true
+        } else {
+            box_default = true
+        }
+    }
+}
+
+# TileQuarry.writeToNBT's arm compound: every arm number the port keeps is written whenever the arm
+# changes, so a chunk saved at any tick holds the state the reference would.
+local _save_arm() {
+    me.set_saved_number("has_arm", 1)
+    me.set_saved_number("arm_size_x", arm_size_x)
+    me.set_saved_number("arm_size_z", arm_size_z)
+    me.set_saved_number("arm_target_x", arm_target_x)
+    me.set_saved_number("arm_target_y", arm_target_y)
+    me.set_saved_number("arm_target_z", arm_target_z)
+    me.set_saved_number("arm_angle", arm_angle)
+    me.set_saved_number("arm_head_x", head_x)
+    me.set_saved_number("arm_head_y", head_y)
+    me.set_saved_number("arm_head_z", head_z)
+    me.set_saved_number("arm_base_y", arm_base_y)
+    if arm_xz {
+        me.set_saved_number("arm_xz", 1)
+    } else {
+        me.set_saved_number("arm_xz", 0)
+    }
+    if arm_y {
+        me.set_saved_number("arm_y", 1)
+    } else {
+        me.set_saved_number("arm_y", 0)
+    }
+}
+
+# TileQuarry.writeToNBT's targetX, targetY and targetZ.
+local _save_targets() {
+    me.set_saved_number("target_x", tile_target_x)
+    me.set_saved_number("target_y", tile_target_y)
+    me.set_saved_number("target_z", tile_target_z)
 }
