@@ -4,14 +4,12 @@
 # is a Land Mark, and takes its group's area. A group narrower than 3 on x or z is replaced by the
 # default 11 by 5 by 11 area, and any height under 5 is raised to 5.
 # The group is 5 by 3 by 5, so its height is the raised one. The test origin is 3 above the player's
-# eye, so its y is the feet plus 4. The quarry and the group's markers sit at the origin's y plus 2,
-# and the raised group reaches the feet plus 10. The room is asked for a radius of 6, whose ceiling
-# is the feet plus 13, so the whole box stands inside it; the default radius of 3 would put the
-# ceiling through the box, where the builder would clear it. The default box of a quarry of metadata
-# 3 ends one block north of the quarry and the group starts one block south of it, so none of the
-# group's columns is one the default could reach. One stone sits one below the box's bottom, in
-# such a column, so the arm finding and mining it proves the box came from the group, not from the
-# default.
+# eye, so its y is the feet plus 4. The quarry and the group's markers sit at the origin's y minus 2,
+# the feet plus 2, and the raised group reaches the feet plus 6, the default room's top interior
+# layer; the ceiling at the feet plus 7 clears it. The default box of a quarry of metadata 3 ends one
+# block north of the quarry and the group starts one block south of it, so none of the group's
+# columns is one the default could reach. One stone sits one below the box's bottom, in such a
+# column, so the arm finding and mining it proves the box came from the group, not from the default.
 step: number = 0
 waited: number = 0
 
@@ -23,25 +21,24 @@ export tick(ctx: TestTickContext) {
     z: number = Math.floor(origin.z())
 
     # The clicked marker is the group's north-east corner, and the group runs 4 west and 4 south of
-    # it, with the group's up marker 2 above it, so the group is 5 by 3 by 5 above the player.
+    # it, with the group's up marker 2 above it, so the group is 5 by 3 by 5 at the origin's y minus
+    # 2, inside the default room.
     qx: number = x + 2
-    qy: number = y + 2
+    qy: number = y - 2
     qz: number = z - 3
     box_x: number = x - 2
     box_z: number = z - 2
 
     if step == 0 {
-        # A radius of 6 holds the box: its ceiling is the feet plus 13 and the box's top is plus 10.
-        ctx.set_box_radius(6)
-        level.place_block(x + 2, y + 2, z - 2, "grug:marker")
-        level.place_block(x - 2, y + 2, z - 2, "grug:marker")
-        level.place_block(x + 2, y + 4, z - 2, "grug:marker")
-        level.place_block(x + 2, y + 2, z + 2, "grug:marker")
-        ctx.use_block(level, x + 2, y + 2, z - 2)
+        level.place_block(x + 2, y - 2, z - 2, "grug:marker")
+        level.place_block(x - 2, y - 2, z - 2, "grug:marker")
+        level.place_block(x + 2, y, z - 2, "grug:marker")
+        level.place_block(x + 2, y - 2, z + 2, "grug:marker")
+        ctx.use_block(level, x + 2, y - 2, z - 2)
         step = 1
         ctx.not_done()
     } else {
-        marker: BlockEntity = _entity(ctx, level, x + 2, y + 2, z - 2)
+        marker: BlockEntity = _entity(ctx, level, x + 2, y - 2, z - 2)
         if marker.get_saved_number("linked") == 0 {
             waited = waited + 1
             ctx.assert(waited < 100, "A right click on a Land Mark should link the group the quarry adopts.")
