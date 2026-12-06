@@ -3745,7 +3745,9 @@ static union grug_value BE_update_recipe_output(ARGS) {
     struct be* b = be_of(a[0]._id);
     if (!b) return fail("BlockEntity.update_recipe_output: not a live block entity");  // SMOKETEST_EXCL_BRANCH: no committed test passes anything but a live block entity
     if (!b->entity) return fail("update_recipe_output: the block entity has no crafting result container.");
-    if (!is_whole(a[1]._number) || a[1]._number < 0) stubbed = true;  // SMOKETEST_EXCL_BRANCH: no committed test starts the grid at a fraction or below slot 0
+    // The adapters read a start below slot 0 as empty cells, as crafting_grid_edges-Test asks; a
+    // fractional start is not modelled.
+    if (!is_whole(a[1]._number)) stubbed = true;  // SMOKETEST_EXCL_BRANCH: no committed test starts the grid at a fraction
     const char* grid[9];
     for (int c = 0; c < 9; c++) {
         double slot = a[1]._number + c;
