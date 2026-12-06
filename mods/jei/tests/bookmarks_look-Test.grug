@@ -7,10 +7,13 @@
 # whole, where the world behind the overlay would differ per run. A settle is `same_as`, the exact
 # comparison the goldens below perform, between two captures taken 30 ticks apart, which is also how
 # a loader that reads the back buffer is waited for; the floor `change_from` applies would call a
-# frame that still eases by a unit equal (#2085). Before the presses the list is captured once, and
-# a settled crop also has to differ from it (#2310): the reload that seeds the list can lag the
-# presses, and two captures of the still-unseeded list would otherwise settle and compare an empty
-# list against the populated goldens.
+# frame that still eases by a unit equal (#2085). The two captures are consecutive observations: the
+# wait keeps the previous one even when it is a fall back to the pre-press crop, so a list that
+# flickers back to that crop and returns to the seeded one cannot settle on two captures with the
+# flicker between them (#2339). Before the presses the list is captured once, and a settled crop also
+# has to differ from it (#2310): the reload that seeds the list can lag the presses, and two captures
+# of the still-unseeded list would otherwise settle and compare an empty list against the populated
+# goldens.
 # Every press is read back from the bookmark file, which is the one place a test can see both
 # scripts' work, and a press over an ingredient is asked again until an overlay takes it, because a
 # press uses the cell the last drawn frame held (#1144). The pointer is parked off both lists
@@ -179,6 +182,11 @@ export tick(ctx: TestTickContext) {
             if settled.same_as(baseline.unwrap()) {
                 reloads = reloads + 1
                 ctx.assert(reloads < 8, "The bookmark list should change once the presses seed it.")
+                # The baseline is one observation the wait passed through, so it becomes the previous
+                # capture too: keeping an older seeded capture here would let a list that flickers
+                # back to the baseline and returns to that seeded value match `last` across the
+                # flicker, settling on two captures that are not consecutive (#2339).
+                last.set(settled)
                 retry_at = ctx.current_tick()
                 ctx.not_done()
                 return
