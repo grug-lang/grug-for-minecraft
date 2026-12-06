@@ -138,11 +138,6 @@
 					"what": "The Land Mark has no recipe, where the reference crafts it from lapis lazuli (dye damage 4) and the lit redstone torch (pb.aQ, Block.field_430_aR, torchRedstoneActive id 76).",
 					"why": "The recipe layer cannot express an item damage, and the four pre-1.13 loaders need damage 4 to name lapis. 1.20.6 has separate lapis_lazuli and redstone_torch items, but the port reproduces the reference on every loader, so no invented or one-loader recipe is shipped.",
 					"tracking_issue": 2083
-				},
-				{
-					"what": "An adopted Land Mark group cannot be cleared the way TileMarker.removeFromWorld clears it, which the filler, quarry and template table call when they stop using a group.",
-					"why": "The marker exposes no remove-from-world operation, so the quarry adopts the group's area and leaves the markers standing, and the filler and template table will do the same when they land.",
-					"tracking_issue": 2084
 				}
 			]
 		}

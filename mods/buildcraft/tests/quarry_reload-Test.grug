@@ -3,8 +3,9 @@
 # the arm exists and its own numbers, and the provider's activation are saved and read back, while
 # the blueprint builder and the digging flag are derived again.
 # The quarry's box comes from a Land Mark group, so it is not the default box a reload could rebuild
-# from the metadata: it is 5 by 5 by 5 at the group's corner, and the frame overwrites the group's
-# markers after the first tick, so the markers are gone by the reload. Two stones stand in the box's
+# from the metadata: it is 5 by 5 by 5 at the group's corner, and the quarry clears the group's
+# markers on the first tick, before the frame is built in the box, so the markers are gone by the
+# reload. Two stones stand in the box's
 # interior columns, one below its bottom, in columns only the group's box reaches; the first is
 # mined before the reload and the second after it, which fails if the box was not read back.
 # The group is 5 by 3 by 5, so its height is the raised one. The quarry and the group's markers sit

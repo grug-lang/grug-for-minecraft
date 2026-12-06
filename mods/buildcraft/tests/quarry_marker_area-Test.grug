@@ -3,6 +3,11 @@
 # it in the order east, west, south, north, up, down for the first IAreaProvider, which in this mod
 # is a Land Mark, and takes its group's area. A group narrower than 3 on x or z is replaced by the
 # default 11 by 5 by 11 area, and any height under 5 is raised to 5.
+# A group the quarry adopts is removed from the world, as TileMarker.removeFromWorld does when
+# TileQuarry.setBoundaries calls a.removeFromWorld on its provider (#2084): the marker's origin and
+# each set vector become air on the tick the box is set, before the frame builder places its frames
+# in the box. A group the quarry rejects, because its area is too small, is left standing, because
+# the reference's provider is then a DefaultAreaProvider, whose removeFromWorld is empty.
 # The group is 5 by 3 by 5, so its height is the raised one. The test origin is 3 above the player's
 # eye, so its y is the feet plus 4. The quarry and the group's markers sit at the origin's y minus 2,
 # the feet plus 2, and the raised group reaches the feet plus 6, the default room's top interior
@@ -58,6 +63,15 @@ export tick(ctx: TestTickContext) {
         ctx.assert(quarry.get_saved_number("box_size_y") == 5, "The box should raise the group's height of 3 to 5.")
         ctx.assert(quarry.get_saved_number("box_size_z") == 5, "The box should take the group's z size.")
 
+        # The adopted group is gone on this same tick, before the frame is built below: the origin,
+        # the west vector, the up vector and the south vector are all air. The quarry's own block,
+        # north of the clicked marker, is untouched.
+        ctx.assert(level.get_block(x + 2, y - 2, z - 2) == "minecraft:air", "The adopted group's origin should be cleared.")
+        ctx.assert(level.get_block(x - 2, y - 2, z - 2) == "minecraft:air", "The adopted group's x vector should be cleared.")
+        ctx.assert(level.get_block(x + 2, y, z - 2) == "minecraft:air", "The adopted group's y vector should be cleared.")
+        ctx.assert(level.get_block(x + 2, y - 2, z + 2) == "minecraft:air", "The adopted group's z vector should be cleared.")
+        ctx.assert(level.get_block(qx, qy, qz) == "grug:quarry", "Clearing the group should leave the quarry standing.")
+
         # The frame, and one stone in a column only the group's box reaches. It is one below the box's
         # bottom, where findTarget searches after the frame is done.
         _frame(level, box_x, qy, box_z, 5, 5, 5)
@@ -87,6 +101,23 @@ export tick(ctx: TestTickContext) {
         # The group's frame is the box the quarry adopted, not a default one around it.
         ctx.assert(level.get_block(box_x, qy, box_z) == "grug:frame", "The frame should stand at the group's first corner.")
         ctx.assert(level.get_block(box_x + 4, qy + 4, box_z + 4) == "grug:frame", "The frame should stand at the group's far top corner.")
+
+        # A quarry that rejects a nearby marker keeps the default box and clears nothing, because the
+        # reference's provider is then a DefaultAreaProvider, which has no group to remove. An
+        # unlinked marker answers a one-block area, which is too small, so it is the rejected case.
+        dx: number = x + 10
+        dy: number = y - 2
+        dz: number = z + 10
+        level.place_block(dx + 1, dy, dz, "grug:marker")
+        level.place_block(dx, dy, dz, "grug:quarry")
+        defaulted: BlockEntity = _entity(ctx, level, dx, dy, dz)
+        defaulted.set_saved_number("meta", 3)
+        ctx.tick_block_entity(defaulted, 1)
+        ctx.assert(defaulted.get_saved_number("box_x") == dx - 5, "A rejected marker should leave the default box's x corner.")
+        ctx.assert(defaulted.get_saved_number("box_z") == dz - 11, "A rejected marker should leave the default box's z corner.")
+        ctx.assert(defaulted.get_saved_number("box_size_x") == 11, "A rejected marker should leave the default box's x size.")
+        ctx.assert(defaulted.get_saved_number("box_size_z") == 11, "A rejected marker should leave the default box's z size.")
+        ctx.assert(level.get_block(dx + 1, dy, dz) == "grug:marker", "A rejected marker should be left standing.")
 
         # The clock goes back where it was, so a later test's sky and light are not this test's.
         level.set_time(original_time)

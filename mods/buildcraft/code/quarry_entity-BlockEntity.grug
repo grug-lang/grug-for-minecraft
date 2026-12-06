@@ -160,8 +160,12 @@ export tick() {
 # small: a box narrower than 3 on x or z is replaced by the default area at the quarry itself, and a
 # box shorter than 5 is raised to 5. A box the marker gave keeps its own x and z corner; only the
 # default goes to the side the quarry does not face.
-# The reference calls a.removeFromWorld() on the provider it used, which clears an adopted Land Mark
-# group. The port cannot clear a group yet, so an adopted group stays in the world (#2084).
+# TileQuarry.setBoundaries ends with a.removeFromWorld(), which sets air at the origin and each set
+# vector of the Land Mark group it adopted (TileMarker.java:305-319). A group the reference does not
+# adopt is left standing: a marker whose box is narrower than 3 on x or z is swapped for a
+# DefaultAreaProvider before that call, and a quarry with no marker beside it gets one the same way,
+# and DefaultAreaProvider.removeFromWorld is empty (DefaultAreaProvider.java:53), so those paths
+# clear nothing. _clear_group reproduces the adopted path alone (#2084).
 local _set_boundaries() {
     marker_opt: Option[BlockEntity] = _nearby_marker()
     if not marker_opt.has() {
@@ -183,6 +187,53 @@ local _set_boundaries() {
         y_size = 5
     }
     _set_box(x_min, z_min, x_size, y_size, z_size)
+    _clear_group(marker)
+}
+
+# TileMarker.removeFromWorld, which TileQuarry.setBoundaries calls on the provider it adopted: air at
+# the group's origin and at each vector that is set, without drops, because the reference sets the
+# block id to 0 rather than breaking the marker. The group's "orphans" list names places its table no
+# longer names, some of whose markers are already gone; the reference walks only the origin and the
+# three vects, so those places are left as they are and only the origin and the set vectors are
+# cleared here (#2084).
+# The quarry's own block is skipped as well, although no group position should name the cell it is
+# in: an origin or vector is a marker's place, and the quarry could not have been placed there.
+# Every number is read before the first block is cleared, because clearing the origin invalidates
+# that marker's block entity and its group table.
+local _clear_group(marker: BlockEntity) {
+    origin_x: number = marker.get_saved_number("origin_x")
+    origin_y: number = marker.get_saved_number("origin_y")
+    origin_z: number = marker.get_saved_number("origin_z")
+    v0_set: number = marker.get_saved_number("v0set")
+    v0_x: number = marker.get_saved_number("v0x")
+    v0_y: number = marker.get_saved_number("v0y")
+    v0_z: number = marker.get_saved_number("v0z")
+    v1_set: number = marker.get_saved_number("v1set")
+    v1_x: number = marker.get_saved_number("v1x")
+    v1_y: number = marker.get_saved_number("v1y")
+    v1_z: number = marker.get_saved_number("v1z")
+    v2_set: number = marker.get_saved_number("v2set")
+    v2_x: number = marker.get_saved_number("v2x")
+    v2_y: number = marker.get_saved_number("v2y")
+    v2_z: number = marker.get_saved_number("v2z")
+
+    _clear_at(origin_x, origin_y, origin_z)
+    if v0_set != 0 {
+        _clear_at(v0_x, v0_y, v0_z)
+    }
+    if v1_set != 0 {
+        _clear_at(v1_x, v1_y, v1_z)
+    }
+    if v2_set != 0 {
+        _clear_at(v2_x, v2_y, v2_z)
+    }
+}
+
+local _clear_at(cx: number, cy: number, cz: number) {
+    if cx == x and cy == y and cz == z {
+        return
+    }
+    level.place_block(cx, cy, cz, "minecraft:air")
 }
 
 # Utils.getNearbyAreaProvider: the first IAreaProvider among the six neighbours, in the order east,
