@@ -1,0 +1,19 @@
+# GUI.open checks every grid slot against the block entity's inventory, so a grid starting at a
+# negative slot is reported rather than opening a screen whose slot names no inventory slot.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y()
+    z: number = origin.z()
+
+    level.place_block(x, y, z, "grug:coverage_block")
+    block: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+
+    layout: GUI = gui(r"assets/grug/textures/gui/crafting.png")
+    layout.add_crafting_grid(-1, 0, 0)
+
+    player: Player = ctx.get_player()
+    ctx.expect_error("GUI.open: The GUI uses slot -1")
+    layout.open(player, block)
+}

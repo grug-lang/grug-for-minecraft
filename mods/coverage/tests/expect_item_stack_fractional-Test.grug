@@ -1,0 +1,8 @@
+# item_stack's count has to be a whole number, so a fractional one is reported rather than truncated
+# to a whole stack the script never asked for.
+export tick(ctx: TestTickContext) {
+    sword: Item = item(resource_location("minecraft:diamond_sword"))
+
+    ctx.expect_error("The count has to be a whole number from 1 to")
+    stack: ItemStack = item_stack(sword, 0, 1.5)
+}

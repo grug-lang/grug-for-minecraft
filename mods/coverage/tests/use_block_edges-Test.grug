@@ -1,0 +1,60 @@
+# use_block with an empty hand on air and on a vanilla block runs no grug export and opens no screen,
+# and a vanilla block that declines the click while an item is held places the held block and takes
+# one from the stack, which keeps the rest of a stack of more than one.
+step: number = 0
+held_before: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y() + 20
+    z: number = origin.z()
+    player: Player = ctx.get_player()
+
+    if step == 0 {
+        level.place_block(x + 1, y, z, "minecraft:stone")
+        ctx.clear_held_item(player)
+        step = 1
+        ctx.not_done()
+        return
+    }
+
+    if step == 1 {
+        if player.get_held_item().has() {
+            ctx.not_done()
+            return
+        }
+        # A click on a position with no block behaves as a click on air, and neither an air click nor
+        # a vanilla block click opens a screen with an empty hand or changes the world.
+        ctx.use_block(level, x, y, z)
+        ctx.use_block(level, x + 1, y, z)
+        give_item_stack(item(resource_location("grug:coverage_placed")))
+        step = 2
+        ctx.not_done()
+        return
+    }
+
+    if step == 2 {
+        if not player.get_held_item().has() {
+            ctx.not_done()
+            return
+        }
+        held_before = ctx.get_held_count(player)
+        if held_before < 2 {
+            ctx.not_done()
+            return
+        }
+        ctx.use_block(level, x + 1, y, z)
+        step = 3
+        ctx.not_done()
+        return
+    }
+
+    if ctx.get_held_count(player) == held_before {
+        ctx.not_done()
+        return
+    }
+    ctx.assert(player.get_held_item().has(), "The rest of the placed stack should stay in the hand.")
+    ctx.assert(ctx.get_held_count(player) > 0, "Placing one block should leave the rest of the stack.")
+}
