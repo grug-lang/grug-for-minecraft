@@ -160,12 +160,12 @@ export tick() {
 # small: a box narrower than 3 on x or z is replaced by the default area at the quarry itself, and a
 # box shorter than 5 is raised to 5. A box the marker gave keeps its own x and z corner; only the
 # default goes to the side the quarry does not face.
-# TileQuarry.setBoundaries ends with a.removeFromWorld(), which sets air at the origin and each set
-# vector of the Land Mark group it adopted (TileMarker.java:305-319). A group the reference does not
-# adopt is left standing: a marker whose box is narrower than 3 on x or z is swapped for a
-# DefaultAreaProvider before that call, and a quarry with no marker beside it gets one the same way,
-# and DefaultAreaProvider.removeFromWorld is empty (DefaultAreaProvider.java:53), so those paths
-# clear nothing. _clear_group reproduces the adopted path alone (#2084).
+# TileQuarry.setBoundaries ends with a.removeFromWorld(), which clears the Land Marks of the group it
+# adopted and drops one item at each of their places (TileMarker.java:305-319). A group the
+# reference does not adopt is left standing: a marker whose box is narrower than 3 on x or z is
+# swapped for a DefaultAreaProvider before that call, and a quarry with no marker beside it gets one
+# the same way, and DefaultAreaProvider.removeFromWorld is empty (DefaultAreaProvider.java:53), so
+# those paths clear nothing. _clear_group reproduces the adopted path alone (#2084).
 local _set_boundaries() {
     marker_opt: Option[BlockEntity] = _nearby_marker()
     if not marker_opt.has() {
@@ -191,15 +191,16 @@ local _set_boundaries() {
 }
 
 # TileMarker.removeFromWorld, which TileQuarry.setBoundaries calls on the provider it adopted: air at
-# the group's origin and at each vector that is set, without drops, because the reference sets the
-# block id to 0 rather than breaking the marker. The group's "orphans" list names places its table no
-# longer names, some of whose markers are already gone; the reference walks only the origin and the
-# three vects, so those places are left as they are and only the origin and the set vectors are
-# cleared here (#2084).
-# The quarry's own block is skipped as well, although no group position should name the cell it is
-# in: an origin or vector is a marker's place, and the quarry could not have been placed there.
-# Every number is read before the first block is cleared, because clearing the origin invalidates
-# that marker's block entity and its group table.
+# each of the group's three set vectors and then at its origin, and each cleared place has its Land
+# Mark dropped there, one item of the marker. The reference clears with world.g(x, y, z, 0) and then
+# calls markerBlock.a(world, x, y, z, markerBlock.bO, 0), which is Block.dropBlockAsItem, so a player
+# who lets the quarry adopt a group gets its four Land Marks back (TileMarker.java:305-319,
+# Block.java:603 and :631). The group's "orphans" list names places its table no longer names, some of
+# whose markers are already gone; the reference walks only the origin and the three vects, so those
+# places are left as they are and only the origin and the set vectors are cleared here (#2084).
+# The three vects go first and the origin last, as the reference orders them. Every number is read
+# before the first block is cleared, because clearing the origin invalidates that marker's block
+# entity and its group table.
 local _clear_group(marker: BlockEntity) {
     origin_x: number = marker.get_saved_number("origin_x")
     origin_y: number = marker.get_saved_number("origin_y")
@@ -217,7 +218,6 @@ local _clear_group(marker: BlockEntity) {
     v2_y: number = marker.get_saved_number("v2y")
     v2_z: number = marker.get_saved_number("v2z")
 
-    _clear_at(origin_x, origin_y, origin_z)
     if v0_set != 0 {
         _clear_at(v0_x, v0_y, v0_z)
     }
@@ -227,13 +227,23 @@ local _clear_group(marker: BlockEntity) {
     if v2_set != 0 {
         _clear_at(v2_x, v2_y, v2_z)
     }
+    _clear_at(origin_x, origin_y, origin_z)
 }
 
+# Air at a Land Mark's place and that marker's own item dropped where it stood, as
+# TileMarker.removeFromWorld clears it and Block.dropBlockAsItem_do (Block.java:631) spawns the item:
+# each axis a random 0.15 to 0.85 into the block, and a pickup delay of 10. Nothing guards the
+# quarry's own cell: a group position is a place a marker stood, and a quarry cannot stand where a
+# marker is.
 local _clear_at(cx: number, cy: number, cz: number) {
-    if cx == x and cy == y and cz == z {
-        return
-    }
     level.place_block(cx, cy, cz, "minecraft:air")
+    dx: number = level.random_float() * 0.7 + 0.15
+    dy: number = level.random_float() * 0.7 + 0.15
+    dz: number = level.random_float() * 0.7 + 0.15
+    stack: ItemStack = item_stack(item(resource_location("grug:marker")), 0, 1)
+    dropped: ItemEntity = item_entity(level, cx + dx, cy + dy, cz + dz, stack)
+    dropped.set_pickup_delay(10)
+    dropped.entity().spawn(level)
 }
 
 # Utils.getNearbyAreaProvider: the first IAreaProvider among the six neighbours, in the order east,
