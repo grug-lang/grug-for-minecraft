@@ -1,0 +1,7 @@
+# A configuration key the mod does not declare is reported rather than answered silently (#2238):
+# the read names the mod and the key, and the test's expect_error turns the report into the pass.
+export tick(ctx: TestTickContext) {
+    cfg: Config = ctx.get_config()
+    ctx.expect_error("mod coverage declares no option named nope.")
+    cfg.bool("nope")
+}

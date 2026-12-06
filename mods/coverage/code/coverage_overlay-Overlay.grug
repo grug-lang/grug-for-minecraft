@@ -78,6 +78,11 @@ mob_cap_on: bool = false
 # list's and the other mods' alike.
 texture_on: bool = false
 
+# Whether render_world asks the host for a spawn-square batch and publishes its count, which the
+# digit 6 (54) toggles and overlay_spawn_squares-Test turns on and off again. Off by default, because
+# the scan allocates once per frame and every other coverage test would pay for it (#2238).
+spawn_squares_on: bool = false
+
 # Covers the overlay host functions through a real screen: the context's numbers and modifiers,
 # draw_item, draw_box, take, the cursor the reference deletes, give_item and give_item_stack, and
 # the loader's item list behind item_at. The box sits at the centre of the screen, where the
@@ -288,6 +293,12 @@ export render_world(ctx: OverlayWorldContext) {
     origin_x = ctx.camera_x()
     origin_y = ctx.camera_y() + 3
     origin_z = ctx.camera_z()
+    if spawn_squares_on {
+        # The batch the reference's own overlay asks for, published so the test reads the entry
+        # back through TestTickContext.reported_number (#2238).
+        batch: SpawnSquares = ctx.get_spawn_squares(1)
+        ctx.report_number("spawn_squares", batch.count())
+    }
     if inventory_call == 1 {
         # The block entity can reach the joined client a frame or more after the block does, on a
         # loader that sends block entities in their own packet, so the write stays armed until the
@@ -397,6 +408,10 @@ export render_world(ctx: OverlayWorldContext) {
 export world_key(ctx: OverlayWorldKeyContext) {
     if ctx.key() == 73 {
         mob_cap_on = not mob_cap_on
+    }
+    if ctx.key() == 54 {
+        spawn_squares_on = not spawn_squares_on
+        return
     }
     if ctx.key() == 85 {
         near_shell_on = not near_shell_on
