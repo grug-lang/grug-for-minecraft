@@ -1210,6 +1210,23 @@ public final class GrugControlServer {
     }
 
     /**
+     * Asks the starter's client for the sequence number of the last saved-data packet it applied to
+     * its own copy of the world it is in now, which a dimension travel waits for before it reports
+     * arrival (#2306). The number is 0 before any tagged packet, and 0 again for a world the client
+     * only just respawned into, so a resent packet that the client applied cannot be confused with
+     * one it applied in the level it left.
+     */
+    public double savedDataApplied() throws ControlException {
+        if (starter.get() == null) {
+            throw new ControlException(
+                    "No client has started a run, so there is no client copy to read the applied"
+                            + " saved data from. A client starts a run when its player starts"
+                            + " one.");
+        }
+        return number(GrugControlWire.CALL_SAVED_DATA_APPLIED, "", 0, 0, 0);
+    }
+
+    /**
      * Asks the starter's client whether it draws overlays at all, which is what {@code
      * Test.overlay_supported} answers (#1099): a server's own answer is always false, because the
      * loader marks support when it registers the screen hooks it only has on a client.
@@ -1477,6 +1494,8 @@ public final class GrugControlServer {
             case GrugControlWire.CALL_CLIENT_LIGHT:
             case GrugControlWire.CALL_CLIENT_BLOCK_ENTITY:
                 return positionProblem(volume, pitch, third);
+            case GrugControlWire.CALL_SAVED_DATA_APPLIED:
+                return null;
             case GrugControlWire.CALL_OVERLAY_SUPPORTED:
                 return null;
             case GrugControlWire.CALL_OVERLAY_DRAWN:
@@ -1864,6 +1883,9 @@ public final class GrugControlServer {
         }
         if (call == GrugControlWire.CALL_CLIENT_BLOCK_ENTITY) {
             return "client block entity present";
+        }
+        if (call == GrugControlWire.CALL_SAVED_DATA_APPLIED) {
+            return "saved data applied";
         }
         if (call == GrugControlWire.CALL_OVERLAY_DRAWN) {
             return "overlay drawn of \"" + name + "\"";

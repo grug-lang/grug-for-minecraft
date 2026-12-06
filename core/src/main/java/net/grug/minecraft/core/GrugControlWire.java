@@ -352,6 +352,20 @@ public final class GrugControlWire {
      */
     public static final byte CALL_CLIENT_BLOCK_ENTITY = 24;
 
+    /**
+     * The call: the sequence number of the last saved-data packet the joined client applied to its
+     * own copy of the world it is in now, which a dimension travel waits for before it reports
+     * arrival (#2306). The number is 0 before any tagged packet, and each world starts at 0,
+     * because a respawn replaces the client's world: an answer about the world it left cannot
+     * complete a wait for the one it is in. A travel sends the destination's saved data tagged with
+     * a later number and asks this until the client's answer reaches it.
+     *
+     * <p>The code is 25, above the 24 of #2107, so a pair built either side of this call refuses
+     * each other: a build that predates it rejects call 25 as an unknown call while reading the
+     * request, and a newer build reads a saved-data answer where the older one sent none.
+     */
+    public static final byte CALL_SAVED_DATA_APPLIED = 25;
+
     /** The number of measurements a {@link #CALL_SCREEN_GEOMETRY} answers, in its one message. */
     public static final int GEOMETRY_COUNT = 5;
 
@@ -594,7 +608,7 @@ public final class GrugControlWire {
 
     /** Whether {@code call} is one of the calls this wire carries. */
     public static boolean isCall(byte call) {
-        return call >= CALL_HAS_SOUND && call <= CALL_CLIENT_BLOCK_ENTITY;
+        return call >= CALL_HAS_SOUND && call <= CALL_SAVED_DATA_APPLIED;
     }
 
     /**

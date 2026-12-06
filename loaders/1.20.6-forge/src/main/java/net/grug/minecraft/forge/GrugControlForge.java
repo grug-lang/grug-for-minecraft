@@ -84,8 +84,10 @@ public final class GrugControlForge {
                         // control alone, which types nothing, so a pair built either side of it
                         // must refuse each other rather than half-work. #2107 took 18 with the call
                         // code 24 for the client block-entity read, which an older client has no
-                        // arm for.
-                        .networkProtocolVersion(18)
+                        // arm for. #2306 took 19 with the call code 25 for the saved-data sequence
+                        // a travel waits on, which an older client would reject as an unknown call
+                        // while reading the request.
+                        .networkProtocolVersion(19)
                         .optional()
                         .simpleChannel()
                         .messageBuilder(Packet.class, NetworkProtocol.PLAY)

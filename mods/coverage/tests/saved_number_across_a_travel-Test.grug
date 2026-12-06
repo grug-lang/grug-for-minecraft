@@ -1,0 +1,118 @@
+# A travel's destination wait also carries the grug block entities' saved data (#2306).
+# A joined client's copy of the level is replaced by the respawn, so after a travel it holds the
+# destination's blocks but no saved data. This version's chunk packet carries no tile entity data,
+# and the server's record of what it sent still says the client has the data, so an unchanged block
+# entity is never sent again: a read of its saved number is empty until something happens to save
+# it. The wait now resends the player's chunk tagged and asks the client which tag it applied, so it
+# answers only once the data is there. The test saves a number, travels away and back to the same
+# chunk, and reads the number again: it is empty on a build that only waits for the blocks.
+# The test ends in the level it started in, so the runner's restore after the travel is the same
+# wait on the overworld chunk, with the block entity still in it: a restore path that dropped the
+# data fails there as well.
+# Only b1.7.3-ornithe is read: its joined client is the one whose block entities lose their data
+# with the respawn and whose travel resends it (#2306). The other loaders keep the same world in
+# process, and their dedicated travels do not resend the destination's data yet, so they skip.
+block: Option[BlockEntity] = Option.new()
+step: number = 0
+saved_tick: number = 0
+read_tick: number = 0
+misses: number = 0
+
+export init(ctx: TestInitContext) {
+    # Two travels, each with the wait's settle read, are more than the default 200 ticks allow;
+    # every wait ends on its own condition.
+    ctx.set_max_ticks(1200)
+}
+
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "b1.7.3-ornithe" {
+        return
+    }
+    if step == 0 {
+        _place(ctx)
+        step = 1
+        ctx.not_done()
+        return
+    }
+    if not ctx.world_settled() {
+        ctx.not_done()
+        return
+    }
+    if step == 1 {
+        # The save waits until the joined client has the block, because the block goes in on the
+        # same server tick the first test ticks run in: the server queues the block change for the
+        # end of that tick and sends a saved change at once, so a save in that tick reaches the
+        # client before the block it belongs to and is dropped as a packet for another block.
+        if ctx.current_tick() < saved_tick + 30 {
+            ctx.not_done()
+            return
+        }
+        block.unwrap().set_saved_number("travel_marker", 9)
+        read_tick = ctx.current_tick() + 10
+        step = 2
+        ctx.not_done()
+        return
+    }
+    if step == 2 {
+        if ctx.current_tick() < read_tick {
+            ctx.not_done()
+            return
+        }
+        copy: number = ctx.client_saved_number(block.unwrap(), "travel_marker")
+        if copy != 9 {
+            misses = misses + 1
+            ctx.assert(misses < 40, "The saved number never reached the joined client before the travel.")
+            read_tick = ctx.current_tick() + 10
+            ctx.not_done()
+            return
+        }
+        step = 3
+        ctx.not_done()
+        return
+    }
+    if step == 3 {
+        ctx.assert(ctx.set_dimension("the_nether"), "The travel to the nether answers true.")
+        step = 4
+        ctx.not_done()
+        return
+    }
+    if step == 4 {
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        ctx.assert(ctx.set_dimension("overworld"), "The travel back answers true.")
+        step = 5
+        ctx.not_done()
+        return
+    }
+    if step == 5 {
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        copy: number = ctx.client_saved_number(block.unwrap(), "travel_marker")
+        ctx.assert(copy == 9, "The unchanged block entity's saved number is on the client after the travel back.")
+        return
+    }
+}
+
+local _place(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y()
+    z: number = origin.z()
+
+    # The block client_saved_number uses, which has a block entity: its position is what the
+    # joined client's copy is read at after the travel.
+    level.place_block(x, y - 1.88, z + 4, "grug:coverage_mesh_saved")
+    # A chunk holds the game's own block entities beside the grug ones, and the wait's resend
+    # skips them: the chest is that skip in the chunk the resend covers.
+    level.place_block(x + 2, y - 1.88, z + 4, "minecraft:chest")
+    saved_tick = ctx.current_tick()
+
+    be_opt: Option[BlockEntity] = level.get_block_entity(x, y - 1.88, z + 4)
+    ctx.assert(be_opt.has(), "The chunk-mesh block should have a block entity.")
+    block.set(be_opt.unwrap())
+}
