@@ -3620,10 +3620,10 @@ static double insert_into_slot(struct be* b, size_t i, uint64_t item, double dam
     if (!commit) return add;
     if (sl->has) { sl->count += add; return add; }
     sl->has = true; sl->item = item; sl->count = add; sl->damage = damage;
-    // The adapter writes an empty slot through setInventorySlotContents, which runs item_inserted. No
-    // committed test asserts that callback ran after an insert (block_entity_me-Test asserts it for
-    // set_item_in_slot only, and midcall_remove_on_insert_inventory-Test asserts the stack moved), so
-    // a block entity declaring item_inserted marks the test stubbed.
+    // The adapter writes an empty slot through setInventorySlotContents, which runs item_inserted.
+    // midcall_remove_on_insert_inventory-Test and midcall_remove_on_insert_add-Test assert the air
+    // the callback leaves, but no committed test asserts the slot and amount it is handed, so a
+    // block entity declaring item_inserted marks the test stubbed.
     if (b->item_inserted) stubbed = true;
     if (b->entity) {
         union grug_value args[2] = {num((double)i), num(add)};
