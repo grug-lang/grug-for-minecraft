@@ -37,6 +37,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * 47529222875, and the same burst arrived before the landing in the probe run of the same travel. A
  * test travel's arming therefore keeps the last queued position packet and plays it back once the
  * landing has been handled, so the arm answers that order on every run instead of one race in many.
+ * The landing that carries a queued move does not advance the calm run and the replay does not
+ * spend the budget, so the stored move is always answered under the tolerance it was stored under.
  * The packet is the client's own, unchanged, and only a test travel arms the guard, so no other
  * move is reordered.
  */
@@ -90,9 +92,13 @@ public abstract class ServerPlayNetworkHandlerMoveMixin implements GrugDimension
         if (!state.isArmed()) {
             return;
         }
-        state.observePacket();
-        if (!state.isArmed()) {
-            return;
+        // A replayed packet was counted when it was stored, so counting it again would spend the
+        // budget twice and could disarm before the tolerance answers the replay.
+        if (!this.grug$replaying) {
+            state.observePacket();
+            if (!state.isArmed()) {
+                return;
+            }
         }
         boolean hasPosition =
                 packet.changePosition && !(packet.y == -999.0 && packet.eyeHeight == -999.0);
@@ -147,6 +153,13 @@ public abstract class ServerPlayNetworkHandlerMoveMixin implements GrugDimension
                 }
                 return;
             }
+        }
+        // A landing that has a queued move must not advance the calm run: reaching CALM here would
+        // disarm before the TAIL replay, and the stored far move would then reach the game's speed
+        // check, which is the kick this guard exists to prevent. The replay runs under the
+        // tolerance that stored the move, so this landing leaves the run to it.
+        if (this.grug$landing && this.grug$queuedMove != null) {
+            return;
         }
         state.moveInLimit(hasPosition);
     }

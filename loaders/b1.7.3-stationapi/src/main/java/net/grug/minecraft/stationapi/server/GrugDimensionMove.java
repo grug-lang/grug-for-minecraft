@@ -14,12 +14,12 @@ package net.grug.minecraft.stationapi.server;
  * move is left behind it: the echo is the client at the destination, so the packet handler disarms
  * there. A travel that never raced has no such echo, and a client standing still sends only
  * look-only packets, which cannot end a run of position packets. {@link #BUDGET} therefore bounds
- * every arm by counting every move packet, look-only ones included; without it the guard outlived
- * the travel and a later over-limit move was resynced instead of disconnected (#2273). {@link
- * #CALM} ends an arm that settled into position packets, {@link #LIMIT} bounds how many over-limit
- * moves one arm tolerates, and a respawn clears it, so beyond these bounds the game's own
- * disconnect answers. Only {@code set_dimension}'s test travel arms it, so an ordinary portal
- * travel and a real over-limit move keep the game's check.
+ * every arm inside one test by counting every move packet, look-only ones included. {@link #CALM}
+ * ends an arm that settled into position packets, {@link #LIMIT} bounds how many over-limit moves
+ * one arm tolerates, and a respawn clears it. The hard bound is the test boundary: the adapter's
+ * per-test reset disarms the guard, so an arm never outlives its test, and a later test's ordinary
+ * portal travel and real over-limit moves keep the game's check. Only {@code set_dimension}'s test
+ * travel arms it.
  */
 public final class GrugDimensionMove {
     /** How many over-limit moves one travel tolerates before the game's own check answers. */
@@ -37,7 +37,8 @@ public final class GrugDimensionMove {
      * How many move packets one arm handles before it ends on its own. A joined client sends a move
      * packet every tick, a look-only one included, so this ends a travel that never raced even
      * though its look-only packets can never start the calm run. The count restarts at every
-     * tolerated move, because the queued burst around it is what the remaining budget is for.
+     * tolerated move, because the queued burst around it is what the remaining budget is for; the
+     * test boundary, not this count, is what keeps an arm from outliving its test.
      */
     public static final int BUDGET = 100;
 
@@ -79,8 +80,9 @@ public final class GrugDimensionMove {
 
     /**
      * Answers whether an over-limit move is tolerated, counting it against {@link #LIMIT} and
-     * starting the calm run again. False leaves the game's own disconnect in place, which is what
-     * an unarmed guard and an exhausted one both answer.
+     * starting the calm run and the packet budget again, because the rest of the burst can arrive
+     * after it. The test boundary is what bounds the arm, not this reset. False leaves the game's
+     * own disconnect in place, which is what an unarmed guard and an exhausted one both answer.
      */
     public boolean tolerateOverLimit() {
         if (!armed) {

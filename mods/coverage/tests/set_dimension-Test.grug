@@ -10,14 +10,15 @@
 # client answers with its own move packets; a respawn leaves it at that level's world spawn, far
 # from the destination the travel answers, and it reports a move from there after the destination
 # has already arrived. Beta 1.7.3's server reads such a move as a hack and kicks the player (#2241,
-# #2273). The dedicated b1.7.3-stationapi leg provokes that burst on purpose: after the nether
-# travel's wait it blocks the server so the client's fall at the nether spawn is queued, and then
-# travels back, and after the last travel it holds the test past the burst window, so a kick lands
-# inside this test rather than after it, before reading the joined client's camera. That camera read
-# is the end state: the joined client is at the server's destination when the test ends. The test
-# ends in the overworld, where the next test's room is built. The clock it found is put back at the
-# end, because the waits for the travels advance it by hundreds of ticks and a capture later in the
-# run whose backdrop is lit by the hour would otherwise move (#2158).
+# #2273). That burst is a race, not a certainty: the dedicated b1.7.3-stationapi leg only makes it
+# likelier, by stalling the server after the nether travel's wait so the client's fall at the
+# nether spawn is queued, and by holding the test past a window after the last travel so a kick
+# lands inside this test rather than after it. The control dispatches 47604050309 and 47603227441
+# are the evidence that a run without the tolerance kicks the player. The camera read after the
+# window is the end state: the joined client is at the server's destination when the test ends.
+# The test ends in the overworld, where the next test's room is built. The clock it found is put
+# back at the end, because the waits for the travels advance it by hundreds of ticks and a capture
+# later in the run whose backdrop is lit by the hour would otherwise move (#2158).
 step: number = 0
 start_time: number = 0
 start_day: number = 0
@@ -26,8 +27,8 @@ burst_until: number = 0
 export init(ctx: TestInitContext) {
     # Four travels, each with a dimension load and a settle wait before the next one, so the default
     # 200 ticks is a tight bound; every wait ends on its own condition. The dedicated
-    # b1.7.3-stationapi leg adds the stall that queues the burst and the window that waits it out
-    # before reading the client's camera, so its bound holds those as well.
+    # b1.7.3-stationapi leg adds the stall that makes the burst likelier and the window that waits
+    # it out before reading the client's camera, so its bound holds those as well.
     ctx.set_max_ticks(1200)
     if me.on_dedicated_server() and me.loader_name() == "b1.7.3-stationapi" {
         ctx.set_max_ticks(3000)
@@ -91,10 +92,10 @@ export tick(ctx: TestTickContext) {
         }
         # The nether respawn left the client at the nether's world spawn, far from the overworld
         # destination the return answers, and it sends position packets while it falls there.
-        # Blocking the server lets those queue, so the return reads them as the burst rather than
-        # leaving its arrival to how fast the client happens to tick (#2273). Only this leg needs
-        # the burst proved: the client legs travel in process, and the other dedicated legs cannot
-        # carry the player through a travel yet.
+        # Blocking the server lets those queue, so the return is more likely to read them as the
+        # burst rather than leaving its arrival to how fast the client happens to tick (#2273).
+        # Only this leg needs the burst made likelier: the client legs travel in process, and the
+        # other dedicated legs cannot carry the player through a travel yet.
         if me.on_dedicated_server() and me.loader_name() == "b1.7.3-stationapi" {
             ctx.stall(500)
         }
@@ -141,20 +142,27 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 4 {
-        if not ctx.world_settled() {
-            ctx.not_done()
-            return
+        # world_settled is remembered for the world revision it answered at, and a travel changes
+        # neither that revision nor the screen, so asking here returns the memo without asking the
+        # client. On the stationapi leg the burst window below is the wait; every other leg keeps
+        # the settle wait this step has always started with.
+        if not (me.on_dedicated_server() and me.loader_name() == "b1.7.3-stationapi") {
+            if not ctx.world_settled() {
+                ctx.not_done()
+                return
+            }
         }
         if not me.on_dedicated_server() and me.loader_name() != "1.20.6-forge" {
             ctx.assert(ctx.get_client_level().dimension() == "overworld", "The client's level is the overworld after the numbered return.")
         }
         # The travel's respawn can put the joined client at the overworld's world spawn while the
         # destination's teleport is still in flight, so a move from the spawn can arrive about a
-        # second after the travel, and the armed tolerance answers it (#2273). Staying through the
-        # burst window is what makes a kick fail this test instead of a later one. The camera read
-        # then asserts the end state, that the joined client is at the server's destination; it does
-        # not isolate the tolerance's resync, because the client adopts the travel's own teleport
-        # whether or not the tolerance resends the destination. Every other leg ends here.
+        # second after the travel, and the armed tolerance answers it (#2273). The burst is a race,
+        # so staying through the window makes a kick land in this test instead of a later one; the
+        # window is also this leg's wait for the queued moves. The camera read then asserts the end
+        # state, that the joined client is at the server's destination; it does not isolate the
+        # tolerance's resync, because the client adopts the travel's own teleport whether or not the
+        # tolerance resends the destination. Every other leg ends here.
         if me.on_dedicated_server() and me.loader_name() == "b1.7.3-stationapi" {
             if ctx.elapsed_millis() < burst_until {
                 ctx.not_done()
