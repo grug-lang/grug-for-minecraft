@@ -1,6 +1,6 @@
-# take_item_from_slot on a block entity whose script declares item_extracted removes the stack but
-# cannot run that export, so the host has to mark the run STUBBED rather than claim the export ran
-# (#2237). The amount still comes back, and the rest of the stack stays.
+# take_item_from_slot on a block entity whose script declares item_extracted removes the stack and
+# runs that export, as every loader's removeItem does, telling it the slot and the amount the caller
+# asked for (#2237). The amount still comes back, and the rest of the stack stays.
 export tick(ctx: TestTickContext) {
     level: Level = ctx.get_client_level()
     origin: Vec3 = ctx.get_origin()
@@ -13,6 +13,10 @@ export tick(ctx: TestTickContext) {
     diamond: Item = item(resource_location("minecraft:diamond"))
     be.set_item_in_slot(0, diamond, 2)
 
+    before: number = be.get_saved_number("extractions")
     ctx.assert(be.take_item_from_slot(0, 1) == 1, "Taking one of two should remove one.")
     ctx.assert(be.get_item_count_in_slot(0) == 1, "The slot should keep the other one.")
+    ctx.assert(be.get_saved_number("extractions") - before == 1, "item_extracted should run once for the removal.")
+    ctx.assert(be.get_saved_number("extracted_slot") == 0, "item_extracted should be told the slot it was taken from.")
+    ctx.assert(be.get_saved_number("extracted_amount") == 1, "item_extracted should be told the amount asked for.")
 }

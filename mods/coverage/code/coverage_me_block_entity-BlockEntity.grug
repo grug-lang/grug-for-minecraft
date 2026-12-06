@@ -2,11 +2,13 @@
 # registers the block entity under its own grug entity id when it creates the entity, so no host call has to
 # resolve me during creation for tick or item_inserted to find the block entity behind it. See #604.
 
-# The taking side of item_inserted: the host reads a script that declares this export as one whose
-# removal it cannot model, so take_item_from_slot marks the run STUBBED rather than claiming the
-# export ran (#2237).
+# The taking side of item_inserted: take_item_from_slot runs it with the slot and the amount the
+# caller asked for, as every loader's removeItem does, and these saved numbers let the test read
+# what it was told (#2237).
 export item_extracted(slot: number, amount: number) {
     me.set_saved_number("extractions", me.get_saved_number("extractions") + 1)
+    me.set_saved_number("extracted_slot", slot)
+    me.set_saved_number("extracted_amount", amount)
 }
 
 export item_inserted(slot: number, amount: number) {

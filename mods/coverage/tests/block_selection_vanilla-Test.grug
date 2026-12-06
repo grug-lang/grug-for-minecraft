@@ -1,8 +1,8 @@
 # A vanilla block's selection box comes from the game, not from a grug shape, so a corner point of
 # a stone cube is inside it on every side. A client answers from the block's outline and a dedicated
 # server from its collision box, which are the same box for the full stone cube this asks about. The
-# smoketest keeps no vanilla box and marks the call STUBBED, but the point is inside the full cube
-# the host guesses in both places.
+# smoketest keeps no vanilla box, but it names the vanilla blocks whose box is the full cube, so the
+# guess it answers with is the game's answer for this stone.
 placed: bool = false
 waited: number = 0
 
@@ -35,4 +35,5 @@ export tick(ctx: TestTickContext) {
     }
     ctx.assert(ctx.block_selection(level, x, y, z, 0.1, 0.1, 0.1), "A vanilla stone should be selected in its corner.")
     ctx.assert(ctx.block_selection(level, x, y, z, 0.5, 0.5, 0.5), "A vanilla stone should be selected at its centre.")
+    ctx.assert(not ctx.block_selection(level, x, y, z, -0.1, 0.5, 0.5), "A vanilla stone should not be selected outside its cube.")
 }
