@@ -56,11 +56,14 @@ public final class GrugTestBox {
     private static final int AREA_RADIUS = 16;
 
     /**
-     * How far above the player's feet the test area reaches: the top band's fixtures are at +50,
-     * and an item dropped on one of them rests a fraction of a block above it, so the top has to
-     * clear the fixture's own block, not just the band.
+     * How far above the player's feet the test area reaches. A band is measured from the floor of
+     * the test origin, which sits four blocks above the whole-block feet a test starts on, and the
+     * highest band is 52 with its fixture one block above it, so the top reaches {@code 4 + 52 + 1
+     * = 57} and clears the fixture's own block, not just the band. On 1.2.5 and the Beta loaders
+     * the test feet are at y = 70, which puts that block at y = 127, the last layer their 128-high
+     * worlds hold. See #2323.
      */
-    private static final int AREA_TOP = 56;
+    private static final int AREA_TOP = 57;
 
     /** How far below the player's feet the torch floor sits, in blocks. */
     private static final int TORCH_FLOOR_DEPTH = 4;
