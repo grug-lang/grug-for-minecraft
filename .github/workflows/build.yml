@@ -1700,9 +1700,10 @@ jobs:
   # new mod_api.json entry without its smoketest implementation fails through `pr gate` (as an
   # orphaned or duplicate implementation, a build or sanitizer failure, a failing selftest or a host
   # that does not start already does), and the changed mods' own logic tests run as a report so the
-  # host cannot drift green against them (smoketest-needed.py names the reason in this log). How
-  # many tests pass and the coverage are reported and never fail it, until the host has its core
-  # (#1586); run.sh names the variables that turn each into a failure. A dispatch and the weekly
+  # host cannot drift green against them (smoketest-needed.py names the reason in this log). The
+  # contract and test assertions fail the job (run.sh defaults them on), while coverage is reported
+  # and never fails it until #2220 reaches 100%; run.sh names the variables that turn each into a
+  # failure or off. A dispatch and the weekly
   # schedule run it too, over every mod, as a report that cannot fail the run
   # (continue-on-error), so drift against the mods shows up as a number. Nothing in it is cached:
   # the whole run takes about a second, so a cache would cost more in stale results than it saves.
@@ -1736,14 +1737,14 @@ jobs:
       - name: Test the contract baseline check
         run: python3 .github/smoketest/contract_test.py
 
-      # Set a repository variable to exactly `true` (`false`, `0` and empty leave it off) to make
-      # that check a failure: SMOKETEST_ASSERT_CONTRACT (an entry of mod_api.json with no
-      # implementation and not in contract_baseline.txt, and, with the variable on, any entry there
-      # still marked temporary or stubbed rather than graphical), SMOKETEST_ASSERT_COVERAGE (below 100% line
-      # coverage of smoketest.c from mods/coverage/'s tests) and SMOKETEST_ASSERT_TESTS (a failing
-      # test). The contract baseline always fails a new gap or a stale line, whatever the variables;
-      # the other two are off until the host's core exists (#1586). A run that prints no PASS or
-      # FAIL line always fails.
+      # SMOKETEST_ASSERT_CONTRACT (an entry of mod_api.json with no implementation and not in
+      # contract_baseline.txt, and any entry there still marked temporary or stubbed rather than
+      # graphical) and SMOKETEST_ASSERT_TESTS (a failing test) are on by default (run.sh): a
+      # repository variable set to exactly `false` turns one off for a diagnostic run, and an unset
+      # one leaves it on. SMOKETEST_ASSERT_COVERAGE (below 100% line and branch coverage of
+      # smoketest.c from mods/coverage/'s tests) stays off until #2220 reaches 100%, so it is on
+      # only when the variable is exactly `true`. The contract baseline always fails a new gap or a
+      # stale line, whatever the variables. A run that prints no PASS or FAIL line always fails.
       - name: Run the smoketest with sanitizers and line coverage
         env:
           GRUG_RS: ${{ github.workspace }}/.grug-ci

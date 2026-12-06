@@ -17,8 +17,11 @@
 #       request the job passes no value and the mods are the ones SMOKETEST_BASE_SHA's diff
 #       changed; the weekly dispatch passes `all`; a porting agent passes the one mod it works on.
 #
-# Switches, each off by default until the host has its core (#1586), on only when set to exactly
-# `true` (so `false`, `0` and empty are off):
+# Switches. The contract and test assertions are on by default, and off only when set to exactly
+# `false` (so `true`, `0` and empty leave them on), which is how a diagnostic run turns one off
+# without touching a repository setting. SMOKETEST_ASSERT_COVERAGE stays off until #2220 reaches 100%
+# (the host is 99.0% of lines and 86.4% of branch outcomes on main), and is on only when set to
+# exactly `true` (so `false`, `0` and empty leave it off):
 #   SMOKETEST_ASSERT_CONTRACT   fail unless the only entries still missing are the graphical ones
 #                               contract_baseline.txt allows, the #1548 closure check
 #   SMOKETEST_ASSERT_COVERAGE   fail below 100% line or branch coverage of smoketest.c (see line_coverage.py)
@@ -55,7 +58,7 @@ run() { # <binary> <label>
         echo "::error::the $2 run crashed or a sanitizer found something (exit $rc)"
         tail -60 "$build/$2.log"
         status=1
-    elif [ "$rc" -eq 1 ] && [ "${SMOKETEST_ASSERT_TESTS:-}" = true ]; then
+    elif [ "$rc" -eq 1 ] && [ "${SMOKETEST_ASSERT_TESTS:-true}" != false ]; then
         grep '^FAIL' "$build/$2.log" | head -20
         status=1
     fi
@@ -181,7 +184,7 @@ else
         fi
     fi
     contract_args=()
-    [ "${SMOKETEST_ASSERT_CONTRACT:-}" = true ] && contract_args=(--assert-final)
+    [ "${SMOKETEST_ASSERT_CONTRACT:-true}" != false ] && contract_args=(--assert-final)
     python3 "$here/contract.py" "$build/contract.log" "$here/contract_baseline.txt" "${base_args[@]}" "${contract_args[@]}" || status=1
 fi
 exit $status
