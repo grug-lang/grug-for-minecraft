@@ -49,6 +49,7 @@ import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.math.Box;
 import net.minecraft.world.LightType;
 import net.minecraft.world.World;
+import net.minecraft.world.chunk.WorldChunk;
 import net.ornithemc.osl.lifecycle.api.server.MinecraftServerInstance;
 
 import java.awt.image.BufferedImage;
@@ -1123,6 +1124,17 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
         // One deadline covers the blocks and the player: a dead client spends the wait on one of
         // them, not twenty seconds on each.
         long deadline = System.nanoTime() + DESTINATION_TIMEOUT_NANOS;
+        // The chunk packet above makes the client hold this chunk's blocks, and its block entities
+        // with no saved data, while this server's record of what it sent still says the client has
+        // the data: the respawn replaced the client's copy of the level, and this packet is not the
+        // game's own chunk send, which carries each grug block entity's data beside it. Resend the
+        // chunk's data, tagged, and wait for the client's own answer that it applied the last one
+        // (#2306). The resend waits for the settle answer below, because a packet that reaches the
+        // client before it has built the chunk is dropped as one for a block that reads as air
+        // there.
+        boolean savedDataSent = false;
+        long savedDataTarget = 0;
+        boolean savedDataWaiting = false;
         // The camera of the previous sample. A single read can catch the client between two
         // positions, so the wait answers only after two samples agree on one. Each sample is read
         // at its own settle generation: the new revision makes the client forget the frames it
@@ -1165,6 +1177,29 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
                 // not move, so the previous sample still stands.
                 continue;
             }
+            if (!savedDataSent) {
+                // Only now: the settle answer proves the client's copy holds this chunk's blocks,
+                // so its block entities exist there and the resend below passes the packet's block
+                // check. A resend sent with the chunk packets reaches the client before it has
+                // built the chunk, where the block reads as air, so the packet is dropped and this
+                // server's record still says the client has the data.
+                savedDataTarget = resendChunkSavedData(destination, chunkX, chunkZ);
+                savedDataSent = true;
+            }
+            if (savedDataTarget > 0) {
+                Double applied = askSavedDataApplied();
+                if (applied == null) {
+                    // The refusal is reported, as a refused settle ask is.
+                    return false;
+                }
+                if (applied < savedDataTarget) {
+                    // The delayed queue still holds the resend, or the client has not handled it
+                    // yet, so the next poll asks again. The deadline still bounds the wait.
+                    savedDataWaiting = true;
+                    continue;
+                }
+                savedDataWaiting = false;
+            }
             // The settled answer took the rest of the budget, so the camera reads it would start
             // are after the deadline: fail the wait rather than begin them.
             if (System.nanoTime() >= deadline) {
@@ -1185,11 +1220,67 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
         }
         // The host can travel (the chunk is sent above), so a client that still lacks it is a
         // harness failure, not a version without the dimension: fail the test instead of letting
-        // it skip the arm and pass without having travelled.
+        // it skip the arm and pass without having travelled. A missing saved value is named
+        // separately, because it is the one the wait was added for and the position can already
+        // be right (#2306).
+        if (savedDataWaiting) {
+            reportFailure(
+                    "TestTickContext.set_dimension: the joined client did not apply the saved data"
+                            + " of the destination's block entities within 20 seconds");
+            return false;
+        }
         reportFailure(
                 "TestTickContext.set_dimension: the joined client did not reach the position the"
                         + " server holds within 20 seconds");
         return false;
+    }
+
+    /**
+     * Asks the joined client for the last saved-data sequence it applied to the world it is in, or
+     * null when it refused, whose refusal is reported (#2306). The answer is a measurement, so it
+     * rides the same call path as {@link #askSettled}.
+     */
+    private static Double askSavedDataApplied() {
+        return GrugLinkArms.callOrReport(
+                () -> GrugControlBeta.server().savedDataApplied(),
+                "TestTickContext.set_dimension: ",
+                (Double) null,
+                ServerOrnitheAdapter::reportFailure);
+    }
+
+    /**
+     * Sends the joined client the saved data of every grug block entity in the chunk the wait just
+     * sent, once the wait's settle answer proves the client holds that chunk, and answers the
+     * sequence number the last packet carries, or 0 when the chunk holds none (#2306).
+     *
+     * <p>The wait sends one chunk packet for the player's column, which makes the client's block
+     * entities in that chunk but leaves them empty: this version's chunk packet carries no tile
+     * entity data. The game's own chunk send follows the packet with each block entity's update, so
+     * the rest of the view distance gets its data that way, but this packet does not. The server's
+     * record of what it sent still says the client holds the data, so no change is sent either, and
+     * a block entity that was unchanged across the travel stays empty until a script happens to
+     * save something.
+     *
+     * <p>Only this chunk is resent because it is the one the client is known to hold: a packet for
+     * a chunk the client has not received is dropped for a block that reads as air there. Each
+     * packet asks for the mesh again, as a region packet's own resend does, because the client
+     * built that mesh from the blocks before this data arrived.
+     */
+    private static long resendChunkSavedData(ServerWorld world, int chunkX, int chunkZ) {
+        long last = 0;
+        WorldChunk chunk = world.getChunkAt(chunkX, chunkZ);
+        for (Object value : new ArrayList<>(chunk.blockEntities.values())) {
+            // A chunk holds the game's own block entities beside the grug ones, and only a grug
+            // block entity has saved data to send.
+            if (!(value instanceof GrugBlockEntity)) {
+                continue;
+            }
+            long sequence = GrugSavedDataPacket.nextSequence();
+            GrugServerRun.sendToWorld(
+                    world, new GrugSavedDataPacket((GrugBlockEntity) value, true, sequence));
+            last = sequence;
+        }
+        return last;
     }
 
     /**
