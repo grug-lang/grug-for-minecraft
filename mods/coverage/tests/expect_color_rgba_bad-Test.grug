@@ -1,0 +1,9 @@
+# Color.rgba refuses a value outside 0 to 255 and a fraction, which is the Java colorProblem the
+# smoketest models (#2236): the first channel is below the range, the second above it and the third
+# fractional, so the one refusing call runs each half of that check and the loop visits every value
+# rather than stopping at the first. A test ends at the first error it expects, so one call is one
+# test; the loader stops at the first channel, with the same message.
+export tick(ctx: TestTickContext) {
+    ctx.expect_error("Color.rgba: Each value has to be a whole number from 0 to 255")
+    Color.rgba(-1, 256, 0.5, 255)
+}
