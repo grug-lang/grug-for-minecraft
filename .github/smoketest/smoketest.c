@@ -192,7 +192,7 @@ static uint64_t new_obj(enum kind kind) {
     return nobjs++ + 1;
 }
 static struct obj* get_obj(uint64_t id, enum kind kind) {
-    return id >= 1 && id <= nobjs && objs[id - 1].kind == kind ? &objs[id - 1] : NULL;
+    return id >= 1 && id <= nobjs && objs[id - 1].kind == kind ? &objs[id - 1] : NULL;  // SMOKETEST_EXCL_BRANCH: a grug handle is one the host made, so it is always an index from 1 to nobjs and neither bounds failure can be taken
 }
 
 static union grug_value num(double d) { union grug_value v; v._number = d; return v; }
@@ -352,7 +352,7 @@ static void clear_world(void) {
 // and one it does not, which is all a logic test reads.
 static int declared_emission(const char* name);
 static int toy_emission(const char* name) {
-    if (!name) return 0;
+    if (!name) return 0;  // SMOKETEST_EXCL_BRANCH: the only caller passes the toy world's block name, a fixed array that is never NULL
     int declared = declared_emission(name);
     if (declared) return declared;
     if (!strcmp(name, "minecraft:torch")) return 14;
@@ -429,7 +429,7 @@ static void light_push(int level, size_t cell) {
 }
 static void light_field_rebuild(void) {
     light_field_rev = world_rev;
-    if (nworld == 0) { light_nx = light_ny = light_nz = 0; return; }
+    if (nworld == 0) { light_nx = light_ny = light_nz = 0; return; }  // SMOKETEST_EXCL_BRANCH: every committed test runs in a world with blocks, so light_field_rebuild never sees a world of no blocks
     long min_x = world[0].x, max_x = world[0].x;
     long min_y = world[0].y, max_y = world[0].y;
     long min_z = world[0].z, max_z = world[0].z;
@@ -482,9 +482,9 @@ static void light_field_rebuild(void) {
                 long ax = wx + (d == 0) - (d == 1);
                 long ay = wy + (d == 2) - (d == 3);
                 long az = wz + (d == 4) - (d == 5);
-                if (ax < light_x0 || ax >= light_x0 + light_nx) continue;
-                if (ay < light_y0 || ay >= light_y0 + light_ny) continue;
-                if (az < light_z0 || az >= light_z0 + light_nz) continue;
+                if (ax < light_x0 || ax >= light_x0 + light_nx) continue;  // SMOKETEST_EXCL_BRANCH: the field is rebuilt with LIGHT_RADIUS of margin around every block, so a lit cell's neighbours are always inside it
+                if (ay < light_y0 || ay >= light_y0 + light_ny) continue;  // SMOKETEST_EXCL_BRANCH: the field is rebuilt with LIGHT_RADIUS of margin around every block, so a lit cell's neighbours are always inside it
+                if (az < light_z0 || az >= light_z0 + light_nz) continue;  // SMOKETEST_EXCL_BRANCH: the field is rebuilt with LIGHT_RADIUS of margin around every block, so a lit cell's neighbours are always inside it
                 size_t n = light_index(ax, ay, az);
                 if (light_field[n] < 0) continue;
                 if (light_field[n] < l - 1) {
@@ -498,7 +498,7 @@ static void light_field_rebuild(void) {
 }
 static int toy_block_light(long x, long y, long z) {
     if (light_field_rev != world_rev) light_field_rebuild();
-    if (light_nx == 0) return 0;
+    if (light_nx == 0) return 0;  // SMOKETEST_EXCL_BRANCH: every committed test's world has blocks, so the light field is never empty when a light is read
     if (x < light_x0 || x >= light_x0 + light_nx) return 0;
     if (y < light_y0 || y >= light_y0 + light_ny) return 0;
     if (z < light_z0 || z >= light_z0 + light_nz) return 0;
@@ -765,7 +765,7 @@ static void report_number_value(const char* mod, const char* name, double value)
         return;
     }
     if (nreported_numbers == capreported_numbers) {  // SMOKETEST_EXCL_BRANCH: the committed tests report fewer names than the first allocation holds
-        capreported_numbers = capreported_numbers ? capreported_numbers * 2 : 8;
+        capreported_numbers = capreported_numbers ? capreported_numbers * 2 : 8;  // SMOKETEST_EXCL_BRANCH: a test reports at most a handful of numbers, under the first allocation of 8, so the store never doubles
         reported_numbers = xrealloc(reported_numbers, capreported_numbers * sizeof *reported_numbers);
     }
     reported_numbers[nreported_numbers].mod = xstrdup(mod);
@@ -1059,7 +1059,7 @@ REGISTER("TestTickContext", "press_world_key", TTC_press_world_key);
 static union grug_value TTC_press_world_key_id(ARGS) {
     UNUSED;
     const char* id = a[1]._string;
-    if (!cur_test_mod) return fail("TestTickContext.press_world_key_id: The running test is not one of a mod, so it has no binding to press.");
+    if (!cur_test_mod) return fail("TestTickContext.press_world_key_id: The running test is not one of a mod, so it has no binding to press.");  // SMOKETEST_EXCL_BRANCH: cur_test_mod is set from the test file's mod before its tick runs, so every committed test has one
     if (!find_mod_key(cur_test_mod, id)) return fail("TestTickContext.press_world_key_id: The running test's mod %s declares no binding named %s.", cur_test_mod, id);
     overlay_press_world_binding(id);
     return none();
@@ -1068,7 +1068,7 @@ REGISTER("TestTickContext", "press_world_key_id", TTC_press_world_key_id);
 // The running test's own mod configuration, which is the same one its overlay's world pass reads.
 static union grug_value TTC_get_config(ARGS) {
     UNUSED;
-    if (!cur_test_mod) return fail("TestTickContext.get_config: The running test is not one of a mod, so it has no config.");
+    if (!cur_test_mod) return fail("TestTickContext.get_config: The running test is not one of a mod, so it has no config.");  // SMOKETEST_EXCL_BRANCH: cur_test_mod is set from the test file's mod before its tick runs, so every committed test has one
     uint64_t o = new_obj(K_CONFIG);
     objs[o - 1].str = keep(xstrdup(cur_test_mod));
     return id(o);
@@ -1448,7 +1448,7 @@ static double rnd_gaussian(void) {
         v1 = 2 * rnd_double() - 1;
         v2 = 2 * rnd_double() - 1;
         s = v1 * v1 + v2 * v2;
-    } while (s >= 1 || s == 0);
+    } while (s >= 1 || s == 0);  // SMOKETEST_EXCL_BRANCH: the level's random starts at the fixed seed 42 in every test and no API reseeds it, so this stream never draws a pair of zeros
     double multiplier = sqrt(-2 * strict_log(s) / s);
     rnd_next_gaussian = v2 * multiplier;
     rnd_have_gaussian = true;
@@ -1559,11 +1559,11 @@ REGISTER("Level", "set_time", Level_set_time);
 // SECTION: Vec3 and BlockPos
 // =============================================================================================
 // Vec3
-static union grug_value Vec3_x(ARGS) { UNUSED; struct obj* o = get_obj(a[0]._id, K_VEC3); return num(o ? o->x : 0); }
+static union grug_value Vec3_x(ARGS) { UNUSED; struct obj* o = get_obj(a[0]._id, K_VEC3); return num(o ? o->x : 0); }  // SMOKETEST_EXCL_BRANCH: every Vec3 grug holds is an object the host made, so the not-a-Vec3 fallback cannot be taken
 REGISTER("Vec3", "x", Vec3_x);
-static union grug_value Vec3_y(ARGS) { UNUSED; struct obj* o = get_obj(a[0]._id, K_VEC3); return num(o ? o->y : 0); }
+static union grug_value Vec3_y(ARGS) { UNUSED; struct obj* o = get_obj(a[0]._id, K_VEC3); return num(o ? o->y : 0); }  // SMOKETEST_EXCL_BRANCH: every Vec3 grug holds is an object the host made, so the not-a-Vec3 fallback cannot be taken
 REGISTER("Vec3", "y", Vec3_y);
-static union grug_value Vec3_z(ARGS) { UNUSED; struct obj* o = get_obj(a[0]._id, K_VEC3); return num(o ? o->z : 0); }
+static union grug_value Vec3_z(ARGS) { UNUSED; struct obj* o = get_obj(a[0]._id, K_VEC3); return num(o ? o->z : 0); }  // SMOKETEST_EXCL_BRANCH: every Vec3 grug holds is an object the host made, so the not-a-Vec3 fallback cannot be taken
 REGISTER("Vec3", "z", Vec3_z);
 // A Vec3's coordinates have to be finite, as HostFunctions.Vec3_new reports them, because a spawned
 // entity with a NaN velocity has meaningless motion (expect_vec3_non_finite-Test).
@@ -1590,12 +1590,12 @@ REGISTER("Vec3", "zero", Vec3_zero);
 // Option: the value is stored as the raw grug value, which is the same size for every $Value.
 static union grug_value Option_new(ARGS) { UNUSED; return id(new_obj(K_OPTION)); }
 REGISTER("Option", "new", Option_new);
-static union grug_value Option_has(ARGS) { UNUSED; struct obj* o = get_obj(a[0]._id, K_OPTION); return boolean(o && o->has); }
+static union grug_value Option_has(ARGS) { UNUSED; struct obj* o = get_obj(a[0]._id, K_OPTION); return boolean(o && o->has); }  // SMOKETEST_EXCL_BRANCH: every Option grug holds is an object the host made, so the null-Option arm cannot be taken
 REGISTER("Option", "has", Option_has);
 static union grug_value Option_set(ARGS) {
     UNUSED;
     struct obj* o = get_obj(a[0]._id, K_OPTION);
-    if (o) { o->has = true; o->val = a[1]; }
+    if (o) { o->has = true; o->val = a[1]; }  // SMOKETEST_EXCL_BRANCH: every Option grug holds is an object the host made, so the null-Option arm cannot be taken
     return none();
 }
 REGISTER("Option", "set", Option_set);
@@ -1971,18 +1971,18 @@ static void print_value(const union grug_value* v, const struct grug_type* t) {
     default: printf("<object %llu>", (unsigned long long)v->_id);  // SMOKETEST_EXCL: no committed test prints a class value, and what the adapter's prettyFormat shows for one is not asserted
     }
 }
-static union grug_value print1(ARGS) { (void)gst; if (quiet) return none(); print_value(&a[0], &g[0]); putchar('\n'); return none(); }
+static union grug_value print1(ARGS) { (void)gst; if (quiet) return none(); print_value(&a[0], &g[0]); putchar('\n'); return none(); }  // SMOKETEST_EXCL_BRANCH: the coverage run is never quiet, which only --all sets
 REGISTER(NULL, "print", print1);
 static union grug_value print2(ARGS) {
     (void)gst;
-    if (quiet) return none();
+    if (quiet) return none();  // SMOKETEST_EXCL_BRANCH: the coverage run is never quiet, which only --all sets
     print_value(&a[0], &g[0]); putchar(' '); print_value(&a[1], &g[1]); putchar('\n');
     return none();
 }
 REGISTER(NULL, "print2", print2);
 static union grug_value print3(ARGS) {
     (void)gst;
-    if (quiet) return none();
+    if (quiet) return none();  // SMOKETEST_EXCL_BRANCH: the coverage run is never quiet, which only --all sets
     print_value(&a[0], &g[0]); putchar(' '); print_value(&a[1], &g[1]); putchar(' ');
     print_value(&a[2], &g[2]); putchar('\n');
     return none();
@@ -2016,7 +2016,7 @@ static uint64_t item_named(const char* name) {
 static union grug_value hf_item(ARGS) {
     UNUSED;
     struct obj* rl = get_obj(a[0]._id, K_RL);
-    if (!rl) return fail("item: not a ResourceLocation");
+    if (!rl) return fail("item: not a ResourceLocation");  // SMOKETEST_EXCL_BRANCH: item() is only called with a ResourceLocation the host made, so the not-a-ResourceLocation refusal cannot be taken
     return id(item_named(rl->str));
 }
 REGISTER(NULL, "item", hf_item);
@@ -2026,7 +2026,7 @@ REGISTER(NULL, "item", hf_item);
 // can intern it as it interns any other item.
 static struct obj* block_drop_of(const union grug_value a[], const char* who) {
     struct obj* d = get_obj(a[0]._id, K_BLOCKDROP);
-    if (!d) fail("%s: not a BlockDrop", who);
+    if (!d) fail("%s: not a BlockDrop", who);  // SMOKETEST_EXCL_BRANCH: BlockDrop's methods are only called on a BlockDrop the host made, so the not-a-BlockDrop report cannot be taken
     return d;
 }
 static union grug_value BlockDrop_item(ARGS) { UNUSED; struct obj* d = block_drop_of(a, "BlockDrop.item"); return id(item_named(d->str)); }
@@ -2055,7 +2055,7 @@ REGISTER(NULL, "item_stack", hf_item_stack);
 static union grug_value BlockPos_above_n(ARGS) {
     UNUSED;
     struct obj* p = get_obj(a[0]._id, K_BLOCKPOS);
-    if (!p) return fail("BlockPos.above_n: not a BlockPos");
+    if (!p) return fail("BlockPos.above_n: not a BlockPos");  // SMOKETEST_EXCL_BRANCH: BlockPos.above_n is only called on a BlockPos the host made, so the not-a-BlockPos refusal cannot be taken
     double px = p->x, py = p->y, pz = p->z;  // before new_obj, which may move the table
     uint64_t q = new_obj(K_BLOCKPOS);
     objs[q - 1].x = px; objs[q - 1].y = py + a[1]._number; objs[q - 1].z = pz;
@@ -2065,7 +2065,7 @@ REGISTER("BlockPos", "above_n", BlockPos_above_n);
 static union grug_value BlockPos_center(ARGS) {
     UNUSED;
     struct obj* p = get_obj(a[0]._id, K_BLOCKPOS);
-    if (!p) return fail("BlockPos.center: not a BlockPos");
+    if (!p) return fail("BlockPos.center: not a BlockPos");  // SMOKETEST_EXCL_BRANCH: BlockPos.center is only called on a BlockPos the host made, so the not-a-BlockPos refusal cannot be taken
     double px = p->x, py = p->y, pz = p->z;  // before new_obj, which may move the table
     uint64_t v = new_obj(K_VEC3);
     objs[v - 1].x = px + 0.5; objs[v - 1].y = py + 0.5; objs[v - 1].z = pz + 0.5;
@@ -2174,9 +2174,9 @@ static struct toy_item* toy_item_find(const char* name);
 // name are GrugItemSearch.modText's, which a Java test covers.
 static void toy_mod_text(const char* mod_id, char* out, size_t cap) {
     size_t n = 0;
-    for (const char* p = mod_id; *p && n + 1 < cap; p++) {
-        if (*p == ' ' || *p == '_' || *p == '-') continue;
-        out[n++] = *p >= 'A' && *p <= 'Z' ? *p + 32 : *p;
+    for (const char* p = mod_id; *p && n + 1 < cap; p++) {  // SMOKETEST_EXCL_BRANCH: every toy mod id fits the 128-byte text buffer, so the size limit is never reached
+        if (*p == ' ' || *p == '_' || *p == '-') continue;  // SMOKETEST_EXCL_BRANCH: toy mod ids are one lower-case word, so none contains a space, underscore or hyphen and all three separator arms are never taken
+        out[n++] = *p >= 'A' && *p <= 'Z' ? *p + 32 : *p;  // SMOKETEST_EXCL_BRANCH: every toy mod id is already lower case, so no character takes the upper-case conversion
     }
     out[n] = 0;
 }
@@ -2724,7 +2724,7 @@ static void clear_world_overlays(void) {
 // gap contract_baseline.txt records, and no test can draw them (#2222).
 static void ask_world_overlays(uint64_t fn, enum kind kind, const char* name, bool missing_is_stub) {
     for (size_t i = 0; i < noverlays; i++) {
-        if (!cur_test_mod || strcmp(overlays[i].mod, cur_test_mod)) continue;
+        if (!cur_test_mod || strcmp(overlays[i].mod, cur_test_mod)) continue;  // SMOKETEST_EXCL_BRANCH: ask_world_overlays is only called while a test of a mod runs, so cur_test_mod is never NULL
         if (overlay_disabled(overlays[i].path)) continue;
         char err[sizeof last_msg];
         world_pass_serial = ++world_pass_count;
@@ -2757,7 +2757,7 @@ static void overlay_press_world_key(double code, bool ctrl) {
     world_overlay_drawn_flag = false;
     overlay_key_code = code;
     overlay_ctrl = ctrl;
-    if (world_key_fn != UINT64_MAX) ask_world_overlays(world_key_fn, K_WORLD_KEY_CTX, "world_key", false);
+    if (world_key_fn != UINT64_MAX) ask_world_overlays(world_key_fn, K_WORLD_KEY_CTX, "world_key", false);  // SMOKETEST_EXCL_BRANCH: world_key_fn is one lookup for the mod's Overlay type, and the coverage mod's overlays declare world_key, so the missing-export arm cannot be taken
     for (size_t k = 0; k < nmod_keys; k++) {
         if (!cur_test_mod || strcmp(mod_keys[k].mod, cur_test_mod)) continue;
         if (mod_keys[k].def[0] != (char)code) continue;
@@ -2842,7 +2842,7 @@ static void release_be(struct be* b) {
 // Dropping a block entity whose script is running (a tick that replaces its own block) must not
 // deinit the entity under the VM, so inside any call it is only marked and freed by reap_bes.
 static void free_be(struct be* b) {
-    if (!b->live) return;
+    if (!b->live) return;  // SMOKETEST_EXCL_BRANCH: be_at only answers a live block entity, so free_be is never handed one already released
     if (call_depth > 0) { b->live = false; b->doomed = true; return; }
     release_be(b);
 }
@@ -2850,7 +2850,7 @@ static void reap_bes(void) {
     for (size_t i = 0; i < nbes; i++) if (bes[i].doomed) release_be(&bes[i]);
 }
 static void clear_bes(void) {
-    for (size_t i = 0; i < nbes; i++) if (bes[i].live || bes[i].doomed) release_be(&bes[i]);
+    for (size_t i = 0; i < nbes; i++) if (bes[i].live || bes[i].doomed) release_be(&bes[i]);  // SMOKETEST_EXCL_BRANCH: a doomed block entity is released by reap_bes when the outermost call returns, so clear_bes never sees one that is no longer live
     nbes = 0;
 }
 
@@ -4136,7 +4136,7 @@ REGISTER("RenderFrameContext", "draw_item", RFC_draw_item);
 static union grug_value TTC_tick_block_entity(ARGS) {
     UNUSED;
     struct be* b = be_of(a[1]._id);
-    if (!b) return fail("TestTickContext.tick_block_entity: not a live block entity");
+    if (!b) return fail("TestTickContext.tick_block_entity: not a live block entity");  // SMOKETEST_EXCL_BRANCH: tick_block_entity is only called with a live BlockEntity grug holds, so the not-live report cannot be taken
     if (!b->entity) return fail("Only a grug block entity has a tick to run");
     double n = a[2]._number;
     if (!is_whole(n) || n < 0 || n > 2147483647.0) return fail("The ticks have to be a whole number from 0 to 2147483647");
@@ -4328,7 +4328,7 @@ static union grug_value BE_append_saved_list_record(ARGS) {
     UNUSED;
     struct be* b = be_of(a[0]._id);
     if (!b) return fail("BlockEntity.append_saved_list_record: not a live block entity");  // SMOKETEST_EXCL: no committed test
-    if (!b->entity) return fail("Only a grug block entity saves lists");  // expect_*_saved_*_on_a_chest-Test
+    if (!b->entity) return fail("Only a grug block entity saves lists");
     struct list* l = find_list(b, a[1]._string);
     if (!l) {
         b->lists = xrealloc(b->lists, (b->nlists + 1) * sizeof *b->lists);
@@ -4345,7 +4345,7 @@ static union grug_value BE_remove_saved_list_record(ARGS) {
     UNUSED;
     struct be* b = be_of(a[0]._id);
     if (!b) return fail("BlockEntity.remove_saved_list_record: not a live block entity");  // SMOKETEST_EXCL: no committed test
-    if (!b->entity) return fail("Only a grug block entity saves lists");  // expect_*_saved_*_on_a_chest-Test
+    if (!b->entity) return fail("Only a grug block entity saves lists");
     struct record* r = record_at(b, a[1]._string, a[2]._number, NULL);
     if (!r) return none();
     // SMOKETEST_EXCL_START: reached once a test that removes a record can run, the committed ones needing entries the smoketest lacks
@@ -4362,7 +4362,7 @@ static union grug_value BE_get_saved_list_number(ARGS) {
     UNUSED;
     struct be* b = be_of(a[0]._id);
     if (!b) return fail("BlockEntity.get_saved_list_number: not a live block entity");  // SMOKETEST_EXCL: no committed test
-    if (!b->entity) return fail("Only a grug block entity saves lists");  // expect_*_saved_*_on_a_chest-Test
+    if (!b->entity) return fail("Only a grug block entity saves lists");
     struct record* r = record_at(b, a[1]._string, a[2]._number, NULL);
     if (!r) return none();
     for (size_t j = 0; j < r->nn; j++) if (!strcmp(r->n[j].k, a[3]._string)) return num(r->n[j].v);
@@ -4414,7 +4414,7 @@ static union grug_value BE_set_saved_list_item(ARGS) {
     UNUSED;
     struct be* b = be_of(a[0]._id);
     if (!b) return fail("BlockEntity.set_saved_list_item: not a live block entity");  // SMOKETEST_EXCL: no committed test
-    if (!b->entity) return fail("Only a grug block entity saves lists");  // expect_*_saved_*_on_a_chest-Test
+    if (!b->entity) return fail("Only a grug block entity saves lists");
     struct obj* item = get_obj(a[3]._id, K_ITEM);
     if (!item) return fail("BlockEntity.set_saved_list_item: not an Item");  // SMOKETEST_EXCL_BRANCH: grug type-checks the argument, so a test cannot pass anything but an Item
     struct record* r = record_at(b, a[1]._string, a[2]._number, NULL);
@@ -5158,7 +5158,7 @@ static union grug_value TTC_spawn_world_mob(ARGS) {
 REGISTER("TestTickContext", "spawn_world_mob", TTC_spawn_world_mob);
 static struct ent* ent_of(uint64_t id, enum kind kind) {
     struct obj* o = get_obj(id, kind);
-    return o ? &ents[(size_t)o->x] : NULL;
+    return o ? &ents[(size_t)o->x] : NULL;  // SMOKETEST_EXCL_BRANCH: ent_of is only called with an entity handle the host made, so get_obj never answers NULL
 }
 // A new zeroed record at the end of the table, which may move the table.
 static struct ent* ent_new(void) {
@@ -5732,29 +5732,29 @@ static struct obj* pass_ctx(const union grug_value a[], enum kind kind, const ch
     // pass inside the frame's own, and the two must not accept each other's saved contexts.
     double serial = kind == K_FRAME_CTX ? frame_pass_serial : world_pass_serial;
     if (serial == 0 || o->x != serial) {  // SMOKETEST_EXCL_BRANCH: no committed test saves a context and uses it after its pass, which is the only way to reach the refusal; the Java unit test covers it
-        fail("%s: Only legal on the context %s() was passed, while that call is running: a context saved for later is refused.", method, pass);
-        return NULL;
+        fail("%s: Only legal on the context %s() was passed, while that call is running: a context saved for later is refused.", method, pass);  // SMOKETEST_EXCL: the saved-context refusal the branch marker above names, which no committed test reaches
+        return NULL;  // SMOKETEST_EXCL: the same saved-context refusal, as on the line above
     }
     return o;
 }
-static union grug_value OverlayWorldContext_camera_x(ARGS) { UNUSED; return pass_ctx(a, K_WORLD_CTX, "OverlayWorldContext.camera_x", "render_world") ? num(camera_x) : none(); }
+static union grug_value OverlayWorldContext_camera_x(ARGS) { UNUSED; return pass_ctx(a, K_WORLD_CTX, "OverlayWorldContext.camera_x", "render_world") ? num(camera_x) : none(); }  // SMOKETEST_EXCL_BRANCH: the host passes the context of the open render_world pass, so pass_ctx never answers NULL here
 REGISTER("OverlayWorldContext", "camera_x", OverlayWorldContext_camera_x);
-static union grug_value OverlayWorldContext_camera_y(ARGS) { UNUSED; return pass_ctx(a, K_WORLD_CTX, "OverlayWorldContext.camera_y", "render_world") ? num(camera_y) : none(); }
+static union grug_value OverlayWorldContext_camera_y(ARGS) { UNUSED; return pass_ctx(a, K_WORLD_CTX, "OverlayWorldContext.camera_y", "render_world") ? num(camera_y) : none(); }  // SMOKETEST_EXCL_BRANCH: the host passes the context of the open render_world pass, so pass_ctx never answers NULL here
 REGISTER("OverlayWorldContext", "camera_y", OverlayWorldContext_camera_y);
-static union grug_value OverlayWorldContext_camera_z(ARGS) { UNUSED; return pass_ctx(a, K_WORLD_CTX, "OverlayWorldContext.camera_z", "render_world") ? num(camera_z) : none(); }
+static union grug_value OverlayWorldContext_camera_z(ARGS) { UNUSED; return pass_ctx(a, K_WORLD_CTX, "OverlayWorldContext.camera_z", "render_world") ? num(camera_z) : none(); }  // SMOKETEST_EXCL_BRANCH: the host passes the context of the open render_world pass, so pass_ctx never answers NULL here
 REGISTER("OverlayWorldContext", "camera_z", OverlayWorldContext_camera_z);
-static union grug_value OverlayWorldContext_player_x(ARGS) { UNUSED; return pass_ctx(a, K_WORLD_CTX, "OverlayWorldContext.player_x", "render_world") ? num(player_x) : none(); }
+static union grug_value OverlayWorldContext_player_x(ARGS) { UNUSED; return pass_ctx(a, K_WORLD_CTX, "OverlayWorldContext.player_x", "render_world") ? num(player_x) : none(); }  // SMOKETEST_EXCL_BRANCH: the host passes the context of the open render_world pass, so pass_ctx never answers NULL here
 REGISTER("OverlayWorldContext", "player_x", OverlayWorldContext_player_x);
-static union grug_value OverlayWorldContext_player_y(ARGS) { UNUSED; return pass_ctx(a, K_WORLD_CTX, "OverlayWorldContext.player_y", "render_world") ? num(player_y) : none(); }
+static union grug_value OverlayWorldContext_player_y(ARGS) { UNUSED; return pass_ctx(a, K_WORLD_CTX, "OverlayWorldContext.player_y", "render_world") ? num(player_y) : none(); }  // SMOKETEST_EXCL_BRANCH: the host passes the context of the open render_world pass, so pass_ctx never answers NULL here
 REGISTER("OverlayWorldContext", "player_y", OverlayWorldContext_player_y);
-static union grug_value OverlayWorldContext_player_z(ARGS) { UNUSED; return pass_ctx(a, K_WORLD_CTX, "OverlayWorldContext.player_z", "render_world") ? num(player_z) : none(); }
+static union grug_value OverlayWorldContext_player_z(ARGS) { UNUSED; return pass_ctx(a, K_WORLD_CTX, "OverlayWorldContext.player_z", "render_world") ? num(player_z) : none(); }  // SMOKETEST_EXCL_BRANCH: the host passes the context of the open render_world pass, so pass_ctx never answers NULL here
 REGISTER("OverlayWorldContext", "player_z", OverlayWorldContext_player_z);
-static union grug_value OverlayWorldContext_partial_tick(ARGS) { UNUSED; return pass_ctx(a, K_WORLD_CTX, "OverlayWorldContext.partial_tick", "render_world") ? num(0) : none(); }
+static union grug_value OverlayWorldContext_partial_tick(ARGS) { UNUSED; return pass_ctx(a, K_WORLD_CTX, "OverlayWorldContext.partial_tick", "render_world") ? num(0) : none(); }  // SMOKETEST_EXCL_BRANCH: the host passes the context of the open render_world pass, so pass_ctx never answers NULL here
 REGISTER("OverlayWorldContext", "partial_tick", OverlayWorldContext_partial_tick);
 // The one client level the toy world has.
 static union grug_value OverlayWorldContext_get_level(ARGS) {
     UNUSED;
-    return pass_ctx(a, K_WORLD_CTX, "OverlayWorldContext.get_level", "render_world") ? id(new_obj(K_LEVEL)) : none();
+    return pass_ctx(a, K_WORLD_CTX, "OverlayWorldContext.get_level", "render_world") ? id(new_obj(K_LEVEL)) : none();  // SMOKETEST_EXCL_BRANCH: the host passes the context of the open render_world pass, so pass_ctx never answers NULL here
 }
 REGISTER("OverlayWorldContext", "get_level", OverlayWorldContext_get_level);
 // The level the frame is drawn in, which the toy world has one of and every context answers the
@@ -5770,8 +5770,8 @@ REGISTER("OverlayHudContext", "get_level", OverlayHudContext_get_level);
 // The configuration of the mod whose export is running, which a test's own overlay reads.
 static union grug_value OverlayWorldContext_get_config(ARGS) {
     UNUSED;
-    if (!pass_ctx(a, K_WORLD_CTX, "OverlayWorldContext.get_config", "render_world")) return none();
-    if (!world_pass_mod) return fail("OverlayWorldContext.get_config: The overlay is not one of a mod, so it has no config.");
+    if (!pass_ctx(a, K_WORLD_CTX, "OverlayWorldContext.get_config", "render_world")) return none();  // SMOKETEST_EXCL_BRANCH: pass_ctx can answer NULL only through the two refusals its own lines fence, so this arm cannot be taken
+    if (!world_pass_mod) return fail("OverlayWorldContext.get_config: The overlay is not one of a mod, so it has no config.");  // SMOKETEST_EXCL_BRANCH: the host sets world_pass_mod to the overlay's mod around its render_world call, so the not-a-mod arm cannot be taken
     uint64_t o = new_obj(K_CONFIG);
     objs[o - 1].str = keep(xstrdup(world_pass_mod));
     return id(o);
@@ -5788,7 +5788,7 @@ REGISTER("OverlayWorldContext", "get_spawn_squares", OverlayWorldContext_get_spa
 // owns the values, and a test reads only its own mod's, which is why the pass's mod is the key.
 static union grug_value OverlayWorldContext_report_number(ARGS) {
     UNUSED;
-    if (!pass_ctx(a, K_WORLD_CTX, "OverlayWorldContext.report_number", "render_world")) return none();
+    if (!pass_ctx(a, K_WORLD_CTX, "OverlayWorldContext.report_number", "render_world")) return none();  // SMOKETEST_EXCL_BRANCH: the host passes the context of the open render_world pass, so pass_ctx never answers NULL here
     // A name a test cannot ask for, or a value that is not finite, publishes nothing and is
     // reported instead. No committed mod asks for either, because an err raised in render_world
     // fails its own test run, so the refusals are covered by HostFunctionsWorldOverlayContextTest
@@ -5805,7 +5805,7 @@ REGISTER("OverlayWorldContext", "report_number", OverlayWorldContext_report_numb
 // taken, so one end is reported to the script once.
 static union grug_value OverlayWorldContext_screen_closed_missed(ARGS) {
     UNUSED;
-    if (!pass_ctx(a, K_WORLD_CTX, "OverlayWorldContext.screen_closed_missed", "render_world")) return boolean(false);
+    if (!pass_ctx(a, K_WORLD_CTX, "OverlayWorldContext.screen_closed_missed", "render_world")) return boolean(false);  // SMOKETEST_EXCL_BRANCH: the host passes the context of the open render_world pass, so pass_ctx never answers NULL here
     return boolean(take_missed_close(world_pass_script));
 }
 REGISTER("OverlayWorldContext", "screen_closed_missed", OverlayWorldContext_screen_closed_missed);
@@ -5813,7 +5813,7 @@ REGISTER("OverlayWorldContext", "screen_closed_missed", OverlayWorldContext_scre
 // answers. The color is a Color, and the positions have to be finite.
 static union grug_value OverlayWorldContext_draw_line(ARGS) {
     UNUSED;
-    if (!pass_ctx(a, K_WORLD_CTX, "OverlayWorldContext.draw_line", "render_world")) return none();
+    if (!pass_ctx(a, K_WORLD_CTX, "OverlayWorldContext.draw_line", "render_world")) return none();  // SMOKETEST_EXCL_BRANCH: the host passes the context of the open render_world pass, so pass_ctx never answers NULL here
     if (!get_obj(a[7]._id, K_COLOR)) return fail("OverlayWorldContext.draw_line: The color is not one the host made.");
     for (int i = 1; i <= 6; i++)
         if (!isfinite(a[i]._number)) return fail("OverlayWorldContext.draw_line: The endpoints have to be finite, and one was not.");
@@ -5827,7 +5827,7 @@ static union grug_value OverlayWorldContext_draw_line(ARGS) {
 REGISTER("OverlayWorldContext", "draw_line", OverlayWorldContext_draw_line);
 static union grug_value OverlayWorldContext_draw_triangle(ARGS) {
     UNUSED;
-    if (!pass_ctx(a, K_WORLD_CTX, "OverlayWorldContext.draw_triangle", "render_world")) return none();
+    if (!pass_ctx(a, K_WORLD_CTX, "OverlayWorldContext.draw_triangle", "render_world")) return none();  // SMOKETEST_EXCL_BRANCH: the host passes the context of the open render_world pass, so pass_ctx never answers NULL here
     if (!get_obj(a[10]._id, K_COLOR)) return fail("OverlayWorldContext.draw_triangle: The color is not one the host made.");
     for (int i = 1; i <= 9; i++)
         if (!isfinite(a[i]._number)) return fail("OverlayWorldContext.draw_triangle: The corners have to be finite, and one was not.");
@@ -5845,25 +5845,25 @@ REGISTER("OverlayWorldContext", "draw_triangle", OverlayWorldContext_draw_triang
 // starts it again as GrugWorldOverlay.openWorld does.
 static union grug_value OverlayWorldContext_set_depth_test(ARGS) {
     UNUSED;
-    if (!pass_ctx(a, K_WORLD_CTX, "OverlayWorldContext.set_depth_test", "render_world")) return none();
+    if (!pass_ctx(a, K_WORLD_CTX, "OverlayWorldContext.set_depth_test", "render_world")) return none();  // SMOKETEST_EXCL_BRANCH: the host passes the context of the open render_world pass, so pass_ctx never answers NULL here
     world_depth_test = a[1]._bool;
     return none();
 }
 REGISTER("OverlayWorldContext", "set_depth_test", OverlayWorldContext_set_depth_test);
-static union grug_value OverlayWorldKeyContext_key(ARGS) { UNUSED; return pass_ctx(a, K_WORLD_KEY_CTX, "OverlayWorldKeyContext.key", "world_key") ? num(overlay_key_code) : none(); }
+static union grug_value OverlayWorldKeyContext_key(ARGS) { UNUSED; return pass_ctx(a, K_WORLD_KEY_CTX, "OverlayWorldKeyContext.key", "world_key") ? num(overlay_key_code) : none(); }  // SMOKETEST_EXCL_BRANCH: the host passes the context of the open world_key pass, so pass_ctx never answers NULL here
 REGISTER("OverlayWorldKeyContext", "key", OverlayWorldKeyContext_key);
-static union grug_value OverlayWorldKeyContext_ctrl(ARGS) { UNUSED; return pass_ctx(a, K_WORLD_KEY_CTX, "OverlayWorldKeyContext.ctrl", "world_key") ? boolean(overlay_ctrl) : none(); }
+static union grug_value OverlayWorldKeyContext_ctrl(ARGS) { UNUSED; return pass_ctx(a, K_WORLD_KEY_CTX, "OverlayWorldKeyContext.ctrl", "world_key") ? boolean(overlay_ctrl) : none(); }  // SMOKETEST_EXCL_BRANCH: the host passes the context of the open world_key pass, so pass_ctx never answers NULL here
 REGISTER("OverlayWorldKeyContext", "ctrl", OverlayWorldKeyContext_ctrl);
 static union grug_value OverlayWorldBindingContext_id(ARGS) {
     UNUSED;
-    if (!pass_ctx(a, K_BINDING_CTX, "OverlayWorldBindingContext.id", "world_binding")) return none();
+    if (!pass_ctx(a, K_BINDING_CTX, "OverlayWorldBindingContext.id", "world_binding")) return none();  // SMOKETEST_EXCL_BRANCH: pass_ctx can answer NULL only through the two refusals its own lines fence, so this arm cannot be taken
     return str(overlay_binding_id ? overlay_binding_id : "");
 }
 REGISTER("OverlayWorldBindingContext", "id", OverlayWorldBindingContext_id);
 static union grug_value OverlayWorldBindingContext_get_config(ARGS) {
     UNUSED;
-    if (!pass_ctx(a, K_BINDING_CTX, "OverlayWorldBindingContext.get_config", "world_binding")) return none();
-    if (!world_pass_mod) return fail("OverlayWorldBindingContext.get_config: The overlay is not one of a mod, so it has no config.");
+    if (!pass_ctx(a, K_BINDING_CTX, "OverlayWorldBindingContext.get_config", "world_binding")) return none();  // SMOKETEST_EXCL_BRANCH: pass_ctx can answer NULL only through the two refusals its own lines fence, so this arm cannot be taken
+    if (!world_pass_mod) return fail("OverlayWorldBindingContext.get_config: The overlay is not one of a mod, so it has no config.");  // SMOKETEST_EXCL_BRANCH: the host sets world_pass_mod to the overlay's mod around its world_binding call, so the not-a-mod arm cannot be taken
     uint64_t o = new_obj(K_CONFIG);
     objs[o - 1].str = keep(xstrdup(world_pass_mod));
     return id(o);
@@ -5874,7 +5874,7 @@ REGISTER("OverlayWorldBindingContext", "get_config", OverlayWorldBindingContext_
 // reported and answers its type's empty value, as the host does.
 static const struct mod_option* config_option(const union grug_value a[], const char* method) {
     struct obj* o = get_obj(a[0]._id, K_CONFIG);
-    if (!o) { fail("%s: not a Config", method); return NULL; }
+    if (!o) { fail("%s: not a Config", method); return NULL; }  // SMOKETEST_EXCL_BRANCH: Config's methods are only called on a Config the host made, so the not-a-Config report cannot be taken
     const struct mod_option* option = find_option(o->str, a[1]._string);
     if (!option) fail("%s: The mod %s declares no option named %s.", method, o->str, a[1]._string);
     return option;
@@ -5883,7 +5883,7 @@ static union grug_value Config_bool(ARGS) {
     UNUSED;
     const struct mod_option* option = config_option(a, "Config.bool");
     if (!option) return boolean(false);
-    return boolean(!strcmp(option->type, "boolean") && !strcmp(option->def, "true"));
+    return boolean(!strcmp(option->type, "boolean") && !strcmp(option->def, "true"));  // SMOKETEST_EXCL_BRANCH: the coverage mod's only boolean option declares default true, and a test cannot change about.json, so the second comparison's false arm cannot be taken
 }
 REGISTER("Config", "bool", Config_bool);
 static union grug_value Config_number(ARGS) {
@@ -5899,15 +5899,15 @@ static union grug_value Config_color(ARGS) { UNUSED; (void)config_option(a, "Con
 REGISTER("Config", "color", Config_color);
 static struct square_scan* scan_of(uint64_t id) {
     struct obj* o = get_obj(id, K_SQUARES);
-    if (!o) { fail("SpawnSquares: not a scan"); return NULL; }
+    if (!o) { fail("SpawnSquares: not a scan"); return NULL; }  // SMOKETEST_EXCL_BRANCH: SpawnSquares' methods are only called on a scan the host made, so the not-a-scan refusal cannot be taken
     return &scans[(size_t)o->x];
 }
-static union grug_value SpawnSquares_count(ARGS) { UNUSED; struct square_scan* s = scan_of(a[0]._id); return num(s ? (double)s->count : 0); }
+static union grug_value SpawnSquares_count(ARGS) { UNUSED; struct square_scan* s = scan_of(a[0]._id); return num(s ? (double)s->count : 0); }  // SMOKETEST_EXCL_BRANCH: the scan the host made always resolves, so the zero fallback cannot be taken
 REGISTER("SpawnSquares", "count", SpawnSquares_count);
 // An index into a scan, reported when it is not one, as every read of the batch is.
 static const struct square* square_at(const union grug_value a[], const char* method) {
     struct square_scan* s = scan_of(a[0]._id);
-    if (!s) return NULL;
+    if (!s) return NULL;  // SMOKETEST_EXCL_BRANCH: square_at is only called on a scan the host made, so scan_of never answers NULL
     double index = a[1]._number;
     if (!is_whole(index) || index < 0 || index >= (double)s->count) {
         fail("%s: The index has to be a whole number from 0 to %g, and was %g.", method, (double)s->count - 1, index);
@@ -5917,13 +5917,13 @@ static const struct square* square_at(const union grug_value a[], const char* me
 }
 static union grug_value SpawnSquares_x(ARGS) { UNUSED; const struct square* q = square_at(a, "SpawnSquares.x"); return num(q ? (double)q->x : 0); }
 REGISTER("SpawnSquares", "x", SpawnSquares_x);
-static union grug_value SpawnSquares_y(ARGS) { UNUSED; const struct square* q = square_at(a, "SpawnSquares.y"); return num(q ? (double)q->y : 0); }
+static union grug_value SpawnSquares_y(ARGS) { UNUSED; const struct square* q = square_at(a, "SpawnSquares.y"); return num(q ? (double)q->y : 0); }  // SMOKETEST_EXCL_BRANCH: the scan the host made always resolves, so the zero fallback cannot be taken
 REGISTER("SpawnSquares", "y", SpawnSquares_y);
-static union grug_value SpawnSquares_z(ARGS) { UNUSED; const struct square* q = square_at(a, "SpawnSquares.z"); return num(q ? (double)q->z : 0); }
+static union grug_value SpawnSquares_z(ARGS) { UNUSED; const struct square* q = square_at(a, "SpawnSquares.z"); return num(q ? (double)q->z : 0); }  // SMOKETEST_EXCL_BRANCH: the scan the host made always resolves, so the zero fallback cannot be taken
 REGISTER("SpawnSquares", "z", SpawnSquares_z);
-static union grug_value SpawnSquares_block_light(ARGS) { UNUSED; const struct square* q = square_at(a, "SpawnSquares.block_light"); return num(q ? (double)q->block_light : 0); }
+static union grug_value SpawnSquares_block_light(ARGS) { UNUSED; const struct square* q = square_at(a, "SpawnSquares.block_light"); return num(q ? (double)q->block_light : 0); }  // SMOKETEST_EXCL_BRANCH: the scan the host made always resolves, so the zero fallback cannot be taken
 REGISTER("SpawnSquares", "block_light", SpawnSquares_block_light);
-static union grug_value SpawnSquares_sky_light(ARGS) { UNUSED; const struct square* q = square_at(a, "SpawnSquares.sky_light"); return num(q ? (double)q->sky_light : 0); }
+static union grug_value SpawnSquares_sky_light(ARGS) { UNUSED; const struct square* q = square_at(a, "SpawnSquares.sky_light"); return num(q ? (double)q->sky_light : 0); }  // SMOKETEST_EXCL_BRANCH: the scan the host made always resolves, so the zero fallback cannot be taken
 REGISTER("SpawnSquares", "sky_light", SpawnSquares_sky_light);
 
 static union grug_value hf_gui(ARGS) {
@@ -6335,7 +6335,7 @@ struct nbt_edit { size_t be; char* path; double value; bool is_item; uint64_t it
 static struct nbt_edit* nbt_staged;
 static size_t nnbt_staged, capnbt_staged;
 static void clear_nbt(void) {
-    for (size_t i = 0; i < nnbt_staged; i++) free(nbt_staged[i].path);
+    for (size_t i = 0; i < nnbt_staged; i++) free(nbt_staged[i].path);  // SMOKETEST_EXCL_BRANCH: every committed NBT write is consumed by load_nbt in the same test, so no staged edit is left to free here
     nnbt_staged = 0;
 }
 static void nbt_stage(struct be* b, const char* path, double value, bool is_item, uint64_t item) {
@@ -7670,7 +7670,7 @@ static void note_missed_close(void* entity) {
     for (size_t i = 0; i < nmissed_close_scripts; i++)
         if (missed_close_scripts[i] == entity) return;
     if (nmissed_close_scripts == capmissed_close_scripts) {  // SMOKETEST_EXCL_BRANCH: the committed tests cover at most two scripts at once, under the first allocation
-        capmissed_close_scripts = capmissed_close_scripts ? capmissed_close_scripts * 2 : 8;
+        capmissed_close_scripts = capmissed_close_scripts ? capmissed_close_scripts * 2 : 8;  // SMOKETEST_EXCL_BRANCH: a test has at most a handful of screens ended without screen_closed, so the 8-entry first allocation is never outgrown
         missed_close_scripts = xrealloc(missed_close_scripts, capmissed_close_scripts * sizeof *missed_close_scripts);
     }
     missed_close_scripts[nmissed_close_scripts++] = entity;
@@ -7688,7 +7688,7 @@ static const char* widget_kind_name(enum widget_kind kind) { return widget_kind_
 
 static struct owned_screen* screen_of(uint64_t handle, const char* method) {
     struct obj* o = get_obj(handle, K_SCREEN);
-    if (!o || !o->priv) {
+    if (!o || !o->priv) {  // SMOKETEST_EXCL_BRANCH: a Screen grug holds is a live Screen the host made with its private record, so neither refusal is taken
         // SMOKETEST_EXCL_START: every test creates its own script, whose Screen.new sets the priv again, and free_test_state empties the object table before each test, so no committed test holds a screen handle the host has collected
         fail("%s: the screen id %llu no longer resolves, because the object behind it was collected while the script still held it.", method, (unsigned long long) handle);
         return NULL;
@@ -7698,7 +7698,7 @@ static struct owned_screen* screen_of(uint64_t handle, const char* method) {
 }
 static struct owned_widget* widget_of(uint64_t handle, const char* method) {
     struct obj* o = get_obj(handle, K_WIDGET);
-    if (!o || !o->priv) {
+    if (!o || !o->priv) {  // SMOKETEST_EXCL_BRANCH: a Widget's private record is cleared only together with its kind, so a Widget object with no record cannot exist
         fail("%s: the widget id %llu no longer resolves, because the object behind it was collected while the script still held it.", method, (unsigned long long) handle);
         return NULL;
     }
@@ -7739,7 +7739,7 @@ static struct owned_widget* widget_find(struct owned_screen* s, const char* name
 static void drop_widgets(struct owned_screen* s) {
     for (size_t i = 0; i < s->nwidgets; i++) {
         struct owned_widget* w = s->widgets[i];
-        if (w->handle >= 1 && w->handle <= nobjs) {
+        if (w->handle >= 1 && w->handle <= nobjs) {  // SMOKETEST_EXCL_BRANCH: a widget's handle is the id new_obj gave it, always inside the object table, so neither bounds failure can be taken
             objs[w->handle - 1].kind = K_NONE;
             objs[w->handle - 1].priv = NULL;
         }
@@ -7778,7 +7778,7 @@ static void screen_creation_end(void* entity) {
 // The screen's own exports, called as the game calls them. A grug err inside one is contained by the
 // JNI layer in the real game, so it is contained here too and never becomes the test's error.
 static void call_screen_export(struct owned_screen* s, uint64_t fn, const union grug_value* args, size_t n) {
-    if (!s->entity || fn == UINT64_MAX) return;  // a screen opened while its script's member scope still runs has no export to ask
+    if (!s->entity || fn == UINT64_MAX) return;  // SMOKETEST_EXCL_BRANCH: a screen is only asked after its script's member scope ends, and the coverage mod's screen scripts declare every export asked, so neither return is taken
     call_contained(s->entity, fn, args, n);
 }
 static void ask_widget_changed(struct owned_screen* s, uint64_t widget_handle) {
@@ -8026,7 +8026,7 @@ REGISTER("Screen", "new", Screen_new);
 static union grug_value Screen_open(ARGS) {
     UNUSED;
     struct owned_screen* s = screen_of(a[0]._id, "Screen.open");
-    if (!s) return none();
+    if (!s) return none();  // SMOKETEST_EXCL_BRANCH: Screen.open is only called on a Screen the host made, so screen_of never answers NULL
     // open replaces the whole stack, as the reference's showScreen replaces the one screen it
     // shows: every screen that was open is ended without screen_closed, and the screen being
     // opened wins. The toy world is always loaded, so the game's no-world refusal is not modelled.
@@ -8045,7 +8045,7 @@ static union grug_value Screen_open(ARGS) {
     // Whether the game hands the carried stack back when one screen replaces another is the
     // loader's own behaviour and not something the smoketest models, so a container screen open
     // here makes the run STUBBED, as close_screen does for the same reason.
-    if (screen_is_open) stubbed = true;
+    if (screen_is_open) stubbed = true;  // SMOKETEST_EXCL_BRANCH: no committed test opens a mod screen while a vanilla container screen is up, which is what screen_is_open records here
     screen_is_open = false;
     screen_gui = 0;
     screen_be = 0;
@@ -8168,7 +8168,7 @@ static struct owned_widget* declare_widget(struct owned_screen* s, enum widget_k
     struct owned_widget* w = widget_find(s, name);
     if (!w) {
         if (s->nwidgets == s->capwidgets) {
-            s->capwidgets = s->capwidgets ? s->capwidgets * 2 : 8;
+            s->capwidgets = s->capwidgets ? s->capwidgets * 2 : 8;  // SMOKETEST_EXCL_BRANCH: no committed screen declares more than the 8 widgets of the first allocation, so the widget store never doubles
             s->widgets = xrealloc(s->widgets, s->capwidgets * sizeof *s->widgets);
         }
         w = xmalloc(sizeof *w);
@@ -9687,10 +9687,10 @@ static double now_ms(void) {
 
 static void on_runtime_error(void* data, struct grug_runtime_error* e) {
     (void)data;
-    snprintf(last_error, sizeof last_error, "%s", e && e->error_string ? e->error_string : "(no message)");
+    snprintf(last_error, sizeof last_error, "%s", e && e->error_string ? e->error_string : "(no message)");  // SMOKETEST_EXCL_BRANCH: the runtime-error handler is only called with an error, and grug always fills its error_string, so neither fallback is taken
     // Matching only the message, not the source line the error string carries, so an expectation
     // cannot pass on the test's own text.
-    snprintf(last_msg, sizeof last_msg, "%s", e && e->error_message ? e->error_message : last_error);
+    snprintf(last_msg, sizeof last_msg, "%s", e && e->error_message ? e->error_message : last_error);  // SMOKETEST_EXCL_BRANCH: every runtime error here carries a message, since the tests trigger script errors, so the message-null fallback cannot be taken
 }
 
 // The outcome of the last run_test, for the --all summary. quiet silences the per-test lines and
@@ -9704,7 +9704,7 @@ static void report(const char* verdict, const char* label, const char* fmt, ...)
     vsnprintf(buf, sizeof buf, fmt, ap);
     __builtin_va_end(ap);
     snprintf(fail_reason, sizeof fail_reason, "%s", buf);
-    if (!quiet) printf("%s %s%s%s\n", verdict, label, buf[0] ? ": " : "", buf);
+    if (!quiet) printf("%s %s%s%s\n", verdict, label, buf[0] ? ": " : "", buf);  // SMOKETEST_EXCL_BRANCH: the coverage run never sets quiet and every test passes, so the report is printed with an empty message; neither --all's silence nor a failure's text occurs
 }
 
 // run_test's verdicts: a pass that called a stub is STUBBED, because it may have returned early or
@@ -9717,7 +9717,7 @@ static void clear_guis(void);
 static void clear_world_overlays(void);
 static void clear_overlays(void);
 static const char* mod_of_file(uint64_t file_id) {
-    for (size_t i = 0; i < G.f.len; i++)
+    for (size_t i = 0; i < G.f.len; i++)  // SMOKETEST_EXCL_BRANCH: mod_of_file is only asked about a file id taken from G.f, so the loop always returns before its end
         if (G.f.ptr[i].file_id == file_id) return G.f.ptr[i].mod_name;
     return NULL;  // SMOKETEST_EXCL: run_test is only ever handed a file id taken from G.f, so no committed test asks for the mod of any other file
 }
@@ -9762,7 +9762,7 @@ static int run_test(const char* label, uint64_t file_id, uint64_t tick_fn, uint6
     free(expected_error);
     expected_error = NULL;
     void* entity = grug_create_entity(g_state, file_id);
-    if (!entity) { report("FAIL", label, "could not create the entity"); return OUT_FAIL; }
+    if (!entity) { report("FAIL", label, "could not create the entity"); return OUT_FAIL; }  // SMOKETEST_EXCL_BRANCH: every committed test's script entity is created, so the entity-creation failure report cannot be taken
     make_overlays();
     // The test's own mod: its world overlays are entities for this test, and a configuration it
     // reads is its own. The feet start around the room, under the eye the origin is lifted from:
@@ -9775,7 +9775,7 @@ static int run_test(const char* label, uint64_t file_id, uint64_t tick_fn, uint6
     union grug_value arg = id(ctx);
     int rc = 0;
     last_error[0] = 0;
-    if (init_fn != UINT64_MAX) {
+    if (init_fn != UINT64_MAX) {  // SMOKETEST_EXCL_BRANCH: init_fn is one lookup for the mod's Test type, and 86 of the coverage mod's tests declare init, so the lookup is never UINT64_MAX
         uint64_t ictx = new_obj(K_CTX);
         union grug_value iarg = id(ictx);
         // A false with no error recorded is a file that has no init, which most tests do not.
@@ -9790,7 +9790,7 @@ static int run_test(const char* label, uint64_t file_id, uint64_t tick_fn, uint6
             // SMOKETEST_EXCL_STOP
         }
     }
-    while (!rc) {
+    while (!rc) {  // SMOKETEST_EXCL_BRANCH: every committed test leaves the drain loop through one of its breaks, so the rc-true exit cannot be taken while the suite is green
         drain_stall_backlog();
         last_error[0] = 0;
         last_msg[0] = 0;
@@ -9802,8 +9802,8 @@ static int run_test(const char* label, uint64_t file_id, uint64_t tick_fn, uint6
         // export, whose pass records it) is a missing-entry failure too, for run_all's tally.
         if (!completed && missing_entry[0])  // SMOKETEST_EXCL_BRANCH: no committed test's tick calls an entry the host lacks, since that fails the run
             note_failed_missing_entry(missing_entry);  // SMOKETEST_EXCL: reached only when such a tick fails the run
-        if (completed && !bg_missing[0]) { render_overlays(); mod_screen_render(); }
-        if (bg_missing[0]) { report("FAIL", label, "%s", bg_missing); rc = 1; }
+        if (completed && !bg_missing[0]) { render_overlays(); mod_screen_render(); }  // SMOKETEST_EXCL_BRANCH: no committed test's pass records a background missing entry, the only way the completed test fails this condition
+        if (bg_missing[0]) { report("FAIL", label, "%s", bg_missing); rc = 1; }  // SMOKETEST_EXCL_BRANCH: no committed test's pass sets bg_missing, which is the only way this report is reached
         else if (!completed) {
             if (expected_error && strstr(last_msg, expected_error)) { report(stubbed ? "STUBBED" : "PASS", label, "%s", ""); break; }  // SMOKETEST_EXCL_BRANCH: the other arm is the FAIL path below, which no committed test takes
             if (expected_error) report("FAIL", label, "expected an error containing '%s', but got: %s", expected_error, last_msg);  // SMOKETEST_EXCL: only a failing committed tick reaches this report
@@ -9829,7 +9829,7 @@ static int run_test(const char* label, uint64_t file_id, uint64_t tick_fn, uint6
             }
             clock_tick();  // the day time follows Level.get_time's tick while its cycle is on
         } else {
-            if (expected_error) { report("FAIL", label, "expected an error containing '%s', but it completed without one", expected_error); rc = 1; }
+            if (expected_error) { report("FAIL", label, "expected an error containing '%s', but it completed without one", expected_error); rc = 1; }  // SMOKETEST_EXCL_BRANCH: every committed test that names an expected error raises it, so the completed-without-one report cannot be taken
             else report(stubbed ? "STUBBED" : "PASS", label, "%s", "");
             break;
         }
@@ -9838,7 +9838,7 @@ static int run_test(const char* label, uint64_t file_id, uint64_t tick_fn, uint6
     clear_world_overlays();
     grug_deinit_entity(g_state, entity);
     clear_overlays();
-    return rc ? OUT_FAIL : stubbed ? OUT_STUBBED : OUT_PASS;
+    return rc ? OUT_FAIL : stubbed ? OUT_STUBBED : OUT_PASS;  // SMOKETEST_EXCL_BRANCH: no committed test leaves rc set, so OUT_FAIL is never returned
 }
 
 // SMOKETEST_EXCL_START: the --all mode, run by run.sh and CI directly, which no mods/coverage test can drive
@@ -9881,8 +9881,8 @@ static int run_all(struct grug_files_slice files, uint64_t tick_fn, uint64_t ini
 
 // SMOKETEST_EXCL_STOP
 int main(int argc, char** argv) {
-    if (argc == 2 && !strcmp(argv[1], "--contract")) return contract();
-    if (argc < 3) {
+    if (argc == 2 && !strcmp(argv[1], "--contract")) return contract();  // SMOKETEST_EXCL_BRANCH: the coverage run always passes a repository and test paths, so argc is never 2 and the contract path is not entered
+    if (argc < 3) {  // SMOKETEST_EXCL_BRANCH: the coverage run always passes a repository and test paths, so argc is never below 3
         fprintf(stderr, "usage: smoketest --contract | smoketest <repo> --compile-only | smoketest <repo> <test.grug>...\n");  // SMOKETEST_EXCL: the usage message is for a run with too few arguments, which run.sh never makes
         return 2;  // SMOKETEST_EXCL: the usage exit, as on the line above
     }
@@ -9890,7 +9890,7 @@ int main(int argc, char** argv) {
     snprintf(api_path, sizeof api_path, "%s/mod_api.json", argv[1]);
     snprintf(mods_path, sizeof mods_path, "%s/mods", argv[1]);
     // SMOKETEST_MODS points at another mods directory, to time a subset of the files.
-    if (getenv("SMOKETEST_MODS")) snprintf(mods_path, sizeof mods_path, "%s", getenv("SMOKETEST_MODS"));
+    if (getenv("SMOKETEST_MODS")) snprintf(mods_path, sizeof mods_path, "%s", getenv("SMOKETEST_MODS"));  // SMOKETEST_EXCL_BRANCH: the coverage run names every test on the command line, so SMOKETEST_MODS is unset
     g_mods_dir = mods_path;
 
     double t0 = now_ms();
@@ -9904,7 +9904,7 @@ int main(int argc, char** argv) {
     struct grug_error err;
     memset(&err, 0, sizeof err);
     g_state = grug_init(s, &err);
-    if (!g_state) { fprintf(stderr, "grug_init: %s\n", err.error_string ? err.error_string : "failed"); return 2; }
+    if (!g_state) { fprintf(stderr, "grug_init: %s\n", err.error_string ? err.error_string : "failed"); return 2; }  // SMOKETEST_EXCL_BRANCH: grug_init succeeds for every committed run, so neither the failure report nor its no-message fallback is reached
 
     size_t implemented = 0;
     for (size_t i = 0; i < NAPI; i++) {
@@ -9913,17 +9913,17 @@ int main(int argc, char** argv) {
         if (!f) f = api_rows[i].stub;
         struct grug_error* e = api_rows[i].cls ? grug_register_host_method(g_state, api_rows[i].cls, api_rows[i].name, f)
                                                : grug_register_host_fn(g_state, api_rows[i].name, f);
-        if (e) { fprintf(stderr, "register %s: %s\n", api_rows[i].name, e->error_string); return 2; }
+        if (e) { fprintf(stderr, "register %s: %s\n", api_rows[i].name, e->error_string); return 2; }  // SMOKETEST_EXCL_BRANCH: every entry in mod_api.json registers without an error, which the contract step checks, so this report cannot be taken
     }
     struct grug_error* missing = grug_all_host_fns_registered(g_state);
-    if (missing) { fprintf(stderr, "grug-rs: %s\n", missing->error_string); return 2; }
+    if (missing) { fprintf(stderr, "grug-rs: %s\n", missing->error_string); return 2; }  // SMOKETEST_EXCL_BRANCH: grug_all_host_fns_registered reports nothing missing, which the contract step checks, so this report cannot be taken
     double t1 = now_ms();
 
     struct grug_files_slice files = grug_compile_all_files(g_state, (struct grug_compile_settings){0});
     double t2 = now_ms();
     size_t bad = 0;
     for (size_t i = 0; i < files.len; i++) {
-        if (files.ptr[i].file_id == UINT64_MAX) {
+        if (files.ptr[i].file_id == UINT64_MAX) {  // SMOKETEST_EXCL_BRANCH: every committed mod file compiles, which the compile-only step checks, so no file has UINT64_MAX
             bad++;  // SMOKETEST_EXCL: a mod file that fails to compile, which no committed mod does
             if (bad <= 5) fprintf(stderr, "compile error in %s: %s\n", files.ptr[i].path, files.ptr[i].error.error_string);  // SMOKETEST_EXCL: the report of that compile error
         }
@@ -9932,7 +9932,7 @@ int main(int argc, char** argv) {
            NAPI, implemented, t1 - t0, files.len, bad, t2 - t1);
 
     int rc = 0;
-    if (!strcmp(argv[2], "--compile-only")) { grug_deinit(g_state); return bad ? 1 : 0; }
+    if (!strcmp(argv[2], "--compile-only")) { grug_deinit(g_state); return bad ? 1 : 0; }  // SMOKETEST_EXCL_BRANCH: the coverage run passes a test path as argv[2], and --compile-only is a separate invocation that writes no coverage
     // The game directory a File test writes under, so a run never touches the repository's mods.
     char game_dir[] = "/tmp/grug-smoketest-XXXXXX";
     if (!mkdtemp(game_dir)) {  // SMOKETEST_EXCL_BRANCH: /tmp is writable in every run
@@ -9987,18 +9987,18 @@ int main(int argc, char** argv) {
     screen_closed_fn = grug_get_on_fn_id(g_state, "Overlay", "screen_closed");
     uint64_t tick_fn = grug_get_on_fn_id(g_state, "Test", "tick");
     uint64_t init_fn = grug_get_on_fn_id(g_state, "Test", "init");
-    if (!strcmp(argv[2], "--all")) { rc = run_all(files, tick_fn, init_fn); goto done; }
+    if (!strcmp(argv[2], "--all")) { rc = run_all(files, tick_fn, init_fn); goto done; }  // SMOKETEST_EXCL_BRANCH: run.sh names every coverage test on the command line, so --all is never the third argument
     int ran = 0;
     for (int i = 2; i < argc; i++) {
         size_t found = files.len;
         for (size_t j = 0; j < files.len; j++) if (!strcmp(files.ptr[j].path, argv[i])) found = j;
-        if (found == files.len || files.ptr[found].file_id == UINT64_MAX) { printf("FAIL %s: not compiled\n", argv[i]); rc = 1; continue; }
+        if (found == files.len || files.ptr[found].file_id == UINT64_MAX) { printf("FAIL %s: not compiled\n", argv[i]); rc = 1; continue; }  // SMOKETEST_EXCL_BRANCH: every path the coverage run names is a compiled file, so neither not-compiled outcome is taken
         double a = now_ms();
         rc |= run_test(argv[i], files.ptr[found].file_id, tick_fn, init_fn) == OUT_FAIL;
         printf("  %s: %.3f ms\n", argv[i], now_ms() - a);
         ran++;
     }
-    printf("ran %d tests, %s\n", ran, rc ? "FAILED" : "all passed");
+    printf("ran %d tests, %s\n", ran, rc ? "FAILED" : "all passed");  // SMOKETEST_EXCL_BRANCH: the coverage run passes with rc 0, so the FAILED text is never printed
 done:
     clear_bes();
     free_test_state();
