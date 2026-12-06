@@ -1292,16 +1292,31 @@ static union grug_value Level_explode(ARGS) {
     return none();
 }
 REGISTER("Level", "explode", Level_explode);
+// A vanilla redstone part whose output this host does not model. A solid block is no source here,
+// but one of these can power a neighbour from a state or orientation the host does not keep, so a
+// queried block beside one marks the run STUBBED rather than answering unpowered. A repeater, a
+// comparator and an observer are the parts whose names do not say "redstone".
+static bool unmodelled_redstone_part(const char* name) {
+    static const char* const part[] = {"minecraft:redstone_block", "minecraft:repeater",
+        "minecraft:comparator", "minecraft:observer", "minecraft:piston", "minecraft:sticky_piston",
+        "minecraft:daylight_detector", "minecraft:trapped_chest", "minecraft:tripwire_hook",
+        "minecraft:target", "minecraft:sculk_sensor", "minecraft:lightning_rod"};
+    for (size_t i = 0; i < sizeof part / sizeof part[0]; i++)
+        if (strcmp(name, part[i]) == 0) return true;  // SMOKETEST_EXCL_BRANCH: no committed test puts one of these parts beside a queried block
+    return false;
+}
 // has_neighbor_signal (redstone_signal-Test, redstone_engine-Test, wooden_pipe-Test): a redstone
 // torch gives off a signal to every adjacent block but the one under it, which is the block it is
 // attached to (RedstoneTorchBlock.getSignal answers 15 unless the queried side is UP). Every torch a
 // committed test places is lit. place_block writes a lever's or a button's default state, which is
 // off in every version, and no host call flips or presses one, so such a neighbour sends nothing. A
-// redstone wire is placed unpowered the same way, and this host keeps no wire power, so a wire with
-// any neighbour that is not air marks the run STUBBED, because that neighbour could have powered it.
-// A grug block cannot emit redstone power, because no host function gives it a signal to send, so an
-// engine beside the queried block is not a source. Another vanilla redstone part has no model, so
-// such a neighbour marks the test stubbed.
+// redstone wire is powered by its own neighbours, one of which is the queried block itself, so the
+// scan below is about the others: a lit torch beside the wire powers it, and an off lever or button
+// beside it does not. Any other block beside the wire could have powered it (a support block
+// powered from elsewhere, a second wire, a repeater), which this host cannot know, so that marks
+// the run STUBBED rather than answering unpowered. A grug block cannot emit redstone power, because
+// no host function gives it a signal to send, so an engine beside the queried block is not a
+// source. Another vanilla redstone part has no model, so such a neighbour marks the test stubbed.
 static union grug_value Level_has_neighbor_signal(ARGS) {
     UNUSED;
     long p[3];
@@ -1318,14 +1333,18 @@ static union grug_value Level_has_neighbor_signal(ARGS) {
             if (i != 1) powered = true;
         } else if (strcmp(b->name, "minecraft:redstone_wire") == 0) {
             for (int j = 0; j < 6; j++) {
-                struct block* n = find_block(nx + d[j][0], ny + d[j][1], nz + d[j][2]);
-                if (n && strcmp(n->name, "minecraft:air")) stubbed = true;  // SMOKETEST_EXCL_BRANCH: no committed test places a wire next to a block, which could have powered it
+                long wx = nx + d[j][0], wy = ny + d[j][1], wz = nz + d[j][2];
+                // The queried block is one of the wire's neighbours, and it is the query itself, so
+                // the scan is about the wire's other neighbours only.
+                if (wx == p[0] && wy == p[1] && wz == p[2]) continue;  // SMOKETEST_EXCL_BRANCH: a committed test leaves the queried block air, so the later comparisons are not all evaluated
+                struct block* n = find_block(wx, wy, wz);
+                if (n && strcmp(n->name, "minecraft:air")) {  // SMOKETEST_EXCL_BRANCH: no committed test writes air beside a wire
+                    if (strcmp(n->name, "minecraft:redstone_torch") == 0) powered = true;
+                    else if (!strstr(n->name, "lever") && !strstr(n->name, "button")) stubbed = true;  // SMOKETEST_EXCL_BRANCH: a solid block beside a wire could have been powered from elsewhere, which no committed test places
+                }
             }
-        } else if (strstr(b->name, "lever") || strstr(b->name, "button")) {
-            // A lever or a button placed by place_block is off in every version, and nothing here
-            // turns one on, so it sends no signal.
-        } else if (strstr(b->name, "redstone")) {  // SMOKETEST_EXCL_BRANCH: no committed test places a redstone block, a repeater or another redstone part beside a queried block
-            stubbed = true;  // SMOKETEST_EXCL: no committed test places a redstone block, a repeater or another redstone part beside a queried block
+        } else if (unmodelled_redstone_part(b->name)) {  // SMOKETEST_EXCL_BRANCH: no committed test places a redstone block or another part beside a queried block
+            stubbed = true;  // SMOKETEST_EXCL: no committed test places a redstone block or another part beside a queried block
         }
     }
     return boolean(powered);
@@ -2581,7 +2600,7 @@ struct be {
     int tile;  // TILE_PLAIN, TILE_FURNACE or TILE_BREWING_STAND: the vanilla sided tile's slot arm
     bool power; double energy, max_energy;  // set_power_receiver
     bool item_inserted;   // the script declares an item_inserted export
-    bool item_extracted;  // the script declares an item_extracted export, which no host call here runs yet
+    bool item_extracted;  // the script declares an item_extracted export, which take_item_from_slot runs
     bool output_taken;    // the script declares an output_taken export, which a take of the cached result runs
     bool has_result; const char* res_name; double res_count, res_damage;  // the cached crafting result
     bool has_insertable, has_extractable; double ins_first, ins_last, ext_first, ext_last;  // declared slot ranges
@@ -3400,11 +3419,13 @@ static union grug_value BE_set_item_count_in_slot(ARGS) {
 REGISTER("BlockEntity", "set_item_count_in_slot", BE_set_item_count_in_slot);
 // How many of a slot's stack leave when `amount` are asked for, and the slot emptied when none is left.
 static double slot_take(struct slot* sl, double amount) {
-    // inventory_ops-Test takes whole positive amounts. The adapter truncates one to an int and a
-    // negative one takes nothing, which no test asserts, so any other amount marks the test stubbed.
+    // inventory_ops-Test takes whole positive amounts. A whole amount of zero takes nothing and is
+    // allowed: the wooden pipe asks with the energy it can spend, which can be zero
+    // (wooden_pipe_entity-BlockEntity). The adapter truncates a fractional amount to an int, and a
+    // negative one behaves differently across the versions, so those mark the test stubbed.
     if (!(is_whole(amount) && amount >= 0)) stubbed = true;  // SMOKETEST_EXCL: no committed test
     double took = amount < sl->count ? amount : sl->count;
-    if (!(took > 0)) took = 0;  // SMOKETEST_EXCL: no committed test
+    if (!(took > 0)) took = 0;  // SMOKETEST_EXCL: no mods/coverage test asks for a zero amount
     sl->count -= took;
     if (sl->count <= 0) slot_clear(sl);
     return took;
@@ -3416,15 +3437,14 @@ static union grug_value BE_take_item_from_slot(ARGS) {
     struct slot* sl = slot_of(b, a[1]._number);
     if (!sl || !sl->has) return num(0);
     double took = slot_take(sl, a[2]._number);
-    // item_extracted ("immediately when an item is removed") runs when the removal left a stack,
-    // as every loader's removeItem runs it, with the slot and the amount the caller asked for
-    // (take_item_from_slot_item_extracted-Test). Only a zero or negative amount takes nothing, and
-    // slot_take marks such an amount stubbed, so no committed test reaches the other arm.
-    if (took > 0) {  // SMOKETEST_EXCL_BRANCH: no committed test takes a zero amount, whose item_extracted call differs between the loaders
-        if (b->item_extracted) {
-            union grug_value args[2] = {num(a[1]._number), num(a[2]._number)};
-            call_contained(b->entity, be_extracted_fn, args, 2);
-        }
+    // item_extracted ("immediately when an item is removed") runs as soon as a non-empty slot is
+    // asked, with the slot and the amount the caller asked for rather than the count that left
+    // (take_item_from_slot_item_extracted-Test). Four loaders' removeItem, decrStackSize and
+    // removeStack fire it even for an amount of zero, and 1.20.6 fires nothing because
+    // ContainerHelper.removeItem returns no stack for such an amount, so the host follows the four.
+    if (b->item_extracted) {
+        union grug_value args[2] = {num(a[1]._number), num(a[2]._number)};
+        call_contained(b->entity, be_extracted_fn, args, 2);
     }
     return num(took);
 }
@@ -3449,7 +3469,10 @@ static union grug_value BE_extract_item_from_inventory(ARGS) {
     UNUSED;
     struct be* b = be_of(a[0]._id);
     if (!b) return fail("BlockEntity.extract_item_from_inventory: not a live block entity");  // SMOKETEST_EXCL: no committed test
-    if (b->item_extracted) stubbed = true;  // item_extracted is not run by extract_item_from_inventory
+    // The loader's extractItemFromInventory takes through removeItem, which fires item_extracted,
+    // and this host takes the slot itself without running the hook, so an inventory whose block
+    // entity declares it is stubbed.
+    if (b->item_extracted) stubbed = true;  // SMOKETEST_EXCL_BRANCH: no committed test extracts from an inventory whose block entity declares item_extracted
     if (!is_whole(a[2]._number) || !is_whole(a[3]._number)) stubbed = true;  // SMOKETEST_EXCL: no committed test
     double left = a[3]._number, total = 0;
     for (size_t i = 0; i < b->nslots && left > 0; i++)
@@ -3851,7 +3874,7 @@ static union grug_value BE_extract_item_into(ARGS) {
         double count = r.y < sl->count ? r.y : sl->count;
         if (count == 0) return num(0);
         item = sl->item; damage = sl->damage;
-        if (b->item_extracted) stubbed = true;  // SMOKETEST_EXCL_BRANCH: item_extracted is not run by extract_item_into
+        if (b->item_extracted) stubbed = true;  // SMOKETEST_EXCL_BRANCH: this host takes the slot without running item_extracted, which the loader's takeItemFromSlot does, and no committed test answers a slot from a block entity that declares it
         taken = slot_take(sl, count);
     } else if (r.z == ANS_CRAFT) {
         if (!b->has_result) return num(0);  // SMOKETEST_EXCL_BRANCH: no committed test answers a result that is not there

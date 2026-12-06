@@ -23,8 +23,9 @@ export tick(ctx: TestTickContext) {
 
     # The other power sources the host models, each alone in the air so that nothing can power it:
     # the block under a torch is the torch's own attachment, a wire with no source is off, and a
-    # lever and a button are off until a player flips or presses them. The game's own redstone code
-    # decides these too, so the host is the only loader asked here (#2237).
+    # lever and a button are off until a player flips or presses them. A wire beside a lit torch is
+    # powered, and one beside an off lever is not. The game's own redstone code decides these too,
+    # so the host is the only loader asked here (#2237).
     if me.loader_name() == "smoketest" {
         level.place_block(x, y + 11, z, "minecraft:redstone_torch")
         ctx.assert(not level.has_neighbor_signal(x, y + 10, z), "The block under a torch should not be powered by it.")
@@ -37,5 +38,13 @@ export tick(ctx: TestTickContext) {
 
         level.place_block(x + 22, y + 20, z, "minecraft:stone_button")
         ctx.assert(not level.has_neighbor_signal(x + 23, y + 20, z), "A button that is not pressed should not power its neighbour.")
+
+        level.place_block(x + 26, y + 20, z, "minecraft:redstone_torch")
+        level.place_block(x + 27, y + 20, z, "minecraft:redstone_wire")
+        ctx.assert(level.has_neighbor_signal(x + 28, y + 20, z), "A wire beside a lit torch should power its neighbour.")
+
+        level.place_block(x + 32, y + 20, z, "minecraft:lever")
+        level.place_block(x + 33, y + 20, z, "minecraft:redstone_wire")
+        ctx.assert(not level.has_neighbor_signal(x + 34, y + 20, z), "A wire beside an off lever should not power its neighbour.")
     }
 }
