@@ -1,0 +1,18 @@
+# The room build clears the block above the top band, which is the highest fixture the suite
+# builds: a band is measured from the floor of the test origin, the highest band is 52, and
+# mining_well_inventory_side's furnace stands one block above its band. A clear whose top stops at
+# the band leaves that furnace standing, so a repeated suite pass finds the fuel and the items an
+# earlier pass left in it and fails on the first tick. This places a furnace at that block and
+# forces a rebuild, which is the clear such a pass starts with. See #2323.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+
+    level.place_block(x, y + 53, z, "minecraft:furnace")
+    ctx.assert(level.get_block(x, y + 53, z) == "minecraft:furnace", "The fixture above the top band should be placed.")
+    ctx.set_box_radius(4)
+    ctx.assert(level.is_air(x, y + 53, z), "The room build should clear the block above the top band.")
+}

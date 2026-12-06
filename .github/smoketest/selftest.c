@@ -470,14 +470,15 @@ static const char* test_box_world_at(long x, long y, long z) {
 // (8, 67, 8) anchor.
 static void test_test_box_build(void) {
     clear_world();
-    // What the previous test left: an earlier fixture at a band the clear reaches, and two blocks
-    // past its bounds that must survive.
+    // What the previous test left: an earlier fixture at a band the clear reaches, the top band
+    // with the fixture above it, and two blocks past the area's bounds that must survive.
     set_block(8, 70, 8, "minecraft:dirt");
     set_block(20, 70, 20, "minecraft:dirt");
     set_block(24, 70, 8, "minecraft:dirt");
     set_block(25, 70, 8, "minecraft:dirt");
     set_block(8, 123, 8, "minecraft:dirt");
     set_block(8, 124, 8, "minecraft:dirt");
+    set_block(8, 125, 8, "minecraft:dirt");
     test_box_build(8, 67, 8, 3);
     const char* stone = "minecraft:stone";
     CHECK(test_box_world_at(8, 63, 8) && !strcmp(test_box_world_at(8, 63, 8), stone), "the floor under the player");
@@ -495,8 +496,9 @@ static void test_test_box_build(void) {
     CHECK(test_box_world_at(20, 70, 20) == NULL, "a fixture in the area is cleared");
     CHECK(test_box_world_at(24, 70, 8) == NULL, "the area's last block is cleared");
     CHECK(test_box_world_at(25, 70, 8) != NULL, "past the area is left alone");
-    CHECK(test_box_world_at(8, 123, 8) == NULL, "the area's top block is cleared");
-    CHECK(test_box_world_at(8, 124, 8) != NULL, "above the area is left alone");
+    CHECK(test_box_world_at(8, 123, 8) == NULL, "the top band is cleared");
+    CHECK(test_box_world_at(8, 124, 8) == NULL, "the area's top block, the fixture above the top band, is cleared");
+    CHECK(test_box_world_at(8, 125, 8) != NULL, "above the area is left alone");
 
     // A whole room is recognised and left in place, and only what is not the room is cleared: no
     // placement runs again, and a fixture that appeared inside it goes. The floor tile below the

@@ -30,30 +30,30 @@ class GrugTestBoxTest {
         GrugTestBox.sweepItems(adapter, "level", 10.5, 64.0, -20.5);
 
         // The area is 16 blocks around the feet block (10, 64, -21), down to one below the lowest
-        // the walls reach and up to 56 above, with every upper bound one past the last block. The
+        // the walls reach and up to 57 above, with every upper bound one past the last block. The
         // mobs go first, as the build does, so a mob that dies on a later tick cannot drop onto
         // ground the item sweep has already passed (#1752).
         assertEquals(
                 List.of(
-                        "clearMobEntities[level, -6.0, 47.0, -37.0, 27.0, 121.0, -4.0]",
-                        "clearItemEntities[level, -6.0, 47.0, -37.0, 27.0, 121.0, -4.0]"),
+                        "clearMobEntities[level, -6.0, 47.0, -37.0, 27.0, 122.0, -4.0]",
+                        "clearItemEntities[level, -6.0, 47.0, -37.0, 27.0, 122.0, -4.0]"),
                 calls);
     }
 
     @Test
-    void theClearedAreaIsSixteenBlocksAroundTheFeetFromJustBelowTheWallsUpToFiftySixAbove() {
+    void theClearedAreaIsSixteenBlocksAroundTheFeetFromJustBelowTheWallsUpToFiftySevenAbove() {
         // The feet block is (10, 64, -21), as in the sweep above.
         assertEquals(16, GrugTestBox.areaRadius());
         assertTrue(GrugTestBox.inClearedArea(10.5, 64.0, -20.5, 10, 64, -21));
         assertTrue(GrugTestBox.inClearedArea(10.5, 64.0, -20.5, -6, 47, -37));
-        assertTrue(GrugTestBox.inClearedArea(10.5, 64.0, -20.5, 26, 120, -5));
+        assertTrue(GrugTestBox.inClearedArea(10.5, 64.0, -20.5, 26, 121, -5));
 
         assertFalse(GrugTestBox.inClearedArea(10.5, 64.0, -20.5, -7, 64, -21));
         assertFalse(GrugTestBox.inClearedArea(10.5, 64.0, -20.5, 27, 64, -21));
         assertFalse(GrugTestBox.inClearedArea(10.5, 64.0, -20.5, 10, 64, -38));
         assertFalse(GrugTestBox.inClearedArea(10.5, 64.0, -20.5, 10, 64, -4));
         assertFalse(GrugTestBox.inClearedArea(10.5, 64.0, -20.5, 10, 46, -21));
-        assertFalse(GrugTestBox.inClearedArea(10.5, 64.0, -20.5, 10, 121, -21));
+        assertFalse(GrugTestBox.inClearedArea(10.5, 64.0, -20.5, 10, 122, -21));
     }
 
     /**
@@ -167,8 +167,8 @@ class GrugTestBoxTest {
         // first, so a mob the clearing drops cannot leave a drop for the item sweep to miss.
         assertEquals(
                 List.of(
-                        "clearMobEntities[level, -6.0, 59.0, -37.0, 27.0, 121.0, -4.0]",
-                        "clearItemEntities[level, -6.0, 59.0, -37.0, 27.0, 121.0, -4.0]"),
+                        "clearMobEntities[level, -6.0, 59.0, -37.0, 27.0, 122.0, -4.0]",
+                        "clearItemEntities[level, -6.0, 59.0, -37.0, 27.0, 122.0, -4.0]"),
                 world.sweeps);
 
         world.build(20);
@@ -180,8 +180,8 @@ class GrugTestBoxTest {
         // clear.
         assertEquals(
                 List.of(
-                        "clearMobEntities[level, -11.0, 42.0, -42.0, 32.0, 121.0, 1.0]",
-                        "clearItemEntities[level, -11.0, 42.0, -42.0, 32.0, 121.0, 1.0]"),
+                        "clearMobEntities[level, -11.0, 42.0, -42.0, 32.0, 122.0, 1.0]",
+                        "clearItemEntities[level, -11.0, 42.0, -42.0, 32.0, 122.0, 1.0]"),
                 world.sweeps);
     }
 
@@ -225,7 +225,7 @@ class GrugTestBoxTest {
         world.build(30);
 
         // The feet block is (10, 64, -21), so the tallest room allowed has its top interior layer
-        // at 124 and its ceiling layer at 125, four layers above the 120 the test area reaches. A
+        // at 124 and its ceiling layer at 125, four layers above the 121 the test area reaches. A
         // fixture left in one of them is inside the room and has to go, and the block above the
         // ceiling is outside it and stays. See #2078.
         world.put(10, 124, -21, "minecraft:dirt");
@@ -270,7 +270,7 @@ class GrugTestBoxTest {
         // inside the test area, and one at the top of the area.
         world.put(10, 65, -21, "minecraft:dirt");
         world.put(20, 70, -21, "minecraft:dirt");
-        world.put(10, 120, -21, "minecraft:dirt");
+        world.put(10, 121, -21, "minecraft:dirt");
 
         world.build(3);
 

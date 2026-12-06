@@ -533,7 +533,7 @@ static bool toy_spawn_space(long x, long y, long z) {
 // caller here, so build's keepFeetBlock stays out: only the b1.7.3-ornithe server asks for it, for
 // a collision shape no test in this host reads (#1102).
 #define BOX_AREA_RADIUS 16
-#define BOX_AREA_TOP 56
+#define BOX_AREA_TOP 57
 #define BOX_TORCH_FLOOR_DEPTH 4
 
 struct test_box {
