@@ -1,5 +1,6 @@
 # The edges of an inventory slot read: a slot written with a count of 0 is empty rather than holding
-# an item, a fractional slot names no slot at all, and a slot past the inventory holds no damage.
+# an item or its damage, a fractional slot names no slot at all in the host model while every loader
+# truncates it to a whole one, and a slot past the inventory holds no damage.
 export tick(ctx: TestTickContext) {
     level: Level = ctx.get_client_level()
     origin: Vec3 = ctx.get_origin()
@@ -15,9 +16,21 @@ export tick(ctx: TestTickContext) {
     be.set_item_in_slot(0, diamond, 0)
     ctx.assert(not be.get_item_in_slot(0).has(), "A slot holding a count of 0 should read as no item.")
 
-    # A fractional slot is out of range, so a read answers the empty value rather than a truncated
-    # slot's contents.
-    ctx.assert(be.get_item_count_in_slot(0.5) == 0, "A fractional slot should read as an empty one.")
+    # A count of 0 that the older adapters keep still carries a damage field, but an empty slot has
+    # no damage to read: 1.20.6 already answers 0, and the older adapters and the host model now do
+    # too.
+    be.set_item_damage_in_slot(0, 5)
+    ctx.assert(be.get_item_damage_in_slot(0) == 0, "A slot holding a count of 0 should have no damage.")
+
+    # Slot 0 holds three diamonds, so the two contracts answer differently: the host model refuses a
+    # slot that is not a whole number and answers 0, while every loader truncates 0.5 to slot 0 and
+    # answers 3. The host model marks the run stubbed for the fraction it does not model.
+    be.set_item_in_slot(0, diamond, 3)
+    if me.loader_name() == "smoketest" {
+        ctx.assert(be.get_item_count_in_slot(0.5) == 0, "The host model should refuse a fractional slot.")
+    } else {
+        ctx.assert(be.get_item_count_in_slot(0.5) == 3, "A loader should truncate a fractional slot to slot 0.")
+    }
 
     # A slot past the end of the inventory has no stack, so it has no damage either.
     ctx.assert(be.get_item_damage_in_slot(999) == 0, "A slot past the inventory should have no damage.")

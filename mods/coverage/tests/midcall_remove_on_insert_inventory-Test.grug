@@ -1,6 +1,7 @@
 # insert_item_into_inventory looks the block entity up for every slot, so one that removes itself from
-# item_inserted during the first slot's fill ends the loop rather than going on to the next slot, and
-# keeps the stack the first slot already took.
+# item_inserted during the first slot's fill stops the host model at the stack that first slot took.
+# A loader holds the container it was handed and never looks it up again, so it goes on to fill the
+# next slot with the rest.
 export tick(ctx: TestTickContext) {
     level: Level = ctx.get_client_level()
     origin: Vec3 = ctx.get_origin()
@@ -15,5 +16,9 @@ export tick(ctx: TestTickContext) {
 
     moved: number = be.insert_item_into_inventory(diamond, 0, 100, 0, true)
     ctx.assert(level.is_air(x, y, z), "The block entity should have removed its own block.")
-    ctx.assert(moved == 64, "One stack should move before the block entity removes itself.")
+    if me.loader_name() == "smoketest" {
+        ctx.assert(moved == 64, "The host model should stop once the block entity is gone.")
+    } else {
+        ctx.assert(moved == 100, "A loader that keeps the removed container should fill the next slot.")
+    }
 }
