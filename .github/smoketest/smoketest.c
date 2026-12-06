@@ -33,6 +33,7 @@
 #include <errno.h>
 #include <limits.h>
 #include <math.h>
+#include <stdarg.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -209,10 +210,10 @@ static void* g_state;
 static union grug_value fail(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
 static union grug_value fail(const char* fmt, ...) {
     char buf[512];
-    __builtin_va_list ap;
-    __builtin_va_start(ap, fmt);
+    va_list ap;
+    va_start(ap, fmt);
     vsnprintf(buf, sizeof buf, fmt, ap);
-    __builtin_va_end(ap);
+    va_end(ap);
     grug_set_runtime_error(g_state, buf);
     return none();
 }
@@ -8442,10 +8443,10 @@ REGISTER("Widget", "value", Widget_value);
 static void row_defect(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
 static void row_defect(const char* fmt, ...) {
     if (last_row_error[0]) return;  // the first defect of the frame, as GrugListRowResponse keeps it
-    __builtin_va_list ap;
-    __builtin_va_start(ap, fmt);
+    va_list ap;
+    va_start(ap, fmt);
     vsnprintf(last_row_error, sizeof last_row_error, fmt, ap);
-    __builtin_va_end(ap);
+    va_end(ap);
 }
 static bool row_response_open(struct obj* r, const char* method) {
     if (r && r->open) return true;
@@ -9699,10 +9700,10 @@ static char fail_reason[4096];
 static void report(const char* verdict, const char* label, const char* fmt, ...) __attribute__((format(printf, 3, 4)));
 static void report(const char* verdict, const char* label, const char* fmt, ...) {
     char buf[4096];
-    __builtin_va_list ap;
-    __builtin_va_start(ap, fmt);
+    va_list ap;
+    va_start(ap, fmt);
     vsnprintf(buf, sizeof buf, fmt, ap);
-    __builtin_va_end(ap);
+    va_end(ap);
     snprintf(fail_reason, sizeof fail_reason, "%s", buf);
     if (!quiet) printf("%s %s%s%s\n", verdict, label, buf[0] ? ": " : "", buf);  // SMOKETEST_EXCL_BRANCH: the coverage run never sets quiet and every test passes, so the report is printed with an empty message; neither --all's silence nor a failure's text occurs
 }
