@@ -1,5 +1,7 @@
-# A tick may remove its own block entity, which the loader marks dead at once, so a tick loop stops
-# rather than ticking an entity that is gone, and a later call on the handle reports it dead.
+# A tick may remove its own block entity. Every loader's level answers air at the position afterwards.
+# The host model marks the handle dead at once and reports it; the loaders' host resolves a block
+# entity through a weak table that the collector empties, so the same call there may still find the
+# object, and no committed test can force the collector to run.
 export tick(ctx: TestTickContext) {
     level: Level = ctx.get_client_level()
     origin: Vec3 = ctx.get_origin()
@@ -12,7 +14,10 @@ export tick(ctx: TestTickContext) {
 
     # The first tick removes the block. The second round finds no live block entity and stops.
     ctx.tick_block_entity(block, 2)
+    ctx.assert(level.is_air(x, y, z), "A tick that removes its own block should leave air.")
 
-    ctx.expect_error("not a live block entity")
-    ctx.tick_block_entity(block, 1)
+    if me.loader_name() == "smoketest" {
+        ctx.expect_error("not a live block entity")
+        ctx.tick_block_entity(block, 1)
+    }
 }
