@@ -42,6 +42,19 @@ export ASAN_OPTIONS="exitcode=99:detect_leaks=1"
 export UBSAN_OPTIONS="exitcode=99:print_stacktrace=1"
 export LSAN_OPTIONS="exitcode=99:suppressions=$here/lsan.supp"
 
+# The sanitizer and selftest builds need no coverage data, so they use clang when it is installed:
+# its -O2 build of the host takes about half gcc's, and those two builds are most of this job. The
+# coverage build below stays gcc even when clang is present, because line_coverage.py reads gcov's
+# branch numbering and the #2220 arm lists are written in it, which another compiler numbers again.
+# The host models some state that no test reads yet, which clang warns is set but never used in a
+# global and gcc does not warn about, so clang gets that class of warning turned off to keep
+# -Werror honest. The spelling is the one every clang has: the newer, narrower
+# -Wno-unused-but-set-global is unknown to clang 18, which the ubuntu-24.04 image runs.
+cc=$(command -v clang || command -v gcc)
+echo "== compiler: $("$cc" --version | head -1)"
+cflags="-O2 -g -Wall -Wextra -Wpedantic -Werror -std=gnu11"
+[ "${cc##*/}" = clang ] && cflags="$cflags -Wno-unused-but-set-variable"
+
 run() { # <binary> <label>
     # shellcheck disable=SC2086
     "$1" "$root" $tests >"$build/$2.log" 2>&1
@@ -65,7 +78,7 @@ run() { # <binary> <label>
 }
 
 echo "== AddressSanitizer and UBSan =="
-make -C "$here" OUT="$build/asan" SAN="-fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer" >/dev/null || exit 1
+make -C "$here" CC="$cc" CFLAGS="$cflags" OUT="$build/asan" SAN="-fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer" >/dev/null || exit 1
 run "$build/asan" sanitizers
 
 echo "== core/src/main/native: adapter.c and the generated adapter compile with the smoketest's own warning flags =="
@@ -74,16 +87,16 @@ native="$here/../../core/src/main/native"
 generated=$(mktemp -d)
 python3 "$here/../../core/generate.py" "$here/../../mod_api.json" "$generated/adapter_generated.c" "$generated/ExportFns.java" "$generated/GenericHostFunctions.java" || status=1
 for c in "$native/adapter.c" "$generated/adapter_generated.c"; do
-    gcc -fsyntax-only -std=gnu11 -Wall -Wextra -Wpedantic -Werror -I"$jdk/include" -I"$jdk/include/linux" -I"$native" "$c" || status=1
+    "$cc" -fsyntax-only -std=gnu11 -Wall -Wextra -Wpedantic -Werror -I"$jdk/include" -I"$jdk/include/linux" -I"$native" "$c" || status=1
 done
 rm -rf "$generated"
 
 echo "== selftest.c: C tests of the pure helpers, with known answers from a real JDK =="
-make -C "$here" SELFTEST="$build/selftest" "$build/selftest" SAN="-fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer" >/dev/null || exit 1
+make -C "$here" CC="$cc" CFLAGS="$cflags" SELFTEST="$build/selftest" "$build/selftest" SAN="-fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer" >/dev/null || exit 1
 "$build/selftest" || status=1
 
 echo "== line and branch coverage of smoketest.c, from the mods/coverage/ tests =="
-make -C "$here" OUT="$build/cov" CFLAGS="-O0 -g -Wall -Wextra -Wpedantic -Werror -std=gnu11" SAN="--coverage" >/dev/null || exit 1
+make -C "$here" CC=gcc OUT="$build/cov" CFLAGS="-O0 -g -Wall -Wextra -Wpedantic -Werror -std=gnu11" SAN="--coverage" >/dev/null || exit 1
 run "$build/cov" coverage
 (cd "$build" && gcov --branch-probabilities --json-format --stdout cov-smoketest.gcda >gcov.json 2>/dev/null)
 cov_args=()
