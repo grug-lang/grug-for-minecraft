@@ -1,6 +1,8 @@
-# use_block with an empty hand on air and on a vanilla block runs no grug export and opens no screen,
-# and a vanilla block that declines the click while an item is held places the held block and takes
-# one from the stack, which keeps the rest of a stack of more than one.
+# use_block with an empty hand on a vanilla block runs no grug export and opens no screen, and a
+# vanilla block that declines the click while an item is held places the held block and takes one
+# from the stack, which keeps the rest of a stack of more than one. The host model also clicks a
+# position with no block, which the loaders report as a mistake in the test
+# (expect_use_block_no_block-Test), so that click runs on the smoketest alone.
 step: number = 0
 held_before: number = 0
 
@@ -25,9 +27,14 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
-        # A click on a position with no block behaves as a click on air, and neither an air click nor
-        # a vanilla block click opens a screen with an empty hand or changes the world.
-        ctx.use_block(level, x, y, z)
+        # A click on a position with no block is the host model's air click: the loaders whose use_block
+        # starts from the block id at the position report it as a mistake in the test
+        # (expect_use_block_no_block-Test), so only the smoketest, whose model has no block to
+        # activate, takes it. A vanilla block click opens no screen either with an empty hand and
+        # changes nothing.
+        if me.loader_name() == "smoketest" {
+            ctx.use_block(level, x, y, z)
+        }
         ctx.use_block(level, x + 1, y, z)
         give_item_stack(item(resource_location("grug:coverage_placed")))
         step = 2
