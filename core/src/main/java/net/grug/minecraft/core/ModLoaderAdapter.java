@@ -1320,6 +1320,18 @@ public interface ModLoaderAdapter {
     boolean clientBlockEntityPresent(double x, double y, double z);
 
     /**
+     * The sequence number of the last saved-data packet this client applied to the world it is in
+     * now, 0 before any such packet, as a dimension travel's destination wait asks (#2306).
+     *
+     * <p>Only a loader whose travel replaces the client's level overrides this. The answer is 0 on
+     * a side with no client world, and 0 again after a respawn replaced the client's world, so a
+     * packet the client applied in the level it left cannot satisfy a wait for the new one.
+     */
+    default long savedDataApplied() {
+        return 0L;
+    }
+
+    /**
      * Puts the player where every test starts: the centre of the block they stand in, with their
      * yaw and pitch at 0, so a fixture lands in the same place relative to every loader's camera
      * and a test need not set a camera up itself. The player stays in their own block, and so

@@ -2109,6 +2109,7 @@ class GrugControlTest {
         assertTrue(GrugControlWire.isCall(GrugControlWire.CALL_SAVED_NUMBER));
         assertTrue(GrugControlWire.isCall(GrugControlWire.CALL_CLIENT_LIGHT));
         assertTrue(GrugControlWire.isCall(GrugControlWire.CALL_CLIENT_BLOCK_ENTITY));
+        assertTrue(GrugControlWire.isCall(GrugControlWire.CALL_SAVED_DATA_APPLIED));
         assertTrue(GrugControlWire.isCall(GrugControlWire.CALL_OVERLAY_SUPPORTED));
         assertTrue(GrugControlWire.isCall(GrugControlWire.CALL_OVERLAY_DRAWN));
         assertTrue(GrugControlWire.isCall(GrugControlWire.CALL_SCREEN_GEOMETRY));
@@ -2118,7 +2119,7 @@ class GrugControlTest {
         assertFalse(GrugControlWire.isCall((byte) 0));
         // Above the last call the wire carries, so a code added there is not silently accepted as
         // one of these.
-        assertFalse(GrugControlWire.isCall((byte) (GrugControlWire.CALL_CLIENT_BLOCK_ENTITY + 1)));
+        assertFalse(GrugControlWire.isCall((byte) (GrugControlWire.CALL_SAVED_DATA_APPLIED + 1)));
 
         // A give names its item and the count the client computed, and a count no host function
         // can ask for, or a message that names no item, is refused rather than applied.
@@ -2199,7 +2200,7 @@ class GrugControlTest {
 
         byte[] unknown =
                 GrugControlWire.callRequest(
-                        1, (byte) (GrugControlWire.CALL_CLIENT_BLOCK_ENTITY + 1), "x", 0, 0, 0);
+                        1, (byte) (GrugControlWire.CALL_SAVED_DATA_APPLIED + 1), "x", 0, 0, 0);
         assertThrows(IllegalArgumentException.class, () -> GrugControlWire.decode(unknown));
         byte[] nan =
                 GrugControlWire.callRequest(
@@ -2304,6 +2305,7 @@ class GrugControlTest {
         assertEquals(0.0, caller.savedNumber(1, 2, 3, "frame_marker"));
         assertEquals(0L, caller.clientLightFingerprint(7, 8, 9));
         assertTrue(caller.clientBlockEntityPresent(4, 5, 6));
+        assertEquals(0L, caller.savedDataApplied());
         assertTrue(caller.overlaySupported());
         assertTrue(caller.overlayDrawn("coverage"));
         assertTrue(caller.overlayFirstFrameCleared("coverage"));
@@ -2345,6 +2347,7 @@ class GrugControlTest {
                         "savedNumberOnClient 1.0",
                         "clientLightFingerprint 7.0",
                         "clientBlockEntityPresent 4.0",
+                        "savedDataApplied",
                         "overlaySupportedForTest",
                         "overlayDrawnForTest coverage",
                         "overlayFirstFrameClearedForTest coverage",
@@ -2372,6 +2375,9 @@ class GrugControlTest {
                                         java.lang.reflect.InvocationHandler.invokeDefault(
                                                 proxy, method, args));
         assertEquals(GrugClientLight.CANNOT_VERIFY, bare.clientLightFingerprint(1, 2, 3));
+        // A loader whose travel keeps the client's level in process resends nothing, so it
+        // answers that it applied no tagged saved data.
+        assertEquals(0L, bare.savedDataApplied());
         assertTrue(bare.lightApplied(1, 2, 3));
         // A client forwards nothing, so its mod file calls and its crack are its own.
         assertNull(bare.forwardedClientTestCalls());
@@ -2735,6 +2741,34 @@ class GrugControlTest {
                 client.seen);
     }
 
+    /**
+     * A travel asks its joined client which tagged saved-data packet it applied last, and a client
+     * whose transport has no tag answers the default 0 (#2306). The number is the answer, so the
+     * wait's own compare is what tells arrival from a resend the client has not handled yet.
+     */
+    @Test
+    void aSavedDataAppliedReadIsAskedOfTheJoinedClientAndAnswered() throws Exception {
+        ScreenCalls client = new ScreenCalls();
+        Loopback loop = wireCalls(1000, client);
+        loop.client.beginRun();
+
+        assertEquals(0.0, loop.server.savedDataApplied());
+        assertTrue(client.seen.isEmpty(), client.seen.toString());
+    }
+
+    @Test
+    void aSavedDataAppliedReadThatCannotBeAskedIsReported() {
+        ScreenCalls client = new ScreenCalls();
+        Loopback idle = wireCalls(1000, client);
+
+        GrugControlServer.ControlException e =
+                assertThrows(
+                        GrugControlServer.ControlException.class,
+                        () -> idle.server.savedDataApplied());
+        assertTrue(e.getMessage().contains("No client has started a run"), e.getMessage());
+        assertTrue(client.seen.isEmpty(), client.seen.toString());
+    }
+
     @Test
     void aClientBlockEntityReadThatCannotBeAskedIsReportedAndAnswersFalse() {
         ScreenCalls client = new ScreenCalls();
@@ -2935,6 +2969,12 @@ class GrugControlTest {
         assertNotNull(
                 GrugControlServer.callProblem(
                         GrugControlWire.CALL_CLIENT_BLOCK_ENTITY, "", Double.NaN, 2, 3));
+        // The saved-data applied read names no block and no number: its one answer is the client's
+        // own sequence, so any argument slot is ignored.
+        assertTrue(GrugControlWire.isCall(GrugControlWire.CALL_SAVED_DATA_APPLIED));
+        assertNull(
+                GrugControlServer.callProblem(
+                        GrugControlWire.CALL_SAVED_DATA_APPLIED, "", 0, 0, 0));
         assertNull(
                 GrugControlServer.callProblem(
                         GrugControlWire.CALL_MOD_FILE_STATE, "a/assets/b", 4, 0, 0));
@@ -4308,7 +4348,7 @@ class GrugControlTest {
                         0,
                         new byte[0],
                         "ui.button.click",
-                        (byte) (GrugControlWire.CALL_CLIENT_BLOCK_ENTITY + 1),
+                        (byte) (GrugControlWire.CALL_SAVED_DATA_APPLIED + 1),
                         0,
                         0,
                         0,
@@ -4328,7 +4368,7 @@ class GrugControlTest {
         assertEquals(7, answer.id);
         assertTrue(
                 answer.text.contains(
-                        "unknown call " + (GrugControlWire.CALL_CLIENT_BLOCK_ENTITY + 1)),
+                        "unknown call " + (GrugControlWire.CALL_SAVED_DATA_APPLIED + 1)),
                 answer.text);
     }
 
