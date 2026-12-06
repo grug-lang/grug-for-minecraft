@@ -20,9 +20,10 @@ import java.util.function.LongConsumer;
  *
  * <p>So the server hands its world ticks here: while the connection holds more than {@link
  * #LOW_WATER_BYTES} the tick is not run and the game's own loop comes around again, which lets the
- * write thread drain. The pause is bounded by {@link #MAX_PAUSE_TICKS}, so a client that stopped
+ * write thread drain. The pause is bounded by {@link #MAX_PAUSE_POLLS}, so a client that stopped
  * reading altogether still reaches the game's own check and fails the run with the reason the game
- * gives, rather than hanging it.
+ * gives, rather than hanging it. A poll is one game-loop check: one server tick in {@link
+ * #advance}, and one {@link #DRAIN_POLL_NANOS} sleep in {@link #drain}.
  *
  * <p>A step can queue a burst of its own, such as a room build's block changes. A loader whose game
  * flushes that burst from its own unpaced tick, after the step and after that tick's check, hands
@@ -54,16 +55,17 @@ public final class GrugSendBuffer {
     public static final int LOW_WATER_BYTES = GAME_DROP_BYTES / 4;
 
     /**
-     * How many world ticks one pause may take before the world advances regardless. The a1 leg's
+     * How many polls one pause may take before the world advances regardless, one server tick in
+     * {@link #advance} and one {@link #DRAIN_POLL_NANOS} sleep in {@link #drain}. The a1 leg's
      * merge pass leaves the client about twenty seconds behind, so thirty seconds covers a slow
      * client with room, and a client that stopped reading fails the run in the minute rather than
      * after the run's own timeout.
      */
-    public static final int MAX_PAUSE_TICKS = 600;
+    public static final int MAX_PAUSE_POLLS = 600;
 
     /**
      * How long one poll of {@link #drain} sleeps: one server tick, so the drain shares the thirty
-     * seconds {@link #MAX_PAUSE_TICKS} already covers and a short wait costs the server almost
+     * seconds {@link #MAX_PAUSE_POLLS} already covers and a short wait costs the server almost
      * nothing.
      */
     static final long DRAIN_POLL_NANOS = TimeUnit.MILLISECONDS.toNanos(50);
@@ -71,8 +73,8 @@ public final class GrugSendBuffer {
     /** Whether this buffer paces at all, which it does only when the environment says it is CI. */
     private final boolean armed;
 
-    /** How many world ticks this pause has taken so far, reset once it ends. */
-    private int pausedTicks;
+    /** How many polls this pause has taken so far, reset once it ends. */
+    private int pausedPolls;
 
     /**
      * Whether the end of the spent budget has been reported for the backlog the world is behind on,
@@ -118,7 +120,7 @@ public final class GrugSendBuffer {
      * called, so holding the thread keeps the game's next unpaced tick from running and lets the
      * write thread drain the burst before the next check sees it (#2317).
      *
-     * <p>Bounded by {@link #MAX_PAUSE_TICKS} polls, so a client that stopped reading is left to the
+     * <p>Bounded by {@link #MAX_PAUSE_POLLS} polls, so a client that stopped reading is left to the
      * game's own check, which fails the run with the reason the game gives.
      */
     public boolean drain(IntSupplier queuedBytes) {
@@ -131,8 +133,8 @@ public final class GrugSendBuffer {
             return true;
         }
         int queued = queuedBytes.getAsInt();
-        while (queued > LOW_WATER_BYTES && pausedTicks < MAX_PAUSE_TICKS) {
-            pausedTicks++;
+        while (queued > LOW_WATER_BYTES && pausedPolls < MAX_PAUSE_POLLS) {
+            pausedPolls++;
             reportWaiting(queued);
             parker.accept(DRAIN_POLL_NANOS);
             queued = queuedBytes.getAsInt();
@@ -149,7 +151,7 @@ public final class GrugSendBuffer {
      */
     private boolean wait(int queuedBytes) {
         if (behind(queuedBytes)) {
-            pausedTicks++;
+            pausedPolls++;
             reportWaiting(queuedBytes);
             return true;
         }
@@ -159,16 +161,16 @@ public final class GrugSendBuffer {
 
     /**
      * Whether the world waits this step. A backlog that has ended ends the pause, so the next one
-     * starts with its full budget; one that stays up longer than {@link #MAX_PAUSE_TICKS} is let
-     * through until it ends, because the connection is still the game's to close and the run has to
-     * end one way or the other.
+     * starts with its full budget; one that stays up longer than {@link #MAX_PAUSE_POLLS} polls is
+     * let through until it ends, because the connection is still the game's to close and the run
+     * has to end one way or the other.
      */
     private boolean behind(int queuedBytes) {
-        return armed && queuedBytes > LOW_WATER_BYTES && pausedTicks < MAX_PAUSE_TICKS;
+        return armed && queuedBytes > LOW_WATER_BYTES && pausedPolls < MAX_PAUSE_POLLS;
     }
 
     private void reportWaiting(int queuedBytes) {
-        if (pausedTicks != 1) {
+        if (pausedPolls != 1) {
             return;
         }
         System.out.println(
@@ -182,21 +184,21 @@ public final class GrugSendBuffer {
      * once the backlog has dropped below {@link #LOW_WATER_BYTES}.
      *
      * <p>Reset on every tick that ran on instead, a client that stayed behind got its budget back
-     * at once, so it advanced one tick per {@link #MAX_PAUSE_TICKS} calls and never caught up.
+     * at once, so it advanced one tick per {@link #MAX_PAUSE_POLLS} calls and never caught up.
      * Waiting through the budget and then running until the backlog clears is what lets it.
      */
     private void reportRanOn(int queuedBytes) {
-        if (pausedTicks != 0 && !ranOnReported) {
+        if (pausedPolls != 0 && !ranOnReported) {
             System.out.println(
                     "[GRUG CI] The world ran on after "
-                            + pausedTicks
-                            + " ticks of waiting, with the joined client's connection holding "
+                            + pausedPolls
+                            + " polls of waiting, with the joined client's connection holding "
                             + queuedBytes
                             + " bytes.");
             ranOnReported = true;
         }
         if (queuedBytes <= LOW_WATER_BYTES) {
-            pausedTicks = 0;
+            pausedPolls = 0;
             ranOnReported = false;
         }
     }

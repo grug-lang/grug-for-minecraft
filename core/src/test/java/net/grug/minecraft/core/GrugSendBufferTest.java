@@ -13,12 +13,14 @@ class GrugSendBufferTest {
     private static final int OVER_THE_MARK = GrugSendBuffer.LOW_WATER_BYTES + 1;
 
     // What the pace saw when it paused, and what the game's next unpaced tick added, on #2317's
-    // two runs. Both fill the space from the mark to the drop exactly, which is why a step's own
-    // burst has to be waited out rather than only measured.
+    // three runs. All three fill the space from the mark to the drop exactly, which is why a
+    // step's own burst has to be waited out rather than only measured.
     private static final int FIRST_RUN_QUEUED = 1043602;
     private static final int FIRST_RUN_ADDED = 4974;
     private static final int SECOND_RUN_QUEUED = 1024790;
     private static final int SECOND_RUN_ADDED = 23786;
+    private static final int THIRD_RUN_QUEUED = 1028269;
+    private static final int THIRD_RUN_ADDED = 20307;
 
     /** Runs a step's worth of ticks and counts them, so a test can see what really ran. */
     private static final class Steps implements Runnable {
@@ -99,7 +101,7 @@ class GrugSendBufferTest {
         GrugSendBuffer buffer = ciRun();
         Steps steps = new Steps();
 
-        for (int tick = 0; tick < GrugSendBuffer.MAX_PAUSE_TICKS; tick++) {
+        for (int tick = 0; tick < GrugSendBuffer.MAX_PAUSE_POLLS; tick++) {
             assertEquals(0, buffer.advance(() -> OVER_THE_MARK, 1, steps), "tick " + tick);
         }
         assertEquals(0, steps.ran);
@@ -113,7 +115,7 @@ class GrugSendBufferTest {
         GrugSendBuffer buffer = ciRun();
         Steps steps = new Steps();
 
-        for (int tick = 0; tick < GrugSendBuffer.MAX_PAUSE_TICKS; tick++) {
+        for (int tick = 0; tick < GrugSendBuffer.MAX_PAUSE_POLLS; tick++) {
             assertEquals(0, buffer.advance(() -> OVER_THE_MARK, 1, steps), "tick " + tick);
         }
         // The budget is spent and the client is still behind, so the world advances on every
@@ -127,7 +129,7 @@ class GrugSendBufferTest {
         // Below the mark the next pause starts with its full budget again.
         assertEquals(1, buffer.advance(() -> GrugSendBuffer.LOW_WATER_BYTES, 1, steps));
         assertEquals(6, steps.ran);
-        for (int tick = 0; tick < GrugSendBuffer.MAX_PAUSE_TICKS; tick++) {
+        for (int tick = 0; tick < GrugSendBuffer.MAX_PAUSE_POLLS; tick++) {
             assertEquals(
                     0,
                     buffer.advance(() -> OVER_THE_MARK, 1, steps),
@@ -142,7 +144,7 @@ class GrugSendBufferTest {
         AtomicInteger queued = new AtomicInteger(OVER_THE_MARK);
         Steps steps = new Steps();
 
-        for (int tick = 0; tick < GrugSendBuffer.MAX_PAUSE_TICKS; tick++) {
+        for (int tick = 0; tick < GrugSendBuffer.MAX_PAUSE_POLLS; tick++) {
             assertEquals(0, buffer.advance(queued::get, 1, steps));
         }
         assertEquals(1, buffer.advance(queued::get, 1, steps));
@@ -152,7 +154,7 @@ class GrugSendBufferTest {
         assertEquals(1, buffer.advance(queued::get, 1, steps));
 
         queued.set(OVER_THE_MARK);
-        for (int tick = 0; tick < GrugSendBuffer.MAX_PAUSE_TICKS; tick++) {
+        for (int tick = 0; tick < GrugSendBuffer.MAX_PAUSE_POLLS; tick++) {
             assertEquals(0, buffer.advance(queued::get, 1, steps), "tick " + tick);
         }
         assertEquals(2, steps.ran);
@@ -190,11 +192,11 @@ class GrugSendBufferTest {
         AtomicInteger polls = new AtomicInteger();
 
         assertFalse(buffer.drain(queued::get, nanos -> polls.incrementAndGet()));
-        assertEquals(GrugSendBuffer.MAX_PAUSE_TICKS, polls.get());
+        assertEquals(GrugSendBuffer.MAX_PAUSE_POLLS, polls.get());
 
         // The budget is spent, so the next tick runs the world on instead of waiting again.
         assertFalse(buffer.drain(queued::get, nanos -> polls.incrementAndGet()));
-        assertEquals(GrugSendBuffer.MAX_PAUSE_TICKS, polls.get());
+        assertEquals(GrugSendBuffer.MAX_PAUSE_POLLS, polls.get());
 
         // Once the client has read it, the next wait starts with its full budget again.
         queued.set(GrugSendBuffer.LOW_WATER_BYTES);
@@ -202,15 +204,17 @@ class GrugSendBufferTest {
 
         queued.set(SECOND_RUN_QUEUED);
         assertFalse(buffer.drain(queued::get, nanos -> polls.incrementAndGet()));
-        assertEquals(GrugSendBuffer.MAX_PAUSE_TICKS * 2, polls.get());
+        assertEquals(GrugSendBuffer.MAX_PAUSE_POLLS * 2, polls.get());
     }
 
     @Test
-    void theTwoRunsFillTheSpaceBetweenTheMarkAndTheDrop() {
+    void theThreeRunsFillTheSpaceBetweenTheMarkAndTheDrop() {
         assertEquals(GrugSendBuffer.GAME_DROP_BYTES, FIRST_RUN_QUEUED + FIRST_RUN_ADDED);
         assertEquals(GrugSendBuffer.GAME_DROP_BYTES, SECOND_RUN_QUEUED + SECOND_RUN_ADDED);
+        assertEquals(GrugSendBuffer.GAME_DROP_BYTES, THIRD_RUN_QUEUED + THIRD_RUN_ADDED);
         assertTrue(FIRST_RUN_QUEUED > GrugSendBuffer.LOW_WATER_BYTES);
         assertTrue(SECOND_RUN_QUEUED > GrugSendBuffer.LOW_WATER_BYTES);
+        assertTrue(THIRD_RUN_QUEUED > GrugSendBuffer.LOW_WATER_BYTES);
     }
 
     @Test
