@@ -1,4 +1,4 @@
-# grug for Minecraft · ![Coverage](https://img.shields.io/badge/coverage-100%25-brightgreen)
+# grug for Minecraft · ![Coverage](https://img.shields.io/badge/coverage-100%25-brightgreen) ![cloc Java](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fgrug-lang%2Fgrug-for-minecraft%2Fbadges%2Fcloc-java.json) ![cloc grug](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fgrug-lang%2Fgrug-for-minecraft%2Fbadges%2Fcloc-grug.json)
 
 [grug](https://github.com/grug-lang/grug)'s primary goal is to serve as a faithful digital preservation format for mods, so that players can continue enjoying the hard work of mod authors for decades to come.
 
