@@ -84,9 +84,12 @@ export tick(ctx: TestTickContext) {
         # off the cursor again.
         if first_count == 1 and in_hand.has() and equals(in_hand.unwrap(), diamond) {
             settled = settled + 1
-            # 40 ticks is a few frames at the runner's speed and far longer than a localhost round
-            # trip, so a chest copy that never catches up is reported quickly.
-            ctx.assert(settled < 40, "The chest's client copy should catch up with the cursor's pickup.")
+            # The contents packet leaves on a server tick, 50 ms of real time, while the runner
+            # takes up to 10 ticks in one frame: 200 ticks is 20 frames, comfortably more than one
+            # server tick at any frame rate, where 40 could pass before the server ticked once. The
+            # whole test's waits add up to 200 to open the screen and 200 plus 400 for each pickup,
+            # 1400 runner ticks, under the 2000 the runner allows at the loaders' 10x clock.
+            ctx.assert(settled < 200, "The chest's client copy should catch up with the cursor's pickup.")
             ctx.not_done()
             return
         }
@@ -132,10 +135,11 @@ export tick(ctx: TestTickContext) {
     if not second_taken {
         second_hand: Option[Item] = ctx.get_carried_item()
         second_count: number = chest.get_item_count_in_slot(1)
-        # Slot 1's pickup has the same two packets, so its chest copy is waited on as well.
+        # Slot 1's pickup has the same two packets, so its chest copy is waited on as well, for the
+        # same server-tick bound as the first pickup's.
         if second_count == 1 and second_hand.has() and equals(second_hand.unwrap(), diamond) {
             settled = settled + 1
-            ctx.assert(settled < 40, "The chest's client copy should catch up with the cursor's pickup.")
+            ctx.assert(settled < 200, "The chest's client copy should catch up with the cursor's pickup.")
             ctx.not_done()
             return
         }
