@@ -17,7 +17,8 @@ package net.grug.minecraft.grug;
  * client reaches the destination, so a failed exit cannot leave the guard armed either, and a
  * client that sends no moves at all never triggers the guard, so a silent client answers nothing.
  * The answer to the travel's own teleport is an in-limit move, and a racing client's queued spawn
- * moves follow it, so one in-limit move cannot end the travel.
+ * moves follow it, so one in-limit move cannot end the travel. The loader's exit calls {@link
+ * #disarmUnless(boolean)} on every path, and the condition it applies is unit-tested here.
  *
  * <p>The transitions are pure so core's unit test covers every combination, and the game-state
  * reading and the teleport stay in each loader's move handler.
@@ -66,6 +67,18 @@ public final class GrugTravelMoveGuard {
         budget = 0;
         calm = 0;
         answered = false;
+    }
+
+    /**
+     * Ends the travel on the loader's exit, disarming it unless it reached the destination. The
+     * loader calls this unconditionally, so a successful travel stays armed for the client's queued
+     * moves while a failed one drops the tolerance at once and the condition is the unit-tested
+     * one.
+     */
+    public void disarmUnless(boolean travelled) {
+        if (!travelled) {
+            disarm();
+        }
     }
 
     /**

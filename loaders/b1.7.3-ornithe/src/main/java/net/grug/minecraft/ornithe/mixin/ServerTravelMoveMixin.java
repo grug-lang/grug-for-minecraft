@@ -53,8 +53,8 @@ public abstract class ServerTravelMoveMixin implements GrugServerTravelArmed {
     }
 
     @Override
-    public void grug$disarmDimensionTravel() {
-        grug$travel.disarm();
+    public void grug$disarmDimensionTravel(boolean travelled) {
+        grug$travel.disarmUnless(travelled);
     }
 
     @Inject(method = "handlePlayerMove", at = @At("HEAD"), cancellable = true)

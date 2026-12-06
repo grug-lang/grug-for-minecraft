@@ -1041,15 +1041,15 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
             return travelled;
         } finally {
             // A travel that failed before the client reached the destination would otherwise leave
-            // the handler answering far moves for a travel nothing is waiting on.
-            if (!travelled) {
-                GrugLinkArms.applyTo(
-                        player,
-                        ServerPlayerEntity.class,
-                        joined ->
-                                ((GrugServerTravelArmed) joined.networkHandler)
-                                        .grug$disarmDimensionTravel());
-            }
+            // the handler answering far moves for a travel nothing is waiting on. The condition is
+            // disarmUnless, so the successful exit leaves the tolerance armed for the burst.
+            boolean arrived = travelled;
+            GrugLinkArms.applyTo(
+                    player,
+                    ServerPlayerEntity.class,
+                    joined ->
+                            ((GrugServerTravelArmed) joined.networkHandler)
+                                    .grug$disarmDimensionTravel(arrived));
         }
     }
 
