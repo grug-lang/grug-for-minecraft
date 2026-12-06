@@ -1,0 +1,151 @@
+# Covers the quarry's state surviving its chunk being unloaded and loaded again, as TileQuarry's
+# readFromNBT and writeToNBT do in BuildCraft 2.2.14 (#1543): the box, the tile's target, whether
+# the arm exists and its own numbers, and the provider's activation are saved and read back, while
+# the blueprint builder and the digging flag are derived again.
+# The quarry's box comes from a Land Mark group, so it is not the default box a reload could rebuild
+# from the metadata: it is 5 by 5 by 5 at the group's corner, and the frame overwrites the group's
+# markers after the first tick, so the markers are gone by the reload. Two stones stand in a column
+# only the group's box reaches; the first is mined before the reload and the second after it, which
+# fails if the box was not read back.
+# load_nbt replaces the block entity with one loaded from its own NBT, so init runs again on the
+# next tick and reads the saved numbers; round_trip_nbt would not, because it keeps the same grug
+# entity.
+step: number = 0
+waited: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+
+    qx: number = x + 1
+    qy: number = y + 3
+    qz: number = z + 2
+    box_x: number = x - 4
+    box_z: number = z + 2
+
+    if step == 0 {
+        level.place_block(x, y + 3, z + 2, "grug:marker")
+        level.place_block(x - 4, y + 3, z + 2, "grug:marker")
+        level.place_block(x, y + 5, z + 2, "grug:marker")
+        level.place_block(x, y + 3, z + 6, "grug:marker")
+        ctx.use_block(level, x, y + 3, z + 2)
+        step = 1
+        ctx.not_done()
+    } else {
+        marker: BlockEntity = _entity(ctx, level, x, y + 3, z + 2)
+        if marker.get_saved_number("linked") == 0 {
+            waited = waited + 1
+            ctx.assert(waited < 100, "A right click on a Land Mark should link the group the quarry adopts.")
+            ctx.not_done()
+            return
+        }
+
+        level.place_block(qx, qy, qz, "grug:quarry")
+        quarry: BlockEntity = _entity(ctx, level, qx, qy, qz)
+        quarry.set_saved_number("meta", 3)
+        # The first tick sets the box from the group. No energy is given, so it does no work step.
+        ctx.tick_block_entity(quarry, 1)
+        ctx.assert(quarry.get_saved_number("box_size_x") == 5, "The box should take the group's x size.")
+
+        # The frame and two stones in the last column the group's box reaches, one below its bottom.
+        _frame(level, box_x, qy, box_z, 5, 5, 5)
+        level.place_block(x - 1, qy - 1, z + 3, "minecraft:stone")
+        level.place_block(x - 1, qy - 1, z + 4, "minecraft:stone")
+
+        original_time: number = level.get_time()
+        time: number = 50
+        level.set_time(time)
+        ctx.assert(quarry.receive_energy(6000) == 6000, "The quarry should take the energy its arm needs.")
+        ctx.tick_block_entity(quarry, 1)
+
+        # The quarry makes its arm and mines the first stone. The loop stops on the tick the stone
+        # goes, so the other is still there and the saved target is still the mined one.
+        ticks: number = 1
+        while ticks < 600 and level.get_block(x - 1, qy - 1, z + 3) != "minecraft:air" and level.get_block(x - 1, qy - 1, z + 4) != "minecraft:air" {
+            time = time + 20
+            level.set_time(time)
+            ctx.tick_block_entity(quarry, 1)
+            ticks = ticks + 1
+        }
+        mined_z: number = z + 3
+        remaining_z: number = z + 4
+        if level.get_block(x - 1, qy - 1, z + 3) != "minecraft:air" {
+            mined_z = z + 4
+            remaining_z = z + 3
+        }
+        ctx.assert(level.get_block(x - 1, qy - 1, mined_z) == "minecraft:air", "The first stone in the group's box should be mined.")
+        ctx.assert(level.get_block(x - 1, qy - 1, remaining_z) == "minecraft:stone", "The second stone should wait for the reload.")
+        ctx.assert(quarry.get_saved_number("target_x") == x - 1, "The saved target should be the mined stone.")
+        ctx.assert(quarry.get_saved_number("target_z") == mined_z, "The saved target should be the mined stone.")
+        ctx.assert(quarry.get_saved_number("has_arm") == 1, "The arm should be saved once it exists.")
+        ctx.assert(quarry.get_saved_number("arm_head_x") != 0, "The arm's head should be saved.")
+
+        # The reload: stage a key the load drops, then replace the block entity with one loaded from
+        # the NBT, as a chunk loading again does.
+        ctx.set_nbt_number(quarry, "GrugExtra.b", "byte", 1)
+        ctx.load_nbt(quarry)
+        reloaded: BlockEntity = _entity(ctx, level, qx, qy, qz)
+
+        ctx.assert(reloaded.get_saved_number("box_x") == box_x, "The box's x corner should be saved.")
+        ctx.assert(reloaded.get_saved_number("box_z") == box_z, "The box's z corner should be saved.")
+        ctx.assert(reloaded.get_saved_number("box_size_x") == 5, "The box's x size should be saved.")
+        ctx.assert(reloaded.get_saved_number("box_size_y") == 5, "The box's raised height should be saved.")
+        ctx.assert(reloaded.get_saved_number("box_size_z") == 5, "The box's z size should be saved.")
+        ctx.assert(reloaded.get_saved_number("target_x") == x - 1, "The tile's target x should be saved.")
+        ctx.assert(reloaded.get_saved_number("target_z") == mined_z, "The tile's target z should be saved.")
+        ctx.assert(reloaded.get_saved_number("min_activation") == 50, "The provider's mining activation should be saved.")
+
+        # The first tick after the reload reads the arm and the box in init and goes on to the stone
+        # that is left. A default box could not reach it, so mining it proves the box was read back.
+        reloaded.receive_energy(6000)
+        time = time + 20
+        level.set_time(time)
+        ctx.tick_block_entity(reloaded, 1)
+        ctx.assert(reloaded.get_saved_number("target_x") == x - 1, "The reloaded quarry should look in the saved box.")
+        ctx.assert(reloaded.get_saved_number("target_y") == qy, "The reloaded quarry should aim at the stone left.")
+        ctx.assert(reloaded.get_saved_number("target_z") == remaining_z, "The reloaded quarry should go on to the stone left.")
+
+        ticks = 1
+        while ticks < 600 and level.get_block(x - 1, qy - 1, remaining_z) != "minecraft:air" {
+            time = time + 20
+            level.set_time(time)
+            ctx.tick_block_entity(reloaded, 1)
+            ticks = ticks + 1
+        }
+        ctx.assert(level.get_block(x - 1, qy - 1, remaining_z) == "minecraft:air", "The reloaded quarry should mine the stone left in the saved box.")
+
+        # The clock goes back where it was, so a later test's sky and light are not this test's.
+        level.set_time(original_time)
+    }
+}
+
+# The frame of a box of the given size: the rectangle of its bottom and top heights, and its four
+# corner columns between them, which is what TileQuarry.initializeBluePrintBuilder lays out.
+local _frame(level: Level, box_x: number, y: number, box_z: number, size_x: number, size_y: number, size_z: number) {
+    j: number = 0
+    while j < size_y {
+        i: number = 0
+        while i < size_x {
+            k: number = 0
+            while k < size_z {
+                on_x: bool = i == 0 or i == size_x - 1
+                on_z: bool = k == 0 or k == size_z - 1
+                if (on_x and on_z) or ((on_x or on_z) and (j == 0 or j == size_y - 1)) {
+                    level.place_block(box_x + i, y + j, box_z + k, "grug:frame")
+                }
+                k = k + 1
+            }
+            i = i + 1
+        }
+        j = j + 1
+    }
+}
+
+local _entity(ctx: TestTickContext, level: Level, x: number, y: number, z: number) BlockEntity {
+    block_entity: Option[BlockEntity] = level.get_block_entity(x, y, z)
+    ctx.assert(block_entity.has(), "The fixture should have a block entity.")
+    return block_entity.unwrap()
+}
