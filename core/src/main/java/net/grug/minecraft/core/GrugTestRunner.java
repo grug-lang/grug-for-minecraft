@@ -5,6 +5,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 
 import net.grug.minecraft.grug.Grug;
+import net.grug.minecraft.grug.GrugConfig;
 import net.grug.minecraft.grug.GrugEntities;
 import net.grug.minecraft.grug.GrugErrors;
 import net.grug.minecraft.grug.GrugFileIndex;
@@ -1951,6 +1952,12 @@ public class GrugTestRunner {
         GrugTestState.testStartNanos = clock.getAsLong();
 
         System.out.println("[GRUG CI] Executing test: " + path);
+
+        // Before the entity exists, so a problem the test's member scope reports is that test's own
+        // and is not reported again by its init. A repeated suite runs the same test again in one
+        // process, and the second sample has to report its own unknown option rather than be
+        // silenced by the first sample's report (#2337, #2366).
+        GrugConfig.forgetReportedProblems();
 
         // Before the entity exists, so the test's member scope starts with a root list of its own
         // and nothing an earlier test created is still rooted while this one runs. A test's
