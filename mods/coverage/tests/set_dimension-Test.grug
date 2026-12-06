@@ -64,16 +64,19 @@ export tick(ctx: TestTickContext) {
         # and 1.20.6 has no level for this resource location.
         ctx.assert(not ctx.set_dimension("dimension_grug~a_test_dimension"), "A named dimension the save does not carry answers false.")
 
-        # The nether is the second dimension every loader but Alpha ships. A loader without it
-        # answers false, and the test then leaves the player where they were. Every dedicated host
-        # travels: a `1.2.5-forge` server tolerates the respawn's moves (#2241), the
-        # `b1.7.3-stationapi` host removed its deferral (#2243), and a `b1.7.3-ornithe` host waits
-        # for the joined client's blocks and player (#2242).
-        if not ctx.set_dimension("the_nether") {
+        # The nether is the second dimension every loader but Alpha ships, and every adapter carries
+        # the player there, a dedicated host included: a `1.2.5-forge` server tolerates the
+        # respawn's moves (#2241), the `b1.7.3-stationapi` host removed its deferral (#2243), and a
+        # `b1.7.3-ornithe` host waits for the joined client's blocks and player (#2242). Alpha
+        # 1.1.2_01 has only the overworld, so its refusal is the one a false may stand for; every
+        # other loader has to answer true before the travel steps below run.
+        if me.loader_name() == "a1.1.2_01-ornithe" {
+            ctx.assert(not ctx.set_dimension("the_nether"), "Alpha 1.1.2_01 has only the overworld, so the nether answers false.")
             step = 5
             ctx.not_done()
             return
         }
+        ctx.assert(ctx.set_dimension("the_nether"), "The nether travel answers true.")
         step = 1
         ctx.not_done()
         return
