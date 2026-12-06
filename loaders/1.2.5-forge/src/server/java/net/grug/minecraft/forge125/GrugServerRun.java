@@ -539,6 +539,11 @@ public final class GrugServerRun implements ITickHandler {
         // again, which lets the connection's write thread drain the backlog the game closes the
         // player on at 1 MiB.
         SEND_BUFFER.advance(QUEUED_BYTES, 1, GrugServerRun::runSteps);
+        // This game flushes a step's block changes from its own next tick, after that tick's
+        // 1 MiB check. The burst is therefore in the connection when this handler runs, and the
+        // game's following unpaced tick would add to it before the client has read it, which is
+        // how a room build's burst reached the drop on #2317. Waiting it out here is the fix.
+        SEND_BUFFER.drain(QUEUED_BYTES);
     }
 
     /**

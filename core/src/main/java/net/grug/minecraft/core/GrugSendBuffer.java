@@ -1,7 +1,10 @@
 package net.grug.minecraft.core;
 
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.LockSupport;
 import java.util.function.Function;
 import java.util.function.IntSupplier;
+import java.util.function.LongConsumer;
 
 /**
  * The pace a dedicated server runs its world at, given how much of the joined client's connection
@@ -21,6 +24,12 @@ import java.util.function.IntSupplier;
  * reading altogether still reaches the game's own check and fails the run with the reason the game
  * gives, rather than hanging it.
  *
+ * <p>A step can queue a burst of its own, such as a room build's block changes. A loader whose game
+ * flushes that burst from its own unpaced tick, after the step and after that tick's check, hands
+ * the connection to {@link #drain} once the tick has flushed it: the burst is in the connection by
+ * then, and holding the server thread keeps the game's next unpaced tick from growing it further
+ * before the client has read it (#2317).
+ *
  * <p>Only a CI run paces, because that is the only place a harness outruns a client: an ordinary
  * server drops a client that far behind, as the game always has, instead of freezing its world for
  * the players who are keeping up.
@@ -37,9 +46,10 @@ public final class GrugSendBuffer {
     public static final int GAME_DROP_BYTES = 1048576;
 
     /**
-     * The backlog at which the server stops advancing the world: a quarter of the game's, which
-     * leaves a whole server tick of world ticks room to grow the queue between two checks without
-     * reaching the drop.
+     * The backlog at which the server stops advancing the world: a quarter of the game's. The
+     * largest burst a step was measured to queue on 1.2.5 (781,458 bytes, #2317) still fits under
+     * the drop from this mark, and {@link #drain} keeps an unpaced tick's own growth off that burst
+     * until the client has read it.
      */
     public static final int LOW_WATER_BYTES = GAME_DROP_BYTES / 4;
 
@@ -50,6 +60,13 @@ public final class GrugSendBuffer {
      * after the run's own timeout.
      */
     public static final int MAX_PAUSE_TICKS = 600;
+
+    /**
+     * How long one poll of {@link #drain} sleeps: one server tick, so the drain shares the thirty
+     * seconds {@link #MAX_PAUSE_TICKS} already covers and a short wait costs the server almost
+     * nothing.
+     */
+    static final long DRAIN_POLL_NANOS = TimeUnit.MILLISECONDS.toNanos(50);
 
     /** Whether this buffer paces at all, which it does only when the environment says it is CI. */
     private final boolean armed;
@@ -90,6 +107,38 @@ public final class GrugSendBuffer {
             ran++;
         }
         return ran;
+    }
+
+    /**
+     * Holds the server thread until the joined client's connection has drained to {@link
+     * #LOW_WATER_BYTES}, and answers whether it did.
+     *
+     * <p>This is for a loader whose game flushes a step's block changes from its own unpaced tick,
+     * after the step and after that tick's own check. The burst is in the connection when this is
+     * called, so holding the thread keeps the game's next unpaced tick from running and lets the
+     * write thread drain the burst before the next check sees it (#2317).
+     *
+     * <p>Bounded by {@link #MAX_PAUSE_TICKS} polls, so a client that stopped reading is left to the
+     * game's own check, which fails the run with the reason the game gives.
+     */
+    public boolean drain(IntSupplier queuedBytes) {
+        return drain(queuedBytes, LockSupport::parkNanos);
+    }
+
+    /** {@link #drain(IntSupplier)} with the sleep handed in, so a test need not wait for it. */
+    boolean drain(IntSupplier queuedBytes, LongConsumer parker) {
+        if (!armed) {
+            return true;
+        }
+        int queued = queuedBytes.getAsInt();
+        while (queued > LOW_WATER_BYTES && pausedTicks < MAX_PAUSE_TICKS) {
+            pausedTicks++;
+            reportWaiting(queued);
+            parker.accept(DRAIN_POLL_NANOS);
+            queued = queuedBytes.getAsInt();
+        }
+        reportRanOn(queued);
+        return queued <= LOW_WATER_BYTES;
     }
 
     /**

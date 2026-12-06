@@ -1,15 +1,24 @@
 package net.grug.minecraft.core;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
 
 import java.util.concurrent.atomic.AtomicInteger;
 
-/** Whether a dedicated server waits for a joined client that is behind (#1802). */
+/** Whether a dedicated server waits for a joined client that is behind (#1802, #2317). */
 class GrugSendBufferTest {
     private static final int OVER_THE_MARK = GrugSendBuffer.LOW_WATER_BYTES + 1;
+
+    // What the pace saw when it paused, and what the game's next unpaced tick added, on #2317's
+    // two runs. Both fill the space from the mark to the drop exactly, which is why a step's own
+    // burst has to be waited out rather than only measured.
+    private static final int FIRST_RUN_QUEUED = 1043602;
+    private static final int FIRST_RUN_ADDED = 4974;
+    private static final int SECOND_RUN_QUEUED = 1024790;
+    private static final int SECOND_RUN_ADDED = 23786;
 
     /** Runs a step's worth of ticks and counts them, so a test can see what really ran. */
     private static final class Steps implements Runnable {
@@ -153,5 +162,68 @@ class GrugSendBufferTest {
     void theMarkLeavesRoomForABurstUnderTheGamesDrop() {
         assertEquals(1048576, GrugSendBuffer.GAME_DROP_BYTES);
         assertTrue(GrugSendBuffer.LOW_WATER_BYTES < GrugSendBuffer.GAME_DROP_BYTES / 2);
+    }
+
+    @Test
+    void aStepBurstIsWaitedOutBeforeTheGamesNextUnpacedTick() {
+        GrugSendBuffer buffer = ciRun();
+        AtomicInteger queued = new AtomicInteger(FIRST_RUN_QUEUED);
+        AtomicInteger polls = new AtomicInteger();
+
+        boolean drained =
+                buffer.drain(
+                        queued::get,
+                        nanos -> {
+                            polls.incrementAndGet();
+                            queued.addAndGet(-300000);
+                        });
+
+        assertTrue(drained);
+        assertEquals(3, polls.get());
+        assertTrue(queued.get() <= GrugSendBuffer.LOW_WATER_BYTES);
+    }
+
+    @Test
+    void aBurstThatNeverDrainsIsLetThroughAfterThePauseBudget() {
+        GrugSendBuffer buffer = ciRun();
+        AtomicInteger queued = new AtomicInteger(SECOND_RUN_QUEUED);
+        AtomicInteger polls = new AtomicInteger();
+
+        assertFalse(buffer.drain(queued::get, nanos -> polls.incrementAndGet()));
+        assertEquals(GrugSendBuffer.MAX_PAUSE_TICKS, polls.get());
+
+        // The budget is spent, so the next tick runs the world on instead of waiting again.
+        assertFalse(buffer.drain(queued::get, nanos -> polls.incrementAndGet()));
+        assertEquals(GrugSendBuffer.MAX_PAUSE_TICKS, polls.get());
+
+        // Once the client has read it, the next wait starts with its full budget again.
+        queued.set(GrugSendBuffer.LOW_WATER_BYTES);
+        assertTrue(buffer.drain(queued::get, nanos -> polls.incrementAndGet()));
+
+        queued.set(SECOND_RUN_QUEUED);
+        assertFalse(buffer.drain(queued::get, nanos -> polls.incrementAndGet()));
+        assertEquals(GrugSendBuffer.MAX_PAUSE_TICKS * 2, polls.get());
+    }
+
+    @Test
+    void theTwoRunsFillTheSpaceBetweenTheMarkAndTheDrop() {
+        assertEquals(GrugSendBuffer.GAME_DROP_BYTES, FIRST_RUN_QUEUED + FIRST_RUN_ADDED);
+        assertEquals(GrugSendBuffer.GAME_DROP_BYTES, SECOND_RUN_QUEUED + SECOND_RUN_ADDED);
+        assertTrue(FIRST_RUN_QUEUED > GrugSendBuffer.LOW_WATER_BYTES);
+        assertTrue(SECOND_RUN_QUEUED > GrugSendBuffer.LOW_WATER_BYTES);
+    }
+
+    @Test
+    void aDrainedConnectionDoesNotWait() {
+        GrugSendBuffer buffer = ciRun();
+
+        assertTrue(buffer.drain(() -> GrugSendBuffer.LOW_WATER_BYTES));
+    }
+
+    @Test
+    void aRunOutsideCiNeverDrains() {
+        GrugSendBuffer buffer = new GrugSendBuffer(name -> null);
+
+        assertTrue(buffer.drain(() -> FIRST_RUN_QUEUED));
     }
 }
