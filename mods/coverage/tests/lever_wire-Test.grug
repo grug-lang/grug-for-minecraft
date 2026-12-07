@@ -1,0 +1,46 @@
+# An on lever beside a redstone wire powers the block the wire lies on (#2370). The host reads the
+# lever's own on state at the wire's neighbour scan, which redstone_signal-Test only takes with an
+# off lever and lever_click-Test only takes with the block the lever is attached to. The click's
+# state arrives on a later tick on a loader, so each step waits for it.
+started: bool = false
+waited: number = 0
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(2000)
+}
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y()
+    z: number = origin.z()
+
+    if not started {
+        started = true
+        # The lever default state is wall-mounted in every version, so it gets stone on three sides
+        # and a floor, and the open side holds the wire. It sits at the origin, within the reach of
+        # the player whose click toggles it: 1.20.6's server drops a click on a block out of that
+        # reach, so the fixture a wire test would need at y + 20 never turns the lever on there.
+        level.place_block(x, y, z, "minecraft:stone")
+        level.place_block(x - 1, y + 1, z, "minecraft:stone")
+        level.place_block(x, y + 1, z - 1, "minecraft:stone")
+        level.place_block(x, y + 1, z + 1, "minecraft:stone")
+        level.place_block(x, y + 1, z, "minecraft:lever")
+        level.place_block(x + 1, y, z, "minecraft:stone")
+        level.place_block(x + 1, y + 1, z, "minecraft:redstone_wire")
+        ctx.assert(not level.has_neighbor_signal(x + 1, y, z), "A wire beside an off lever should not power the block it lies on.")
+        ctx.clear_held_item(ctx.get_player())
+        ctx.use_block(level, x, y + 1, z)
+        ctx.not_done()
+        return
+    }
+
+    if not level.has_neighbor_signal(x + 1, y, z) {
+        waited = waited + 1
+        ctx.assert(waited < 200, "A wire beside a clicked-on lever should power the block it lies on.")
+        ctx.not_done()
+        return
+    }
+    ctx.assert(level.has_neighbor_signal(x + 1, y, z), "The wire beside the clicked-on lever should power the block it lies on.")
+}

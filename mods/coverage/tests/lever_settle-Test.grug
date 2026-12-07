@@ -1,0 +1,72 @@
+# A lever click is a block state change, so the frame a capture reads has to be built after it: the
+# click bumps the world revision and leaves the same two-tick settle debt a placed block leaves
+# (#2370). Right after the click world_settled answers false, and it answers true only once the
+# frames have caught up. A host that flips the lever without that debt answers true on the click
+# tick, which is the defect this test pins; lever_click-Test covers the signal itself. This pins the
+# settle answer rather than a drawn frame, because the coverage fixtures render no lever.
+started: bool = false
+clicked: bool = false
+replaced: bool = false
+waited: number = 0
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(2000)
+}
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y()
+    z: number = origin.z()
+
+    if not started {
+        started = true
+        # The lever default state is wall-mounted in every version, so it gets a stone wall on each
+        # side as well as the support under it, as lever_click-Test gives its own.
+        level.place_block(x, y, z, "minecraft:stone")
+        level.place_block(x - 1, y + 1, z, "minecraft:stone")
+        level.place_block(x + 1, y + 1, z, "minecraft:stone")
+        level.place_block(x, y + 1, z - 1, "minecraft:stone")
+        level.place_block(x, y + 1, z + 1, "minecraft:stone")
+        level.place_block(x, y + 1, z, "minecraft:lever")
+        ctx.clear_held_item(ctx.get_player())
+        ctx.not_done()
+        return
+    }
+
+    if not clicked {
+        # The placements above leave a settle debt of their own, so only the click can explain a
+        # false answer once they are drawn.
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        ctx.use_block(level, x, y + 1, z)
+        clicked = true
+        ctx.assert(not ctx.world_settled(), "A lever click should leave a frame the world has drawn behind it.")
+        ctx.not_done()
+        return
+    }
+
+    if not replaced {
+        # The client may learn of a click's state change from a packet, so wait for the signal as
+        # well as the frames: a settle answer alone does not say the change arrived.
+        if not ctx.world_settled() or not level.has_neighbor_signal(x, y, z) {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The frames should catch up with a lever click.")
+            ctx.not_done()
+            return
+        }
+        ctx.assert(level.has_neighbor_signal(x, y, z), "The clicked lever should power the block under it.")
+        replaced = true
+        # 1.2.5 and 1.20.6 write a default, off lever at the position, as the host model does, so
+        # they assert the fresh one here. Alpha and the two Beta loaders return early from the chunk
+        # write when the block id is unchanged, so the clicked lever keeps its on state and only
+        # those three skip the placement.
+        if me.loader_name() == "smoketest" or me.loader_name() == "1.2.5-forge" or me.loader_name() == "1.20.6-forge" {
+            level.place_block(x, y + 1, z, "minecraft:lever")
+            ctx.assert(not level.has_neighbor_signal(x, y, z), "Placing the lever again should leave the fresh one off.")
+        }
+    }
+}

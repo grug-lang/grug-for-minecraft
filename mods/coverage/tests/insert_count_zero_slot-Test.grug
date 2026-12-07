@@ -1,0 +1,48 @@
+# A slot holding a stack whose count is 0 is empty to 1.20.6's isEmpty() and occupied to the four
+# older loaders' getStack() == null test, so an insert of a different item into a full inventory of
+# such slots answers by loader (#2369): 1.20.6 fills one and the four find no empty slot at all.
+# The host takes the four's answer and marks the run STUBBED. A same-item insert is the same
+# everywhere, because max_stack - 0 leaves the whole stack of room, and this test covers it too.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y() + 20
+    z: number = origin.z()
+
+    level.place_block(x, y, z, "grug:coverage_block")
+    be: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    stone: Item = item(resource_location("minecraft:stone"))
+    diamond: Item = item(resource_location("minecraft:diamond"))
+    # The coverage block has nine slots, and every one holds a stack of size 0.
+    be.set_item_in_slot(0, stone, 0)
+    be.set_item_in_slot(1, stone, 0)
+    be.set_item_in_slot(2, stone, 0)
+    be.set_item_in_slot(3, stone, 0)
+    be.set_item_in_slot(4, stone, 0)
+    be.set_item_in_slot(5, stone, 0)
+    be.set_item_in_slot(6, stone, 0)
+    be.set_item_in_slot(7, stone, 0)
+    be.set_item_in_slot(8, stone, 0)
+
+    inserted: number = be.insert_item_into_inventory(diamond, 0, 1, 2, true)
+    ctx.assert(inserted == 0 or inserted == 1, "A count-zero slot is empty to 1.20.6, which inserts the diamond, and occupied to the four older loaders, which find no room.")
+
+    # The same item into a count-zero slot is a top-up of a stack with the whole room left, which
+    # answers the same everywhere: max_stack - 0 is what a slot on the four leaves and what an empty
+    # slot on 1.20.6 leaves. The slots hold diamond because Alpha resolves a stone item to its
+    # block, and an insert of that is a block cast to an Item.
+    level.place_block(x + 2, y, z, "grug:coverage_block")
+    second: BlockEntity = level.get_block_entity(x + 2, y, z).unwrap()
+    second.set_item_in_slot(0, diamond, 0)
+    second.set_item_in_slot(1, diamond, 0)
+    second.set_item_in_slot(2, diamond, 0)
+    second.set_item_in_slot(3, diamond, 0)
+    second.set_item_in_slot(4, diamond, 0)
+    second.set_item_in_slot(5, diamond, 0)
+    second.set_item_in_slot(6, diamond, 0)
+    second.set_item_in_slot(7, diamond, 0)
+    second.set_item_in_slot(8, diamond, 0)
+    topped: number = second.insert_item_into_inventory(diamond, 0, 1, 2, true)
+    ctx.assert(topped == 1, "A same-item insert into a count-zero slot should take the one it was given.")
+}

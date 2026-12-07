@@ -295,6 +295,7 @@ struct block {
     int level;
     int falls;
     bool unloaded;  // reads as a position whose chunk is not loaded (TestTickContext.set_block_entity_unloaded)
+    bool powered;  // a lever's own on state, which TestTickContext.use_block toggles
 };
 static struct block* world;
 static size_t nworld, capworld;
@@ -318,7 +319,14 @@ static struct block* find_block(long x, long y, long z) {
 // is a source, and a flowing block a test places directly is what the game's default state gives it.
 static void set_block_level(long x, long y, long z, const char* name, int level) {
     struct block* b = find_block(x, y, z);
-    if (b && !strcmp(b->name, name) && b->level == level) { b->falls = 0; return; }
+    // The host follows the two loaders that write a default lever on placement: 1.2.5's
+    // setBlockWithNotify with metadata 0 and 1.20.6's setBlockAndUpdate with the block's default
+    // state both leave a fresh, off lever, so a write of a lever a test clicked is a change here.
+    // Alpha and both b1.7.3 loaders return early from a chunk write of the block id already there
+    // and keep the clicked state, which is why lever_settle-Test skips the re-placement on them.
+    // place_block itself promises no state reset, so the reset is the host's modelling choice for
+    // the two loaders above, not a fact about every version.
+    if (b && !strcmp(b->name, name) && b->level == level && !b->powered) { b->falls = 0; return; }
     if (!b) {
         if (nworld == capworld) {
             capworld = capworld ? capworld * 2 : 256;
@@ -334,6 +342,7 @@ static void set_block_level(long x, long y, long z, const char* name, int level)
     b->name = xstrdup(name);
     b->level = level;
     b->falls = 0;
+    b->powered = false;
     world_rev++;
 }
 static void set_block(long x, long y, long z, const char* name) {
@@ -1306,18 +1315,21 @@ static bool unmodelled_redstone_part(const char* name) {
         if (strcmp(name, part[i]) == 0) return true;  // SMOKETEST_EXCL_BRANCH: no committed test puts one of these parts beside a queried block
     return false;
 }
-// has_neighbor_signal (redstone_signal-Test, redstone_engine-Test, wooden_pipe-Test): a redstone
-// torch gives off a signal to every adjacent block but the one under it, which is the block it is
-// attached to (RedstoneTorchBlock.getSignal answers 15 unless the queried side is UP). Every torch a
-// committed test places is lit. place_block writes a lever's or a button's default state, which is
-// off in every version, and no host call flips or presses one, so such a neighbour sends nothing. A
+// has_neighbor_signal (redstone_signal-Test, lever_click-Test, redstone_engine-Test,
+// wooden_pipe-Test): a redstone torch gives off a signal to every adjacent block but the one under
+// it, which is the block it is attached to (RedstoneTorchBlock.getSignal answers 15 unless the
+// queried side is UP). Every torch a committed test places is lit. place_block writes a lever's or
+// a button's default state, which is off in every version, and only a click flips one, which the
+// host models for a lever (TestTickContext.use_block keeps its own on state) and marks STUBBED for
+// a button's press, so a lever turns its neighbours on and an unclicked one sends nothing. A
 // redstone wire is powered by its own neighbours, one of which is the queried block itself, so the
-// scan below is about the others: a lit torch beside the wire powers it, and an off lever or button
-// beside it does not. Any other block beside the wire could have powered it (a support block
-// powered from elsewhere, a second wire, a repeater), which this host cannot know, so that marks
-// the run STUBBED rather than answering unpowered. A grug block cannot emit redstone power, because
-// no host function gives it a signal to send, so an engine beside the queried block is not a
-// source. Another vanilla redstone part has no model, so such a neighbour marks the test stubbed.
+// scan below is about the others: a lit torch or an on lever beside the wire powers it, and an off
+// lever or button beside it does not. Any other block beside the wire could have powered it (a
+// support block powered from elsewhere, a second wire, a repeater), which this host cannot know, so
+// that marks the run STUBBED rather than answering unpowered. A grug block cannot emit redstone
+// power, because no host function gives it a signal to send, so an engine beside the queried block
+// is not a source. Another vanilla redstone part has no model, so such a neighbour marks the test
+// stubbed.
 static union grug_value Level_has_neighbor_signal(ARGS) {
     UNUSED;
     long p[3];
@@ -1337,13 +1349,18 @@ static union grug_value Level_has_neighbor_signal(ARGS) {
                 long wx = nx + d[j][0], wy = ny + d[j][1], wz = nz + d[j][2];
                 // The queried block is one of the wire's neighbours, and it is the query itself, so
                 // the scan is about the wire's other neighbours only.
-                if (wx == p[0] && wy == p[1] && wz == p[2]) continue;  // SMOKETEST_EXCL_BRANCH: a committed test leaves the queried block air, so the later comparisons are not all evaluated
+                if (wx == p[0] && wy == p[1] && wz == p[2]) continue;  // SMOKETEST_EXCL_BRANCH: every committed query either fails an earlier comparison or matches all three, so the third comparison is never false
                 struct block* n = find_block(wx, wy, wz);
                 if (n && strcmp(n->name, "minecraft:air")) {  // SMOKETEST_EXCL_BRANCH: no committed test writes air beside a wire
                     if (strcmp(n->name, "minecraft:redstone_torch") == 0) powered = true;
-                    else if (!strstr(n->name, "lever") && !strstr(n->name, "button")) stubbed = true;  // SMOKETEST_EXCL_BRANCH: a solid block beside a wire could have been powered from elsewhere, which no committed test places
+                    else if (strstr(n->name, "lever") || strstr(n->name, "button")) { if (n->powered) powered = true; }
+                    else stubbed = true;  // the host cannot know whether this solid block beside a wire was powered from elsewhere, so it stubs
                 }
             }
+        } else if (strstr(b->name, "lever") || strstr(b->name, "button")) {
+            // A lever a test clicked on powers every adjacent block; a button is off here, because a
+            // press is never modelled (one marks the run STUBBED).
+            if (b->powered) powered = true;
         } else if (unmodelled_redstone_part(b->name)) {  // SMOKETEST_EXCL_BRANCH: no committed test places a redstone block or another part beside a queried block
             stubbed = true;  // SMOKETEST_EXCL: no committed test places a redstone block or another part beside a queried block
         }
@@ -3461,13 +3478,14 @@ static union grug_value BE_set_item_count_in_slot(ARGS) {
 REGISTER("BlockEntity", "set_item_count_in_slot", BE_set_item_count_in_slot);
 // How many of a slot's stack leave when `amount` are asked for, and the slot emptied when none is left.
 static double slot_take(struct slot* sl, double amount) {
-    // inventory_ops-Test takes whole positive amounts. A whole amount of zero takes nothing and is
-    // allowed: the wooden pipe asks with the energy it can spend, which can be zero
-    // (wooden_pipe_entity-BlockEntity). The adapter truncates a fractional amount to an int, and a
-    // negative one behaves differently across the versions, so those mark the test stubbed.
+    // inventory_ops-Test takes whole positive amounts, and take_item_from_slot_zero_amount-Test
+    // takes a whole zero, which takes nothing. The wooden pipe asks with the energy it can spend,
+    // which can be zero (wooden_pipe_entity-BlockEntity). The adapter truncates a fractional amount
+    // to an int, and a negative one behaves differently across the versions, so those mark the test
+    // stubbed.
     if (!(is_whole(amount) && amount >= 0)) stubbed = true;  // SMOKETEST_EXCL_BRANCH: no committed test takes a negative, fractional or NaN amount
     double took = amount < sl->count ? amount : sl->count;
-    if (!(took > 0)) took = 0;  // SMOKETEST_EXCL_BRANCH: a take of zero would take this, and no committed test asks for one
+    if (!(took > 0)) took = 0;
     sl->count -= took;
     if (sl->count <= 0) slot_clear(sl);
     return took;
@@ -3478,14 +3496,25 @@ static union grug_value BE_take_item_from_slot(ARGS) {
     if (!b) return fail("BlockEntity.take_item_from_slot: not a live block entity");  // SMOKETEST_EXCL_BRANCH: grug never hands out a released block entity, so no committed test can pass one
     struct slot* sl = slot_of(b, a[1]._number);
     if (!sl || !sl->has) return num(0);
+    // A stack whose count is zero is empty to 1.20.6's isEmpty(), so its ContainerHelper.removeItem
+    // answers EMPTY and runs no item_extracted; the four older loaders' removeItem, decrStackSize and
+    // removeStack still fire it, so the host follows the four and marks the answer STUBBED
+    // (take_item_from_slot_count_zero-Test).
+    bool empty_stack = sl->count <= 0;
     double took = slot_take(sl, a[2]._number);
     // item_extracted ("immediately when an item is removed") runs as soon as a non-empty slot is
     // asked, with the slot and the amount the caller asked for rather than the count that left
-    // (take_item_from_slot_item_extracted-Test). Four loaders' removeItem, decrStackSize and
-    // removeStack fire it even for an amount of zero, and 1.20.6 fires nothing because
-    // ContainerHelper.removeItem returns no stack for such an amount, so the host follows the four.
+    // (take_item_from_slot_item_extracted-Test). Every loader's adapter casts that amount to an int
+    // before its removeItem, decrStackSize or removeStack runs the hook, so a request of 2147483648
+    // reaches it as 2147483647 (take_item_from_slot_huge_amount-Test).
     if (b->item_extracted) {
-        union grug_value args[2] = {num(a[1]._number), num(a[2]._number)};
+        // Four loaders' removeItem, decrStackSize and removeStack fire the hook even for an amount
+        // whose int is zero, and 1.20.6 fires nothing because ContainerHelper.removeItem answers no
+        // stack for such an amount, so the host follows the four and marks the answer STUBBED
+        // (take_item_from_slot_zero_amount-Test). A count-zero stack is empty to 1.20.6 for the same
+        // reason, so the four still fire and it does not (take_item_from_slot_count_zero-Test).
+        if (java_int(a[2]._number) == 0 || empty_stack) stubbed = true;
+        union grug_value args[2] = {num(a[1]._number), num(java_int(a[2]._number))};
         call_contained(b->entity, be_extracted_fn, args, 2);
     }
     return num(took);
@@ -3656,6 +3685,14 @@ static double insert_into_slot(struct be* b, size_t i, uint64_t item, double dam
     const char* nm = objs[item - 1].str;
     double max_stack = item_max_stack(nm);
     struct slot* sl = &b->slots[i];
+    bool occupied = sl->has && sl->count <= 0;
+    bool same = sl->item == item && sl->damage == damage;
+    // A stack of size zero is the empty slot to 1.20.6's isEmpty() and a slot holding something to
+    // the four loaders' getStack() == null test, so an insert of a different item reaching one
+    // answers by loader and marks the run STUBBED (insert_count_zero_slot-Test). A top-up of the
+    // same item and damage answers the same everywhere, because max_stack - 0 leaves the whole
+    // stack of room.
+    if (occupied && !same) stubbed = true;
     double room = !sl->has ? max_stack : (sl->item == item && sl->damage == damage) ? max_stack - sl->count : 0;
     double add = amount < room ? amount : room;
     if (!(add > 0)) return 0;
@@ -4726,6 +4763,29 @@ static union grug_value TTC_use_block(ARGS) {
     // no export ran to replace and free it.
     if (!fi && !inv[0].has) {
         if (open_vanilla_container(name, p[0], p[1], p[2])) return none();
+    }
+    // A right-click flips a vanilla lever whatever the hand holds, because the block's own use wins
+    // and the held item is used only when the block declines. The lever is the one redstone part
+    // whose state this host keeps: the block a clicked lever is attached to answers a signal, and
+    // an unclicked one stays off, which redstone_signal-Test asserts (#2370). Another part's click
+    // changes a state the host does not model (a button's timed press, a repeater's or comparator's
+    // delay, a note block's note), so such a click marks the run STUBBED rather than answering
+    // wrongly. Only a vanilla block reaches this: `name` was read before the export above, and an
+    // export that replaces the clicked block frees it, which a grug block's own use is free to do.
+    if (!fi) {
+        if (strstr(name, "lever")) {
+            b->powered = !b->powered;
+            // A flip is a block state change, so the chunk the lever sits in remeshes and the frame a
+            // capture reads has to be built after it: the revision moves, and the same two idle frames
+            // a placed block leaves are work the frames counted so far have not seen (lever_settle-Test).
+            world_rev++;
+            world_written(2);
+            return none();
+        }
+        if (strstr(name, "button") || strstr(name, "repeater") || strstr(name, "comparator") || strstr(name, "note_block")) {
+            stubbed = true;
+            return none();
+        }
     }
     if (handled || !inv[0].has) return none();
     long at[3];
@@ -6216,10 +6276,14 @@ static union grug_value TTC_click_screen(ARGS) {
         carried_has = true; carried_item = hit->item; carried_count = hit->count; carried_damage = hit->damage;
         slot_clear(hit);
     } else if (carried_has) {
-        if (!hit->has) {  // SMOKETEST_EXCL_BRANCH: a carried stack pressed on a slot that already holds one is the unmodelled case above, and no committed test presses it
+        // A carried stack pressed on an empty slot places it there, which chest_screen_place-Test
+        // presses. Over a slot that already holds one the game swaps or merges, which the host does
+        // not model, so that press marks the run STUBBED and leaves the slot alone
+        // (chest_screen_carried_over_full-Test).
+        if (!hit->has) {
             hit->has = true; hit->item = carried_item; hit->count = carried_count; hit->damage = carried_damage;
             carried_has = false;
-        } else stubbed = true;  // SMOKETEST_EXCL: a carried stack over a full slot swaps or merges, and no committed test presses one
+        } else stubbed = true;
     }
     if (b->item_inserted) stubbed = true;  // SMOKETEST_EXCL_BRANCH: whether a slot click runs item_inserted is the loader's, and no committed block with a screen declares it
     return boolean(false);
@@ -9428,10 +9492,10 @@ static bool make_dirs(const char* dir) {
     for (char* p = full + 1; *p; p++)
         if (*p == '/') {
             *p = 0;
-            if (mkdir(full, 0755) != 0 && errno != EEXIST) return false;  // SMOKETEST_EXCL_BRANCH: a directory of the host's own temp tree is always creatable
+            if (mkdir(full, 0755) != 0 && errno != EEXIST) return false;
             *p = '/';
         }
-    return mkdir(full, 0755) == 0 || errno == EEXIST;  // SMOKETEST_EXCL_BRANCH: the only existing thing on a host-made path is a directory, which answers EEXIST
+    return mkdir(full, 0755) == 0 || errno == EEXIST;
 }
 // The entry of `dir` that equals `name` ignoring case but not exactly, or NULL.
 static const char* case_clash(const char* dir, const char* name) {
@@ -9524,9 +9588,9 @@ static int file_write(const char* mod, const char* path, const char* text, char*
     char parent[4096];
     snprintf(parent, sizeof parent, "%s", full);
     *strrchr(parent, '/') = 0;
-    if (!make_dirs(parent)) {  // SMOKETEST_EXCL_BRANCH: a directory of the host's own temp tree is always creatable, so no committed test takes the failure arm
-        snprintf(problem, cap, "cannot create %s", parent);  // SMOKETEST_EXCL: the arm above never runs
-        return WRITE_FS_FAILED;  // SMOKETEST_EXCL: the arm above never runs
+    if (!make_dirs(parent)) {
+        snprintf(problem, cap, "cannot create %s", parent);
+        return WRITE_FS_FAILED;
     }
     char temp_dir[4096];
     snprintf(temp_dir, sizeof temp_dir, "%s/grug_mod_files/.tmp", g_game_dir);
@@ -9885,10 +9949,21 @@ static int run_test(const char* label, uint64_t file_id, uint64_t tick_fn, uint6
         if (completed && !bg_missing[0]) { render_overlays(); mod_screen_render(); }  // SMOKETEST_EXCL_BRANCH: no committed test's pass records a background missing entry, the only way the completed test fails this condition
         if (bg_missing[0]) { report("FAIL", label, "%s", bg_missing); rc = 1; }  // SMOKETEST_EXCL_BRANCH: no committed test's pass sets bg_missing, which is the only way this report is reached
         else if (!completed) {
-            if (expected_error && strstr(last_msg, expected_error)) { report(stubbed ? "STUBBED" : "PASS", label, "%s", ""); break; }  // SMOKETEST_EXCL_BRANCH: the other arm is the FAIL path below, which no committed test takes
-            if (expected_error) report("FAIL", label, "expected an error containing '%s', but got: %s", expected_error, last_msg);  // SMOKETEST_EXCL: only a failing committed tick reaches this report
-            else report("FAIL", label, "%s", last_error[0] ? last_error : contained_error);  // SMOKETEST_EXCL: only a failing committed tick reaches this report
-            rc = 1;  // SMOKETEST_EXCL: only a failing committed tick reaches this assignment
+            // A failed tick whose message holds the error its test expected passes, or is STUBBED
+            // when the model could not answer, and that report sits on its own counted line. The
+            // two outcomes no committed test writes each fail the run, so each decision is fenced:
+            // a failed tick with no expected error, and one whose message does not hold the error
+            // its test named. A line-wide fence cannot keep the matched edge of the same decision
+            // in the branch total, so the matched outcome is its report line (#2371).
+            if (!expected_error) {  // SMOKETEST_EXCL_BRANCH: no committed test's tick fails without naming the error it expects, since that report fails the run
+                report("FAIL", label, "%s", last_error[0] ? last_error : contained_error);  // SMOKETEST_EXCL: reached only when such a tick fails the run
+            } else if (!strstr(last_msg, expected_error)) {  // SMOKETEST_EXCL_BRANCH: no committed test's tick fails with an error it did not name, since that report fails the run
+                report("FAIL", label, "expected an error containing '%s', but got: %s", expected_error, last_msg);  // SMOKETEST_EXCL: reached only when such a tick fails the run
+            } else {
+                report(stubbed ? "STUBBED" : "PASS", label, "%s", "");
+                break;
+            }
+            rc = 1;  // SMOKETEST_EXCL: only a failed tick that fails the run reaches this assignment
         } else if (not_done_called) {
             // One runner tick is one frame. The overlay draws first, then the test's world moves,
             // and then the frame's chunk and render_frame passes record what the frame shows.

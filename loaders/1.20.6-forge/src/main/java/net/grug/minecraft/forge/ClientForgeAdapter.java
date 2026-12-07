@@ -1671,6 +1671,10 @@ public class ClientForgeAdapter extends ForgeAdapter {
                         face,
                         pos,
                         false);
+        // A click can change the block's state, which a lever does, and the client learns of the
+        // server's change only from a packet: the two idle frames a placement waits for are what
+        // the settle answer needs here too (#2370).
+        RENDER_SETTLE.noteBusy();
         ItemStack held = mc.player.getMainHandItem();
         InteractionResult result = mc.gameMode.useItemOn(mc.player, InteractionHand.MAIN_HAND, hit);
         // The game's right-click falls through to the held item's own use when the block leaves the

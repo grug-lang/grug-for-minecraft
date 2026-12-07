@@ -1,0 +1,34 @@
+# A click on a vanilla redstone part whose use changes a state the host does not keep marks the run
+# STUBBED rather than answering wrongly (#2370). The host keeps the lever's on state only: a
+# button's timed press, a repeater's or comparator's delay and a note block's note are not kept. The
+# parts Alpha 1.1.2_01 does not have need a later loader, so this host test runs on the smoketest
+# alone, and every click is asserted to leave the clicked block in place, which every loader does.
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "smoketest" {
+        return
+    }
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y() + 20
+    z: number = origin.z()
+
+    # Each part sits on a stone support and is clicked with an empty hand.
+    level.place_block(x, y, z, "minecraft:stone")
+    level.place_block(x, y + 1, z, "minecraft:stone_button")
+    level.place_block(x + 2, y, z, "minecraft:stone")
+    level.place_block(x + 2, y + 1, z, "minecraft:repeater")
+    level.place_block(x + 4, y, z, "minecraft:stone")
+    level.place_block(x + 4, y + 1, z, "minecraft:comparator")
+    level.place_block(x + 6, y, z, "minecraft:stone")
+    level.place_block(x + 6, y + 1, z, "minecraft:note_block")
+    ctx.clear_held_item(ctx.get_player())
+    ctx.use_block(level, x, y + 1, z)
+    ctx.use_block(level, x + 2, y + 1, z)
+    ctx.use_block(level, x + 4, y + 1, z)
+    ctx.use_block(level, x + 6, y + 1, z)
+    ctx.assert(level.get_block(x, y + 1, z) == "minecraft:stone_button", "A button click should leave the button in place.")
+    ctx.assert(level.get_block(x + 2, y + 1, z) == "minecraft:repeater", "A repeater click should leave the repeater in place.")
+    ctx.assert(level.get_block(x + 4, y + 1, z) == "minecraft:comparator", "A comparator click should leave the comparator in place.")
+    ctx.assert(level.get_block(x + 6, y + 1, z) == "minecraft:note_block", "A note block click should leave the note block in place.")
+}

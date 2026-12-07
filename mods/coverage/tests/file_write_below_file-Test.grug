@@ -1,0 +1,14 @@
+# A path component that is a regular file makes a later mkdir below it answer ENOTDIR, and
+# try_write_text answers false through WRITE_FS_FAILED without touching the file (#2371). Both the
+# final mkdir and one on an intermediate prefix are taken: the first write below the file names it
+# as the parent, and the second names a prefix below it. The mod's files tree outlives a test, so
+# every name here is unique to this one.
+export tick(ctx: TestTickContext) {
+    files: File = File.open(r"files")
+
+    files.write_text("edge_file/item.txt", "kept")
+    ctx.assert(not files.try_write_text("edge_file/item.txt/below.txt", "x"), "A write whose parent is a regular file should answer false.")
+    ctx.assert(not files.try_write_text("edge_file/item.txt/below/deeper.txt", "x"), "A write one level under a regular file should answer false at the final mkdir.")
+    ctx.assert(not files.try_write_text("edge_file/item.txt/below/deeper/more.txt", "x"), "A write two levels under a regular file should answer false at an intermediate mkdir.")
+    ctx.assert(files.read_text("edge_file/item.txt").unwrap() == "kept", "A refused write below a file should leave it unchanged.")
+}

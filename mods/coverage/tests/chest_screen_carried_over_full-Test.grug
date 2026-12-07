@@ -1,0 +1,55 @@
+# A carried stack pressed over a full slot swaps or merges in a real screen, which the host does not
+# model, so it marks the run STUBBED and leaves the slot alone (#2371). Only the smoketest runs it:
+# the chest's slot and the cursor are set through the host, which a joined client cannot do.
+started: bool = false
+opened: bool = false
+waited: number = 0
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(2000)
+}
+
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "smoketest" {
+        return
+    }
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y()
+    z: number = origin.z()
+
+    if not started {
+        started = true
+        ctx.close_screen()
+        ctx.clear_carried_item()
+        level.place_block(x, y, z, "minecraft:chest")
+        ctx.clear_held_item(ctx.get_player())
+        ctx.use_block(level, x, y, z)
+        ctx.not_done()
+        return
+    }
+
+    if not opened {
+        waited = waited + 1
+        ctx.assert(waited < 200, "A chest should open its screen on a right-click with an empty hand.")
+        if not ctx.screen_open() {
+            ctx.not_done()
+            return
+        }
+        opened = true
+    }
+
+    chest: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    diamond: Item = item(resource_location("minecraft:diamond"))
+    stone: Item = item(resource_location("minecraft:stone"))
+    chest.set_item_in_slot(0, diamond, 64)
+    ctx.set_carried_item(stone)
+    left: number = ctx.gui_left()
+    top: number = ctx.gui_top()
+    ctx.assert(not ctx.click_screen(left + 16, top + 26, 0), "A press no overlay took should answer false.")
+    ctx.assert(chest.get_item_count_in_slot(0) == 64, "A carried stack over a full slot should leave the slot alone.")
+    ctx.assert(equals(chest.get_item_in_slot(0).unwrap(), diamond), "The full slot should keep the diamond it held.")
+    ctx.clear_carried_item()
+    ctx.close_screen()
+}

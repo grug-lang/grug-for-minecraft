@@ -2657,6 +2657,10 @@ public class OrnitheAdapter implements ModLoaderAdapter {
         Block block = (blockId >= 0 && blockId < Block.BY_ID.length) ? Block.BY_ID[blockId] : null;
 
         if (block != null) {
+            // A click can change the block's state, which a lever does, and the mesh that shows
+            // it is built after the frames drawn so far: the two idle frames a placement waits
+            // for are what the settle answer needs here too (#2370).
+            renderSettle.noteBusy();
             // Go through the client's own right-click, which asks the block's use first and the
             // held
             // item after, so the test drives the same path a real click does and a block that

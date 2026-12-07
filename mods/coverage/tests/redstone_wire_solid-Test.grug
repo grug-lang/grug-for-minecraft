@@ -1,0 +1,16 @@
+# A solid block beside a redstone wire is a neighbour whose own power the host does not model, so
+# the wire's neighbour scan marks the run STUBBED rather than answering whether the solid block is
+# powered from somewhere else (#2370). An unpowered solid block leaves the wire off, so the block the
+# wire lies on is not powered, which this test asserts on every loader.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y() + 20
+    z: number = origin.z()
+
+    level.place_block(x, y, z, "minecraft:stone")
+    level.place_block(x, y + 1, z, "minecraft:redstone_wire")
+    level.place_block(x + 1, y + 1, z, "minecraft:stone")
+    ctx.assert(not level.has_neighbor_signal(x, y, z), "A wire beside an unpowered solid block should not power the block it lies on.")
+}

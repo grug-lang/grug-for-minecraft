@@ -1117,6 +1117,10 @@ public class Grug125ClientAdapter extends Grug125Adapter {
         Block block = blockAt(blockId);
 
         if (block != null) {
+            // A click can change the block's state, which a lever does, and the mesh that shows
+            // it is built after the frames drawn so far: the two idle frames a placement waits
+            // for are what the settle answer needs here too (#2370).
+            renderSettle.noteBusy();
             rightClickBlock(
                     player,
                     world,
