@@ -8,6 +8,13 @@
 log: Item = item(resource_location("minecraft:oak_log"))
 stick: Item = item(resource_location("minecraft:stick"))
 
+# The frame context kept from the pass before, and whether the saved-context probe has run (#2380).
+# A test saves "stale_frame_ctx" and the next pass uses the kept context, which by then belongs to an
+# earlier pass, so the accessor is refused. The chunk build and the frame pass contain that error,
+# which is what lets a passing test read the refusal rather than have the run failed by it.
+kept_frame_ctx: Option[RenderFrameContext] = Option.new()
+stale_frame_armed: bool = false
+
 # Read every frame, because a reference that interpolates needs the tick and a part that aims
 # itself needs the direction. Nothing here uses either value, but this is the only place their
 # success path is reachable from.
@@ -53,6 +60,16 @@ export init(ctx: BlockEntityInitContext) {
 }
 
 export render_frame(ctx: RenderFrameContext) {
+    if not stale_frame_armed and me.get_saved_number("stale_frame_ctx") > 0 and kept_frame_ctx.has() {
+        # The before marker is written, and the after marker only when the call returned: the
+        # accessor is refused because this context was kept by an earlier pass, and the export stops
+        # at the call. Only the saved-context test saves the number that arms this.
+        stale_frame_armed = true
+        _stale_frame_write("frame_ctx/before.txt", "before")
+        kept_frame_ctx.unwrap().camera_yaw()
+        _stale_frame_write("frame_ctx/after.txt", "after")
+    }
+    kept_frame_ctx.set(ctx)
     frame_tick = ctx.partial_tick()
     frame_yaw = ctx.camera_yaw()
 
@@ -163,4 +180,11 @@ export render_frame(ctx: RenderFrameContext) {
         refused_box_cubes = true
         ctx.draw_box(r"assets/grug/textures/block/coverage_block.png", -0.5, 0.0, -0.5, 15.5, 16.0, 16.5)
     }
+}
+
+# Writes one of the saved-context probe's markers. A write is an fsync, so only the probe's two
+# writes per run use it.
+local _stale_frame_write(path: string, text: string) {
+    files: File = File.open(r"files")
+    files.write_text(path, text)
 }

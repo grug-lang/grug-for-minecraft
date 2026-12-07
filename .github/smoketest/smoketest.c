@@ -5786,17 +5786,11 @@ static struct obj* pass_ctx(const union grug_value a[], enum kind kind, const ch
     // A frame pass has its own serial: a render_frame export can place a block and so run a chunk
     // pass inside the frame's own, and the two must not accept each other's saved contexts.
     double serial = kind == K_FRAME_CTX ? frame_pass_serial : world_pass_serial;
-    // A context whose pass has ended is refused. A test takes that arm by saving a context of each
-    // kind and using it from an overlay render, the one pass whose error the host contains (#2380),
-    // so the refusal is assertable there and nowhere else.
-    bool refuse = serial == 0;
-    if (serial != 0) {
-        // A context of another pass, which only a running pass can hand out: a test that used one
-        // inside a world, HUD, key or binding pass would fail its own run at the host's report, so
-        // no passing test can take this arm.
-        refuse = o->x != serial;  // SMOKETEST_EXCL_BRANCH: using another pass's context inside a pass that can hand out one fails the running test rather than being contained, so no passing test can take this arm
-    }
-    if (refuse) {
+    // A context whose pass has ended is refused, as is one a different pass handed out. A test
+    // takes each arm where the host contains the export's error: an overlay screen's render, click,
+    // key or scroll, and a block entity's render or render_frame. A world, HUD, world_key or binding
+    // pass reports the refusal as the running test's own failure instead (#2380).
+    if (serial == 0 || o->x != serial) {
         fail("%s: Only legal on the context %s() was passed, while that call is running: a context saved for later is refused.", method, pass);
         return NULL;
     }
@@ -7192,7 +7186,7 @@ static void call_overlay_export(void* entity, uint64_t fn, const union grug_valu
     memcpy(saved, last_error, sizeof saved);
     memcpy(saved_msg, last_msg, sizeof saved_msg);
     last_error[0] = 0;
-    if (!grug_call_export_fn(g_state, entity, fn, args, n) && last_error[0]) stubbed = true;  // SMOKETEST_EXCL_BRANCH: no committed overlay's export reports an error
+    if (!grug_call_export_fn(g_state, entity, fn, args, n) && last_error[0]) stubbed = true;
     memcpy(last_error, saved, sizeof saved);
     memcpy(last_msg, saved_msg, sizeof saved_msg);
 }
