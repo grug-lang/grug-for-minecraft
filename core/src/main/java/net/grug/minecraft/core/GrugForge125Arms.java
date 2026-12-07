@@ -154,25 +154,45 @@ public final class GrugForge125Arms {
     }
 
     /**
-     * The answer a settle poll gives, and what a mismatch makes it do first (#1664): the blocks a
+     * What a settle poll does with its answer (#1664): the blocks a joined client lost go out
+     * again, a client that still drains gets nothing and only waits, and a poll that owes the light
+     * region sends it only once the client has settled (#1956).
+     */
+    public enum SettlePoll {
+        SETTLED(true),
+        WAIT(false),
+        RESEND_BLOCKS(false),
+        RESEND_LIGHT(false);
+
+        private final boolean settled;
+
+        SettlePoll(boolean settled) {
+            this.settled = settled;
+        }
+
+        /** Whether the world is settled for the poll that answered this. */
+        public boolean settled() {
+            return settled;
+        }
+    }
+
+    /**
+     * The answer a settle poll gives, and what it makes the loader do first (#1664): the blocks a
      * joined client lost go out again, and the poll answers false because that send moves the world
      * the client holds. A draining client only waits, and its light region stays withheld because
      * its own drain would light the region away (#1956). A settled one ends the poll.
      *
-     * <p>The loader passes the two resends, so every arm is a unit test here rather than a branch
-     * in an adapter that only a real lost block reaches.
+     * <p>Every arm is a unit test here rather than a branch in an adapter that only a real lost
+     * block reaches, and the loader performs the resend this names.
      */
-    public static boolean settlePoll(
-            GrugSettleState asked, boolean owed, Runnable resendBlocks, Runnable resendLight) {
+    public static SettlePoll settlePoll(GrugSettleState asked, boolean owed) {
         if (asked == GrugSettleState.BLOCK_MISMATCH) {
-            resendBlocks.run();
-            return false;
+            return SettlePoll.RESEND_BLOCKS;
         }
         if (owed) {
-            GrugLightResend.sendUnlessNotSettled(asked, resendLight);
-            return false;
+            return asked == GrugSettleState.DRAINING ? SettlePoll.WAIT : SettlePoll.RESEND_LIGHT;
         }
-        return settled(false, asked);
+        return settled(false, asked) ? SettlePoll.SETTLED : SettlePoll.WAIT;
     }
 
     /** The capture's answer, or null after reporting a bad rectangle or a failed ask. */

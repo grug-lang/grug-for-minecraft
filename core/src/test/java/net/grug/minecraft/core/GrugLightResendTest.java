@@ -156,43 +156,6 @@ class GrugLightResendTest {
     }
 
     @Test
-    void aSettledClientGetsTheRegion() {
-        int[] sends = {0};
-
-        GrugLightResend.sendUnlessNotSettled(GrugSettleState.SETTLED, () -> sends[0]++);
-
-        assertEquals(1, sends[0], "a client that settled holds the field the region is cut from");
-    }
-
-    @Test
-    void aClientThatHasNotSettledWaitsForItsDrain() {
-        int[] sends = {0};
-
-        GrugLightResend.sendUnlessNotSettled(GrugSettleState.DRAINING, () -> sends[0]++);
-
-        assertEquals(0, sends[0], "the client's drain would light the region away (#1956)");
-    }
-
-    @Test
-    void aClientWhoseBlocksDifferGetsTheRegion() {
-        int[] sends = {0};
-
-        GrugLightResend.sendUnlessNotSettled(GrugSettleState.BLOCK_MISMATCH, () -> sends[0]++);
-
-        assertEquals(
-                1, sends[0], "its frames are idle, so the drain is over and the region repairs it");
-    }
-
-    @Test
-    void aClientThatCouldNotAnswerStillGetsTheRegion() {
-        int[] sends = {0};
-
-        GrugLightResend.sendUnlessNotSettled(null, () -> sends[0]++);
-
-        assertEquals(1, sends[0], "the ask's failure is reported, and the run is not held for it");
-    }
-
-    @Test
     void theSectionsOfSeveralBoxesSkipTheChunksBetweenThem() {
         assertTrue(GrugLightResend.sections(List.of()).isEmpty(), "no box owes nothing");
         List<int[]> regions =

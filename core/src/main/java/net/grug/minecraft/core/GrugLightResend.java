@@ -70,23 +70,6 @@ public final class GrugLightResend {
     }
 
     /**
-     * Runs {@code send} unless the joined client answered that its world is still draining: its own
-     * drain lights the region away on the way in, and the field that drain computed is the one the
-     * client would keep (#1956). A client that did not answer at all had its failure reported
-     * already, and a client whose blocks differ has drawn its frames, so the region goes out to
-     * repair them and the run is not held to its deadline (#1664).
-     *
-     * <p>The three answers a settle ask gives are the loader's to read and this rule's to apply, so
-     * the rule lives here where a unit test settles each of them, rather than in the adapter, where
-     * only a game run could reach the answer that is not settled.
-     */
-    public static void sendUnlessNotSettled(GrugSettleState settled, Runnable send) {
-        if (settled == null || settled != GrugSettleState.DRAINING) {
-            send.run();
-        }
-    }
-
-    /**
      * The box {@code {minX, minY, minZ, maxX, maxY, maxZ}} the changes last sent touched, or an
      * empty array before one has been sent. The loader recomputes its light over this box before it
      * sends, so the light that goes out is the field the final blocks define and not the one the
