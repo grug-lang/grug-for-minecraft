@@ -114,6 +114,17 @@ class GrugRecipeBookBuilderTest {
     }
 
     @Test
+    void aMissingAlternativeIsSkippedAndARepeatedOneIsAddedOnce() {
+        GrugRecipeBookBuilder builder = new GrugRecipeBookBuilder();
+        builder.category("crafting", "Crafting");
+        builder.shaped(STICK, 1, 1, 1, Collections.singletonList(Arrays.asList(null, LOG, LOG)));
+
+        GrugRecipeBook.Entry recipe = builder.build().categories().get(0).recipes().get(0);
+        assertEquals(1, recipe.slots().get(4).items().size());
+        assertEquals(LOG, recipe.slots().get(4).items().get(0));
+    }
+
+    @Test
     void aCellOutsideTheGridIsDroppedRatherThanBreakingTheRecipe() {
         GrugRecipeBookBuilder builder = new GrugRecipeBookBuilder();
         builder.category("crafting", "Crafting");

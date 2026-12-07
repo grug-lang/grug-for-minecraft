@@ -85,7 +85,7 @@ public final class GrugRecipeBookBuilder {
     }
 
     private static void place(List<GrugRecipeBook.Slot> grid, int cell, List<Object> alternatives) {
-        if (cell < 0 || cell >= grid.size()) {
+        if (cell >= grid.size()) {
             return;
         }
         for (Object item : alternatives) {

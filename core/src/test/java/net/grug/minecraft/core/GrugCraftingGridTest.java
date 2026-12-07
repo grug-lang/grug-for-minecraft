@@ -54,6 +54,12 @@ class GrugCraftingGridTest {
     }
 
     @Test
+    void aTwoWideRecipeWithMoreIngredientsThanAColumnSkipsTheGapColumn() {
+        assertEquals(6, GrugCraftingGrid.index(4, 2, 2));
+        assertEquals(7, GrugCraftingGrid.index(5, 2, 2));
+    }
+
+    @Test
     void aFullGridIsRowMajor() {
         for (int index = 0; index < 9; index++) {
             assertEquals(index, GrugCraftingGrid.index(index, 3, 3));
