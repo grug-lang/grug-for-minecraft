@@ -29,6 +29,7 @@
             "LayerLightSectionStorageAccessor",
             "LightEngineStorageAccessor",
             "ServerGamePacketListenerMixin",
+            "ServerLevelRandomTicksMixin",
             "ThreadedLevelLightEngineMixin"
         ]
     }

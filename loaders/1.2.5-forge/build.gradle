@@ -50,6 +50,7 @@ def skipFrameToolClasses = new File(buildDirFile, 'tools/skip-frame')
 def guiInputToolClasses = new File(buildDirFile, 'tools/gui-input')
 def gameDirToolClasses = new File(buildDirFile, 'tools/game-dir')
 def worldOverlayToolClasses = new File(buildDirFile, 'tools/world-overlay')
+def randomTicksToolClasses = new File(buildDirFile, 'tools/random-ticks')
 def reobfSrgFile = new File(buildDirFile, 'reobf.srg')
 def devJar = new File(buildDirFile, 'libs/grug-1.2.5-forge-dev.jar')
 def fixedJar = new File(buildDirFile, 'grug-1.2.5-forge-fixed.jar')
@@ -60,6 +61,7 @@ def runtimeSkipFrameJar = new File(buildDirFile, 'grug-1.2.5-forge-runtime-skip-
 def runtimeGuiInputJar = new File(buildDirFile, 'grug-1.2.5-forge-runtime-gui-input.jar')
 def runtimeGameDirJar = new File(buildDirFile, 'grug-1.2.5-forge-runtime-game-dir.jar')
 def runtimeWorldOverlayJar = new File(buildDirFile, 'grug-1.2.5-forge-runtime-world-overlay.jar')
+def runtimeRandomTicksJar = new File(buildDirFile, 'grug-1.2.5-forge-runtime-random-ticks.jar')
 def runtimeJar = new File(buildDirFile, 'grug-1.2.5-forge-runtime.jar')
 def nativesDir = new File(buildDirFile, 'natives')
 def windows = System.getProperty('os.name').startsWith('Windows')
@@ -421,6 +423,15 @@ tasks.register('compileWorldOverlayTool', JavaCompile) {
     options.encoding = 'UTF-8'
 }
 
+tasks.register('compileRandomTicksTool', JavaCompile) {
+    description = 'Compiles tools/PatchRandomTicks.java.'
+    source = fileTree(toolsDir) { include 'PatchRandomTicks.java' }
+    classpath = configurations.fogPatchTool
+    destinationDirectory.set(randomTicksToolClasses)
+    options.release = 8
+    options.encoding = 'UTF-8'
+}
+
 tasks.register('compileGameDirTool', JavaCompile) {
     description = 'Compiles tools/GameDir.java.'
     source = fileTree(toolsDir) { include 'GameDir.java' }
@@ -556,16 +567,32 @@ tasks.register('patchRuntimeWorldOverlay', JavaExec) {
     }
 }
 
+// The world's random block ticks are frozen for a CI test run (#2252), and 1.2.5 has no Mixin to
+// skip them with, so the runtime's World reads the sample count from a hook the loader sets; see
+// tools/PatchRandomTicks.java.
+tasks.register('patchRuntimeRandomTicks', JavaExec) {
+    description = 'Makes World.tickBlocksAndAmbiance read its sample count from a loader hook.'
+    dependsOn 'patchRuntimeWorldOverlay', 'compileRandomTicksTool'
+    inputs.file runtimeWorldOverlayJar
+    outputs.file runtimeRandomTicksJar
+    classpath = files(randomTicksToolClasses) + configurations.fogPatchTool
+    mainClass.set('PatchRandomTicks')
+    doFirst {
+        runtimeRandomTicksJar.parentFile.mkdirs()
+        args = [runtimeWorldOverlayJar.absolutePath, runtimeRandomTicksJar.absolutePath]
+    }
+}
+
 tasks.register('obfuscateRuntime', Exec) {
     description = 'Reobfuscates the MCP dev classes into the pack-style runtime jar.'
-    dependsOn 'patchRuntimeWorldOverlay', 'reobfSrg'
-    inputs.file runtimeWorldOverlayJar
+    dependsOn 'patchRuntimeRandomTicks', 'reobfSrg'
+    inputs.file runtimeRandomTicksJar
     inputs.file reobfSrgFile
     outputs.file runtimeJar
     doFirst {
         runtimeJar.parentFile.mkdirs()
         commandLine 'java', '-jar', configurations.specialSourceTool.singleFile.absolutePath,
-            '--in-jar', runtimeWorldOverlayJar.absolutePath,
+            '--in-jar', runtimeRandomTicksJar.absolutePath,
             '--out-jar', runtimeJar.absolutePath,
             '--srg-in', reobfSrgFile.absolutePath
     }
@@ -794,6 +821,7 @@ def serverBuildDir = new File(buildDirFile, 'server')
 def serverVanillaJar = new File(serverBuildDir, 'minecraft_server.jar')
 def serverSeargeJar = new File(serverBuildDir, 'server-searge.jar')
 def serverPatchedJar = new File(serverBuildDir, 'server-searge-fml-hooked.jar')
+def serverRandomTicksJar = new File(serverBuildDir, 'server-searge-random-ticks.jar')
 def fmlServerClasses = new File(serverBuildDir, 'fml-classes')
 def serverFmlSeargeJar = new File(serverBuildDir, 'server-fml-searge.jar')
 def serverRuntimeJar = new File(serverBuildDir, 'server-runtime.jar')
@@ -885,11 +913,24 @@ tasks.register('patchServerJar', JavaExec) {
     }
 }
 
+tasks.register('patchServerRandomTicks', JavaExec) {
+    description = 'Makes the server World read its random-tick sample count from the loader hook.'
+    dependsOn 'patchServerJar', 'compileRandomTicksTool'
+    inputs.file serverPatchedJar
+    outputs.file serverRandomTicksJar
+    classpath = files(randomTicksToolClasses) + configurations.fogPatchTool
+    mainClass.set('PatchRandomTicks')
+    doFirst {
+        serverRandomTicksJar.parentFile.mkdirs()
+        args = [serverPatchedJar.absolutePath, serverRandomTicksJar.absolutePath]
+    }
+}
+
 tasks.register('compileFmlServer', JavaCompile) {
     description = 'Compiles FML\'s server sources against the hooked server jar.'
-    dependsOn 'patchServerJar'
+    dependsOn 'patchServerRandomTicks'
     source = fileTree(fmlServerSources) { include '**/*.java' }
-    classpath = files(serverPatchedJar)
+    classpath = files(serverRandomTicksJar)
     destinationDirectory.set(fmlServerClasses)
     options.release = 8
     options.encoding = 'UTF-8'
@@ -901,7 +942,7 @@ tasks.register('serverFmlSeargeJar', Jar) {
     dependsOn 'compileFmlServer'
     archiveFileName = serverFmlSeargeJar.name
     destinationDirectory.set(serverBuildDir)
-    from({ zipTree(serverPatchedJar) }) { exclude 'META-INF/**' }
+    from({ zipTree(serverRandomTicksJar) }) { exclude 'META-INF/**' }
     from fmlServerClasses
     from(fmlServerSources) { include 'fmlversion.properties' }
 }
