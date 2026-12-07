@@ -126,12 +126,14 @@ export tick(ctx: TestTickContext) {
     # again is what waits out the frame the pointer needs.
     if presses == 0 {
         cell: number = _target_cell(ctx)
-        target: Item = search_item_at(query, cell)
+        # Alpha's item has no name for the search list to hold, so it is read from the list the page
+        # shows; every other loader's cell is in the filtered search list.
+        target: Item = _target(ctx)
         produces: number = _count_for(target, false)
         takes: number = _count_for(target, true)
         # The smoketest's host answers an item from an empty list, which no recipe names; the loader
-        # runs are where the named item's recipe is proved, by the logic tests beside this one.
-        ctx.assert(produces > 0 or takes > 0, "The named item should have a recipe in the index.")
+        # runs are where the hovered item's recipe is proved, by the logic tests beside this one.
+        ctx.assert(produces > 0 or takes > 0, "The hovered item should have a recipe in the index.")
         ctx.set_mouse_position(_cell_x_at(ctx, cell) * frame_scale, _cell_y_at(ctx, cell) * frame_scale)
         presses = 1
         retry_at = ctx.current_tick()
