@@ -138,9 +138,8 @@ public abstract class ServerPlayNetworkHandlerMoveMixin implements GrugDimension
         // A position report inside an armed window is a teleport echo or a stale burst move, not a
         // real fall: at the test speed the client falls a dozen blocks while a capture freezes the
         // server, and the burst that arrives after it would otherwise add that distance to the
-        // player's fall and kill them on the landing (#2395). The client clears the same field when
-        // a
-        // teleport reaches it; here the server clears it before the game applies the move.
+        // player's fall and kill them on the landing (#2395). The client clears the same field
+        // when a teleport reaches it; here the server clears it before the game applies the move.
         grug$clearMovementFall(state, hasPosition);
         boolean lands = grug$landsOnTarget(packet);
         if (!this.teleported) {
