@@ -24,6 +24,7 @@ waited: number = 0
 presses: number = 0
 settles: number = 0
 retry_at: number = 0
+closing: number = 0
 last_screen: Option[Screenshot] = Option.new()
 last_tabs: Option[Screenshot] = Option.new()
 
@@ -85,6 +86,11 @@ export tick(ctx: TestTickContext) {
     # the item named below, and the loader runs are where this test has something to prove; the
     # logic tests prove the index itself.
     if recipe_category_count() == 0 or (me.loader_name() == "smoketest" and _count_for(_target(), false) == 0 and _count_for(_target(), true) == 0) {
+        return
+    }
+
+    if closing > 0 {
+        _close_recipe_screen(ctx)
         return
     }
 
@@ -190,10 +196,28 @@ export tick(ctx: TestTickContext) {
     }
     ctx.screenshot().equals(r"screenshots/jei_recipes_screen", _panel_left(), _panel_top(), _panel_right(), _panel_bottom())
     ctx.screenshot().equals(r"screenshots/jei_recipes_tabs", _tabs_left(), _tabs_top(), _tabs_right(ctx), _tabs_bottom())
-    # The search is taken back out and the recipe screen closed, so the list a later test sees is
-    # the one it expects.
-    _take_key(ctx, 256, "Escape should close the recipe screen.")
-    _press(ctx, _field_x(ctx), _field_y(ctx), 1)
+    closing = 1
+    ctx.not_done()
+    return
+}
+
+# The search is taken back out and the recipe screen closed, so the list a later test sees is the
+# one it expects. The list's field is visible again only once a frame has drawn it after the recipe
+# screen closed, and a key that needs the field's focus is not taken before that frame, so each
+# step waits for the next instead of doing all three in one tick.
+local _close_recipe_screen(ctx: TestTickContext) {
+    if closing == 1 {
+        _take_key(ctx, 256, "Escape should close the recipe screen.")
+        closing = 2
+        ctx.not_done()
+        return
+    }
+    if closing == 2 {
+        _press(ctx, _field_x(ctx), _field_y(ctx), 1)
+        closing = 3
+        ctx.not_done()
+        return
+    }
     _take_key(ctx, 256, "Escape should give the field's keyboard back.")
     ctx.close_screen()
 }
