@@ -5,12 +5,12 @@
 # no item names, so its search stays empty and the screen opens on the list's first item, whose
 # direction is read from the index.
 
-# The two crops are opaque: the panel is the reference's nine-slice, and the tab row is cut below
-# the tabs' rounded top corners and above their three pixel overlap onto the panel, where every
-# column of the row is a tab. The row is not cut from its top, because the transparent corners would
-# pin the screen behind them, which an installed launch renders differently (#2088, #2098). No other
-# capture holds either: the list's chrome is the list's own, and the recipe screen's category art is
-# drawn inside the panel.
+# The two crops are opaque: the panel is cut two pixels inside its nine-slice's rounded corners,
+# which are transparent and would pin the screen behind them, and the tab row is cut below the
+# tabs' rounded top corners and above their three pixel overlap onto the panel, where every column
+# of the row is a tab. A crop of the panel's edges would let an installed launch, which renders the
+# screen behind it differently, decide the golden (#2088, #2098). No other capture holds either: the
+# list's chrome is the list's own, and the recipe screen's category art is drawn inside the panel.
 
 # The pointer is a client's own, so a dedicated server skips the test as the list's chrome does.
 
@@ -81,9 +81,10 @@ export tick(ctx: TestTickContext) {
     ctx.assert(ctx.screen_width() == 426 or ctx.screen_width() == 427, "The CI window should be 1280x720 at a GUI scale of 3.")
     ctx.assert(_columns(ctx) >= 4, "The display area right of the GUI should leave room for the grid's four columns.")
 
-    # A host with no recipe index has no screen to capture: the smoketest's book is empty, and the
-    # loader runs are where this test has something to prove. The logic tests prove the index itself.
-    if recipe_category_count() == 0 {
+    # A host with no recipe index has no screen to capture. The smoketest's toy book need not hold
+    # the item named below, and the loader runs are where this test has something to prove; the
+    # logic tests prove the index itself.
+    if recipe_category_count() == 0 or (me.loader_name() == "smoketest" and _count_for(_target(), false) == 0 and _count_for(_target(), true) == 0) {
         return
     }
 
@@ -123,9 +124,7 @@ export tick(ctx: TestTickContext) {
         takes: number = _count_for(target, true)
         # The smoketest's host answers an item from an empty list, which no recipe names; the loader
         # runs are where the named item's recipe is proved, by the logic tests beside this one.
-        if produces == 0 and takes == 0 {
-            return
-        }
+        ctx.assert(produces > 0 or takes > 0, "The named item should have a recipe in the index.")
         ctx.set_mouse_position(_cell_x(ctx) * frame_scale, _cell_y() * frame_scale)
         presses = 1
         retry_at = ctx.current_tick()
@@ -134,25 +133,28 @@ export tick(ctx: TestTickContext) {
     }
     # The pointer reaches the frame the loader draws, not the one the call was made in, so the press
     # is tried again while the hover is not there yet; a press on the open screen does nothing.
-    if presses < 6 and ctx.current_tick() >= retry_at + 2 {
+    if presses < 8 {
+        if ctx.current_tick() < retry_at + _frame_ticks() {
+            ctx.not_done()
+            return
+        }
         key: number = 82
         if _count_for(_target(), false) == 0 {
             key = 85
         }
         opened_recipe: bool = ctx.press_screen_key(key, false, false, true)
-        if me.is_reference() {
+        if me.is_reference() or opened_recipe {
             # The harness overlay takes no press, so the reference's JEI answers the key and the
             # press's own outcome says nothing; the capture below is a measurement of real JEI.
-            presses = 6
-        } else if opened_recipe {
-            presses = 6
+            presses = 8
+            retry_at = ctx.current_tick()
         } else {
             presses = presses + 1
             retry_at = ctx.current_tick()
+            ctx.assert(presses < 8, "R or U should open the recipe screen over the hovered item.")
+            ctx.not_done()
+            return
         }
-        ctx.assert(me.is_reference() or opened_recipe, "R or U should open the recipe screen over the hovered item.")
-        ctx.not_done()
-        return
     }
 
     # The panel and the tab row are waited for to stop changing between captures taken 30 ticks
@@ -187,9 +189,7 @@ export tick(ctx: TestTickContext) {
         return
     }
     ctx.screenshot().equals(r"screenshots/jei_recipes_screen", _panel_left(), _panel_top(), _panel_right(), _panel_bottom())
-    # From one scaled pixel inside the first tab to one window pixel inside the last: the row is
-    # opaque there, and the ends stay off the screen behind the tabs at either scaled width.
-    ctx.screenshot().equals(r"screenshots/jei_recipes_tabs", _tabs_left() + 1, _tabs_top(), _tabs_right(ctx) - 1, _tabs_bottom())
+    ctx.screenshot().equals(r"screenshots/jei_recipes_tabs", _tabs_left(), _tabs_top(), _tabs_right(ctx), _tabs_bottom())
     # The search is taken back out and the recipe screen closed, so the list a later test sees is
     # the one it expects.
     _take_key(ctx, 256, "Escape should close the recipe screen.")
@@ -238,23 +238,29 @@ local _count_for(item: Item, uses: bool) number {
     return total
 }
 
+# How many game ticks a frame can hide the pointer for: the runner runs up to ten ticks per frame
+# at the loader's top speed (#677), and twelve past the move hold one that drew it.
+local _frame_ticks() number {
+    return 12
+}
+
 # The recipe panel is 198 scaled pixels wide, centred, and 45 pixels down from the screen's top; at
 # 1280x720 its height is the screen's 240 less the 68 the reference keeps below it. The crop is
 # exactly the panel at either scaled width: its first window column is inside the panel there.
 local _panel_left() number {
-    return 114 * frame_scale
+    return (114 + 2) * frame_scale
 }
 
 local _panel_top() number {
-    return 45 * frame_scale
+    return (45 + 2) * frame_scale
 }
 
 local _panel_right() number {
-    return 312 * frame_scale
+    return (312 - 2) * frame_scale
 }
 
 local _panel_bottom() number {
-    return 217 * frame_scale
+    return (217 - 2) * frame_scale
 }
 
 # The tab row starts one tab height above the panel, less the three pixels the tabs overlap it, and
