@@ -1,0 +1,16 @@
+# Covers the rejection loop of Java's nextInt(bound) (#2327). A bound just above a power of two makes
+# a draw land outside the bound often, so the loop draws again; ten draws from the test's fixed seed
+# meet it while every answer stays inside the bound.
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "smoketest" {
+        return
+    }
+    level: Level = ctx.get_client_level()
+    i: number = 0
+    while i < 10 {
+        v: number = level.random_int(1073741825)
+        ctx.assert(v >= 0 and v < 1073741825, "A draw should stay inside its bound.")
+        ctx.assert(Math.floor(v) == v, "A draw should be a whole number.")
+        i = i + 1
+    }
+}

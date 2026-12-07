@@ -1,0 +1,14 @@
+# Moving the player needs a finite position, and x is the first coordinate the check reads, so a NaN
+# x is reported there before y or z. See #2327.
+export tick(ctx: TestTickContext) {
+    infinity: number = 10000000000.0
+    infinity = infinity * infinity
+    infinity = infinity * infinity
+    infinity = infinity * infinity
+    infinity = infinity * infinity
+    infinity = infinity * infinity
+    nan: number = infinity - infinity
+
+    ctx.expect_error("TestTickContext.set_player_position: The position has to be finite")
+    ctx.set_player_position(nan, 0, 0)
+}

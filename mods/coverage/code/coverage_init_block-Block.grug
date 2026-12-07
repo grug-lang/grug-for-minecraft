@@ -3,6 +3,12 @@
 export init(ctx: BlockInitContext) {
     ctx.set_hardness(1)
     ctx.set_material("stone")
+    # The host compares the part before the colon with this mod's name, so a wrong prefix names no
+    # file and leaves the block entity as the call before it left it; the unprefixed call below sets
+    # it (#2327). The first prefix is shorter than this mod's name and the second is the same length
+    # with a different letter, so both halves of that comparison answer false.
+    ctx.set_block_entity(e"coverag:coverage_init_block_entity")
+    ctx.set_block_entity(e"coveragz:coverage_init_block_entity")
     ctx.set_block_entity(e"coverage_init_block_entity")
     ctx.set_inventory_size(1)
 }

@@ -1,0 +1,6 @@
+# String.substring counts its range from the start of the text, so a negative start names no
+# character and is reported rather than read from the end. See #2327.
+export tick(ctx: TestTickContext) {
+    ctx.expect_error("String.substring: The range has to be whole numbers")
+    text: string = String.substring("abc", -1, 1)
+}

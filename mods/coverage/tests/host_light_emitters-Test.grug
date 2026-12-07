@@ -1,0 +1,40 @@
+# Covers the toy light model's emitters and the bounds of its light field (#2327): the redstone
+# torch, glowstone, lava and jack o lantern levels the world rebuild reads, the two non-solid
+# entries a spawn-space test asks about, a block light read beyond the field in each of x, y and z,
+# and a sky light read at a block that stops it and at one that does not.
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "smoketest" {
+        return
+    }
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+
+    # One emitter's read at a time, far enough apart that a brighter one cannot raise the cell the
+    # read names.
+    level.place_block(x, y, z, "minecraft:redstone_torch")
+    ctx.assert(level.get_block_light(x, y, z) == 7, "A redstone torch should give a block light of 7.")
+
+    level.place_block(x + 10, y, z, "minecraft:glowstone")
+    ctx.assert(level.get_block_light(x + 11, y, z) == 14, "The cell beside glowstone should have a block light of 14.")
+
+    level.place_block(x + 20, y, z, "minecraft:lava")
+    ctx.assert(level.get_block_light(x + 20, y, z) == 15, "Lava should give a block light of 15.")
+
+    level.place_block(x + 30, y, z, "minecraft:jack_o_lantern")
+    ctx.assert(level.get_block_light(x + 31, y, z) == 14, "The cell beside a jack o lantern should have a block light of 14.")
+
+    # A cell more than the field's margin away from every block is dark, whichever axis leaves it.
+    ctx.assert(level.get_block_light(x - 1000, y, z) == 0, "A read below the field in x should be dark.")
+    ctx.assert(level.get_block_light(x + 1000, y, z) == 0, "A read above the field in x should be dark.")
+    ctx.assert(level.get_block_light(x, y - 1000, z) == 0, "A read below the field in y should be dark.")
+    ctx.assert(level.get_block_light(x, y + 1000, z) == 0, "A read above the field in y should be dark.")
+    ctx.assert(level.get_block_light(x, y, z - 1000) == 0, "A read below the field in z should be dark.")
+    ctx.assert(level.get_block_light(x, y, z + 1000) == 0, "A read above the field in z should be dark.")
+
+    # A solid block at a cell stops the sky light there, while a cell holding lava does not.
+    ctx.assert(level.get_sky_light(x + 10, y, z) == 0, "The sky light at a solid block should be 0.")
+    ctx.assert(level.get_sky_light(x + 20, y, z) > 0, "The sky light at lava should not be 0.")
+}

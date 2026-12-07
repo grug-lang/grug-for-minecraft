@@ -1,0 +1,28 @@
+# The host's per-path mod file store grows by doubling, and the first allocation holds eight paths,
+# so a test that names seventeen different files in one tick grows it twice (#2327). The state is
+# "normal", which needs no file on disk, and each path is read back through hot_reload_count, which
+# answers zero because nothing disturbed it.
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "smoketest" {
+        return
+    }
+    ctx.set_mod_file_state("coverage/assets/capacity0.txt", "normal")
+    ctx.set_mod_file_state("coverage/assets/capacity1.txt", "normal")
+    ctx.set_mod_file_state("coverage/assets/capacity2.txt", "normal")
+    ctx.set_mod_file_state("coverage/assets/capacity3.txt", "normal")
+    ctx.set_mod_file_state("coverage/assets/capacity4.txt", "normal")
+    ctx.set_mod_file_state("coverage/assets/capacity5.txt", "normal")
+    ctx.set_mod_file_state("coverage/assets/capacity6.txt", "normal")
+    ctx.set_mod_file_state("coverage/assets/capacity7.txt", "normal")
+    ctx.set_mod_file_state("coverage/assets/capacity8.txt", "normal")
+    ctx.set_mod_file_state("coverage/assets/capacity9.txt", "normal")
+    ctx.set_mod_file_state("coverage/assets/capacity10.txt", "normal")
+    ctx.set_mod_file_state("coverage/assets/capacity11.txt", "normal")
+    ctx.set_mod_file_state("coverage/assets/capacity12.txt", "normal")
+    ctx.set_mod_file_state("coverage/assets/capacity13.txt", "normal")
+    ctx.set_mod_file_state("coverage/assets/capacity14.txt", "normal")
+    ctx.set_mod_file_state("coverage/assets/capacity15.txt", "normal")
+    ctx.set_mod_file_state("coverage/assets/capacity16.txt", "normal")
+    ctx.assert(ctx.hot_reload_count("coverage/assets/capacity0.txt") == 0, "A normal state on an undisturbed path should report no change.")
+    ctx.assert(ctx.hot_reload_count("coverage/assets/capacity16.txt") == 0, "The last path in the store should report no change.")
+}

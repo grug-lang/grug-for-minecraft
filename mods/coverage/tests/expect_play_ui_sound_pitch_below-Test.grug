@@ -1,0 +1,6 @@
+# A pitch below one half is reported for the same reason as one above two, which the existing pitch
+# test takes. See #2327.
+export tick(ctx: TestTickContext) {
+    ctx.expect_error("play_ui_sound: The pitch has to be from 0.5 to 2")
+    play_ui_sound("minecraft:random.click", 1, 0.1)
+}

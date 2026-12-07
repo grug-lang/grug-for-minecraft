@@ -1,0 +1,10 @@
+# Covers the character set a named dimension key is read against (#2327, #2262): a digit, an
+# underscore, a hyphen and a dot in the namespace, and every character a path may hold, including
+# the slash and the plus GrugLevelKey writes for it. The key names no dimension this version has,
+# so the travel answers false after the whole key has been read.
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "smoketest" {
+        return
+    }
+    ctx.assert(not ctx.set_dimension("dimension_a2_-_.~b3_-.c/d+e"), "A named dimension no save carries answers false.")
+}

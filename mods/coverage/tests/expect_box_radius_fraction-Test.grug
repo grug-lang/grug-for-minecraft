@@ -1,0 +1,6 @@
+# A fractional box radius would name a room with half a block of wall, so it is reported rather than
+# truncated. See #2327.
+export tick(ctx: TestTickContext) {
+    ctx.expect_error("The radius has to be a whole number from 0 up")
+    ctx.set_box_radius(1.5)
+}

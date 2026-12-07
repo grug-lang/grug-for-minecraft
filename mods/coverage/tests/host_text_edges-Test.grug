@@ -1,0 +1,28 @@
+# The host's text helpers on the inputs a committed caller does not otherwise use (#2327): a wide
+# code point through substring, a case pair that folds equal, a number with a fraction written out,
+# and the two ways Java refuses a number text this host has to refuse too. The real loaders use the
+# game's own String, so this exercises the smoketest's model.
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "smoketest" {
+        return
+    }
+
+    # A four byte code point, then the same character as the second of two, so the code point walk
+    # crosses continuation bytes with an empty and with a one code point count.
+    wide: string = String.from_character(1114111)
+    ctx.assert(String.substring(wide, 0, 1) == wide, "A wide character should survive a substring.")
+    pair: string = String.concat(wide, wide)
+    ctx.assert(String.substring(pair, 1, 2) == wide, "The second wide character should be readable.")
+
+    # Two texts that differ only in case are equal ignoring case, which takes the fold comparison
+    # through its final arm.
+    ctx.assert(String.equals_ignore_case("a", "A"), "A case pair should be equal ignoring case.")
+
+    # A number with a fraction, which the shortest-text formatter writes with a point.
+    ctx.assert(String.from_number(1.5) == "1.5", "One and a half should be written with a point.")
+
+    # Java's parseDouble accepts a leading point and refuses the lower case nan, which strtod would
+    # otherwise take, so the host refuses it too.
+    ctx.assert(String.to_number(".5").unwrap() == 0.5, "A leading point should parse as a number.")
+    ctx.assert(not String.to_number("nan").has(), "A lower case nan should not parse.")
+}

@@ -1,0 +1,6 @@
+# A number past Integer.MAX_VALUE is one the host's parser cannot read, so the key is a typo rather
+# than a dimension this version lacks. See #2262.
+export tick(ctx: TestTickContext) {
+    ctx.expect_error("TestTickContext.set_dimension: The dimension has to be the key")
+    ctx.set_dimension("dimension_99999999999")
+}

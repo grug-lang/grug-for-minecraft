@@ -1,0 +1,6 @@
+# A sound name needs a namespace before its colon, so a colon with nothing before it is not a
+# namespace and path at all. See #2327.
+export tick(ctx: TestTickContext) {
+    ctx.expect_error("A sound name is a namespace, a colon and a path")
+    known: bool = has_sound(":random.click")
+}

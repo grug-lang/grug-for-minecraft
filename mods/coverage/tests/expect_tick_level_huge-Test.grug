@@ -1,0 +1,8 @@
+# tick_level advances at most Integer.MAX_VALUE ticks, so a count past it is reported rather than
+# narrowed to a negative int. See #2327.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+
+    ctx.expect_error("whole number from 0 to")
+    ctx.tick_level(level, 2147483648)
+}

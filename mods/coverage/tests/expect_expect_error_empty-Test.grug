@@ -1,0 +1,7 @@
+# An empty expected error would match every error, which would turn a test that names no message
+# into one that passes whatever the host reports. It is reported as a defect of the test instead,
+# and this test arms the matcher with the message it expects. See #2327.
+export tick(ctx: TestTickContext) {
+    ctx.expect_error("TestTickContext.expect_error: the message is empty")
+    ctx.expect_error("")
+}

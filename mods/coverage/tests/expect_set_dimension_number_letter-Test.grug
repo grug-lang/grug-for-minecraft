@@ -1,0 +1,6 @@
+# A numbered dimension key holds only ASCII digits after its sign, so a letter after the digits is
+# a typo the host reports. See #2262.
+export tick(ctx: TestTickContext) {
+    ctx.expect_error("TestTickContext.set_dimension: The dimension has to be the key")
+    ctx.set_dimension("dimension_1a")
+}

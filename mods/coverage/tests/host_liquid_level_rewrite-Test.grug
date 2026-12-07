@@ -1,0 +1,23 @@
+# Covers the level a liquid write carries (#2327): water a neighbour change turned flowing falls
+# into the air below at level one, and placing the same flowing block there again is a write whose
+# level differs from the block it replaces, which the level records rather than ignoring.
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "smoketest" {
+        return
+    }
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y()) + 20
+    z: number = Math.floor(origin.z())
+
+    level.place_block(x, y + 1, z, "minecraft:water")
+    ctx.notify_neighbors(level, x + 1, y + 1, z)
+    ctx.tick_level(level, 1)
+    ctx.assert(level.get_block(x, y, z) == "minecraft:flowing_water", "The flowing water should have fallen into the cell below.")
+
+    # The cell below holds flowing water at level one, so the same name at level zero is a write
+    # that changes the level.
+    level.place_block(x, y, z, "minecraft:flowing_water")
+    ctx.assert(level.get_block(x, y, z) == "minecraft:flowing_water", "The flow should still be in the cell below.")
+}

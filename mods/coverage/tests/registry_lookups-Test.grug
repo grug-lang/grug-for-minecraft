@@ -40,6 +40,16 @@ export tick(ctx: TestTickContext) {
             undeclared: Item = item(resource_location("grug:coverage_undeclared_item"))
             be.set_saved_list_item("lookup", empty_record, undeclared)
             ctx.assert(not be.get_saved_list_item("lookup", empty_record).has(), "a saved record drops a grug name no file declares.")
+
+            # A real loader's item() refuses both of these, so only the smoketest can make them: a
+            # name outside the minecraft namespace, which no registry here holds, and a vanilla name
+            # the registry does not know (#2327).
+            other: Item = item(resource_location("other:dirt"))
+            be.set_saved_list_item("lookup", empty_record, other)
+            ctx.assert(not be.get_saved_list_item("lookup", empty_record).has(), "a saved record drops a name from a namespace no registry holds.")
+            absent: Item = item(resource_location("minecraft:does_not_exist"))
+            be.set_saved_list_item("lookup", empty_record, absent)
+            ctx.assert(not be.get_saved_list_item("lookup", empty_record).has(), "a saved record drops a vanilla name no registry holds.")
         }
 
         level.place_block(x, y, z, "minecraft:crafting_table")

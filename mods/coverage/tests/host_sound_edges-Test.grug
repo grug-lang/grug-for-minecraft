@@ -1,0 +1,12 @@
+# Covers the sound name charset (#2327): a namespace and a path holding every character
+# GrugSoundArgs.nameProblem allows, besides the plain names the other sound tests use. A namespace
+# other than minecraft is a sound a mod ships, which no loader reads yet, so the name is well formed
+# but unknown.
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "smoketest" {
+        return
+    }
+    ctx.assert(not has_sound("mine_2.craft-3:random.click"), "A well formed name in another namespace is unknown.")
+    ctx.assert(not has_sound("minecraft:random_bow-2.x/y"), "A path with every allowed character is well formed but unknown.")
+    play_ui_sound("minecraft:random.click", 0.25, 1)
+}

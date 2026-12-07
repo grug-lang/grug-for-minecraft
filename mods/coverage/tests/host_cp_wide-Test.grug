@@ -1,0 +1,12 @@
+# Covers the code point reader's three and four byte forms (#2327): a case fold over a character
+# above the two byte range and one in the highest plane reads every continuation byte of each.
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "smoketest" {
+        return
+    }
+    four: string = String.from_character(1114111)
+    three: string = String.from_character(8364)
+    ctx.assert(not String.equals_ignore_case(four, three), "Two different wide characters should not match.")
+    ctx.assert(String.equals_ignore_case(three, three), "A three byte character should match itself.")
+    ctx.assert(String.equals_ignore_case(four, four), "A four byte character should match itself.")
+}

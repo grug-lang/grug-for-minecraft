@@ -1,0 +1,59 @@
+# Covers the three remaining faces ctx.use_block can click (#2327): a click along z with the block
+# south of the player's column at the eye's height, one with the block north of it, and a click from
+# the east, where the block sits west. The origin is the eye plus three, so the eye is at origin.y -
+# 3 and a block at that height is clicked on the side, never on its top. Every block stands two
+# blocks away, inside every loader's reach: a z-dominant ray enters the near face and the held
+# cobblestone goes one block past the far side, while a west block entered on its east face places
+# at x minus one. The fixture declines the use, so the held block is what the click places.
+step: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y()
+    z: number = origin.z()
+
+    if step == 0 {
+        level.place_block(x, y - 3, z + 2, "grug:coverage_decline_use")
+        level.place_block(x, y - 3, z - 2, "grug:coverage_decline_use")
+        level.place_block(x - 2, y - 3, z, "grug:coverage_decline_use")
+        ctx.set_held_item(ctx.get_player(), item(resource_location("minecraft:cobblestone")))
+        ctx.use_block(level, x, y - 3, z + 2)
+        step = 1
+        ctx.not_done()
+    } else if step == 1 {
+        if not _is_cobblestone(level, x, y - 3, z + 1) {
+            ctx.not_done()
+            return
+        }
+        ctx.set_held_item(ctx.get_player(), item(resource_location("minecraft:cobblestone")))
+        ctx.use_block(level, x, y - 3, z - 2)
+        step = 2
+        ctx.not_done()
+    } else if step == 2 {
+        if not _is_cobblestone(level, x, y - 3, z - 1) {
+            ctx.not_done()
+            return
+        }
+        ctx.set_held_item(ctx.get_player(), item(resource_location("minecraft:cobblestone")))
+        ctx.use_block(level, x - 2, y - 3, z)
+        step = 3
+        ctx.not_done()
+    } else if not _is_cobblestone(level, x - 1, y - 3, z) {
+        ctx.not_done()
+    } else {
+        # A click on the wrong face would have placed beside a clicked block or on top of it, so
+        # none of those positions holds the cobblestone.
+        ctx.assert(not _is_cobblestone(level, x - 1, y - 3, z + 2), "The south click should not place beside the block.")
+        ctx.assert(not _is_cobblestone(level, x, y - 2, z + 2), "The south click should not place above the block.")
+        ctx.assert(not _is_cobblestone(level, x, y - 3, z - 3), "The north click should not place behind the block.")
+        ctx.assert(not _is_cobblestone(level, x, y - 2, z - 2), "The north click should not place above the block.")
+        ctx.assert(not _is_cobblestone(level, x - 1, y - 2, z), "The west click should not place above the block.")
+        ctx.clear_held_item(ctx.get_player())
+    }
+}
+
+local _is_cobblestone(level: Level, x: number, y: number, z: number) bool {
+    return level.get_block(x, y, z) == "minecraft:cobblestone"
+}

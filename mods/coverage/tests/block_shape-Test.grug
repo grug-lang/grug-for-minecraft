@@ -49,6 +49,14 @@ export tick(ctx: TestTickContext) {
         ctx.assert(not ctx.block_collision(level, x, y, z, 0.0, 0.0, 0.0, 0.1, 0.1, 0.1), "The corner should be empty.")
         ctx.assert(ctx.block_ray_trace(level, x, y, z, 0.5, 0.01, 0.5, 0.5, 0.99, 0.5), "A ray through the centre should hit the block.")
         ctx.assert(not ctx.block_ray_trace(level, x, y, z, 0.05, 0.01, 0.05, 0.05, 0.99, 0.05), "A ray through the empty corner should miss the block.")
+        # A frozen axis outside the box misses before the other axes are read (#2327).
+        ctx.assert(not ctx.block_ray_trace(level, x, y, z, 0.9, 0.5, 0.5, 0.9, 0.5, 2.5), "A ray whose frozen axis lies past the box should miss it.")
+        # A segment that starts inside the box meets it at 0 (#2327).
+        ctx.assert(ctx.block_ray_trace(level, x, y, z, 0.5, 0.5, 0.5, 0.6, 0.6, 0.6), "A segment starting inside the box should hit it.")
+        # A diagonal that clips no box corner misses when its slabs never overlap (#2327).
+        ctx.assert(not ctx.block_ray_trace(level, x, y, z, 0.0, 0.0, 0.0, 1.0, 0.2, 1.0), "A diagonal between two slabs should miss the box.")
+        # A ray that travels along a negative axis enters the box from the other side (#2327).
+        ctx.assert(ctx.block_ray_trace(level, x, y, z, 0.5, 0.5, 1.2, 0.5, 0.5, 0.2), "A ray walking backwards along an axis should still hit the box.")
         phase = 1
         ctx.not_done()
         return
@@ -105,6 +113,20 @@ export tick(ctx: TestTickContext) {
         ctx.assert(ctx.block_collision(level, x + 2, y, z, 0.0, 0.0, 0.0, 0.1, 0.1, 0.1), "A block without a shape should collide in its corner.")
         ctx.assert(ctx.block_selection(level, x + 2, y, z, 0.1, 0.1, 0.1), "A block without a shape should be selected in its corner.")
         ctx.assert(ctx.block_ray_trace(level, x + 2, y, z, 0.05, 0.5, -0.2, 0.05, 0.5, 0.5), "A block without a shape should be hit on its face.")
+        # One point past each face of the full cube, so every axis of the containment check answers
+        # false on its own (#2327).
+        ctx.assert(not ctx.block_selection(level, x + 2, y, z, 1.5, 0.5, 0.5), "A point past the east face should not be selected.")
+        ctx.assert(not ctx.block_selection(level, x + 2, y, z, 0.5, -0.5, 0.5), "A point below the floor should not be selected.")
+        ctx.assert(not ctx.block_selection(level, x + 2, y, z, 0.5, 1.5, 0.5), "A point above the ceiling should not be selected.")
+        ctx.assert(not ctx.block_selection(level, x + 2, y, z, 0.5, 0.5, -0.5), "A point past the north face should not be selected.")
+        ctx.assert(not ctx.block_selection(level, x + 2, y, z, 0.5, 0.5, 1.5), "A point past the south face should not be selected.")
+        # One query box beyond each face, so every axis of the overlap check answers false on its
+        # own (#2327).
+        ctx.assert(not ctx.block_collision(level, x + 2, y, z, 1.5, 0.1, 0.1, 2.0, 0.9, 0.9), "A box past the east face should not overlap.")
+        ctx.assert(not ctx.block_collision(level, x + 2, y, z, 0.1, -0.5, 0.1, 0.9, 0.0, 0.9), "A box below the floor should not overlap.")
+        ctx.assert(not ctx.block_collision(level, x + 2, y, z, 0.1, 1.5, 0.1, 0.9, 2.0, 0.9), "A box above the ceiling should not overlap.")
+        ctx.assert(not ctx.block_collision(level, x + 2, y, z, 0.1, 0.1, -0.5, 0.9, 0.9, 0.0), "A box past the north face should not overlap.")
+        ctx.assert(not ctx.block_collision(level, x + 2, y, z, 0.1, 0.1, 1.5, 0.9, 0.9, 2.0), "A box past the south face should not overlap.")
         phase = 5
     }
 }

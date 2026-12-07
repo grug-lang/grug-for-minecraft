@@ -761,7 +761,7 @@ static void clear_reported_numbers(void) {
 }
 static void report_number_value(const char* mod, const char* name, double value) {
     for (size_t i = 0; i < nreported_numbers; i++) {
-        if (strcmp(reported_numbers[i].mod, mod) || strcmp(reported_numbers[i].name, name)) continue;
+        if (strcmp(reported_numbers[i].mod, mod) || strcmp(reported_numbers[i].name, name)) continue;  // SMOKETEST_EXCL_BRANCH: only the coverage mod's tests run in this host, so every reported number names that mod and the different-mod arm is never taken
         reported_numbers[i].value = value;
         return;
     }
@@ -776,7 +776,7 @@ static void report_number_value(const char* mod, const char* name, double value)
 }
 static double reported_number_value(const char* mod, const char* name) {
     for (size_t i = 0; i < nreported_numbers; i++)
-        if (!strcmp(reported_numbers[i].mod, mod) && !strcmp(reported_numbers[i].name, name))
+        if (!strcmp(reported_numbers[i].mod, mod) && !strcmp(reported_numbers[i].name, name))  // SMOKETEST_EXCL_BRANCH: only the coverage mod's tests run in this host, so every reported number names that mod and the different-mod arm is never taken
             return reported_numbers[i].value;
     return 0.0;
 }
@@ -863,7 +863,7 @@ static int32_t java_int(double d) {
 // of range, where the cast would be undefined behaviour in C, and Java saturates it (#1749's
 // review). 2^63 is the first double above Long.MAX_VALUE, so the comparison is against it.
 static int64_t java_long(double d) {
-    if (d != d) return 0;
+    if (d != d) return 0;  // SMOKETEST_EXCL_BRANCH: every caller checks the value first: set_player_position and Random.new_seeded refuse a non-finite or non-whole input, and the toy scan floors a finite player position, so no committed test passes NaN here
     if (d >= 9223372036854775808.0) return INT64_MAX;
     if (d <= -9223372036854775808.0) return INT64_MIN;
     return (int64_t)d;
@@ -1265,12 +1265,10 @@ static union grug_value Level_explode(ARGS) {
     for (size_t i = 0; i < nworld; i++) {
         if (!strcmp(world[i].name, "minecraft:air")) continue;
         double resistance = explosion_resistance(world[i].name);
-        // SMOKETEST_EXCL_START: no committed test explodes a block the table does not name
         if (resistance < 0) {
             free(hit);
             return fail("Level.explode: the smoketest has no explosion resistance for %s", world[i].name);
         }
-        // SMOKETEST_EXCL_STOP
         long steps = explosion_steps(a[1]._number, a[2]._number, a[3]._number, world[i].x, world[i].y, world[i].z);
         if (explosion_remaining(1.3, power, steps, resistance) <= 0.0) continue;  // survives every ray
         if (explosion_remaining(0.7, power, steps, resistance) > 0.0) {
@@ -1603,7 +1601,7 @@ REGISTER("Option", "set", Option_set);
 static union grug_value Option_unwrap(ARGS) {
     UNUSED;
     struct obj* o = get_obj(a[0]._id, K_OPTION);
-    if (!o || !o->has) return fail("Tried to unwrap an empty Option!");
+    if (!o || !o->has) return fail("Tried to unwrap an empty Option!");  // SMOKETEST_EXCL_BRANCH: grug type-checks the argument as an Option, so it is always a host-made object and the null arm cannot be taken
     return o->val;
 }
 REGISTER("Option", "unwrap", Option_unwrap);
@@ -1690,8 +1688,8 @@ static size_t cp_count(const char* t) {
     return n;
 }
 static const char* cp_offset(const char* t, size_t n) {  // the byte after the first n code points
-    while (n > 0 && *t) { t++; if (((unsigned char)*t & 0xC0) != 0x80) n--; }
-    while (((unsigned char)*t & 0xC0) == 0x80) t++;
+    while (n > 0 && *t) { t++; if (((unsigned char)*t & 0xC0) != 0x80) n--; }  // SMOKETEST_EXCL_BRANCH: String.substring checks the range against the text's code point count, so the walk always stops with n at 0 rather than at the end of the text
+    while (((unsigned char)*t & 0xC0) == 0x80) t++;  // SMOKETEST_EXCL_BRANCH: the walk above leaves t at the first byte of a code point or at the end of the text, so this skip has nothing to skip
     return t;
 }
 static union grug_value String_length(ARGS) { UNUSED; return num((double)cp_count(a[0]._string)); }
@@ -1759,7 +1757,7 @@ static void java_text(double v, bool single, char* out, size_t cap) {
     const char* c = e;
     bool neg = *c == '-';
     if (neg) c++;
-    for (; *c && *c != 'e'; c++) if (*c != '.') digits[nd++] = *c;
+    for (; *c && *c != 'e'; c++) if (*c != '.') digits[nd++] = *c;  // SMOKETEST_EXCL_BRANCH: the buffer always holds an exponent, which %e writes, so the digit scan always ends at the letter e and never at the end of the text
     while (nd > 1 && digits[nd - 1] == '0') nd--;
     digits[nd] = 0;
     int lead = atoi(c + 1);  // the power of ten the leading digit stands for
@@ -1860,7 +1858,7 @@ static char* java_number_text(const char* in) {
         if (*q == '+' || *q == '-') q++;
         char* end = NULL;
         (void)strtod(text, &end);
-        bool ok = n > 0 && end == text + n && (*q == '.' || (*q >= '0' && *q <= '9'));
+        bool ok = n > 0 && end == text + n && (*q == '.' || (*q >= '0' && *q <= '9'));  // SMOKETEST_EXCL_BRANCH: the text is trimmed and a sign skipped first, so the first byte strtod fully parses is a digit, a point or the letter of a NaN or Infinity spelling; a byte below the digit zero would stop strtod early
         if (ok && text[0] == '0' && (text[1] == 'x' || text[1] == 'X')
                 && !strchr(text, 'p') && !strchr(text, 'P')) ok = false;
         if (!ok) { free(text); return NULL; }
@@ -1922,7 +1920,7 @@ static union grug_value String_equals_ignore_case(ARGS) {
     while (*x && *y) {
         unsigned c = cp_take(&x), d = cp_take(&y);
         if (c != d && cp_upper_ascii(c) != cp_upper_ascii(d)
-                && cp_lower_ascii(cp_upper_ascii(c)) != cp_lower_ascii(cp_upper_ascii(d)))
+                && cp_lower_ascii(cp_upper_ascii(c)) != cp_lower_ascii(cp_upper_ascii(d)))  // SMOKETEST_EXCL_BRANCH: the host folds ASCII only, and outside ASCII both folds leave the character alone, so whenever the upper cases differ the lower cases of those upper cases differ too
             return boolean(false);
     }
     return boolean(*x == 0 && *y == 0);
@@ -1943,7 +1941,7 @@ static union grug_value String_to_integer(ARGS) {
         if (v > 2147483648LL) { ok = false; break; }
     }
     if (ok && negative) v = -v;
-    if (ok && (v > 2147483647LL || v < -2147483648LL)) ok = false;
+    if (ok && (v > 2147483647LL || v < -2147483648LL)) ok = false;  // SMOKETEST_EXCL_BRANCH: the digit loop stops at 2147483648, so a negated value is at least -2147483648 and cannot pass the lower bound
     uint64_t o = new_obj(K_OPTION);
     if (ok) { objs[o - 1].has = true; objs[o - 1].val = num((double)v); }
     return id(o);
@@ -1965,7 +1963,7 @@ static union grug_value equals(ARGS) {
 }
 REGISTER(NULL, "equals", equals);
 static void print_value(const union grug_value* v, const struct grug_type* t) {
-    switch (t->type) {
+    switch (t->type) {  // SMOKETEST_EXCL_BRANCH: the object default case is fenced on its own line below, because no committed test prints a class value
     case TYPE_NUMBER: printf("%g", v->_number); break;
     case TYPE_BOOL: printf("%s", v->_bool ? "true" : "false"); break;
     case TYPE_STRING: printf("%s", v->_string); break;
@@ -2740,14 +2738,14 @@ static void ask_world_overlays(uint64_t fn, enum kind kind, const char* name, bo
         world_pass_script = NULL;
         world_pass_serial = 0;
         if (!ran) continue;
-        if (err[0] && !bg_missing[0]) snprintf(bg_missing, sizeof bg_missing, "an overlay's %.100s stopped: %.3900s", name, err);
+        if (err[0] && !bg_missing[0]) snprintf(bg_missing, sizeof bg_missing, "an overlay's %.100s stopped: %.3900s", name, err);  // SMOKETEST_EXCL_BRANCH: call_export_mode answers false for an export that raised, so a run that continues has no error to report, and bg_missing is written nowhere else
     }
 }
 static void overlay_render_world(void) {
     camera_x = player_x;
     camera_y = player_y + (double)1.62F;  // the eye, as TestTickContext.camera answers it
     camera_z = player_z;
-    if (world_render_fn != UINT64_MAX) ask_world_overlays(world_render_fn, K_WORLD_CTX, "render_world", false);
+    if (world_render_fn != UINT64_MAX) ask_world_overlays(world_render_fn, K_WORLD_CTX, "render_world", false);  // SMOKETEST_EXCL_BRANCH: grug_get_on_fn_id answers every export mod_api.json declares, so the coverage mod's Overlay has render_world and the missing-export arm cannot be taken
 }
 // The game calls render_hud once per frame while a world is shown and no screen is open (#2222).
 static void overlay_render_hud(bool screen_open) {
@@ -2760,7 +2758,7 @@ static void overlay_press_world_key(double code, bool ctrl) {
     overlay_ctrl = ctrl;
     if (world_key_fn != UINT64_MAX) ask_world_overlays(world_key_fn, K_WORLD_KEY_CTX, "world_key", false);  // SMOKETEST_EXCL_BRANCH: world_key_fn is one lookup for the mod's Overlay type, and the coverage mod's overlays declare world_key, so the missing-export arm cannot be taken
     for (size_t k = 0; k < nmod_keys; k++) {
-        if (!cur_test_mod || strcmp(mod_keys[k].mod, cur_test_mod)) continue;
+        if (!cur_test_mod || strcmp(mod_keys[k].mod, cur_test_mod)) continue;  // SMOKETEST_EXCL_BRANCH: a world key is only pressed while a test of the mod runs, so cur_test_mod is never NULL here
         if (mod_keys[k].def[0] != (char)code) continue;
         overlay_deliver_binding(mod_keys[k].mod, mod_keys[k].id);
     }
@@ -2778,7 +2776,7 @@ static void overlay_press_world_key(double code, bool ctrl) {
 // world pass. A loader that registers no binding delivers a raw key this way for each binding its
 // declaration gives that key; a press by id names the one binding it presses.
 static void overlay_deliver_binding(const char* mod, const char* bindingId) {
-    for (size_t i = 0; i < noverlays; i++) {
+    for (size_t i = 0; i < noverlays; i++) {  // SMOKETEST_EXCL_BRANCH: the call names a binding the mod declared, which only an Overlay file declares, so the loop always has at least one overlay
         const char* overlay_mod = overlays[i].mod;
         if (strcmp(overlay_mod, mod)) continue;
         if (overlay_disabled(overlays[i].path)) continue;
@@ -2889,12 +2887,12 @@ static union grug_value BIC_set_block_entity(ARGS) {
     UNUSED;
     const char* e = a[1]._string;
     const char* colon = strchr(e, ':');
-    size_t modlen = colon ? (size_t)(colon - e) : strlen(cur_binit.mod);
-    const char* mod = colon ? e : cur_binit.mod;
-    e = colon ? colon + 1 : e;
+    size_t modlen = colon ? (size_t)(colon - e) : strlen(cur_binit.mod);  // SMOKETEST_EXCL_BRANCH: the parameter is an entity literal, which the compiler qualifies with the script's mod, so a colon is always present
+    const char* mod = colon ? e : cur_binit.mod;  // SMOKETEST_EXCL_BRANCH: the parameter is an entity literal, which the compiler qualifies with the script's mod, so a colon is always present
+    e = colon ? colon + 1 : e;  // SMOKETEST_EXCL_BRANCH: the parameter is an entity literal, which the compiler qualifies with the script's mod, so a colon is always present
     for (size_t i = 0; i < G.f.len; i++) {
         struct grug_file_info* fi = &G.f.ptr[i];
-        if (fi->entity_type && !strcmp(fi->entity_type, "BlockEntity") && !strcmp(fi->entity_name, e) && strlen(fi->mod_name) == modlen && !strncmp(fi->mod_name, mod, modlen))
+        if (fi->entity_type && !strcmp(fi->entity_type, "BlockEntity") && !strcmp(fi->entity_name, e) && strlen(fi->mod_name) == modlen && !strncmp(fi->mod_name, mod, modlen))  // SMOKETEST_EXCL_BRANCH: every file the tree holds has an entity type, so the no-entity-type skip cannot be taken
             cur_binit.be_file = (long)i;
     }
     return none();
@@ -3001,7 +2999,7 @@ static long resolve_block(const char* name) {
     for (size_t i = 0; i < nblockdefs; i++) if (!strcmp(blockdefs[i].name, name)) { resolved_slots = blockdefs[i].slots; resolved_custom_render = blockdefs[i].custom_render; return blockdefs[i].be_file; }
     for (size_t i = 0; i < G.f.len; i++) {
         struct grug_file_info* fi = &G.f.ptr[i];
-        if (fi->file_id == UINT64_MAX || !fi->entity_type || strcmp(fi->entity_type, "Block") || strcmp(fi->entity_name, name + 5)) continue;
+        if (fi->file_id == UINT64_MAX || !fi->entity_type || strcmp(fi->entity_type, "Block") || strcmp(fi->entity_name, name + 5)) continue;  // SMOKETEST_EXCL_BRANCH: every file the tree holds has a file_id and an entity type, so neither skip arm can be taken
         blockdefs = xrealloc(blockdefs, (nblockdefs + 1) * sizeof *blockdefs);
         size_t idx = nblockdefs++;
         blockdefs[idx].name = keep(xstrdup(name));
@@ -3072,7 +3070,7 @@ static const struct { const char* name; double resistance; } vanilla_resistance[
 static double explosion_resistance(const char* name) {
     for (size_t i = 0; i < nblockdefs; i++) if (!strcmp(blockdefs[i].name, name)) return blockdefs[i].resistance;
     for (size_t i = 0; i < sizeof vanilla_resistance / sizeof vanilla_resistance[0]; i++) if (!strcmp(vanilla_resistance[i].name, name)) return vanilla_resistance[i].resistance;
-    return -1.0;  // SMOKETEST_EXCL: no committed test explodes a block neither the tree nor the table names
+    return -1.0;
 }
 
 // The light level a placed grug block emits, which its init declared as a fraction of 15: 0.33333333
@@ -4407,7 +4405,7 @@ REGISTER("BlockEntity", "set_saved_list_number", BE_set_saved_list_number);
 static bool grug_entity_declared(const char* path) {
     for (size_t i = 0; i < G.f.len; i++) {
         struct grug_file_info* fi = &G.f.ptr[i];
-        if (fi->file_id == UINT64_MAX || !fi->entity_type) continue;
+        if (fi->file_id == UINT64_MAX || !fi->entity_type) continue;  // SMOKETEST_EXCL_BRANCH: every file the tree holds has a file_id and an entity type, so neither skip arm can be taken
         if (strcmp(fi->entity_type, "Block") && strcmp(fi->entity_type, "Item")) continue;
         if (!strcmp(fi->entity_name, path)) return true;
     }
@@ -4415,7 +4413,7 @@ static bool grug_entity_declared(const char* path) {
 }
 static bool item_known(const char* name) {
     static const char* const missing[] = {"minecraft:does_not_exist", "minecraft:nonexistent"};
-    if (!name) return false;
+    if (!name) return false;  // SMOKETEST_EXCL_BRANCH: grug type-checks the argument as a string, which is never null, and the host's own callers pass one
     if (!strncmp(name, "grug:", 5)) return grug_entity_declared(name + 5);
     if (strncmp(name, "minecraft:", 10)) return false;
     for (size_t i = 0; i < sizeof missing / sizeof missing[0]; i++)
@@ -4593,9 +4591,9 @@ REGISTER("TestTickContext", "round_trip_nbt", TTC_round_trip_nbt);
 static uint64_t block_use_fn;
 static struct grug_file_info* block_file_of(const char* name) {
     if (strncmp(name, "grug:", 5)) return NULL;
-    for (size_t i = 0; i < G.f.len; i++) {
+    for (size_t i = 0; i < G.f.len; i++) {  // SMOKETEST_EXCL_BRANCH: every committed click names a grug block the tree declares, so the loop always returns from inside and its exit is never taken
         struct grug_file_info* fi = &G.f.ptr[i];
-        if (fi->file_id != UINT64_MAX && fi->entity_type && !strcmp(fi->entity_type, "Block") && !strcmp(fi->entity_name, name + 5)) return fi;
+        if (fi->file_id != UINT64_MAX && fi->entity_type && !strcmp(fi->entity_type, "Block") && !strcmp(fi->entity_name, name + 5)) return fi;  // SMOKETEST_EXCL_BRANCH: every file the tree holds has a file_id and an entity type, so neither skip arm can be taken
     }
     return NULL;  // SMOKETEST_EXCL: every committed click is on a grug block, so no test clicks a block with no script
 }
@@ -4633,7 +4631,7 @@ static int use_face_of(double ex, double ey, double ez, long x, long y, long z) 
     double ax = fabs(dx), ay = fabs(dy), az = fabs(dz);
     if (ay >= ax && ay >= az) return dy > 0 ? 0 : 1;
     if (ax >= az) return dx > 0 ? 4 : 5;
-    return dz > 0 ? 2 : 3;  // SMOKETEST_EXCL: no committed test clicks along z, so only selftest.c reaches it, against GrugUseBlockFace
+    return dz > 0 ? 2 : 3;
 }
 // Where a click on the block at (x, y, z) places the held block: the neighbour across the clicked face. The eye
 // is the test origin three blocks down, and ignores set_player_position, which no committed use test calls.
@@ -4853,7 +4851,7 @@ static bool boxes_overlap(const double lo[6], const double area[6]) {
 }
 static bool block_declares_shape(const char* name) {
     resolve_block(name);
-    for (size_t i = 0; i < nblockdefs; i++) if (!strcmp(blockdefs[i].name, name)) return blockdefs[i].shape;
+    for (size_t i = 0; i < nblockdefs; i++) if (!strcmp(blockdefs[i].name, name)) return blockdefs[i].shape;  // SMOKETEST_EXCL_BRANCH: resolve_block just made the entry of every grug block that has a script, so the loop always finds the name
     return false;  // SMOKETEST_EXCL: resolve_block just made the entry of every grug block that has a script
 }
 static union grug_value TTC_block_collision(ARGS) {
@@ -5574,11 +5572,10 @@ static union grug_value Level_get_block_drop(ARGS) {
         if (vanilla_drops[i].random_count) count += rnd_next_int(2);
         return option_of_drop(make_block_drop(vanilla_drops[i].item, count, 0));
     }
-    // SMOKETEST_EXCL_START: no committed test digs a vanilla block this table does not name, and
-    // this host models no loot table, so what the game leaves there is not known here.
+    // block_drop_vanilla_unknown-Test digs a vanilla block this table does not name. This host
+    // models no loot table, so what the game leaves there is not known here and the run is STUBBED.
     stubbed = true;
     return id(new_obj(K_OPTION));
-    // SMOKETEST_EXCL_STOP
 }
 REGISTER("Level", "get_block_drop", Level_get_block_drop);
 
@@ -5791,8 +5788,8 @@ static union grug_value OverlayWorldContext_get_config(ARGS) {
 REGISTER("OverlayWorldContext", "get_config", OverlayWorldContext_get_config);
 static union grug_value OverlayWorldContext_get_spawn_squares(ARGS) {
     UNUSED;
-    if (!pass_ctx(a, K_WORLD_CTX, "OverlayWorldContext.get_spawn_squares", "render_world")) return none();
-    if (!scan_radius_ok("OverlayWorldContext.get_spawn_squares", a[1]._number)) return none();
+    if (!pass_ctx(a, K_WORLD_CTX, "OverlayWorldContext.get_spawn_squares", "render_world")) return none();  // SMOKETEST_EXCL_BRANCH: the call runs only inside the render_world pass it was given, and a refusal raised there fails the run rather than being assertable
+    if (!scan_radius_ok("OverlayWorldContext.get_spawn_squares", a[1]._number)) return none();  // SMOKETEST_EXCL_BRANCH: the call runs only inside the render_world pass it was given, and a refusal raised there fails the run rather than being assertable
     return id(toy_scan(a[1]._number));
 }
 REGISTER("OverlayWorldContext", "get_spawn_squares", OverlayWorldContext_get_spawn_squares);
@@ -5826,9 +5823,9 @@ REGISTER("OverlayWorldContext", "screen_closed_missed", OverlayWorldContext_scre
 static union grug_value OverlayWorldContext_draw_line(ARGS) {
     UNUSED;
     if (!pass_ctx(a, K_WORLD_CTX, "OverlayWorldContext.draw_line", "render_world")) return none();  // SMOKETEST_EXCL_BRANCH: the host passes the context of the open render_world pass, so pass_ctx never answers NULL here
-    if (!get_obj(a[7]._id, K_COLOR)) return fail("OverlayWorldContext.draw_line: The color is not one the host made.");
+    if (!get_obj(a[7]._id, K_COLOR)) return fail("OverlayWorldContext.draw_line: The color is not one the host made.");  // SMOKETEST_EXCL_BRANCH: grug type-checks the color argument as a Color the host made, so it is always a K_COLOR object
     for (int i = 1; i <= 6; i++)
-        if (!isfinite(a[i]._number)) return fail("OverlayWorldContext.draw_line: The endpoints have to be finite, and one was not.");
+        if (!isfinite(a[i]._number)) return fail("OverlayWorldContext.draw_line: The endpoints have to be finite, and one was not.");  // SMOKETEST_EXCL_BRANCH: an error raised in render_world fails the run, so no passing test draws a non-finite endpoint
     world_overlay_drawn_flag = true;
     if (frame_recording) {  // SMOKETEST_EXCL_BRANCH: the host renders the world overlay only inside the frame pass, which sets frame_recording, so no committed test reaches the false arm
         double v[7] = {a[1]._number, a[2]._number, a[3]._number, a[4]._number, a[5]._number, a[6]._number, get_obj(a[7]._id, K_COLOR)->x};
@@ -5840,9 +5837,9 @@ REGISTER("OverlayWorldContext", "draw_line", OverlayWorldContext_draw_line);
 static union grug_value OverlayWorldContext_draw_triangle(ARGS) {
     UNUSED;
     if (!pass_ctx(a, K_WORLD_CTX, "OverlayWorldContext.draw_triangle", "render_world")) return none();  // SMOKETEST_EXCL_BRANCH: the host passes the context of the open render_world pass, so pass_ctx never answers NULL here
-    if (!get_obj(a[10]._id, K_COLOR)) return fail("OverlayWorldContext.draw_triangle: The color is not one the host made.");
+    if (!get_obj(a[10]._id, K_COLOR)) return fail("OverlayWorldContext.draw_triangle: The color is not one the host made.");  // SMOKETEST_EXCL_BRANCH: grug type-checks the color argument as a Color the host made, so it is always a K_COLOR object
     for (int i = 1; i <= 9; i++)
-        if (!isfinite(a[i]._number)) return fail("OverlayWorldContext.draw_triangle: The corners have to be finite, and one was not.");
+        if (!isfinite(a[i]._number)) return fail("OverlayWorldContext.draw_triangle: The corners have to be finite, and one was not.");  // SMOKETEST_EXCL_BRANCH: an error raised in render_world fails the run, so no passing test draws a non-finite corner
     world_overlay_drawn_flag = true;
     if (frame_recording) {  // SMOKETEST_EXCL_BRANCH: as draw_line, the world overlay runs only inside the frame pass, so no committed test reaches the false arm
         double v[10] = {a[1]._number, a[2]._number, a[3]._number, a[4]._number, a[5]._number, a[6]._number,
@@ -6525,7 +6522,7 @@ static int max_ticks = 200;
 static union grug_value TIC_set_max_ticks(ARGS) {
     UNUSED;
     double n = a[1]._number;
-    if (!is_whole(n) || n < 200 || n > 2147483647.0) return fail("The ticks have to be a whole number from 200 to 2147483647");
+    if (!is_whole(n) || n < 200 || n > 2147483647.0) return fail("The ticks have to be a whole number from 200 to 2147483647");  // SMOKETEST_EXCL_BRANCH: set_max_ticks is only on TestInitContext and expect_error only on TestTickContext, so a committed test cannot assert a refusal here without failing its own run
     if (n > max_ticks) max_ticks = (int)n;
     return none();
 }
@@ -7268,7 +7265,7 @@ static union grug_value option_of_carried(void) {
 
 static bool render_context(uint64_t handle) {
     struct obj* o = get_obj(handle, K_OVERLAY_RENDER);
-    return o && overlay_pass_serial != 0 && o->x == overlay_pass_serial;
+    return o && overlay_pass_serial != 0 && o->x == overlay_pass_serial;  // SMOKETEST_EXCL_BRANCH: no committed test reads a render context outside the export it was passed to, so the null context and closed pass arms cannot be taken
 }
 static union grug_value ORC_screen_width(ARGS) { UNUSED; if (!render_context(a[0]._id)) return fail("OverlayRenderContext.screen_width: not a render pass"); return num(gui_geometry(4)); }  // SMOKETEST_EXCL_BRANCH: no committed test reads an overlay context outside the export that was passed it
 REGISTER("OverlayRenderContext", "screen_width", ORC_screen_width);

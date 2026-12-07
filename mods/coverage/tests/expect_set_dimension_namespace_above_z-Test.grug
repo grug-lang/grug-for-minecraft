@@ -1,0 +1,6 @@
+# A character above 'z' is outside the resource location charset, so a named dimension key holding
+# one is a typo the host reports rather than a dimension this version lacks. See #2262.
+export tick(ctx: TestTickContext) {
+    ctx.expect_error("TestTickContext.set_dimension: The dimension has to be the key")
+    ctx.set_dimension("dimension_a{~b")
+}
