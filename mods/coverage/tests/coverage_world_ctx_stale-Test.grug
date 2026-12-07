@@ -1,7 +1,7 @@
 # A context of each world pass kind, saved by the pass it was passed to and used again from a later
 # overlay render, is refused: a context is valid only during the export it was passed to (#2380).
-# The host contains an error raised in an overlay's render, so the run is STUBBED rather than
-# failed, and a refused call stops the export before its after marker.
+# An overlay's render raises through call_overlay_export, which contains the error, so the run is
+# STUBBED rather than failed, and a refused call stops the export before its after marker.
 # The world, HUD, key and binding passes each keep their context. Ctrl+2, which no other test
 # presses, arms the probe and asks the next HUD pass for its marker; then a binding press and the
 # player's own inventory open a container screen, whose frames ask every overlay's render in turn.

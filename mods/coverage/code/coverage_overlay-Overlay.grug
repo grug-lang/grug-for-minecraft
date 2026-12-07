@@ -83,12 +83,13 @@ texture_on: bool = false
 # the scan allocates once per frame and every other coverage test would pay for it (#2238).
 spawn_squares_on: bool = false
 
-# A context of each world pass kind, kept and used again from render, which is the one pass whose
-# export the host contains: a context used after its pass is refused, and a refusal raised inside a
-# world, HUD, key or binding pass is reported as the running test's own failure, so no passing test
-# could assert it there (#2380). The probe calls one accessor per render pass and writes a before
-# marker for it, and the after marker only when the call returned, so the test reads that every
-# call was refused.
+# A context of each world pass kind, kept and used again from an overlay render: a context used
+# after its pass is refused, and a refusal raised inside a world, HUD, world_key or binding pass is
+# reported as the running test's own failure, so no passing test could assert it there (#2380).
+# An overlay screen's render, click, key and scroll all raise through call_overlay_export, which
+# contains the error, so the probe takes a refusal there. The probe calls one accessor per render
+# pass and writes a before marker for it, and the after marker only when the call returned, so the
+# test reads that every call was refused.
 kept_world_ctx: Option[OverlayWorldContext] = Option.new()
 kept_hud_ctx: Option[OverlayHudContext] = Option.new()
 kept_key_ctx: Option[OverlayWorldKeyContext] = Option.new()
