@@ -19,6 +19,7 @@ import net.grug.minecraft.core.GrugTestOrigin;
 import net.grug.minecraft.core.GrugTestPlayerMove;
 import net.grug.minecraft.core.GrugUseBlockFace;
 import net.grug.minecraft.core.GrugWorldRevision;
+import net.grug.minecraft.core.ModLoaderAdapter;
 import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.grug.GrugLevelKey;
@@ -972,9 +973,10 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
     /**
      * Moves this server's copy of the test player to the feet position when the server has that
      * chunk, through the teleport the run's floor hold uses, so the joined client's camera follows
-     * (#1040). False when there is no player, no world or the chunk is not loaded, which the caller
-     * reports without moving anyone: a teleport into a chunk the joined client has not received
-     * crashes this generation of the game.
+     * (#1040). The move tolerance is armed first, because a client at the test speed can still have
+     * moves in flight from where it was (#2407). False when there is no player, no world or the
+     * chunk is not loaded, which the caller reports without moving anyone: a teleport into a chunk
+     * the joined client has not received crashes this generation of the game.
      */
     @Override
     public boolean setPlayerPositionForTest(double x, double y, double z) {
@@ -985,6 +987,7 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
                 world -> world.isChunkLoaded((int) Math.floor(x), 64, (int) Math.floor(z)))) {
             return false;
         }
+        armServerTeleport(player);
         GrugServerRun.moveToFeet(player, x, y, z);
         GrugTestState.playerMovedTo(x, y, z);
         return true;
@@ -1025,12 +1028,7 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
         }
         boolean travelled = false;
         try {
-            GrugLinkArms.applyTo(
-                    player,
-                    ServerPlayerEntity.class,
-                    joined ->
-                            ((GrugServerTravelArmed) joined.networkHandler)
-                                    .grug$armDimensionTravel());
+            armServerTeleport(player);
             player.dimension = target == 0 ? -1 : 0;
             MinecraftServerInstance.get()
                     .playerManager
@@ -1038,7 +1036,7 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
             if (player.dimension != target) {
                 return false;
             }
-            travelled = awaitClientDestination(player, target, false);
+            travelled = awaitClientDestinationInWait(player, target, false);
             // A later travel that fails must not drop an earlier one's pending restore: that
             // restore's client is still where its respawn left it, and the cleanup has to wait
             // for it (#2242).
@@ -1056,6 +1054,25 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
                             ((GrugServerTravelArmed) joined.networkHandler)
                                     .grug$disarmDimensionTravel(arrived));
         }
+    }
+
+    /**
+     * Arms the move tolerance for one server teleport of the joined test player.
+     *
+     * <p>A dimension travel, the runner's snap before a test, its restore after one and a test's
+     * own position move are the same situation from the handler's side: the server's position
+     * changes at once while the moves the client had already sent keep arriving against the old
+     * one. A joined client at the test speed has that burst in flight when the teleport lands, and
+     * it is farther than the game's limit from the position the handler now knows, so the game
+     * kicks (#2407). The guard answers it with the teleport's destination and disarms itself on its
+     * budget and calm run, so a snap or restore needs no wait and no failure path, and a real
+     * desync still kicks.
+     */
+    private void armServerTeleport(PlayerEntity player) {
+        GrugLinkArms.applyTo(
+                player,
+                ServerPlayerEntity.class,
+                joined -> ((GrugServerTravelArmed) joined.networkHandler).grug$armServerTeleport());
     }
 
     /**
@@ -1342,21 +1359,27 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
     /**
      * Snaps this server's copy of the test player to their block centre, so the room, origin and
      * fixtures land on the grid a client-only run's snap puts them on (#1161). The teleport is the
-     * one the server run's floor hold uses, so the joined client's camera and view follow it.
+     * one the server run's floor hold uses, so the joined client's camera and view follow it, and
+     * the move tolerance is armed first in case the client still has moves in flight (#2407).
      */
     @Override
     public void snapPlayerForTestOnServer() {
-        GrugServerRun.snapToBlockCentre((PlayerEntity) testPlayer());
+        PlayerEntity player = (PlayerEntity) testPlayer();
+        armServerTeleport(player);
+        GrugServerRun.snapToBlockCentre(player);
     }
 
     /**
      * Puts this server's copy of the test player back where the snap found them, through the
      * teleport that carries the joined client's camera back too. The inherited answer restores a
-     * client's own player and has none here, so a dedicated server has to restore its own copy.
+     * client's own player and has none here, so a dedicated server has to restore its own copy. The
+     * move tolerance is armed before the teleport, because a joined client at the test speed can
+     * still have moves queued from the test that just ended (#2407).
      */
     @Override
     public void restorePlayerAfterTest() {
         PlayerEntity player = (PlayerEntity) testPlayer();
+        armServerTeleport(player);
         GrugServerRun.restoreTestPlayer(player);
         if (!travelRestorePending) {
             return;
@@ -1381,7 +1404,33 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
         if (player == null) {
             return;
         }
-        awaitClientDestination(player, player.dimension, true);
+        awaitClientDestinationInWait(player, player.dimension, true);
+    }
+
+    /**
+     * Runs a destination wait with the travel guard told it is waiting, so the client's ordinary
+     * moves during the wait do not disarm the tolerance (#2395). A joined client at the test speed
+     * sends {@link ModLoaderAdapter#CLIENT_TICKS_PER_FRAME} times as many moves for the same wait,
+     * and the burst the wait leaves queued arrives after it, so the calm run has to start then.
+     */
+    @GrugGenerated("the no-handler arm: a travel has a joined client")
+    private boolean awaitClientDestinationInWait(
+            PlayerEntity player, int target, boolean resendTeleport) {
+        GrugServerTravelArmed[] handler = {null};
+        GrugLinkArms.applyTo(
+                player,
+                ServerPlayerEntity.class,
+                joined -> handler[0] = (GrugServerTravelArmed) joined.networkHandler);
+        if (handler[0] != null) {
+            handler[0].grug$beginDimensionTravelWait();
+        }
+        try {
+            return awaitClientDestination(player, target, resendTeleport);
+        } finally {
+            if (handler[0] != null) {
+                handler[0].grug$endDimensionTravelWait();
+            }
+        }
     }
 
     /** The world's own tick, as on the other loaders, so a test need not wait for the server. */

@@ -6,6 +6,9 @@
   "mixins": [
     "PacketRegisterMixin"
   ],
+  "client": [
+    "ConnectionTimeoutMixin"
+  ],
   "injectors": {
     "defaultRequire": 1
   }
