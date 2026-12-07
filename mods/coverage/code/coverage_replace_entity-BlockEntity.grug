@@ -1,0 +1,15 @@
+# Replaces its own block with a plain one the first time its geometry is built, so the host's
+# build_chunk has to notice that the block entity it started with is no longer live (#2381). The
+# replacement is a coverage_block, which draws no geometry of its own, so the rebuild's next pass
+# skips it. Only the smoketest places this block: a render that places a block is a mod-tree defect
+# the real loader reports rather than a state it models.
+placed: bool = false
+
+export render(ctx: RenderContext) {
+    if placed {
+        return
+    }
+    placed = true
+    center: Vec3 = me.block_pos().center()
+    me.level().place_block(center.x() - 0.5, center.y() - 0.5, center.z() - 0.5, "grug:coverage_block")
+}

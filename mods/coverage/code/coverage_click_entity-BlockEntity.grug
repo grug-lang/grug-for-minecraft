@@ -1,0 +1,6 @@
+# The block entity behind coverage_click's two-grid GUI. It declares item_inserted, which is what
+# click_screen_grids-Test's press on a slot needs: the smoketest leaves whether a slot press runs the
+# hook to the loader, so a block entity with the export marks that press's run STUBBED (#2384).
+export item_inserted(slot: number, amount: number) {
+    me.set_saved_number("insertions", me.get_saved_number("insertions") + 1)
+}

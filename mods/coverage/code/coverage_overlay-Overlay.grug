@@ -83,6 +83,12 @@ texture_on: bool = false
 # the scan allocates once per frame and every other coverage test would pay for it (#2238).
 spawn_squares_on: bool = false
 
+# Whether render_world publishes nine numbers, which the coverage_many_reports binding toggles and
+# overlay_many_reports-Test turns on and off again. Nine is one more than the host's store holds
+# before it grows, so the test takes the growth arm. Off by default, because the publish allocates
+# once per frame and no other coverage test needs it (#2382).
+many_reports_on: bool = false
+
 # A context of each world pass kind, kept and used again from an overlay render: a context used
 # after its pass is refused, and a refusal raised inside a world, HUD, world_key or binding pass is
 # reported as the running test's own failure, so no passing test could assert it there (#2380).
@@ -326,6 +332,18 @@ export render_world(ctx: OverlayWorldContext) {
         batch: SpawnSquares = ctx.get_spawn_squares(1)
         ctx.report_number("spawn_squares", batch.count())
     }
+    if many_reports_on {
+        # Nine names, one more than the host's first store, so the store grows (#2382).
+        ctx.report_number("many_0", 0)
+        ctx.report_number("many_1", 1)
+        ctx.report_number("many_2", 2)
+        ctx.report_number("many_3", 3)
+        ctx.report_number("many_4", 4)
+        ctx.report_number("many_5", 5)
+        ctx.report_number("many_6", 6)
+        ctx.report_number("many_7", 7)
+        ctx.report_number("many_8", 8)
+    }
     if inventory_call == 1 {
         # The block entity can reach the joined client a frame or more after the block does, on a
         # loader that sends block entities in their own packet, so the write stays armed until the
@@ -502,6 +520,13 @@ export world_binding(ctx: OverlayWorldBindingContext) {
         # only a test's press_world_key_id does. It flips the mark render_world draws, and a second
         # press turns it back off, so the overlay is left as the test found it. See #1868.
         unbound_pressed = not unbound_pressed
+        return
+    }
+    if ctx.id() == "coverage_many_reports" {
+        # The binding about.json declares without a default_key, so only a test's press_world_key_id
+        # reaches it. It flips the nine reports render_world publishes, and a second press turns
+        # them off so no later test pays for them (#2382).
+        many_reports_on = not many_reports_on
         return
     }
     if ctx.id() != "coverage_toggle" {

@@ -1,0 +1,27 @@
+# A give fills the first free inventory slot and drops the stack at the player's feet when every slot
+# is full. The smoketest's inventory has 36 slots and holds one stack per slot, so 37 single-item
+# gives fill all of them and the last finds none; a loader's own give merges the items into one stack
+# instead, so only the smoketest's inventory is read (#2382).
+started: bool = false
+
+export tick(ctx: TestTickContext) {
+    if not started {
+        started = true
+        if me.loader_name() != "smoketest" {
+            return
+        }
+        if not me.overlay_supported() {
+            # This loader lists no items.
+            return
+        }
+        player: Player = ctx.get_player()
+        ctx.clear_held_item(player)
+        given: Item = item_at(1)
+        n: number = 0
+        while n < 37 {
+            give_item(given)
+            n = n + 1
+        }
+        ctx.assert(ctx.get_held_count(player) == 1, "The first give should stay in the hand.")
+    }
+}

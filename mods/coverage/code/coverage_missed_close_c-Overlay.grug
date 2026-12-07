@@ -1,0 +1,20 @@
+# The third script missed_close_growth-Test stacks over the `coverage_missed_close` binding, which
+# opens it with its four siblings in one press (#2384). Its own report proves the note the growth
+# kept for it.
+
+screen: Screen = Screen.new()
+
+export render_world(ctx: OverlayWorldContext) {
+    if ctx.screen_closed_missed() {
+        ctx.report_number("missed_close_c", 1)
+    }
+}
+
+export world_key(ctx: OverlayWorldKeyContext) {
+    # Ctrl+C opens every missed_close script's screen in one press: a world key is asked on every
+    # overlay of the mod, and no test presses Control+C for anything else (#2384). Plain C only sets
+    # the coverage screen's row mode.
+    if ctx.key() == 67 and ctx.ctrl() {
+        screen.open_over()
+    }
+}

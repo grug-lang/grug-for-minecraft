@@ -1,0 +1,70 @@
+# Selecting a row past the end of a list is refused, because the list has no such row to select
+# (#2384). Ctrl+M arms the next screen_init to select one past the list's own count, and it writes a
+# before marker, so H's open proves the init ran and an empty after marker proves the select did not
+# return. A refusal in a screen export is contained, so the frame stops there and the test keeps
+# running, on the smoketest and on the loaders alike.
+# A loader without a screen host answers an err to Screen.open, so the test returns early there, and
+# it ends early on the dedicated server, whose joined client owns the screen.
+started: bool = false
+step: number = 0
+waited: number = 0
+screen_waited: number = 0
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(2000)
+}
+
+export tick(ctx: TestTickContext) {
+    if not started {
+        started = true
+        if not me.owned_screens_supported() or not me.world_overlay_supported() or me.on_dedicated_server() {
+            return
+        }
+        files: File = File.open(r"files")
+        files.write_text("screen_probe/select_before.txt", "")
+        files.write_text("screen_probe/select_after.txt", "")
+        ctx.not_done()
+        return
+    }
+
+    if step == 0 {
+        if not ctx.world_settled() {
+            waited = waited + 1
+            ctx.assert(waited < 1000, "The world should settle before the screen opens.")
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        if ctx.screen_open() {
+            screen_waited = screen_waited + 1
+            ctx.assert(screen_waited < 200, "No screen should be open before the test opens its own.")
+            ctx.not_done()
+            return
+        }
+        screen_waited = 0
+        # Ctrl+M arms the past-the-end select and H opens the screen whose init runs it.
+        ctx.press_world_key(77, true)
+        ctx.press_world_key(72, false)
+        step = 1
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    if step == 1 {
+        files: File = File.open(r"files")
+        marker: Option[string] = files.read_text("screen_probe/select_before.txt")
+        if not ctx.screen_open() or not marker.has() or marker.unwrap() != "1" {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The opening init should run the past-the-end select probe.")
+            ctx.not_done()
+            return
+        }
+        after: Option[string] = files.read_text("screen_probe/select_after.txt")
+        ctx.assert(not after.has() or after.unwrap() == "", "The past-the-end select should be refused, so the after marker must stay empty.")
+        ctx.close_screen()
+        ctx.assert(not ctx.screen_open(), "The test's own close should leave no screen open.")
+        step = 2
+        return
+    }
+}

@@ -1,0 +1,50 @@
+# take_crafting_result takes a whole number of one or more results; a fraction, a NaN or a value
+# below one is not something a game writes, so the smoketest stores and answers it as given and
+# marks the run STUBBED. Only the smoketest can assert what those amounts leave, because every
+# loader's own take truncates to an int (#2382).
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "smoketest" {
+        return
+    }
+
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y() + 10
+    z: number = origin.z()
+    wheat: Item = item(resource_location("minecraft:wheat"))
+
+    # A fraction of the bread a top row of wheat crafts takes only that fraction and leaves the rest.
+    fractional: BlockEntity = _grid(level, x, y, z, wheat)
+    ctx.assert(fractional.take_crafting_result(0.5) == 0.5, "A fractional take should answer the fraction.")
+    ctx.assert(fractional.get_crafting_result_item().has(), "A fractional take should leave a result behind.")
+
+    # A fraction of one or more is still not a whole number of items, so it is refused the same way
+    # and does not compound with the answer above into two lines the host has to model.
+    over_one: BlockEntity = _grid(level, x + 3, y, z, wheat)
+    ctx.assert(over_one.take_crafting_result(1.5) == 1, "A take of one and a half should take the whole result.")
+    ctx.assert(not over_one.get_crafting_result_item().has(), "A take of one and a half should leave nothing.")
+
+    # A NaN is below one, so it takes the whole remaining result, as a value that is not a number
+    # of items is not a smaller number of them.
+    nan: BlockEntity = _grid(level, x + 6, y, z, wheat)
+    not_a_number: number = Math.sqrt(-1)
+    ctx.assert(nan.take_crafting_result(not_a_number) == 1, "A NaN take should answer the whole result.")
+    ctx.assert(not nan.get_crafting_result_item().has(), "A NaN take should leave nothing behind.")
+
+    # A take below one moves nothing.
+    below: BlockEntity = _grid(level, x + 9, y, z, wheat)
+    ctx.assert(below.take_crafting_result(0) == 0, "A take below one should move nothing.")
+    ctx.assert(below.get_crafting_result_item().has(), "A take below one should leave the result behind.")
+}
+
+# A coverage block with a top row of wheat, which crafts one bread, and the result updated.
+local _grid(level: Level, x: number, y: number, z: number, wheat: Item) BlockEntity {
+    level.place_block(x, y, z, "grug:coverage_block")
+    grid: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    grid.set_item_in_slot(0, wheat, 1)
+    grid.set_item_in_slot(1, wheat, 1)
+    grid.set_item_in_slot(2, wheat, 1)
+    grid.update_recipe_output(0)
+    return grid
+}

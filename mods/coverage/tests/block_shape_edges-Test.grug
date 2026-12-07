@@ -1,0 +1,45 @@
+# The shape host functions' states the smoketest has no game answer for: a position with no block, a
+# vanilla block whose box is not the full cube, a shape that adds no box, and a ray that meets a
+# block in front of its target (#2381). The real loaders answer all of these from the game, so only
+# the host's own guesses are asserted here, and the test runs in the smoketest alone.
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "smoketest" {
+        return
+    }
+
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y() + 20)
+    z: number = Math.floor(origin.z())
+
+    # A position the world never held a block at: nothing collides with it and nothing selects it.
+    ctx.assert(not ctx.block_collision(level, x + 4, y, z, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0), "An empty position should not collide.")
+    ctx.assert(not ctx.block_selection(level, x + 4, y, z, 0.5, 0.5, 0.5), "An empty position should not be selected.")
+
+    # Air is a block with no outline, so it is not selected either.
+    level.place_block(x + 4, y, z, "minecraft:air")
+    ctx.assert(not ctx.block_selection(level, x + 4, y, z, 0.5, 0.5, 0.5), "Air should not be selected.")
+
+    # A vanilla block whose box is not the full cube: the host keeps no vanilla box, so it answers
+    # its full-cube guess and reports the run STUBBED.
+    level.place_block(x + 4, y + 1, z, "minecraft:torch")
+    ctx.assert(ctx.block_collision(level, x + 4, y + 1, z, 0.4, 0.0, 0.4, 0.6, 0.2, 0.6), "The host's full-cube guess for a torch should collide.")
+    ctx.assert(ctx.block_selection(level, x + 4, y + 1, z, 0.5, 0.5, 0.5), "The host's full-cube guess for a torch should be selected.")
+
+    # A shape that adds no box at all: the game keeps the block's full cube, and so does the host.
+    level.place_block(x + 4, y + 2, z, "grug:coverage_shape")
+    shape: BlockEntity = level.get_block_entity(x + 4, y + 2, z).unwrap()
+    shape.set_saved_number("mode", 4)
+    ctx.assert(ctx.block_collision(level, x + 4, y + 2, z, 0.4, 0.4, 0.4, 0.6, 0.6, 0.6), "A shape with no box should keep the full cube.")
+    ctx.assert(ctx.block_selection(level, x + 4, y + 2, z, 0.5, 0.5, 0.5), "A shape with no box should keep the full cube's selection.")
+
+    # A ray that meets a block in front of its target is not a hit on the target, once per axis.
+    level.place_block(x + 4, y + 4, z, "grug:coverage_block")
+    level.place_block(x + 5, y + 4, z, "grug:coverage_block")
+    level.place_block(x + 4, y + 5, z, "grug:coverage_block")
+    level.place_block(x + 4, y + 4, z + 1, "grug:coverage_block")
+    ctx.assert(not ctx.block_ray_trace(level, x + 4, y + 4, z, 1.5, 0.5, 0.5, 0.5, 0.5, 0.5), "A block in front along x should take the hit.")
+    ctx.assert(not ctx.block_ray_trace(level, x + 4, y + 4, z, 0.5, 1.5, 0.5, 0.5, 0.5, 0.5), "A block in front along y should take the hit.")
+    ctx.assert(not ctx.block_ray_trace(level, x + 4, y + 4, z, 0.5, 0.5, 1.5, 0.5, 0.5, 0.5), "A block in front along z should take the hit.")
+}

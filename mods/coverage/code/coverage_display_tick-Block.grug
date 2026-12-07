@@ -14,6 +14,16 @@ export display_tick(ctx: DisplayTickContext, world: Level, x: number, y: number,
         return
     }
 
+    # More particles than any game run records at once, so a test can reach the host's own cap.
+    if be.get_saved_number("many") == 1 {
+        n: number = 0
+        while n < 70 {
+            ctx.add_particle("reddust", x, y, z, 0, 0, 0)
+            n = n + 1
+        }
+        return
+    }
+
     r: number = ctx.random()
     ctx.add_particle("reddust", x + r, y + 1, z, 0, 0, 0)
     ctx.add_particle("reddust", x + r, y + 2, z, 0, 0, 0)

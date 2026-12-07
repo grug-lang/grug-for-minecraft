@@ -1,0 +1,20 @@
+# A GUI with two crafting grids, which click_screen_grids-Test presses to walk the smoketest's model
+# of a container press past the first grid and past the ninth slot of a grid (#2384). The panels sit
+# where the texture's own grids do not, because the test measures the model's arithmetic rather than
+# a capture, and the second grid starts at slot 9 of an eighteen-slot inventory.
+export init(ctx: BlockInitContext) {
+    ctx.set_hardness(1)
+    ctx.set_material("stone")
+    ctx.set_inventory_size(18)
+    ctx.set_block_entity(e"coverage_click_entity")
+}
+
+export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, player: Player) {
+    gui_layout: GUI = gui(r"assets/grug/textures/gui/crafting.png")
+    gui_layout.add_crafting_grid(0, 30, 17)
+    gui_layout.add_crafting_grid(9, 100, 17)
+
+    block_entity: BlockEntity = world.get_block_entity(x, y, z).unwrap()
+
+    gui_layout.open(player, block_entity)
+}

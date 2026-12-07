@@ -1,0 +1,64 @@
+# The arms of extract_item_into around the answer: a source the export removes while it answers, a
+# destination it removes, a consumed answer with no result to hand over, and a source that answers a
+# slot. Only the smoketest models a block entity going away in the middle of the call, so those
+# sections run there alone (#2382).
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y() + 20
+    z: number = origin.z()
+    wheat: Item = item(resource_location("minecraft:wheat"))
+
+    if me.loader_name() == "smoketest" {
+        # The source places air at its own position before it answers, so it is gone when the host
+        # looks it up again and moves nothing.
+        level.place_block(x, y, z, "grug:coverage_response_block")
+        source: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+        level.place_block(x + 1, y, z, "grug:coverage_block")
+        destination: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
+        source.set_saved_number("extract_mode", 10)
+        ctx.assert(source.extract_item_into(destination, 0, 0) == 0, "A removed source should move nothing.")
+        ctx.assert(level.is_air(x, y, z), "The source should have removed its own block.")
+        ctx.assert(destination.get_item_count_in_slot(0) == 0, "The destination should stay empty.")
+
+        # The source places air at the destination before it answers, so the destination is gone
+        # when the host looks it up again and the slot's item stays where it was.
+        level.place_block(x + 3, y, z, "grug:coverage_response_block")
+        removing: BlockEntity = level.get_block_entity(x + 3, y, z).unwrap()
+        diamond: Item = item(resource_location("minecraft:diamond"))
+        removing.set_item_in_slot(0, diamond, 5)
+        removing.set_saved_number("extract_mode", 11)
+        level.place_block(x + 4, y, z, "grug:coverage_block")
+        removed: BlockEntity = level.get_block_entity(x + 4, y, z).unwrap()
+        ctx.assert(removing.extract_item_into(removed, 0, 0) == 0, "A removed destination should take nothing.")
+        ctx.assert(level.is_air(x + 4, y, z), "The destination should have been removed.")
+        ctx.assert(removing.get_item_count_in_slot(0) == 5, "A removed destination should leave the source's slot alone.")
+    }
+
+    if me.loader_name() == "smoketest" {
+        # The source hands over its crafting result, and output_taken then places air at the
+        # destination, so the host has nothing to write into.
+        level.place_block(x + 6, y, z, "grug:coverage_response_block")
+        taken: BlockEntity = level.get_block_entity(x + 6, y, z).unwrap()
+        taken.set_item_in_slot(0, wheat, 1)
+        taken.set_item_in_slot(1, wheat, 1)
+        taken.set_item_in_slot(2, wheat, 1)
+        taken.update_recipe_output(0)
+        taken.set_saved_number("extract_mode", 2)
+        taken.set_saved_number("output_mode", 1)
+        level.place_block(x + 7, y, z, "grug:coverage_block")
+        gone: BlockEntity = level.get_block_entity(x + 7, y, z).unwrap()
+        ctx.assert(taken.extract_item_into(gone, 0, 0) == 0, "A removed destination should take nothing.")
+        ctx.assert(level.is_air(x + 7, y, z), "The destination should have been removed.")
+    }
+
+    # A consumed answer from a source with no result offers nothing, so nothing is moved.
+    level.place_block(x + 9, y, z, "grug:coverage_response_block")
+    empty: BlockEntity = level.get_block_entity(x + 9, y, z).unwrap()
+    empty.set_saved_number("extract_mode", 12)
+    level.place_block(x + 10, y, z, "grug:coverage_block")
+    target: BlockEntity = level.get_block_entity(x + 10, y, z).unwrap()
+    ctx.assert(empty.extract_item_into(target, 0, 0) == 0, "A consumed answer with no result should move nothing.")
+    ctx.assert(target.get_item_count_in_slot(0) == 0, "The destination should stay empty.")
+}
