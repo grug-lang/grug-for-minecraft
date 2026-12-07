@@ -987,7 +987,7 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
                 world -> world.isChunkLoaded((int) Math.floor(x), 64, (int) Math.floor(z)))) {
             return false;
         }
-        armServerTeleport(player);
+        armServerTeleport(player, "setPlayerPositionForTest");
         GrugServerRun.moveToFeet(player, x, y, z);
         GrugTestState.playerMovedTo(x, y, z);
         return true;
@@ -1028,7 +1028,7 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
         }
         boolean travelled = false;
         try {
-            armServerTeleport(player);
+            armServerTeleport(player, "setDimensionForTest");
             player.dimension = target == 0 ? -1 : 0;
             MinecraftServerInstance.get()
                     .playerManager
@@ -1068,11 +1068,13 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
      * budget and calm run, so a snap or restore needs no wait and no failure path, and a real
      * desync still kicks.
      */
-    private void armServerTeleport(PlayerEntity player) {
+    private void armServerTeleport(PlayerEntity player, String caller) {
         GrugLinkArms.applyTo(
                 player,
                 ServerPlayerEntity.class,
-                joined -> ((GrugServerTravelArmed) joined.networkHandler).grug$armServerTeleport());
+                joined ->
+                        ((GrugServerTravelArmed) joined.networkHandler)
+                                .grug$armServerTeleport(caller));
     }
 
     /**
@@ -1365,7 +1367,7 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
     @Override
     public void snapPlayerForTestOnServer() {
         PlayerEntity player = (PlayerEntity) testPlayer();
-        armServerTeleport(player);
+        armServerTeleport(player, "snapPlayerForTestOnServer");
         GrugServerRun.snapToBlockCentre(player);
     }
 
@@ -1379,7 +1381,7 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
     @Override
     public void restorePlayerAfterTest() {
         PlayerEntity player = (PlayerEntity) testPlayer();
-        armServerTeleport(player);
+        armServerTeleport(player, "restorePlayerAfterTest");
         GrugServerRun.restoreTestPlayer(player);
         if (!travelRestorePending) {
             return;

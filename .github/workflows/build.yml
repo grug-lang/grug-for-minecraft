@@ -1479,9 +1479,10 @@ jobs:
           # before.
           GRUG_CI_RUN_TIMEOUT: '2400'
           # Narrowed on this throwaway diagnostic branch for #2407: the one test whose restore
-          # boundary kicked in the pre-fix sample arm, sixty times in one session at 10x, so the
-          # boundary is reached sixty times in a leg that still fits the default wall.
-          GRUG_CI_TESTS: coverage/tests/set_dimension-Test.grug
+          # boundary kicked in the pre-fix sample arm, plus a pure math test that only snaps and
+          # restores, sixty times each in one session at 10x, so both boundaries are reached sixty
+          # times in a leg that still fits the default wall.
+          GRUG_CI_TESTS: coverage/tests/set_dimension-Test.grug,coverage/tests/abs-Test.grug
           GRUG_CI_REPEATS: '60'
           # An update-goldens dispatch accepts each unmatched capture into its own side's reference
           # directory, which is the only way the server goldens are generated (#1092). core reads

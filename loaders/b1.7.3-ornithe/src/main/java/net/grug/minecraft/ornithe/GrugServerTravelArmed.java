@@ -13,7 +13,7 @@ package net.grug.minecraft.ornithe;
  * See {@link net.grug.minecraft.ornithe.mixin.ServerTravelMoveMixin}.
  */
 public interface GrugServerTravelArmed {
-    void grug$armServerTeleport();
+    void grug$armServerTeleport(String caller);
 
     /**
      * Marks the loader starting its wait for the client to reach the destination, so the client's
