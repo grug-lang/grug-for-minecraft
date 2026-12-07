@@ -2498,7 +2498,7 @@ REGISTER(NULL, "item_at", hf_item_at);
 static union grug_value hf_item_list_index(ARGS) {
     UNUSED;
     struct obj* item = get_obj(a[0]._id, K_ITEM);
-    if (!item) return fail("item_list_index: not an Item");  // SMOKETEST_EXCL_BRANCH: grug type-checks the argument, so a test cannot pass anything but an Item
+    if (!item) return fail("item_list_index: not an Item");  // SMOKETEST_EXCL_BRANCH@2026-12-07T22:25Z:: grug type-checks the argument, so a test cannot pass anything but an Item
     for (size_t i = 0; i < ntoy_items; i++)
         if (!strcmp(toy_items[i].name, item->str)) return num((double)i);
     return num(-1);
@@ -2659,11 +2659,11 @@ static struct toy_recipe_category* toy_category(int category) {
 }
 static struct toy_recipe* toy_recipe_at(int category, int recipe) {
     struct toy_recipe_category* c = toy_category(category);
-    if (!c || recipe < 0 || recipe >= c->recipes) return NULL;  // SMOKETEST_EXCL_BRANCH: no committed test reads a recipe past its category's own count
+    if (!c || recipe < 0 || recipe >= c->recipes) return NULL;  // SMOKETEST_EXCL_BRANCH@2026-12-07T22:25Z:: no committed test reads a recipe past its category's own count
     return &c->recipe[recipe];
 }
 static int toy_category_new(const char* kind, const char* name, int outputs) {
-    if (ntoy_categories == TOY_RECIPE_CATEGORIES) return 0;  // SMOKETEST_EXCL: the fixed table below stays under the cap
+    if (ntoy_categories == TOY_RECIPE_CATEGORIES) return 0;  // SMOKETEST_EXCL@2026-12-07T22:25Z:: the fixed table below stays under the cap
     struct toy_recipe_category* c = &toy_categories[ntoy_categories];
     memset(c, 0, sizeof *c);
     c->kind = kind;
@@ -2673,13 +2673,13 @@ static int toy_category_new(const char* kind, const char* name, int outputs) {
 }
 static struct toy_recipe* toy_recipe_new(int category) {
     struct toy_recipe_category* c = toy_category(category);
-    if (!c || c->recipes == TOY_RECIPES_PER_CATEGORY) return NULL;  // SMOKETEST_EXCL_BRANCH: the fixed table below stays under the cap
+    if (!c || c->recipes == TOY_RECIPES_PER_CATEGORY) return NULL;  // SMOKETEST_EXCL_BRANCH@2026-12-07T22:25Z:: the fixed table below stays under the cap
     struct toy_recipe* r = &c->recipe[c->recipes++];
     memset(r, 0, sizeof *r);
     return r;
 }
 static struct toy_recipe_slot* toy_slot_new(struct toy_recipe* r) {
-    if (!r || r->slots == TOY_RECIPE_SLOTS) return NULL;  // SMOKETEST_EXCL_BRANCH: every fixed recipe stays under the slot cap
+    if (!r || r->slots == TOY_RECIPE_SLOTS) return NULL;  // SMOKETEST_EXCL_BRANCH@2026-12-07T22:25Z:: every fixed recipe stays under the slot cap
     struct toy_recipe_slot* s = &r->slot[r->slots++];
     s->items = 0;
     s->amount = 1;
@@ -2689,13 +2689,13 @@ static struct toy_recipe_slot* toy_slot_new(struct toy_recipe* r) {
 // through and the port draws the first of.
 static void toy_input(struct toy_recipe* r, const char* name) {
     struct toy_recipe_slot* s = toy_slot_new(r);
-    if (!s) return;  // SMOKETEST_EXCL_BRANCH: the fixed recipes below fit the slot cap
+    if (!s) return;  // SMOKETEST_EXCL_BRANCH@2026-12-07T22:25Z:: the fixed recipes below fit the slot cap
     s->items = 1;
     s->item[0] = name;
 }
 static void toy_input2(struct toy_recipe* r, const char* first, const char* second) {
     struct toy_recipe_slot* s = toy_slot_new(r);
-    if (!s) return;  // SMOKETEST_EXCL_BRANCH: the fixed recipes below fit the slot cap
+    if (!s) return;  // SMOKETEST_EXCL_BRANCH@2026-12-07T22:25Z:: the fixed recipes below fit the slot cap
     s->items = 2;
     s->item[0] = first;
     s->item[1] = second;
@@ -2706,7 +2706,7 @@ static void toy_empty(struct toy_recipe* r) {
 }
 static void toy_output(struct toy_recipe* r, const char* name, double amount) {
     struct toy_recipe_slot* s = toy_slot_new(r);
-    if (!s) return;  // SMOKETEST_EXCL_BRANCH: the fixed recipes below fit the slot cap
+    if (!s) return;  // SMOKETEST_EXCL_BRANCH@2026-12-07T22:25Z:: the fixed recipes below fit the slot cap
     s->items = 1;
     s->item[0] = name;
     s->amount = amount;
@@ -2880,7 +2880,7 @@ static int toy_recipe_index_for(int category, const char* name, int index, bool 
         if (position == index) return i;
         position++;
     }
-    return -1;  // SMOKETEST_EXCL_BRANCH: the host checks the position against the count it just read
+    return -1;  // SMOKETEST_EXCL_BRANCH@2026-12-07T22:25Z:: the host checks the position against the count it just read
 }
 // The item of a slot, or NULL when the name is not one the host interns (which a fixed table never
 // asks for).
@@ -2925,7 +2925,7 @@ static union grug_value hf_recipe_count_for(ARGS) {
     if (toy_index_into_problem(a[0]._number, (int)ntoy_categories, "category", problem, sizeof problem))
         return fail("recipe_count_for: %s", problem);
     struct obj* item = get_obj(a[1]._id, K_ITEM);
-    if (!item) return fail("recipe_count_for: not an Item");  // SMOKETEST_EXCL_BRANCH: grug type-checks the argument, so a test cannot pass anything but an Item
+    if (!item) return fail("recipe_count_for: not an Item");  // SMOKETEST_EXCL_BRANCH@2026-12-07T22:25Z:: grug type-checks the argument, so a test cannot pass anything but an Item
     return num((double)toy_recipe_count_for((int)a[0]._number, toy_item_name(item), a[2]._bool));
 }
 REGISTER(NULL, "recipe_count_for", hf_recipe_count_for);
@@ -2936,7 +2936,7 @@ static union grug_value hf_recipe_index_for(ARGS) {
     if (toy_index_into_problem(a[0]._number, (int)ntoy_categories, "category", problem, sizeof problem))
         return fail("recipe_index_for: %s", problem);
     struct obj* item = get_obj(a[1]._id, K_ITEM);
-    if (!item) return fail("recipe_index_for: not an Item");  // SMOKETEST_EXCL_BRANCH: grug type-checks the argument, so a test cannot pass anything but an Item
+    if (!item) return fail("recipe_index_for: not an Item");  // SMOKETEST_EXCL_BRANCH@2026-12-07T22:25Z:: grug type-checks the argument, so a test cannot pass anything but an Item
     int count = toy_recipe_count_for((int)a[0]._number, toy_item_name(item), a[3]._bool);
     if (toy_index_into_problem(a[2]._number, count, "recipe", problem, sizeof problem))
         return fail("recipe_index_for: %s", problem);
@@ -7847,9 +7847,9 @@ static union grug_value ORC_draw_text(ARGS) { UNUSED; if (!render_context(a[0]._
 REGISTER("OverlayRenderContext", "draw_text", ORC_draw_text);
 static union grug_value ORC_draw_box(ARGS) { UNUSED; if (!render_context(a[0]._id)) return fail("OverlayRenderContext.draw_box: not a render pass"); overlay_pass_drew = true; return none(); }
 REGISTER("OverlayRenderContext", "draw_box", ORC_draw_box);
-static union grug_value ORC_draw_fill(ARGS) { UNUSED; if (!render_context(a[0]._id)) return fail("OverlayRenderContext.draw_fill: not a render pass"); overlay_pass_drew = true; return none(); }  // SMOKETEST_EXCL_BRANCH: no committed test reads an overlay context outside the export that was passed it
+static union grug_value ORC_draw_fill(ARGS) { UNUSED; if (!render_context(a[0]._id)) return fail("OverlayRenderContext.draw_fill: not a render pass"); overlay_pass_drew = true; return none(); }  // SMOKETEST_EXCL_BRANCH@2026-12-07T22:25Z:: no committed test reads an overlay context outside the export that was passed it
 REGISTER("OverlayRenderContext", "draw_fill", ORC_draw_fill);
-static union grug_value ORC_draw_texture(ARGS) { UNUSED; if (!render_context(a[0]._id)) return fail("OverlayRenderContext.draw_texture: not a render pass"); overlay_pass_drew = true; return none(); }  // SMOKETEST_EXCL_BRANCH: no committed test reads an overlay context outside the export that was passed it
+static union grug_value ORC_draw_texture(ARGS) { UNUSED; if (!render_context(a[0]._id)) return fail("OverlayRenderContext.draw_texture: not a render pass"); overlay_pass_drew = true; return none(); }  // SMOKETEST_EXCL_BRANCH@2026-12-07T22:25Z:: no committed test reads an overlay context outside the export that was passed it
 REGISTER("OverlayRenderContext", "draw_texture", ORC_draw_texture);
 static union grug_value ORC_draw_nine_slice(ARGS) { UNUSED; if (!render_context(a[0]._id)) return fail("OverlayRenderContext.draw_nine_slice: not a render pass"); overlay_pass_drew = true; return none(); }
 REGISTER("OverlayRenderContext", "draw_nine_slice", ORC_draw_nine_slice);
