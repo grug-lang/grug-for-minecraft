@@ -37,11 +37,11 @@
 # sides, which makes the two converge whichever one merges first. The orphans are a set of places
 # rather than a slot, so a merge unions them by coordinates and drops none.
 
-# The red box (TileMarker.createLasers) and the six blue signal rays (TileMarker.switchSignals) wait
-# on RenderFrameContext.draw_box, which the pump's pull request adds; the body's model is drawn by
-# marker_entity-BlockEntity.grug. BlockMarker's constructor calls setLightValue(0.5F), which 1.2.5
-# stores as the whole light level (int) (15 * 0.5), 7, and it leaves the block's hardness at the
-# game's default 0, so the marker breaks in one hit; 1.20.6 takes the level at registration. The
+# marker_entity-BlockEntity.grug draws the body's model, and in the frame pass it draws
+# TileMarker.createLasers' red box and TileMarker.switchSignals' blue rays, which the reference makes
+# as EntityBlocks of RenderEntityBlock. BlockMarker's constructor calls setLightValue(0.5F), which
+# 1.2.5 stores as the whole light level (int) (15 * 0.5), 7, and it leaves the block's hardness at
+# the game's default 0, so the marker breaks in one hit; 1.20.6 takes the level at registration. The
 # torch support check and the placement side wait on a full-cube world query (the map's open item),
 # so the block lands in its standing form only.
 export init(ctx: BlockInitContext) {

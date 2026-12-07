@@ -1,0 +1,149 @@
+# Covers the Land Mark's red box and blue signal rays, which BuildCraft 2.2.14 draws through
+# RenderEntityBlock from TileMarker.createLasers and TileMarker.switchSignals (#2428). The fixture is
+# the two-mark group marker_link-Test.grug links, here on x only: the box collapses to the one edge
+# between the two marks (createLasers takes the origin's own coordinate on an axis whose vector is
+# unset), and the origin's y and z vectors are unset, so a torch under it makes its four blue rays
+# appear. The marks stand two blocks apart, at eye level and four blocks along the camera's line, so
+# both fit in the crop; east is to the camera's left, so the scene sits left of the crosshair, clear
+# of the version text, the chat stack, the achievement popup and the first-person hand. The
+# reference run captures the same scene with the real block and compares nothing, as marker_placed
+# does.
+anchor_x: number = 0
+anchor_y: number = 0
+anchor_z: number = 0
+marker_y: number = 0
+
+# The origin mark, whose saved table the frame pass draws the box and the rays from.
+origin_marker: Option[BlockEntity] = Option.new()
+
+# Where the run is: 0 waiting for the click to link the two marks, 1 once the group exists.
+step: number = 0
+waited: number = 0
+
+# How many runner ticks in a row the world has answered settled. See the hold in tick().
+settled_ticks: number = 0
+
+# Whether the wall has been meshed again from the settled light yet.
+remeshed: bool = false
+
+export tick(ctx: TestTickContext) {
+    if ctx.current_tick() == 0 {
+        _setup(ctx)
+        ctx.not_done()
+        return
+    }
+
+    if step == 0 {
+        if not me.is_reference() {
+            if not origin_marker.has() or ctx.client_saved_number(origin_marker.unwrap(), "linked") == 0 {
+                waited = waited + 1
+                ctx.assert(waited < 100, "A right click on the west mark should link the mark two blocks east.")
+                ctx.not_done()
+                return
+            }
+        }
+        step = 1
+        ctx.not_done()
+    } else if not ctx.world_settled() {
+        # The wall behind has to be drawn from the settled light. See coverage_render and #257 for
+        # why one settled answer is not enough.
+        settled_ticks = 0
+        ctx.not_done()
+    } else if settled_ticks < 5 {
+        settled_ticks = settled_ticks + 1
+        ctx.not_done()
+    } else if not remeshed {
+        _force_remesh(ctx)
+        remeshed = true
+        ctx.not_done()
+    } else if not ctx.world_settled() {
+        # Waiting for the markers and the link to reach the client and for the wall's mesh to be made
+        # again. See coverage_render, #259 and #804.
+        ctx.not_done()
+    } else {
+        level: Level = ctx.get_client_level()
+        ctx.assert(level.has_neighbor_signal(anchor_x + 1, marker_y, anchor_z + 4), "The torch under the origin should power it.")
+        if me.is_reference() {
+            ctx.screenshot().capture(100, 220, 630, 500)
+        } else {
+            marker: BlockEntity = _entity(ctx, level, anchor_x + 1, marker_y, anchor_z + 4)
+            ctx.assert(marker.get_saved_number("linked") == 1, "The origin should hold the group.")
+            ctx.assert(marker.get_saved_number("v1set") == 0, "The y axis should stay unset, so its rays are drawn.")
+            ctx.assert(marker.get_saved_number("v2set") == 0, "The z axis should stay unset, so its rays are drawn.")
+            ctx.screenshot().equals(r"screenshots/marker_lasers", 100, 220, 630, 500)
+        }
+    }
+}
+
+local _setup(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+
+    # The default room is too small to hold the two marks and the wall behind them at the distance
+    # the crop reads, so ask for a room that does.
+    ctx.set_box_radius(6)
+
+    origin: Vec3 = ctx.get_origin()
+    anchor_x = Math.floor(origin.x())
+    anchor_y = Math.floor(origin.y())
+    anchor_z = Math.floor(origin.z())
+    marker_y = Math.floor(origin.y() - 2.88)
+
+    # One block behind the marks, where marker_placed puts its wall too: the reference's marker
+    # stands only while a full cube touches it (BlockMarker.dropTorchIfCantStay), and the wall is
+    # also the crop's backdrop.
+    _wall(level, anchor_x - 6, anchor_y - 9, anchor_z + 5)
+
+    # A torch under the origin powers it through isBlockIndirectlyGettingPowered, as it powers the
+    # redstone engine and the golden pipe, and a block of its own holds it up.
+    level.place_block(anchor_x + 1, marker_y - 2, anchor_z + 4, "minecraft:stone")
+    level.place_block(anchor_x + 1, marker_y - 1, anchor_z + 4, "minecraft:redstone_torch")
+
+    _place_marker(level, anchor_x + 1, marker_y, anchor_z + 4)
+    _place_marker(level, anchor_x + 3, marker_y, anchor_z + 4)
+
+    origin_opt: Option[BlockEntity] = level.get_block_entity(anchor_x + 1, marker_y, anchor_z + 4)
+    ctx.assert(origin_opt.has(), "The origin mark should have a block entity.")
+    origin_marker.set(origin_opt.unwrap())
+
+    ctx.use_block(level, anchor_x + 1, marker_y, anchor_z + 4)
+}
+
+# The reference's block is registered as markerBlock in BuildCraftBuilders, and 1.2.5 has no block
+# registry names, so that is the name the reference run places.
+local _place_marker(level: Level, x: number, y: number, z: number) {
+    if me.is_reference() {
+        level.place_block(x, y, z, "buildcraft:markerBlock")
+        return
+    }
+    level.place_block(x, y, z, "grug:marker")
+}
+
+# Thirteen blocks square of stone at (x0, y0, z), which covers the crop with room to spare. Kept
+# small on purpose: every block placed re-lights the columns around it for several ticks afterwards.
+local _wall(level: Level, x0: number, y0: number, z: number) {
+    wy: number = y0
+    while wy < y0 + 13 {
+        wx: number = x0
+        while wx < x0 + 13 {
+            level.place_block(wx, wy, z, "minecraft:stone")
+            wx = wx + 1
+        }
+        wy = wy + 1
+    }
+}
+
+# Meshes the crop's section again from the settled light by changing a wall block and putting it
+# back. The swapped block is the wall's west end, far right of the crop and above it, and dirt and
+# stone are both opaque and unlit, so the swap changes no light and no compared pixel.
+local _force_remesh(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    level.place_block(anchor_x - 6, anchor_y + 3, anchor_z + 5, "minecraft:dirt")
+    level.place_block(anchor_x - 6, anchor_y + 3, anchor_z + 5, "minecraft:stone")
+    ctx.assert(level.get_block(anchor_x - 6, anchor_y + 3, anchor_z + 5) == "minecraft:stone", "The remesh swap should have put the wall block back.")
+}
+
+local _entity(ctx: TestTickContext, level: Level, x: number, y: number, z: number) BlockEntity {
+    block_entity: Option[BlockEntity] = level.get_block_entity(x, y, z)
+    ctx.assert(block_entity.has(), "A placed marker should have a block entity.")
+    return block_entity.unwrap()
+}

@@ -6,10 +6,36 @@
 # yet, so this one model is drawn for every direction; the reference's six forms turn and offset it
 # per metadata.
 
-# The red box and the blue signal rays are separate drawings (TileMarker.createLasers and
-# switchSignals) and wait on RenderFrameContext.draw_box.
+# The red box and the blue signal rays are the reference's two other drawings, TileMarker.createLasers
+# and TileMarker.switchSignals, which it makes as EntityBlocks of RenderEntityBlock. They are drawn in
+# the frame pass here because the game creates an entity only from Java: the marker at the group's
+# origin (TileMarker.origin.vectO) draws the box around the marked area, and each mark draws its two
+# blue rays along every axis whose vector it has not set, while it is powered.
 export render(ctx: RenderContext) {
     ctx.draw_model(r"assets/grug/models/block/marker.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+}
+
+export render_frame(ctx: RenderFrameContext) {
+    level: Level = me.level()
+    pos: BlockPos = me.block_pos()
+    center: Vec3 = pos.center()
+    bx: number = Math.floor(center.x())
+    by: number = Math.floor(center.y())
+    bz: number = Math.floor(center.z())
+    linked: number = me.get_saved_number("linked")
+
+    # createLasers runs on origin.vectO's marker, which is the one standing at the origin's
+    # coordinates, so the box is drawn once and not once per member.
+    if linked != 0 and me.get_saved_number("axis") == 3 and me.get_saved_number("origin_x") == bx and me.get_saved_number("origin_y") == by and me.get_saved_number("origin_z") == bz {
+        _draw_red_box(ctx, bx, by, bz)
+    }
+
+    # switchSignals asks World.isBlockIndirectlyGettingPowered at the marker's own block, and draws
+    # on every axis whose vector this marker's origin has not set, which a mark outside a group has
+    # none of.
+    if level.has_neighbor_signal(bx, by, bz) {
+        _draw_signals(ctx, linked)
+    }
 }
 
 # A publish that could not read a place leaves it in the source's "pending" list, because the
@@ -40,6 +66,61 @@ export tick() {
             me.remove_saved_list_record("pending", index)
         }
         index = index - 1
+    }
+}
+
+# TileMarker.createLasers: the twelve edges of the box maxSize lets a group span, through
+# Utils.createLaserBox. Each edge is a box one tenth of a block thick, its long axis centred on the
+# two marks' centres (the reference offsets the near corner by half a block) and its two short axes
+# between 0.45 and 0.55. A degenerate edge, where the box has no length on its axis, is the null
+# EntityBlock createLaser answers, so it is skipped.
+local _draw_red_box(ctx: RenderFrameContext, bx: number, by: number, bz: number) {
+    x_min: number = me.get_saved_number("x_min") - bx
+    x_max: number = me.get_saved_number("x_max") - bx
+    y_min: number = me.get_saved_number("y_min") - by
+    y_max: number = me.get_saved_number("y_max") - by
+    z_min: number = me.get_saved_number("z_min") - bz
+    z_max: number = me.get_saved_number("z_max") - bz
+
+    if x_min != x_max {
+        _red_edge(ctx, x_min + 0.5, y_min + 0.45, z_min + 0.45, x_max + 0.5, y_min + 0.55, z_min + 0.55)
+        _red_edge(ctx, x_min + 0.5, y_max + 0.45, z_min + 0.45, x_max + 0.5, y_max + 0.55, z_min + 0.55)
+        _red_edge(ctx, x_min + 0.5, y_min + 0.45, z_max + 0.45, x_max + 0.5, y_min + 0.55, z_max + 0.55)
+        _red_edge(ctx, x_min + 0.5, y_max + 0.45, z_max + 0.45, x_max + 0.5, y_max + 0.55, z_max + 0.55)
+    }
+    if y_min != y_max {
+        _red_edge(ctx, x_min + 0.45, y_min + 0.5, z_min + 0.45, x_min + 0.55, y_max + 0.5, z_min + 0.55)
+        _red_edge(ctx, x_max + 0.45, y_min + 0.5, z_min + 0.45, x_max + 0.55, y_max + 0.5, z_min + 0.55)
+        _red_edge(ctx, x_min + 0.45, y_min + 0.5, z_max + 0.45, x_min + 0.55, y_max + 0.5, z_max + 0.55)
+        _red_edge(ctx, x_max + 0.45, y_min + 0.5, z_max + 0.45, x_max + 0.55, y_max + 0.5, z_max + 0.55)
+    }
+    if z_min != z_max {
+        _red_edge(ctx, x_min + 0.45, y_min + 0.45, z_min + 0.5, x_min + 0.55, y_min + 0.55, z_max + 0.5)
+        _red_edge(ctx, x_max + 0.45, y_min + 0.45, z_min + 0.5, x_max + 0.55, y_min + 0.55, z_max + 0.5)
+        _red_edge(ctx, x_min + 0.45, y_max + 0.45, z_min + 0.5, x_min + 0.55, y_max + 0.55, z_max + 0.5)
+        _red_edge(ctx, x_max + 0.45, y_max + 0.45, z_min + 0.5, x_max + 0.55, y_max + 0.55, z_max + 0.5)
+    }
+}
+
+local _red_edge(ctx: RenderFrameContext, x1: number, y1: number, z1: number, x2: number, y2: number, z2: number) {
+    ctx.draw_box(r"assets/grug/textures/block/laser_red.png", x1, y1, z1, x2, y2, z2)
+}
+
+# TileMarker.switchSignals: two rays on each axis whose vector is unset, from this mark to maxSize - 1
+# blocks either way, both measured the same way createLaser measures a laser. A mark that belongs to
+# no group has no vector set, so it draws all six.
+local _draw_signals(ctx: RenderFrameContext, linked: number) {
+    if linked == 0 or me.get_saved_number("v0set") == 0 {
+        ctx.draw_box(r"assets/grug/textures/block/laser_blue.png", 0.5, 0.45, 0.45, 63.5, 0.55, 0.55)
+        ctx.draw_box(r"assets/grug/textures/block/laser_blue.png", -62.5, 0.45, 0.45, 0.5, 0.55, 0.55)
+    }
+    if linked == 0 or me.get_saved_number("v1set") == 0 {
+        ctx.draw_box(r"assets/grug/textures/block/laser_blue.png", 0.45, 0.5, 0.45, 0.55, 63.5, 0.55)
+        ctx.draw_box(r"assets/grug/textures/block/laser_blue.png", 0.45, -62.5, 0.45, 0.55, 0.5, 0.55)
+    }
+    if linked == 0 or me.get_saved_number("v2set") == 0 {
+        ctx.draw_box(r"assets/grug/textures/block/laser_blue.png", 0.45, 0.45, 0.5, 0.55, 0.55, 63.5)
+        ctx.draw_box(r"assets/grug/textures/block/laser_blue.png", 0.45, 0.45, -62.5, 0.55, 0.55, 0.5)
     }
 }
 
