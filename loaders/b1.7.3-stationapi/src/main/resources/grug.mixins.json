@@ -20,6 +20,7 @@
   "client": [
     "ConnectScreenMixin",
     "FlattenedClientPlayNetworkHandlerMixin",
+    "StationItemsClientNetworkHandlerMixin",
     "GrugMixin",
     "GameOptionsMixin",
     "ArsenicItemRendererMixin",

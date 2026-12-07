@@ -24,11 +24,14 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * change, multi block change and chunk section packets. The mixin refuses to apply when any of the
  * four is missing, so a StationAPI update that renames one fails loudly instead of silently leaving
  * it unguarded.
+ *
+ * <p>The cancel runs at {@code HEAD}, before the handler reads the world. What no unit test can
+ * reach is the game-instance lookup that finds the world, because a unit-test JVM has no game.
  */
 @GrugGenerated(
-        "a mixin merged into StationAPI's client handler, which the game runs; the null-world"
-                + " branch needs a disconnect with a queued packet, and the decision itself is"
-                + " unit-tested in GrugClientChunkGateTest")
+        "the guard runs only inside the game: FabricLoader's game instance cannot be set up in a"
+                + " unit-test JVM, and the null-world decision and its cancel are unit-tested in"
+                + " GrugClientChunkGateTest")
 @Mixin(FlattenedClientPlayNetworkHandler.class)
 public abstract class FlattenedClientPlayNetworkHandlerMixin {
 
@@ -39,9 +42,6 @@ public abstract class FlattenedClientPlayNetworkHandlerMixin {
             require = 4)
     private void grug$skipChunkWithoutWorld(CallbackInfo ci) {
         Minecraft minecraft = (Minecraft) FabricLoader.getInstance().getGameInstance();
-        Object world = minecraft == null ? null : minecraft.world;
-        if (!GrugClientChunkGate.canApply(world)) {
-            ci.cancel();
-        }
+        GrugClientChunkGate.skipWhenNoWorld(minecraft == null ? null : minecraft.world, ci);
     }
 }

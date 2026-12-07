@@ -4,19 +4,20 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Which flattened chunk packets StationAPI's client handler may apply (#2386).
+ * Which packets StationAPI's client handlers may apply, and the cancel that stops them (#2386).
  *
- * <p>The handler reads {@code Minecraft.world} when the packet is applied, and a disconnect clears
- * that field while the connection can still have chunk packets queued behind the disconnect. A
- * packet that finds no world must be skipped, because there is nothing left for it to change; the
- * other answer applies every packet of a joined client, which is the game's ordinary path.
+ * <p>The handlers read {@code Minecraft.world} when a packet is applied, and a disconnect clears
+ * that field while the connection can still have packets queued behind the disconnect. A packet
+ * that finds no world must be skipped, because there is nothing left for it to change; the other
+ * answer applies every packet of a joined client, which is the game's ordinary path.
  *
- * <p>The decision is a pure function, so both answers are reachable here without a game. The
- * null-world answer needs a client that has disconnected with a packet still queued, which no
- * committed test can time, and {@code Minecraft.world} cannot be handed to a unit test as a value
- * because constructing a world needs a storage and a chunk source.
+ * <p>Both answers are reachable here without a game, and so is the cancel itself: {@link
+ * CallbackInfo} has a public constructor, so a test builds the callback the mixin would be given
+ * and asserts the handler is cancelled or not. The one thing no unit test can reach is the
+ * game-instance lookup that finds the world, because a unit-test JVM has no game.
  */
 class GrugClientChunkGateTest {
 
@@ -29,5 +30,23 @@ class GrugClientChunkGateTest {
     void aChunkIsAppliedWhenTheClientHasAWorld() {
         // The gate only asks whether the client has a world, so any value stands in for one.
         assertTrue(GrugClientChunkGate.canApply(new Object()));
+    }
+
+    @Test
+    void aPacketWithNoWorldCancelsItsHandler() {
+        CallbackInfo ci = new CallbackInfo("onMapChunk", true);
+
+        GrugClientChunkGate.skipWhenNoWorld(null, ci);
+
+        assertTrue(ci.isCancelled(), "the handler must not read a world that is not there");
+    }
+
+    @Test
+    void aPacketWithAWorldLeavesItsHandlerRunning() {
+        CallbackInfo ci = new CallbackInfo("onMapChunk", true);
+
+        GrugClientChunkGate.skipWhenNoWorld(new Object(), ci);
+
+        assertFalse(ci.isCancelled(), "a joined client applies every packet of its world");
     }
 }
