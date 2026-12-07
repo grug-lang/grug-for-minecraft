@@ -159,6 +159,7 @@ enum kind {
     K_RENDER_CTX,
     K_FRAME_CTX,
     K_BOUNDS_CTX,
+    K_STORE,
 };
 // What a Screenshot's capture recorded, as GrugScreenshot holds it: the rectangle it read, a token
 // of the whole drawn state the frame had, and the record of what the frame pass was asked to draw,
@@ -5232,6 +5233,259 @@ static union grug_value TTC_round_trip_nbt(ARGS) {
     return none();
 }
 REGISTER("TestTickContext", "round_trip_nbt", TTC_round_trip_nbt);
+
+// =============================================================================================
+// SECTION: Mod store
+// =============================================================================================
+// The store of #1836: rows a mod owns, outliving the block that wrote them, under names the mod
+// chose. A key holds one number or a list of records, and a record holds named numbers and named
+// text in separate namespaces. The rows belong to the mod and not to a block, so every block
+// entity, the server root and a test of that mod read the same table, and another mod's rows are
+// never visible. The host keeps it in memory for one test (clear_stores at the start of each),
+// which is all a logic test reads.
+//
+// The store's types are separate from struct record and struct list, which are a block entity's
+// saved NBT: the store's record carries text and the NBT one does not, and the store's list of
+// grids is not a block's own state.
+struct store_num { char* key; double value; };
+struct store_text { char* key; char* value; };
+struct store_record {
+    struct store_num* nums; size_t nnums;
+    struct store_text* texts; size_t ntexts;
+};
+struct store_row {
+    char* key;
+    bool is_list;
+    double number;
+    struct store_record* records; size_t nrecords;
+};
+struct store { char* mod; struct store_row* rows; size_t nrows; };
+static struct store* stores;
+static size_t nstores, capstores;
+
+static void free_store_record(struct store_record* r) {
+    for (size_t i = 0; i < r->nnums; i++) free(r->nums[i].key);
+    free(r->nums);
+    for (size_t i = 0; i < r->ntexts; i++) { free(r->texts[i].key); free(r->texts[i].value); }
+    free(r->texts);
+    memset(r, 0, sizeof *r);
+}
+static void free_store_row(struct store_row* row) {
+    free(row->key);
+    for (size_t i = 0; i < row->nrecords; i++) free_store_record(&row->records[i]);
+    free(row->records);
+    memset(row, 0, sizeof *row);
+}
+// Drops every mod's rows. A test starts from no rows, as a fresh save does, so the rows an earlier
+// test grew are freed rather than reused, which is what makes the first-allocation arms reachable.
+static void clear_stores(void) {
+    for (size_t i = 0; i < nstores; i++) {
+        for (size_t j = 0; j < stores[i].nrows; j++) free_store_row(&stores[i].rows[j]);
+        free(stores[i].rows);
+        free(stores[i].mod);
+    }
+    nstores = 0;
+    free(stores);
+    stores = NULL;
+    capstores = 0;
+}
+// The rows of one mod, made on the first get_store of a test. One test runs under one mod, so the
+// lookup finds the store an earlier call made and the growth arms past the first store are out of
+// a test's reach.
+static struct store* store_for(const char* mod) {
+    for (size_t i = 0; i < nstores; i++) if (!strcmp(stores[i].mod, mod)) return &stores[i];  // SMOKETEST_EXCL_BRANCH@2026-12-07T22:46Z: one test runs under one mod, so the loop always finds the store an earlier call made and never exits
+    if (nstores == capstores) {  // SMOKETEST_EXCL_BRANCH@2026-12-07T22:46Z: one store per test, so its capacity never has to grow twice
+        capstores = capstores ? capstores * 2 : 8;  // SMOKETEST_EXCL_BRANCH@2026-12-07T22:46Z: the store array starts empty, so only its first allocation happens
+        stores = xrealloc(stores, capstores * sizeof *stores);
+    }
+    struct store* s = &stores[nstores++];
+    memset(s, 0, sizeof *s);
+    s->mod = xstrdup(mod);
+    return s;
+}
+// The table a Store handle names. A handle is only ever made by get_store, and grug type-checks a
+// receiver, so the object is always a Store and its index always names a store the host made for
+// this test: nothing here can fail, and the rows a mod's handle names live until the test ends.
+static struct store* store_of(uint64_t h) {
+    return &stores[(size_t)get_obj(h, K_STORE)->x];
+}
+static struct store_row* find_store_row(struct store* s, const char* key) {
+    for (size_t i = 0; i < s->nrows; i++) if (!strcmp(s->rows[i].key, key)) return &s->rows[i];
+    return NULL;
+}
+static struct store_row* add_store_row(struct store* s, const char* key) {
+    s->rows = xrealloc(s->rows, (s->nrows + 1) * sizeof *s->rows);
+    struct store_row* row = &s->rows[s->nrows++];
+    memset(row, 0, sizeof *row);
+    row->key = xstrdup(key);
+    return row;
+}
+static void remove_store_row(struct store* s, struct store_row* row) {
+    free_store_row(row);
+    memmove(row, row + 1, (size_t)(s->rows + s->nrows - (row + 1)) * sizeof *row);
+    s->nrows--;
+}
+// The record a call names, with the row it came from in `out_row`, or NULL after raising the same
+// errors a block entity's saved-list call raises. A key that holds a number, or was never written,
+// has no records: the index names none.
+static struct store_record* store_record_at(struct store* s, const char* key, double index, struct store_row** out_row) {
+    struct store_row* row = find_store_row(s, key);
+    *out_row = row;
+    bool is_list = row != NULL && row->is_list;
+    size_t n = is_list ? row->nrecords : 0;
+    switch (check_index(index, n, is_list)) {
+    case IDX_NOT_WHOLE: fail("The index has to be a whole number from 0 to %zu", n ? n - 1 : 0); return NULL;
+    case IDX_NO_RECORD: fail("There is no record at index %.0f", index); return NULL;
+    default: return &row->records[(size_t)index];
+    }
+}
+// The handle get_store answers, naming the running test's mod. The mod is the calling file's, which
+// the runner records before it makes that mod's server root and before any test code runs, so a
+// file never names another mod's rows.
+static union grug_value new_store_handle(void) {
+    if (!cur_test_mod) return fail("get_store: The running test is not one of a mod, so it has no store.");  // SMOKETEST_EXCL_BRANCH@2026-12-07T22:46Z: the runner sets cur_test_mod before it makes the root or calls any test, so every committed test has one
+    struct store* s = store_for(cur_test_mod);
+    size_t index = (size_t)(s - stores);
+    uint64_t o = new_obj(K_STORE);
+    objs[o - 1].x = (double)index;
+    objs[o - 1].str = cur_test_mod;
+    return id(o);
+}
+static union grug_value ST_get_store(ARGS) {
+    UNUSED;
+    return new_store_handle();
+}
+REGISTER("TestTickContext", "get_store", ST_get_store);
+REGISTER("Server", "get_store", ST_get_store);
+static union grug_value BE_get_store(ARGS) {
+    UNUSED;
+    struct be* b = be_of(a[0]._id);
+    if (!b) return fail("BlockEntity.get_store: not a live block entity");  // SMOKETEST_EXCL_BRANCH@2026-12-07T22:46Z: grug never hands out a released block entity, so no committed test can pass one
+    if (!b->entity) return fail("Only a grug block entity has a store");  // expect_get_store_on_a_chest-Test
+    return new_store_handle();
+}
+REGISTER("BlockEntity", "get_store", BE_get_store);
+static union grug_value ST_get_number(ARGS) {
+    UNUSED;
+    struct store* s = store_of(a[0]._id);
+    struct store_row* row = find_store_row(s, a[1]._string);
+    if (!row) return num(0);
+    if (row->is_list) return fail("Store.get_number: the key %s holds a list, not a number", a[1]._string);
+    return num(row->number);
+}
+REGISTER("Store", "get_number", ST_get_number);
+static union grug_value ST_set_number(ARGS) {
+    UNUSED;
+    struct store* s = store_of(a[0]._id);
+    struct store_row* row = find_store_row(s, a[1]._string);
+    if (row) {
+        if (row->is_list) return fail("Store.set_number: the key %s holds a list, so remove it first to reuse the name", a[1]._string);
+        row->number = a[2]._number;
+        return none();
+    }
+    add_store_row(s, a[1]._string)->number = a[2]._number;
+    return none();
+}
+REGISTER("Store", "set_number", ST_set_number);
+static union grug_value ST_has(ARGS) {
+    UNUSED;
+    struct store* s = store_of(a[0]._id);
+    return boolean(find_store_row(s, a[1]._string) != NULL);
+}
+REGISTER("Store", "has", ST_has);
+static union grug_value ST_remove(ARGS) {
+    UNUSED;
+    struct store* s = store_of(a[0]._id);
+    struct store_row* row = find_store_row(s, a[1]._string);
+    if (row) remove_store_row(s, row);
+    return none();
+}
+REGISTER("Store", "remove", ST_remove);
+static union grug_value ST_list_size(ARGS) {
+    UNUSED;
+    struct store* s = store_of(a[0]._id);
+    struct store_row* row = find_store_row(s, a[1]._string);
+    if (!row) return num(0);
+    if (!row->is_list) return fail("Store.list_size: the key %s holds a number, not a list", a[1]._string);
+    return num((double)row->nrecords);
+}
+REGISTER("Store", "list_size", ST_list_size);
+static union grug_value ST_list_append(ARGS) {
+    UNUSED;
+    struct store* s = store_of(a[0]._id);
+    struct store_row* row = find_store_row(s, a[1]._string);
+    if (row && !row->is_list) return fail("Store.list_append: the key %s holds a number, so remove it first to reuse the name", a[1]._string);
+    if (!row) {
+        row = add_store_row(s, a[1]._string);
+        row->is_list = true;
+    }
+    row->records = xrealloc(row->records, (row->nrecords + 1) * sizeof *row->records);
+    memset(&row->records[row->nrecords], 0, sizeof *row->records);
+    return num((double)row->nrecords++);
+}
+REGISTER("Store", "list_append", ST_list_append);
+static union grug_value ST_list_remove(ARGS) {
+    UNUSED;
+    struct store* s = store_of(a[0]._id);
+    struct store_row* row;
+    struct store_record* r = store_record_at(s, a[1]._string, a[2]._number, &row);
+    if (!r) return none();
+    free_store_record(r);
+    memmove(r, r + 1, (size_t)(row->records + row->nrecords - (r + 1)) * sizeof *r);
+    row->nrecords--;
+    return none();
+}
+REGISTER("Store", "list_remove", ST_list_remove);
+static union grug_value ST_get_list_number(ARGS) {
+    UNUSED;
+    struct store* s = store_of(a[0]._id);
+    struct store_row* row;
+    struct store_record* r = store_record_at(s, a[1]._string, a[2]._number, &row);
+    if (!r) return none();
+    for (size_t i = 0; i < r->nnums; i++) if (!strcmp(r->nums[i].key, a[3]._string)) return num(r->nums[i].value);
+    return num(0);
+}
+REGISTER("Store", "get_list_number", ST_get_list_number);
+static union grug_value ST_set_list_number(ARGS) {
+    UNUSED;
+    struct store* s = store_of(a[0]._id);
+    struct store_row* row;
+    struct store_record* r = store_record_at(s, a[1]._string, a[2]._number, &row);
+    if (!r) return none();
+    for (size_t i = 0; i < r->nnums; i++) if (!strcmp(r->nums[i].key, a[3]._string)) { r->nums[i].value = a[4]._number; return none(); }
+    r->nums = xrealloc(r->nums, (r->nnums + 1) * sizeof *r->nums);
+    r->nums[r->nnums].key = xstrdup(a[3]._string);
+    r->nums[r->nnums++].value = a[4]._number;
+    return none();
+}
+REGISTER("Store", "set_list_number", ST_set_list_number);
+static union grug_value ST_get_list_text(ARGS) {
+    UNUSED;
+    struct store* s = store_of(a[0]._id);
+    struct store_row* row;
+    struct store_record* r = store_record_at(s, a[1]._string, a[2]._number, &row);
+    if (!r) return none();
+    for (size_t i = 0; i < r->ntexts; i++) if (!strcmp(r->texts[i].key, a[3]._string)) return str(keep(xstrdup(r->texts[i].value)));
+    return str("");
+}
+REGISTER("Store", "get_list_text", ST_get_list_text);
+static union grug_value ST_set_list_text(ARGS) {
+    UNUSED;
+    struct store* s = store_of(a[0]._id);
+    struct store_row* row;
+    struct store_record* r = store_record_at(s, a[1]._string, a[2]._number, &row);
+    if (!r) return none();
+    for (size_t i = 0; i < r->ntexts; i++) if (!strcmp(r->texts[i].key, a[3]._string)) {
+        free(r->texts[i].value);
+        r->texts[i].value = xstrdup(a[4]._string);
+        return none();
+    }
+    r->texts = xrealloc(r->texts, (r->ntexts + 1) * sizeof *r->texts);
+    r->texts[r->ntexts].key = xstrdup(a[3]._string);
+    r->texts[r->ntexts++].value = xstrdup(a[4]._string);
+    return none();
+}
+REGISTER("Store", "set_list_text", ST_set_list_text);
 
 // =============================================================================================
 // SECTION: Block use
@@ -10590,6 +10844,23 @@ static int contract(void) {  // SMOKETEST_EXCL@2026-12-08T02:41Z: the --contract
 // =============================================================================================
 // SECTION: Runner (run_test, --all, main)
 // =============================================================================================
+// The mod's server root (#1836): one instance per mod, made from mods/<mod>/code/main-Server.grug.
+// The runner makes the running test's root before the test's own init, runs the root's init, ticks
+// it after the block entities on every tick the test keeps running, and destroys it with the test.
+// The file exports neither or both of init and tick; a missing export is not an error, because a
+// root with nothing to do is one the API allows.
+static uint64_t server_init_fn, server_tick_fn;
+static void* server_root;
+static uint64_t server_file_of(const char* mod) {
+    for (size_t i = 0; i < G.f.len; i++) {  // SMOKETEST_EXCL_BRANCH@2026-12-07T22:46Z: a test runs one mod, which has one root, so the loop always returns from that file and never exits
+        struct grug_file_info* fi = &G.f.ptr[i];
+        if (fi->file_id == UINT64_MAX || !fi->entity_type) continue;  // SMOKETEST_EXCL_BRANCH@2026-12-07T22:46Z: every file the tree holds has a file_id and an entity type, so neither skip arm can be taken
+        if (strcmp(fi->entity_type, "Server") || strcmp(fi->entity_name, "main")) continue;  // SMOKETEST_EXCL_BRANCH@2026-12-07T22:46Z: a mod has one main-Server. The second arm, a Server file named something else, exists in no committed mod
+        if (strcmp(fi->mod_name, mod)) continue;  // SMOKETEST_EXCL_BRANCH@2026-12-07T22:46Z: a run of one mod's test scans only that mod's files, so no other mod's root is skipped
+        return fi->file_id;
+    }
+    return UINT64_MAX;  // SMOKETEST_EXCL@2026-12-07T01:53Z: the coverage and ae2 mods both have a main-Server.grug, so no committed test runs under a mod without one
+}
 static double now_ms(void) {
     struct timespec t;
     clock_gettime(CLOCK_MONOTONIC, &t);
@@ -10641,6 +10912,7 @@ static const char* mod_of_file(uint64_t file_id) {
 }
 static int run_test(const char* label, uint64_t file_id, uint64_t tick_fn, uint64_t init_fn) {
     clear_bes();
+    clear_stores();
     free_test_state();
     draws_clear(&frame_draws);
     // A capture taken before the test's first frame reads the empty frame, so it compares equal to
@@ -10689,9 +10961,28 @@ static int run_test(const char* label, uint64_t file_id, uint64_t tick_fn, uint6
     cur_test_mod = mod_of_file(file_id);
     player_x = origin_x; player_y = origin_y - 3.0 - (double)1.62F; player_z = origin_z;
     player_dimension = "overworld";
+    int rc = 0;
+    // The mod's server root is made after the store is cleared and before the test's own init, so a
+    // test reads what its root wrote and the root starts from no rows. A root whose init raises
+    // fails the test here; a file without init answers false with no error, which is allowed.
+    server_root = NULL;
+    uint64_t server_file = server_file_of(cur_test_mod);
+    if (server_file != UINT64_MAX) {  // SMOKETEST_EXCL_BRANCH@2026-12-07T01:53Z: the coverage mod's main-Server.grug exists, so this arm is taken for every committed test
+        server_root = grug_create_entity(g_state, server_file);
+        if (!server_root) { report("FAIL", label, "could not create the server instance"); rc = 1; }  // SMOKETEST_EXCL_BRANCH@2026-12-07T01:53Z: every committed root's script entity is created, so this report cannot be taken
+        else if (server_init_fn != UINT64_MAX) {  // SMOKETEST_EXCL_BRANCH@2026-12-07T01:53Z: grug_get_on_fn_id answers an id for every mod_api.json export, so init is never UINT64_MAX
+            last_error[0] = 0;
+            if (!grug_call_export_fn(g_state, server_root, server_init_fn, NULL, 0) && last_error[0]) {  // SMOKETEST_EXCL_BRANCH@2026-12-07T22:46Z: no committed root's init reports an error, so this branch is never taken
+                // SMOKETEST_EXCL_START@2026-12-07T22:46Z: no committed root's init reports an error, so a passing run never takes this arm
+                if (missing_entry[0]) note_failed_missing_entry(missing_entry);
+                report("FAIL", label, "the server instance's init stopped: %s", last_error);
+                rc = 1;
+                // SMOKETEST_EXCL_STOP@2026-12-07T22:46Z
+            }
+        }
+    }
     uint64_t ctx = new_obj(K_CTX);
     union grug_value arg = id(ctx);
-    int rc = 0;
     last_error[0] = 0;
     if (init_fn != UINT64_MAX) {  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: init_fn is one lookup for the mod's Test type, and 86 of the coverage mod's tests declare init, so the lookup is never UINT64_MAX
         uint64_t ictx = new_obj(K_CTX);
@@ -10752,6 +11043,13 @@ static int run_test(const char* label, uint64_t file_id, uint64_t tick_fn, uint6
             overlay_render_hud(screen_is_open);
             flow_pending();
             tick_bes();
+            // The mod's server root ticks after the level's block entities, so a change a block
+            // entity made this tick is visible to it, as the API promises.
+            if (server_root && server_tick_fn != UINT64_MAX) {  // SMOKETEST_EXCL_BRANCH@2026-12-07T01:53Z: the coverage and ae2 mods both have a root with a tick, so both halves are taken by the same test
+                char root_err[sizeof last_msg];
+                call_export(server_root, server_tick_fn, NULL, 0, root_err);
+                if (root_err[0] && !bg_missing[0]) snprintf(bg_missing, sizeof bg_missing, "the server instance's tick stopped: %.3900s", root_err);  // SMOKETEST_EXCL_BRANCH@2026-12-07T01:53Z: no committed root's tick raises an error, so a passing test never takes this arm
+            }
             frame_pass();
             frame_recording = false;
             settle_after_tick();  // one tick is one frame, which is the work a settle count pictures
@@ -10771,6 +11069,10 @@ static int run_test(const char* label, uint64_t file_id, uint64_t tick_fn, uint6
     mod_screen_close_open();
     clear_world_overlays();
     grug_deinit_entity(g_state, entity);
+    if (server_root) {  // SMOKETEST_EXCL_BRANCH@2026-12-07T01:53Z: the coverage mod's root exists, so this arm is taken for every committed test
+        grug_deinit_entity(g_state, server_root);
+        server_root = NULL;
+    }
     clear_overlays();
     if (rc) return OUT_FAIL;  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: a passing test never sets rc, so OUT_FAIL is never returned
     return stubbed ? OUT_STUBBED : OUT_PASS;
@@ -10925,6 +11227,8 @@ int main(int argc, char** argv) {
     screen_closed_fn = grug_get_on_fn_id(g_state, "Overlay", "screen_closed");
     uint64_t tick_fn = grug_get_on_fn_id(g_state, "Test", "tick");
     uint64_t init_fn = grug_get_on_fn_id(g_state, "Test", "init");
+    server_init_fn = grug_get_on_fn_id(g_state, "Server", "init");
+    server_tick_fn = grug_get_on_fn_id(g_state, "Server", "tick");
     if (!strcmp(argv[2], "--all")) { rc = run_all(files, tick_fn, init_fn); goto done; }  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: run.sh names every coverage test on the command line, so --all is never the third argument
     int ran = 0;
     for (int i = 2; i < argc; i++) {

@@ -904,6 +904,12 @@
 						}
 					]
 				},
+				"get_store": {
+					"description": "The store this mod's rows live in, reached through this block entity. The store belongs to the mod, not to the block: every block entity, every test context and the server instance of the same mod reads the same rows, and another mod's rows are never visible. This is how a block joins state that outlives it and that another block of the same mod owns.",
+					"return_type": {
+						"name": "Store"
+					}
+				},
 				"insert_item_into_inventory": {
 					"description": "Inserts up to amount of an item with the given damage into a block entity's inventory, returning how many were actually inserted. from_side is the side of this block entity the item arrives at, numbered as BuildCraft's Orientations: 0 is down, 1 up, 2 north, 3 south, 4 west and 5 east, the numbering add_item and offer_liquid carry: those two pass any number to the block entity unchanged, while this entry is the host's own routing and reports a from_side that is not one of those six whole numbers, inserting nothing, because truncating it would name a side the caller did not ask for. It selects the slots the reference's StackUtil.checkAvailableSlot offers, which tests the tile's sided interface before the inventory's size: a vanilla furnace offers its fuel slot 1 from below, its input slot 0 from above and its result slot 2 from every horizontal side, and a vanilla brewing stand offers its ingredient slot 3 from above and its bottle slots 0 to 2 from every other side. Every other inventory takes the size arms: a two-slot inventory takes slot 1 from a horizontal side and slot 0 from above or below, a three-slot inventory that is not the furnace takes slot 0 from above, slot 1 from below and nothing from a horizontal side, and any other inventory takes every slot. This is the reference's rule rather than the running game's own mapping: 1.20.6's WorldlyContainer offers a furnace its fuel slot from a horizontal side and its result slot from below, and a brewing stand a fifth fuel slot, which the port does not follow, so the answer is the same on every loader. Only the slots the block entity lets another block insert into are filled, which for an inventory declaring no such rule is every slot the side offers. insert is false when the caller only wants to know how many would fit, and true when the host is about to move the items, so a caller choosing where to send a stack asks first instead of filling a slot it then has to empty.",
 					"return_type": {
@@ -1524,6 +1530,31 @@
 				"engine_called": true
 				}
 			]
+		},
+		"Server": {
+			"description": "The mod's one instance for the server, created when the server starts and destroyed when it stops. init runs once, before the first tick, and tick once per server tick, after the level's block entities have ticked, so a change a block entity made in the same tick is visible here. It is not a block and has no position, so it is where work that belongs to the whole server rather than to one block goes, such as a network of blocks that no single block owns. The file is the mod's `code/main-Server.grug`; a mod with no such file has no server instance, and a file of that name that exports neither function does nothing.",
+			"export_functions": [
+				{
+					"name": "init",
+					"description": "Called once after the server instance is created, before its first tick. Member scope runs first and can only declare, so this is the first point at which the instance can call anything: it is where a server-wide state is started or a first value is written.",
+					"engine_called": true,
+					"parameters": []
+				},
+				{
+					"name": "tick",
+					"description": "Called once per server tick, after the level's block entities have ticked in that same tick. The instance has no context and no level: everything it reads and writes is the mod's store, which is why this is the place for work whose owner is the server rather than a position in a level.",
+					"engine_called": true,
+					"parameters": []
+				}
+			],
+			"methods": {
+				"get_store": {
+					"description": "The store this mod's rows live in, reached through the server instance so work that no block owns can keep its rows there. The store belongs to the mod, so the same rows are visible from every block entity, every test context and the server instance of that mod, and another mod's rows are never visible.",
+					"return_type": {
+						"name": "Store"
+					}
+				}
+			}
 		},
 		"Test": {
 			"description": "Utility functions for automated tests. The calls that drive or read a running test live on TestTickContext, handed to its tick(); the ones that describe the loader or the harness are methods of the test itself, called as me.method().",
@@ -5201,6 +5232,222 @@
 				}
 			}
 		},
+		"Store": {
+			"description": "A mod's own rows in the world save, reached from a context or entity of that mod with get_store(). A key is a name the mod chose and holds either one number or a list of records, and a record holds named numbers and named text. A key that was never written reads 0 as a number and has no records as a list, which is what a fresh save answers. A key keeps the kind it was written with: reading it as the other kind, or writing the other kind over it, is reported, so a mod that reuses a name by mistake is told instead of losing what it held, and remove frees the name for the other kind. The rows belong to the mod and are resolved from the calling file, so two mods that choose the same key names keep separate rows and no mod can read another's. This is shared state for a mod whose state has no single block to hang on, such as a network that many block entities belong to, and it outlives the blocks that wrote it.",
+			"methods": {
+				"get_list_number": {
+					"description": "The number stored under `field` in the record at `index`, or 0 when the record never stored that field, which is the default a fresh record answers. A record holds named numbers and named text in separate namespaces, so a text field of the same name is not read here. The index is checked as list_remove checks it: a fraction, a negative index, an index past a Java int and an index past the last record are reported.",
+					"return_type": {
+						"name": "number"
+					},
+					"parameters": [
+						{
+							"name": "key",
+							"type": {
+								"name": "string"
+							}
+						},
+						{
+							"name": "index",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "field",
+							"type": {
+								"name": "string"
+							}
+						}
+					]
+				},
+				"get_list_text": {
+					"description": "The text stored under `field` in the record at `index`, or an empty string when the record never stored that field, which is the default a fresh record answers. A record holds named numbers and named text in separate namespaces, so a number field of the same name is not read here. The index is checked as list_remove checks it: a fraction, a negative index, an index past a Java int and an index past the last record are reported.",
+					"return_type": {
+						"name": "string"
+					},
+					"parameters": [
+						{
+							"name": "key",
+							"type": {
+								"name": "string"
+							}
+						},
+						{
+							"name": "index",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "field",
+							"type": {
+								"name": "string"
+							}
+						}
+					]
+				},
+				"get_number": {
+					"description": "The number stored under `key`, or 0 when the key was never written or was removed. Reading a key that holds a list is reported, because a list's records are not a number row and a mod that reads the wrong kind is told instead of handed an arbitrary value.",
+					"return_type": {
+						"name": "number"
+					},
+					"parameters": [
+						{
+							"name": "key",
+							"type": {
+								"name": "string"
+							}
+						}
+					]
+				},
+				"has": {
+					"description": "Whether the key holds anything, a number or a list. A list a mod appended a record to and then removed every record from still counts as held, as does the list a mod created and appended nothing to yet; only a key that was never written or was removed answers false.",
+					"return_type": {
+						"name": "bool"
+					},
+					"parameters": [
+						{
+							"name": "key",
+							"type": {
+								"name": "string"
+							}
+						}
+					]
+				},
+				"list_append": {
+					"description": "Appends a record with no fields to the list under `key` and answers its index, which is the list's size before the append. A key that was never written starts a list this way. A key that holds a number is reported, so a mod that appends to a number is told rather than having the number replaced; remove the key first to reuse the name for the other kind.",
+					"return_type": {
+						"name": "number"
+					},
+					"parameters": [
+						{
+							"name": "key",
+							"type": {
+								"name": "string"
+							}
+						}
+					]
+				},
+				"list_remove": {
+					"description": "Removes the record at `index`, and the records after it move down one. A key that holds no list, a fraction, a negative index, an index past a Java int and an index past the last record are reported, as the block entity's saved-list call reports them. The key keeps existing as a list even when the last record goes, so list_size answers 0 and has stays true.",
+					"parameters": [
+						{
+							"name": "key",
+							"type": {
+								"name": "string"
+							}
+						},
+						{
+							"name": "index",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
+				"list_size": {
+					"description": "The number of records in the list under `key`, or 0 when the key was never written. A key that holds a number is reported, because its value is not a record count.",
+					"return_type": {
+						"name": "number"
+					},
+					"parameters": [
+						{
+							"name": "key",
+							"type": {
+								"name": "string"
+							}
+						}
+					]
+				},
+				"remove": {
+					"description": "Removes the key with its number or its records. Removing a key that holds nothing does nothing, so a mod may remove a key it is not sure it wrote. The name becomes free for a number or a list again.",
+					"parameters": [
+						{
+							"name": "key",
+							"type": {
+								"name": "string"
+							}
+						}
+					]
+				},
+				"set_list_number": {
+					"description": "Stores `value` under `field` in the record at `index`, replacing a number there and leaving a text field of the same name alone, because a record's numbers and text are separate namespaces. The index is checked as list_remove checks it: a fraction, a negative index, an index past a Java int and an index past the last record are reported.",
+					"parameters": [
+						{
+							"name": "key",
+							"type": {
+								"name": "string"
+							}
+						},
+						{
+							"name": "index",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "field",
+							"type": {
+								"name": "string"
+							}
+						},
+						{
+							"name": "value",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
+				"set_list_text": {
+					"description": "Stores `text` under `field` in the record at `index`, replacing text there and leaving a number field of the same name alone, because a record's numbers and text are separate namespaces. The index is checked as list_remove checks it: a fraction, a negative index, an index past a Java int and an index past the last record are reported.",
+					"parameters": [
+						{
+							"name": "key",
+							"type": {
+								"name": "string"
+							}
+						},
+						{
+							"name": "index",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "field",
+							"type": {
+								"name": "string"
+							}
+						},
+						{
+							"name": "text",
+							"type": {
+								"name": "string"
+							}
+						}
+					]
+				},
+				"set_number": {
+					"description": "Stores `value` under `key`, replacing the number the key held. Writing a key that holds a list is reported, so a mod that reuses a list's name for a number is told rather than having the records replaced; remove the key first to reuse the name for the other kind.",
+					"parameters": [
+						{
+							"name": "key",
+							"type": {
+								"name": "string"
+							}
+						},
+						{
+							"name": "value",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				}
+			}
+		},
 		"String": {
 			"description": "Functions on text that need no instance.",
 			"static_methods": {
@@ -6012,6 +6259,12 @@
 							}
 						}
 					]
+				},
+				"get_store": {
+					"description": "The store the running test's mod keeps its rows in, so a test reads the rows its own code wrote. The store belongs to the mod of the test file, the same rows every block entity and the server instance of that mod read, and it is emptied before every test starts. This is for testing a mod that keeps shared state; a test that needs scratch data of its own names keys no committed code uses.",
+					"return_type": {
+						"name": "Store"
+					}
 				},
 				"gui_height": {
 					"description": "Test only: the height of the open container screen's GUI, the same measure an overlay's click and render contexts get. A test with no container screen open answers 0. On a dedicated server it is forwarded to the joined client (#1094), so the measurement is that client's screen. Only legal on the context tick() was passed, while that call is running: a context saved for later is refused.",

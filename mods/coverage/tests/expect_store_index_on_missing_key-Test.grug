@@ -1,0 +1,8 @@
+# A key that was never written holds no records, so any record index on it names nothing and is
+# reported rather than answered from a list the mod never made.
+export tick(ctx: TestTickContext) {
+    store: Store = ctx.get_store()
+
+    ctx.expect_error("There is no record at index 0")
+    store.list_remove("missing", 0)
+}

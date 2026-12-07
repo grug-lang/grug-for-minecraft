@@ -53,6 +53,7 @@ export tick()
 .get_saved_list_size(name: string) number
 .get_saved_number(name: string) number
 .get_saved_string(name: string) Option[string]
+.get_store() Store
 .insert_item_into_inventory(item: Item, damage: number, amount: number, from_side: number, insert: bool) number
 .is_power_receiver() bool
 .is_slot_extractable(slot: number) bool
@@ -96,6 +97,11 @@ export screen_widget_changed(ctx: ScreenWidgetContext)
 export scroll(ctx: OverlayScrollContext)
 export world_binding(ctx: OverlayWorldBindingContext)
 export world_key(ctx: OverlayWorldKeyContext)
+
+## Server
+export init()
+export tick()
+.get_store() Store
 
 ## Test
 export init(ctx: TestInitContext)
@@ -419,6 +425,19 @@ Screen.new() Screen
 .y(index: number) number
 .z(index: number) number
 
+## Store
+.get_list_number(key: string, index: number, field: string) number
+.get_list_text(key: string, index: number, field: string) string
+.get_number(key: string) number
+.has(key: string) bool
+.list_append(key: string) number
+.list_remove(key: string, index: number)
+.list_size(key: string) number
+.remove(key: string)
+.set_list_number(key: string, index: number, field: string, value: number)
+.set_list_text(key: string, index: number, field: string, text: string)
+.set_number(key: string, value: number)
+
 ## String
 String.concat(first: string, second: string) string
 String.equals_ignore_case(text: string, other: string) bool
@@ -472,6 +491,7 @@ String.trim(text: string) string
 .get_player() Player
 .get_player_dimension() string
 .get_spawn_squares(radius: number) SpawnSquares
+.get_store() Store
 .gui_height() number
 .gui_left() number
 .gui_top() number

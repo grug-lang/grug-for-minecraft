@@ -1,0 +1,11 @@
+# A record index is a position in a list, so a fraction names nothing between two records and must
+# be reported rather than rounded to a record the caller did not mean.
+export tick(ctx: TestTickContext) {
+    store: Store = ctx.get_store()
+
+    store.list_append("grids")
+    store.list_append("grids")
+
+    ctx.expect_error("The index has to be a whole number from 0 to 1")
+    value: number = store.get_list_number("grids", 0.5, "channels")
+}
