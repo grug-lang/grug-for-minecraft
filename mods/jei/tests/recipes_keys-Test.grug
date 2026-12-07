@@ -9,8 +9,11 @@
 # (OverlayRenderContext.text_width), so a pass here proves the keys and not their picture. Only the
 # loader's own run proves the picture.
 
+query: string = "crafting table"
+
 started: bool = false
 opened: bool = false
+searched: bool = false
 waited: number = 0
 step: number = 0
 settled: number = 0
@@ -60,6 +63,22 @@ export tick(ctx: TestTickContext) {
     if not ctx.overlay_drawn() {
         waited = waited + 1
         ctx.assert(waited < 200, "A frame with the overlay should be drawn on the open screen.")
+        ctx.not_done()
+        return
+    }
+
+    # The list's first cell has to hold an item the index has a recipe for, and a search for the
+    # crafting table names one on every loader with item names; Alpha has none, so its field stays
+    # empty and its list keeps the order the index lists, whose first item is smeltable. The field
+    # gives the keyboard back before the recipe key can reach the list.
+    if not searched {
+        ctx.assert(ctx.click_screen(_field_x(ctx), _field_y(ctx), 1), "A right click on the field should clear it and focus it.")
+        if me.loader_name() != "a1.1.2_01-ornithe" {
+            _type(ctx, query)
+            ctx.assert(search_item_count(query) > 0, "The named item should be in the filtered list.")
+        }
+        ctx.assert(ctx.press_screen_key(256, false, false, true), "Escape should give the field's keyboard back.")
+        searched = true
         ctx.not_done()
         return
     }
@@ -220,6 +239,117 @@ local _list_open(ctx: TestTickContext) bool {
 
 local _cell_x(ctx: TestTickContext) number {
     return _grid_x(ctx) + 9
+}
+
+# The search field is a 20 pixel bar at the bottom of the grid, 6 pixels above the screen's edge.
+local _field_x(ctx: TestTickContext) number {
+    return _grid_x(ctx) + 5
+}
+
+local _field_y(ctx: TestTickContext) number {
+    return _screen_height(ctx) - 16
+}
+
+# The screen's height is not a test value, so it is read back from the centered container GUI.
+local _screen_height(ctx: TestTickContext) number {
+    return ctx.gui_top() * 2 + ctx.gui_height()
+}
+
+# Types a lower case text through the field's own character path, a space included.
+local _type(ctx: TestTickContext, text: string) {
+    index: number = 0
+    while index < String.length(text) {
+        letter: string = String.substring(text, index, index + 1)
+        ctx.assert(ctx.press_screen_key(_letter_code(letter), false, false, true), "A character should be taken while the field is focused.")
+        index = index + 1
+    }
+}
+
+# The code a press of the lower case letter answers, which is the upper case letter's character code,
+# and the space bar's own.
+local _letter_code(letter: string) number {
+    if letter == " " {
+        return 32
+    }
+    if letter == "a" {
+        return 65
+    }
+    if letter == "b" {
+        return 66
+    }
+    if letter == "c" {
+        return 67
+    }
+    if letter == "d" {
+        return 68
+    }
+    if letter == "e" {
+        return 69
+    }
+    if letter == "f" {
+        return 70
+    }
+    if letter == "g" {
+        return 71
+    }
+    if letter == "h" {
+        return 72
+    }
+    if letter == "i" {
+        return 73
+    }
+    if letter == "j" {
+        return 74
+    }
+    if letter == "k" {
+        return 75
+    }
+    if letter == "l" {
+        return 76
+    }
+    if letter == "m" {
+        return 77
+    }
+    if letter == "n" {
+        return 78
+    }
+    if letter == "o" {
+        return 79
+    }
+    if letter == "p" {
+        return 80
+    }
+    if letter == "q" {
+        return 81
+    }
+    if letter == "r" {
+        return 82
+    }
+    if letter == "s" {
+        return 83
+    }
+    if letter == "t" {
+        return 84
+    }
+    if letter == "u" {
+        return 85
+    }
+    if letter == "v" {
+        return 86
+    }
+    if letter == "w" {
+        return 87
+    }
+    if letter == "x" {
+        return 88
+    }
+    if letter == "y" {
+        return 89
+    }
+    if letter == "z" {
+        return 90
+    }
+    return 0
 }
 
 local _cell_y() number {
