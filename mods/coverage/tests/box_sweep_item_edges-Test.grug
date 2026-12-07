@@ -1,0 +1,63 @@
+# The room build sweeps item entities out of a box of sixteen blocks around the player and from
+# the wall bottom to the level's own top band (#2327). Each of the box's two bounds on each axis is
+# exercised by an item that lies just outside it, and one item inside proves the sweep still takes
+# what it should. The host's box is a point test with an exclusive upper bound, so the items outside
+# stay; a real loader's box query uses entity bounds, which is why this test runs on the smoketest.
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "smoketest" {
+        return
+    }
+    level: Level = ctx.get_client_level()
+    feet: Vec3 = ctx.get_player().position()
+    px: number = Math.floor(feet.x())
+    py: number = Math.floor(feet.y())
+    pz: number = Math.floor(feet.z())
+
+    sword: Item = item(resource_location("minecraft:diamond_sword"))
+    stack: ItemStack = item_stack(sword, 1, 1)
+
+    # Made but never spawned, so the sweep meets it and skips it before it spawned anything.
+    unspawned: ItemEntity = item_entity(level, px + 0.5, py + 0.5, pz + 0.5, stack)
+    ctx.assert(not level.find_item_entity(px + 0.5, py + 0.5, pz + 0.5, 1).has(), "An item entity that was never spawned should not be in the level.")
+
+    # One item inside the box, which the rebuild takes.
+    entity: ItemEntity = item_entity(level, px + 0.5, py + 0.5, pz + 0.5, stack)
+    entity.entity().set_delta_movement(Vec3.zero())
+    entity.entity().spawn(level)
+
+    # One item just below the low x bound and one just past the high x bound.
+    entity = item_entity(level, px - 17.5, py + 0.5, pz + 0.5, stack)
+    entity.entity().set_delta_movement(Vec3.zero())
+    entity.entity().spawn(level)
+    entity = item_entity(level, px + 17.5, py + 0.5, pz + 0.5, stack)
+    entity.entity().set_delta_movement(Vec3.zero())
+    entity.entity().spawn(level)
+
+    # One item below the wall bottom and one at the top bound, which the sweep leaves for the same
+    # reason: the upper one is exactly the first block the box does not reach.
+    entity = item_entity(level, px + 0.5, py - 5.5, pz + 0.5, stack)
+    entity.entity().set_delta_movement(Vec3.zero())
+    entity.entity().spawn(level)
+    entity = item_entity(level, px + 0.5, py + 58.5, pz + 0.5, stack)
+    entity.entity().set_delta_movement(Vec3.zero())
+    entity.entity().spawn(level)
+
+    # One item below the low z bound and one past the high z bound.
+    entity = item_entity(level, px + 0.5, py + 0.5, pz - 17.5, stack)
+    entity.entity().set_delta_movement(Vec3.zero())
+    entity.entity().spawn(level)
+    entity = item_entity(level, px + 0.5, py + 0.5, pz + 17.5, stack)
+    entity.entity().set_delta_movement(Vec3.zero())
+    entity.entity().spawn(level)
+
+    ctx.assert(level.count_item_entities(px + 0.5, py + 0.5, pz + 0.5, 1) == 1, "The inside item should exist before the rebuild.")
+    ctx.set_box_radius(2)
+
+    ctx.assert(level.count_item_entities(px + 0.5, py + 0.5, pz + 0.5, 1) == 0, "The inside item should be swept out.")
+    ctx.assert(level.count_item_entities(px - 17.5, py + 0.5, pz + 0.5, 0.5) == 1, "An item below the low x bound should stay.")
+    ctx.assert(level.count_item_entities(px + 17.5, py + 0.5, pz + 0.5, 0.5) == 1, "An item past the high x bound should stay.")
+    ctx.assert(level.count_item_entities(px + 0.5, py - 5.5, pz + 0.5, 0.5) == 1, "An item below the wall bottom should stay.")
+    ctx.assert(level.count_item_entities(px + 0.5, py + 58.5, pz + 0.5, 0.5) == 1, "An item at the top bound should stay.")
+    ctx.assert(level.count_item_entities(px + 0.5, py + 0.5, pz - 17.5, 0.5) == 1, "An item below the low z bound should stay.")
+    ctx.assert(level.count_item_entities(px + 0.5, py + 0.5, pz + 17.5, 0.5) == 1, "An item past the high z bound should stay.")
+}

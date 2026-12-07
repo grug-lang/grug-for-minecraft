@@ -1,0 +1,30 @@
+# Covers the toy scan's growth past its first allocation and its second allocation of scan records
+# (#2327): a floor wide enough that one scan keeps more than 64 squares, and enough scans in one
+# test that the stored scans outgrow the eight the first one allocates.
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "smoketest" {
+        return
+    }
+    level: Level = ctx.get_client_level()
+    feet: Vec3 = ctx.get_player().position()
+    px: number = Math.floor(feet.x())
+    py: number = Math.floor(feet.y())
+    pz: number = Math.floor(feet.z())
+
+    i: number = -6
+    while i <= 6 {
+        j: number = -6
+        while j <= 6 {
+            level.place_block(px + i, py - 1, pz + j, "minecraft:stone")
+            j = j + 1
+        }
+        i = i + 1
+    }
+
+    scans: number = 0
+    while scans < 10 {
+        squares: SpawnSquares = ctx.get_spawn_squares(6)
+        ctx.assert(squares.count() >= 64, "A scan over a 13 by 13 floor should keep more than 64 squares.")
+        scans = scans + 1
+    }
+}

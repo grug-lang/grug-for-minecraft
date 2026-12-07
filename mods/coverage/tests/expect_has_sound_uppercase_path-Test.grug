@@ -1,0 +1,7 @@
+# A sound path is lower case, so an upper case letter in it is not a sound name the game can hold.
+# The existing has_sound test puts the upper case in the namespace, so this one reaches the path.
+# See #2327.
+export tick(ctx: TestTickContext) {
+    ctx.expect_error("A sound name is a namespace, a colon and a path")
+    known: bool = has_sound("minecraft:Random")
+}

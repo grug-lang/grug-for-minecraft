@@ -2,9 +2,9 @@
 # what its block entity saved, so one block answers for the three cases a shape has to.
 #   mode 0: a collision box and no selection box, so the selection is the collision boxes.
 #   mode 1: the same collision box and a larger selection box, so the two differ.
-#   mode 2: the same collision box and, while "arm_bad" is 1, one box whose corners are the wrong
-#     way round. The test that expects that error arms it right before asking, so nothing else can
-#     spend it first.
+#   mode 2: the same collision box and, while "arm_bad" is 1 to 4, one box whose corners are the
+#     wrong way round: 1 is the x axis, 2 the y axis, 3 the z axis and 4 a selection box. Each test
+#     that expects that error arms its own case right before asking, so nothing else can spend it.
 #   mode 3: a selection box and no collision box, so entities pass through it but it can be clicked.
 export init(ctx: BlockInitContext) {
     ctx.set_hardness(1)
@@ -36,8 +36,23 @@ export shape(ctx: ShapeContext, world: Level, x: number, y: number, z: number) {
         ctx.add_selection_box(0.0, 0.0, 0.0, 1.0, 1.0, 1.0)
     }
 
+    # A box the host refuses, one axis at a time, so the test that expects the refusal can take
+    # each axis of the ordered check (#2327): 1 has x reversed, 2 y, 3 z.
     if be.get_saved_number("arm_bad") == 1 {
         be.set_saved_number("arm_bad", 0)
         ctx.add_collision_box(0.9, 0.9, 0.9, 0.1, 0.1, 0.1)
+    }
+    if be.get_saved_number("arm_bad") == 2 {
+        be.set_saved_number("arm_bad", 0)
+        ctx.add_collision_box(0.1, 0.9, 0.1, 0.9, 0.5, 0.9)
+    }
+    if be.get_saved_number("arm_bad") == 3 {
+        be.set_saved_number("arm_bad", 0)
+        ctx.add_collision_box(0.1, 0.1, 0.9, 0.9, 0.9, 0.5)
+    }
+    # The selection-box half of the same check has its own refusal text, so its own arm.
+    if be.get_saved_number("arm_bad") == 4 {
+        be.set_saved_number("arm_bad", 0)
+        ctx.add_selection_box(0.9, 0.9, 0.9, 0.1, 0.1, 0.1)
     }
 }

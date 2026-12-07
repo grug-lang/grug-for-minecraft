@@ -1,0 +1,30 @@
+# The host's entity stores grow by doubling, and a test that asks for more than the first allocation
+# is what takes the doubling arm (#2327). The first allocation holds 64 item entities, so 65 of them
+# in one tick grow the store once; the first mob allocation holds 16, so 17 mobs grow the other. The
+# counts are read back, so a store that lost one on the way fails here.
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "smoketest" {
+        return
+    }
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    sword: Item = item(resource_location("minecraft:diamond_sword"))
+    stack: ItemStack = item_stack(sword, 1, 1)
+
+    i: number = 0
+    entity: ItemEntity = item_entity(level, origin.x() + 0.5, origin.y() + 0.5, origin.z() + 0.5, stack)
+    while i < 65 {
+        entity = item_entity(level, origin.x() + 0.5, origin.y() + 0.5, origin.z() + 0.5, stack)
+        entity.entity().set_delta_movement(Vec3.zero())
+        entity.entity().spawn(level)
+        i = i + 1
+    }
+    ctx.assert(level.count_item_entities(origin.x(), origin.y(), origin.z(), 1) == 65, "65 item entities should all be in the level.")
+
+    j: number = 0
+    while j < 17 {
+        ctx.spawn_mob(level, "Pig", origin.x() + 3.5, origin.y(), origin.z() + 0.5)
+        j = j + 1
+    }
+    ctx.assert(level.count_mobs("passive") == 17, "17 mobs should all be in the level.")
+}

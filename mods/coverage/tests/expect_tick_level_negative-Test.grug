@@ -1,0 +1,8 @@
+# tick_level advances a number of ticks from zero up, so a negative count is reported rather than
+# reading as no work. See #2327.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+
+    ctx.expect_error("whole number from 0 to")
+    ctx.tick_level(level, -1)
+}

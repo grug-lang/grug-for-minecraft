@@ -1,0 +1,25 @@
+# Covers the two arms the explosion walk has around its blocks (#2327): an air entry a test wrote
+# is skipped rather than given a resistance, and a block only the weakest and strongest rays
+# disagree about is a draw the host cannot settle, so the run is STUBBED.
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "smoketest" {
+        return
+    }
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y()) + 20
+    z: number = Math.floor(origin.z())
+
+    # The air entry is a block the walk meets and skips; the glass beside the blast is broken.
+    level.place_block(x, y, z, "minecraft:air")
+    level.place_block(x + 1, y, z, "minecraft:glass")
+    level.explode(x + 1.5, y + 0.5, z + 0.5, 3)
+    ctx.assert(level.is_air(x + 1, y, z), "A power 3 blast should break the glass beside it.")
+
+    # A blast inside a glass block at power 0.2: the strongest ray breaks it and the weakest does
+    # not, which this host reports as a draw instead of guessing.
+    level.place_block(x + 10, y, z, "minecraft:glass")
+    level.explode(x + 10.5, y + 0.5, z + 0.5, 0.2)
+    ctx.assert(not level.is_air(x + 10, y, z), "A draw the host cannot settle should leave the glass standing.")
+}

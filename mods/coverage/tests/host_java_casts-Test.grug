@@ -1,0 +1,42 @@
+# Covers the host's Java casts (#2327). Color.rgb narrows each channel with Java's (int) cast and
+# does not range-check it, so a NaN channel is 0 and an infinite one saturates at each end of an
+# int. A seed at Long.MIN_VALUE takes the long cast's lower end without being a refused seed, and
+# the slot access truncates a NaN and both ends of an int the way GrugSlotAccess does, which the
+# host reports as STUBBED because no real adapter was asked (#1749, #2039).
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "smoketest" {
+        return
+    }
+    infinity: number = 10000000000.0
+    infinity = infinity * infinity
+    infinity = infinity * infinity
+    infinity = infinity * infinity
+    infinity = infinity * infinity
+    infinity = infinity * infinity
+    nan: number = infinity - infinity
+
+    shade: Color = Color.rgb(nan, infinity, 0 - infinity)
+    ctx.assert(equals(shade, shade), "A colour made from a NaN and the two infinities is still a colour.")
+
+    # -9223372036854775808.0 is the smallest seed Java's Random accepts, and the long cast maps it
+    # to Long.MIN_VALUE rather than saturating past it.
+    stream: Random = Random.new_seeded(-9223372036854775808.0)
+    ctx.assert(stream.next_int(2) < 2, "A seed at Long.MIN_VALUE should still make a stream.")
+
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x() + 5
+    y: number = origin.y() + 16
+    z: number = origin.z() + 5
+    level.place_block(x, y, z, "grug:coverage_slots_range")
+    be: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    ctx.assert(not be.is_slot_insertable(nan), "A NaN slot is no slot.")
+    ctx.assert(not be.is_slot_insertable(infinity), "An infinite slot is past every int.")
+    ctx.assert(not be.is_slot_insertable(0 - infinity), "A slot below every int is no slot.")
+
+    # A coordinate past a Java long saturates in the chunk the toy scan asks for, which is not one
+    # the test player may move into.
+    big: number = String.to_number("1e300").unwrap()
+    ctx.expect_error("TestTickContext.set_player_position: the chunk at")
+    ctx.set_player_position(big, 0, 0)
+}

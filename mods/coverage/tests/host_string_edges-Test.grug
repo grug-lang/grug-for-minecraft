@@ -1,0 +1,18 @@
+# Covers the string entries' edges (#2327): a substring of a multi-byte character, a case fold that
+# meets a code point outside ASCII, a hexadecimal number read with the p Java's parser wants and
+# refused without it, and an integer read far enough past an int that the read stops early.
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "smoketest" {
+        return
+    }
+    e_acute: string = String.from_character(233)
+    ctx.assert(String.substring(e_acute, 0, 1) == e_acute, "A one character substring of a two byte character should be the character.")
+
+    e_acute_upper: string = String.from_character(201)
+    ctx.assert(not String.equals_ignore_case(e_acute, e_acute_upper), "Two different accented letters should not match.")
+    ctx.assert(String.equals_ignore_case(e_acute, e_acute), "A character should match itself.")
+
+    ctx.assert(String.to_number("0x1p3").unwrap() == 8, "A hexadecimal float should read.")
+    ctx.assert(not String.to_number("0x10").has(), "A hexadecimal text without a p should be refused.")
+    ctx.assert(not String.to_integer("99999999999").has(), "A number past an int should be refused while it is read.")
+}

@@ -1,0 +1,32 @@
+# The room build sweeps the mobs standing in its area, and only that area: a mob just outside each
+# of the box's bounds has to survive the rebuild (#2327). The six passive mobs stand just outside
+# the two bounds of each axis, and the one hostile mob inside the box has to go. The count of the
+# outside category catches a sweep that takes one of them, and the inside category catches a sweep
+# that misses the one it should take. spawn_world_mob leaves the six out of the tracked list, so only
+# the area sweep can take them.
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "smoketest" {
+        return
+    }
+    level: Level = ctx.get_client_level()
+    feet: Vec3 = ctx.get_player().position()
+    px: number = Math.floor(feet.x())
+    py: number = Math.floor(feet.y())
+    pz: number = Math.floor(feet.z())
+
+    # Six passive mobs just outside the box, one past each bound, and one hostile mob inside it.
+    ctx.spawn_world_mob(level, "Pig", px - 17.5, py + 0.5, pz + 0.5)
+    ctx.spawn_world_mob(level, "Pig", px + 17.5, py + 0.5, pz + 0.5)
+    ctx.spawn_world_mob(level, "Pig", px + 0.5, py - 5.5, pz + 0.5)
+    ctx.spawn_world_mob(level, "Pig", px + 0.5, py + 58.5, pz + 0.5)
+    ctx.spawn_world_mob(level, "Pig", px + 0.5, py + 0.5, pz - 17.5)
+    ctx.spawn_world_mob(level, "Pig", px + 0.5, py + 0.5, pz + 17.5)
+    ctx.spawn_world_mob(level, "PigZombie", px + 2.5, py + 0.5, pz + 0.5)
+
+    ctx.assert(level.count_mobs("passive") == 6, "The six outside mobs should exist before the rebuild.")
+    ctx.assert(level.count_mobs("hostile") == 1, "The inside mob should exist before the rebuild.")
+    ctx.set_box_radius(2)
+
+    ctx.assert(level.count_mobs("passive") == 6, "A mob just outside the box should survive the rebuild.")
+    ctx.assert(level.count_mobs("hostile") == 0, "A mob inside the box should be swept out.")
+}

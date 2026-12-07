@@ -1,0 +1,18 @@
+# A neighbour that holds a block entity but no grug script, such as a vanilla chest, must be skipped
+# by notify_neighbors rather than asked for an export it does not have (#2327). The chest keeps its
+# block entity, which is what a mistaken call would have disturbed. Only the smoketest models a
+# vanilla container as a block entity a test can see, so the test runs there.
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "smoketest" {
+        return
+    }
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y() + 20
+
+    level.place_block(x, y, origin.z(), "minecraft:chest")
+    ctx.notify_neighbors(level, x - 1, y, origin.z())
+    ctx.assert(level.get_block(x, y, origin.z()) == "minecraft:chest", "The chest should survive a neighbour notification.")
+    ctx.assert(level.get_block_entity(x, y, origin.z()).has(), "The chest should keep its block entity.")
+}

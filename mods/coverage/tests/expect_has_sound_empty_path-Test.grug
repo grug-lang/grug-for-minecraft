@@ -1,0 +1,6 @@
+# A sound name needs a path after its colon, so a colon with nothing after it names no sound. See
+# #2327.
+export tick(ctx: TestTickContext) {
+    ctx.expect_error("A sound name is a namespace, a colon and a path")
+    known: bool = has_sound("minecraft:")
+}

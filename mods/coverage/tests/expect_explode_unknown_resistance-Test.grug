@@ -1,0 +1,17 @@
+# A vanilla block the host keeps no blast resistance for is reported rather than exploded with a
+# guessed number (#2327). The toy host has rows only for the blocks a committed test explodes, and
+# every real loader knows every block's own resistance, so only the smoketest can reach the report.
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "smoketest" {
+        return
+    }
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y()) + 20
+    z: number = Math.floor(origin.z())
+
+    level.place_block(x, y, z, "minecraft:dirt")
+    ctx.expect_error("the smoketest has no explosion resistance for minecraft:dirt")
+    level.explode(x + 0.5, y + 0.5, z + 0.5, 3)
+}

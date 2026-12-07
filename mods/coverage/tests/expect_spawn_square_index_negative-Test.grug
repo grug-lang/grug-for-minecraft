@@ -1,0 +1,8 @@
+# A negative index into a spawn-square scan names no square, so reading it is reported rather than
+# answered with a zero that a test could mistake for a coordinate at the origin (#2327). The scan of
+# radius zero is the player's own square, and no negative index names anything in it.
+export tick(ctx: TestTickContext) {
+    squares: SpawnSquares = ctx.get_spawn_squares(0)
+    ctx.expect_error("The index has to be a whole number from 0 to")
+    x: number = squares.x(-1)
+}

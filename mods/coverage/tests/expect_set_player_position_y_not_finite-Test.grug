@@ -1,0 +1,13 @@
+# A NaN y is the second coordinate the finite check reads, after a finite x. See #2327.
+export tick(ctx: TestTickContext) {
+    infinity: number = 10000000000.0
+    infinity = infinity * infinity
+    infinity = infinity * infinity
+    infinity = infinity * infinity
+    infinity = infinity * infinity
+    infinity = infinity * infinity
+    nan: number = infinity - infinity
+
+    ctx.expect_error("TestTickContext.set_player_position: The position has to be finite")
+    ctx.set_player_position(0, nan, 0)
+}

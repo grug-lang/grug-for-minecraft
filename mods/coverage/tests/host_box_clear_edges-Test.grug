@@ -1,0 +1,28 @@
+# Covers the room build's small-radius wall floor and the edges of the area it clears (#2327): a
+# radius of one puts the torch floor below the wall bottom, and a block outside the area in each of
+# the four sides or above its top is left standing rather than cleared.
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "smoketest" {
+        return
+    }
+    level: Level = ctx.get_client_level()
+    feet: Vec3 = ctx.get_player().position()
+    px: number = Math.floor(feet.x())
+    py: number = Math.floor(feet.y())
+    pz: number = Math.floor(feet.z())
+
+    level.place_block(px - 17, py, pz, "minecraft:stone")
+    level.place_block(px + 17, py, pz, "minecraft:stone")
+    level.place_block(px, py, pz - 17, "minecraft:stone")
+    level.place_block(px, py, pz + 17, "minecraft:stone")
+    level.place_block(px, py + 58, pz, "minecraft:stone")
+
+    # A radius of one is narrow enough that the torch floor sits below the wall bottom.
+    ctx.set_box_radius(1)
+
+    ctx.assert(level.get_block(px - 17, py, pz) == "minecraft:stone", "A block below the area in x should survive the clear.")
+    ctx.assert(level.get_block(px + 17, py, pz) == "minecraft:stone", "A block above the area in x should survive the clear.")
+    ctx.assert(level.get_block(px, py, pz - 17) == "minecraft:stone", "A block below the area in z should survive the clear.")
+    ctx.assert(level.get_block(px, py, pz + 17) == "minecraft:stone", "A block above the area in z should survive the clear.")
+    ctx.assert(level.get_block(px, py + 58, pz) == "minecraft:stone", "A block above the area's top should survive the clear.")
+}

@@ -1,0 +1,8 @@
+# A number read from a key the mod does not declare is reported rather than answered with a zero
+# that a test could mistake for a real number (#2327): the report names the mod and the key, and the
+# test's expect_error turns the report into the pass.
+export tick(ctx: TestTickContext) {
+    cfg: Config = ctx.get_config()
+    ctx.expect_error("mod coverage declares no option named nope.")
+    cfg.number("nope")
+}

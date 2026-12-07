@@ -1,0 +1,13 @@
+# Covers the hexadecimal spelling Java's parseDouble accepts with an uppercase X and P (#2327): the
+# first and second letters of the marker are read apart, and a hexadecimal text that carries a P but
+# no lowercase p is kept rather than refused.
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "smoketest" {
+        return
+    }
+    upper: Option[number] = String.to_number("0X1P3")
+    ctx.assert(upper.has(), "A hexadecimal number with an uppercase X and P should be a number.")
+    ctx.assert(upper.unwrap() == 8, "0X1P3 should read as 8.")
+    whole: Option[number] = String.to_number("0x10")
+    ctx.assert(not whole.has(), "A hexadecimal text without a binary exponent should be refused.")
+}

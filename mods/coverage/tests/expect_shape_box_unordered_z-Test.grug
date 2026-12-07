@@ -1,0 +1,20 @@
+# A box reversed along z is refused like the one reversed along x (#2327). The ordered check has an
+# arm per axis, and only the smoketest reads this host arm.
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "smoketest" {
+        return
+    }
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y() + 20
+    z: number = origin.z()
+
+    level.place_block(x, y, z, "grug:coverage_shape")
+    be: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    be.set_saved_number("mode", 2)
+    be.set_saved_number("arm_bad", 3)
+
+    ctx.expect_error("The box was not recorded")
+    ctx.block_collision(level, x, y, z, 0.3, 0.3, 0.3, 0.5, 0.5, 0.5)
+}

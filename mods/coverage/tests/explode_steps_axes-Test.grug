@@ -1,0 +1,33 @@
+# The explosion walk measures the gap from the blast to the block along each axis on its own
+# (#2327): a blast two blocks below a block, or two blocks past either side of it in z, still has
+# all three of its distances, and the nearest point it measures against is the block's face rather
+# than its centre. Each blast has one glass block in the world, so the walk meets nothing else and a
+# power of 3 breaks that glass easily.
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "smoketest" {
+        return
+    }
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y()) + 20
+    z: number = Math.floor(origin.z())
+
+    # The blast below the block, inside its column in x and z, so only the y gap is nonzero and it
+    # is the direction below the block.
+    level.place_block(x, y, z, "minecraft:glass")
+    level.explode(x + 0.5, y - 2.0, z + 0.5, 3)
+    ctx.assert(level.is_air(x, y, z), "A blast two blocks below should break the glass above it.")
+
+    # A blast two blocks north of the block, so the z gap is nonzero and the blast is on the block's
+    # low side.
+    level.place_block(x + 5, y, z, "minecraft:glass")
+    level.explode(x + 5.5, y + 0.5, z - 2.0, 3)
+    ctx.assert(level.is_air(x + 5, y, z), "A blast two blocks north should break the glass south of it.")
+
+    # A blast three blocks south of its block, past the far face, so the z gap is measured from that
+    # face and the blast is on the block's high side.
+    level.place_block(x + 10, y, z, "minecraft:glass")
+    level.explode(x + 10.5, y + 0.5, z + 3.0, 3)
+    ctx.assert(level.is_air(x + 10, y, z), "A blast three blocks south should break the glass north of it.")
+}
