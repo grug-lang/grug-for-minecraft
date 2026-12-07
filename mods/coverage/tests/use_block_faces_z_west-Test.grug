@@ -5,14 +5,11 @@
 # blocks away, inside every loader's reach: a z-dominant ray enters the near face and the held
 # cobblestone goes one block past the far side, while a west block entered on its east face places
 # at x minus one. The fixture declines the use, so the held block is what the click places. The face
-# the host picks from the player's eye is the smoketest's own model of the game's click, so only the
-# smoketest runs this test and the real loaders keep the game's own choice.
+# comes from GrugUseBlockFace.face, the one helper every loader's adapter calls, so all five place at
+# the same position and this test pins that agreement.
 step: number = 0
 
 export tick(ctx: TestTickContext) {
-    if me.loader_name() != "smoketest" {
-        return
-    }
     level: Level = ctx.get_client_level()
     origin: Vec3 = ctx.get_origin()
     x: number = origin.x()
