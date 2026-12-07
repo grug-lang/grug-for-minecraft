@@ -7,12 +7,14 @@ import net.grug.minecraft.core.GrugClientSavedNumbers;
 import net.grug.minecraft.core.GrugClientTestCalls;
 import net.grug.minecraft.core.GrugControlServer;
 import net.grug.minecraft.core.GrugLightSync;
+import net.grug.minecraft.core.GrugLinkArms;
 import net.grug.minecraft.core.GrugOverlayCalls;
 import net.grug.minecraft.core.GrugPlayerFloor;
 import net.grug.minecraft.core.GrugScreenCalls;
 import net.grug.minecraft.core.GrugSide;
 import net.grug.minecraft.core.GrugTestCamera;
 import net.grug.minecraft.core.GrugTestOrigin;
+import net.grug.minecraft.core.GrugTestPlayerDimension;
 import net.grug.minecraft.core.GrugTestPlayerMove;
 import net.grug.minecraft.core.GrugUseBlockFace;
 import net.grug.minecraft.core.GrugWorldRevision;
@@ -264,10 +266,19 @@ public class ServerForgeAdapter extends ForgeAdapter {
      * player is there (#2302, the rule #2242 added to b1.7.3-ornithe).
      */
     @Override
+    public boolean setDimensionForTest(String dimension) {
+        return travelToDimensionForTest(dimension, "TestTickContext.set_dimension");
+    }
+
+    @Override
+    public boolean setDimensionForTest(String dimension, String caller) {
+        return travelToDimensionForTest(dimension, caller);
+    }
+
     @GrugGenerated(
             "the no-server and no-player arms: a run that switches is on its server thread with a"
                     + " joined player")
-    public boolean setDimensionForTest(String dimension) {
+    private boolean travelToDimensionForTest(String dimension, String caller) {
         GrugLevelKey.Parsed parsed = GrugLevelKey.parse(dimension);
         MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
         ServerPlayer player = (ServerPlayer) testPlayer();
@@ -291,8 +302,7 @@ public class ServerForgeAdapter extends ForgeAdapter {
         if (player.level() != target) {
             return false;
         }
-        boolean arrived =
-                awaitClientDestination(player, target, false, "TestTickContext.set_dimension");
+        boolean arrived = awaitClientDestination(player, target, false, caller);
         // A later travel that fails must not drop an earlier one's pending restore: that restore's
         // client is still where its respawn left it, and the cleanup has to wait for it (#2242).
         travelRestorePending |= arrived;
@@ -432,18 +442,17 @@ public class ServerForgeAdapter extends ForgeAdapter {
      * reported.
      */
     private static Boolean askSettled(String ask, String caller) {
-        try {
-            return GrugControlForge.server().worldSettled(ask);
-        } catch (GrugControlServer.ControlException e) {
-            return travelAskFailed(e, caller);
-        }
+        return GrugLinkArms.callOrReport(
+                () -> GrugControlForge.server().worldSettled(ask),
+                caller + ": ",
+                (Boolean) null,
+                ServerForgeAdapter::travelAskFailed);
     }
 
     /** A travel's settle ask fails only when the joined client cannot answer it. */
     @GrugGenerated("a travel's settle ask fails only when the joined client cannot answer it")
-    private static Boolean travelAskFailed(GrugControlServer.ControlException e, String caller) {
-        Grug.hostFunctionErrorHappened(Grug.statePtr, caller + ": " + e.getMessage());
-        return null;
+    private static void travelAskFailed(String message) {
+        Grug.hostFunctionErrorHappened(Grug.statePtr, message);
     }
 
     /**
@@ -479,18 +488,13 @@ public class ServerForgeAdapter extends ForgeAdapter {
     @Override
     public void restorePlayerAfterTest() {
         boolean restored = GrugServerRun.restoreTestPlayer((ServerPlayer) testPlayer());
-        if (!travelRestorePending) {
-            return;
-        }
+        boolean wait = GrugTestPlayerDimension.restoreWaitNeeded(travelRestorePending, restored);
         // Cleared before the wait, so a wait that times out spends this test's one message and its
         // one timeout, and the next test does not pay for it again (#2302).
         travelRestorePending = false;
-        if (!restored) {
-            // The restore's own travel is already reported as an err, and its client is in the
-            // level the test left, so there is no destination to wait for.
-            return;
+        if (wait) {
+            awaitRestoredClient();
         }
-        awaitRestoredClient();
     }
 
     /**

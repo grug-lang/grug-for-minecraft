@@ -16,6 +16,7 @@ import net.grug.minecraft.core.GrugScreenCalls;
 import net.grug.minecraft.core.GrugSide;
 import net.grug.minecraft.core.GrugTestCamera;
 import net.grug.minecraft.core.GrugTestOrigin;
+import net.grug.minecraft.core.GrugTestPlayerDimension;
 import net.grug.minecraft.core.GrugTestPlayerMove;
 import net.grug.minecraft.core.GrugUseBlockFace;
 import net.grug.minecraft.core.GrugWorldRevision;
@@ -1007,8 +1008,17 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
      * that returns false or throws disarms that tolerance again.
      */
     @Override
-    @GrugGenerated("the no-player arm: a run that switches a player has one joined")
     public boolean setDimensionForTest(String dimension) {
+        return travelToDimensionForTest(dimension, "TestTickContext.set_dimension");
+    }
+
+    @Override
+    public boolean setDimensionForTest(String dimension, String caller) {
+        return travelToDimensionForTest(dimension, caller);
+    }
+
+    @GrugGenerated("the no-player arm: a run that switches a player has one joined")
+    private boolean travelToDimensionForTest(String dimension, String caller) {
         GrugLevelKey.Parsed parsed = GrugLevelKey.parse(dimension);
         if (parsed == null
                 || !parsed.numbered()
@@ -1038,8 +1048,7 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
             if (player.dimension != target) {
                 return false;
             }
-            travelled =
-                    awaitClientDestination(player, target, false, "TestTickContext.set_dimension");
+            travelled = awaitClientDestination(player, target, false, caller);
             // A later travel that fails must not drop an earlier one's pending restore: that
             // restore's client is still where its respawn left it, and the cleanup has to wait
             // for it (#2242).
@@ -1362,18 +1371,13 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
     public void restorePlayerAfterTest() {
         PlayerEntity player = (PlayerEntity) testPlayer();
         boolean restored = GrugServerRun.restoreTestPlayer(player);
-        if (!travelRestorePending) {
-            return;
-        }
+        boolean wait = GrugTestPlayerDimension.restoreWaitNeeded(travelRestorePending, restored);
         // Cleared before the wait, so a wait that times out spends this test's one message and its
         // one timeout, and the next test does not pay for it again (#2302).
         travelRestorePending = false;
-        if (!restored) {
-            // The restore's own travel is already reported as an err, and its client is in the
-            // level the test left, so there is no destination to wait for.
-            return;
+        if (wait) {
+            awaitRestoredClient(player);
         }
-        awaitRestoredClient(player);
     }
 
     /**
