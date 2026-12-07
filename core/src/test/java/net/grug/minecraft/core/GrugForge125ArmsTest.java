@@ -182,39 +182,33 @@ class GrugForge125ArmsTest {
     }
 
     @Test
-    void aSettlePollResendsTheBlocksOnlyForAMismatch() {
-        int[] blocks = {0};
-        int[] light = {0};
+    void aSettlePollNamesTheOneResendAnAnswerAllows() {
+        GrugForge125Arms.SettlePoll blocks = GrugForge125Arms.SettlePoll.RESEND_BLOCKS;
+        GrugForge125Arms.SettlePoll light = GrugForge125Arms.SettlePoll.RESEND_LIGHT;
+        GrugForge125Arms.SettlePoll settled = GrugForge125Arms.SettlePoll.SETTLED;
+        GrugForge125Arms.SettlePoll wait = GrugForge125Arms.SettlePoll.WAIT;
 
         // A mismatch resends the blocks and not the light, whose own rule waits for a settled
         // client (#1664, #1956).
-        assertFalse(
-                GrugForge125Arms.settlePoll(
-                        GrugSettleState.BLOCK_MISMATCH, true, () -> blocks[0]++, () -> light[0]++));
-        assertEquals(1, blocks[0]);
-        assertEquals(0, light[0]);
+        assertEquals(blocks, GrugForge125Arms.settlePoll(GrugSettleState.BLOCK_MISMATCH, true));
+        assertEquals(blocks, GrugForge125Arms.settlePoll(GrugSettleState.BLOCK_MISMATCH, false));
+        assertFalse(blocks.settled());
 
         // A draining client gets neither resend, whatever it owes.
-        assertFalse(
-                GrugForge125Arms.settlePoll(
-                        GrugSettleState.DRAINING, true, () -> blocks[0]++, () -> light[0]++));
-        assertEquals(1, blocks[0]);
-        assertEquals(0, light[0]);
+        assertEquals(wait, GrugForge125Arms.settlePoll(GrugSettleState.DRAINING, true));
+        assertEquals(wait, GrugForge125Arms.settlePoll(GrugSettleState.DRAINING, false));
+        assertFalse(wait.settled());
 
         // A settled poll that owes the region sends it and answers false; one that owes nothing
         // settles.
-        assertFalse(
-                GrugForge125Arms.settlePoll(
-                        GrugSettleState.SETTLED, true, () -> blocks[0]++, () -> light[0]++));
-        assertEquals(1, light[0]);
-        assertTrue(
-                GrugForge125Arms.settlePoll(
-                        GrugSettleState.SETTLED, false, () -> blocks[0]++, () -> light[0]++));
+        assertEquals(light, GrugForge125Arms.settlePoll(GrugSettleState.SETTLED, true));
+        assertFalse(light.settled());
+        assertEquals(settled, GrugForge125Arms.settlePoll(GrugSettleState.SETTLED, false));
+        assertTrue(settled.settled());
 
         // A failed ask still lets the light out, so the run is not held to its deadline for it.
-        assertFalse(GrugForge125Arms.settlePoll(null, true, () -> blocks[0]++, () -> light[0]++));
-        assertEquals(2, light[0]);
-        assertTrue(GrugForge125Arms.settlePoll(null, false, () -> blocks[0]++, () -> light[0]++));
+        assertEquals(light, GrugForge125Arms.settlePoll(null, true));
+        assertEquals(settled, GrugForge125Arms.settlePoll(null, false));
     }
 
     @Test

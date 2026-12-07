@@ -737,8 +737,26 @@ public class Grug125ServerAdapter extends Grug125Adapter {
                         Grug125ServerAdapter::forwardFailed,
                         null);
         GrugForge125Arms.heldIfSettled(asked, placedRegion);
-        return GrugForge125Arms.settlePoll(
-                asked, owed, () -> resendPlacedBlocks(region), this::resendLight);
+        GrugForge125Arms.SettlePoll poll = GrugForge125Arms.settlePoll(asked, owed);
+        resendForPoll(poll, region);
+        return poll.settled();
+    }
+
+    /**
+     * Performs the resend a settle poll named (#1664): the blocks a joined client lost go out
+     * again, and a light poll that owed the region sends it once the client has settled. The
+     * decision is core's, so this method only carries the two calls it can name.
+     */
+    @GrugGenerated(
+            "only a lost-block or still-draining answer reaches a resend arm, which no test can"
+                    + " make happen on purpose; the decision is core's"
+                    + " GrugForge125Arms.settlePoll")
+    private void resendForPoll(GrugForge125Arms.SettlePoll poll, String region) {
+        if (poll == GrugForge125Arms.SettlePoll.RESEND_BLOCKS) {
+            resendPlacedBlocks(region);
+        } else if (poll == GrugForge125Arms.SettlePoll.RESEND_LIGHT) {
+            resendLight();
+        }
     }
 
     /**
@@ -774,13 +792,12 @@ public class Grug125ServerAdapter extends Grug125Adapter {
                     box[5] + 1);
         }
         GrugServerRun.flushBlockChanges();
-        GrugLinkArms.deliver(
-                GrugControlServer125.starterPlayer(),
-                starter -> {
-                    for (int[] one : regions) {
-                        starter.playerNetServerHandler.sendPacket(buildMapChunkPacket(world, one));
-                    }
-                });
+        EntityPlayerMP starter = GrugControlServer125.starterPlayer();
+        if (starter != null) {
+            for (int[] one : regions) {
+                starter.playerNetServerHandler.sendPacket(buildMapChunkPacket(world, one));
+            }
+        }
         GrugWorldRevision.bump();
     }
 
