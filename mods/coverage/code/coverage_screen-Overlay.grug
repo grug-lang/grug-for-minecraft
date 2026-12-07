@@ -732,7 +732,7 @@ export screen_render(ctx: OverlayRenderContext) {
         } else if step == 8 {
             kept_render_ctx.unwrap().screen_serial()
         } else if step == 9 {
-            kept_render_ctx.unwrap().draw_item(probe_item, 0, 0)
+            kept_render_ctx.unwrap().draw_item(probe_item, 1, 0, 0)
         } else if step == 10 {
             kept_render_ctx.unwrap().draw_text("probe", 0, 0, Color.rgb(255, 255, 255))
         } else if step == 11 {

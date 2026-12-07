@@ -28,7 +28,8 @@
         "grug.server.mixins.json",
         "grug.placed.mixins.json",
         "grug.block.mixins.json",
-        "grug.random_ticks.mixins.json"
+        "grug.random_ticks.mixins.json",
+        "grug.recipes.mixins.json"
     ],
     "depends": {
         "minecraft": "1.0.0-beta.7.3",

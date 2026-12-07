@@ -11,6 +11,8 @@ import net.grug.minecraft.core.GrugLightSweep;
 import net.grug.minecraft.core.GrugLightSync;
 import net.grug.minecraft.core.GrugLinkArms;
 import net.grug.minecraft.core.GrugOperatorStatus;
+import net.grug.minecraft.core.GrugRecipeBook;
+import net.grug.minecraft.core.GrugRecipeBookAdapter;
 import net.grug.minecraft.core.GrugRenderSettle;
 import net.grug.minecraft.core.GrugSavedDataSync;
 import net.grug.minecraft.core.GrugSide;
@@ -99,7 +101,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
-public class StationApiAdapter implements ModLoaderAdapter {
+public class StationApiAdapter extends GrugRecipeBookAdapter implements ModLoaderAdapter {
 
     /**
      * This loader's directory under {@code loaders/}, which names the screenshot references it
@@ -2179,6 +2181,21 @@ public class StationApiAdapter implements ModLoaderAdapter {
     public boolean registersModRecipes() {
         // InitListener hands the mods' data/<namespace>/recipes tree to StationAPI to parse.
         return true;
+    }
+
+    /**
+     * The recipe screen's index, built the first time a recipe call asks for it and kept for the
+     * run. Beta 1.7.3 registers its recipes once, in the crafting and smelting tables and the
+     * furnace's burn table, so nothing can make the index stale.
+     */
+    private GrugRecipeBook recipeBook;
+
+    @Override
+    protected GrugRecipeBook recipeBook() {
+        if (recipeBook == null) {
+            recipeBook = StationApiRecipeIndex.build();
+        }
+        return recipeBook;
     }
 
     @Override

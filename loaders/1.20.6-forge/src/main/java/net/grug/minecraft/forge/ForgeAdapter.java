@@ -12,6 +12,8 @@ import net.grug.minecraft.core.GrugItemSearch;
 import net.grug.minecraft.core.GrugLightSync;
 import net.grug.minecraft.core.GrugLinkArms;
 import net.grug.minecraft.core.GrugOperatorStatus;
+import net.grug.minecraft.core.GrugRecipeBook;
+import net.grug.minecraft.core.GrugRecipeBookAdapter;
 import net.grug.minecraft.core.GrugRenderSettle;
 import net.grug.minecraft.core.GrugSavedDataSync;
 import net.grug.minecraft.core.GrugTestBox;
@@ -110,7 +112,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
-public abstract class ForgeAdapter implements ModLoaderAdapter {
+public abstract class ForgeAdapter extends GrugRecipeBookAdapter implements ModLoaderAdapter {
     /**
      * This loader's directory under {@code loaders/}, which names the screenshot references it
      * produces.
@@ -2179,6 +2181,29 @@ public abstract class ForgeAdapter implements ModLoaderAdapter {
         // Forge's own recipe manager does the work, because grug adds a pack whose data side is the
         // mods' data/<namespace> trees, so the level's RecipeManager loads grug:recipes/... itself.
         return true;
+    }
+
+    /**
+     * The recipe index of the level this adapter draws on, built the first time a recipe call asks
+     * for it and kept until the level changes. A client in a menu has no level and answers no
+     * category; a joined client's own level holds the recipes the server sent it, which is what the
+     * overlay draws.
+     */
+    private GrugRecipeBook recipeBook;
+
+    private Level recipeBookLevel;
+
+    @Override
+    protected GrugRecipeBook recipeBook() {
+        Level level = (Level) getLevel();
+        if (level == null) {
+            return GrugRecipeBook.of(new ArrayList<>());
+        }
+        if (recipeBook == null || recipeBookLevel != level) {
+            recipeBook = ForgeRecipeIndex.build(level);
+            recipeBookLevel = level;
+        }
+        return recipeBook;
     }
 
     @Override
