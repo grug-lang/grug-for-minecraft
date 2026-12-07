@@ -58,6 +58,7 @@ import javax.imageio.ImageIO;
 public final class GrugOverlayHost {
 
     private static ItemRenderer renderItem = null;
+    private static int probePasses = 0;
 
     @GrugGenerated("utility class: never instantiated")
     private GrugOverlayHost() {}
@@ -166,10 +167,32 @@ public final class GrugOverlayHost {
         // capability, or the lighting, off for the rest of the session (#1144). The lighting is
         // turned on inside the try that turns it off, so a throw from turning it on is put back
         // the same way.
+        // PROBE, throwaway branch only: the state the item draw starts from, once per pass, so a
+        // per-frame change is named rather than guessed at.
+        if (probePasses < 40) {
+            System.out.println(
+                    "PROBE pass "
+                            + probePasses
+                            + " depth="
+                            + GL11.glIsEnabled(GL11.GL_DEPTH_TEST)
+                            + " cull="
+                            + GL11.glIsEnabled(GL11.GL_CULL_FACE)
+                            + " blend="
+                            + GL11.glIsEnabled(GL11.GL_BLEND)
+                            + " alpha="
+                            + GL11.glIsEnabled(GL11.GL_ALPHA_TEST)
+                            + " light="
+                            + GL11.glIsEnabled(GL11.GL_LIGHTING)
+                            + " items="
+                            + geometry.items().size());
+            probePasses = probePasses + 1;
+        }
         boolean normalized = GL11.glIsEnabled(GL11.GL_NORMALIZE);
         boolean rescaled = GL11.glIsEnabled(GL12.GL_RESCALE_NORMAL);
+        boolean depthTest = GL11.glIsEnabled(GL11.GL_DEPTH_TEST);
         GL11.glDisable(GL11.GL_NORMALIZE);
         GL11.glDisable(GL12.GL_RESCALE_NORMAL);
+        GL11.glDisable(GL11.GL_DEPTH_TEST);
         try {
             try {
                 // Inside the try whose finally turns it off, so a throw from turning it on is
@@ -199,6 +222,7 @@ public final class GrugOverlayHost {
         } finally {
             if (normalized) GL11.glEnable(GL11.GL_NORMALIZE);
             if (rescaled) GL11.glEnable(GL12.GL_RESCALE_NORMAL);
+            if (depthTest) GL11.glEnable(GL11.GL_DEPTH_TEST);
         }
         drawTexts(minecraft, geometry.texts());
         for (GrugScreenBox box : geometry.boxes()) {

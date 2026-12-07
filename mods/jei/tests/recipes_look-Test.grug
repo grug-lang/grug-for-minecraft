@@ -27,6 +27,8 @@ retry_at: number = 0
 closing: number = 0
 last_screen: Option[Screenshot] = Option.new()
 last_tabs: Option[Screenshot] = Option.new()
+probe_prev: Option[Screenshot] = Option.new()
+probe_step: number = 0
 
 export init(ctx: TestInitContext) {
     # A loader that reads the back buffer can serve a capture a frame drawn several ticks ago, so
@@ -168,6 +170,18 @@ export tick(ctx: TestTickContext) {
     # apart: the older loaders read the back buffer. The wait compares the crops with `same_as`,
     # the exact comparison the goldens below perform.
     if ctx.current_tick() < retry_at + 30 {
+        ctx.not_done()
+        return
+    }
+    # PROBE, throwaway branch only: one sample of the strip around the grid icons per tick for 120
+    # ticks, printing the tick each time it changes, so the period of the flake is read from the run.
+    if probe_step < 120 {
+        strip: Screenshot = ctx.screenshot().capture(_probe_left(), _probe_top(), _probe_right(), _probe_bottom())
+        if probe_prev.has() and not strip.same_as(probe_prev.unwrap()) {
+            print2("PROBE strip changed at tick", ctx.current_tick())
+        }
+        probe_prev.set(strip)
+        probe_step = probe_step + 1
         ctx.not_done()
         return
     }
@@ -507,4 +521,22 @@ local _letter_code(letter: string) number {
         return 90
     }
     return 0
+}
+
+# PROBE, throwaway branch only: the strip around the crafting grid's first row of icons, where the
+# samples differ.
+local _probe_left() number {
+    return _panel_left() + 100
+}
+
+local _probe_top() number {
+    return _panel_top() + 100
+}
+
+local _probe_right() number {
+    return _probe_left() + 140
+}
+
+local _probe_bottom() number {
+    return _probe_top() + 70
 }
