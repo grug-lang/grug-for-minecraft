@@ -510,12 +510,12 @@ public final class GrugServerRun {
      * Holds the run's own player at the height the run keeps them at, at the head of the game's
      * player tick (#2395).
      *
-     * <p>The game's tick ends with the container reach check, which closes a screen whose block
-     * the player has moved more than eight blocks from. A joined client at the test speed falls
-     * while a forwarded call freezes the server, the server applies those moves when its
-     * connection ticks, and the check then read the fallen height before this run's hold had put
-     * the player back, so a screen a test had just opened was closed on the next tick. Holding at
-     * the head of the tick makes the game's check read the height the run holds the player at.
+     * <p>The game's tick ends with the container reach check, which closes a screen whose block the
+     * player has moved more than eight blocks from. A joined client at the test speed falls while a
+     * forwarded call freezes the server, the server applies those moves when its connection ticks,
+     * and the check then read the fallen height before this run's hold had put the player back, so
+     * a screen a test had just opened was closed on the next tick. Holding at the head of the tick
+     * makes the game's check read the height the run holds the player at.
      */
     public static void holdBeforeGameTick(PlayerEntity player) {
         if (player == GrugCore.getAdapter().testPlayer()) {

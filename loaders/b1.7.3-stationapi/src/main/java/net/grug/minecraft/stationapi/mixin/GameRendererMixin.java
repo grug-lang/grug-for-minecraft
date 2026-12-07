@@ -31,6 +31,34 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  */
 @Mixin(GameRenderer.class)
 public class GameRendererMixin {
+    // Temporary (#2395): the interval between run-loop frames, which is what decides whether the
+    // client's clock at 10x can turn the capture's 20 ticks into two frames. This must not land.
+    @Unique private static long grug$frameStampNanos;
+    @Unique private static int grug$framesSinceStamp;
+
+    @Unique
+    private static void grug$stampFrameInterval() {
+        long now = System.nanoTime();
+        if (grug$frameStampNanos == 0) {
+            grug$frameStampNanos = now;
+            return;
+        }
+        grug$framesSinceStamp++;
+        long elapsed = now - grug$frameStampNanos;
+        if (elapsed < 5_000_000_000L) return;
+        double frames = grug$framesSinceStamp;
+        double seconds = elapsed / 1_000_000_000.0;
+        System.out.println(
+                "[GRUG CI] client frames "
+                        + String.format("%.1f", frames / seconds)
+                        + "/s, interval "
+                        + String.format("%.1f", 1000.0 * seconds / frames)
+                        + " ms ("
+                        + grug$framesSinceStamp
+                        + " frames)");
+        grug$frameStampNanos = now;
+        grug$framesSinceStamp = 0;
+    }
     @Inject(method = "onFrameUpdate(F)V", at = @At("RETURN"))
     private void grug$onFrameRendered(CallbackInfo ci) {
         Minecraft minecraft = (Minecraft) FabricLoader.getInstance().getGameInstance();
@@ -52,6 +80,7 @@ public class GameRendererMixin {
      */
     @Inject(method = "onFrameUpdate(F)V", at = @At("HEAD"), cancellable = true)
     private void grug$skipUnwantedFrame(float partialTicks, CallbackInfo ci) {
+        grug$stampFrameInterval();
         // Outside every display list, which is where a texture a chunk compile created is really
         // uploaded (GrugPendingUploads, #1096).
         net.grug.minecraft.stationapi.client.GrugModelRenderer.flushPendingUploads();

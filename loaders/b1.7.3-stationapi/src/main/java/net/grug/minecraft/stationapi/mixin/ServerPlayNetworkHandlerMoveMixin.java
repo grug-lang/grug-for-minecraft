@@ -130,6 +130,7 @@ public abstract class ServerPlayNetworkHandlerMoveMixin implements GrugDimension
         if (!this.grug$replaying) {
             state.observePacket(grug$nowMillis());
             if (!state.isArmed()) {
+                System.out.println("[GRUG CI] travel guard disarmed by its budget");
                 return;
             }
         }
@@ -161,6 +162,20 @@ public abstract class ServerPlayNetworkHandlerMoveMixin implements GrugDimension
             double dy = packet.y - this.player.y;
             double dz = packet.z - this.player.z;
             if (dx * dx + dy * dy + dz * dz > 100.0) {
+                // Temporary (#2395): what the guard saw when an over-limit move arrived, answered
+                // or not, so a kick names the arm state it reached. This must not land.
+                System.out.println(
+                        "[GRUG CI] far move: client at "
+                                + packet.x + ", " + packet.y + ", " + packet.z
+                                + ", server at " + this.player.x + ", " + this.player.y + ", "
+                                + this.player.z
+                                + ", target at " + this.teleportTargetX + ", "
+                                + this.teleportTargetY + ", " + this.teleportTargetZ
+                                + ", teleported " + this.teleported
+                                + ", landing " + this.grug$landing
+                                + ", replaying " + this.grug$replaying
+                                + ", armed " + state.isArmed()
+                                + ", tolerated " + state.tolerated());
                 if (state.tolerateOverLimit(grug$nowMillis())) {
                     System.out.println(
                             "[GRUG CI] tolerated move "
@@ -202,6 +217,9 @@ public abstract class ServerPlayNetworkHandlerMoveMixin implements GrugDimension
             return;
         }
         state.moveInLimit(hasPosition, grug$nowMillis());
+        if (!state.isArmed()) {
+            System.out.println("[GRUG CI] travel guard disarmed by its calm window");
+        }
     }
 
     /**
