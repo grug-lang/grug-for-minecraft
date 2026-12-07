@@ -489,6 +489,11 @@ public class ServerStationApiAdapter extends StationApiAdapter {
      * Puts this server's copy of the test player back where the snap found them, through the
      * teleport that carries the joined client's camera back too. The inherited answer restores a
      * client's own player and has none here, so a dedicated server has to restore its own copy.
+     *
+     * <p>The restore arms the handler's move tolerance first, because the client's moves from the
+     * capture that froze the server before it arrive after this teleport. The next test's reset
+     * ends that arm, and the snap the runner makes after the reset arms another, so the arm the
+     * server reads the burst under is still a teleport's own (#2395).
      */
     @Override
     public void restorePlayerAfterTest() {
@@ -1088,9 +1093,10 @@ public class ServerStationApiAdapter extends StationApiAdapter {
      * Drops a give the joined client sent for the test that just ended, so the next test starts
      * with the inventory its reset cleared rather than an item that give added (#1144). The queue
      * lives in core's server, and only this loader holds that server. The same reset disarms a
-     * server-teleport tolerance still open from the test that just ended, so this test's own moves
-     * keep the game's own check rather than being resynced, and the clear of a stale move's fall
-     * stays inside the teleport it belongs to (#2273, #2395).
+     * server-teleport tolerance still open from the test that just ended, so a real fall or an
+     * ordinary over-limit move in this test keeps the game's own check. The snap is made after this
+     * reset, so its arm is the one tolerance this test starts with, and the clear of a stale move's
+     * fall stays inside the teleport it belongs to (#2273, #2395).
      */
     @Override
     public void forgetQueuedGivesForTest() {

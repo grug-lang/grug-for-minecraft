@@ -2021,9 +2021,6 @@ public class GrugTestRunner {
         // park in the window's corner until it asks for a point of its own.
         GrugRunWindow.forgetParkPoint();
 
-        // Before the init, the room and the first get_origin answer, so the player is already at
-        // the centre of their block with a level view when any of them looks. See #609.
-        boxBuilder.snapPlayer();
         boxBuilder.resetPlayerInventory();
         // With the hotbar, the health a test can take from the player goes back too: the hearts are
         // part of the HUD a capture draws, and a client that owns its own player keeps the health a
@@ -2036,6 +2033,11 @@ public class GrugTestRunner {
         // land in the fresh inventory and the test that starts here reads its own starting state.
         // See #1144.
         boxBuilder.forgetQueuedGivesForTest();
+        // After that reset, which also ends the teleport tolerance the previous test's restore
+        // left, so the snap arms after it and its own arm is open when the joined client echoes the
+        // snap (#2395). Before the init, the room and the first get_origin answer, so the player is
+        // already at the centre of their block with a level view when any of them looks. See #609.
+        boxBuilder.snapPlayer();
         // A press the previous test queued but the game never delivered would land in this test's
         // first tick, which then sees a key it never pressed. See #1926.
         boxBuilder.forgetQueuedGameKeysForTest();

@@ -776,7 +776,10 @@ class GrugTestRunnerTest {
         // chat line it printed, which is still drawn while its background fades over 200 ticks
         // (#1940). The reset is the runner's own, so this pins the seam it asks and the order it
         // asks in: after the inventory reset, so the player's inventory is clean before the give
-        // queue is dropped, and the key queue and the chat beside it.
+        // queue is dropped, and the key queue and the chat beside it. The snap comes after the give
+        // reset because that reset also ends the teleport tolerance the previous test's restore
+        // left, and the snap's own arm has to outlive the reset to answer the echo it sends
+        // (#2395).
         Map<String, Long> files = new LinkedHashMap<>();
         files.put("mymod/code/a-Test.grug", 1L);
         files.put("mymod/code/b-Test.grug", 2L);
@@ -804,6 +807,11 @@ class GrugTestRunnerTest {
                             }
 
                             @Override
+                            public void snapPlayer() {
+                                reset.add("snap");
+                            }
+
+                            @Override
                             public void forgetQueuedGameKeysForTest() {
                                 reset.add("keys");
                             }
@@ -824,19 +832,23 @@ class GrugTestRunnerTest {
                         1);
 
         runner.tick(null);
-        assertEquals(List.of("inventory", "achievements", "gives", "keys", "chat", "room"), reset);
+        assertEquals(
+                List.of("inventory", "achievements", "gives", "snap", "keys", "chat", "room"),
+                reset);
         runner.tick(null);
         assertEquals(
                 List.of(
                         "inventory",
                         "achievements",
                         "gives",
+                        "snap",
                         "keys",
                         "chat",
                         "room",
                         "inventory",
                         "achievements",
                         "gives",
+                        "snap",
                         "keys",
                         "chat",
                         "room"),
@@ -4256,7 +4268,7 @@ class GrugTestRunnerTest {
         files.put("mymod/code/b-Test.grug", 2L);
         List<String> log = runWithSweepLog(new FakeOps(), files);
         assertEquals(
-                List.of("snap", "reset", "build", "sweep", "snap", "reset", "build", "sweep"), log);
+                List.of("reset", "snap", "build", "sweep", "reset", "snap", "build", "sweep"), log);
     }
 
     @Test
@@ -4264,7 +4276,7 @@ class GrugTestRunnerTest {
         FakeOps ops = new FakeOps();
         ops.onCall = () -> abortWithHostFunctionError(ops, "boom", "boom happened");
         List<String> log = runWithSweepLog(ops, Map.of("mymod/code/a-Test.grug", 1L));
-        assertEquals(List.of("snap", "reset", "build", "sweep"), log);
+        assertEquals(List.of("reset", "snap", "build", "sweep"), log);
     }
 
     @Test
@@ -4272,7 +4284,7 @@ class GrugTestRunnerTest {
         FakeOps ops = new FakeOps();
         ops.completed = false;
         List<String> log = runWithSweepLog(ops, Map.of("mymod/code/a-Test.grug", 1L));
-        assertEquals(List.of("snap", "reset", "build", "sweep"), log);
+        assertEquals(List.of("reset", "snap", "build", "sweep"), log);
     }
 
     @Test
@@ -4281,7 +4293,7 @@ class GrugTestRunnerTest {
         int[] calls = {0};
         ops.onCall = () -> GrugTestState.testNotDone = ++calls[0] < 3;
         List<String> log = runWithSweepLog(ops, Map.of("mymod/code/a-Test.grug", 1L));
-        assertEquals(List.of("snap", "reset", "build", "sweep"), log);
+        assertEquals(List.of("reset", "snap", "build", "sweep"), log);
     }
 
     @Test
