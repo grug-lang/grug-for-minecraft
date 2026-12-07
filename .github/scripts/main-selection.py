@@ -36,7 +36,8 @@ the diff reaches, so only a pull request reads it. ``core/``, ``mod_api.json``,
 ``loaders/1.20.6-forge/`` and the installed launch answer true, because that leg is the only run with
 another mod beside grug and a change there is green on every development and plain installed leg
 until it reddens this one (#2397, #2406). Every other path answers false, and an empty or unreadable
-diff answers true: the direction that runs the leg.
+diff, or a pull request with no base commit, answers true: the direction that runs the leg, since a
+doubt must never leave it skipped.
 
 Three rules, from #707's design (#909):
 
@@ -89,10 +90,11 @@ fails a red one.
 
 A run that compares a head tree with a base commit (a push to main and a pull request) asks the
 first two; an empty base, a base it cannot read, an empty diff and any error in this script answer
-with everything, the direction that runs more, and the full run's loader list comes from the head
-tree or, if git cannot read that, from the checkout's own ``loaders/``. A tree that names no loader
-at all fails the step rather than print an empty matrix, which would skip every job and report a
-green run that tested nothing.
+with everything, the direction that runs more, and a pull request among those answers also selects
+the coexistence leg, since only an installed job would run it otherwise. The full run's loader list
+comes from the head tree or, if git cannot read that, from the checkout's own ``loaders/``. A tree
+that names no loader at all fails the step rather than print an empty matrix, which would skip every
+job and report a green run that tested nothing.
 
 What a selected loader runs is the mod axis, and what a loader the axes leave out runs is only
 ``mods/coverage``: combine-coverage.py builds each loader's report from that loader's own exec data
@@ -196,6 +198,21 @@ def everything(repo: Path, reason: str) -> tuple[dict, list[str]]:
         loaders = added.loader_dirs(repo)
         reason += f"; the head tree cannot be read ({e!r}), so the checkout's loaders/ decides"
     return every_mod_outputs(loaders), [reason]
+
+
+def unresolved(repo: Path, event: str, reason: str) -> tuple[dict, list[str]]:
+    """A run whose base or diff cannot be read, with the coexistence leg on for a pull request.
+
+    Everything runs here, so a pull request's installed matrix is non-empty and arm A runs the leg
+    today; but that matrix is what an installed job needs, and answering false would leave the leg
+    skipped with ``pr gate`` green if a later change emptied the matrix or bypassed arm A. The
+    documented direction for every doubt is to run the leg, so a pull request answers true. A push
+    and a dispatch keep false: the universal arm is how the leg runs on those events.
+    """
+    outputs, lines = everything(repo, reason)
+    if event == "pull_request":
+        outputs["coexistence"] = "true"
+    return outputs, lines
 
 
 def inside_a_mod(path: str) -> bool:
@@ -472,8 +489,8 @@ def decide(repo: Path, event: str, base: str = "", no_carry_over: bool = False):
     if event not in DIFFED:
         return everything(repo, f"this is a {event} run, which runs every loader with every mod")
     if not base:
-        return everything(
-            repo, f"a {event} run with no base commit to compare with runs everything"
+        return unresolved(
+            repo, event, f"a {event} run with no base commit to compare with runs everything"
         )
 
     affected = sibling("affected-mods")
@@ -481,11 +498,13 @@ def decide(repo: Path, event: str, base: str = "", no_carry_over: bool = False):
     try:
         paths = affected.changed_paths(repo, base, "HEAD")
     except Exception as e:  # noqa: BLE001 - a diff that cannot be read runs everything
-        return everything(
-            repo, f"the diff against {base} cannot be read ({e!r}), so everything runs"
+        return unresolved(
+            repo, event, f"the diff against {base} cannot be read ({e!r}), so everything runs"
         )
     if not paths:
-        return everything(repo, "the diff is empty, which is more likely a mistake than a no-op")
+        return unresolved(
+            repo, event, "the diff is empty, which is more likely a mistake than a no-op"
+        )
 
     # A release's own version bump reads like no class: the reader it keeps is named in its log. The
     # rule answers on a push too, because the bump's push run is the full matrix it exists to avoid.

@@ -132,7 +132,7 @@ class WorkflowTest(unittest.TestCase):
         # A red installed job has to block the merge, so the gate waits for the jobs that assemble
         # and launch the jar, not only the development ones.
         needs = self.jobs["pr-gate"]["needs"]
-        for name in ("core-release", "layer", "universal", "production"):
+        for name in ("core-release", "layer", "universal", "production", "coexistence"):
             self.assertIn(name, needs)
 
 
