@@ -19,6 +19,7 @@
     "ServerPlayNetworkHandlerMoveMixin"
   ],
   "client": [
+    "ClientMoveFallMixin",
     "ConnectScreenMixin",
     "ConnectionTimeoutMixin",
     "FlattenedClientPlayNetworkHandlerMixin",
