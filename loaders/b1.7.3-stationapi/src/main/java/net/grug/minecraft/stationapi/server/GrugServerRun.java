@@ -17,6 +17,7 @@ import net.grug.minecraft.core.GrugTestRunner;
 import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.grug.GrugLevelKey;
 import net.grug.minecraft.grug.GrugModsWatcher;
+import net.grug.minecraft.stationapi.GrugEntityFallAccess;
 import net.grug.minecraft.stationapi.ServerStationApiAdapter;
 import net.grug.minecraft.stationapi.control.GrugControlStation;
 import net.minecraft.entity.player.PlayerEntity;
@@ -496,8 +497,16 @@ public final class GrugServerRun {
      * cleared the floor and the player is falling, because there is no floor to put them on yet. No
      * host function moves the player down, so holding the feet at the floor cannot hide a test's
      * own movement.
+     *
+     * <p>A joined client at the test speed falls ten times as far while a test clears and rebuilds
+     * the floor, and the server applies those moves with their fall distance before the next hold
+     * reaches the player, so the damage adds up over the suite and the test player dies (#2395).
+     * The 1.2.5 server's hold heals its player and clears the fall for the same reason, and no test
+     * reads the player's health, so this hold does too.
      */
     private static void holdPlayer(PlayerEntity player) {
+        player.heal(player.maxHealth);
+        ((GrugEntityFallAccess) player).grug$resetFallDistance();
         // The world the player is in, not the overworld: a test that travelled to the nether has
         // that dimension's floor under it, and reading the overworld's at the same x and z lifted
         // the player from 68.5 to 85, into mid-air in the nether (#2158).
