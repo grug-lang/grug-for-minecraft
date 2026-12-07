@@ -124,17 +124,6 @@ public class GrugTestRunner {
         default void snapPlayer() {}
 
         /**
-         * Puts the player back where {@link #snapPlayer} found them, and in the dimension they were
-         * in, when the test ends. Called whether the test passed, failed or aborted, so a test that
-         * left the player moved or in another dimension leaves neither behind for the next one. A
-         * dedicated side restores its copy of the joined player; a client restores its own. See
-         * #393, #408 and #2302.
-         */
-        default void restorePlayer() {
-            GrugCore.getAdapter().restorePlayerAfterTest();
-        }
-
-        /**
          * Empties the player's inventory and selects the first hotbar slot, before every test
          * starts, so no item an earlier test or an earlier pass of a repeated run left in a hotbar
          * slot reaches a capture. See #930.
@@ -547,21 +536,9 @@ public class GrugTestRunner {
      */
     static TestBoxBuilder adapterBoxBuilder(ModLoaderAdapter adapter) {
         return new TestBoxBuilder() {
-            /**
-             * The client's dimension at each snap, and the travel back the restore owes it (#2302).
-             */
-            private final GrugTestPlayerDimension dimension = new GrugTestPlayerDimension();
-
             @Override
             public void snapPlayer() {
-                dimension.snap(adapter);
                 adapter.snapPlayerForTest();
-            }
-
-            @Override
-            public void restorePlayer() {
-                dimension.restore(adapter);
-                adapter.restorePlayerAfterTest();
             }
 
             @Override
@@ -2381,10 +2358,8 @@ public class GrugTestRunner {
         // function error, so the player a test moved is put back without the test having to ask.
         // The runner snapped the player to their block centre at the start of the test, so this
         // undoes that for the next one, and a test that fails partway through no longer leaves the
-        // player moved. The snapshot also holds the dimension, so a test that ended in another
-        // dimension is travelled back through the loader's own path before the position is put
-        // back (#2302). See #393, #408 and #609.
-        boxBuilder.restorePlayer();
+        // player moved. See #393, #408 and #609.
+        GrugCore.getAdapter().restorePlayerAfterTest();
     }
 
     /**

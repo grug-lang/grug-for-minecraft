@@ -11,11 +11,9 @@ import net.grug.minecraft.core.GrugSendBuffer;
 import net.grug.minecraft.core.GrugServerJoin;
 import net.grug.minecraft.core.GrugServerRunArms;
 import net.grug.minecraft.core.GrugStarterPlacement;
-import net.grug.minecraft.core.GrugTestPlayerDimension;
 import net.grug.minecraft.core.GrugTestPlayerSnap;
 import net.grug.minecraft.core.GrugTestRunner;
 import net.grug.minecraft.grug.GrugGenerated;
-import net.grug.minecraft.grug.GrugLevelKey;
 import net.grug.minecraft.grug.GrugModsWatcher;
 import net.grug.minecraft.stationapi.ServerStationApiAdapter;
 import net.grug.minecraft.stationapi.control.GrugControlStation;
@@ -402,8 +400,7 @@ public final class GrugServerRun {
                 serverPlayer.boundingBox.minY,
                 serverPlayer.z,
                 serverPlayer.yaw,
-                serverPlayer.pitch,
-                GrugLevelKey.ofNumber(serverPlayer.dimensionId));
+                serverPlayer.pitch);
         serverPlayer.networkHandler.teleport(
                 SNAP.snappedX(),
                 SNAP.snappedY(),
@@ -418,11 +415,8 @@ public final class GrugServerRun {
      * one to inherit. The runner calls this when every test ends, whether it passed, failed or
      * aborted.
      *
-     * <p>A test that ended in another dimension is travelled back through {@link
-     * net.grug.minecraft.core.ModLoaderAdapter#setDimensionForTest} before the position is put
-     * back, so the next test's room is built in the level this one started in (#2302). The teleport
-     * sends the packet, so the joined client's camera and view go back with the player. A player
-     * this server does not own, or a snap that did not run, restores nothing.
+     * <p>The teleport sends the packet, so the joined client's camera and view go back with the
+     * player. A player this server does not own, or a snap that did not run, restores nothing.
      */
     public static void restoreTestPlayer(PlayerEntity player) {
         GrugLinkArms.runIf(
@@ -436,7 +430,6 @@ public final class GrugServerRun {
     }
 
     private static void restoreSnap(ServerPlayerEntity serverPlayer) {
-        GrugTestPlayerDimension.travelBack(GrugCore.getAdapter(), SNAP.savedDimension());
         serverPlayer.networkHandler.teleport(
                 SNAP.savedX(), SNAP.savedY(), SNAP.savedZ(), SNAP.savedYaw(), SNAP.savedPitch());
         SNAP.clear();

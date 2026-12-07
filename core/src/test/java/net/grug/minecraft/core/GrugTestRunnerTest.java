@@ -487,58 +487,6 @@ class GrugTestRunnerTest {
     }
 
     @Test
-    void theGamesBoxBuilderPutsTheClientsDimensionBackBeforeTheAdaptersRestore() {
-        // The runner's own snap and restore are only reached by a game run, so the dimension the
-        // builder records and travels back is watched here through the adapter it was built with
-        // (#2302). The level is the nether when the restore runs, which is the state the leaver
-        // hands over.
-        List<String> calls = new ArrayList<>();
-        String[] dimension = {"overworld"};
-        ModLoaderAdapter adapter =
-                (ModLoaderAdapter)
-                        Proxy.newProxyInstance(
-                                ModLoaderAdapter.class.getClassLoader(),
-                                new Class<?>[] {ModLoaderAdapter.class},
-                                (proxy, method, args) -> {
-                                    if (method.getName().equals("getSide")) {
-                                        return GrugSide.CLIENT;
-                                    }
-                                    if (method.getName().equals("clientLevel")) {
-                                        return new Object();
-                                    }
-                                    if (method.getName().equals("levelDimension")) {
-                                        return dimension[0];
-                                    }
-                                    if (method.getName().equals("snapPlayerForTest")) {
-                                        calls.add("snap");
-                                        return null;
-                                    }
-                                    if (method.getName().equals("setDimensionForTest")) {
-                                        calls.add("travel:" + args[0]);
-                                        dimension[0] = (String) args[0];
-                                        return true;
-                                    }
-                                    if (method.getName().equals("restorePlayerAfterTest")) {
-                                        calls.add("restore");
-                                        return null;
-                                    }
-                                    return InvocationHandler.invokeDefault(proxy, method, args);
-                                });
-
-        GrugTestRunner.TestBoxBuilder builder = GrugTestRunner.adapterBoxBuilder(adapter);
-
-        builder.snapPlayer();
-        dimension[0] = "the_nether";
-        builder.restorePlayer();
-
-        assertEquals(
-                List.of("snap", "travel:overworld", "restore"),
-                calls,
-                "the game's builder has to travel back to the dimension the snap recorded"
-                        + " before the loader restores the position");
-    }
-
-    @Test
     void aClientThatCannotReloadFailsAtThePassBoundary() {
         FakeOps ops = new FakeOps();
         Map<String, Long> files = new LinkedHashMap<>();
