@@ -16,9 +16,9 @@
 # lands inside this test rather than after it. The control dispatches 47604050309 and 47603227441
 # are the evidence that a run without the tolerance kicks the player. The camera read after the
 # window is the end state: the joined client is at the server's destination when the test ends.
-# The two Beta hosts also wait out the arrival portal's own return countdown, because a server
-# travel that skips the cooldown the game primes lets the portal pull the player back after eighty
-# ticks (#2411).
+# The two Beta hosts and the 1.2.5 host also wait out the arrival portal's own return countdown,
+# because a server travel that skips the cooldown the game primes lets the portal pull the player
+# back after eighty ticks (#2411, #2298).
 # The test ends in the overworld, where the next test's room is built. The clock it found is put
 # back at the end, because the waits for the travels advance it by hundreds of ticks and a capture
 # later in the run whose backdrop is lit by the hour would otherwise move (#2158).
@@ -33,10 +33,10 @@ export init(ctx: TestInitContext) {
     # Four travels, each with a dimension load and a settle wait before the next one, so the default
     # 200 ticks is a tight bound; every wait ends on its own condition. The dedicated
     # b1.7.3-stationapi leg adds the stall that makes the burst likelier and the window that waits
-    # it out before reading the client's camera, and both Beta hosts add the portal countdown
-    # window, so their bounds hold those as well.
+    # it out before reading the client's camera, and the Beta hosts and the 1.2.5 host add the
+    # portal countdown window, so their bounds hold those as well.
     ctx.set_max_ticks(1200)
-    if me.on_dedicated_server() and (me.loader_name() == "b1.7.3-ornithe" or me.loader_name() == "b1.7.3-stationapi") {
+    if me.on_dedicated_server() and (me.loader_name() == "b1.7.3-ornithe" or me.loader_name() == "b1.7.3-stationapi" or me.loader_name() == "1.2.5-forge") {
         ctx.set_max_ticks(5000)
     }
 }
@@ -142,9 +142,10 @@ export tick(ctx: TestTickContext) {
         # The last travel is the one whose burst the dedicated stationapi leg waits out: the respawn
         # can place the client at the overworld's world spawn, and it can report that position about
         # a second after the destination's teleport, so the test stays alive past that window. The
-        # two Beta hosts also record the destination the travel put the server's player at, so step
-        # 4 can prove the arrival portal did not pull them back while the test worked there (#2411).
-        if me.on_dedicated_server() and (me.loader_name() == "b1.7.3-ornithe" or me.loader_name() == "b1.7.3-stationapi") {
+        # Beta hosts and the 1.2.5 host also record the destination the travel put the server's
+        # player at, so step 4 can prove the arrival portal did not pull them back while the test
+        # worked there (#2411, #2298).
+        if me.on_dedicated_server() and (me.loader_name() == "b1.7.3-ornithe" or me.loader_name() == "b1.7.3-stationapi" or me.loader_name() == "1.2.5-forge") {
             portal_until = ctx.elapsed_millis() + 8000
             destination: Vec3 = ctx.get_player().position()
             dest_x = destination.x()
@@ -174,9 +175,9 @@ export tick(ctx: TestTickContext) {
         # game primes a ten-tick cooldown before its own travel so the arrival portal cannot begin
         # its eighty-tick countdown; a server that skips that priming is pulled back to the nether
         # after the countdown, which the earlier travels hid because each one interrupted it. The
-        # two Beta hosts wait past it and prove the server's player is still where the travel put
-        # them (#2411).
-        if me.on_dedicated_server() and (me.loader_name() == "b1.7.3-ornithe" or me.loader_name() == "b1.7.3-stationapi") {
+        # Beta hosts and the 1.2.5 host wait past it and prove the server's player is still where
+        # the travel put them (#2411, #2298).
+        if me.on_dedicated_server() and (me.loader_name() == "b1.7.3-ornithe" or me.loader_name() == "b1.7.3-stationapi" or me.loader_name() == "1.2.5-forge") {
             if ctx.elapsed_millis() < portal_until {
                 ctx.not_done()
                 return
