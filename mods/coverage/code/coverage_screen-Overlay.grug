@@ -845,8 +845,10 @@ export screen_key(ctx: OverlayKeyContext) {
     }
     # Q and R arm a one-shot take in screen_click and screen_scroll, so a test proves the pass stops
     # before the widgets and the list (#2326). O and S deactivate and hide the button, so a press on
-    # its point reaches no widget through either guard. A and C do the same to the list, and F sets
-    # its rows to zero, which is the empty list the row guards read.
+    # its point reaches no widget through either guard. A and C do the same to the list, F sets
+    # its rows to zero, which is the empty list the row guards read, and V shows a hidden list
+    # again, because a hidden list is asked for no row and a test that wheeled over it has to show
+    # it before the frame that reads the row it begins at (#2361).
     if key == 81 {
         click_take_once = true
         return
@@ -876,6 +878,14 @@ export screen_key(ctx: OverlayKeyContext) {
     if key == 67 {
         if list.has() {
             list.unwrap().set_visible(false)
+        }
+        return
+    }
+    if key == 86 {
+        # V shows the list again, the counterpart of C (#2361). Plain V is a world key's slider pin
+        # only while no screen is open, so a screen key of its own is free here.
+        if list.has() {
+            list.unwrap().set_visible(true)
         }
         return
     }

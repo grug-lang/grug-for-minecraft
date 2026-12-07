@@ -1,7 +1,8 @@
 # A press reaches a widget only while it is visible and active (#2326). The first press proves the
 # point is over the button. O then deactivates it, so the next press must leave the button's marker
-# empty, and S hides it, so the press after that must stay empty too: the two guards are separate
-# arms of the loop that finds the widget under the point.
+# empty. A close and a reopen run screen_init again, which declares a fresh active button, so S can
+# hide a button that is still active: the press after that must stay empty too, and the two guards
+# are separate arms of the loop that finds the widget under the point (#2361).
 # A loader without a screen host answers an err to Screen.open, so the test returns early there, and
 # it ends early on the dedicated server, whose joined client owns the screen.
 started: bool = false
@@ -74,11 +75,47 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 2 {
-        # S hides the button; a hidden widget is skipped even while it is active.
-        ctx.press_screen_key(83, false, false, true)
+        # O left the button inactive, and the hidden-but-active guard is a separate arm. The screen
+        # is closed here, and the next tick opens it again: the end of its open time runs on the
+        # client tick after the close, and the reopen runs screen_init, which declares a fresh
+        # active button (#2361).
+        ctx.close_screen()
+        ctx.assert(not ctx.screen_open(), "The test's own close should leave no screen open.")
+        step = 3
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    if step == 3 {
+        ctx.press_world_key(72, false)
+        step = 4
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    if step == 4 {
+        if not ctx.screen_open() or not ctx.overlay_drawn() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The reopened screen should draw a frame before it is pressed.")
+            ctx.not_done()
+            return
+        }
+        # The reopened button is active, and this press proves it by writing the marker again.
         ctx.click_screen(40, 20, 0)
         files: File = File.open(r"files")
-        ctx.assert(files.read_text("screen_reopen/click.txt").unwrap() == "", "A press on a hidden button must reach no widget.")
+        if files.read_text("screen_reopen/click.txt").unwrap() == "" {
+            waited = waited + 1
+            ctx.assert(waited < 200, "A press on the reopened screen's button should reach it.")
+            ctx.not_done()
+            return
+        }
+        # S hides the button while it stays active, so only the visibility guard can stop the press.
+        files.write_text("screen_reopen/click.txt", "")
+        ctx.press_screen_key(83, false, false, true)
+        ctx.click_screen(40, 20, 0)
+        ctx.assert(files.read_text("screen_reopen/click.txt").unwrap() == "", "A press on a hidden but active button must reach no widget.")
         ctx.close_screen()
         ctx.assert(not ctx.screen_open(), "The test's own close should leave no screen open.")
         return

@@ -1,17 +1,86 @@
 # press_game_key delivers a key the game's own bindings do not use: a letter other than the
-# inventory key and a digit the hotbar binds. Neither opens a screen, and both are accepted without a
-# world, as a press of a key no binding reads changes nothing. A dedicated server has no client to
-# press a key on, so the entry reports that, and the test asserts that report on that leg.
+# inventory key and a digit the hotbar binds. Neither opens a screen, and both are accepted without
+# a world, as a press of a key no binding reads changes nothing. A loader whose LWJGL 2 cannot
+# inject an event queues the press for the next frame's input pass, so the test waits two frames of
+# ticks before it reads the screen state (#2364). The inventory key is then pressed as a positive
+# control that proves the same wait observes a delivery, because that screen opens only once the
+# press has reached the game. A dedicated server has no client to press a key on, so the entry
+# reports that, and the test asserts that report on that leg.
+started: bool = false
+step: number = 0
+waited: number = 0
+pressed_at: number = 0
+key: number = 69
+
 export tick(ctx: TestTickContext) {
-    if me.on_dedicated_server() {
-        # The shared adapters keep a real guard for this leg, and asserting it here is what covers
-        # the guard's refusal arm in those loaders.
-        ctx.expect_error("TestTickContext.press_game_key: This needs a client, and grug is running on a dedicated server.")
+    if not started {
+        started = true
+        if me.on_dedicated_server() {
+            # The shared adapters keep a real guard for this leg, and asserting it here is what covers
+            # the guard's refusal arm in those loaders.
+            ctx.expect_error("TestTickContext.press_game_key: This needs a client, and grug is running on a dedicated server.")
+            ctx.press_game_key(65)
+            return
+        }
+        ctx.close_screen()
         ctx.press_game_key(65)
+        ctx.press_game_key(48)
+        pressed_at = ctx.current_tick()
+        step = 1
+        ctx.not_done()
         return
     }
-    ctx.close_screen()
-    ctx.press_game_key(65)
-    ctx.press_game_key(48)
-    ctx.assert(not ctx.screen_open(), "A key the game binds to no screen should leave no screen open.")
+
+    if step == 1 {
+        # A frame runs at most ten runner ticks at the game's maximum speed, and a queued press is
+        # delivered at the next frame's input pass, so two frames of ticks is past that pass on
+        # every loader.
+        if ctx.current_tick() - pressed_at < 20 {
+            ctx.not_done()
+            return
+        }
+        ctx.assert(not ctx.screen_open(), "A key the game binds to no screen should leave no screen open.")
+        # A host that did open a screen for the unbound press leaves it here: closing it keeps the
+        # positive control's press meaningful and leaves no screen to the next test.
+        ctx.close_screen()
+        step = 2
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    if step == 2 {
+        # A press opens a screen only with a world under it, so the positive control settles the
+        # world first, as press_game_key-Test.grug does.
+        waited = waited + 1
+        ctx.assert(waited < 1000, "The world should settle before the inventory key is pressed.")
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        # Alpha 1.1.2_01 binds the inventory to I, where every later version binds it to E, so the
+        # key pressed is the one that version's own options bind.
+        if me.loader_name() == "a1.1.2_01-ornithe" {
+            key = 73
+        }
+        ctx.press_game_key(key)
+        pressed_at = ctx.current_tick()
+        step = 3
+        ctx.not_done()
+        return
+    }
+
+    if step == 3 {
+        # The same two-frame wait: an inventory that opened here proves the wait above is long
+        # enough for a queued press to be delivered, so the earlier read is not the state from
+        # before its presses (#2364).
+        if ctx.current_tick() - pressed_at < 20 {
+            ctx.not_done()
+            return
+        }
+        ctx.assert(ctx.screen_open(), "The inventory key should open the inventory through press_game_key.")
+        ctx.close_screen()
+        ctx.assert(not ctx.screen_open(), "The test's own close should leave no screen open.")
+        return
+    }
 }
