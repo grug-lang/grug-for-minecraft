@@ -16,22 +16,28 @@
 # lands inside this test rather than after it. The control dispatches 47604050309 and 47603227441
 # are the evidence that a run without the tolerance kicks the player. The camera read after the
 # window is the end state: the joined client is at the server's destination when the test ends.
+# The two Beta hosts also wait out the arrival portal's own return countdown, because a server
+# travel that skips the cooldown the game primes lets the portal pull the player back after eighty
+# ticks (#2411).
 # The test ends in the overworld, where the next test's room is built. The clock it found is put
 # back at the end, because the waits for the travels advance it by hundreds of ticks and a capture
 # later in the run whose backdrop is lit by the hour would otherwise move (#2158).
 step: number = 0
 start_time: number = 0
 start_day: number = 0
-burst_until: number = 0
+portal_until: number = 0
+dest_x: number = 0
+dest_z: number = 0
 
 export init(ctx: TestInitContext) {
     # Four travels, each with a dimension load and a settle wait before the next one, so the default
     # 200 ticks is a tight bound; every wait ends on its own condition. The dedicated
     # b1.7.3-stationapi leg adds the stall that makes the burst likelier and the window that waits
-    # it out before reading the client's camera, so its bound holds those as well.
+    # it out before reading the client's camera, and both Beta hosts add the portal countdown
+    # window, so their bounds hold those as well.
     ctx.set_max_ticks(1200)
-    if me.on_dedicated_server() and me.loader_name() == "b1.7.3-stationapi" {
-        ctx.set_max_ticks(3000)
+    if me.on_dedicated_server() and (me.loader_name() == "b1.7.3-ornithe" or me.loader_name() == "b1.7.3-stationapi") {
+        ctx.set_max_ticks(5000)
     }
 }
 
@@ -135,9 +141,14 @@ export tick(ctx: TestTickContext) {
         ctx.assert(ctx.set_dimension("dimension_0"), "The numbered overworld answers true from the nether.")
         # The last travel is the one whose burst the dedicated stationapi leg waits out: the respawn
         # can place the client at the overworld's world spawn, and it can report that position about
-        # a second after the destination's teleport, so the test stays alive past that window.
-        if me.on_dedicated_server() and me.loader_name() == "b1.7.3-stationapi" {
-            burst_until = ctx.elapsed_millis() + 2500
+        # a second after the destination's teleport, so the test stays alive past that window. The
+        # two Beta hosts also record the destination the travel put the server's player at, so step
+        # 4 can prove the arrival portal did not pull them back while the test worked there (#2411).
+        if me.on_dedicated_server() and (me.loader_name() == "b1.7.3-ornithe" or me.loader_name() == "b1.7.3-stationapi") {
+            portal_until = ctx.elapsed_millis() + 8000
+            destination: Vec3 = ctx.get_player().position()
+            dest_x = destination.x()
+            dest_z = destination.z()
         }
         step = 4
         ctx.not_done()
@@ -147,7 +158,7 @@ export tick(ctx: TestTickContext) {
     if step == 4 {
         # world_settled is remembered for the world revision it answered at, and a travel changes
         # neither that revision nor the screen, so asking here returns the memo without asking the
-        # client. On the stationapi leg the burst window below is the wait; every other leg keeps
+        # client. On the stationapi leg the portal window below is the wait; every other leg keeps
         # the settle wait this step has always started with.
         if not (me.on_dedicated_server() and me.loader_name() == "b1.7.3-stationapi") {
             if not ctx.world_settled() {
@@ -158,6 +169,23 @@ export tick(ctx: TestTickContext) {
         if not me.on_dedicated_server() and me.loader_name() != "1.20.6-forge" {
             ctx.assert(ctx.get_client_level().dimension() == "overworld", "The client's level is the overworld after the numbered return.")
         }
+        # A joined client adopts the travel's destination through a respawn and a teleport, and the
+        # server travel through a portal the game creates can leave the player standing in it. The
+        # game primes a ten-tick cooldown before its own travel so the arrival portal cannot begin
+        # its eighty-tick countdown; a server that skips that priming is pulled back to the nether
+        # after the countdown, which the earlier travels hid because each one interrupted it. The
+        # two Beta hosts wait past it and prove the server's player is still where the travel put
+        # them (#2411).
+        if me.on_dedicated_server() and (me.loader_name() == "b1.7.3-ornithe" or me.loader_name() == "b1.7.3-stationapi") {
+            if ctx.elapsed_millis() < portal_until {
+                ctx.not_done()
+                return
+            }
+            stayed: Vec3 = ctx.get_player().position()
+            dx_stayed: number = stayed.x() - dest_x
+            dz_stayed: number = stayed.z() - dest_z
+            ctx.assert(dx_stayed * dx_stayed + dz_stayed * dz_stayed < 4.0, "The arrival portal did not pull the player back while the test worked there.")
+        }
         # The travel's respawn can put the joined client at the overworld's world spawn while the
         # destination's teleport is still in flight, so a move from the spawn can arrive about a
         # second after the travel, and the armed tolerance answers it (#2273). The burst is a race,
@@ -167,18 +195,10 @@ export tick(ctx: TestTickContext) {
         # tolerance's resync, because the client adopts the travel's own teleport whether or not the
         # tolerance resends the destination. Every other leg ends here.
         if me.on_dedicated_server() and me.loader_name() == "b1.7.3-stationapi" {
-            if ctx.elapsed_millis() < burst_until {
-                ctx.not_done()
-                return
-            }
             feet: Vec3 = ctx.get_player().position()
             cam: Vec3 = ctx.camera()
             dx: number = cam.x() - feet.x()
             dz: number = cam.z() - feet.z()
-            if dx * dx + dz * dz >= 4.0 and ctx.elapsed_millis() < burst_until + 2000 {
-                ctx.not_done()
-                return
-            }
             ctx.assert(dx * dx + dz * dz < 4.0, "The joined client is at the destination after the travel's move burst.")
         }
         step = 5
