@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests line_coverage.py: line and branch counts and exclusions that need a written reason."""
+"""Tests line_coverage.py: line and branch counts, review stamps and exclusions that need a reason."""
 
 import importlib.util
 import unittest
@@ -10,6 +10,9 @@ SPEC = importlib.util.spec_from_file_location(
 )
 lc = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(lc)
+
+STAMP = "2026-01-02T03:04Z"
+LATER = "2026-01-02T03:05Z"
 
 
 def gcov(counts: dict, name="/x/smoketest.c", branches: dict | None = None) -> dict:
@@ -44,57 +47,164 @@ class LineCoverageTest(unittest.TestCase):
         total, *_ = lc.measure(gcov({1: 0}, name="/usr/include/x.h"), "a\n")
         self.assertEqual(total, 0)
 
-    def test_a_line_with_a_reason_is_excluded(self):
-        src = "a\nb // SMOKETEST_EXCL: no test can reach this\nc\n"
+    def test_a_line_with_a_stamp_and_reason_is_excluded(self):
+        src = f"a\nb // SMOKETEST_EXCL@{STAMP}: no test can reach this\nc\n"
         total, covered, missed, problems = lines_of(lc.measure(gcov({1: 1, 2: 0, 3: 1}), src))
         self.assertEqual((total, covered, missed, problems), (2, 2, [], []))
 
-    def test_a_range_with_a_reason_is_excluded(self):
-        src = "a\n// SMOKETEST_EXCL_START: aborts the process\nb\nc\n// SMOKETEST_EXCL_STOP\nd\n"
+    def test_a_range_with_a_stamp_and_reason_is_excluded(self):
+        src = (
+            f"a\n// SMOKETEST_EXCL_START@{STAMP}: aborts the process\nb\nc\n"
+            f"// SMOKETEST_EXCL_STOP@{STAMP}\nd\n"
+        )
         total, covered, missed, problems = lines_of(lc.measure(gcov({1: 1, 3: 0, 4: 0, 6: 1}), src))
         self.assertEqual((total, covered, missed, problems), (2, 2, [], []))
 
-    def test_a_marker_without_a_reason_is_a_problem_and_excludes_nothing_silently(self):
-        for src in (
-            "a // SMOKETEST_EXCL\n",
-            "a // SMOKETEST_EXCL:   \n",
-            "// SMOKETEST_EXCL_START\na\n// SMOKETEST_EXCL_STOP\n",
+    def test_a_missing_stamp_is_a_problem_and_excludes_nothing(self):
+        src = "a\nb // SMOKETEST_EXCL: an allocation failure\nc\n"
+        result = lc.measure(gcov({1: 1, 2: 0, 3: 1}, branches={2: [1, 0]}), src)
+        total, covered, missed, _, _, bmissed, problems = result
+        # The line and its branches both stay counted, and the problem names the line.
+        self.assertEqual((total, covered, missed), (3, 2, [2]))
+        self.assertEqual(bmissed, [(2, 1)])
+        self.assertEqual(len(problems), 1)
+        self.assertIn("line 2", problems[0])
+
+    def test_a_malformed_stamp_is_a_problem_and_excludes_nothing(self):
+        for stamp in (
+            "2026-01-02T03:04:05Z",  # seconds
+            "2026-01-02T03:04+02:00",  # a numeric offset
+            "26-01-02T03:04Z",  # a two-digit year
+            "2026-01-02 03:04Z",  # a space
+            "2026-01-02T03:04",  # no Z
+            "2026-1-02T03:04Z",  # a one-digit month
+            "2026-01-02T03:04ZZ",  # a trailing character
+            "",  # nothing after the @
+        ):
+            with self.subTest(stamp=stamp):
+                src = f"a // SMOKETEST_EXCL@{stamp}: an allocation failure\n"
+                total, _, missed, problems = lines_of(lc.measure(gcov({1: 0}), src))
+                self.assertEqual((total, missed), (1, [1]))
+                self.assertTrue(problems)
+                self.assertIn("line 1", problems[0])
+
+    def test_a_marker_without_a_reason_is_a_problem_and_excludes_nothing(self):
+        for src, counts, total_lines in (
+            (f"a // SMOKETEST_EXCL@{STAMP}\n", {1: 1}, 1),
+            (f"a // SMOKETEST_EXCL@{STAMP}:   \n", {1: 1}, 1),
+            (
+                f"// SMOKETEST_EXCL_START@{STAMP}\na\n// SMOKETEST_EXCL_STOP@{STAMP}\n",
+                {1: 1, 2: 0},
+                2,
+            ),
         ):
             with self.subTest(src=src):
-                problems = lc.measure(gcov({1: 1}), src)[6]
+                total, _, _, problems = lines_of(lc.measure(gcov(counts), src))
                 self.assertTrue(problems)
+                self.assertEqual(total, total_lines)
 
     def test_a_branch_marker_hides_only_the_branches_of_its_line(self):
-        src = "a\nb // SMOKETEST_EXCL_BRANCH: the failing arm needs an allocation failure\nc\n"
+        src = f"a\nb // SMOKETEST_EXCL_BRANCH@{STAMP}: the arm needs an allocation failure\nc\n"
         result = lc.measure(gcov({1: 1, 2: 0, 3: 1}, branches={2: [1, 0], 3: [1, 0]}), src)
         total, covered, missed, btotal, bcovered, bmissed, problems = result
         # The line still has to run, and only line 2's branches are hidden.
         self.assertEqual((total, covered, missed), (3, 2, [2]))
         self.assertEqual((btotal, bcovered, bmissed, problems), (2, 1, [(3, 1)], []))
 
-    def test_a_branch_marker_needs_a_reason(self):
-        problems = lc.measure(gcov({1: 1}), "a // SMOKETEST_EXCL_BRANCH\n")[6]
-        self.assertTrue(problems)
+    def test_a_branch_marker_needs_a_stamp_and_a_reason_to_hide_anything(self):
+        for marker in (
+            f"a // SMOKETEST_EXCL_BRANCH@{STAMP}\n",  # no reason
+            "a // SMOKETEST_EXCL_BRANCH: the arm needs an allocation failure\n",  # no stamp
+            (
+                "a // SMOKETEST_EXCL_BRANCH@2026-01-02T03:04:05Z:"
+                ": the arm needs an allocation failure\n"
+            ),  # a malformed stamp
+        ):
+            with self.subTest(marker=marker):
+                result = lc.measure(gcov({1: 1}, branches={1: [1, 0]}), marker)
+                self.assertEqual(result[3:6], (2, 1, [(1, 1)]))
+                self.assertTrue(result[6])
+        # A well-formed _BRANCH does hide them, which is what the cases above must differ from.
+        good = f"a // SMOKETEST_EXCL_BRANCH@{STAMP}: an allocation failure\n"
+        self.assertEqual(lc.measure(gcov({1: 1}, branches={1: [1, 0]}), good)[3:7], (0, 0, [], []))
 
     def test_a_branch_marker_inside_a_range_does_not_end_it(self):
-        src = "// SMOKETEST_EXCL_START: r\na // SMOKETEST_EXCL_BRANCH: x\nb\n// SMOKETEST_EXCL_STOP\nc\n"
-        self.assertEqual(lc.excluded_lines(src), ({1, 2, 3, 4, 5} - {5}, []))
+        src = (
+            f"// SMOKETEST_EXCL_START@{STAMP}: r\n"
+            f"a // SMOKETEST_EXCL_BRANCH@{STAMP}: x\n"
+            f"b\n// SMOKETEST_EXCL_STOP@{STAMP}\nc\n"
+        )
+        self.assertEqual(lc.excluded_lines(src), ({1, 2, 3, 4}, []))
 
     def test_a_marker_inside_a_string_is_no_marker(self):
         src = 'puts("// SMOKETEST_EXCL: not a comment");\n'
         total, covered, missed, problems = lines_of(lc.measure(gcov({1: 0}), src))
         self.assertEqual((total, covered, missed, problems), (1, 0, [1], []))
-        src = 'puts("x"); // SMOKETEST_EXCL: after a string\n'
+        src = f'puts("x"); // SMOKETEST_EXCL@{STAMP}: after a string\n'
         self.assertEqual(lc.measure(gcov({1: 0}), src)[0], 0)
 
+    def test_a_longer_name_is_no_marker(self):
+        src = f"// SMOKETEST_EXCLUSIVE@{STAMP}: not a marker\n"
+        self.assertEqual(lc.excluded_lines(src), (set(), []))
+
+    def test_a_stop_stamp_must_match_its_start(self):
+        src = (
+            f"// SMOKETEST_EXCL_START@{STAMP}: aborts the process\n"
+            "a\n"
+            f"// SMOKETEST_EXCL_STOP@{LATER}\n"
+        )
+        total, covered, missed, problems = lines_of(lc.measure(gcov({1: 1, 2: 0}), src))
+        # A block cannot be half re-reviewed, so none of its lines is excluded.
+        self.assertEqual((total, covered, missed), (2, 1, [2]))
+        self.assertEqual(len(problems), 1)
+        self.assertIn("line 3", problems[0])
+
+    def test_a_stop_takes_no_reason(self):
+        src = (
+            f"// SMOKETEST_EXCL_START@{STAMP}: aborts the process\n"
+            "a\n"
+            f"// SMOKETEST_EXCL_STOP@{STAMP}: reviewed above\n"
+        )
+        total, covered, missed, problems = lines_of(lc.measure(gcov({1: 1, 2: 0}), src))
+        self.assertEqual((total, covered, missed), (2, 1, [2]))
+        self.assertTrue(any("takes no reason" in p for p in problems))
+
+    def test_a_stop_with_no_start_is_a_problem_and_excludes_nothing(self):
+        src = f"a\n// SMOKETEST_EXCL_STOP@{STAMP}\n"
+        total, covered, missed, problems = lines_of(lc.measure(gcov({1: 0, 2: 1}), src))
+        self.assertEqual((total, covered, missed), (2, 1, [1]))
+        self.assertTrue(any("no START" in p for p in problems))
+
     def test_unbalanced_ranges_are_problems(self):
-        self.assertTrue(lc.excluded_lines("// SMOKETEST_EXCL_START: r\na\n")[1])
-        self.assertTrue(lc.excluded_lines("a\n// SMOKETEST_EXCL_STOP\n")[1])
+        self.assertTrue(lc.excluded_lines(f"// SMOKETEST_EXCL_START@{STAMP}: r\na\n")[1])
+        self.assertTrue(lc.excluded_lines(f"a\n// SMOKETEST_EXCL_STOP@{STAMP}\n")[1])
         self.assertTrue(
             lc.excluded_lines(
-                "// SMOKETEST_EXCL_START: r\n// SMOKETEST_EXCL_START: r\n// SMOKETEST_EXCL_STOP\n"
+                f"// SMOKETEST_EXCL_START@{STAMP}: r\n"
+                f"// SMOKETEST_EXCL_START@{STAMP}: r\n"
+                f"// SMOKETEST_EXCL_STOP@{STAMP}\n"
             )[1]
         )
+
+    def test_an_unclosed_start_keeps_its_lines_excluded(self):
+        src = f"// SMOKETEST_EXCL_START@{STAMP}: aborts the process\na\n"
+        excluded, problems = lc.excluded_lines(src)
+        self.assertEqual(excluded, {1, 2})
+        self.assertTrue(any("never stopped" in p for p in problems))
+
+    def test_a_nested_start_still_excludes_the_outer_block(self):
+        src = (
+            f"// SMOKETEST_EXCL_START@{STAMP}: outer\n"
+            "a\n"
+            f"// SMOKETEST_EXCL_START@{STAMP}: inner\n"
+            "b\n"
+            f"// SMOKETEST_EXCL_STOP@{STAMP}\n"
+            "c\n"
+        )
+        excluded, problems = lc.excluded_lines(src)
+        # The outer block's lines stay excluded, so the set does not shrink by accident.
+        self.assertEqual(excluded, {1, 2, 3, 4, 5})
+        self.assertTrue(any("inside the one at line 1" in p for p in problems))
 
     def test_branches_are_counted_and_an_uncovered_one_is_listed(self):
         g = gcov({1: 3, 2: 3}, branches={1: [2, 0], 2: [1, 1]})
@@ -103,7 +213,11 @@ class LineCoverageTest(unittest.TestCase):
 
     def test_a_marker_excludes_the_branches_of_its_line_and_range(self):
         src = (
-            "a\nb // SMOKETEST_EXCL: alloc\n// SMOKETEST_EXCL_START: r\nc\n// SMOKETEST_EXCL_STOP\n"
+            "a\n"
+            f"b // SMOKETEST_EXCL@{STAMP}: alloc\n"
+            f"// SMOKETEST_EXCL_START@{STAMP}: r\n"
+            "c\n"
+            f"// SMOKETEST_EXCL_STOP@{STAMP}\n"
         )
         g = gcov({1: 1, 2: 1, 4: 1}, branches={1: [1, 0], 2: [0, 0], 4: [0]})
         _, _, _, btotal, bcovered, bmissed, _ = lc.measure(g, src)
@@ -136,7 +250,7 @@ class LineCoverageTest(unittest.TestCase):
             self.assertIn("1/2 branches, 50.0%", run().stdout)
             self.assertIn("uncovered branches: 2 (1)", run().stdout)
             self.assertEqual(run("--assert").returncode, 1)
-            c.write_text("a\nb // SMOKETEST_EXCL: alloc failure\n")
+            c.write_text(f"a\nb // SMOKETEST_EXCL@{STAMP}: alloc failure\n")
             self.assertEqual(run("--assert").returncode, 0)
 
     def test_assert_flag_fails_below_full_coverage_only_when_asked(self):
