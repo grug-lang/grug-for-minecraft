@@ -81,12 +81,15 @@ in the pull request which plan item the change survives or preempts. The orchest
 single branch called `grug-for-minecraft` in each such repository, or a fork of it when it cannot
 push there, and piles commits on top of it so a run here can fetch the commit, with the
 language-level tests a VM change needs on the same-named branch in `grug-tests`. That branch or
-fork is the only write allowed outside this repository: it never opens a pull request there,
-because that asks the maintainer's teammates for reviews they did not sign up for, and it never tags
-or releases. A pull request here that measures such a change pins `grugRsRevision` (or the
-equivalent) to the branch commit, names the branch or fork and the commit in its body, says that no
-upstream pull request exists, and is not merged unattended: the maintainer decides whether that
-revision goes to `main`. The measurement follows the evidence rules like any other CI saving.
+fork is its own write; a fix that needs a pull request there is opened and left for the maintainer,
+who alone merges it, and none is merged without their approval. A pull request in `grug-rs` never
+adds a `#[test]` block without the maintainer's explicit permission: most such tests restate a rule
+that belongs in `grug-tests`, the language-level conformance suite, so the engine side changes the
+code and `grug-tests` pins the rule. It never tags or releases. A pull request here that measures
+such a change pins `grugRsRevision` (or the equivalent) to the branch commit, names the branch or
+fork and the commit in its body, names the upstream pull request it belongs to, and is not merged
+unattended: the maintainer decides whether that revision goes to `main`. The measurement follows the
+evidence rules like any other CI saving.
 
 - **Orchestrator.** Reads the issue, writes the subagent a self-contained brief, reviews the
   subagent's diff against the issue, watches CI, merges, and keeps its own context small. Its brief
