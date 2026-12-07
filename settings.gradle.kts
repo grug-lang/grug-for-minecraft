@@ -34,6 +34,7 @@ if (activeLoader != null) {
 } else {
     include("loaders:1.20.6-forge")
     include("loaders:1.2.5-forge")
+    include("loaders:1.7.10-forge")
     include("loaders:b1.7.3-ornithe")
     include("loaders:b1.7.3-stationapi")
     include("loaders:a1.1.2_01-ornithe")

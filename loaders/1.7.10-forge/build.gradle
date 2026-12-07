@@ -1,0 +1,102 @@
+// Build for the 1.7.10 Forge (10.13.4.1448) grug loader (#2438).
+//
+// 1.7.10 is the ForgeGradle 1.2 era, whose own Gradle cannot run beside the root's Gradle 8.14, so
+// this loader uses the route the 1.2.5 loader uses: a plain Java build that talks to MCP directly.
+// tools/setup_mcp.py downloads the pinned client and Forge jars, remaps them from Notch names to
+// MCP names through SRG, and writes the two development jars compileJava compiles against. A route
+// trial measured that pipeline at about 10 s cold, and it pins Forge 10.13.4.1448 exactly, which is
+// the part RetroFuturaGradle cannot do without patching the plugin.
+//
+// The loader does not run yet: this skeleton compiles and writes its layer of the universal jar, and
+// `runClient`, the dedicated-server leg and the goldens land with the runtime port. The adapter says
+// so itself, one throwing method at a time.
+//
+// Java 8 is the target for the classes that run in the game. The Gradle daemon stays on the JDK the
+// root build uses, and the toolchain only selects javac and the compiler's class library.
+
+plugins {
+    id 'java'
+}
+
+apply from: '../../gradle/jacoco-loader.gradle'
+
+group = 'net.grug'
+version = mod_version
+
+base {
+    archivesName = "grug-${project.projectDir.name}"
+}
+
+java {
+    // 1.7.10's classes have to be Java 8, and the daemon may run any newer JDK: --release pins the
+    // bytecode and the API to 8, the way the 1.2.5 loader does, so no JDK 8 has to be installed.
+    sourceCompatibility = JavaVersion.VERSION_1_8
+    targetCompatibility = JavaVersion.VERSION_1_8
+}
+
+def minecraftDevJar = layout.buildDirectory.file('mcp/minecraft-dev.jar')
+def forgeDevJar = layout.buildDirectory.file('mcp/forge-dev.jar')
+
+dependencies {
+    implementation project(':core')
+
+    // Only compileJava reads these: they are the game's own classes, as the installed loader will
+    // load them, and nothing of them is packaged into the loader's jar.
+    compileOnly files(minecraftDevJar, forgeDevJar)
+}
+
+def prepareMinecraft = tasks.register('prepareMinecraft', Exec) {
+    description = 'Downloads the pinned 1.7.10 client and Forge 10.13.4.1448 and remaps them to MCP names'
+    group = 'build setup'
+
+    def script = layout.projectDirectory.file('tools/setup_mcp.py')
+    def out = layout.buildDirectory.dir('mcp')
+    inputs.file(script)
+    inputs.property('minecraft_version', minecraft_version)
+    inputs.property('forge_version', forge_version)
+    inputs.property('mcp_version', mcp_version)
+    outputs.dir(out)
+
+    doFirst {
+        commandLine 'python3', script.asFile.absolutePath,
+                '--out', out.get().asFile.absolutePath,
+                '--minecraft', minecraft_version,
+                '--forge', forge_version,
+                '--mcp', mcp_version,
+                '--java', "${System.getProperty('java.home')}/bin/java"
+    }
+}
+
+tasks.named('compileJava') {
+    dependsOn prepareMinecraft
+    options.encoding = 'UTF-8'
+    options.release = 8
+    // CI compiles from a fresh checkout, where incremental compilation has nothing to be
+    // incremental against but still snapshots the whole classpath, the game's jars included (#702).
+    if (System.getenv('GRUG_CI') == 'true') {
+        options.incremental = false
+    }
+}
+
+tasks.named('processResources', ProcessResources) {
+    def replaceProperties = [
+            minecraft_version: minecraft_version,
+            mod_id: mod_id, mod_name: mod_name, mod_license: mod_license, mod_version: mod_version,
+            mod_authors: mod_authors, mod_description: mod_description,
+    ]
+    inputs.properties replaceProperties
+    filesMatching('mcmod.info') {
+        expand replaceProperties
+    }
+}
+
+// This loader's layer of the universal jar, at the path universal_jar.py and run-loader.sh expect
+// from every loader. The root's metadata and the runtime are core's, which universal_jar.py merges
+// beside it; this jar holds only the adapter and its own development metadata.
+tasks.register('layerJar', Jar) {
+    from(zipTree(tasks.named('jar').flatMap { it.archiveFile })) {
+        exclude 'META-INF/MANIFEST.MF'
+    }
+    archiveFileName = "grug-${project.projectDir.name}.jar"
+    destinationDirectory = layout.buildDirectory.dir('layer')
+}
