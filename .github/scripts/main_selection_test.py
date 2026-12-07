@@ -132,7 +132,7 @@ class SelectionCase(unittest.TestCase):
         """The next select() has to be taken from the base again, since the history keeps growing."""
         self.repo.git("reset", "-q", "--hard", self.base)
 
-    def every(self) -> dict:
+    def every(self, coexistence: str = "false") -> dict:
         """The outputs of a run that selects nothing away."""
         return {
             "build": {loader: "" for loader in ALL},
@@ -140,7 +140,7 @@ class SelectionCase(unittest.TestCase):
             "mods": "",
             "smoke": "true",
             "reference": "true",
-            "coexistence": "false",
+            "coexistence": coexistence,
             "tier": "code",
         }
 
@@ -613,7 +613,15 @@ class PullRequestTest(SelectionCase):
         outputs = self.select(
             "pull_request", {"core/src/Main.java": "class Main { int y; }\n"}, base="1" * 40
         )
-        self.assertEqual(self.answer(outputs), self.every())
+        self.assertEqual(self.answer(outputs), self.every(coexistence="true"))
+
+    def test_a_pull_request_with_no_base_runs_everything_and_selects_the_coexistence_leg(self):
+        # The installed matrix of a full run runs arm A today, but the leg must not depend on that:
+        # #2403's gate counts it, and a full run is what an unreadable selection falls back to.
+        outputs = self.select(
+            "pull_request", {"core/src/Main.java": "class Main { int z; }\n"}, base=""
+        )
+        self.assertEqual(self.answer(outputs), self.every(coexistence="true"))
 
 
 class NoCarryOverTest(SelectionCase):
@@ -909,10 +917,14 @@ class NoClassTest(SelectionCase):
         self.assertEqual(sorted(outputs["build"]), ALL)
 
     def test_every_doubt_keeps_the_full_answer(self):
-        # An empty diff and a diff this cannot read answer with everything, as they did before.
-        self.assertEqual(self.answer(self.select("pull_request", {}))["tier"], "code")
+        # An empty diff and a diff this cannot read answer with everything, as they did before, and
+        # a pull request also selects the coexistence leg rather than leave it to arm A.
+        empty = self.answer(self.select("pull_request", {}))
+        self.assertEqual(empty["tier"], "code")
+        self.assertEqual(empty["coexistence"], "true")
         outputs = self.answer(self.select("pull_request", {"AGENTS.md": "# new\n"}, base="2" * 40))
         self.assertEqual(outputs["tier"], "code")
+        self.assertEqual(outputs["coexistence"], "true")
         self.assertEqual(sorted(outputs["build"]), ALL)
 
 
