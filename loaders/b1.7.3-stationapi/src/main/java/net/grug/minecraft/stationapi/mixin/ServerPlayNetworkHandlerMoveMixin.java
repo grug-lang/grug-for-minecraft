@@ -45,8 +45,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  *
  * <p>A joined client at the test speed has the same burst in flight at the runner's set-position,
  * snap and restore teleports, so those arm the guard too (#2407). Its bounds are real time, not
- * packet counts, because the client's tick rate follows the test speed (#2395): the test reset no
- * longer disarms the arm either, since that reset is when the previous test's burst lands.
+ * packet counts, because the client's tick rate follows the test speed (#2395). The next test's
+ * reset disarms an arm the previous boundary left, so the test that follows keeps the game's own
+ * disconnect for an over-limit move and the game's own damage for a real fall; the restore's own
+ * burst lands on the server ticks between the two tests, while its arm is still open.
  *
  * <p>That burst also carries a fall distance: while a capture freezes the server, the client at the
  * test speed falls a dozen blocks, and the moves it queues would add that distance to the player's

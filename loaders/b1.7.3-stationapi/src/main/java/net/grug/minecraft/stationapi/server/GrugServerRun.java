@@ -501,11 +501,11 @@ public final class GrugServerRun {
      * <p>A joined client at the test speed falls ten times as far while a test clears and rebuilds
      * the floor, and the server applies those moves with their fall distance before the next hold
      * reaches the player, so the damage adds up over the suite and the test player dies (#2395).
-     * The 1.2.5 server's hold heals its player and clears the fall for the same reason, and no test
-     * reads the player's health, so this hold does too.
+     * The handler clears that distance as the armed teleport's stale moves arrive, which is where a
+     * fall the harness did not cause is known to be one, so this hold only clears what a previous
+     * game tick left on the player and never undoes damage a test did.
      */
     private static void holdPlayer(PlayerEntity player) {
-        player.heal(player.maxHealth);
         ((GrugEntityFallAccess) player).grug$resetFallDistance();
         // The world the player is in, not the overworld: a test that travelled to the nether has
         // that dimension's floor under it, and reading the overworld's at the same x and z lifted
@@ -517,17 +517,28 @@ public final class GrugServerRun {
      * Holds the run's own player at the height the run keeps them at, at the head of the game's
      * player tick (#2395).
      *
-     * <p>The game's tick ends with the container reach check, which closes a screen whose block
-     * the player has moved more than eight blocks from. A joined client at the test speed falls
-     * while a forwarded call freezes the server, the server applies those moves when its
-     * connection ticks, and the check then read the fallen height before this run's hold had put
-     * the player back, so a screen a test had just opened was closed on the next tick. Holding at
-     * the head of the tick makes the game's check read the height the run holds the player at.
+     * <p>The game's tick ends with the container reach check, which closes a screen whose block the
+     * player has moved more than eight blocks from. A joined client at the test speed falls while a
+     * forwarded call freezes the server, the server applies those moves when its connection ticks,
+     * and the check then read the fallen height before this run's hold had put the player back, so
+     * a screen a test had just opened was closed on the next tick. Holding at the head of the tick
+     * makes the game's check read the height the run holds the player at.
+     *
+     * <p>Only a run that is going holds anyone: the mixin asks this only for the run's own player,
+     * but {@code testPlayer} answers with the first player who joined until a starter exists, so
+     * without this gate an ordinary player on a server that never started a run would be teleported
+     * every game tick. The process exits as soon as the run stops, so a runner is a run that is
+     * going.
      */
     public static void holdBeforeGameTick(PlayerEntity player) {
-        if (player == GrugCore.getAdapter().testPlayer()) {
+        if (isRunActive()) {
             holdPlayer(player);
         }
+    }
+
+    /** Whether a run has started, which is when the test-only code may act. */
+    private static boolean isRunActive() {
+        return runner != null;
     }
 
     private static void holdIn(World world, PlayerEntity player) {

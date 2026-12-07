@@ -9,6 +9,7 @@ import net.grug.minecraft.core.GrugControlServer;
 import net.grug.minecraft.core.GrugGameSpeed;
 import net.grug.minecraft.core.GrugLightResend;
 import net.grug.minecraft.core.GrugLightSync;
+import net.grug.minecraft.core.GrugLinkArms;
 import net.grug.minecraft.core.GrugOverlayCalls;
 import net.grug.minecraft.core.GrugPlayerFloor;
 import net.grug.minecraft.core.GrugSavedDataSync;
@@ -403,10 +404,16 @@ public class ServerStationApiAdapter extends StationApiAdapter {
      * (#2273, #2407). A joined client at the test speed still has moves in flight when the runner
      * sets its position, snaps it before a test or restores it after one, and Beta's handler reads
      * a queued move that is far from the teleport target as a hack and disconnects the player. The
-     * guard answers such a move with the destination until the client settles, and the test
-     * boundary disarms it, so only the test adapter's own teleports are answered.
+     * guard answers such a move with the destination until the client settles, and the next test's
+     * reset disarms it, so only the test adapter's own teleports are answered. A player this server
+     * does not have arms nothing: a restore runs for every test, whether the joined player is still
+     * there or not.
      */
     private static void armServerTeleport(PlayerEntity player) {
+        GrugLinkArms.applyTo(player, PlayerEntity.class, ServerStationApiAdapter::armHandler);
+    }
+
+    private static void armHandler(PlayerEntity player) {
         ((GrugDimensionMoveAccess) ((ServerPlayerEntity) player).networkHandler)
                 .grug$armServerTeleport();
     }
@@ -1080,15 +1087,28 @@ public class ServerStationApiAdapter extends StationApiAdapter {
     /**
      * Drops a give the joined client sent for the test that just ended, so the next test starts
      * with the inventory its reset cleared rather than an item that give added (#1144). The queue
-     * lives in core's server, and only this loader holds that server. A move tolerance still open
-     * from the test that just ended is left armed: the joined client at the test speed can have the
-     * previous test's burst in flight exactly when this reset runs, and the calmer arm ends on its
-     * own bounds (#2395, #2407).
+     * lives in core's server, and only this loader holds that server. The same reset disarms a
+     * server-teleport tolerance still open from the test that just ended, so this test's own moves
+     * keep the game's own check rather than being resynced, and the clear of a stale move's fall
+     * stays inside the teleport it belongs to (#2273, #2395).
      */
     @Override
     public void forgetQueuedGivesForTest() {
         GrugControlStation.server().forgetQueuedGives();
+        GrugArms.ifType(
+                testPlayer(),
+                ServerPlayerEntity.class,
+                ServerStationApiAdapter::disarmDimensionMove,
+                ServerStationApiAdapter::noPlayerToDisarm);
     }
+
+    private static void disarmDimensionMove(ServerPlayerEntity player) {
+        ((GrugDimensionMoveAccess) player.networkHandler).grug$disarmDimensionMove();
+    }
+
+    @GrugGenerated(
+            "a player who leaves before a test ends: the reset then has no handler to disarm")
+    private static void noPlayerToDisarm() {}
 
     /** The client's cap of ticks for one frame, which the server takes as extra ticks per tick. */
     @Override

@@ -1,6 +1,7 @@
 package net.grug.minecraft.stationapi.mixin;
 
 import net.grug.minecraft.grug.GrugGenerated;
+import net.grug.minecraft.stationapi.GrugClientHooks;
 import net.grug.minecraft.stationapi.GrugEntityFallAccess;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.network.ClientNetworkHandler;
@@ -25,6 +26,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * server move packet is a teleport, never a fall, so the distance is cleared when the packet has a
  * position. This is the vanilla behaviour of a teleport, which the harness relies on rather than a
  * test's reading.
+ *
+ * <p>It is the joined client's own copy of a run's player and no one else's: a client that never
+ * started a run on its server, and the game's own client player outside one, keeps the game's fall
+ * damage, because nothing there moved the player under the client.
  */
 @GrugGenerated(
         "a mixin merged into the game's client handler, which the game runs; the run that a death"
@@ -36,7 +41,7 @@ public abstract class ClientMoveFallMixin {
     @Inject(method = "onPlayerMove", at = @At("TAIL"))
     private void grug$clearTeleportFall(PlayerMovePacket packet, CallbackInfo ci) {
         ClientPlayerEntity player = this.minecraft.player;
-        if (packet.changePosition && player != null) {
+        if (packet.changePosition && player != null && GrugClientHooks.isControlRunActive()) {
             ((GrugEntityFallAccess) player).grug$resetFallDistance();
         }
     }
