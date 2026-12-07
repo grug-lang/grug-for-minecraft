@@ -19,6 +19,7 @@
   ],
   "client": [
     "ConnectScreenMixin",
+    "ConnectionTimeoutMixin",
     "FlattenedClientPlayNetworkHandlerMixin",
     "StationItemsClientNetworkHandlerMixin",
     "GrugMixin",
