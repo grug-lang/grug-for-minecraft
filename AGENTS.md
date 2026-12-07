@@ -682,23 +682,14 @@ maintainer relaxed that in #1040), but tests that mix world changes with screens
 working. Mod authors never build packets: the channel is loader plumbing that the host functions
 use.
 
-Where each loader stands today, because "not supported" and "cannot exist" are different answers and
-only the first is a piece of work in progress:
-
-| Minecraft Version | Mod Loader | Dedicated server exists? | grug on a dedicated server | `GUI.open` across a connection |
-| :--- | :--- | :--- | :--- | :--- |
-| **1.20.6** | Forge | yes | no, [#167](https://github.com/grug-lang/grug-for-minecraft/issues/167) | the server side of it already exists (`ServerPlayer.openMenu`), unexercised: [#167](https://github.com/grug-lang/grug-for-minecraft/issues/167) |
-| **1.2.5** | Forge | yes, Minecraft 1.2.5 shipped one | runs the tests, with the `1.2.5-forge` entry of the dispatch-only `multiplayer` job: the loader builds the server from Mojang's 1.2.5 server jar and Forge's server hooks, a client joins it and the server drives the tests, and a client-only call is forwarded to the joined client of the player who started the run ([#166](https://github.com/grug-lang/grug-for-minecraft/issues/166)) | no |
-| **Beta 1.7.3** | Ornithe | yes, as `b1.7.3`: Ornithe lists a `b1.7.3` intermediary for both environments | yes, the `b1.7.3-ornithe` job of `build.yml` runs the test suite on an Ornithe `b1.7.3` dedicated server with a client connected, and a client-only call is forwarded to the joined client of the player who started the run ([#163](https://github.com/grug-lang/grug-for-minecraft/issues/163)) | no, it reports a host-function error: [#164](https://github.com/grug-lang/grug-for-minecraft/issues/164) |
-| **Beta 1.7.3** | StationAPI | yes | yes, the `b1.7.3-stationapi` job of `build.yml` runs the test suite on a StationAPI `b1.7.3` dedicated server with a client connected, and a client-only call is forwarded to the joined client of the player who started the run; the server holds grug's resource pack, and a grug err reaches the player whose work raised it ([#165](https://github.com/grug-lang/grug-for-minecraft/issues/165)) | no, and nothing opens it: the screen handler is registered client-side only, and [#165](https://github.com/grug-lang/grug-for-minecraft/issues/165) is where that has to change |
-| **Alpha 1.1.2_01** | Ornithe | yes, as `a0.2.1`: Alpha servers were numbered apart from the client, and Ornithe lists an `a0.2.1` intermediary for both environments | yes, the `a1.1.2_01-ornithe` job of `build.yml` runs the test suite on an Ornithe `a0.2.1` dedicated server with a client connected ([#1021](https://github.com/grug-lang/grug-for-minecraft/issues/1021)), and a client-only call is forwarded to the joined client of the player who started the run | not tested |
-
-The Alpha row is about this loader rather than about Minecraft: Alpha 1.1.2_01 did have a dedicated
-server in the real game. It is called `a0.2.1` (released 2010-09-19, it accepts client 1.1.0 to
-1.1.2_01), and Ornithe's metadata has an `a0.2.1` intermediary, so an earlier claim that Ornithe ships
-no server jar for the version was a naming mismatch. The loader's layer also loads on that server,
-which renamed some members the client has (the block-id getter, the inventory writes), so the adapter
-a server runs reaches them by reflection.
+CI exercises the client and server split on every loader. The `multiplayer` job
+(`.github/scripts/run-multiplayer.sh`) starts the loader's dedicated server, which drives the
+suite from its tick, and a client joins it through quick play, so a regression in the split fails
+the build. A client-only call is forwarded to the joined client of the player who started the
+run, `GUI.open` included. Every loader has such a leg (`.github/scripts/dedicated-needed.py`
+lists all five), which is what #36 closed on. The per-loader table that stood here, with 1.20.6
+and the GUI calls marked unsupported, had gone stale, so it is gone: which loader does what is
+stated in the issue that changes it.
 
 ## Writing tests
 
