@@ -9,7 +9,10 @@
 export tick(ctx: TestTickContext) {
     level: Level = ctx.get_client_level()
     origin: Vec3 = ctx.get_origin()
-    x: number = Math.floor(origin.x()) + 12
+    # The row has to stay within GrugTestBox.AREA_RADIUS (16) of the player, or the clear between
+    # passes does not reach it and a repeated pass finds the first one's inventory (#2353). The row
+    # stands at +8, +11 and +14, with the clamped furnace at +9 and the brewing stand at +8, z + 3.
+    x: number = Math.floor(origin.x()) + 8
     # Band 50, clear of the bands the other tests use.
     y: number = Math.floor(origin.y()) + 50
     z: number = Math.floor(origin.z())
