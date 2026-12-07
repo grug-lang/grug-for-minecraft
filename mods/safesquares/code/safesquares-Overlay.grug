@@ -25,7 +25,7 @@
 
 # Every option is the reference's own, with its own default, read from the mod's config file (see
 # about.json). cross_line_width is read nowhere: the host draws the world's lines at its own width,
-# which is the reference's default of two pixels, and the option is recorded in about.json.
+# two pixels on the four older loaders and 2.5 on 1.20.6, and the option is recorded in about.json.
 
 # The squares the last scan kept, in the order the scan keeps them. A batch is a host-made id, which
 # a member cannot hold and reassign directly, so it lives in an Option, as a kept response does.
