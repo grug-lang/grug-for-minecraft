@@ -83,7 +83,14 @@ public final class GrugControlBeta {
             return GrugLinkArms.deliverIf(
                     GrugLinkArms.stillHere(player, world, found -> new ArrayList<>(found.players)),
                     (Connection) starter,
-                    connection -> connection.send(new GrugControlPacket(message)));
+                    connection -> {
+                        connection.send(new GrugControlPacket(message));
+                        // Beta's writer drains its queue, sleeps 100 ms and then flushes, so a
+                        // request a frozen server just queued would otherwise leave at that
+                        // thread's next wake, and every call would pay it (#2391). The interrupt
+                        // wakes it now; the packet flushes itself as it is written.
+                        connection.interrupt();
+                    });
         }
 
         @Override

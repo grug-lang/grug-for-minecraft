@@ -81,6 +81,10 @@ public final class GrugControlStationClient {
                                                     + " client has no connection to the server");
                                 }
                                 connection.sendPacket(new GrugControlPacket(message));
+                                // The writer sleeps 100 ms before it looks at its queue again,
+                                // so the answer would otherwise leave at that thread's next wake,
+                                // which is most of the wait the server sees (#2391).
+                                connection.interrupt();
                             },
                             GrugControlStationClient::capture,
                             GrugControlClient.adapterCaller(GrugCore::getAdapter),
