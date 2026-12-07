@@ -45,12 +45,29 @@ public abstract class ServerTravelMoveMixin implements GrugServerTravelArmed {
 
     @Unique private final GrugTravelMoveGuard grug$travel = new GrugTravelMoveGuard();
 
+    // Throwaway diagnostics for #2407 on this measurement branch: the arm, the answer and the moves
+    // that follow it, so one failing leg says why the guard answered nothing.
+    @Unique private boolean grug$diagWasTeleported = true;
+    @Unique private int grug$diagFar;
+    @Unique private int grug$diagArms;
+
     @Shadow
     public abstract void teleport(double x, double y, double z, float yaw, float pitch);
+
+    @Unique private static String grug$diagPoint(double x, double y, double z) {
+        return String.format(java.util.Locale.ROOT, "%.3f,%.3f,%.3f", x, y, z);
+    }
 
     @Override
     public void grug$armServerTeleport() {
         grug$travel.arm();
+        if (grug$diagArms++ < 400) {
+            ServerPlayNetworkHandler.LOGGER.info("[grug diag] arm at player "
+                    + grug$diagPoint(player.x, player.y, player.z)
+                    + " dimension " + player.dimension
+                    + " teleported " + teleported
+                    + " target " + grug$diagPoint(teleportTargetX, teleportTargetY, teleportTargetZ));
+        }
     }
 
     @Override
@@ -70,7 +87,27 @@ public abstract class ServerTravelMoveMixin implements GrugServerTravelArmed {
 
     @Inject(method = "handlePlayerMove", at = @At("HEAD"), cancellable = true)
     private void grug$tolerateTravelMove(PlayerMovePacket packet, CallbackInfo ci) {
+        // Throwaway diagnostics for #2407: the ack that ends the game's own ignore window, and every
+        // far move, armed or not, so a kick's log says what the guard knew.
+        if (teleported && !grug$diagWasTeleported) {
+            ServerPlayNetworkHandler.LOGGER.info("[grug diag] ack at packet "
+                    + grug$diagPoint(packet.x, packet.minY, packet.z)
+                    + " player " + grug$diagPoint(player.x, player.y, player.z));
+        }
+        grug$diagWasTeleported = teleported;
         if (!grug$travel.armed()) {
+            if (packet.hasPos && teleported && player.vehicle == null && grug$diagFar++ < 40) {
+                double dx = packet.x - player.x;
+                double dy = packet.minY - player.y;
+                double dz = packet.z - player.z;
+                if (dx * dx + dy * dy + dz * dz > 100.0) {
+                    ServerPlayNetworkHandler.LOGGER.info("[grug diag] far while idle at packet "
+                            + grug$diagPoint(packet.x, packet.minY, packet.z)
+                            + " player " + grug$diagPoint(player.x, player.y, player.z)
+                            + " target "
+                            + grug$diagPoint(teleportTargetX, teleportTargetY, teleportTargetZ));
+                }
+            }
             return;
         }
         // The game reads a position of -999 as one it should ignore, and its distance check then
@@ -87,11 +124,23 @@ public abstract class ServerTravelMoveMixin implements GrugServerTravelArmed {
             // The game's own in-limit path runs under the same guard: a vehicle move returns
             // before its distance check, so only a move that reaches it counts.
             if (teleported && player.vehicle == null) {
-                grug$travel.calmMove();
+                if (grug$travel.calmMove()) {
+                    ServerPlayNetworkHandler.LOGGER.info("[grug diag] calm disarm at packet "
+                            + grug$diagPoint(packet.x, packet.minY, packet.z)
+                            + " player " + grug$diagPoint(player.x, player.y, player.z)
+                            + " target "
+                            + grug$diagPoint(teleportTargetX, teleportTargetY, teleportTargetZ));
+                }
             }
             return;
         }
         GrugTravelMoveGuard.Answer answer = grug$travel.farMove();
+        if (grug$diagFar++ < 40) {
+            ServerPlayNetworkHandler.LOGGER.info("[grug diag] far armed answer " + answer
+                    + " at packet " + grug$diagPoint(packet.x, packet.minY, packet.z)
+                    + " player " + grug$diagPoint(player.x, player.y, player.z)
+                    + " target " + grug$diagPoint(teleportTargetX, teleportTargetY, teleportTargetZ));
+        }
         if (answer == GrugTravelMoveGuard.Answer.NONE) {
             // Past the budget the game's own distance check and kick apply.
             return;

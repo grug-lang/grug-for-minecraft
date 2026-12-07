@@ -1397,9 +1397,9 @@ jobs:
     # that reaches the cap still has time to print its thread dump and upload its exec data. The cap
     # is 2100 s since #2074, so the wall is 45 minutes.
     #
-    # Narrowed on this throwaway measurement branch for #2407: the leg repeats the coverage suite
-    # twelve times in one session at 10x, so the wall and the run cap grow with the passes.
-    timeout-minutes: 125
+    # Narrowed on this throwaway diagnostic branch for #2407: one coverage test sixty times in one
+    # session at 10x, so the boundary that kicked in the pre-fix sample arm is reached sixty times.
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -1477,11 +1477,12 @@ jobs:
           # slower, with nothing failed (#2074). 2100 s leaves about 40% over the slowest run seen.
           # It still catches a hang, which the server's own 30 s bound on each call names long
           # before.
-          GRUG_CI_RUN_TIMEOUT: '6600'
-          # Narrowed on this throwaway measurement branch for #2407: the coverage suite twelve
-          # times in one session, so the test boundary that kicked in the pre-fix sample arm occurs
-          # twelve times. core reads this on the dedicated server too.
-          GRUG_CI_REPEATS: '12'
+          GRUG_CI_RUN_TIMEOUT: '2400'
+          # Narrowed on this throwaway diagnostic branch for #2407: the one test whose restore
+          # boundary kicked in the pre-fix sample arm, sixty times in one session at 10x, so the
+          # boundary is reached sixty times in a leg that still fits the default wall.
+          GRUG_CI_TESTS: coverage/tests/set_dimension-Test.grug
+          GRUG_CI_REPEATS: '60'
           # An update-goldens dispatch accepts each unmatched capture into its own side's reference
           # directory, which is the only way the server goldens are generated (#1092). core reads
           # this, and run-multiplayer.sh prints which mode the leg is in.
