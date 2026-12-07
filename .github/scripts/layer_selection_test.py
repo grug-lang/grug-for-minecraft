@@ -108,6 +108,18 @@ class WorkflowTest(unittest.TestCase):
         self.assertIn("needs.core-release.result == 'success'", job["if"])
         self.assertIn("needs.layer.result == 'success'", job["if"])
 
+    def test_the_scripts_tier_still_builds_the_layer_an_installed_launch_needs(self):
+        # A launch change is the scripts tier with a non-empty installed matrix (#2118), and A runs
+        # the installed-beside-JEI leg from the universal jar those installed jobs already build
+        # (#2403). The early exit used to zero the layer there, so universal skipped and neither the
+        # installed jobs nor the leg ran, whatever the log said.
+        step = next(
+            step for step in self.jobs["discover"]["steps"] if step.get("id") == "dedicated"
+        )
+        run = step["run"]
+        self.assertIn("if [ \"$INSTALLED\" = '[]' ]", run)
+        self.assertIn('layer-selection.py "$EVENT" "$MATRIX" "[]" "$INSTALLED"', run)
+
     def test_the_layer_selection_reads_the_coexistence_output(self):
         # Without it a pull request the trigger selects has no 1.20.6-forge layer to assemble from.
         step = next(
