@@ -35,6 +35,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
@@ -304,11 +305,15 @@ public class ServerForgeAdapter extends ForgeAdapter {
      *
      * <p>The ask carries the three blocks of the player's column through the same checksum a
      * client-only settle uses ({@link GrugBlockRegion}): a client still in the level it left
-     * answers a different one there, and an unreceived chunk answers absent. The chunk is sent
+     * answers a different one there, and an unreceived chunk answers absent. The chunks are sent
      * after the respawn on the same connection, so a checksum that matches proves the client
      * applied the destination's chunk to the destination's level. A server with no starter has no
      * client to wait for. The deadline ends the wait, and the test then fails with the reason
      * rather than skipping the arm as a host that cannot travel.
+     *
+     * <p>The chunks sent are not only the player's own: the next test's room, and the light around
+     * it, reaches into the neighbouring ones, and a chunk the game still has queued for this
+     * connection is not one it sends that room's changes to. See {@link #sendRoomChunks}.
      *
      * <p>{@code resendTeleport} is the restore after a travel. It waits on the same region, and
      * sends the position once more after that settle: the client lost its copy of the level with
@@ -332,18 +337,13 @@ public class ServerForgeAdapter extends ForgeAdapter {
         int x = (int) Math.floor(player.getX());
         int z = (int) Math.floor(player.getZ());
         int feet = (int) Math.floor(player.getY());
-        int chunkX = x >> 4;
-        int chunkZ = z >> 4;
-        // The game's own chunk send runs between ticks, which this wait holds, so the destination's
-        // chunk is loaded and sent here, after the respawn the travel already sent: the connection
-        // keeps that order, so the client applies the chunk to the level it has just switched to
-        // (#2302, the rule #2242 added to b1.7.3-ornithe). It has to be there for the ask's
-        // checksum: a server without it would read every position as air and agree with a client
-        // in a level that is mostly air too.
-        LevelChunk chunk = destination.getChunk(chunkX, chunkZ);
-        player.connection.send(
-                new ClientboundLevelChunkWithLightPacket(
-                        chunk, destination.getLightEngine(), null, null));
+        // The game's own chunk send runs between ticks, which this wait holds, so the
+        // destination's chunks are loaded and sent here, after the respawn the travel already
+        // sent: the connection keeps that order, so the client applies them to the level it has
+        // just switched to (#2302, the rule #2242 added to b1.7.3-ornithe). They have to be there
+        // for the ask's checksum: a server without them would read every position as air and agree
+        // with a client in a level that is mostly air too.
+        sendRoomChunks(player, destination);
         GrugBlockRegion region = new GrugBlockRegion();
         region.note(x, feet - 1, z);
         region.note(x, feet, z);
@@ -388,6 +388,45 @@ public class ServerForgeAdapter extends ForgeAdapter {
     }
 
     /**
+     * Sends the joined client every chunk the next test's room can reach, and takes each one out of
+     * the connection's pending-chunk set first.
+     *
+     * <p>A respawn for a dimension change replaces the client's copy of its level, and the game
+     * queues the whole new view again. That queue is per connection rather than per level, and the
+     * send that drains it runs between ticks, which a travel's wait holds: so a chunk of the view
+     * can still be waiting there when the wait's ask is answered, and the game reads a chunk with
+     * an entry as one the client does not hold while it broadcasts a change. The next room's build
+     * changes blocks and light in every chunk it reaches, and a chunk the game does not consider
+     * held has those changes dropped instead of queued, so nothing sends them afterwards (#2302).
+     * The send here is the client's copy of the destination's chunks, and the removal is what lets
+     * the build's own changes through.
+     *
+     * <p>The view is moved to the player first, because the game's tick would do that for the
+     * position the restore put them in and the tick is held here (#2242). The chunks are the ones
+     * within {@link #ROOM_REACH_CHUNKS} of the player's own, which is what a room of the widest
+     * radius the host builds covers, and the run gives the client a render distance of two chunks
+     * so that it holds them.
+     */
+    private static void sendRoomChunks(ServerPlayer player, ServerLevel destination) {
+        destination.getChunkSource().move(player);
+        ChunkPos centre = player.chunkPosition();
+        for (int dx = -ROOM_REACH_CHUNKS; dx <= ROOM_REACH_CHUNKS; dx++) {
+            for (int dz = -ROOM_REACH_CHUNKS; dz <= ROOM_REACH_CHUNKS; dz++) {
+                ChunkPos pos = new ChunkPos(centre.x + dx, centre.z + dz);
+                // A chunk with an entry is one the game has not sent to this level, so the removal
+                // sends no forget packet for it and the send below is its only copy.
+                if (player.connection.chunkSender.isPending(pos.toLong())) {
+                    player.connection.chunkSender.dropChunk(player, pos);
+                }
+                LevelChunk chunk = destination.getChunk(pos.x, pos.z);
+                player.connection.send(
+                        new ClientboundLevelChunkWithLightPacket(
+                                chunk, destination.getLightEngine(), null, null));
+            }
+        }
+    }
+
+    /**
      * Asks the joined client whether it holds {@code ask} at the settle generation the wait has
      * open, and answers its answer, or null when the client refused the ask, whose refusal is
      * reported.
@@ -412,6 +451,15 @@ public class ServerForgeAdapter extends ForgeAdapter {
      * client's player during the travel, and the restored player before the next test.
      */
     private static final long DESTINATION_TIMEOUT_NANOS = 20_000_000_000L;
+
+    /**
+     * How many chunks from the player's own the next test's room can reach. The widest room the
+     * host builds has a radius of 30 plus its wall ring (#948), and the player can stand anywhere
+     * in their chunk, so the farthest block is at most 30 + 1 + 15 = 46 from the chunk's origin,
+     * which is two chunks. The run gives the client a render distance of two chunks for the same
+     * reason, so every one of these chunks is one the server sends it.
+     */
+    private static final int ROOM_REACH_CHUNKS = 2;
 
     /**
      * Snaps this server's copy of the test player to their block centre through the same teleport
