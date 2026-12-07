@@ -9966,28 +9966,31 @@ static int run_test(const char* label, uint64_t file_id, uint64_t tick_fn, uint6
         not_done_called = false;
         missing_entry[0] = 0;
         bool completed = grug_call_export_fn(g_state, entity, tick_fn, &arg, 1);
+        // The test's expected error as found in the message this tick failed with. The lookup runs
+        // for every tick, so its two edges are both covered: a tick that names an expected error
+        // takes one, and a tick that names none takes the other. A completed tick reads an empty
+        // message, which holds no expected error, so it is no match even though it is looked up
+        // (#2371).
+        char* hit = expected_error ? strstr(last_msg, expected_error) : NULL;
         // A tick that calls a missing entry itself (rather than inside a world or block entity
         // export, whose pass records it) is a missing-entry failure too, for run_all's tally.
         if (!completed && missing_entry[0])  // SMOKETEST_EXCL_BRANCH@2026-12-07T01:53Z: no committed test's tick calls an entry the host lacks, since that fails the run
             note_failed_missing_entry(missing_entry);  // SMOKETEST_EXCL@2026-12-07T01:53Z: reached only when such a tick fails the run
         if (completed && !bg_missing[0]) { render_overlays(); mod_screen_render(); }  // SMOKETEST_EXCL_BRANCH@2026-12-07T01:53Z: no committed test's pass records a background missing entry, the only way the completed test fails this condition
         if (bg_missing[0]) { report("FAIL", label, "%s", bg_missing); rc = 1; }  // SMOKETEST_EXCL_BRANCH@2026-12-07T01:53Z: no committed test's pass sets bg_missing, which is the only way this report is reached
-        else if (!completed) {
+        else if (hit) {
             // A failed tick whose message holds the error its test expected passes, or is STUBBED
-            // when the model could not answer, and that report sits on its own counted line. The
-            // two outcomes no committed test writes each fail the run, so each decision is fenced:
-            // a failed tick with no expected error, and one whose message does not hold the error
-            // its test named. A line-wide fence cannot keep the matched edge of the same decision
-            // in the branch total, so the matched outcome is its report line (#2371).
-            if (!expected_error) {  // SMOKETEST_EXCL_BRANCH@2026-12-07T01:53Z: no committed test's tick fails without naming the error it expects, since that report fails the run
-                report("FAIL", label, "%s", last_error[0] ? last_error : contained_error);  // SMOKETEST_EXCL@2026-12-07T01:53Z: reached only when such a tick fails the run
-            } else if (!strstr(last_msg, expected_error)) {  // SMOKETEST_EXCL_BRANCH@2026-12-07T01:53Z: no committed test's tick fails with an error it did not name, since that report fails the run
-                report("FAIL", label, "expected an error containing '%s', but got: %s", expected_error, last_msg);  // SMOKETEST_EXCL@2026-12-07T01:53Z: reached only when such a tick fails the run
-            } else {
-                report(stubbed ? "STUBBED" : "PASS", label, "%s", "");
-                break;
-            }
-            rc = 1;  // SMOKETEST_EXCL@2026-12-07T01:53Z: only a failed tick that fails the run reaches this assignment
+            // when the model could not answer. Every committed test that fails its tick names the
+            // error it expects and holds it, and every tick that completes takes the other edge of
+            // this test, so the matched-error arm is counted rather than fenced (#2371).
+            report(stubbed ? "STUBBED" : "PASS", label, "%s", "");
+            break;
+        } else if (!completed) {  // SMOKETEST_EXCL_BRANCH@2026-12-07T21:24Z: no committed test's tick fails with no expected error or with one its message does not hold, since either report fails the run
+            // SMOKETEST_EXCL_START@2026-12-07T21:24Z: no committed test's tick fails with no expected error or with one its message does not hold, since either report fails the run
+            if (expected_error) report("FAIL", label, "expected an error containing '%s', but got: %s", expected_error, last_msg);
+            else report("FAIL", label, "%s", last_error[0] ? last_error : contained_error);
+            rc = 1;
+            // SMOKETEST_EXCL_STOP@2026-12-07T21:24Z
         } else if (not_done_called) {
             // One runner tick is one frame. The overlay draws first, then the test's world moves,
             // and then the frame's chunk and render_frame passes record what the frame shows.
