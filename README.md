@@ -52,8 +52,9 @@ have the item the recipe produces, turn on the bundled Just Enough Items mod (`m
 **Grug Mods** button and click the item in its list to get one, or shift-click it for a stack, which
 works with or without a creative inventory.
 
-Only Linux is supported for now. Windows is tracked in
-https://github.com/grug-lang/grug-for-minecraft/issues/491 and macOS in
+Windows is supported: the jar carries the native for it, and CI runs the game there, one loader on
+every pull request and every loader in an installed game before a release. macOS is not supported
+yet; it is tracked in
 https://github.com/grug-lang/grug-for-minecraft/issues/492.
 
 Multiplayer is supported: CI runs the whole test suite on each loader's dedicated server with a
