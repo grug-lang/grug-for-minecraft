@@ -32,6 +32,7 @@ import argparse
 import json
 import re
 import sys
+from datetime import datetime
 from pathlib import Path
 
 # The UTC minute at which a person or agent last checked that the reason still holds (#2375). It
@@ -40,11 +41,12 @@ from pathlib import Path
 STAMP = r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}Z"
 
 # The marker has to start a // comment: the text outside a comment, such as a string, is no marker.
-# The lookahead rejects a longer name such as SMOKETEST_EXCLUSIVE, and it is not a \b because @ and a
-# missing stamp are not word boundaries.
+# The lookahead rejects a longer name such as SMOKETEST_EXCLUSIVE, while a digit passes, so a stamp
+# glued straight onto the name is recognised and reported instead of skipped. It is not a \b because
+# @ and a missing stamp are not word boundaries.
 MARKER = re.compile(
     r"^(?:[^\"\n]|\"(?:[^\"\\\n]|\\.)*\")*?//\s*SMOKETEST_EXCL(_START|_STOP|_BRANCH)?"
-    r"(?![A-Za-z0-9_])(?:@(" + STAMP + r"(?=:|\s|$)|[^\s:]*))?(?:\s*:\s*(\S.*))?"
+    r"(?![A-Za-z_])(?:@(" + STAMP + r"(?=:|\s|$)|[^\s:]*))?(?:\s*:\s*(\S.*))?"
 )
 
 
@@ -54,6 +56,10 @@ def _stamp_problem(number: int, stamp: str | None) -> str | None:
         return f"line {number}: an exclusion needs a stamp after @"
     if not re.fullmatch(STAMP, stamp):
         return f"line {number}: the stamp @{stamp} is not YYYY-MM-DDTHH:MMZ"
+    try:
+        datetime.strptime(stamp, "%Y-%m-%dT%H:%MZ")
+    except ValueError:
+        return f"line {number}: the stamp @{stamp} is not a real UTC minute"
     return None
 
 
@@ -106,7 +112,7 @@ def _scan(source: str) -> tuple[set[int], set[int], list[str]]:
                 if reason:
                     problems.append(f"line {number}: SMOKETEST_EXCL_STOP takes no reason")
                     good = False
-                if good and stamp != start_stamp:
+                if good and start_stamp is not None and stamp != start_stamp:
                     problems.append(
                         f"line {number}: SMOKETEST_EXCL_STOP stamp @{stamp} differs from"
                         f" the START's @{start_stamp}"
