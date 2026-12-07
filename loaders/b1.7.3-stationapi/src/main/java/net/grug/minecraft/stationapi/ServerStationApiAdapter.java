@@ -440,6 +440,11 @@ public class ServerStationApiAdapter extends StationApiAdapter {
         net.minecraft.server.MinecraftServer server =
                 (net.minecraft.server.MinecraftServer) FabricLoader.getInstance().getGameInstance();
         player.dimensionId = target == 0 ? -1 : 0;
+        // The game sets this cooldown to 10 before its own travel, and without it the arrival
+        // portal starts its eighty-tick return countdown, because this travel was not the portal's
+        // own. The countdown is refreshed on every tick the player stands in a portal, so the
+        // cooldown holds for as long as a test works at the destination (#2411).
+        player.portalCooldown = 10;
         ((GrugDimensionMoveAccess) ((ServerPlayerEntity) player).networkHandler)
                 .grug$armDimensionMove();
         server.playerManager.changePlayerDimension((ServerPlayerEntity) player);
