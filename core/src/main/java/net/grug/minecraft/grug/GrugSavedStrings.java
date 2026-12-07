@@ -23,8 +23,8 @@ import java.util.WeakHashMap;
  *
  * <p>Only a {@link Holder} has text, because only a grug block entity writes it into its NBT: text
  * set on a vanilla chest would be gone the moment its chunk was, and a value that silently fails to
- * persist is worse than an error saying it cannot. A list's records keep their own text through
- * {@link GrugSavedLists}.
+ * persist is worse than an error saying it cannot. An empty string is saved as itself, so a name
+ * holding the empty string is told apart from one that was never saved.
  */
 public final class GrugSavedStrings {
 
