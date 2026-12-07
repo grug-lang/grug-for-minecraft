@@ -8,5 +8,9 @@
     "minecraft": "1.21.1",
     "entrypoint": "net.grug.minecraft.bootstrap.FailingLayerEntry",
     "mixins": "bootstrap/other.mixins.json"
+  },
+  "legacy-forge": {
+    "minecraft": "1.16.5",
+    "entrypoint": "net.grug.minecraft.bootstrap.FakeLayerEntry"
   }
 }

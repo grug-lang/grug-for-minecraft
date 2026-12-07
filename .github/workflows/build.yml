@@ -1035,19 +1035,19 @@ jobs:
         with:
           loader: ${{ matrix.dir }}
 
-      # The 1.2.5 loader boots its game on Java 8. Install a JDK 8 alongside the build JDK and hand
-      # its path to the loader through GRUG_JAVA8. JAVA_HOME goes back to 21 afterwards so the
-      # Gradle 9 wrapper the standalone loaders use can still run.
-      - name: Set up JDK 8 (1.2.5-forge only)
-        if: matrix.dir == '1.2.5-forge'
+      # The 1.2.5 and 1.7.10 games boot on Java 8, and the build JDK is newer. Install a JDK 8
+      # alongside it and hand its path to the loader through GRUG_JAVA8. JAVA_HOME goes back to 21
+      # afterwards so the Gradle 9 wrapper the standalone loaders use can still run.
+      - name: Set up JDK 8 (Java 8 games only)
+        if: matrix.dir == '1.2.5-forge' || matrix.dir == '1.7.10-forge'
         id: java8
         uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
         with:
           distribution: temurin
           java-version: 8
 
-      - name: Restore JDK 21 for Gradle (1.2.5-forge only)
-        if: matrix.dir == '1.2.5-forge'
+      - name: Restore JDK 21 for Gradle (Java 8 games only)
+        if: matrix.dir == '1.2.5-forge' || matrix.dir == '1.7.10-forge'
         run: echo "JAVA_HOME=${{ steps.setup.outputs.java21-path }}" >> "$GITHUB_ENV"
 
       # Pinned to ubuntu-24.04 (not ubuntu-latest): a later goal compares
@@ -1086,8 +1086,13 @@ jobs:
       - name: Build and run tests (${{ matrix.dir }})
         run: xvfb-run -a -s "-screen 0 1280x720x24 +extension RANDR +extension GLX" .github/scripts/run-loader.sh "${{ matrix.dir }}" build-run
         env:
-          # Empty for every loader except 1.2.5-forge; its game JVM uses this Java 8.
+          # Empty for every loader except 1.2.5-forge and 1.7.10-forge; their game JVMs use this
+          # Java 8.
           GRUG_JAVA8: ${{ steps.java8.outputs.path }}
+          # 1.7.10-forge has only its layer's start so far: the client stops as soon as grug has
+          # compiled the mods, before the adapter's first method is reached, and run-loader.sh
+          # reports that as a boot-only pass. The other loaders run the suite as usual (#2438).
+          GRUG_CI_BOOT_ONLY: ${{ matrix.dir == '1.7.10-forge' && '1' || '' }}
           GRUG_PREBUILT_GRUG_RS: ${{ github.workspace }}/.grug-ci/libgruggers.a
           # How many times the suite runs in one test run. A dispatch input wins, then the
           # repository variable GRUG_CI_REPEATS, then 1, which is what pull request runs use
@@ -2016,18 +2021,18 @@ jobs:
           java-version: 21
           cache: gradle
 
-      # 1.2.5 boots its game on Java 8 through GRUG_JAVA8, as in the Linux jobs, and JAVA_HOME goes
-      # back to 21 for the Gradle 9 wrapper.
-      - name: Set up JDK 8 (1.2.5-forge only)
-        if: matrix.dir == '1.2.5-forge'
+      # 1.2.5 and 1.7.10 boot their game on Java 8 through GRUG_JAVA8, as in the Linux jobs, and
+      # JAVA_HOME goes back to 21 for the Gradle 9 wrapper.
+      - name: Set up JDK 8 (Java 8 games only)
+        if: matrix.dir == '1.2.5-forge' || matrix.dir == '1.7.10-forge'
         id: java8
         uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
         with:
           distribution: temurin
           java-version: 8
 
-      - name: Restore JDK 21 for Gradle (1.2.5-forge only)
-        if: matrix.dir == '1.2.5-forge'
+      - name: Restore JDK 21 for Gradle (Java 8 games only)
+        if: matrix.dir == '1.2.5-forge' || matrix.dir == '1.7.10-forge'
         shell: bash
         run: echo "JAVA_HOME=${{ steps.java21.outputs.path }}" >> "$GITHUB_ENV"
 
@@ -2062,14 +2067,15 @@ jobs:
         shell: pwsh
         run: Remove-Item "C:\Program Files\Git\usr\bin\link.exe"
 
-      # 1.20.6 and 1.2.5 open their window before grug loads, so unlike the other loaders they need
-      # an OpenGL. The runner has no GPU, and the OpenGL Windows itself provides cannot give LWJGL
-      # an accelerated pixel format (1.2.5 without it dies with "Pixel format not accelerated", 1.20.6
-      # hangs opening its window). Mesa's llvmpipe renders in software; it is registered as the
-      # OpenGL driver with its own system-wide deploy script (unattended mode, choice 1), because
-      # LWJGL asks GDI, which goes to the registered driver. Pinned like every other version here.
+      # 1.20.6, 1.7.10 and 1.2.5 open their window before grug loads, so unlike the other loaders
+      # they need an OpenGL. The runner has no GPU, and the OpenGL Windows itself provides cannot
+      # give LWJGL an accelerated pixel format (1.2.5 without it dies with "Pixel format not
+      # accelerated", 1.20.6 hangs opening its window). Mesa's llvmpipe renders in software; it is
+      # registered as the OpenGL driver with its own system-wide deploy script (unattended mode,
+      # choice 1), because LWJGL asks GDI, which goes to the registered driver. Pinned like every
+      # other version here.
       - name: Install software OpenGL (loaders that open a window first)
-        if: matrix.dir == '1.20.6-forge' || matrix.dir == '1.2.5-forge'
+        if: matrix.dir == '1.20.6-forge' || matrix.dir == '1.2.5-forge' || matrix.dir == '1.7.10-forge'
         shell: pwsh
         env:
           MESA_VERSION: 26.2.4
@@ -2172,7 +2178,7 @@ jobs:
       # 1.2.5 boots its game on Java 8 through GRUG_JAVA8, as in the Linux jobs, and JAVA_HOME goes
       # back to 21 for the Gradle 9 wrapper.
       - name: Set up JDK 8 (1.2.5-forge only)
-        if: matrix.dir == '1.2.5-forge'
+        if: matrix.dir == '1.2.5-forge' || matrix.dir == '1.7.10-forge'
         id: java8
         uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
         with:
@@ -2180,7 +2186,7 @@ jobs:
           java-version: 8
 
       - name: Restore JDK 21 for Gradle (1.2.5-forge only)
-        if: matrix.dir == '1.2.5-forge'
+        if: matrix.dir == '1.2.5-forge' || matrix.dir == '1.7.10-forge'
         shell: bash
         run: echo "JAVA_HOME=${{ steps.java21.outputs.path }}" >> "$GITHUB_ENV"
 
