@@ -9,8 +9,9 @@
 export tick(ctx: TestTickContext) {
     level: Level = ctx.get_client_level()
     origin: Vec3 = ctx.get_origin()
-    x: number = Math.floor(origin.x()) + 12
-    # Band 50, clear of the bands the other tests use.
+    x: number = Math.floor(origin.x()) + 8
+    # Band 50, clear of the bands the other tests use, and every fixture of the row stays inside
+    # the cleared test area, or a repeated pass finds the inventory the first one left (#2353).
     y: number = Math.floor(origin.y()) + 50
     z: number = Math.floor(origin.z())
 
