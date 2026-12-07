@@ -1,0 +1,21 @@
+# A custom-rendered block with no script file to run has no chunk geometry to show a crack over, and a
+# frame-only block keeps none in the chunk either, so both answer false (#2381). Only the smoketest
+# asks these at call time, and the no-script declaration is itself a mod-tree defect there, so the
+# test runs in the smoketest alone.
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "smoketest" {
+        return
+    }
+
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y() + 20)
+    z: number = Math.floor(origin.z())
+
+    level.place_block(x, y, z, "grug:coverage_render_nobe")
+    ctx.assert(not ctx.mining_crack(level, x, y, z), "A custom-rendered block with no script file should show no crack over its own geometry.")
+
+    level.place_block(x + 2, y, z, "grug:coverage_frame")
+    ctx.assert(not ctx.mining_crack(level, x + 2, y, z), "A frame-only block should show no crack over chunk geometry it never drew.")
+}

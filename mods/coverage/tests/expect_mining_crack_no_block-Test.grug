@@ -1,0 +1,17 @@
+# The mining crack reports a position that holds no block rather than answering false (#2381). The
+# test runs in the smoketest alone, whose caller asks a render at call time; the loaders' own answer
+# for a placed block is coverage_render_mining-Test's.
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "smoketest" {
+        return
+    }
+
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y() + 20)
+    z: number = Math.floor(origin.z())
+
+    ctx.expect_error("There is no block at")
+    ctx.mining_crack(level, x + 4, y, z)
+}
