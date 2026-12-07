@@ -1,0 +1,18 @@
+# The coverage mod's server instance (#1836): the one entity of a mod that is not a block and has no
+# position, which is where work that belongs to the whole server lives. This one exists so a test
+# can read rows no block wrote, and so the runner's own root handling is exercised: init writes two
+# rows once, and tick counts the server ticks into one of them. Every coverage test runs this
+# instance, so it writes only these key names and nothing else.
+tick_count: number = 0
+
+export init() {
+    store: Store = me.get_store()
+    store.set_number("server_init", 1)
+    store.set_number("server_ticks", tick_count)
+}
+
+export tick() {
+    store: Store = me.get_store()
+    tick_count = tick_count + 1
+    store.set_number("server_ticks", tick_count)
+}

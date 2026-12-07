@@ -1,0 +1,98 @@
+# A mod's store (#1836): rows the mod owns under names it chose, reachable from a test context, a
+# block entity and the server instance, and outliving the block that wrote them. A key holds one
+# number or a list of records, and a record holds named numbers and named text in separate
+# namespaces. The server instance wrote server_init and server_ticks before this test's first tick,
+# which is how a test reads state that no block wrote.
+step: number = 0
+
+export tick(ctx: TestTickContext) {
+    store: Store = ctx.get_store()
+
+    if step == 0 {
+        # The server instance's init runs before the test's own first tick, so its rows are there.
+        ctx.assert(store.has("server_init"), "The server instance's init should have written its row.")
+        ctx.assert(store.get_number("server_init") == 1, "The server instance should record that its init ran.")
+        ctx.assert(store.get_number("server_ticks") == 0, "The server instance should have ticked no time yet.")
+
+        # A key nobody wrote answers the defaults a fresh save answers: 0 as a number, no records.
+        ctx.assert(store.get_number("not_written") == 0, "A key that was never written should read 0.")
+        ctx.assert(not store.has("not_written"), "A key that was never written should not be held.")
+        ctx.assert(store.list_size("not_written") == 0, "A key that was never written should hold no records.")
+
+        # A number row keeps its value, and writing the same key again replaces it.
+        store.set_number("count", 42)
+        ctx.assert(store.get_number("count") == 42, "A saved number should read back.")
+        ctx.assert(store.has("count"), "A saved number should be held.")
+        store.set_number("count", -0.5)
+        ctx.assert(store.get_number("count") == -0.5, "A second write to a key should replace its value.")
+
+        # A list starts with no records; has answers true once one is appended, and stays true when
+        # every record is removed again, because the key still holds the (empty) list.
+        ctx.assert(not store.has("grids"), "A list that was never written should not be held.")
+        first: number = store.list_append("grids")
+        ctx.assert(first == 0, "The first record should be at index 0.")
+        ctx.assert(store.has("grids"), "A list with a record should be held.")
+        ctx.assert(store.list_size("grids") == 1, "Appending should grow the list.")
+        ctx.assert(store.get_list_number("grids", 0, "channels") == 0, "A fresh record should answer 0 for every number field.")
+        ctx.assert(store.get_list_text("grids", 0, "dim") == "", "A fresh record should answer empty text for every text field.")
+
+        # Writing a field the record already holds replaces its value rather than adding a second one.
+        store.set_list_number("grids", 0, "channels", 8)
+        store.set_list_number("grids", 0, "channels", 32)
+        ctx.assert(store.get_list_number("grids", 0, "channels") == 32, "A second write to a number field should replace its value.")
+        store.set_list_text("grids", 0, "dim", "minecraft:overworld")
+        store.set_list_text("grids", 0, "dim", "the_nether")
+        ctx.assert(store.get_list_text("grids", 0, "dim") == "the_nether", "A second write to a text field should replace its value.")
+
+        # Numbers and text are separate namespaces, so one name holds both without either replacing
+        # the other.
+        store.set_list_number("grids", 0, "name", 7)
+        store.set_list_text("grids", 0, "name", "seven")
+        ctx.assert(store.get_list_number("grids", 0, "name") == 7, "A number field should not be replaced by a text field of the same name.")
+        ctx.assert(store.get_list_text("grids", 0, "name") == "seven", "A text field should not be replaced by a number field of the same name.")
+
+        # A second record is appended after the first, and removing the first moves the second down
+        # rather than leaving a hole.
+        second: number = store.list_append("grids")
+        ctx.assert(second == 1, "The second record should be at index 1.")
+        store.set_list_text("grids", 1, "dim", "the_end")
+        ctx.assert(store.list_size("grids") == 2, "The list should hold both records.")
+        store.list_remove("grids", 0)
+        ctx.assert(store.list_size("grids") == 1, "Removing a record should shorten the list.")
+        ctx.assert(store.get_list_text("grids", 0, "dim") == "the_end", "The later record should move into the removed one's index.")
+
+        # remove frees the name for the other kind, which is how a mod reuses a key by mistake and
+        # recovers: has follows the key, and the old kind reads as absent.
+        store.remove("grids")
+        ctx.assert(not store.has("grids"), "A removed key should not be held.")
+        ctx.assert(store.list_size("grids") == 0, "A removed list should hold no records.")
+        store.set_number("grids", 3)
+        ctx.assert(store.get_number("grids") == 3, "A number should be able to reuse a removed list's name.")
+        ctx.assert(store.has("grids"), "The reused key should be held.")
+
+        # The rows are the mod's, not the block's: a block entity's get_store answers the same table,
+        # and what it writes is still there after the block is broken.
+        level: Level = ctx.get_client_level()
+        origin: Vec3 = ctx.get_origin()
+        x: number = origin.x()
+        y: number = origin.y() + 20
+        z: number = origin.z()
+        level.place_block(x, y, z, "grug:coverage_init_block")
+        be: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+        be_store: Store = be.get_store()
+        be_store.set_number("outlived", 5)
+        ctx.assert(store.get_number("outlived") == 5, "A block entity's store should be the test's rows.")
+        ctx.break_block(level, x, y, z)
+        ctx.assert(store.get_number("outlived") == 5, "The rows should outlive the block that wrote them.")
+
+        step = 1
+        ctx.not_done()
+        return
+    }
+
+    # The first runner tick has passed, and the server instance ticks after the level's block
+    # entities, so the test saw 0 above and reads 1 now, with the tick-1 rows still in place.
+    ctx.assert(store.get_number("server_ticks") == 1, "The server instance should count one tick.")
+    ctx.assert(store.has("server_init"), "The tick-1 rows should survive the tick.")
+    ctx.assert(store.get_number("outlived") == 5, "The tick-1 rows should survive the server tick.")
+}
