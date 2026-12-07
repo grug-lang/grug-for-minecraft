@@ -4399,11 +4399,20 @@ static enum idx_check check_index(double index, size_t n, bool exists) {
 static struct record* record_at(struct be* b, const char* name, double index) {
     struct list* l = find_list(b, name);
     size_t n = l ? l->nr : 0;
-    switch (check_index(index, n, l != NULL)) {
-    case IDX_NOT_WHOLE: fail("The index has to be a whole number from 0 to %zu", n ? n - 1 : 0); return NULL;
-    case IDX_NO_RECORD: fail("There is no record at index %.0f", index); return NULL;
-    default: return &l->r[(size_t)index];
+    enum idx_check check = check_index(index, n, l != NULL);
+    // Two ifs rather than a switch: a switch's edges are the compiler's own lowering of it, so the
+    // gate's outcome count for this line came from the compiler that measured it (#2442). Each if
+    // is one comparison of the enum value the code names, with the same messages and the same
+    // result.
+    if (check == IDX_NOT_WHOLE) {
+        fail("The index has to be a whole number from 0 to %zu", n ? n - 1 : 0);
+        return NULL;
     }
+    if (check == IDX_NO_RECORD) {
+        fail("There is no record at index %.0f", index);
+        return NULL;
+    }
+    return &l->r[(size_t)index];
 }
 static union grug_value BE_get_saved_list_size(ARGS) {
     UNUSED;
@@ -7198,10 +7207,19 @@ static void clear_overlays(void) {
     overlay_first_frame_cleared = false;
 }
 
+// Ascending by the file's clean entity name, which is the order GrugOverlayScripts asks the scripts
+// in: the coverage mod's "coverage_overlay" runs before "jei", and a key the coverage one takes
+// never reaches JEI, whatever the two mods are called. The sort is libc's qsort, so it has no branch
+// of its own for the gate to depend on the order readdir listed the files in: a hand-written sort
+// swaps only a pair the listing holds out of order, and a filesystem that lists the overlays
+// ascending (read_dir does not sort) leaves that swap out of the count (#2442). The committed
+// overlay files have distinct clean names, so no pair of equals is reordered.
+static int cmp_overlays_by_name(const void* a, const void* b) {
+    return strcmp(((const struct overlay*)a)->name, ((const struct overlay*)b)->name);
+}
+
 // One overlay entity per compiled Overlay file, fresh for each test so its member state starts as
-// the load leaves it. Sorted by the file's clean entity name, which is the order GrugOverlayScripts
-// asks the scripts in: the coverage mod's "coverage_overlay" runs before "jei", and a key the
-// coverage one takes never reaches JEI, whatever the two mods are called.
+// the load leaves it, then sorted by cmp_overlays_by_name above.
 static void make_overlays(void) {
     for (size_t i = 0; i < G.f.len; i++) {
         struct grug_file_info* fi = &G.f.ptr[i];
@@ -7220,12 +7238,7 @@ static void make_overlays(void) {
         overlays[noverlays] = (struct overlay){entity, fi->entity_name, fi->mod_name, fi->path};
         noverlays++;
     }
-    for (size_t i = 1; i < noverlays; i++)
-        for (size_t j = i; j > 0 && strcmp(overlays[j].name, overlays[j - 1].name) < 0; j--) {
-            struct overlay t = overlays[j];
-            overlays[j] = overlays[j - 1];
-            overlays[j - 1] = t;
-        }
+    qsort(overlays, noverlays, sizeof *overlays, cmp_overlays_by_name);
 }
 
 // Runs one overlay export with its pass's context. A grug mod err is contained, as the game's JNI
