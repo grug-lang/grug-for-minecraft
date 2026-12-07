@@ -1344,9 +1344,6 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
      * <p>The wait sends it once when it starts and again on every answer whose blocks differ from
      * this server's, which is a block the client lost or had overwritten (#1664).
      */
-    @GrugGenerated(
-            "only the mismatch arm of the excluded travel wait calls it, which no test can make"
-                    + " happen on purpose: the client has to lose a block")
     private static void sendDestinationRegion(
             ServerPlayerEntity joined, ServerWorld destination, int chunkX, int chunkZ) {
         WorldChunkPacket chunk =
