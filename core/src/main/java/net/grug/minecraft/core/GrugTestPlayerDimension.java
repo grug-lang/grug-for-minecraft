@@ -50,14 +50,16 @@ public final class GrugTestPlayerDimension {
 
     /**
      * Moves the player to {@code dimension} through the adapter's own {@link
-     * ModLoaderAdapter#setDimensionForTest}, which is the path a travel test uses and the wait it
-     * carries, and answers whether the player is there: true when there was nothing to travel or
-     * the travel took, false when it did not. A failed travel is reported as well, because the next
-     * test's room is built around a player still in the level this one left, so the defect has to
-     * fail the run. A snapshot that holds no dimension travels nowhere.
+     * ModLoaderAdapter#setDimensionForTest(String, String)}, which is the path a travel test uses
+     * and the wait it carries, and answers whether the player is there: true when there was nothing
+     * to travel or the travel took, false when it did not. The travel names {@code The test runner}
+     * as its caller, because a wait that times out is the restore's, not a test's. A failed travel
+     * is reported as well, because the next test's room is built around a player still in the level
+     * this one left, so the defect has to fail the run. A snapshot that holds no dimension travels
+     * nowhere.
      */
     public static boolean travelBack(ModLoaderAdapter adapter, String dimension) {
-        if (dimension == null || adapter.setDimensionForTest(dimension)) {
+        if (dimension == null || adapter.setDimensionForTest(dimension, "The test runner")) {
             return true;
         }
         Grug.hostFunctionErrorHappened(
@@ -66,6 +68,20 @@ public final class GrugTestPlayerDimension {
                         + dimension
                         + " after a test, so the next test would run in the wrong level.");
         return false;
+    }
+
+    /**
+     * Whether the restore still has to wait for its client: only when the test's own travel was
+     * pending and the restore's travel took. A restore whose travel failed is already reported as
+     * an err, and its client is in the level the test left, so there is no destination to wait for
+     * (#2302).
+     *
+     * <p>The two answers are the loader's, but the decision is a pure function of them, so its four
+     * combinations are unit-tested rather than left to the one a run happens to take, and a loader
+     * needs no branch of its own whose arm no counted run enters.
+     */
+    public static boolean restoreWaitNeeded(boolean travelPending, boolean restoreTraveled) {
+        return travelPending && restoreTraveled;
     }
 
     /**

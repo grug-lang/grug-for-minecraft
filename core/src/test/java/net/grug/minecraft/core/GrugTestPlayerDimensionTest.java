@@ -1,6 +1,7 @@
 package net.grug.minecraft.core;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import net.grug.minecraft.grug.GrugErrors;
@@ -98,6 +99,46 @@ class GrugTestPlayerDimensionTest {
     }
 
     @Test
+    void theRestoresTravelNamesTheTestRunnerAsItsCaller() {
+        List<String> calls = new ArrayList<>();
+        ModLoaderAdapter adapter =
+                (ModLoaderAdapter)
+                        Proxy.newProxyInstance(
+                                ModLoaderAdapter.class.getClassLoader(),
+                                new Class<?>[] {ModLoaderAdapter.class},
+                                (proxy, method, args) -> {
+                                    if (method.getName().equals("setDimensionForTest")
+                                            && args != null
+                                            && args.length == 2) {
+                                        calls.add(args[0] + " as " + args[1]);
+                                        return true;
+                                    }
+                                    return InvocationHandler.invokeDefault(proxy, method, args);
+                                });
+
+        GrugTestPlayerDimension.travelBack(adapter, "minecraft:overworld");
+
+        assertEquals(
+                List.of("minecraft:overworld as The test runner"),
+                calls,
+                "a restore's travel times out in the restore's name, not a test's");
+    }
+
+    @Test
+    void aRestoreWaitsForItsClientOnlyWhenItsTravelTook() {
+        assertTrue(
+                GrugTestPlayerDimension.restoreWaitNeeded(true, true),
+                "the test travelled away and the restore's travel took, so its client is owed");
+        assertFalse(
+                GrugTestPlayerDimension.restoreWaitNeeded(true, false),
+                "a failed restore travel is reported already and has no destination to wait for");
+        assertFalse(
+                GrugTestPlayerDimension.restoreWaitNeeded(false, true),
+                "a test that never travelled has no restore travel to wait for");
+        assertFalse(GrugTestPlayerDimension.restoreWaitNeeded(false, false));
+    }
+
+    @Test
     void aClientInAnotherDimensionTravelsBackBeforeTheRestore() {
         List<String> travels = new ArrayList<>();
 
@@ -152,7 +193,9 @@ class GrugTestPlayerDimensionTest {
                             if (method.getName().equals("clientLevel"))
                                 return key == null ? null : new Object();
                             if (method.getName().equals("levelDimension")) return key;
-                            if (method.getName().equals("setDimensionForTest")) {
+                            if (method.getName().equals("setDimensionForTest")
+                                    && args != null
+                                    && args.length == 1) {
                                 travels.add((String) args[0]);
                                 return travelTakes;
                             }

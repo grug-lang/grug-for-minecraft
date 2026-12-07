@@ -711,6 +711,21 @@ public interface ModLoaderAdapter {
     }
 
     /**
+     * The restore's travel back to {@code dimension} after a test ended elsewhere: as {@link
+     * #setDimensionForTest(String)}, but a wait that times out names {@code caller} rather than the
+     * call a test makes (#2302). Only the first message a run records is kept, so a test's travel
+     * names {@code TestTickContext.set_dimension} and the restore names {@code The test runner},
+     * and a timeout has to say which call it belongs to.
+     *
+     * <p>The default is the travel a test asks for, because a loader whose own travel has no wait
+     * to name has nothing more to say about it. The loaders whose travel waits on a joined client
+     * override this and pass {@code caller} to that wait.
+     */
+    default boolean setDimensionForTest(String dimension, String caller) {
+        return setDimensionForTest(dimension);
+    }
+
+    /**
      * Creates a mob by its saved id (the id the game writes in a world save, such as {@code Pig})
      * at the position and adds it to the level, answering whether the id names a mob (#1252).
      */
