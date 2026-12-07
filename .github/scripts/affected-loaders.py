@@ -6,7 +6,7 @@
 prints a JSON list, such as ``["1.2.5-forge", "1.20.6-forge", "b1.7.3-stationapi"]``. The reasons go
 to stderr, so the CI log shows which loaders a pull request selected and why.
 
-Every loader job costs a runner slot, and the plan allows 20 concurrent jobs shared by the whole
+Every loader job costs a runner slot, and the plan allows 60 concurrent jobs shared by the whole
 organisation, so a pull request runs the loaders its diff can reach plus one representative per
 family. A dispatch runs every loader and does not ask this script; a push to main has a job for
 every loader, and this script decides which of them run the merged mod's tests, leaving the rest

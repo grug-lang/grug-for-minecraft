@@ -48,8 +48,9 @@ mod, `examplemod`, into it. The other bundled mods stay in the jar until you tur
 
 A recipe a mod ships may not exist on an older version of Minecraft, because an ingredient it names
 is not there on that version, which leaves the recipe uncraftable there. Where that version does
-have the item the recipe produces, it has to be obtained another way instead, such as a future item
-viewer (NEI) on a version with no creative inventory.
+have the item the recipe produces, turn on the bundled Just Enough Items mod (`mods/jei`) from the
+**Grug Mods** button and click the item in its list to get one, or shift-click it for a stack, which
+works with or without a creative inventory.
 
 Only Linux is supported for now. Windows is tracked in
 https://github.com/grug-lang/grug-for-minecraft/issues/491 and macOS in
