@@ -5786,30 +5786,40 @@ static struct obj* pass_ctx(const union grug_value a[], enum kind kind, const ch
     // A frame pass has its own serial: a render_frame export can place a block and so run a chunk
     // pass inside the frame's own, and the two must not accept each other's saved contexts.
     double serial = kind == K_FRAME_CTX ? frame_pass_serial : world_pass_serial;
-    if (serial == 0 || o->x != serial) {  // SMOKETEST_EXCL_BRANCH: no committed test saves a context and uses it after its pass, which is the only way to reach the refusal; the Java unit test covers it
-        fail("%s: Only legal on the context %s() was passed, while that call is running: a context saved for later is refused.", method, pass);  // SMOKETEST_EXCL: the saved-context refusal the branch marker above names, which no committed test reaches
-        return NULL;  // SMOKETEST_EXCL: the same saved-context refusal, as on the line above
+    // A context whose pass has ended is refused. A test takes that arm by saving a context of each
+    // kind and using it from an overlay render, the one pass whose error the host contains (#2380),
+    // so the refusal is assertable there and nowhere else.
+    bool refuse = serial == 0;
+    if (serial != 0) {
+        // A context of another pass, which only a running pass can hand out: a test that used one
+        // inside a world, HUD, key or binding pass would fail its own run at the host's report, so
+        // no passing test can take this arm.
+        refuse = o->x != serial;  // SMOKETEST_EXCL_BRANCH: using another pass's context inside a pass that can hand out one fails the running test rather than being contained, so no passing test can take this arm
+    }
+    if (refuse) {
+        fail("%s: Only legal on the context %s() was passed, while that call is running: a context saved for later is refused.", method, pass);
+        return NULL;
     }
     return o;
 }
-static union grug_value OverlayWorldContext_camera_x(ARGS) { UNUSED; return pass_ctx(a, K_WORLD_CTX, "OverlayWorldContext.camera_x", "render_world") ? num(camera_x) : none(); }  // SMOKETEST_EXCL_BRANCH: the host passes the context of the open render_world pass, so pass_ctx never answers NULL here
+static union grug_value OverlayWorldContext_camera_x(ARGS) { UNUSED; return pass_ctx(a, K_WORLD_CTX, "OverlayWorldContext.camera_x", "render_world") ? num(camera_x) : none(); }
 REGISTER("OverlayWorldContext", "camera_x", OverlayWorldContext_camera_x);
-static union grug_value OverlayWorldContext_camera_y(ARGS) { UNUSED; return pass_ctx(a, K_WORLD_CTX, "OverlayWorldContext.camera_y", "render_world") ? num(camera_y) : none(); }  // SMOKETEST_EXCL_BRANCH: the host passes the context of the open render_world pass, so pass_ctx never answers NULL here
+static union grug_value OverlayWorldContext_camera_y(ARGS) { UNUSED; return pass_ctx(a, K_WORLD_CTX, "OverlayWorldContext.camera_y", "render_world") ? num(camera_y) : none(); }
 REGISTER("OverlayWorldContext", "camera_y", OverlayWorldContext_camera_y);
-static union grug_value OverlayWorldContext_camera_z(ARGS) { UNUSED; return pass_ctx(a, K_WORLD_CTX, "OverlayWorldContext.camera_z", "render_world") ? num(camera_z) : none(); }  // SMOKETEST_EXCL_BRANCH: the host passes the context of the open render_world pass, so pass_ctx never answers NULL here
+static union grug_value OverlayWorldContext_camera_z(ARGS) { UNUSED; return pass_ctx(a, K_WORLD_CTX, "OverlayWorldContext.camera_z", "render_world") ? num(camera_z) : none(); }
 REGISTER("OverlayWorldContext", "camera_z", OverlayWorldContext_camera_z);
-static union grug_value OverlayWorldContext_player_x(ARGS) { UNUSED; return pass_ctx(a, K_WORLD_CTX, "OverlayWorldContext.player_x", "render_world") ? num(player_x) : none(); }  // SMOKETEST_EXCL_BRANCH: the host passes the context of the open render_world pass, so pass_ctx never answers NULL here
+static union grug_value OverlayWorldContext_player_x(ARGS) { UNUSED; return pass_ctx(a, K_WORLD_CTX, "OverlayWorldContext.player_x", "render_world") ? num(player_x) : none(); }
 REGISTER("OverlayWorldContext", "player_x", OverlayWorldContext_player_x);
-static union grug_value OverlayWorldContext_player_y(ARGS) { UNUSED; return pass_ctx(a, K_WORLD_CTX, "OverlayWorldContext.player_y", "render_world") ? num(player_y) : none(); }  // SMOKETEST_EXCL_BRANCH: the host passes the context of the open render_world pass, so pass_ctx never answers NULL here
+static union grug_value OverlayWorldContext_player_y(ARGS) { UNUSED; return pass_ctx(a, K_WORLD_CTX, "OverlayWorldContext.player_y", "render_world") ? num(player_y) : none(); }
 REGISTER("OverlayWorldContext", "player_y", OverlayWorldContext_player_y);
-static union grug_value OverlayWorldContext_player_z(ARGS) { UNUSED; return pass_ctx(a, K_WORLD_CTX, "OverlayWorldContext.player_z", "render_world") ? num(player_z) : none(); }  // SMOKETEST_EXCL_BRANCH: the host passes the context of the open render_world pass, so pass_ctx never answers NULL here
+static union grug_value OverlayWorldContext_player_z(ARGS) { UNUSED; return pass_ctx(a, K_WORLD_CTX, "OverlayWorldContext.player_z", "render_world") ? num(player_z) : none(); }
 REGISTER("OverlayWorldContext", "player_z", OverlayWorldContext_player_z);
-static union grug_value OverlayWorldContext_partial_tick(ARGS) { UNUSED; return pass_ctx(a, K_WORLD_CTX, "OverlayWorldContext.partial_tick", "render_world") ? num(0) : none(); }  // SMOKETEST_EXCL_BRANCH: the host passes the context of the open render_world pass, so pass_ctx never answers NULL here
+static union grug_value OverlayWorldContext_partial_tick(ARGS) { UNUSED; return pass_ctx(a, K_WORLD_CTX, "OverlayWorldContext.partial_tick", "render_world") ? num(0) : none(); }
 REGISTER("OverlayWorldContext", "partial_tick", OverlayWorldContext_partial_tick);
 // The one client level the toy world has.
 static union grug_value OverlayWorldContext_get_level(ARGS) {
     UNUSED;
-    return pass_ctx(a, K_WORLD_CTX, "OverlayWorldContext.get_level", "render_world") ? id(new_obj(K_LEVEL)) : none();  // SMOKETEST_EXCL_BRANCH: the host passes the context of the open render_world pass, so pass_ctx never answers NULL here
+    return pass_ctx(a, K_WORLD_CTX, "OverlayWorldContext.get_level", "render_world") ? id(new_obj(K_LEVEL)) : none();
 }
 REGISTER("OverlayWorldContext", "get_level", OverlayWorldContext_get_level);
 // The level the frame is drawn in, which the toy world has one of and every context answers the
@@ -5819,13 +5829,13 @@ REGISTER("OverlayWorldContext", "get_level", OverlayWorldContext_get_level);
 // never asked without one.
 static union grug_value OverlayHudContext_get_level(ARGS) {
     UNUSED;
-    return pass_ctx(a, K_HUD_CTX, "OverlayHudContext.get_level", "render_hud") ? id(new_obj(K_LEVEL)) : none();  // SMOKETEST_EXCL_BRANCH: the refusal arm needs a context saved for later, which no committed test does; the Java unit test covers it
+    return pass_ctx(a, K_HUD_CTX, "OverlayHudContext.get_level", "render_hud") ? id(new_obj(K_LEVEL)) : none();
 }
 REGISTER("OverlayHudContext", "get_level", OverlayHudContext_get_level);
 // The configuration of the mod whose export is running, which a test's own overlay reads.
 static union grug_value OverlayWorldContext_get_config(ARGS) {
     UNUSED;
-    if (!pass_ctx(a, K_WORLD_CTX, "OverlayWorldContext.get_config", "render_world")) return none();  // SMOKETEST_EXCL_BRANCH: pass_ctx can answer NULL only through the two refusals its own lines fence, so this arm cannot be taken
+    if (!pass_ctx(a, K_WORLD_CTX, "OverlayWorldContext.get_config", "render_world")) return none();
     if (!world_pass_mod) return fail("OverlayWorldContext.get_config: The overlay is not one of a mod, so it has no config.");  // SMOKETEST_EXCL_BRANCH: the host sets world_pass_mod to the overlay's mod around its render_world call, so the not-a-mod arm cannot be taken
     uint64_t o = new_obj(K_CONFIG);
     objs[o - 1].str = keep(xstrdup(world_pass_mod));
@@ -5834,8 +5844,8 @@ static union grug_value OverlayWorldContext_get_config(ARGS) {
 REGISTER("OverlayWorldContext", "get_config", OverlayWorldContext_get_config);
 static union grug_value OverlayWorldContext_get_spawn_squares(ARGS) {
     UNUSED;
-    if (!pass_ctx(a, K_WORLD_CTX, "OverlayWorldContext.get_spawn_squares", "render_world")) return none();  // SMOKETEST_EXCL_BRANCH: the call runs only inside the render_world pass it was given, and a refusal raised there fails the run rather than being assertable
-    if (!scan_radius_ok("OverlayWorldContext.get_spawn_squares", a[1]._number)) return none();  // SMOKETEST_EXCL_BRANCH: the call runs only inside the render_world pass it was given, and a refusal raised there fails the run rather than being assertable
+    if (!pass_ctx(a, K_WORLD_CTX, "OverlayWorldContext.get_spawn_squares", "render_world")) return none();
+    if (!scan_radius_ok("OverlayWorldContext.get_spawn_squares", a[1]._number)) return none();  // SMOKETEST_EXCL_BRANCH: a radius the scan refuses can only be passed inside a real render_world pass, and the error raised there fails the running test, so no passing test can take this arm
     return id(toy_scan(a[1]._number));
 }
 REGISTER("OverlayWorldContext", "get_spawn_squares", OverlayWorldContext_get_spawn_squares);
@@ -5843,7 +5853,7 @@ REGISTER("OverlayWorldContext", "get_spawn_squares", OverlayWorldContext_get_spa
 // owns the values, and a test reads only its own mod's, which is why the pass's mod is the key.
 static union grug_value OverlayWorldContext_report_number(ARGS) {
     UNUSED;
-    if (!pass_ctx(a, K_WORLD_CTX, "OverlayWorldContext.report_number", "render_world")) return none();  // SMOKETEST_EXCL_BRANCH: the host passes the context of the open render_world pass, so pass_ctx never answers NULL here
+    if (!pass_ctx(a, K_WORLD_CTX, "OverlayWorldContext.report_number", "render_world")) return none();
     // A name a test cannot ask for, or a value that is not finite, publishes nothing and is
     // reported instead. No committed mod asks for either, because an err raised in render_world
     // fails its own test run, so the refusals are covered by HostFunctionsWorldOverlayContextTest
@@ -5860,7 +5870,7 @@ REGISTER("OverlayWorldContext", "report_number", OverlayWorldContext_report_numb
 // taken, so one end is reported to the script once.
 static union grug_value OverlayWorldContext_screen_closed_missed(ARGS) {
     UNUSED;
-    if (!pass_ctx(a, K_WORLD_CTX, "OverlayWorldContext.screen_closed_missed", "render_world")) return boolean(false);  // SMOKETEST_EXCL_BRANCH: the host passes the context of the open render_world pass, so pass_ctx never answers NULL here
+    if (!pass_ctx(a, K_WORLD_CTX, "OverlayWorldContext.screen_closed_missed", "render_world")) return boolean(false);
     return boolean(take_missed_close(world_pass_script));
 }
 REGISTER("OverlayWorldContext", "screen_closed_missed", OverlayWorldContext_screen_closed_missed);
@@ -5868,7 +5878,7 @@ REGISTER("OverlayWorldContext", "screen_closed_missed", OverlayWorldContext_scre
 // answers. The color is a Color, and the positions have to be finite.
 static union grug_value OverlayWorldContext_draw_line(ARGS) {
     UNUSED;
-    if (!pass_ctx(a, K_WORLD_CTX, "OverlayWorldContext.draw_line", "render_world")) return none();  // SMOKETEST_EXCL_BRANCH: the host passes the context of the open render_world pass, so pass_ctx never answers NULL here
+    if (!pass_ctx(a, K_WORLD_CTX, "OverlayWorldContext.draw_line", "render_world")) return none();
     if (!get_obj(a[7]._id, K_COLOR)) return fail("OverlayWorldContext.draw_line: The color is not one the host made.");  // SMOKETEST_EXCL_BRANCH: grug type-checks the color argument as a Color the host made, so it is always a K_COLOR object
     for (int i = 1; i <= 6; i++)
         if (!isfinite(a[i]._number)) return fail("OverlayWorldContext.draw_line: The endpoints have to be finite, and one was not.");  // SMOKETEST_EXCL_BRANCH: an error raised in render_world fails the run, so no passing test draws a non-finite endpoint
@@ -5882,7 +5892,7 @@ static union grug_value OverlayWorldContext_draw_line(ARGS) {
 REGISTER("OverlayWorldContext", "draw_line", OverlayWorldContext_draw_line);
 static union grug_value OverlayWorldContext_draw_triangle(ARGS) {
     UNUSED;
-    if (!pass_ctx(a, K_WORLD_CTX, "OverlayWorldContext.draw_triangle", "render_world")) return none();  // SMOKETEST_EXCL_BRANCH: the host passes the context of the open render_world pass, so pass_ctx never answers NULL here
+    if (!pass_ctx(a, K_WORLD_CTX, "OverlayWorldContext.draw_triangle", "render_world")) return none();
     if (!get_obj(a[10]._id, K_COLOR)) return fail("OverlayWorldContext.draw_triangle: The color is not one the host made.");  // SMOKETEST_EXCL_BRANCH: grug type-checks the color argument as a Color the host made, so it is always a K_COLOR object
     for (int i = 1; i <= 9; i++)
         if (!isfinite(a[i]._number)) return fail("OverlayWorldContext.draw_triangle: The corners have to be finite, and one was not.");  // SMOKETEST_EXCL_BRANCH: an error raised in render_world fails the run, so no passing test draws a non-finite corner
@@ -5900,24 +5910,24 @@ REGISTER("OverlayWorldContext", "draw_triangle", OverlayWorldContext_draw_triang
 // starts it again as GrugWorldOverlay.openWorld does.
 static union grug_value OverlayWorldContext_set_depth_test(ARGS) {
     UNUSED;
-    if (!pass_ctx(a, K_WORLD_CTX, "OverlayWorldContext.set_depth_test", "render_world")) return none();  // SMOKETEST_EXCL_BRANCH: the host passes the context of the open render_world pass, so pass_ctx never answers NULL here
+    if (!pass_ctx(a, K_WORLD_CTX, "OverlayWorldContext.set_depth_test", "render_world")) return none();
     world_depth_test = a[1]._bool;
     return none();
 }
 REGISTER("OverlayWorldContext", "set_depth_test", OverlayWorldContext_set_depth_test);
-static union grug_value OverlayWorldKeyContext_key(ARGS) { UNUSED; return pass_ctx(a, K_WORLD_KEY_CTX, "OverlayWorldKeyContext.key", "world_key") ? num(overlay_key_code) : none(); }  // SMOKETEST_EXCL_BRANCH: the host passes the context of the open world_key pass, so pass_ctx never answers NULL here
+static union grug_value OverlayWorldKeyContext_key(ARGS) { UNUSED; return pass_ctx(a, K_WORLD_KEY_CTX, "OverlayWorldKeyContext.key", "world_key") ? num(overlay_key_code) : none(); }
 REGISTER("OverlayWorldKeyContext", "key", OverlayWorldKeyContext_key);
-static union grug_value OverlayWorldKeyContext_ctrl(ARGS) { UNUSED; return pass_ctx(a, K_WORLD_KEY_CTX, "OverlayWorldKeyContext.ctrl", "world_key") ? boolean(overlay_ctrl) : none(); }  // SMOKETEST_EXCL_BRANCH: the host passes the context of the open world_key pass, so pass_ctx never answers NULL here
+static union grug_value OverlayWorldKeyContext_ctrl(ARGS) { UNUSED; return pass_ctx(a, K_WORLD_KEY_CTX, "OverlayWorldKeyContext.ctrl", "world_key") ? boolean(overlay_ctrl) : none(); }
 REGISTER("OverlayWorldKeyContext", "ctrl", OverlayWorldKeyContext_ctrl);
 static union grug_value OverlayWorldBindingContext_id(ARGS) {
     UNUSED;
-    if (!pass_ctx(a, K_BINDING_CTX, "OverlayWorldBindingContext.id", "world_binding")) return none();  // SMOKETEST_EXCL_BRANCH: pass_ctx can answer NULL only through the two refusals its own lines fence, so this arm cannot be taken
+    if (!pass_ctx(a, K_BINDING_CTX, "OverlayWorldBindingContext.id", "world_binding")) return none();
     return str(overlay_binding_id ? overlay_binding_id : "");  // SMOKETEST_EXCL_BRANCH: overlay_binding_id is the non-null id of the key being delivered, set just before its world_binding call and read only inside it, so the empty-string arm cannot be taken
 }
 REGISTER("OverlayWorldBindingContext", "id", OverlayWorldBindingContext_id);
 static union grug_value OverlayWorldBindingContext_get_config(ARGS) {
     UNUSED;
-    if (!pass_ctx(a, K_BINDING_CTX, "OverlayWorldBindingContext.get_config", "world_binding")) return none();  // SMOKETEST_EXCL_BRANCH: pass_ctx can answer NULL only through the two refusals its own lines fence, so this arm cannot be taken
+    if (!pass_ctx(a, K_BINDING_CTX, "OverlayWorldBindingContext.get_config", "world_binding")) return none();
     if (!world_pass_mod) return fail("OverlayWorldBindingContext.get_config: The overlay is not one of a mod, so it has no config.");  // SMOKETEST_EXCL_BRANCH: the host sets world_pass_mod to the overlay's mod around its world_binding call, so the not-a-mod arm cannot be taken
     uint64_t o = new_obj(K_CONFIG);
     objs[o - 1].str = keep(xstrdup(world_pass_mod));

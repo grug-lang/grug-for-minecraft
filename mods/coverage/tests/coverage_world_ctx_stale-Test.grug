@@ -1,0 +1,121 @@
+# A context of each world pass kind, saved by the pass it was passed to and used again from a later
+# overlay render, is refused: a context is valid only during the export it was passed to (#2380).
+# The host contains an error raised in an overlay's render, so the run is STUBBED rather than
+# failed, and a refused call stops the export before its after marker.
+# The world, HUD, key and binding passes each keep their context. Ctrl+2, which no other test
+# presses, arms the probe and asks the next HUD pass for its marker; then a binding press and the
+# player's own inventory open a container screen, whose frames ask every overlay's render in turn.
+# The probe calls one accessor per frame, so twenty refusals need twenty frames. The world settles
+# first, which is also what has run the world and HUD passes by then.
+# The test runs only on the smoketest: a real loader reports a saved context used outside its call
+# as a mod-tree defect through requireContext, which fails the run rather than letting a script
+# observe it, so the smoketest host's own refusal is the only one a passing test can read. It also
+# skips a dedicated server, whose joined client owns the screen.
+started: bool = false
+step: number = 0
+waited: number = 0
+screen_waited: number = 0
+probe_waited: number = 0
+
+export init(ctx: TestInitContext) {
+    # The settle wait, the probe's twenty frames and the marker waits together pass the default 200
+    # ticks.
+    ctx.set_max_ticks(2000)
+}
+
+export tick(ctx: TestTickContext) {
+    if not started {
+        started = true
+        if not me.owned_screens_supported() or not me.world_overlay_supported() or me.on_dedicated_server() {
+            return
+        }
+        if me.loader_name() != "smoketest" {
+            return
+        }
+        files: File = File.open(r"files")
+        # The writable directory outlives a run, so every marker starts empty.
+        files.write_text("stale_ctx/before.txt", "")
+        files.write_text("stale_ctx/after.txt", "")
+        files.write_text("stale_ctx/done.txt", "")
+        files.write_text("stale_ctx/hud.txt", "")
+        ctx.not_done()
+        return
+    }
+
+    if step == 0 {
+        if not ctx.world_settled() {
+            waited = waited + 1
+            ctx.assert(waited < 1000, "The world should settle before the probe is armed.")
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        if ctx.screen_open() {
+            screen_waited = screen_waited + 1
+            ctx.assert(screen_waited < 200, "No screen should be open before the test opens its own.")
+            ctx.not_done()
+            return
+        }
+        screen_waited = 0
+        # Ctrl+2 arms the probe and asks the next HUD pass for its marker.
+        ctx.press_world_key(50, true)
+        step = 1
+        ctx.not_done()
+        return
+    }
+
+    if step == 1 {
+        files: File = File.open(r"files")
+        hud: string = files.read_text("stale_ctx/hud.txt").unwrap()
+        if hud == "" {
+            waited = waited + 1
+            ctx.assert(waited < 200, "A HUD pass should keep its context and write the marker.")
+            ctx.not_done()
+            return
+        }
+        ctx.assert(hud == "saved", "The HUD marker should be written by a HUD pass.")
+        waited = 0
+        # A binding press keeps the binding context, and then the player's own inventory opens: its
+        # container screen is the one whose frames ask every overlay's render, where a mod-owned
+        # screen asks screen_render instead.
+        ctx.press_world_key_id("coverage_toggle")
+        ctx.open_inventory(ctx.get_player())
+        step = 2
+        ctx.not_done()
+        return
+    }
+
+    if step == 2 {
+        if not ctx.screen_open() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The inventory should open.")
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        files: File = File.open(r"files")
+        done: string = files.read_text("stale_ctx/done.txt").unwrap()
+        if done == "" {
+            probe_waited = probe_waited + 1
+            ctx.assert(probe_waited < 200, "The screen's frames should run the probe to its last step.")
+            ctx.not_done()
+            return
+        }
+        ctx.assert(done == "done", "The probe should reach the step past its last accessor.")
+        before: string = files.read_text("stale_ctx/before.txt").unwrap()
+        ctx.assert(before == "19", "Every accessor should be probed, and the last one is step 19.")
+        after: string = files.read_text("stale_ctx/after.txt").unwrap()
+        ctx.assert(after == "", "Every saved context should be refused before the after marker is written.")
+        ctx.close_screen()
+        step = 3
+        ctx.not_done()
+        return
+    }
+
+    if step == 3 {
+        # A second press leaves the binding's mark off, as the test found it.
+        ctx.assert(not ctx.screen_open(), "The test's own close should leave no screen open.")
+        ctx.press_world_key_id("coverage_toggle")
+        step = 4
+    }
+}
