@@ -7,11 +7,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
 
 /**
- * The state machine of the dimension-travel tolerance (#2273): an armed travel tolerates a bounded
- * run of over-limit moves, a run of in-limit position packets after the landing ends it, a landing
- * echo does not end it while the rest of the spawn burst can still follow, a packet budget ends an
- * arm whose still client never sends a position packet, look-only packets cannot start the calm
- * run, and an unarmed or exhausted guard leaves the game's own disconnect in place.
+ * The state machine of the dimension-travel tolerance (#2273, #2395): an armed travel tolerates a
+ * bounded run of over-limit moves, {@link GrugDimensionMove#CALM_MILLIS} of in-limit position
+ * reports after the landing ends it, a landing echo does not end it while the rest of the spawn
+ * burst can still follow, {@link GrugDimensionMove#BUDGET_MILLIS} ends an arm whose still client
+ * never reports a position, look-only packets cannot start the calm window, and an unarmed or
+ * exhausted guard leaves the game's own disconnect in place. Both bounds are real time, so a client
+ * ten times faster reaches them no sooner.
  */
 class GrugDimensionMoveTest {
 
@@ -21,182 +23,180 @@ class GrugDimensionMoveTest {
 
         assertFalse(move.isArmed());
         assertFalse(
-                move.tolerateOverLimit(), "an ordinary client's over-limit move is still a kick");
+                move.tolerateOverLimit(0), "an ordinary client's over-limit move is still a kick");
         assertEquals(0, move.tolerated());
     }
 
     @Test
-    void anArmedTravelToleratesUntilACalmRunEndsIt() {
+    void anArmedTravelToleratesUntilTheCalmWindowEndsIt() {
         GrugDimensionMove move = new GrugDimensionMove();
-        move.arm();
+        move.arm(0);
 
         assertTrue(move.isArmed());
-        assertTrue(move.tolerateOverLimit(), "the first spawn move is tolerated");
-        assertTrue(move.tolerateOverLimit(), "the rest of the burst is tolerated");
+        assertTrue(move.tolerateOverLimit(0), "the first spawn move is tolerated");
+        assertTrue(move.tolerateOverLimit(0), "the rest of the burst is tolerated");
         assertEquals(2, move.tolerated());
 
-        for (int i = 0; i < GrugDimensionMove.CALM - 1; i++) {
-            move.moveInLimit(true);
-        }
-        assertTrue(move.isArmed(), "a short run inside the limit is not the destination yet");
+        move.moveInLimit(true, GrugDimensionMove.CALM_MILLIS - 1);
+        assertTrue(
+                move.isArmed(),
+                "a client inside the limit for less than the window is not the end");
 
-        move.moveInLimit(true);
-        assertFalse(move.isArmed(), "a run of position packets at the destination ends it");
+        move.moveInLimit(true, GrugDimensionMove.CALM_MILLIS);
+        assertFalse(move.isArmed(), "a client settled at the destination ends the tolerance");
         assertEquals(0, move.tolerated());
-        assertFalse(move.tolerateOverLimit(), "the ordinary check is back after the destination");
+        assertFalse(
+                move.tolerateOverLimit(GrugDimensionMove.CALM_MILLIS),
+                "the ordinary check is back after the destination");
     }
 
     @Test
-    void aToleratedMoveResetsTheCalmCount() {
+    void aToleratedMoveRestartsTheCalmWindow() {
         GrugDimensionMove move = new GrugDimensionMove();
-        move.arm();
+        move.arm(0);
 
-        for (int i = 0; i < GrugDimensionMove.CALM - 1; i++) {
-            move.moveInLimit(true);
-        }
-        assertTrue(move.tolerateOverLimit(), "a spawn move inside the calm run is still tolerated");
-        assertEquals(0, move.calm(), "the tolerated move starts the run again");
+        move.moveInLimit(true, GrugDimensionMove.CALM_MILLIS - 1);
+        assertTrue(move.isArmed());
+        assertTrue(
+                move.tolerateOverLimit(GrugDimensionMove.CALM_MILLIS - 1),
+                "a spawn move inside the calm window is still tolerated");
 
-        for (int i = 0; i < GrugDimensionMove.CALM - 1; i++) {
-            move.moveInLimit(true);
-        }
-        assertTrue(move.isArmed(), "the run did not reach its length after the reset");
+        long restarted = GrugDimensionMove.CALM_MILLIS - 1;
+        move.moveInLimit(true, restarted + GrugDimensionMove.CALM_MILLIS - 1);
+        assertTrue(move.isArmed(), "the window did not run out after the tolerated move");
 
-        move.moveInLimit(true);
-        assertFalse(move.isArmed());
+        move.moveInLimit(true, restarted + GrugDimensionMove.CALM_MILLIS);
+        assertFalse(move.isArmed(), "the restarted window ends the tolerance");
     }
 
     @Test
     void lookOnlyPacketsNeitherCountNorEndTheTolerance() {
         GrugDimensionMove move = new GrugDimensionMove();
-        move.arm();
+        move.arm(0);
 
-        for (int i = 0; i < GrugDimensionMove.CALM * 2; i++) {
-            move.moveInLimit(false);
+        for (long now = 1; now < GrugDimensionMove.CALM_MILLIS * 2; now += 50) {
+            move.moveInLimit(false, now);
         }
-        assertEquals(0, move.calm(), "an idle client's look packets do not count");
         assertTrue(move.isArmed(), "a look-only packet must not disarm the guard before the burst");
         assertTrue(
-                move.tolerateOverLimit(), "the burst that follows the idle packets is tolerated");
+                move.tolerateOverLimit(GrugDimensionMove.CALM_MILLIS * 2),
+                "the burst that follows the idle packets is tolerated");
     }
 
     @Test
     void anOrdinaryTravelThatNeverRacedStillEnds() {
         GrugDimensionMove move = new GrugDimensionMove();
-        move.arm();
+        move.arm(0);
 
-        for (int i = 0; i < GrugDimensionMove.CALM; i++) {
-            move.moveInLimit(true);
+        for (long now = 50; now < GrugDimensionMove.CALM_MILLIS; now += 50) {
+            move.moveInLimit(true, now);
         }
+        assertTrue(move.isArmed(), "the window has not run out yet");
+
+        move.moveInLimit(true, GrugDimensionMove.CALM_MILLIS);
         assertFalse(
                 move.isArmed(), "a travel that never raced must not keep tolerating later moves");
-        assertFalse(move.tolerateOverLimit());
+        assertFalse(move.tolerateOverLimit(GrugDimensionMove.CALM_MILLIS));
     }
 
     @Test
-    void aStillClientEndsTheArmAfterThePacketBudget() {
+    void aStillClientEndsTheArmAfterTheBudget() {
         GrugDimensionMove move = new GrugDimensionMove();
-        move.arm();
+        move.arm(0);
 
-        for (int i = 1; i < GrugDimensionMove.BUDGET; i++) {
-            move.observePacket();
-            move.moveInLimit(false);
+        for (long now = 1; now < GrugDimensionMove.BUDGET_MILLIS; now += 50) {
+            move.observePacket(now);
+            move.moveInLimit(false, now);
         }
         assertTrue(
                 move.isArmed(),
                 "an idle client's look-only packets keep the arm through the burst window");
 
-        move.observePacket();
+        move.observePacket(GrugDimensionMove.BUDGET_MILLIS);
         assertFalse(
                 move.isArmed(),
                 "the budget ends a travel whose still client never reports a position packet");
         assertFalse(
-                move.tolerateOverLimit(), "the ordinary check is back after the arm's bounded end");
+                move.tolerateOverLimit(GrugDimensionMove.BUDGET_MILLIS),
+                "the ordinary check is back after the arm's bounded end");
     }
 
     @Test
-    void aToleratedMoveRestartsThePacketBudget() {
+    void aToleratedMoveRestartsTheBudget() {
         GrugDimensionMove move = new GrugDimensionMove();
-        move.arm();
+        move.arm(0);
 
-        for (int i = 1; i < GrugDimensionMove.BUDGET; i++) {
-            move.observePacket();
-        }
-        assertTrue(move.tolerateOverLimit(), "the burst move is still inside the first budget");
+        move.observePacket(GrugDimensionMove.BUDGET_MILLIS - 1);
+        assertTrue(
+                move.tolerateOverLimit(GrugDimensionMove.BUDGET_MILLIS - 1),
+                "the burst move is still inside the first budget");
 
-        for (int i = 1; i < GrugDimensionMove.BUDGET; i++) {
-            move.observePacket();
-        }
+        long restarted = GrugDimensionMove.BUDGET_MILLIS - 1;
+        move.observePacket(restarted + GrugDimensionMove.BUDGET_MILLIS - 1);
         assertTrue(move.isArmed(), "the tolerated move started the budget again");
 
-        move.observePacket();
+        move.observePacket(restarted + GrugDimensionMove.BUDGET_MILLIS);
         assertFalse(move.isArmed(), "the restarted budget ends the arm");
     }
 
     @Test
     void theLimitEndsTheToleranceSoTheGameStillKicks() {
         GrugDimensionMove move = new GrugDimensionMove();
-        move.arm();
+        move.arm(0);
 
         for (int i = 0; i < GrugDimensionMove.LIMIT; i++) {
-            assertTrue(move.tolerateOverLimit(), "tolerated move " + (i + 1));
+            assertTrue(move.tolerateOverLimit(0), "tolerated move " + (i + 1));
         }
         assertFalse(
-                move.tolerateOverLimit(),
+                move.tolerateOverLimit(0),
                 "a client that never reaches the destination is the game's to kick");
         assertFalse(move.isArmed());
         assertEquals(0, move.tolerated());
     }
 
     @Test
-    void armingAgainStartsAFreshCount() {
+    void armingAgainStartsFreshBounds() {
         GrugDimensionMove move = new GrugDimensionMove();
-        move.arm();
-        move.tolerateOverLimit();
-        move.moveInLimit(true);
-        for (int i = 1; i < GrugDimensionMove.BUDGET; i++) {
-            move.observePacket();
-        }
-        assertTrue(move.isArmed(), "the first arm still has one packet of its budget");
+        move.arm(0);
+        move.tolerateOverLimit(0);
+        move.moveInLimit(true, 1);
+        move.observePacket(GrugDimensionMove.BUDGET_MILLIS - 1);
+        assertTrue(move.isArmed(), "the first arm still has a millisecond of its budget");
 
-        move.arm();
+        move.arm(GrugDimensionMove.BUDGET_MILLIS - 1);
 
         assertEquals(0, move.tolerated());
-        assertEquals(0, move.calm());
-        for (int i = 1; i < GrugDimensionMove.BUDGET; i++) {
-            move.observePacket();
-        }
-        assertTrue(move.isArmed(), "the new arm must start a full packet budget");
-        move.observePacket();
+        move.observePacket(GrugDimensionMove.BUDGET_MILLIS * 2 - 2);
+        assertTrue(move.isArmed(), "the new arm must start a full budget");
+        move.observePacket(GrugDimensionMove.BUDGET_MILLIS * 2 - 1);
         assertFalse(
                 move.isArmed(), "the restarted budget ends the new arm, not the previous count");
     }
 
     @Test
-    void aLandingWithAQueuedMoveLeavesTheCalmRunToTheReplay() {
+    void aLandingWithAQueuedMoveLeavesTheCalmWindowToTheReplay() {
         GrugDimensionMove move = new GrugDimensionMove();
-        move.arm();
+        move.arm(0);
         // The far spawn move is stored by the mixin and never reaches the state machine.
-        for (int i = 0; i < GrugDimensionMove.CALM - 1; i++) {
-            move.moveInLimit(true);
-        }
+        move.moveInLimit(true, GrugDimensionMove.CALM_MILLIS - 1);
 
-        // The mixin skips moveInLimit for the landing that has that stored move, so the run is
-        // still one short and the replay is tolerated rather than handed to the game's check.
+        // The mixin skips moveInLimit for the landing that has that stored move, so the window is
+        // still one millisecond short and the replay is tolerated rather than handed to the game's
+        // check.
         assertTrue(
-                move.tolerateOverLimit(), "the replay is tolerated under the arm that stored it");
+                move.tolerateOverLimit(GrugDimensionMove.CALM_MILLIS - 1),
+                "the replay is tolerated under the arm that stored it");
         assertTrue(move.isArmed(), "the landing did not disarm before the replay");
-        assertEquals(0, move.calm());
     }
 
     @Test
     void aToleratedReplaySurvivesItsEchoAndTheRestOfTheBurst() {
         GrugDimensionMove move = new GrugDimensionMove();
-        move.arm();
+        move.arm(0);
 
         // The landing echo carried a stored spawn move, which the handler replays under this arm.
         assertEquals(GrugDimensionMove.LandingAction.REPLAY, move.landing(true));
-        assertTrue(move.tolerateOverLimit(), "the replayed move is tolerated");
+        assertTrue(move.tolerateOverLimit(0), "the replayed move is tolerated");
 
         // The client answers the resync the tolerated move sent. The rest of its spawn burst is
         // still in flight behind that echo, so the echo is not the end of the travel.
@@ -205,44 +205,41 @@ class GrugDimensionMoveTest {
 
         // The queued spawn moves that follow the echo are all tolerated under the same arm.
         for (int i = 2; i <= 15; i++) {
-            assertTrue(move.tolerateOverLimit(), "tolerated move " + i);
+            assertTrue(move.tolerateOverLimit(0), "tolerated move " + i);
         }
 
-        // The client settles at the destination, and a run of position packets ends the arm.
-        for (int i = 0; i < GrugDimensionMove.CALM; i++) {
-            move.moveInLimit(true);
-        }
-        assertFalse(move.isArmed(), "the destination's calm run ends the arm");
+        // The client settles at the destination, and the calm window ends the arm.
+        move.moveInLimit(true, GrugDimensionMove.CALM_MILLIS - 1);
+        assertTrue(move.isArmed(), "the window has not run out yet");
+        move.moveInLimit(true, GrugDimensionMove.CALM_MILLIS);
+        assertFalse(move.isArmed(), "the destination's calm window ends the arm");
     }
 
     @Test
     void aRespawnEndsTheTolerance() {
         GrugDimensionMove move = new GrugDimensionMove();
-        move.arm();
-        move.tolerateOverLimit();
-        move.moveInLimit(true);
+        move.arm(0);
+        move.tolerateOverLimit(0);
+        move.moveInLimit(true, 0);
         move.disarm();
 
         assertFalse(move.isArmed());
         assertEquals(0, move.tolerated());
-        assertEquals(0, move.calm());
-        assertFalse(move.tolerateOverLimit());
+        assertFalse(move.tolerateOverLimit(0));
     }
 
     @Test
-    void aTestBoundaryDisarmLeavesTheOrdinaryCheck() {
+    void aHandlerDisarmLeavesTheOrdinaryCheck() {
         GrugDimensionMove move = new GrugDimensionMove();
-        move.arm();
-        move.tolerateOverLimit();
-        for (int i = 1; i < GrugDimensionMove.BUDGET; i++) {
-            move.observePacket();
-        }
+        move.arm(0);
+        move.tolerateOverLimit(0);
+        move.observePacket(GrugDimensionMove.BUDGET_MILLIS - 1);
 
         move.disarm();
 
-        assertFalse(move.isArmed(), "the test boundary ends an arm still open from the last test");
+        assertFalse(move.isArmed(), "the handler's disarm ends an arm still open");
         assertFalse(
-                move.tolerateOverLimit(),
+                move.tolerateOverLimit(GrugDimensionMove.BUDGET_MILLIS - 1),
                 "the next test's ordinary over-limit move is still the game's to disconnect");
     }
 }
