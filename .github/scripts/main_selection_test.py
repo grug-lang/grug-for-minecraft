@@ -140,6 +140,7 @@ class SelectionCase(unittest.TestCase):
             "mods": "",
             "smoke": "true",
             "reference": "true",
+            "coexistence": "false",
             "tier": "code",
         }
 
@@ -153,6 +154,7 @@ class SelectionCase(unittest.TestCase):
             "mods": outputs["mods"],
             "smoke": outputs["smoke"],
             "reference": outputs["reference"],
+            "coexistence": outputs["coexistence"],
             "tier": outputs["tier"],
         }
 
@@ -254,6 +256,9 @@ class PushTest(SelectionCase):
         self.assertEqual(outputs["installed"], {loader: "" for loader in REPRESENTATIVES})
         self.assertEqual(outputs["smoke"], "true")
         self.assertEqual(outputs["reference"], "true")
+        # Only a pull request asks whether the coexistence leg's own game is reached (#2403): a push
+        # runs the leg through the universal jar whatever the diff holds.
+        self.assertEqual(outputs["coexistence"], "false")
 
     def test_a_loader_only_change_runs_every_mod_on_its_family(self):
         outputs = self.answer(
@@ -549,6 +554,46 @@ class PullRequestTest(SelectionCase):
         self.assertEqual(outputs["build"], {loader: "" for loader in REPRESENTATIVES})
         self.assertEqual(outputs["installed"], {})
 
+    def test_a_core_pull_request_reaches_the_installed_beside_jei_leg(self):
+        # A core change runs on every loader and on the installed game, and the coexistence leg is
+        # the only run beside another mod, so it runs before the merge (#2403).
+        outputs = self.answer(
+            self.select("pull_request", {"core/src/Main.java": "class Main { int x; }\n"})
+        )
+        self.assertEqual(outputs["coexistence"], "true")
+        self.assertIn("changes core's code", self.reason)
+
+    def test_a_mod_api_pull_request_reaches_the_installed_beside_jei_leg(self):
+        outputs = self.answer(self.select("pull_request", {"mod_api.json": "{}\n"}))
+        self.assertEqual(outputs["coexistence"], "true")
+
+    def test_a_pull_request_to_this_loader_reaches_the_installed_beside_jei_leg(self):
+        outputs = self.answer(
+            self.select(
+                "pull_request",
+                {"loaders/1.20.6-forge/src/main/java/Forge.java": "class Forge { int x; }\n"},
+            )
+        )
+        self.assertEqual(outputs["coexistence"], "true")
+
+    def test_a_launch_pull_request_reaches_the_installed_beside_jei_leg(self):
+        outputs = self.answer(
+            self.select("pull_request", {".github/launcher-profiles/forge-1.20.6.json": "{}\n"})
+        )
+        self.assertEqual(outputs["coexistence"], "true")
+        self.assertIn("installed launch", self.reason)
+
+    def test_another_mod_or_loader_pull_request_leaves_the_coexistence_leg_alone(self):
+        for changes in (
+            {"mods/examplemod/code/foo-Block.grug": "on_tick() { x() }\n"},
+            {"loaders/1.2.5-forge/src/main/java/Forge125.java": "class Forge125 { int y; }\n"},
+        ):
+            with self.subTest(changes=changes):
+                self.reset()
+                outputs = self.answer(self.select("pull_request", changes))
+                self.assertEqual(outputs["coexistence"], "false")
+                self.assertIn("so the leg is skipped", self.reason)
+
     def test_a_pull_request_that_touches_the_reference_harness_runs_the_reference_job(self):
         outputs = self.answer(
             self.select(
@@ -710,6 +755,7 @@ class NoClassTest(SelectionCase):
         self.assertEqual(outputs["smoke"], "false")
         self.assertEqual(outputs["reference"], "false")
         self.assertEqual(outputs["tier"], "scripts")
+        self.assertEqual(outputs["coexistence"], "false")
         self.assertIn("the run is the scripts tier", self.reason)
         self.assertIn("no class changed, so no coverage can move", self.reason)
         self.assertIn("1.20.6-forge", self.reason)
@@ -724,6 +770,9 @@ class NoClassTest(SelectionCase):
         self.assertEqual(outputs["build"], {"1.20.6-forge": "coverage"})
         self.assertEqual(outputs["installed"], {loader: "coverage" for loader in ALL})
         self.assertIn("installed launch", self.reason)
+        # The leg runs from the installed matrix this change already selects, not the coexistence
+        # trigger, so the trigger answers false here (#2403).
+        self.assertEqual(outputs["coexistence"], "false")
         self.assertIn("the run is the scripts tier", self.reason)
 
     def test_the_scripts_tier_is_the_ci_own_machinery(self):
@@ -763,6 +812,7 @@ class NoClassTest(SelectionCase):
                 self.assertEqual(outputs["installed"], {})
                 self.assertEqual(outputs["smoke"], "false")
                 self.assertEqual(outputs["reference"], "false")
+                self.assertEqual(outputs["coexistence"], "false")
                 self.assertIn("the run is the docs tier", self.reason)
                 self.assertIn("no class changed, so no coverage can move", self.reason)
 

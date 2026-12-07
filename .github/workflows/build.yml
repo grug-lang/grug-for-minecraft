@@ -133,6 +133,11 @@ jobs:
       # loaders whose installed game a changed golden can reach, and to nothing when no golden
       # changes (#2118).
       installed: ${{ steps.selection.outputs.installed }}
+      # Whether a pull request's diff reaches the installed 1.20.6-forge game the installed-beside-JEI
+      # leg runs (#2403): core, the API, this loader's own code or the installed launch. The leg's
+      # `if`, core-release's and layer-selection.py read it, so such a change runs the leg before it
+      # merges. A push and a dispatch read the universal jar instead and ask nothing of it.
+      coexistence: ${{ steps.selection.outputs.coexistence }}
       # The mods the selected loaders run, empty for every mod, for the jobs that run the suite once.
       mods: ${{ steps.selection.outputs.mods }}
       smoke: ${{ steps.smoke.outputs.matrix }}
@@ -482,6 +487,9 @@ jobs:
           # job needs every loader's layer, since the jar check requires one per loaders/ directory,
           # and layer-selection.py answers the whole matrix then.
           INSTALLED: ${{ steps.selection.outputs.installed }}
+          # The installed-beside-JEI trigger (#2403): a pull request it selects builds the one layer
+          # that leg's own jar needs, and its universal job never runs.
+          COEXISTENCE: ${{ steps.selection.outputs.coexistence }}
           # The tier the selection answered (#1815): a diff of nothing a class reads runs no leg.
           TIER: ${{ steps.selection.outputs.tier }}
           # Listing the runs, their jobs and their artifacts needs the token, which a step only
@@ -530,7 +538,7 @@ jobs:
           fi
           echo "dedicated=$needed" >> "$GITHUB_OUTPUT"
           echo "loaders=$loaders" >> "$GITHUB_OUTPUT"
-          echo "layer=$(python3 .github/scripts/layer-selection.py "$EVENT" "$MATRIX" "$loaders" "$INSTALLED")" >> "$GITHUB_OUTPUT"
+          echo "layer=$(python3 .github/scripts/layer-selection.py "$EVENT" "$MATRIX" "$loaders" "$INSTALLED" "$COEXISTENCE")" >> "$GITHUB_OUTPUT"
       - name: Cancel this proof dispatch at its first failed job
         if: >-
           failure() && github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
@@ -861,14 +869,16 @@ jobs:
   # universal jar once for every loader. A job of its own, not a step of the core job after its tests:
   # the jar needs only the grug-rs library, so the universal jar (and the 20 jobs that consume it)
   # does not wait for core's tests (#570). A pull request runs it only when its installed matrix
-  # names a loader, which is a changed golden or the installed launch (#2118); every other run keeps
-  # the jar as it was. An empty matrix skips the job for every event, rather than starting a matrix
-  # with no entry in it.
+  # names a loader, which is a changed golden or the installed launch (#2118), or when the
+  # installed-beside-JEI leg's own one-layer jar needs it (#2403); every other run keeps the jar as
+  # it was. An empty matrix skips the job for every event, rather than starting a matrix with no
+  # entry in it.
   core-release:
     name: core release jar
     if: |
       needs.discover.outputs.no-tests != 'true'
-      && needs.discover.outputs.installed != '[]'
+      && (needs.discover.outputs.installed != '[]'
+          || needs.discover.outputs.coexistence == 'true')
       && inputs.accept != true
     needs: [discover, grug-rs]
     permissions:
@@ -938,7 +948,9 @@ jobs:
     # A pull request builds only the layers coverage reads (#169), and none when no Ornithe leg runs,
     # since GitHub refuses an empty matrix. It builds every loader's layer when its installed matrix
     # is not empty (#2118): the universal jar it assembles is checked against every loaders/
-    # directory, so even a one-loader installed job needs all five layers.
+    # directory, so even a one-loader installed job needs all five layers. A pull request the
+    # coexistence trigger selects (#2403) builds this loader's layer instead, which that leg
+    # assembles its own jar from.
     if: needs.discover.outputs.layer != '[]' && needs.discover.outputs.no-tests != 'true'
     needs: [discover, grug-rs]
     runs-on: ubuntu-24.04
@@ -2572,18 +2584,34 @@ jobs:
   # The production jobs keep grug as the game's only mod. It runs the run's selection (#909) and every
   # mod is still loaded, so JEI still lists every registered item; only the tests are narrowed.
   # See #501.
+  # On main and a dispatch it runs the universal jar a player installs. A pull request reaches it
+  # too (#2403): its exact gate alone left this leg to the push that merged a change, so a defect
+  # that only shows beside another mod (#2397, #2406) first reddened main. A pull request whose
+  # changed golden or installed launch already assembles the universal jar runs that jar (A), and
+  # one whose diff reaches the installed game (core/, mod_api.json, loaders/1.20.6-forge/ or the
+  # launch) assembles the same bytes for this game from its own core release and layer (C), since
+  # only universal_jar.py check needs a layer per loader and this leg never runs the check.
   coexistence:
     name: 1.20.6-forge installed beside JEI
-    # The same status function as production: it needs universal, which can run after a skipped
-    # native-windows, so without `!cancelled()` this job skipped every push that added no loader
-    # (#920 review).
+    # The same status function as production: universal can run after a skipped native-windows, and
+    # core-release and layer can be skipped on a pull request the trigger does not select, so without
+    # `!cancelled()` a plain `if:` would skip this job whenever a need was skipped (#920 review).
+    # The universal jar is the jar a player installs, so a push and a dispatch keep that path; the
+    # pull request arm needs the two parts it assembles from instead.
     if: |
       !cancelled()
-      && needs.universal.result == 'success'
-      && github.event_name != 'pull_request'
       && needs.discover.outputs.no-tests != 'true'
       && inputs.accept != true
-    needs: [discover, universal]
+      && (
+        needs.universal.result == 'success'
+        || (
+          github.event_name == 'pull_request'
+          && needs.discover.outputs.coexistence == 'true'
+          && needs.core-release.result == 'success'
+          && needs.layer.result == 'success'
+        )
+      )
+    needs: [discover, core-release, layer, universal]
     permissions:
       contents: read
       actions: write
@@ -2626,10 +2654,31 @@ jobs:
           fi
 
       - name: Download the universal jar
+        if: needs.universal.result == 'success'
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           name: grug-universal
           path: universal
+
+      # A pull request runs this leg from the parts its own code produced: the universal job is
+      # skipped when no installed job runs (#2118) and the other four layers would prove nothing
+      # about this game, so this leg assembles the jar for 1.20.6-forge alone. assemble takes any
+      # set of layers; only check demands one per loaders/ directory, and this leg never runs it.
+      - name: Download core's release jar and the 1.20.6-forge layer
+        if: needs.universal.result != 'success'
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: '{layer-1.20.6-forge,core-release}'
+          path: universal/parts
+          merge-multiple: true
+
+      - name: Assemble the universal jar for this game
+        if: needs.universal.result != 'success'
+        run: |
+          core=$(ls universal/parts/core-*-release.jar)
+          version=$(basename "$core" | sed -E 's/^core-(.+)-release\.jar$/\1/')
+          python3 .github/scripts/universal_jar.py assemble --core "$core" --version "$version" \
+            --out universal/grug.jar universal/parts/grug-1.20.6-forge.jar
 
       # The same libraries the production job's 1.20.6-forge leg downloads (#1379), restored from the
       # entry that job writes and never saved here: this job runs beside it and would race its key.
@@ -3093,6 +3142,9 @@ jobs:
       - layer
       - universal
       - production
+      # The installed-beside-JEI leg (#2403): a red one has to block the merge it now catches before,
+      # which is what the leg exists for.
+      - coexistence
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:

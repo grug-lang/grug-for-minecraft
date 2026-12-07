@@ -45,9 +45,26 @@ class LayerSelectionTest(unittest.TestCase):
         # required even when only one loader's installed job runs (#2118).
         self.assertEqual(selection.select("pull_request", MATRIX, [], INSTALLED), MATRIX)
 
+    def test_a_coexistence_pull_request_builds_this_loader_s_layer(self):
+        # The leg assembles its own jar from core's release and this one layer, so it needs no other
+        # loader's layer, and its Ornithe legs keep theirs (#2403).
+        self.assertEqual(selection.select("pull_request", MATRIX, [], [], True), ["1.20.6-forge"])
+        self.assertEqual(
+            selection.select("pull_request", MATRIX, ["a1.1.2_01-ornithe"], [], True),
+            ["1.20.6-forge", "a1.1.2_01-ornithe"],
+        )
+
+    def test_the_installed_matrix_still_builds_every_layer_beside_the_trigger(self):
+        # A golden pull request runs universal, whose check needs one layer per loader, so the trigger
+        # cannot narrow that matrix.
+        self.assertEqual(selection.select("pull_request", MATRIX, [], INSTALLED, True), MATRIX)
+
+    def test_the_trigger_selects_nothing_without_it(self):
+        self.assertEqual(selection.select("pull_request", MATRIX, [], [], False), [])
+
     def test_push_and_dispatch_build_every_layer(self):
         for event in ("push", "workflow_dispatch", "schedule"):
-            self.assertEqual(selection.select(event, MATRIX, []), MATRIX)
+            self.assertEqual(selection.select(event, MATRIX, [], [], True), MATRIX)
 
 
 class WorkflowTest(unittest.TestCase):
@@ -74,6 +91,30 @@ class WorkflowTest(unittest.TestCase):
             condition = self.jobs[name]["if"]
             self.assertIn("needs.discover.outputs.installed != '[]'", condition, name)
             self.assertNotIn("github.event_name != 'pull_request'", condition, name)
+
+    def test_core_release_also_runs_for_the_coexistence_trigger(self):
+        # The leg's one-layer jar needs core's release jar even when no installed job runs (#2403).
+        self.assertIn(
+            "needs.discover.outputs.coexistence == 'true'", self.jobs["core-release"]["if"]
+        )
+
+    def test_the_coexistence_leg_runs_on_a_pull_request(self):
+        # It used to exclude every pull request, which is the gap #2403 closes.
+        job = self.jobs["coexistence"]
+        self.assertNotIn("github.event_name != 'pull_request'", job["if"])
+        self.assertEqual(job["needs"], ["discover", "core-release", "layer", "universal"])
+        self.assertIn("needs.universal.result == 'success'", job["if"])
+        self.assertIn("needs.discover.outputs.coexistence == 'true'", job["if"])
+        self.assertIn("needs.core-release.result == 'success'", job["if"])
+        self.assertIn("needs.layer.result == 'success'", job["if"])
+
+    def test_the_layer_selection_reads_the_coexistence_output(self):
+        # Without it a pull request the trigger selects has no 1.20.6-forge layer to assemble from.
+        step = next(
+            step for step in self.jobs["discover"]["steps"] if step.get("id") == "dedicated"
+        )
+        self.assertEqual(step["env"]["COEXISTENCE"], "${{ steps.selection.outputs.coexistence }}")
+        self.assertIn('"$COEXISTENCE"', step["run"])
 
     def test_the_merge_gate_counts_the_installed_path(self):
         # A red installed job has to block the merge, so the gate waits for the jobs that assemble
