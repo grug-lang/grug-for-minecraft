@@ -865,7 +865,7 @@ static int32_t java_int(double d) {
 // of range, where the cast would be undefined behaviour in C, and Java saturates it (#1749's
 // review). 2^63 is the first double above Long.MAX_VALUE, so the comparison is against it.
 static int64_t java_long(double d) {
-    if (d != d) return 0;  // SMOKETEST_EXCL_BRANCH: the committed callers check the value first: set_player_position and Random.new_seeded refuse a non-finite or non-whole input, and the toy scan floors a finite player position; the screen code that could pass NaN has no committed test until #2342
+    if (d != d) return 0;  // SMOKETEST_EXCL_BRANCH: the committed callers check the value first: set_player_position and Random.new_seeded refuse a non-finite or non-whole input, the toy scan floors a finite player position, and no committed screen call passes a non-finite position or size.
     if (d >= 9223372036854775808.0) return INT64_MAX;
     if (d <= -9223372036854775808.0) return INT64_MIN;
     return (int64_t)d;
@@ -1603,7 +1603,8 @@ REGISTER("Option", "set", Option_set);
 static union grug_value Option_unwrap(ARGS) {
     UNUSED;
     struct obj* o = get_obj(a[0]._id, K_OPTION);
-    if (!o || !o->has) return fail("Tried to unwrap an empty Option!");  // SMOKETEST_EXCL_BRANCH: grug type-checks the argument as an Option, so it is always a host-made object and the null arm cannot be taken
+    if (!o) return fail("Tried to unwrap an empty Option!");  // SMOKETEST_EXCL_BRANCH: grug type-checks the argument as an Option, so it is always a host-made object and the null arm cannot be taken
+    if (!o->has) return fail("Tried to unwrap an empty Option!");
     return o->val;
 }
 REGISTER("Option", "unwrap", Option_unwrap);
@@ -1690,7 +1691,11 @@ static size_t cp_count(const char* t) {
     return n;
 }
 static const char* cp_offset(const char* t, size_t n) {  // the byte after the first n code points
-    while (n > 0 && *t) { t++; if (((unsigned char)*t & 0xC0) != 0x80) n--; }  // SMOKETEST_EXCL_BRANCH: String.substring checks the range against the text's code point count, so the walk always stops with n at 0 rather than at the end of the text
+    while (n > 0) {
+        if (!*t) break;  // SMOKETEST_EXCL_BRANCH: String.substring checks the range against the text's code point count, so the walk always stops with n at 0 rather than at the end of the text
+        t++;
+        if (((unsigned char)*t & 0xC0) != 0x80) n--;
+    }
     while (((unsigned char)*t & 0xC0) == 0x80) t++;  // SMOKETEST_EXCL_BRANCH: the walk above leaves t at the first byte of a code point or at the end of the text, so this skip has nothing to skip
     return t;
 }
@@ -1759,7 +1764,10 @@ static void java_text(double v, bool single, char* out, size_t cap) {
     const char* c = e;
     bool neg = *c == '-';
     if (neg) c++;
-    for (; *c && *c != 'e'; c++) if (*c != '.') digits[nd++] = *c;  // SMOKETEST_EXCL_BRANCH: the buffer always holds an exponent, which %e writes, so the digit scan always ends at the letter e and never at the end of the text
+    for (; *c; c++) {  // SMOKETEST_EXCL_BRANCH: the buffer always holds an exponent, which %e writes, so the digit scan always ends at the letter e and never at the end of the text
+        if (*c == 'e') break;
+        if (*c != '.') digits[nd++] = *c;
+    }
     while (nd > 1 && digits[nd - 1] == '0') nd--;
     digits[nd] = 0;
     int lead = atoi(c + 1);  // the power of ten the leading digit stands for
@@ -2764,7 +2772,8 @@ static void overlay_press_world_key(double code, bool ctrl) {
     overlay_ctrl = ctrl;
     if (world_key_fn != UINT64_MAX) ask_world_overlays(world_key_fn, K_WORLD_KEY_CTX, "world_key", false);  // SMOKETEST_EXCL_BRANCH: world_key_fn is one lookup for the mod's Overlay type, and the coverage mod's overlays declare world_key, so the missing-export arm cannot be taken
     for (size_t k = 0; k < nmod_keys; k++) {
-        if (!cur_test_mod || strcmp(mod_keys[k].mod, cur_test_mod)) continue;  // SMOKETEST_EXCL_BRANCH: a world key is only pressed while a test of the mod runs, so cur_test_mod is never NULL here
+        if (!cur_test_mod) continue;  // SMOKETEST_EXCL_BRANCH: a world key is only pressed while a test of the mod runs, so cur_test_mod is never NULL here
+        if (strcmp(mod_keys[k].mod, cur_test_mod)) continue;
         if (mod_keys[k].def[0] != (char)code) continue;
         overlay_deliver_binding(mod_keys[k].mod, mod_keys[k].id);
     }
@@ -4862,7 +4871,9 @@ static bool boxes_overlap(const double lo[6], const double area[6]) {
 }
 static bool block_declares_shape(const char* name) {
     resolve_block(name);
-    for (size_t i = 0; i < nblockdefs; i++) if (!strcmp(blockdefs[i].name, name)) return blockdefs[i].shape;  // SMOKETEST_EXCL_BRANCH: resolve_block just made the entry of every grug block that has a script, so the loop always finds the name
+    for (size_t i = 0; i < nblockdefs; i++) {  // SMOKETEST_EXCL_BRANCH: resolve_block just made the entry of every grug block that has a script, so the loop always finds the name
+        if (!strcmp(blockdefs[i].name, name)) return blockdefs[i].shape;
+    }
     return false;  // SMOKETEST_EXCL: resolve_block just made the entry of every grug block that has a script
 }
 static union grug_value TTC_block_collision(ARGS) {
@@ -4959,7 +4970,7 @@ static bool outline_at(union grug_value level, long x, long y, long z, struct ou
         o->n = 1;
         return true;
     }
-    if (!ask_shape_boxes(fi->file_id, level, x, y, z, err)) return false;  // SMOKETEST_EXCL_BRANCH: no committed test traces a ray through a shape that raises
+    if (!ask_shape_boxes(fi->file_id, level, x, y, z, err)) return false;
     // SMOKETEST_EXCL_START: no committed shape adds nothing, since the game then keeps the full cube and reports the block
     if (nshape_boxes == 0) {
         memcpy(o->v[0], cube, sizeof cube);
@@ -8749,7 +8760,7 @@ static void mod_screen_render(void) {
     size_t nwidgets = 0, capwidgets = 0;
     for (size_t i = 0; i < s->nwidgets; i++) {
         if (nwidgets == capwidgets) {
-            capwidgets = capwidgets ? capwidgets * 2 : 8;  // SMOKETEST_EXCL_BRANCH: the frame copies at most the 8 widgets of the first allocation, which no committed screen exceeds, so the store never doubles
+            capwidgets = capwidgets ? capwidgets * 2 : 8;
             widgets = xrealloc(widgets, capwidgets * sizeof *widgets);
         }
         widgets[nwidgets++] = s->widgets[i];
