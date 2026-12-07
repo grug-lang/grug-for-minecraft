@@ -86,9 +86,12 @@ UNIT_TEST_EXEC = "test.exec"
 # carries the data over analyses it against the very bytes it was recorded on (#1674).
 SERVER_LAYER = "server-layer-"
 
-# The loader classes only a dedicated server runs (#169's twenty-one), by runner. Each carries a
-# class-level @GrugGenerated or sits in EXCLUDED_CLASSES, so no report shows it; measure_server_only
-# reads what the gate would count for it if that exclusion came off, and prints it (#1600).
+# The loader classes only a dedicated server runs (#169's twenty-one), by runner. One that carries a
+# class-level @GrugGenerated or sits in EXCLUDED_CLASSES is not in the gate's report; one without
+# either, such as 1.20.6-forge's ServerForgeAdapter, is counted there like any other class.
+# measure_server_only unmasks @GrugGenerated to print what the class holds, and it lifts method-level
+# annotations too, so its number is the class's whole coverage rather than the gate's count with only
+# the class exclusion removed (#1600).
 SERVER_ONLY = {
     "1.20.6-forge": ["ServerForgeAdapter", "GrugServerRun", "GrugControlForge"],
     "1.2.5-forge": ["Grug125ServerAdapter", "GrugServerRun", "GrugControlServer125"],
