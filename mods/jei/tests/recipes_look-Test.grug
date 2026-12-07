@@ -240,8 +240,11 @@ local _target_cell(ctx: TestTickContext) number {
     if me.loader_name() != "a1.1.2_01-ornithe" {
         return 0
     }
+    # The pointer can only reach a cell of the page the list shows, so the scan stops at that page's
+    # last cell. Alpha's list holds items of every kind, and the first one or two are often blocks
+    # with neither recipes nor uses, so the first page is walked until one has a recipe.
     count: number = item_count()
-    page: number = _columns(ctx) * 10
+    page: number = _columns(ctx) * _rows(ctx)
     if count > page {
         count = page
     }
@@ -253,7 +256,18 @@ local _target_cell(ctx: TestTickContext) number {
         }
         index = index + 1
     }
+    ctx.assert(false, "Alpha lists no item with a recipe on the list's first page, so the recipe screen cannot be opened.")
     return 0
+}
+
+# The rows of cells the list shows, from the screen height the overlay lays out for: the grid leaves
+# the search bar, the navigation row and two borders out, and no more than sixteen rows fit.
+local _rows(ctx: TestTickContext) number {
+    available: number = Math.floor((_screen_height(ctx) - 22 - 22 - 12) / 18)
+    if available > 16 {
+        return 16
+    }
+    return available
 }
 
 # The item the pointer is parked on: the named item, or on Alpha the first item the page lists that
