@@ -30,7 +30,8 @@ export tick(ctx: TestTickContext) {
     if not started {
         started = true
         loader = me.loader_name()
-        if loader != "smoketest" and loader != "1.20.6-forge" and loader != "1.2.5-forge" {
+        # A dedicated server's geometry reads come from the connected client on its own thread, so the window cannot occur there.
+        if me.on_dedicated_server() or (loader != "smoketest" and loader != "1.20.6-forge" and loader != "1.2.5-forge") {
             return
         }
         ctx.close_screen()
