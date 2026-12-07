@@ -475,6 +475,28 @@ public final class GrugServerRun implements ITickHandler {
     }
 
     /**
+     * Points the height hold at the floor the game's own travel has put the player on, so a travel
+     * into another dimension does not lift them back to the height the run held in the dimension
+     * they left (#2278).
+     *
+     * <p>A test's {@code set_player_position} reaches the hold through {@link #moveToFeet}, and a
+     * travel is the other way the player reaches a new place without a test naming a height. The
+     * player is left where the travel put them: the height the hold then keeps is the destination's
+     * floor, at or a fraction under a portal's feet, so the hold does not fight the game's own
+     * landing and the floor arm still answers a player below that floor. A destination with no
+     * floor under them, which a portal the game places always has, leaves no height to keep, and
+     * the height arm stays out of the way while they fall.
+     */
+    public static void retargetHoldAfterTravel(EntityPlayerMP player) {
+        HELD.moveTo(
+                GrugPlayerFloor.floorTop(
+                        Grug125ServerAdapter.solidBlocks(player.worldObj),
+                        player.posX,
+                        player.boundingBox.minY,
+                        player.posZ));
+    }
+
+    /**
      * Puts the player back at the height the run started at when the floor hold did not move them
      * this tick and they are lower than they landed.
      */

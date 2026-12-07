@@ -2,14 +2,17 @@
 # A player raised above the room's floor before the travel must land on the destination's floor,
 # not be lifted back to the height the run kept in the dimension they left.
 
-# Only the b1.7.3-stationapi dedicated host keeps a height while it runs, so this test returns on
-# every other loader. The first travel pair is a warm-up that makes both dimensions' portals, from
-# the floor the run starts on, because a travel that creates a portal puts it near the height the
-# player travelled from; the measured travel then goes to the portal that already exists, and the
-# raised fixture block ten blocks above the feet is far above it. The block is inside the 57-block
-# cleared area the runner leaves above every test's room. The travel back ends the test in the
-# overworld, where the next test's room is built, and waits out the burst that follows it, as
-# set_dimension-Test does for its last travel (#2273).
+# Two dedicated hosts keep a feet height while a run goes on, b1.7.3-stationapi and 1.2.5-forge, and
+# both can carry the player to the nether, so this test runs on their legs. 1.20.6-forge and
+# b1.7.3-ornithe keep only the floor arm of the hold, so a travel cannot lift the player there, and
+# a1.1.2_01-ornithe ships only the overworld, so the travel cannot happen at all. The first travel
+# pair is a warm-up that makes both dimensions' portals, from the floor the run starts on, because a
+# travel that creates a portal puts it near the height the player travelled from; the measured
+# travel then goes to the portal that already exists, and the raised fixture block ten blocks above
+# the feet is far above it. The block is inside the 57-block cleared area the runner leaves above
+# every test's room. The travel back ends the test in the overworld, where the next test's room is
+# built, and waits out the burst that follows it, as set_dimension-Test does for its last travel
+# (#2273).
 step: number = 0
 raised: number = 0.0
 arrival: number = 0.0
@@ -26,7 +29,7 @@ export init(ctx: TestInitContext) {
 }
 
 export tick(ctx: TestTickContext) {
-    if not me.on_dedicated_server() or me.loader_name() != "b1.7.3-stationapi" {
+    if not me.on_dedicated_server() or (me.loader_name() != "b1.7.3-stationapi" and me.loader_name() != "1.2.5-forge") {
         return
     }
     if step == 0 {
@@ -65,8 +68,9 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 3 {
-        # The client's own copy has to hold the block before the player is moved onto it, or a
-        # client tick applies gravity and the feet leave the height the test named.
+        # The server's own level has to hold the block before the player is moved onto it: the hold
+        # finds the floor under the raised feet in that world, and moving onto a block it has not
+        # written yet would leave nothing to stand on.
         if ctx.get_client_level().is_air(block_x, raised - 1.0, block_z) {
             ctx.not_done()
             return
@@ -89,6 +93,7 @@ export tick(ctx: TestTickContext) {
         # half a block above its floor, and the client's own fall takes them the rest of the way,
         # so a settled player is the arrival or a fraction under it.
         feet: Vec3 = ctx.get_player().position()
+        ctx.assert(arrival < raised - 1.0, "The destination's portal is at least a block below the raised fixture, so a lift back to it is visible.")
         ctx.assert(feet.y() < arrival + 1.0, "The travel does not lift the player back to the height the run held in the overworld.")
         ctx.assert(feet.y() > arrival - 2.0, "The travel leaves the player on the destination's floor.")
         ctx.assert(ctx.set_dimension("overworld"), "The travel back answers true.")
