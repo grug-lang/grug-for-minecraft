@@ -1,0 +1,72 @@
+# A declared binding goes unanswered when every overlay of the mod that exports world_binding is
+# swapped away, so the host walks the whole overlay list instead of returning from inside it
+# (#2367). The two coverage overlays that export world_binding are swapped here, and the same press
+# reaches the first of them again once both are back, which leaves the overlay as the test found it.
+# The host records the file state per test, so a later test starts with both files normal. The
+# smoketest models a swapped overlay without a loader reload, so this test runs there alone.
+step: number = 0
+waited: number = 0
+path: string = "coverage/code/coverage_overlay-Overlay.grug"
+second: string = "coverage/code/coverage_overlay_second-Overlay.grug"
+
+export init(ctx: TestInitContext) {
+    # The settle wait and the two frames the mark needs pass the default 200 ticks.
+    ctx.set_max_ticks(2000)
+}
+
+export tick(ctx: TestTickContext) {
+    if step == 0 {
+        if me.loader_name() != "smoketest" or me.on_dedicated_server() {
+            return
+        }
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        step = 1
+        ctx.not_done()
+        return
+    }
+
+    if step == 1 {
+        ctx.set_mod_file_state(path, "swapped")
+        ctx.set_mod_file_state(second, "swapped")
+        # No overlay answers the id, so the press has to end quietly and leave the mark clear.
+        ctx.press_world_key_id("coverage_unbound")
+        ctx.assert(not ctx.world_overlay_drawn(), "An unanswered binding should draw nothing.")
+        step = 2
+        ctx.not_done()
+        return
+    }
+
+    if step == 2 {
+        ctx.set_mod_file_state(path, "normal")
+        ctx.set_mod_file_state(second, "normal")
+        ctx.press_world_key_id("coverage_unbound")
+        step = 3
+        ctx.not_done()
+        return
+    }
+
+    if step == 3 {
+        if not ctx.world_overlay_drawn() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The restored overlay should draw the unbound binding's mark.")
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        # The second press turns the mark off again, so the next test draws nothing.
+        ctx.press_world_key_id("coverage_unbound")
+        step = 4
+        ctx.not_done()
+        return
+    }
+
+    if ctx.world_overlay_drawn() {
+        waited = waited + 1
+        ctx.assert(waited < 200, "The second press should turn the mark off.")
+        ctx.not_done()
+        return
+    }
+}

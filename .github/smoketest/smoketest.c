@@ -761,7 +761,8 @@ static void clear_reported_numbers(void) {
 }
 static void report_number_value(const char* mod, const char* name, double value) {
     for (size_t i = 0; i < nreported_numbers; i++) {
-        if (strcmp(reported_numbers[i].mod, mod) || strcmp(reported_numbers[i].name, name)) continue;  // SMOKETEST_EXCL_BRANCH: only the coverage mod's tests run in this host, so every reported number names that mod and the different-mod arm is never taken
+        if (strcmp(reported_numbers[i].mod, mod)) continue;  // SMOKETEST_EXCL_BRANCH: only the coverage mod's tests run in this host, so every reported number names that mod and the different-mod arm is never taken
+        if (strcmp(reported_numbers[i].name, name)) continue;
         reported_numbers[i].value = value;
         return;
     }
@@ -775,9 +776,10 @@ static void report_number_value(const char* mod, const char* name, double value)
     nreported_numbers++;
 }
 static double reported_number_value(const char* mod, const char* name) {
-    for (size_t i = 0; i < nreported_numbers; i++)
-        if (!strcmp(reported_numbers[i].mod, mod) && !strcmp(reported_numbers[i].name, name))  // SMOKETEST_EXCL_BRANCH: only the coverage mod's tests run in this host, so every reported number names that mod and the different-mod arm is never taken
-            return reported_numbers[i].value;
+    for (size_t i = 0; i < nreported_numbers; i++) {
+        if (strcmp(reported_numbers[i].mod, mod)) continue;  // SMOKETEST_EXCL_BRANCH: only the coverage mod's tests run in this host, so every reported number names that mod and the different-mod arm is never taken
+        if (!strcmp(reported_numbers[i].name, name)) return reported_numbers[i].value;
+    }
     return 0.0;
 }
 
@@ -1853,12 +1855,14 @@ static char* java_number_text(const char* in) {
         if (n > 0 && strchr("fFdD", text[n - 1])) text[--n] = 0;
         // Java's parseDouble accepts no infinity or NaN spelling except the exact ones above, while
         // strtod also takes "inf" and "nan" in any case, so the first significant character must be a
-        // digit or a point, which every finite form starts with (a hexadecimal one with 0).
+        // digit or a point, which every finite form starts with (a hexadecimal one with 0). The digit
+        // range is one unsigned subtraction, so a byte below the digit zero wraps past it and no
+        // lower-bound test needs a fence of its own.
         const char* q = text;
         if (*q == '+' || *q == '-') q++;
         char* end = NULL;
         (void)strtod(text, &end);
-        bool ok = n > 0 && end == text + n && (*q == '.' || (*q >= '0' && *q <= '9'));  // SMOKETEST_EXCL_BRANCH: the text is trimmed and a sign skipped first, so the first byte strtod fully parses is a digit, a point or the letter of a NaN or Infinity spelling; a byte below the digit zero would stop strtod early
+        bool ok = n > 0 && end == text + n && (*q == '.' || (unsigned)(*q - '0') <= 9u);
         if (ok && text[0] == '0' && (text[1] == 'x' || text[1] == 'X')
                 && !strchr(text, 'p') && !strchr(text, 'P')) ok = false;
         if (!ok) { free(text); return NULL; }
@@ -1941,7 +1945,9 @@ static union grug_value String_to_integer(ARGS) {
         if (v > 2147483648LL) { ok = false; break; }
     }
     if (ok && negative) v = -v;
-    if (ok && (v > 2147483647LL || v < -2147483648LL)) ok = false;  // SMOKETEST_EXCL_BRANCH: the digit loop stops at 2147483648, so a negated value is at least -2147483648 and cannot pass the lower bound
+    // The digit loop stops at 2147483648, so a negated value is at least -2147483648 and the lower
+    // bound needs no check: only the upper bound can be passed, by 2147483648 itself.
+    if (ok && v > 2147483647LL) ok = false;
     uint64_t o = new_obj(K_OPTION);
     if (ok) { objs[o - 1].has = true; objs[o - 1].val = num((double)v); }
     return id(o);
@@ -1963,11 +1969,11 @@ static union grug_value equals(ARGS) {
 }
 REGISTER(NULL, "equals", equals);
 static void print_value(const union grug_value* v, const struct grug_type* t) {
-    switch (t->type) {  // SMOKETEST_EXCL_BRANCH: the object default case is fenced on its own line below, because no committed test prints a class value
+    switch (t->type) {
     case TYPE_NUMBER: printf("%g", v->_number); break;
     case TYPE_BOOL: printf("%s", v->_bool ? "true" : "false"); break;
     case TYPE_STRING: printf("%s", v->_string); break;
-    default: printf("<object %llu>", (unsigned long long)v->_id);  // SMOKETEST_EXCL: no committed test prints a class value, and what the adapter's prettyFormat shows for one is not asserted
+    default: printf("<object %llu>", (unsigned long long)v->_id);
     }
 }
 static union grug_value print1(ARGS) { (void)gst; if (quiet) return none(); print_value(&a[0], &g[0]); putchar('\n'); return none(); }  // SMOKETEST_EXCL_BRANCH: the coverage run is never quiet, which only --all sets
@@ -2774,9 +2780,11 @@ static void overlay_press_world_key(double code, bool ctrl) {
 // game too, because Grug.callExportFn answers what the VM's call answers, so the pass goes on to
 // the next overlay and the error is still recorded as the running test's own, as in every other
 // world pass. A loader that registers no binding delivers a raw key this way for each binding its
-// declaration gives that key; a press by id names the one binding it presses.
+// declaration gives that key; a press by id names the one binding it presses. A declared binding can
+// go unanswered when every overlay of the mod that exports world_binding is swapped away, which is
+// where the loop ends (binding_loop_exhausted-Test).
 static void overlay_deliver_binding(const char* mod, const char* bindingId) {
-    for (size_t i = 0; i < noverlays; i++) {  // SMOKETEST_EXCL_BRANCH: the call names a binding the mod declared, so the overlay that declares it matches and the function returns from inside, and the loop's exit is never taken
+    for (size_t i = 0; i < noverlays; i++) {
         const char* overlay_mod = overlays[i].mod;
         if (strcmp(overlay_mod, mod)) continue;
         if (overlay_disabled(overlays[i].path)) continue;
@@ -2892,7 +2900,8 @@ static union grug_value BIC_set_block_entity(ARGS) {
     e = colon ? colon + 1 : e;  // SMOKETEST_EXCL_BRANCH: the parameter is an entity literal, which the compiler qualifies with the script's mod, so a colon is always present
     for (size_t i = 0; i < G.f.len; i++) {
         struct grug_file_info* fi = &G.f.ptr[i];
-        if (fi->entity_type && !strcmp(fi->entity_type, "BlockEntity") && !strcmp(fi->entity_name, e) && strlen(fi->mod_name) == modlen && !strncmp(fi->mod_name, mod, modlen))  // SMOKETEST_EXCL_BRANCH: every file the tree holds has an entity type, so the no-entity-type skip cannot be taken
+        if (!fi->entity_type) continue;  // SMOKETEST_EXCL_BRANCH: every file the tree holds has an entity type, so this skip cannot be taken
+        if (!strcmp(fi->entity_type, "BlockEntity") && !strcmp(fi->entity_name, e) && strlen(fi->mod_name) == modlen && !strncmp(fi->mod_name, mod, modlen))
             cur_binit.be_file = (long)i;
     }
     return none();
@@ -2999,7 +3008,8 @@ static long resolve_block(const char* name) {
     for (size_t i = 0; i < nblockdefs; i++) if (!strcmp(blockdefs[i].name, name)) { resolved_slots = blockdefs[i].slots; resolved_custom_render = blockdefs[i].custom_render; return blockdefs[i].be_file; }
     for (size_t i = 0; i < G.f.len; i++) {
         struct grug_file_info* fi = &G.f.ptr[i];
-        if (fi->file_id == UINT64_MAX || !fi->entity_type || strcmp(fi->entity_type, "Block") || strcmp(fi->entity_name, name + 5)) continue;  // SMOKETEST_EXCL_BRANCH: every file the tree holds has a file_id and an entity type, so neither skip arm can be taken
+        if (fi->file_id == UINT64_MAX || !fi->entity_type) continue;  // SMOKETEST_EXCL_BRANCH: every file the tree holds has a file_id and an entity type, so neither skip arm can be taken
+        if (strcmp(fi->entity_type, "Block") || strcmp(fi->entity_name, name + 5)) continue;
         blockdefs = xrealloc(blockdefs, (nblockdefs + 1) * sizeof *blockdefs);
         size_t idx = nblockdefs++;
         blockdefs[idx].name = keep(xstrdup(name));
@@ -4593,7 +4603,8 @@ static struct grug_file_info* block_file_of(const char* name) {
     if (strncmp(name, "grug:", 5)) return NULL;
     for (size_t i = 0; i < G.f.len; i++) {  // SMOKETEST_EXCL_BRANCH: every committed click names a grug block the tree declares, so the loop always returns from inside and its exit is never taken
         struct grug_file_info* fi = &G.f.ptr[i];
-        if (fi->file_id != UINT64_MAX && fi->entity_type && !strcmp(fi->entity_type, "Block") && !strcmp(fi->entity_name, name + 5)) return fi;  // SMOKETEST_EXCL_BRANCH: every file the tree holds has a file_id and an entity type, so neither skip arm can be taken
+        if (fi->file_id == UINT64_MAX || !fi->entity_type) continue;  // SMOKETEST_EXCL_BRANCH: every file the tree holds has a file_id and an entity type, so neither skip arm can be taken
+        if (!strcmp(fi->entity_type, "Block") && !strcmp(fi->entity_name, name + 5)) return fi;
     }
     return NULL;  // SMOKETEST_EXCL: every committed click is on a grug block, so no test clicks a block with no script
 }
@@ -7267,7 +7278,8 @@ static union grug_value option_of_carried(void) {
 
 static bool render_context(uint64_t handle) {
     struct obj* o = get_obj(handle, K_OVERLAY_RENDER);
-    return o && overlay_pass_serial != 0 && o->x == overlay_pass_serial;  // SMOKETEST_EXCL_BRANCH: no committed test reads a render context outside the export it was passed to, so the null context and closed pass arms cannot be taken
+    if (!o || overlay_pass_serial == 0) return false;  // SMOKETEST_EXCL_BRANCH: no committed test reads a render context outside the export it was passed to, so the null context and closed pass arms cannot be taken
+    return o->x == overlay_pass_serial;
 }
 static union grug_value ORC_screen_width(ARGS) { UNUSED; if (!render_context(a[0]._id)) return fail("OverlayRenderContext.screen_width: not a render pass"); return num(gui_geometry(4)); }  // SMOKETEST_EXCL_BRANCH: no committed test reads an overlay context outside the export that was passed it
 REGISTER("OverlayRenderContext", "screen_width", ORC_screen_width);
@@ -8183,7 +8195,7 @@ static struct owned_widget* declare_widget(struct owned_screen* s, enum widget_k
     struct owned_widget* w = widget_find(s, name);
     if (!w) {
         if (s->nwidgets == s->capwidgets) {
-            s->capwidgets = s->capwidgets ? s->capwidgets * 2 : 8;  // SMOKETEST_EXCL_BRANCH: no committed screen declares more than the 8 widgets of the first allocation, so the widget store never doubles
+            s->capwidgets = s->capwidgets ? s->capwidgets * 2 : 8;
             s->widgets = xrealloc(s->widgets, s->capwidgets * sizeof *s->widgets);
         }
         w = xmalloc(sizeof *w);

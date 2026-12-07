@@ -1,0 +1,27 @@
+# A screen that declares nine widgets, one more than the first allocation of eight: the widget store
+# doubles when the ninth is declared, and a frame copies all nine into its own array, so the frame's
+# copy doubles too (#2367). A world key opens it, and its own frame draws so a test can wait for the
+# screen to be up.
+screen: Screen = Screen.new()
+
+export world_key(ctx: OverlayWorldKeyContext) {
+    if ctx.key() == 51 {
+        screen.open()
+    }
+}
+
+export screen_init(ctx: ScreenInitContext) {
+    b0: Widget = screen.add_button("nine_0", "Nine", 10, 10, 70, 20)
+    b1: Widget = screen.add_button("nine_1", "Nine", 10, 32, 70, 20)
+    b2: Widget = screen.add_button("nine_2", "Nine", 10, 54, 70, 20)
+    b3: Widget = screen.add_button("nine_3", "Nine", 10, 76, 70, 20)
+    b4: Widget = screen.add_button("nine_4", "Nine", 10, 98, 70, 20)
+    b5: Widget = screen.add_button("nine_5", "Nine", 10, 120, 70, 20)
+    b6: Widget = screen.add_button("nine_6", "Nine", 10, 142, 70, 20)
+    b7: Widget = screen.add_button("nine_7", "Nine", 10, 164, 70, 20)
+    b8: Widget = screen.add_button("nine_8", "Nine", 10, 186, 70, 20)
+}
+
+export screen_render(ctx: OverlayRenderContext) {
+    ctx.draw_text("nine widgets", 10, 10, Color.rgb(255, 255, 255))
+}
