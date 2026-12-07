@@ -5,7 +5,6 @@ import net.grug.minecraft.core.GrugControlFaults;
 import net.grug.minecraft.core.GrugCore;
 import net.grug.minecraft.core.GrugQuietCount;
 import net.grug.minecraft.core.GrugTestCamera;
-import net.grug.minecraft.core.GrugTestPlayerPin;
 import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.grug.GrugScreenshots;
 import net.grug.minecraft.grug.Vec3;
@@ -178,18 +177,14 @@ public final class GrugControlAlphaClient {
     }
 
     /**
-     * Re-applies the pin at the frame boundary, so the frame drawn after the tick is drawn from the
-     * eye even when work later in that tick moved the player after the head-of-tick write (#1850).
-     * A pending capture names its own eye; a test that runs in this client's own process was held
-     * at the floor's top by {@link OrnitheAdapter#holdPlayerForTest}, and the tick's physics then
-     * leaves the player one float ulp off it, which moved an edge texel of the {@code room_light}
-     * capture and drew the client-only leg one pixel from the joined one (#2381). The decision is
-     * core's, so its unit test covers every combination.
+     * Re-applies the pending capture's pin at the frame boundary, so the frame drawn after the tick
+     * is drawn from the eye even when work later in that tick, a mob push for example, moved the
+     * player after {@link #pinAtCaptureEye} ran (#1850). The decision is core's, so its unit test
+     * covers every combination.
      */
     public static void holdForFrame(Minecraft mc) {
         PlayerEntity player = mc.player;
-        Vec3 at = pending ? eye : OrnitheAdapter.heldTestEyeForFrame();
-        GrugTestCamera.pinForFrame(true, at, player != null, pin -> pinAt(player, pin));
+        GrugTestCamera.pinForFrame(pending, eye, player != null, at -> pinAt(player, at));
     }
 
     /**
@@ -215,18 +210,16 @@ public final class GrugControlAlphaClient {
     }
 
     /**
-     * Runs at the end of the client tick, after the world's physics, while a run owns the player's
-     * view: a capture is pending on a joined client, or a test in this client's own process holds
-     * the player. The hold zeroes the player's velocity at the head of the tick and the physics
-     * then applies gravity, so the held player is never on the ground and its camera tilt becomes
-     * {@code atan(-velocityY * 0.2) * 15}, 0.235 degrees, which draws the world 2 px off the level
-     * frame (#1213, measured field by field on the joined and client-only legs). The client-only
-     * leg's pin made it draw every capture through that tilt too, once the hold started writing the
-     * height (#2381), so the tilt is written back to zero for a held player as well. The frame the
-     * next tick's capture reads is then drawn level, whichever kind of run owns the view.
+     * Runs at the end of the client tick, after the world's physics, while a capture is pending.
+     * The pin zeroes the player's velocity at the head of the tick and the physics then applies
+     * gravity, so the pinned player is never on the ground and its camera tilt becomes {@code
+     * atan(-velocityY * 0.2) * 15}, 0.235 degrees, which draws the world 2 px lower than the
+     * client-only golden, whose grounded player has no tilt (#1213, measured field by field on the
+     * joined and client-only legs). The tilt is written back to zero so the frame the next tick's
+     * capture reads is drawn level.
      */
     public static void afterClientTick(Minecraft mc) {
-        if (!pending && GrugTestPlayerPin.target() == null) return;
+        if (!pending || eye == null) return;
         PlayerEntity player = mc.player;
         if (player == null) return;
         player.tilt = 0.0F;
