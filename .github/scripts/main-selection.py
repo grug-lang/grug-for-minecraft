@@ -501,7 +501,7 @@ def decide(repo: Path, event: str, base: str = "", no_carry_over: bool = False):
     installed = [{"dir": loader, "mods": selection_text} for loader in loaders if loader in chosen]
 
     if event == "pull_request":
-        # A pull request runs only the loaders it selected (#637: the plan allows 20 concurrent jobs
+        # A pull request runs only the loaders it selected (#637: the plan allows 60 concurrent jobs
         # shared by the whole organisation), so its matrix is the selection and not every loader.
         # Unless it carries over no coverage test: then no map stands in for a loader the selection
         # leaves out, so every loader's own exec data is the only source of that loader's core
