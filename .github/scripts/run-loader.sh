@@ -853,9 +853,11 @@ case "$status" in
       echo "==> JVMs found by jcmd:" >&2
       jcmd -l 2>&1 | cut -c1-160 >&2 || true
       for jp in $(jcmd -l 2>/dev/null | awk '!/JCmd|GradleDaemon|GradleWrapperMain|GradleWorkerMain|gradle-launcher/ {print $1}'); do
-        echo "==> Thread dump of JVM $jp (game main thread, AWT event thread and the render and server threads of 1.14 and later):" >&2
-        jcmd "$jp" Thread.print 2>&1 \
-          | grep -A30 -E '^"(Minecraft main thread|AWT-EventQueue-0|Render thread|Server thread)"' >&2 || true
+        # Every thread, not only the game's own: the holder of a lock the game threads wait on is
+        # some other thread, and printing only the four game threads is what made #2405's dump
+        # unable to name it.
+        echo "==> Thread dump of JVM $jp:" >&2
+        jcmd "$jp" Thread.print >&2 2>&1 || true
       done
     fi
     ;;
