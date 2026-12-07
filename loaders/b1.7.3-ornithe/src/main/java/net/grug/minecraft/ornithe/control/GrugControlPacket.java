@@ -49,6 +49,10 @@ public class GrugControlPacket extends Packet {
     @Override
     public void write(DataOutputStream out) throws IOException {
         GrugControlWire.writeFrame(out, bytes);
+        // Beta's connection buffers 5120 bytes and flushes only after its writer thread's 100 ms
+        // sleep, so a control frame would otherwise leave at that thread's next wake and every
+        // call would pay it (#2391). One control frame is the whole message, so it flushes itself.
+        out.flush();
     }
 
     @Override
