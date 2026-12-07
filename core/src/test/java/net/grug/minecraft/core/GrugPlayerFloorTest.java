@@ -372,18 +372,6 @@ class GrugPlayerFloorTest {
     }
 
     /**
-     * The floor the hold reads is written as the eye the game draws from, lifted by the eye height,
-     * and no floor under the held point keeps the eye the player has rather than dropping them.
-     */
-    @Test
-    void aFloorLiftsTheHeldEyeAndNoFloorKeepsIt() {
-        assertEquals(
-                GrugTestOrigin.clientEye(65.0),
-                GrugPlayerFloor.heldEye(GrugTestOrigin.clientEye(70.0), 65.0));
-        assertEquals(71.25, GrugPlayerFloor.heldEye(71.25, BlockSource.NO_COLLISION));
-    }
-
-    /**
      * A slab at y=70 has a collision top at 70.5, so a player whose feet are there stands on it and
      * is not inside it, and the floor is its shape's top rather than the block's top at 71. Without
      * the collision shape the floor answers 71 and the hold lifts the player half a block.

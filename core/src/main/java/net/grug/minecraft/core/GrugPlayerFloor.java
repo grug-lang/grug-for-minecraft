@@ -101,18 +101,6 @@ public final class GrugPlayerFloor {
     }
 
     /**
-     * The eye a client's hold writes for the floor it read under the held point: the floor's top
-     * lifted by the game's eye height, or the eye the player already has when there is no floor
-     * there, so the hold never drops a player over the void.
-     */
-    public static double heldEye(double playerEyeY, double floorTop) {
-        if (floorTop == BlockSource.NO_COLLISION) {
-            return playerEyeY;
-        }
-        return GrugTestOrigin.clientEye(floorTop);
-    }
-
-    /**
      * Whether the feet are below the floor, which is when the server puts the player back on it. A
      * player exactly on it, or a millionth above it, is left alone so the hold cannot fight the
      * client's own position.
