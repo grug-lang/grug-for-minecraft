@@ -1,0 +1,45 @@
+# The a1 client's hold puts the player back on the floor's top every tick, not only on the x and z
+# the snap gave them (#2381). The dedicated run has always kept the feet on the floor, so a
+# client-only leg and a dedicated leg draw from the same eye; before this the client left the height
+# to gravity, and a wall is sixteen texel rows, so a camera a hair off the floor top put a row
+# boundary on the other side of one sample. A test that only reads a settled player is not red,
+# because a fresh run already rests on the floor, so this test moves the player one block up over the
+# room's own floor and reads the feet on the next tick. The hold runs at the head of every client
+# tick, before this test's tick, so the feet have to be back on the floor when they are read here;
+# without the height arm the player is still a block up and falling.
+state: number = 0
+floor_x: number = 0.0
+floor_y: number = 0.0
+floor_z: number = 0.0
+moved_y: number = 0.0
+
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "a1.1.2_01-ornithe" or me.on_dedicated_server() {
+        return
+    }
+    if state == 0 {
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        feet: Vec3 = ctx.get_player().position()
+        floor_x = feet.x()
+        floor_y = feet.y()
+        floor_z = feet.z()
+        moved_y = floor_y + 1.0
+        ctx.set_player_position(floor_x, moved_y, floor_z)
+        state = 1
+        ctx.not_done()
+        return
+    }
+    feet: Vec3 = ctx.get_player().position()
+    ctx.assert(_near(feet.x(), floor_x) and _near(feet.z(), floor_z), "The hold leaves the x and z the test moved the player to alone.")
+    ctx.assert(feet.y() > floor_y - 0.05 and feet.y() < floor_y + 0.05, "The hold should put the feet back on the floor top on the next tick.")
+    ctx.assert(feet.y() < moved_y - 0.5, "The player should not still be a block up.")
+}
+
+# A block in 1024, the tolerance every position read-back uses: the older loaders carry the
+# position as a float, so a coordinate near 70 expands when it is read back as a double.
+local _near(a: number, b: number) bool {
+    return a > b - 0.0009765625 and a < b + 0.0009765625
+}
