@@ -2046,11 +2046,27 @@ jobs:
       # The path below is then the one thing no file in the key names. `modules-2` is content
       # addressed and Gradle verifies what it restores, so an edit of that line costs a fetch of what
       # the entry lacks and never a wrong entry.
+      #
+      # The root gradle.properties enters the key without its mod_version line, as it does in the
+      # action (#1002): hashFiles cannot skip a line, so that half of the hash is computed here.
+      # Hashing the whole file rekeyed all five legs on every release bump, which changed only that
+      # line and resolves nothing, and each leg restores its previous entry through the prefix and
+      # then writes a new one: 456.7 MB of new entries per bump, which the store then had to hold
+      # until the prune (#2445). A change to another root property still rekeys, as it should.
+      - name: Work out the Gradle dependency cache key
+        id: gradle-key
+        shell: bash
+        env:
+          FILES_HASH: ${{ hashFiles('settings.gradle.kts', 'gradle/jacoco-loader.gradle', format('loaders/{0}/gradle.properties', matrix.dir), format('loaders/{0}/gradle/wrapper/gradle-wrapper.properties', matrix.dir), format('loaders/{0}/settings.gradle', matrix.dir), format('loaders/{0}/settings.gradle.kts', matrix.dir), format('loaders/{0}/build.gradle', matrix.dir), format('loaders/{0}/build.gradle.kts', matrix.dir)) }}
+        run: |
+          ROOT_PROPS_HASH=$(grep -v '^mod_version=' gradle.properties | sha256sum | cut -c1-16)
+          echo "key=grug-gradle-${RUNNER_OS}-${{ matrix.dir }}-${FILES_HASH}${ROOT_PROPS_HASH}" >> "$GITHUB_OUTPUT"
+
       - name: Cache the Gradle dependencies
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.gradle/caches/modules-2
-          key: grug-gradle-${{ runner.os }}-${{ matrix.dir }}-${{ hashFiles('gradle.properties', 'settings.gradle.kts', 'gradle/jacoco-loader.gradle', format('loaders/{0}/gradle.properties', matrix.dir), format('loaders/{0}/gradle/wrapper/gradle-wrapper.properties', matrix.dir), format('loaders/{0}/settings.gradle', matrix.dir), format('loaders/{0}/settings.gradle.kts', matrix.dir), format('loaders/{0}/build.gradle', matrix.dir), format('loaders/{0}/build.gradle.kts', matrix.dir)) }}
+          key: ${{ steps.gradle-key.outputs.key }}
           restore-keys: grug-gradle-${{ runner.os }}-${{ matrix.dir }}-
 
       - name: Set up the MSVC toolchain
