@@ -1074,6 +1074,7 @@ jobs:
           # it is empty. A dispatch's input wins where the entry is empty, since a dispatch selects
           # nothing away; a name that is no mod fails the step before the game starts.
           GRUG_CI_MODS: ${{ matrix.mods || inputs.mods }}
+          GRUG_CI_TESTS: coverage/tests/inventory_insert_side-Test.grug
           # The coverage tests the gate carries over instead of rerunning (#786), the discover
           # job's proof: a pull request's, empty otherwise. run-loader.sh checks each name
           # against the tree before the game starts and subtracts from the expected count every
