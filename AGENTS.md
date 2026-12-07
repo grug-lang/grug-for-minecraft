@@ -358,7 +358,10 @@ build batch with `./gradlew --stop` in that loader's directory.
   other loader's job: dropping setup-java's shared Gradle cache cost `1.2.5-forge` 22 s until its
   own user-home entry was enabled (#801).
 - Before pushing, check locally what can be checked: `pre-commit run --all-files`, the grug compile
-  check, the Python tests. The repository's `Build` runs are protected by the `pre-push` hook at
+  check, the Python tests, and `./gradlew :core:jacocoTestReport` for a diff that adds a branch to
+  `core/` or to a loader, reading that class's missed lines in the report, because the one red
+  coverage gate of 2026-12-07's meta window (181.0 minutes) was a new `core` arm that run would have
+  shown. The repository's `Build` runs are protected by the `pre-push` hook at
   `.github/scripts/refuse-live-run-push.sh`, copied once into the hooks directory shared by every
   worktree with `install -m 755 .github/scripts/refuse-live-run-push.sh
   "$(git rev-parse --git-common-dir)/hooks/pre-push"` (rerun it when the script changes): it refuses
