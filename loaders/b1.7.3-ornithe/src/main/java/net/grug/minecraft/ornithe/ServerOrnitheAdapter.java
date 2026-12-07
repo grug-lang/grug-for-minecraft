@@ -19,7 +19,6 @@ import net.grug.minecraft.core.GrugTestOrigin;
 import net.grug.minecraft.core.GrugTestPlayerMove;
 import net.grug.minecraft.core.GrugUseBlockFace;
 import net.grug.minecraft.core.GrugWorldRevision;
-import net.grug.minecraft.core.ModLoaderAdapter;
 import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.grug.GrugLevelKey;
@@ -1408,10 +1407,13 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
     }
 
     /**
-     * Runs a destination wait with the travel guard told it is waiting, so the client's ordinary
-     * moves during the wait do not disarm the tolerance (#2395). A joined client at the test speed
-     * sends {@link ModLoaderAdapter#CLIENT_TICKS_PER_FRAME} times as many moves for the same wait,
-     * and the burst the wait leaves queued arrives after it, so the calm run has to start then.
+     * Runs a destination wait with the travel guard told it is waiting. The skip that follows is
+     * defensive, for a loader whose connection is ticked during the wait: this loader's server
+     * thread blocks inside {@link #awaitClientDestination}, so the client's moves drain only after
+     * the wait and are counted then. {@link
+     * net.grug.minecraft.grug.GrugTravelMoveGuard#calmMove(boolean)}'s positionless rule is the
+     * whole fix for the false calm run (#2395, #2407), and the end of the wait still starts the run
+     * afresh so the burst it leaves queued is what the run begins after.
      */
     @GrugGenerated("the no-handler arm: a travel has a joined client")
     private boolean awaitClientDestinationInWait(

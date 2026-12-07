@@ -12,21 +12,23 @@ package net.grug.minecraft.grug;
  * answer up to {@value #MOVES} such moves with the destination again, the same resync the game's
  * own path sends, so the burst converges instead of ending in a kick.
  *
- * <p>{@value #CALM} in-limit moves in a row disarm the travel, whether or not a far move was
- * answered, so a travel whose client never raced is disarmed by its ordinary moves instead of
- * staying armed and masking a later desync; a far move restarts the run. The run does not count
- * while the loader waits for the client ({@link #beginWait()} to {@link #endWait()}): the client's
- * ordinary moves during the wait are its convergence, and a joined client that runs at the test
- * speed sends several times as many of them for the same travel, so counting them disarmed the
- * guard before the burst the wait leaves queued (#2395). {@link #endWait()} starts the run afresh,
- * so the burst's first calm move after it is what begins to prove the travel is over. The loader
- * also disarms a travel that fails before the client reaches the destination, so a failed exit
- * cannot leave the guard armed either, and a client that sends no moves at all never triggers the
- * guard, so a silent client answers nothing. The answer to the travel's own teleport is an in-limit
- * move, and a racing client's queued spawn moves follow it, so one in-limit move cannot end the
- * travel. The loader's exit calls {@link #disarmUnless(boolean)} on every path, and the condition
- * it applies is unit-tested here. A snap or restore teleport has no destination wait and no failure
- * path, so it relies on the budget and the calm run alone (#2407).
+ * <p>{@value #CALM} position-reporting in-limit moves in a row disarm the travel, whether or not a
+ * far move was answered, so a travel whose client never raced is disarmed by its ordinary moves
+ * instead of staying armed and masking a later desync; a far move restarts the run, and a move
+ * without a position does not count, because it cannot report where the client is ({@link
+ * #calmMove(boolean)}). The skip while the loader waits for the client ({@link #beginWait()} to
+ * {@link #endWait()}) is defensive: it is there for a loader whose connection is ticked during the
+ * wait. In this loader the server thread blocks inside the wait, so the client's moves drain only
+ * after {@link #endWait()} and are counted then. The positionless rule is the whole fix for the
+ * false calm run that #2407 found; {@link #endWait()} still starts the run afresh, so the burst the
+ * wait leaves queued is what the run begins after. The loader also disarms a travel that fails
+ * before the client reaches the destination, so a failed exit cannot leave the guard armed either,
+ * and a client that sends no moves at all never triggers the guard, so a silent client answers
+ * nothing. The answer to the travel's own teleport is an in-limit move, and a racing client's
+ * queued spawn moves follow it, so one in-limit move cannot end the travel. The loader's exit calls
+ * {@link #disarmUnless(boolean)} on every path, and the condition it applies is unit-tested here. A
+ * snap or restore teleport has no destination wait and no failure path, so it relies on the budget
+ * and the calm run alone (#2407).
  *
  * <p>The transitions are pure so core's unit test covers every combination, and the game-state
  * reading and the teleport stay in each loader's move handler.
@@ -40,7 +42,7 @@ public final class GrugTravelMoveGuard {
      */
     public static final int MOVES = 20;
 
-    /** In-limit moves in a row that prove the burst is over. */
+    /** Position-reporting in-limit moves in a row that prove the burst is over. */
     public static final int CALM = 20;
 
     /** What a caller does with a move over the distance limit. */
@@ -135,14 +137,22 @@ public final class GrugTravelMoveGuard {
     }
 
     /**
-     * Records a move within the distance limit and answers whether it disarmed the travel. The
-     * count runs whenever a travel is armed and the loader is not waiting, including before the
+     * Records a move within the distance limit that reports the client's position, and answers
+     * whether it disarmed the travel. A move without a position is in limit under the game's own
+     * check because it is compared with the player itself, but it says nothing about where the
+     * client is, so it neither advances the run nor resets it: on the restore boundary the client's
+     * queued moves can follow several of them, and counting them disarmed the guard before the
+     * burst arrived (#2407), and that positionless rule is the whole fix for that false calm run.
+     * The count runs whenever a travel is armed and the loader is not waiting, including before the
      * first far move was answered. A move that arrives while the loader waits for the client is
-     * skipped, because the client's ordinary moves during the wait are its convergence and a client
-     * at the test speed sends far more of them (#2395).
+     * skipped, which is defensive: this loader's server thread blocks inside the wait, so the
+     * connection's moves drain after it and are counted then, and the skip only matters for a
+     * loader whose connection is ticked during the wait (#2395).
+     *
+     * @param positioned whether the packet carries the client's position
      */
-    public boolean calmMove() {
-        if (!armed || waiting) {
+    public boolean calmMove(boolean positioned) {
+        if (!armed || waiting || !positioned) {
             return false;
         }
         calm++;
