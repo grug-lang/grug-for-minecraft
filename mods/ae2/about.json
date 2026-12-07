@@ -1,0 +1,71 @@
+{
+	"name": "Applied Energistics 2",
+	"version": "1.0.0",
+	"game_version": "1.7.10",
+	"authors": [
+		"MyNameIsTrez"
+	],
+	"repository": {
+		"url": "https://github.com/grug-lang/grug-for-minecraft"
+	},
+	"licenses": [
+		{
+			"name": "GNU Lesser General Public License v3.0",
+			"url": "https://www.gnu.org/licenses/lgpl-3.0.html",
+			"note": "The port recreates Applied Energistics 2's code, which is LGPLv3."
+		},
+		{
+			"name": "MIT License",
+			"url": "https://opensource.org/licenses/MIT",
+			"note": "Applied Energistics 2's public API is MIT, and the port keeps that split for the classes it recreates from it."
+		},
+		{
+			"name": "Creative Commons Attribution-NonCommercial-ShareAlike 3.0",
+			"url": "https://creativecommons.org/licenses/by-nc-sa/3.0/",
+			"note": "The recreated textures and models carry the reference's CC BY-NC-SA 3.0 licence."
+		},
+		{
+			"name": "CC0 1.0 Universal",
+			"url": "https://creativecommons.org/publicdomain/zero/1.0/",
+			"note": "The reference's text and translations are CC0, and the port's recreated display names carry that licence."
+		}
+	],
+	"derived_from": [
+		{
+			"name": "Applied Energistics 2",
+			"repository": {
+				"url": "https://github.com/AppliedEnergistics/Applied-Energistics-2"
+			},
+			"revision": "ed54f03e7022e1509a0d722a7014fd7a5e6cdbf8",
+			"licenses": [
+				{
+					"name": "GNU Lesser General Public License v3.0",
+					"url": "https://www.gnu.org/licenses/lgpl-3.0.html",
+					"note": "Applied Energistics 2 rv3-beta-6 is LGPLv3."
+				},
+				{
+					"name": "MIT License",
+					"url": "https://opensource.org/licenses/MIT",
+					"note": "Applied Energistics 2's public API is MIT."
+				},
+				{
+					"name": "Creative Commons Attribution-NonCommercial-ShareAlike 3.0",
+					"url": "https://creativecommons.org/licenses/by-nc-sa/3.0/",
+					"note": "Applied Energistics 2's textures and models are CC BY-NC-SA 3.0."
+				},
+				{
+					"name": "CC0 1.0 Universal",
+					"url": "https://creativecommons.org/publicdomain/zero/1.0/",
+					"note": "Applied Energistics 2's text and translations are CC0."
+				}
+			],
+			"credits": [
+				"AlgorithmX2 and the Applied Energistics 2 contributors"
+			],
+			"sources": [
+				"https://modrinth.com/mod/ae2",
+				"https://github.com/AppliedEnergistics/Applied-Energistics-2/releases/tag/rv3.beta.6"
+			]
+		}
+	]
+}

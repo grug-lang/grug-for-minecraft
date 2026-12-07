@@ -1,0 +1,413 @@
+# The ME network (#2439): the graph every controller, machine and cable of this mod belongs to,
+# kept in the mod's store so that no single block owns it. The reference keeps one Grid object per
+# connected component of IGridNodes and rebuilds it when a node joins, leaves or changes its
+# connections (GridNode.FindConnections, Grid.update); grug has no object a block entity can hold,
+# so the root rebuilds the same graph from a table the nodes write.
+# The node table is the store list "nodes", one record per slot, and a node's slot is a saved
+# number on its block entity, so the record outlives a chunk load. A node takes the first dead slot
+# or a new one on its first init and reuses the saved slot after that; a broken node's slot is
+# marked dead rather than removed, so the list stays bounded over a save and its indices stay
+# stable. A node record holds its position, its dimension, its channel class (controller,
+# require_channel, the colour, max_channels), its valid sides, its grid id, its assigned channels
+# and whether it is active. The position of a live node is also a number row
+# "node/<dim>/<x>/<y>/<z>" holding its slot plus one, which is how a neighbour is found in one read,
+# as GridNode.findGridHost reads the tile entity beside it.
+# The graph behaves as the reference's does. A node connects to an adjacent node of the same
+# dimension when both list the facing side in their valid sides and their colours match, where
+# Transparent matches every colour (AEColor.matches). The dirty flag is written by a node's init,
+# its on_neighbor_change and a block's on_break, and the graph is rebuilt only when it is set, so
+# an unchanged network keeps its grid id and its boot countdown. A component keeps the one old grid
+# id its nodes point at only when no live node of that old grid lies outside the component; a
+# split or a merge therefore allocates a fresh id, which is Grid.remove's rule with the id standing
+# in for the Grid object. Rows of ids no longer used leave the store.
+# A grid row is the list "grid/<id>" with one record, and the "grids" list names the live ids. The
+# row holds the node count, the number of nodes that require a channel, the controller state, the
+# channels in use, the channels by blocks, the power the channels draw and the boot countdown. The
+# controller state follows ControllerValidator: only controller-to-controller connections are
+# traversed, every controller of the grid has to be reached, and the span on each axis has to stay
+# below 7, which is ONLINE; any other answer is CONFLICT and no controller is NO_CONTROLLER.
+# The channel numbers are the reference's, with the energy milestone's part still missing. Without
+# a controller the grid is ad hoc: it assigns the number of requiring nodes when that is at most 8
+# and 0 otherwise, sets channelsByBlocks to nodes * used and channelPowerUsage to that over 128,
+# and every node, requiring or not, is given that many channels (AdHocChannelUpdater). A conflict
+# gives every node 0 and, as the reference does, leaves channelsByBlocks and channelPowerUsage as
+# the last rebuild set them. An online grid is recognised but its channels wait for the controller
+# milestone, so its nodes are assigned 0 and a requiring node is inactive, the reference's state
+# before a PathSegment reaches it. Energy is not modelled yet, so a node is active when it needs no
+# channel or has one; the reference also asks the grid for power and for a finished boot.
+# The boot countdown is set from 20 + max(0, nodes / 100 - 20) on every rebuild and then
+# decremented in that same tick, as PathGridCache.onUpdateTick does, so a rebuilt grid of three
+# nodes reads 19 after its first tick. A conflict sets 20 and reads 19 the same way.
+# Phase one has no loader (#2438): these blocks render as full cubes until phase four draws them.
+
+# No init: the first node's init marks the graph dirty, and the tables the tick needs are the store
+# the host already holds, so there is nothing to set up once.
+export tick() {
+    store: Store = me.get_store()
+    if store.get_number("dirty") != 0 {
+        store.set_number("dirty", 0)
+        _rebuild(store)
+    }
+    _countdown(store)
+}
+
+# One pass over the node table: each live node not yet visited starts a component, and every grid row
+# whose id no component kept is dropped. A component gets an id of its own, not the pass's, because a
+# pass holds several components and a mark shared by them would let the last component rewrite the
+# nodes of the earlier ones.
+local _rebuild(store: Store) {
+    _snapshot(store)
+    index: number = 0
+    count: number = store.list_size("nodes")
+    while index < count {
+        if store.get_list_number("nodes", index, "alive") != 0 and store.get_list_number("nodes", index, "mark") == 0 {
+            cid: number = store.get_number("component") + 1
+            store.set_number("component", cid)
+            _build_grid(store, index, cid)
+        }
+        index = index + 1
+    }
+    _drop_unused_grids(store)
+}
+
+# The grid id every node held before this rebuild, and a cleared mark so the pass can tell a visited
+# node from a new one. A component's claim reads the copy rather than the live text, because a split
+# builds one piece first and would otherwise find no old node left outside the second piece; both
+# pieces then see the other's pre-rebuild node and both draw a fresh id, as a split of one id does.
+local _snapshot(store: Store) {
+    index: number = 0
+    count: number = store.list_size("nodes")
+    while index < count {
+        if store.get_list_number("nodes", index, "alive") != 0 {
+            store.set_list_text("nodes", index, "gprev", store.get_list_text("nodes", index, "grid"))
+            store.set_list_number("nodes", index, "mark", 0)
+        }
+        index = index + 1
+    }
+}
+
+# GridNode.FindConnections and the visitor walk in one: the component is collected through the
+# position rows, and its grid row is written with the id it keeps or is given.
+local _build_grid(store: Store, start: number, cid: number) {
+    store.remove("work_nodes")
+    store.remove("work_controllers")
+    store.remove("work_ctrl")
+    _mark(store, "mark", start, cid)
+    _push(store, "work_nodes", start)
+    nodes: number = 0
+    controllers: number = 0
+    required: number = 0
+    while store.list_size("work_nodes") > 0 {
+        slot: number = _pop(store, "work_nodes")
+        nodes = nodes + 1
+        if store.get_list_number("nodes", slot, "require") != 0 {
+            required = required + 1
+        }
+        if store.get_list_number("nodes", slot, "controller") != 0 {
+            controllers = controllers + 1
+            _push(store, "work_controllers", slot)
+        }
+        direction: number = 0
+        while direction < 6 {
+            other: number = _neighbour(store, slot, direction)
+            if other >= 0 and store.get_list_number("nodes", other, "mark") != cid and _connects(store, slot, other, direction) {
+                _mark(store, "mark", other, cid)
+                _push(store, "work_nodes", other)
+            }
+            direction = direction + 1
+        }
+    }
+    id: string = _claim_grid(store, cid)
+    state: number = 0
+    if controllers > 0 {
+        start_controller: number = store.get_list_number("work_controllers", 0, "slot")
+        state = _controller_state(store, controllers, start_controller)
+    }
+    _write_grid(store, id, cid, nodes, required, state)
+}
+
+# The id a component keeps. Every node of the component that held an id before this rebuild has to
+# hold the same one, that id has to have a row, and no live node of it may lie outside the component;
+# otherwise the component is a split, a merge or a new piece and draws a fresh id, and the grids list
+# gains its row. A node with no id yet, one just placed, does not block the reuse of the id the nodes
+# around it hold.
+local _claim_grid(store: Store, cid: number) string {
+    candidate: string = ""
+    found: bool = false
+    same: bool = true
+    index: number = 0
+    count: number = store.list_size("nodes")
+    while index < count {
+        if store.get_list_number("nodes", index, "mark") == cid {
+            grid: string = store.get_list_text("nodes", index, "gprev")
+            if String.length(grid) > 0 {
+                if not found {
+                    candidate = grid
+                    found = true
+                } else if grid != candidate {
+                    same = false
+                }
+            }
+        }
+        index = index + 1
+    }
+    if found and same and not _grid_outside(store, candidate, cid) and store.has(String.concat("grid/", candidate)) {
+        return candidate
+    }
+    next: number = store.get_number("next_grid") + 1
+    store.set_number("next_grid", next)
+    id: string = String.from_number(next)
+    grid_index: number = store.list_append("grids")
+    store.set_list_text("grids", grid_index, "id", id)
+    store.list_append(String.concat("grid/", id))
+    return id
+}
+
+# Whether a live node of that grid lies outside the component being built, which is what makes a
+# split or a merge a new grid rather than the old one moved.
+local _grid_outside(store: Store, id: string, cid: number) bool {
+    index: number = 0
+    count: number = store.list_size("nodes")
+    while index < count {
+        if store.get_list_number("nodes", index, "alive") != 0 and store.get_list_number("nodes", index, "mark") != cid and store.get_list_text("nodes", index, "gprev") == id {
+            return true
+        }
+        index = index + 1
+    }
+    return false
+}
+
+# The grid row and the node rows of one component, with the reference's channel arithmetic. A conflict
+# writes no channelsByBlocks or channelPowerUsage because the reference's conflict branch does not,
+# and an online grid waits for the controller milestone, so only the ad hoc branch assigns channels.
+local _write_grid(store: Store, id: string, cid: number, nodes: number, required: number, state: number) {
+    key: string = String.concat("grid/", id)
+    used: number = 0
+    if state == 0 {
+        used = required
+        if required > 8 {
+            used = 0
+        }
+    }
+    store.set_list_number(key, 0, "nodes", nodes)
+    store.set_list_number(key, 0, "required_channels", required)
+    store.set_list_number(key, 0, "controller_state", state)
+    store.set_list_number(key, 0, "channels_in_use", used)
+    if state == 0 {
+        by_blocks: number = nodes * used
+        store.set_list_number(key, 0, "channels_by_blocks", by_blocks)
+        store.set_list_number(key, 0, "channel_power_usage", by_blocks / 128.0)
+        store.set_list_number(key, 0, "ticks_until_ready", _boot_ticks(nodes))
+    } else if state == 2 {
+        store.set_list_number(key, 0, "ticks_until_ready", 20)
+    } else {
+        store.set_list_number(key, 0, "ticks_until_ready", _boot_ticks(nodes))
+    }
+    index: number = 0
+    count: number = store.list_size("nodes")
+    while index < count {
+        if store.get_list_number("nodes", index, "mark") == cid {
+            store.set_list_text("nodes", index, "grid", id)
+            store.set_list_number("nodes", index, "channels", used)
+            active: number = 0
+            if store.get_list_number("nodes", index, "require") == 0 or used > 0 {
+                active = 1
+            }
+            store.set_list_number("nodes", index, "active", active)
+        }
+        index = index + 1
+    }
+}
+
+# PathGridCache.onUpdateTick's own countdown: the formula runs on a rebuild, and the same tick then
+# decrements a positive count, so the first reading is one below the formula.
+local _boot_ticks(nodes: number) number {
+    return 20 + Math.max(0, Math.floor(nodes / 100) - 20)
+}
+
+# ControllerValidator over this grid's controllers: traverse only connections between two controllers,
+# count how many it reached, and track the span on each axis. ONLINE only when every controller of the
+# grid was reached and each span stays below 7; otherwise CONFLICT.
+local _controller_state(store: Store, total: number, start: number) number {
+    pass: number = store.get_number("cpass") + 1
+    store.set_number("cpass", pass)
+    store.remove("work_ctrl")
+    _mark(store, "cm", start, pass)
+    _push(store, "work_ctrl", start)
+    visited: number = 0
+    min_x: number = store.get_list_number("nodes", start, "x")
+    max_x: number = min_x
+    min_y: number = store.get_list_number("nodes", start, "y")
+    max_y: number = min_y
+    min_z: number = store.get_list_number("nodes", start, "z")
+    max_z: number = min_z
+    while store.list_size("work_ctrl") > 0 {
+        slot: number = _pop(store, "work_ctrl")
+        visited = visited + 1
+        x: number = store.get_list_number("nodes", slot, "x")
+        y: number = store.get_list_number("nodes", slot, "y")
+        z: number = store.get_list_number("nodes", slot, "z")
+        min_x = Math.min(min_x, x)
+        max_x = Math.max(max_x, x)
+        min_y = Math.min(min_y, y)
+        max_y = Math.max(max_y, y)
+        min_z = Math.min(min_z, z)
+        max_z = Math.max(max_z, z)
+        direction: number = 0
+        while direction < 6 {
+            other: number = _neighbour(store, slot, direction)
+            if other >= 0 and store.get_list_number("nodes", other, "controller") != 0 and store.get_list_number("nodes", other, "cm") != pass and _connects(store, slot, other, direction) {
+                _mark(store, "cm", other, pass)
+                _push(store, "work_ctrl", other)
+            }
+            direction = direction + 1
+        }
+    }
+    if visited == total and max_x - min_x < 7 and max_y - min_y < 7 and max_z - min_z < 7 {
+        return 1
+    }
+    return 2
+}
+
+# A live node at the position one step from this node in that direction, or -1. The position row is
+# the one the node's init wrote, so a removed block answers nothing without a scan of the table.
+local _neighbour(store: Store, slot: number, direction: number) number {
+    x: number = store.get_list_number("nodes", slot, "x")
+    y: number = store.get_list_number("nodes", slot, "y")
+    z: number = store.get_list_number("nodes", slot, "z")
+    if direction == 0 {
+        y = y - 1
+    } else if direction == 1 {
+        y = y + 1
+    } else if direction == 2 {
+        z = z - 1
+    } else if direction == 3 {
+        z = z + 1
+    } else if direction == 4 {
+        x = x - 1
+    } else {
+        x = x + 1
+    }
+    key: string = _at_key(store.get_list_text("nodes", slot, "dim"), x, y, z)
+    plus_one: number = store.get_number(key)
+    if plus_one <= 0 {
+        return -1
+    }
+    other: number = plus_one - 1
+    if store.get_list_number("nodes", other, "alive") == 0 {
+        return -1
+    }
+    return other
+}
+
+# GridNode.canConnect: the side toward the other node has to be valid on both ends, and the colours
+# have to match, with Transparent matching any colour (AEColor.matches).
+local _connects(store: Store, slot: number, other: number, direction: number) bool {
+    if store.get_list_text("nodes", slot, "dim") != store.get_list_text("nodes", other, "dim") {
+        return false
+    }
+    if not _has_side(store.get_list_number("nodes", slot, "sides"), direction) {
+        return false
+    }
+    if not _has_side(store.get_list_number("nodes", other, "sides"), _opposite(direction)) {
+        return false
+    }
+    first: number = store.get_list_number("nodes", slot, "colour")
+    second: number = store.get_list_number("nodes", other, "colour")
+    return first == second or first == 16 or second == 16
+}
+
+# The store key a live node at a position writes, in one dimension: the dimension is one path segment,
+# so the separators make two different positions different keys and 16 Transparent is not part of it.
+local _at_key(dim: string, x: number, y: number, z: number) string {
+    key: string = String.concat("node/", dim)
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    return key
+}
+
+# The opposite of a direction, in ForgeDirection's order (down 0, up 1, north 2, south 3, west 4,
+# east 5), where an opposite is the direction one above or below an even one.
+local _opposite(direction: number) number {
+    if direction == 0 or direction == 2 or direction == 4 {
+        return direction + 1
+    }
+    return direction - 1
+}
+
+# One bit of a valid-sides mask, as the reference's 8 + direction bit. grug has no shift operator, so
+# the bit is multiplied in.
+local _has_side(mask: number, direction: number) bool {
+    return Math.remainder(Math.floor(mask / _bit(direction)), 2) == 1
+}
+
+local _bit(direction: number) number {
+    value: number = 1
+    shift: number = direction
+    while shift > 0 {
+        value = value * 2
+        shift = shift - 1
+    }
+    return value
+}
+
+local _mark(store: Store, field: string, slot: number, value: number) {
+    store.set_list_number("nodes", slot, field, value)
+}
+
+local _push(store: Store, key: string, slot: number) {
+    index: number = store.list_append(key)
+    store.set_list_number(key, index, "slot", slot)
+}
+
+local _pop(store: Store, key: string) number {
+    index: number = store.list_size(key) - 1
+    slot: number = store.get_list_number(key, index, "slot")
+    store.list_remove(key, index)
+    return slot
+}
+
+# The countdown of every live grid, after the rebuild of the same tick if there was one.
+local _countdown(store: Store) {
+    index: number = 0
+    count: number = store.list_size("grids")
+    while index < count {
+        id: string = store.get_list_text("grids", index, "id")
+        key: string = String.concat("grid/", id)
+        ticks: number = store.get_list_number(key, 0, "ticks_until_ready")
+        if ticks > 0 {
+            store.set_list_number(key, 0, "ticks_until_ready", ticks - 1)
+        }
+        index = index + 1
+    }
+}
+
+# A grid no live node points at is gone, so its row leaves the store and the grids list names only
+# ids a node can still report.
+local _drop_unused_grids(store: Store) {
+    index: number = store.list_size("grids") - 1
+    while index >= 0 {
+        id: string = store.get_list_text("grids", index, "id")
+        if not _grid_used(store, id) {
+            store.remove(String.concat("grid/", id))
+            store.list_remove("grids", index)
+        }
+        index = index - 1
+    }
+}
+
+local _grid_used(store: Store, id: string) bool {
+    index: number = 0
+    count: number = store.list_size("nodes")
+    while index < count {
+        if store.get_list_number("nodes", index, "alive") != 0 and store.get_list_text("nodes", index, "grid") == id {
+            return true
+        }
+        index = index + 1
+    }
+    return false
+}

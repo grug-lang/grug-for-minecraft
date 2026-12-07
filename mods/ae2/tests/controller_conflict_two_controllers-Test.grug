@@ -1,0 +1,57 @@
+# recalcController and PathGridCache's CONTROLLER_CONFLICT branch, from Applied Energistics 2
+# rv3-beta-6 (#2439): ControllerValidator traverses controller-to-controller connections only, so two
+# controllers with a cable between them never reach each other. The grid is a conflict: it assigns no
+# channel to any node, sets the conflict boot of 20 ticks (19 after the rebuild tick, #1836), and, as
+# the reference's conflict branch does, leaves channelsByBlocks and channelPowerUsage untouched.
+step: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    store: Store = ctx.get_store()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_controller")
+        level.place_block(x + 1, y, z, "grug:me_glass_cable_white")
+        level.place_block(x + 2, y, z, "grug:me_controller")
+        ctx.notify_neighbors(level, x, y, z)
+        ctx.notify_neighbors(level, x + 2, y, z)
+        step = 1
+        ctx.not_done()
+    } else {
+        controller: number = _slot(ctx, store, level, x, y, z)
+        other: number = _slot(ctx, store, level, x + 2, y, z)
+        cable: number = _slot(ctx, store, level, x + 1, y, z)
+        id: string = store.get_list_text("nodes", controller, "grid")
+        ctx.assert(store.get_list_text("nodes", other, "grid") == id, "Both controllers should be in one grid.")
+        ctx.assert(store.get_list_text("nodes", cable, "grid") == id, "The cable should be in the controllers' grid.")
+
+        key: string = String.concat("grid/", id)
+        ctx.assert(store.get_list_number(key, 0, "nodes") == 3, "The grid should hold both controllers and the cable.")
+        ctx.assert(store.get_list_number(key, 0, "controller_state") == 2, "Two controllers it cannot pair should be a conflict.")
+        ctx.assert(store.get_list_number(key, 0, "channels_in_use") == 0, "A conflict should give the grid no channels.")
+        ctx.assert(store.get_list_number(key, 0, "channels_by_blocks") == 0, "A conflict should leave channels by blocks at its default.")
+        ctx.assert(store.get_list_number(key, 0, "channel_power_usage") == 0, "A conflict should leave the power usage at its default.")
+        ctx.assert(store.get_list_number(key, 0, "ticks_until_ready") == 19, "The conflict boot of 20 should read 19 after the rebuild tick.")
+        ctx.assert(store.get_list_number("nodes", controller, "channels") == 0, "A conflicted controller should get no channel.")
+        ctx.assert(store.get_list_number("nodes", cable, "channels") == 0, "A conflicted cable should get no channel.")
+    }
+}
+
+# The node slot at a position: the position row holds the slot plus one, which is how the root finds
+# a neighbour, so a test reads the same row the network does.
+local _slot(ctx: TestTickContext, store: Store, level: Level, x: number, y: number, z: number) number {
+    key: string = String.concat("node/", level.dimension())
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    slot: number = store.get_number(key) - 1
+    ctx.assert(slot >= 0, "A placed node should have a slot.")
+    return slot
+}
