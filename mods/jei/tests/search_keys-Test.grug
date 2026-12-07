@@ -6,9 +6,10 @@
 # shows the previous search and down the next one, and a down past the newest search empties the
 # field. A left press inside a field that already has the keyboard keeps the search where it sits in
 # the history, as the reference's already focused field writes nothing, so the press is followed by
-# the search before the one it shows. The history outlives a search and a test file, so each history
-# round adds its own searches to its end first and reads back only those. The last round leaves the
-# field with a search and takes the keyboard back again with Ctrl+F, the reference's focusSearch
+# the search before the one it shows. The history outlives a search and a test file, so a history
+# round reads back only the searches this pass has just added to its end: rounds 7 and 8 add the
+# searches rounds 9 and 10 read, and rounds 11 to 13 the three round 14 reads. The last round leaves
+# the field with a search and takes the keyboard back again with Ctrl+F, the reference's focusSearch
 # bind, so the typed text proves the bind focused the field and put the caret at the end. Alpha has
 # no item names, so its list has nothing to search by and the test is not run there. See #865 and
 # #1748.
@@ -164,16 +165,18 @@ local _start_round(ctx: TestTickContext) {
         # The focus change adds the search the field showed, "iron", to the history before "gold".
         _type(ctx, "gold")
     } else if round == 9 {
-        # Up twice walks back over "gold" and "iron", and down twice walks forward again, so the
-        # field shows "coal" when the first cell is pressed.
-        _type(ctx, "coal")
+        # Rounds 7 and 8 just added "iron" and then "gold", so both are the newest two searches
+        # whatever the history held before this pass. Up from the empty field shows the newest,
+        # "gold", and up again the second, "iron"; down twice walks forward again, past the newest
+        # search, so the field is empty and the whole list is shown when the first cell is pressed.
         _key(ctx, 265, "Up should show the previous search.")
         _key(ctx, 265, "Up should show the previous search.")
         _key(ctx, 264, "Down should show the next search.")
         _key(ctx, 264, "Down should show the next search.")
     } else if round == 10 {
-        # A down past the newest search empties the field, so the whole list is shown again.
-        _type(ctx, "coal")
+        # "gold" is the newest search here, so a down from it passes the end and empties the field,
+        # which shows the whole list again.
+        _type(ctx, "gold")
         _key(ctx, 264, "Down past the newest search should be taken and empty the field.")
     } else if round == 11 {
         # The oldest of the three searches round 14 reads back; the press on the cell adds it.
@@ -216,7 +219,7 @@ local _round_item(which: number) Item {
         return search_item_at("gold", 0)
     }
     if which == 9 {
-        return search_item_at("coal", 0)
+        return search_item_at("", 0)
     }
     if which == 10 {
         return search_item_at("", 0)
