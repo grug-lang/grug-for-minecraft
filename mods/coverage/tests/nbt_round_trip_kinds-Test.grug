@@ -1,5 +1,5 @@
 # Every kind of state a grug block entity writes to its own NBT, carried through a round trip: a saved
-# number, saved text (an empty one too), a saved list of records (their numbers, an item and text), an
+# number, saved text (an empty one too), a saved list of records (their numbers and an item), an
 # inventory stack's item, count and damage, the inventory's size, and the crafting result. A chunk
 # reload reads these back from the NBT, which round_trip_nbt does without a world save, so a kind the
 # save forgot would be missing here. A stack's count is a byte on the four older loaders, so 127 is the
@@ -30,7 +30,6 @@ export tick(ctx: TestTickContext) {
     index: number = be.append_saved_list_record("sides")
     be.set_saved_list_number("sides", index, "signal", 7)
     be.set_saved_list_item("sides", index, stick)
-    be.set_saved_list_string("sides", index, "north")
     empty_index: number = be.append_saved_list_record("sides")
     ctx.assert(empty_index == 1, "The second record should be at index 1.")
 
@@ -50,7 +49,6 @@ export tick(ctx: TestTickContext) {
     ctx.assert(saved_empty.unwrap() == "", "The empty string should come back as itself.")
     ctx.assert(be.get_saved_list_size("sides") == 2, "Both records should survive it.")
     ctx.assert(be.get_saved_list_number("sides", 0, "signal") == 7, "A record's number should survive it.")
-    ctx.assert(be.get_saved_list_string("sides", 0).unwrap() == "north", "A record's text should survive it.")
     ctx.assert(equals(be.get_saved_list_item("sides", 0).unwrap(), stick), "A record's item should survive it.")
     ctx.assert(not be.get_saved_list_item("sides", 1).has(), "A record with no item should still have none.")
     ctx.assert(be.get_inventory_size() == 9, "The inventory size should survive it.")

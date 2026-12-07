@@ -2118,32 +2118,6 @@ public class HostFunctions {
                 NO_RESULT);
     }
 
-    public static long BlockEntity_get_saved_list_string(
-            long blockEntityId, String name, double index) {
-        return withSavedRecord(
-                "get_saved_list_string",
-                blockEntityId,
-                name,
-                index,
-                (blockEntity, record) -> stringOption(record.text()),
-                EMPTY_STRING_OPTION);
-    }
-
-    public static void BlockEntity_set_saved_list_string(
-            long blockEntityId, String name, double index, String value) {
-        worldChanged();
-        withSavedRecord(
-                "set_saved_list_string",
-                blockEntityId,
-                name,
-                index,
-                (blockEntity, record) -> {
-                    GrugSavedLists.setText(blockEntity, record, value);
-                    return null;
-                },
-                NO_RESULT);
-    }
-
     public static long BlockEntity_get_saved_list_item(
             long blockEntityId, String name, double index) {
         return withSavedRecord(
@@ -6969,8 +6943,6 @@ public class HostFunctions {
      * The saved-list default for a call that answers an Option[Item], which has to be a new one.
      */
     private static final Supplier<Long> EMPTY_ITEM_OPTION = () -> itemOption(null);
-
-    private static final Supplier<Long> EMPTY_STRING_OPTION = () -> stringOption(null);
 
     /**
      * Runs a saved-list call, answering the default after reporting a block entity that saves no

@@ -375,11 +375,10 @@ public final class GrugSavedDataSync {
      * the lists by name, sorted so the same data always reads the same, and the energy store.
      *
      * <p>The text is only ever compared with the text of the same block entity's last send, but it
-     * has to be unambiguous all the same: a script may put any text under a saved name, or into a
-     * record's text, and two different states that join to the same text would leave the second one
-     * unsent. {@link #appendValue} therefore escapes the separators this method writes and marks
-     * the absent value, so a name, a value or a record's text cannot be read as a different field
-     * or as no value at all.
+     * has to be unambiguous all the same: a script may put any text under a saved name, and two
+     * different states that join to the same text would leave the second one unsent. {@link
+     * #appendValue} therefore escapes the separators this method writes and marks the absent value,
+     * so a name or a value cannot be read as a different field or as no value at all.
      */
     static String snapshot(Object blockEntity) {
         StringBuilder text = new StringBuilder();
@@ -409,9 +408,6 @@ public final class GrugSavedDataSync {
                 }
                 text.append("item ");
                 appendValue(text, record.item() == null ? null : String.valueOf(record.item()));
-                text.append('|');
-                text.append("text ");
-                appendValue(text, record.text());
                 text.append('|');
             }
             text.append(';');

@@ -772,20 +772,6 @@ class GrugSavedDataSyncTest {
     }
 
     @Test
-    void aRecordWithNoTextIsDistinctFromOneHoldingTheWordNull() {
-        Machine none = new Machine();
-        Machine word = new Machine();
-        GrugSavedLists.append(none, "items");
-        GrugSavedLists.append(word, "items");
-        GrugSavedLists.setText(word, GrugSavedLists.record(word, "items", 0), "null");
-
-        assertNotEquals(
-                GrugSavedDataSync.snapshot(none),
-                GrugSavedDataSync.snapshot(word),
-                "no text and the literal text \"null\" are different states");
-    }
-
-    @Test
     void aJoinedClientsNewCopyWaitsForItsFirstData() {
         Machine machine = new Machine();
 

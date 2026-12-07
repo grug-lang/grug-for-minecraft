@@ -50,7 +50,6 @@ export tick()
 .get_saved_list_item(name: string, index: number) Option[Item]
 .get_saved_list_number(name: string, index: number, key: string) number
 .get_saved_list_size(name: string) number
-.get_saved_list_string(name: string, index: number) Option[string]
 .get_saved_number(name: string) number
 .get_saved_string(name: string) Option[string]
 .insert_item_into_inventory(item: Item, damage: number, amount: number, from_side: number, insert: bool) number
@@ -68,7 +67,6 @@ export tick()
 .set_item_in_slot(slot: number, item: Item, count: number)
 .set_saved_list_item(name: string, index: number, item: Item)
 .set_saved_list_number(name: string, index: number, key: string, value: number)
-.set_saved_list_string(name: string, index: number, value: string)
 .set_saved_number(name: string, value: number)
 .set_saved_string(name: string, value: string)
 .take_crafting_result(amount: number) number
