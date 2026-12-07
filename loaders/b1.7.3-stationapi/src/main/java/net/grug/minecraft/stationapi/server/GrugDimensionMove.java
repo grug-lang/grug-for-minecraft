@@ -1,8 +1,8 @@
 package net.grug.minecraft.stationapi.server;
 
 /**
- * The tolerance a test dimension travel arms for the moves a joined Beta 1.7.3 client leaves queued
- * (#2273).
+ * The tolerance a test server teleport arms for the moves a joined Beta 1.7.3 client leaves queued
+ * (#2273, #2407).
  *
  * <p>The travel sends the respawn and then the destination while the client's own move packets are
  * still on their way, and the client can report one of them from the new level's world spawn, far
@@ -12,55 +12,62 @@ package net.grug.minecraft.stationapi.server;
  *
  * <p>A travel that raced is not over when the client echoes a tolerated answer: that echo can be
  * the client answering the resync the tolerated move sent, while the travel's spawn moves are still
- * in flight behind it (#2273). {@link #CALM} in-limit position packets in a row are what prove the
+ * in flight behind it (#2273). {@link #CALM_MILLIS} of in-limit position reports is what proves the
  * client settled at the destination. A travel that never raced has no tolerated answer, and a
- * client standing still sends only look-only packets, which cannot end that run, so {@link #BUDGET}
- * also bounds an arm by counting every move packet, look-only ones included. {@link #LIMIT} bounds
- * how many over-limit moves one arm tolerates, and a respawn clears it. The hard bound is the test
- * boundary: the adapter's per-test reset disarms the guard, so an arm never outlives its test, and
- * a later test's ordinary portal travel and real over-limit moves keep the game's check. Only
- * {@code set_dimension}'s test travel arms it.
+ * client standing still sends only look-only packets, which cannot end that run, so {@link
+ * #BUDGET_MILLIS} also bounds an arm whose still client never reports a position. {@link #LIMIT}
+ * bounds how many over-limit moves one arm tolerates, and a respawn clears it.
+ *
+ * <p>Both bounds are real time rather than packet or tick counts (#2395). A dedicated leg's joined
+ * client runs up to ten times faster than the server, so a count that is a burst at real time is
+ * reached ten times sooner and the arm ended before the travel's spawn moves arrived. Arming every
+ * teleport the test adapter makes, a dimension travel, a set-position, a snap and a restore, keeps
+ * a burst in flight at a test boundary tolerated too (#2407). The test adapter's per-test reset
+ * does not disarm the guard any more, because that reset is exactly when a fast client's burst from
+ * the previous test lands; the calm window and the budget end the arm instead, and a respawn still
+ * ends it at once.
  */
 public final class GrugDimensionMove {
     /** How many over-limit moves one travel tolerates before the game's own check answers. */
     public static final int LIMIT = 20;
 
     /**
-     * How many position packets in a row inside the limit end the tolerance. It mirrors the
-     * accepted 1.2.5 design (#2241): the answer to the travel's teleport is inside the limit, the
-     * queued spawn moves follow it hundreds of milliseconds later, and a run of in-limit position
-     * packets is the client settled at the destination.
+     * How long the client must keep reporting in-limit positions before the tolerance ends. This is
+     * real time, because the client's tick rate follows the test speed and a packet count would
+     * follow it too: twenty packets are a second at real time and a tenth of one at 10x, which is
+     * shorter than the burst a travel leaves queued (#2395). The stationapi travel tests hold a 2.5
+     * second window for that burst, and its comment puts the queued move about a second after the
+     * travel (#2273).
      */
-    public static final int CALM = 20;
+    public static final long CALM_MILLIS = 3000;
 
     /**
-     * How many move packets one arm handles before it ends on its own. A joined client sends a move
-     * packet every tick, a look-only one included, so this ends a travel that never raced even
-     * though its look-only packets can never start the calm run. The count restarts at every
-     * tolerated move, because the queued burst around it is what the remaining budget is for; the
-     * test boundary, not this count, is what keeps an arm from outliving its test.
+     * How long one arm lasts without a tolerated move, in real time. A joined client sends a move
+     * packet every tick, a look-only one included, so a count would end at 10x before a burst that
+     * is still queued (#2395). This is the bound for an arm whose client never reports a position
+     * packet, and the next teleport the adapter makes starts the arm again anyway.
      */
-    public static final int BUDGET = 100;
+    public static final long BUDGET_MILLIS = 10_000;
 
     private boolean armed;
     private int tolerated;
-    private int calm;
-    private int packets;
+    private long calmSinceMillis;
+    private long budgetSinceMillis;
 
-    /** Arms the guard for one test travel and starts its counts again. */
-    public void arm() {
+    /** Arms the guard for one server teleport of the joined test player and starts its bounds. */
+    public void arm(long nowMillis) {
         armed = true;
         tolerated = 0;
-        calm = 0;
-        packets = 0;
+        calmSinceMillis = nowMillis;
+        budgetSinceMillis = nowMillis;
     }
 
     /** Ends the tolerance, as a respawn does. */
     public void disarm() {
         armed = false;
         tolerated = 0;
-        calm = 0;
-        packets = 0;
+        calmSinceMillis = 0;
+        budgetSinceMillis = 0;
     }
 
     /** Whether a travel is still being tolerated. */
@@ -85,25 +92,20 @@ public final class GrugDimensionMove {
      * What a landing packet leaves the handler to do. A stored move must be played back under the
      * arm that stored it. With nothing behind it the arm continues rather than ending: the echo can
      * be the client answering the resync a tolerated move sent, while the travel's spawn moves are
-     * still in flight, so it is not proof the burst is over (#2273). {@link #CALM} and {@link
-     * #BUDGET} are what end an arm.
+     * still in flight, so it is not proof the burst is over (#2273). {@link #CALM_MILLIS} and
+     * {@link #BUDGET_MILLIS} are what end an arm.
      */
     public LandingAction landing(boolean hasQueuedMove) {
         return hasQueuedMove ? LandingAction.REPLAY : LandingAction.CONTINUE;
     }
 
-    /** How many in-limit position packets this arm has seen in a row. */
-    public int calm() {
-        return calm;
-    }
-
     /**
      * Answers whether an over-limit move is tolerated, counting it against {@link #LIMIT} and
-     * starting the calm run and the packet budget again, because the rest of the burst can arrive
-     * after it. The test boundary is what bounds the arm, not this reset. False leaves the game's
-     * own disconnect in place, which is what an unarmed guard and an exhausted one both answer.
+     * starting the calm window and the budget again, because the rest of the burst can arrive after
+     * it. False leaves the game's own disconnect in place, which is what an unarmed guard and an
+     * exhausted one both answer.
      */
-    public boolean tolerateOverLimit() {
+    public boolean tolerateOverLimit(long nowMillis) {
         if (!armed) {
             return false;
         }
@@ -112,36 +114,35 @@ public final class GrugDimensionMove {
             return false;
         }
         tolerated++;
-        calm = 0;
-        packets = 0;
+        calmSinceMillis = nowMillis;
+        budgetSinceMillis = nowMillis;
         return true;
     }
 
     /**
-     * One move packet handled while the guard is armed, look-only or not. The {@link #BUDGET}-th
-     * packet since the arm or the last tolerated move ends the tolerance, so an arm cannot outlive
-     * the travel's burst when the client never reports a position packet. The packet handler calls
-     * this only while the guard is armed, so it needs no armed check of its own.
+     * One move packet handled while the guard is armed, look-only or not. The budget measured from
+     * the arm or from the last tolerated move ends the tolerance, so an arm cannot outlive the
+     * travel's burst when the client never reports a position packet. The packet handler calls this
+     * only while the guard is armed, so it needs no armed check of its own.
      */
-    public void observePacket() {
-        packets++;
-        if (packets >= BUDGET) {
+    public void observePacket(long nowMillis) {
+        if (nowMillis - budgetSinceMillis >= BUDGET_MILLIS) {
             disarm();
         }
     }
 
     /**
-     * One packet inside the limit: a position packet counts toward {@link #CALM}, while a look-only
+     * One packet inside the limit: a position packet continues the calm window, while a look-only
      * packet does nothing here, so a client reporting only its look cannot settle the travel. The
-     * {@link #CALM}-th position packet in a row ends the tolerance. The packet handler calls this
-     * only while the guard is armed, so it needs no armed check of its own.
+     * window runs from the arm or from the last tolerated move, and reaching {@link #CALM_MILLIS}
+     * ends the tolerance. The packet handler calls this only while the guard is armed, so it needs
+     * no armed check of its own.
      */
-    public void moveInLimit(boolean hasPosition) {
+    public void moveInLimit(boolean hasPosition, long nowMillis) {
         if (!hasPosition) {
             return;
         }
-        calm++;
-        if (calm >= CALM) {
+        if (nowMillis - calmSinceMillis >= CALM_MILLIS) {
             disarm();
         }
     }
