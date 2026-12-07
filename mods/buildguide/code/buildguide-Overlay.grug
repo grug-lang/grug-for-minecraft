@@ -765,9 +765,9 @@ local _emit_catenary(ctx: OverlayWorldContext, v: string, ox: number, oy: number
                     right: number = a * Math.cosh(((i + 0.5) * fac + rl) / a) - base
                     if (down >= j - 0.5 and down < j + 0.5) or (left >= j and right < j) or (right >= j and left < j) {
                         if invert {
-                            _shape_cube(ctx, ox, oy, oz, _trunc(unit_x * (d - i) + Math.signum(dx) * 0.5), dy - j, _trunc(unit_z * (d - i) + Math.signum(dz) * 0.5), size, colour)
+                            _shape_cube(ctx, ox, oy, oz, _trunc(unit_x * (d - i) + Math.sign(dx) * 0.5), dy - j, _trunc(unit_z * (d - i) + Math.sign(dz) * 0.5), size, colour)
                         } else {
-                            _shape_cube(ctx, ox, oy, oz, _trunc(unit_x * i + Math.signum(dx) * 0.5), j, _trunc(unit_z * i + Math.signum(dz) * 0.5), size, colour)
+                            _shape_cube(ctx, ox, oy, oz, _trunc(unit_x * i + Math.sign(dx) * 0.5), j, _trunc(unit_z * i + Math.sign(dz) * 0.5), size, colour)
                         }
                     }
                 }
@@ -1297,8 +1297,8 @@ local _emit_helix(ctx: OverlayWorldContext, v: string, ox: number, oy: number, o
                 if inv {
                     sign = -1
                 }
-                theta: number = sign * (Math.toDegrees(Math.atan2(y - offset, x - offset)) - degrees_offset)
-                dtheta: number = Math.toDegrees(0.5 / Math.sqrt(r2))
+                theta: number = sign * (Math.to_degrees(Math.atan2(y - offset, x - offset)) - degrees_offset)
+                dtheta: number = Math.to_degrees(0.5 / Math.sqrt(r2))
                 gradient: number = Math.abs(height_per_turn / (2 * Math.pi() * Math.sqrt(r2)))
                 z: number = z_start
                 while z < z_end {
@@ -1361,7 +1361,7 @@ local _emit_line(ctx: OverlayWorldContext, v: string, ox: number, oy: number, oz
     }
     i: number = 0
     while i <= d {
-        _shape_cube(ctx, ox, oy, oz, _trunc(unit_x * i + 0.5 * Math.signum(dx)), _trunc(unit_y * i + 0.5 * Math.signum(dy)), _trunc(unit_z * i + 0.5 * Math.signum(dz)), size, colour)
+        _shape_cube(ctx, ox, oy, oz, _trunc(unit_x * i + 0.5 * Math.sign(dx)), _trunc(unit_y * i + 0.5 * Math.sign(dy)), _trunc(unit_z * i + 0.5 * Math.sign(dz)), size, colour)
         i = i + 1
     }
 }
@@ -1397,7 +1397,7 @@ local _emit_parabola(ctx: OverlayWorldContext, v: string, ox: number, oy: number
         b: number = 0
         while b < height {
             term: number = fac * (a - offset) * (a - offset)
-            inner: number = fac * (a - offset - Math.signum(a - offset)) * (a - offset - Math.signum(a - offset))
+            inner: number = fac * (a - offset - Math.sign(a - offset)) * (a - offset - Math.sign(a - offset))
             if term >= b and (inner < b or term < b + 1) {
                 s: number = s_start
                 while s < s_end {
@@ -1446,10 +1446,10 @@ local _emit_paraboloid(ctx: OverlayWorldContext, v: string, ox: number, oy: numb
             c: number = 0
             while c < Math.abs(height) {
                 term: number = fac_y * (a - offset) * (a - offset) + fac_z * (b - offset) * (b - offset)
-                along_a: number = fac_y * (a - offset - Math.signum(a - offset)) * (a - offset - Math.signum(a - offset)) + fac_z * (b - offset) * (b - offset)
-                along_b: number = fac_y * (a - offset) * (a - offset) + fac_z * (b - offset - Math.signum(b - offset)) * (b - offset - Math.signum(b - offset))
+                along_a: number = fac_y * (a - offset - Math.sign(a - offset)) * (a - offset - Math.sign(a - offset)) + fac_z * (b - offset) * (b - offset)
+                along_b: number = fac_y * (a - offset) * (a - offset) + fac_z * (b - offset - Math.sign(b - offset)) * (b - offset - Math.sign(b - offset))
                 if term >= c and (along_a < c or along_b < c or term < c + 1) {
-                    height_cell: number = _trunc(c * Math.signum(height))
+                    height_cell: number = _trunc(c * Math.sign(height))
                     if direction == 0 {
                         _shape_cube(ctx, ox, oy, oz, height_cell, a, b, size, colour)
                     } else if direction == 1 {

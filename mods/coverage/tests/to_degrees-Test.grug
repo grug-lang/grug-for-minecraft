@@ -1,0 +1,20 @@
+# Math.to_degrees turns radians into degrees, which is the unit a shape's angle properties are
+# written in while the game reports angles in radians.
+export tick(ctx: TestTickContext) {
+    if ctx.current_tick() == 0 {
+        ctx.assert(Math.to_degrees(0) == 0, "Math.to_degrees(0) should be 0.")
+        ctx.assert(Math.to_degrees(Math.pi()) == 180, "Math.to_degrees(pi) should be 180.")
+        ctx.assert(Math.to_degrees(Math.tau()) == 360, "Math.to_degrees(tau) should be 360.")
+        ctx.assert(Math.to_degrees(Math.pi() / 2) == 90, "Math.to_degrees(half pi) should be 90.")
+        ctx.assert(Math.to_degrees(-Math.pi()) == -180, "Math.to_degrees(-pi) should be -180.")
+        # Multiplying by 180 and then dividing by pi rounds twice, and for this input that lands a
+        # last bit below the single multiply by 180/pi the host does. Java 8's own toDegrees takes
+        # the two-rounding route, which is why 1.2.5-forge answered -29901.0828201778 before the
+        # host defined the conversion itself.
+        ctx.assert(Math.to_degrees(-521.8723451236142) == -29901.082820177802, "Math.to_degrees should multiply by 180/pi once.")
+        inf: number = Math.sinh(1000)
+        ctx.assert(Math.to_degrees(inf) == inf, "Math.to_degrees(Infinity) should stay Infinity.")
+        nan: number = Math.sqrt(-1)
+        ctx.assert(not (Math.to_degrees(nan) <= Math.to_degrees(nan)), "Math.to_degrees(NaN) should stay NaN.")
+    }
+}
