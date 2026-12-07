@@ -2649,7 +2649,15 @@ static char last_msg[4096];    // the same error's message alone, which is what 
 // A host error inside a block entity's tick would otherwise reach the run's FAIL line as an empty text.
 static char contained_error[4096];
 
-static struct be* be_of(uint64_t h) { return h >= BE_BASE && h - BE_BASE < nbes && bes[h - BE_BASE].live ? &bes[h - BE_BASE] : NULL; }
+// A live block entity from its handle, or NULL. A handle is BE_BASE plus the index the store handed
+// out, so it names a live entry until the world removes that entry, which a test can then still
+// hold and drive.
+static struct be* be_of(uint64_t h) {
+    if (h < BE_BASE) return NULL;
+    size_t i = (size_t)(h - BE_BASE);
+    if (i >= nbes) return NULL;  // SMOKETEST_EXCL_BRANCH: a handle carries an index the store handed out, so no committed test can name an index past nbes
+    return bes[i].live ? &bes[i] : NULL;
+}
 
 // Runs a block entity or block export. A grug mod err is contained, as in the game; the one error
 // that is not is a missing smoketest entry, which would make every later assertion meaningless.
@@ -2868,6 +2876,12 @@ static void reap_bes(void) {
 static void clear_bes(void) {
     for (size_t i = 0; i < nbes; i++) if (bes[i].live || bes[i].doomed) release_be(&bes[i]);  // SMOKETEST_EXCL_BRANCH: a doomed block entity is released by reap_bes when the outermost call returns, so clear_bes never sees one that is no longer live
     nbes = 0;
+    // Every test starts in a fresh world, so the store starts from no allocation at all rather than
+    // from the size an earlier test grew it to. That is what makes the first-allocation arm of
+    // make_be and on_block_placed reachable from a committed test.
+    free(bes);
+    bes = NULL;
+    capbes = 0;
 }
 
 // Per-block registry: Block.init runs once per test on first placement, with set_hardness,
@@ -3175,7 +3189,11 @@ static void on_block_placed(long x, long y, long z, const char* name) {
     long file = resolve_block(name);
     long slots = resolved_slots;
     if (file >= 0) make_be(x, y, z, file, slots, resolved_custom_render);
-    else if (!strcmp(name, "minecraft:chest") || !strcmp(name, "minecraft:furnace") || !strcmp(name, "minecraft:brewing_stand") || !strcmp(name, "minecraft:spawner") || (file == BLOCK_NO_ENTITY && !strncmp(name, "grug:", 5))) {
+    // At this point resolve_block answered BLOCK_NO_ENTITY: every caller refuses a name that
+    // resolves to BLOCK_UNRESOLVED before it gets here, so the grug name below is a block whose
+    // Block declares no BlockEntity script, and a non-grug name is one of the vanilla block
+    // entities the host models.
+    else if (!strcmp(name, "minecraft:chest") || !strcmp(name, "minecraft:furnace") || !strcmp(name, "minecraft:brewing_stand") || !strcmp(name, "minecraft:spawner") || !strncmp(name, "grug:", 5)) {
         // The vanilla chest (chest_inventory-Test and inventory_size-Test assert its 27 slots,
         // power-Test and expect_receive_energy_not_a_receiver-Test that it is no receiver), the
         // vanilla furnace (inventory_insert_side-Test asserts the reference's sided furnace rule,
@@ -3257,7 +3275,7 @@ REGISTER("Level", "get_block_entity", Level_get_block_entity);
 static union grug_value BE_block_pos(ARGS) {
     UNUSED;
     struct be* b = be_of(a[0]._id);
-    if (!b) return fail("BlockEntity.block_pos: not a live block entity");
+    if (!b) return fail("BlockEntity.block_pos: not a live block entity");  // SMOKETEST_EXCL_BRANCH: the game keeps the block entity object a handle resolved to, so a handle held past its block's removal still answers the old position on every loader, and no test can assert this arm there
     uint64_t p = new_obj(K_BLOCKPOS);
     objs[p - 1].x = (double)b->x; objs[p - 1].y = (double)b->y; objs[p - 1].z = (double)b->z;
     return id(p);
@@ -3694,8 +3712,9 @@ static union grug_value BE_insert_item_into_inventory(ARGS) {
     // Top up matching stacks first, then fill empty slots. The block entity is looked up again for every
     // slot because item_inserted may replace it.
     for (int pass = 0; pass < 2; pass++)
-        for (size_t i = first; be_of(self) && i < first + count && i < be_of(self)->nslots && remaining > 0; i++) {
+        for (size_t i = first; be_of(self) && i < first + count && remaining > 0; i++) {
             struct be* b = be_of(self);
+            if (i >= b->nslots) break;  // SMOKETEST_EXCL_BRANCH: insert_range never offers a range past the inventory's slots, so this is only reachable if a slot is removed without the handle dying
             if (b->has_insertable && !(i >= b->ins_first && i <= b->ins_last)) continue;
             if (b->slots[i].has != (pass == 0)) continue;
             remaining -= insert_into_slot(b, i, a[1]._id, a[2]._number, remaining, a[5]._bool);
@@ -4334,10 +4353,9 @@ static enum idx_check check_index(double index, size_t n, bool exists) {
     if (!exists || index >= (double)n) return IDX_NO_RECORD;
     return IDX_OK;
 }
-static struct record* record_at(struct be* b, const char* name, double index, size_t* out_n) {
+static struct record* record_at(struct be* b, const char* name, double index) {
     struct list* l = find_list(b, name);
     size_t n = l ? l->nr : 0;
-    if (out_n) *out_n = n;
     switch (check_index(index, n, l != NULL)) {
     case IDX_NOT_WHOLE: fail("The index has to be a whole number from 0 to %zu", n ? n - 1 : 0); return NULL;
     case IDX_NO_RECORD: fail("There is no record at index %.0f", index); return NULL;
@@ -4375,7 +4393,7 @@ static union grug_value BE_remove_saved_list_record(ARGS) {
     struct be* b = be_of(a[0]._id);
     if (!b) return fail("BlockEntity.remove_saved_list_record: not a live block entity");  // SMOKETEST_EXCL: no committed test
     if (!b->entity) return fail("Only a grug block entity saves lists");
-    struct record* r = record_at(b, a[1]._string, a[2]._number, NULL);
+    struct record* r = record_at(b, a[1]._string, a[2]._number);
     if (!r) return none();
     // SMOKETEST_EXCL_START: reached once a test that removes a record can run, the committed ones needing entries the smoketest lacks
     struct list* l = find_list(b, a[1]._string);
@@ -4392,7 +4410,7 @@ static union grug_value BE_get_saved_list_number(ARGS) {
     struct be* b = be_of(a[0]._id);
     if (!b) return fail("BlockEntity.get_saved_list_number: not a live block entity");  // SMOKETEST_EXCL: no committed test
     if (!b->entity) return fail("Only a grug block entity saves lists");
-    struct record* r = record_at(b, a[1]._string, a[2]._number, NULL);
+    struct record* r = record_at(b, a[1]._string, a[2]._number);
     if (!r) return none();
     for (size_t j = 0; j < r->nn; j++) if (!strcmp(r->n[j].k, a[3]._string)) return num(r->n[j].v);
     return num(0);
@@ -4403,7 +4421,7 @@ static union grug_value BE_set_saved_list_number(ARGS) {
     struct be* b = be_of(a[0]._id);
     if (!b) return fail("BlockEntity.set_saved_list_number: not a live block entity");  // SMOKETEST_EXCL: no committed test
     if (!b->entity) return fail("Only a grug block entity saves lists");  // expect_*_saved_*_on_a_chest-Test
-    struct record* r = record_at(b, a[1]._string, a[2]._number, NULL);
+    struct record* r = record_at(b, a[1]._string, a[2]._number);
     if (!r) return none();
     for (size_t j = 0; j < r->nn; j++) if (!strcmp(r->n[j].k, a[3]._string)) { r->n[j].v = a[4]._number; return none(); }
     r->n = xrealloc(r->n, (r->nn + 1) * sizeof *r->n);
@@ -4446,7 +4464,7 @@ static union grug_value BE_set_saved_list_item(ARGS) {
     if (!b->entity) return fail("Only a grug block entity saves lists");
     struct obj* item = get_obj(a[3]._id, K_ITEM);
     if (!item) return fail("BlockEntity.set_saved_list_item: not an Item");  // SMOKETEST_EXCL_BRANCH: grug type-checks the argument, so a test cannot pass anything but an Item
-    struct record* r = record_at(b, a[1]._string, a[2]._number, NULL);
+    struct record* r = record_at(b, a[1]._string, a[2]._number);
     // A record that names no item is written as none too, so a write of a name the registry does not
     // hold clears what the record had, as the real set does with a null item.
     if (r) { r->has_item = item_known(item->str); r->item = r->has_item ? a[3]._id : 0; }
@@ -4458,7 +4476,7 @@ static union grug_value BE_get_saved_list_item(ARGS) {
     struct be* b = be_of(a[0]._id);
     if (!b) return fail("BlockEntity.get_saved_list_item: not a live block entity");  // SMOKETEST_EXCL: no committed test
     if (!b->entity) return fail("Only a grug block entity saves lists");  // expect_*_saved_*_on_a_chest-Test
-    struct record* r = record_at(b, a[1]._string, a[2]._number, NULL);
+    struct record* r = record_at(b, a[1]._string, a[2]._number);
     uint64_t o = new_obj(K_OPTION);
     if (r && r->has_item) { objs[o - 1].has = true; objs[o - 1].val = id(r->item); }
     return id(o);
@@ -4503,7 +4521,7 @@ static union grug_value BE_set_saved_list_string(ARGS) {
     struct be* b = be_of(a[0]._id);
     if (!b) return fail("BlockEntity.set_saved_list_string: not a live block entity");  // SMOKETEST_EXCL: no committed test
     if (!b->entity) return fail("Only a grug block entity saves lists");  // saved_strings_on_a_chest-Test
-    struct record* r = record_at(b, a[1]._string, a[2]._number, NULL);
+    struct record* r = record_at(b, a[1]._string, a[2]._number);
     if (r) { free(r->text); r->text = xstrdup(a[3]._string); }
     return none();
 }
@@ -4513,7 +4531,7 @@ static union grug_value BE_get_saved_list_string(ARGS) {
     struct be* b = be_of(a[0]._id);
     if (!b) return fail("BlockEntity.get_saved_list_string: not a live block entity");  // SMOKETEST_EXCL: no committed test
     if (!b->entity) return fail("Only a grug block entity saves lists");  // saved_strings_on_a_chest-Test
-    struct record* r = record_at(b, a[1]._string, a[2]._number, NULL);
+    struct record* r = record_at(b, a[1]._string, a[2]._number);
     uint64_t o = new_obj(K_OPTION);
     if (r && r->text) {
         objs[o - 1].has = true;
@@ -5981,7 +5999,8 @@ static bool gui_full(size_t n, const char* who, const char* what) {
 static union grug_value GUI_add_crafting_grid(ARGS) {
     UNUSED;
     struct gui* gu = gui_of(a[0]._id, "GUI.add_crafting_grid");
-    if (!gu || gui_full(gu->ngrids, "GUI.add_crafting_grid", "crafting grids")) return none();
+    if (!gu) return none();  // SMOKETEST_EXCL_BRANCH: grug type-checks a GUI and the host frees none within a test, so gui_of never answers NULL here
+    if (gui_full(gu->ngrids, "GUI.add_crafting_grid", "crafting grids")) return none();
     gu->grid_start[gu->ngrids] = java_int(a[1]._number);
     gu->grid_x[gu->ngrids] = java_int(a[2]._number);
     gu->grid_y[gu->ngrids] = java_int(a[3]._number);
@@ -5992,7 +6011,8 @@ REGISTER("GUI", "add_crafting_grid", GUI_add_crafting_grid);
 static union grug_value GUI_add_crafting_result(ARGS) {
     UNUSED;
     struct gui* gu = gui_of(a[0]._id, "GUI.add_crafting_result");
-    if (!gu || gui_full(gu->nresults, "GUI.add_crafting_result", "crafting results")) return none();
+    if (!gu) return none();  // SMOKETEST_EXCL_BRANCH: grug type-checks a GUI and the host frees none within a test, so gui_of never answers NULL here
+    if (gui_full(gu->nresults, "GUI.add_crafting_result", "crafting results")) return none();
     gu->nresults++;
     return none();
 }
@@ -6007,7 +6027,8 @@ static union grug_value GUI_add_text(ARGS) {
     UNUSED;
     struct gui* gu = gui_of(a[0]._id, "GUI.add_text");
     if (gu && !get_obj(a[4]._id, K_COLOR)) return fail("GUI.add_text: not a color");  // SMOKETEST_EXCL: no committed test passes anything but a Color; Java checks the handle before the cap and the text
-    if (!gu || gui_full(gu->ntexts, "GUI.add_text", "texts")) return none();
+    if (!gu) return none();  // SMOKETEST_EXCL_BRANCH: grug type-checks a GUI and the host frees none within a test, so gui_of never answers NULL here
+    if (gui_full(gu->ntexts, "GUI.add_text", "texts")) return none();
     if (strlen(a[1]._string) > (1u << 20)) return fail("GUI.add_text: A GUI's text is at most 1048576 bytes long, so this one of %zu bytes is not added.", strlen(a[1]._string));  // SMOKETEST_EXCL: no committed test adds a megabyte of text
     gu->ntexts++;
     return none();
@@ -6322,7 +6343,7 @@ REGISTER(NULL, "play_ui_sound", hf_play_ui_sound);
 // with Records holding Numbers sorted by name and an Item). A path into anything else is a key no grug
 // block entity reads, which the real load drops, so the model drops it too and writes nothing.
 static bool nbt_is_index(const char* p, size_t n) {
-    if (!n) return false;
+    if (!n) return false;  // SMOKETEST_EXCL_BRANCH: a staged path is validated first, which rejects an empty part before this helper sees it
     for (size_t i = 0; i < n; i++) if (p[i] < '0' || p[i] > '9') return false;
     return true;
 }
@@ -6445,22 +6466,22 @@ static bool nbt_apply(struct be* b, const struct nbt_edit* e, char* out, size_t 
         return true;
     }
     if (n == 1 && !strcmp(p[0], "GrugInvSize")) {
-        for (size_t q = 0; q < b->nslots; q++) if (b->slots[q].has) stubbed = true;  // SMOKETEST_EXCL: no committed test resizes an inventory that holds items; the real load keeps the stacks that fit
+        for (size_t q = 0; q < b->nslots; q++) if (b->slots[q].has) stubbed = true;
         free(b->slots);
         give_slots(b, (long)e->value);
         return false;
     }
     if (n >= 3 && !strcmp(p[0], "GrugNumbers") && nbt_index(p[1], &i) && !strcmp(p[2], "Value")) {
         if (i > b->nnums) {
-            snprintf(out, cap, "The index %zu in the path \"%s\" is past the end of a list of %zu, and only its size appends.", i, e->path, b->nnums);  // SMOKETEST_EXCL: no committed test indexes past the end of the numbers
-            return true;  // SMOKETEST_EXCL: same
+            snprintf(out, cap, "The index %zu in the path \"%s\" is past the end of a list of %zu, and only its size appends.", i, e->path, b->nnums);
+            return true;
         }
         struct kv* hit = nth_number_by_name(b->nums, b->nnums, i);
         if (n > 3 && hit) {
             snprintf(out, cap, "The key \"Value\" in the path \"%s\" does not hold a compound.", e->path);
             return true;
         }
-        if (n > 3) stubbed = true;  // SMOKETEST_EXCL: no committed test walks into the Value of an appended compound
+        if (n > 3) stubbed = true;
         if (hit) hit->v = e->value;
         // An index at the size appends a compound with a Value and no Name, which the load keeps
         // under the empty name and the host does not model, so the run proves less. The bitwise or
@@ -6476,8 +6497,8 @@ static bool nbt_apply(struct be* b, const struct nbt_edit* e, char* out, size_t 
         free(sorted);
         if (l) {
             if (j > l->nr) {
-                snprintf(out, cap, "The index %zu in the path \"%s\" is past the end of a list of %zu, and only its size appends.", j, e->path, l->nr);  // SMOKETEST_EXCL: no committed test indexes past the end of a record list
-                return true;  // SMOKETEST_EXCL: same
+                snprintf(out, cap, "The index %zu in the path \"%s\" is past the end of a list of %zu, and only its size appends.", j, e->path, l->nr);
+                return true;
             }
             if (j == l->nr) {
                 l->r = xrealloc(l->r, (l->nr + 1) * sizeof *l->r);

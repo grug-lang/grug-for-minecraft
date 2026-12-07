@@ -1,0 +1,43 @@
+# The smoketest drops a path under a grug root that it cannot place, where the real NBT walk would
+# reject it or write a shape the read cannot take back. These are the host model's own paths, so it
+# is the only loader that runs them; it must still drop each one and leave the block entity alone.
+export tick(ctx: TestTickContext) {
+    if me.loader_name() == "smoketest" {
+        level: Level = ctx.get_client_level()
+        origin: Vec3 = ctx.get_origin()
+        x: number = origin.x()
+        y: number = origin.y() + 20
+        z: number = origin.z()
+
+        level.place_block(x, y, z, "grug:coverage_init_block")
+        be: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+        be.set_saved_number("amount", 5)
+        record: number = be.append_saved_list_record("things")
+        be.set_saved_list_number("things", record, "n", 1)
+
+        # A number list given a key instead of an index: the real walk would refuse it.
+        ctx.set_nbt_number(be, "GrugNumbers.foo.Value", "double", 1)
+        ctx.load_nbt(be)
+        # A compound walked into the Value of the number an index at the size would append.
+        ctx.set_nbt_number(be, "GrugNumbers.2.Value.Deep", "double", 2)
+        ctx.load_nbt(be)
+        # A list given a key instead of an index, and its records given a key instead of an index.
+        ctx.set_nbt_number(be, "GrugLists.x.Records.0.Item", "double", 3)
+        ctx.load_nbt(be)
+        ctx.set_nbt_number(be, "GrugLists.0.Records.x.Item", "double", 4)
+        ctx.load_nbt(be)
+        # A list index past the end: the real walk would refuse it.
+        ctx.set_nbt_number(be, "GrugLists.5.Records.0.Item", "double", 5)
+        ctx.load_nbt(be)
+        # An Item key written as a number, which the record's read cannot take back.
+        ctx.set_nbt_number(be, "GrugLists.0.Records.0.Item", "double", 6)
+        ctx.load_nbt(be)
+        # A record's number list given a key instead of an index.
+        ctx.set_nbt_number(be, "GrugLists.0.Records.0.Numbers.x.Value", "double", 7)
+        ctx.load_nbt(be)
+
+        ctx.assert(be.get_saved_number("amount") == 5, "No unplaceable path should change a saved number.")
+        ctx.assert(be.get_saved_list_number("things", 0, "n") == 1, "No unplaceable path should change a record's number.")
+        ctx.assert(not be.get_saved_list_item("things", 0).has(), "No unplaceable path should add a record's item.")
+    }
+}
