@@ -113,6 +113,13 @@ public class ClientInitListener {
                 Identifier.of(InitListener.NAMESPACE, "dynamic_gui"),
                 new GuiHandler(
                         (PlayerEntity player, Inventory dummyInv, MessagePacket message) -> {
+                            System.out.println(
+                                    "[GRUG CI] diag client gui handler: strings "
+                                            + (message.strings == null
+                                                    ? -1
+                                                    : message.strings.length)
+                                            + " ints "
+                                            + (message.ints == null ? -1 : message.ints.length));
                             if (message.strings == null
                                     || message.ints == null
                                     || message.strings.length < 2
@@ -139,6 +146,11 @@ public class ClientInitListener {
                                             : new SimpleInventory(
                                                     "Grug Inventory", placeholderSize(builder));
 
+                            System.out.println(
+                                    "[GRUG CI] diag client gui handler builds a screen: be "
+                                            + realBe
+                                            + " inv "
+                                            + blockInventory);
                             return new GrugScreen(
                                     new GrugScreenHandler(player, blockInventory, builder),
                                     builder);

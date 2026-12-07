@@ -318,6 +318,7 @@ public class ServerStationApiAdapter extends StationApiAdapter {
             return;
         }
 
+        int beforeHandler = player.currentScreenHandler == null ? -1 : player.currentScreenHandler.syncId;
         ((ServerPlayerEntity) player)
                 .interactionManager.interactBlock(
                         player,
@@ -327,6 +328,30 @@ public class ServerStationApiAdapter extends StationApiAdapter {
                         blockY,
                         blockZ,
                         GrugUseBlockFace.face(testPlayerEye(player), blockX, blockY, blockZ));
+        int afterHandler = player.currentScreenHandler == null ? -1 : player.currentScreenHandler.syncId;
+        Object diagBe = world.getBlockEntity(blockX, blockY, blockZ);
+        System.out.println(
+                "[GRUG CI] diag useBlock: block "
+                        + world.getBlockId(blockX, blockY, blockZ)
+                        + " at "
+                        + blockX
+                        + ","
+                        + blockY
+                        + ","
+                        + blockZ
+                        + " be "
+                        + (diagBe == null ? "null" : diagBe.getClass().getName())
+                        + " inventory? "
+                        + (diagBe instanceof net.minecraft.inventory.Inventory)
+                        + " handler "
+                        + beforeHandler
+                        + " -> "
+                        + afterHandler
+                        + " ("
+                        + (player.currentScreenHandler == null
+                                ? "null"
+                                : player.currentScreenHandler.getClass().getName())
+                        + ")");
     }
 
     /**

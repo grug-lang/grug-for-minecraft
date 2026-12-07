@@ -159,6 +159,13 @@ public class StationApiAdapter implements ModLoaderAdapter {
         PlayerEntity player = (PlayerEntity) playerObj;
         BlockEntity be = (BlockEntity) blockEntityObj;
         GrugGuiBuilder builder = (GrugGuiBuilder) guiBuilderObj;
+        System.out.println(
+                "[GRUG CI] diag openGui: be "
+                        + (be == null ? "null" : be.getClass().getName())
+                        + " inventory? "
+                        + (be instanceof Inventory)
+                        + " player "
+                        + player);
 
         if (be instanceof Inventory inv) {
             GuiHelper.openGUI(
