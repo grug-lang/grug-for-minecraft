@@ -178,14 +178,18 @@ public final class GrugControlAlphaClient {
     }
 
     /**
-     * Re-applies the pending capture's pin at the frame boundary, so the frame drawn after the tick
-     * is drawn from the eye even when work later in that tick, a mob push for example, moved the
-     * player after {@link #pinAtCaptureEye} ran (#1850). The decision is core's, so its unit test
-     * covers every combination.
+     * Re-applies the pin at the frame boundary, so the frame drawn after the tick is drawn from the
+     * eye even when work later in that tick moved the player after the head-of-tick write (#1850).
+     * A pending capture names its own eye; a test that runs in this client's own process was held
+     * at the floor's top by {@link OrnitheAdapter#holdPlayerForTest}, and the tick's physics then
+     * leaves the player one float ulp off it, which moved an edge texel of the {@code room_light}
+     * capture and drew the client-only leg one pixel from the joined one (#2381). The decision is
+     * core's, so its unit test covers every combination.
      */
     public static void holdForFrame(Minecraft mc) {
         PlayerEntity player = mc.player;
-        GrugTestCamera.pinForFrame(pending, eye, player != null, at -> pinAt(player, at));
+        Vec3 at = pending ? eye : OrnitheAdapter.heldTestEyeForFrame();
+        GrugTestCamera.pinForFrame(true, at, player != null, pin -> pinAt(player, pin));
     }
 
     /**

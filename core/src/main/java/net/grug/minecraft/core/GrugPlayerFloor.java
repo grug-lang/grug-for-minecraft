@@ -68,13 +68,19 @@ public final class GrugPlayerFloor {
      * directly above it that has one too, so a player inside a stack is put on top of the stack
      * rather than inside its next block.
      *
+     * <p>The downward scan starts at {@link #SCAN_TOP} rather than at the feet when they are above
+     * it: a grug test can set the feet a billion blocks up with {@code set_player_position}, and
+     * the hold passes that height straight here, so reading every block down to the floor would
+     * stall the tick for hours. Nothing above the top bound can hold the player.
+     *
      * @return the top of that column, or {@link Double#NEGATIVE_INFINITY} when there is no
      *     collision box below the feet, so a player over the void is left where they are
      */
     public static double floorTop(BlockSource blocks, double x, double feetY, double z) {
         int blockX = (int) Math.floor(x);
         int blockZ = (int) Math.floor(z);
-        for (int y = (int) Math.floor(feetY); y >= SCAN_BOTTOM; y--) {
+        int start = Math.min((int) Math.floor(feetY), SCAN_TOP);
+        for (int y = start; y >= SCAN_BOTTOM; y--) {
             double top = blocks.collisionTop(blockX, y, blockZ, x, z);
             if (top == BlockSource.NO_COLLISION) {
                 continue;
@@ -92,6 +98,18 @@ public final class GrugPlayerFloor {
             return floor;
         }
         return Double.NEGATIVE_INFINITY;
+    }
+
+    /**
+     * The eye a client's hold writes for the floor it read under the held point: the floor's top
+     * lifted by the game's eye height, or the eye the player already has when there is no floor
+     * there, so the hold never drops a player over the void.
+     */
+    public static double heldEye(double playerEyeY, double floorTop) {
+        if (floorTop == BlockSource.NO_COLLISION) {
+            return playerEyeY;
+        }
+        return GrugTestOrigin.clientEye(floorTop);
     }
 
     /**

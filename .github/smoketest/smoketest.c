@@ -2785,12 +2785,12 @@ static void overlay_render_world(void) {
     camera_x = player_x;
     camera_y = player_y + (double)1.62F;  // the eye, as TestTickContext.camera answers it
     camera_z = player_z;
-    if (world_render_fn != UINT64_MAX) ask_world_overlays(world_render_fn, K_WORLD_CTX, "render_world", false);  // SMOKETEST_EXCL_BRANCH: grug_get_on_fn_id answers every export mod_api.json declares, so the coverage mod's Overlay has render_world and the missing-export arm cannot be taken
+    if (world_render_fn != UINT64_MAX) ask_world_overlays(world_render_fn, K_WORLD_CTX, "render_world", false);  // SMOKETEST_EXCL_BRANCH: the pinned grug-rs builds grug_get_on_fn_id's table from mod_api.json, so render_world has an id even when a script omits it (call_on_function then answers false), and the id is never UINT64_MAX
 }
 // The game calls render_hud once per frame while a world is shown and no screen is open (#2222).
 static void overlay_render_hud(bool screen_open) {
     if (screen_open || mod_screen_open()) return;
-    if (hud_render_fn != UINT64_MAX) ask_world_overlays(hud_render_fn, K_HUD_CTX, "render_hud", true);  // SMOKETEST_EXCL_BRANCH: grug_get_on_fn_id answers every export mod_api.json declares, so the false arm needs a mod whose Overlay entity lacks render_hud
+    if (hud_render_fn != UINT64_MAX) ask_world_overlays(hud_render_fn, K_HUD_CTX, "render_hud", true);  // SMOKETEST_EXCL_BRANCH: the pinned grug-rs builds grug_get_on_fn_id's table from mod_api.json, so render_hud has an id even when a script omits it (call_on_function then answers false), and the id is never UINT64_MAX
 }
 static void overlay_press_world_key(double code, bool ctrl) {
     world_overlay_drawn_flag = false;
@@ -7933,11 +7933,11 @@ static void screen_creation_end(void* entity) {
 // The screen's own exports, called as the game calls them. A grug err inside one is contained by the
 // JNI layer in the real game, so it is contained here too and never becomes the test's error.
 static void call_screen_export(struct owned_screen* s, uint64_t fn, const union grug_value* args, size_t n) {
-    if (!s->entity || fn == UINT64_MAX) return;  // SMOKETEST_EXCL_BRANCH: a screen is bound to the overlay entity whose member scope made it, so s->entity is never NULL, and grug_get_on_fn_id answers an id for every export mod_api.json declares, so fn is never UINT64_MAX
+    if (!s->entity || fn == UINT64_MAX) return;  // SMOKETEST_EXCL_BRANCH: a screen is bound to the overlay entity whose member scope made it, so s->entity is never NULL, and the pinned grug-rs builds grug_get_on_fn_id's table from mod_api.json, so fn is never UINT64_MAX
     call_contained(s->entity, fn, args, n);
 }
 static void ask_widget_changed(struct owned_screen* s, uint64_t widget_handle) {
-    if (screen_widget_changed_fn == UINT64_MAX) return;  // SMOKETEST_EXCL_BRANCH: grug_get_on_fn_id answers an id for every export mod_api.json declares, and mod_api.json declares screen_widget_changed, so the id is never UINT64_MAX whatever a script exports
+    if (screen_widget_changed_fn == UINT64_MAX) return;  // SMOKETEST_EXCL_BRANCH: the pinned grug-rs builds grug_get_on_fn_id's table from mod_api.json, so screen_widget_changed has an id even when a script omits it (call_on_function then answers false), and the id is never UINT64_MAX
     uint64_t ctx = new_obj(K_SCREEN_WIDGET_CTX);
     struct obj* c = &objs[ctx - 1];
     c->open = true;
@@ -8712,7 +8712,7 @@ static bool mod_screen_click(double x, double y, double button) {
     overlay_mouse_x = x;
     overlay_mouse_y = y;
     overlay_pass_taken = false;
-    if (screen_click_fn != UINT64_MAX) {  // SMOKETEST_EXCL_BRANCH: grug_get_on_fn_id answers an id for every export mod_api.json declares, and mod_api.json declares screen_click, so the id is never UINT64_MAX whatever a script exports
+    if (screen_click_fn != UINT64_MAX) {  // SMOKETEST_EXCL_BRANCH: the pinned grug-rs builds grug_get_on_fn_id's table from mod_api.json, so screen_click has an id even when a script omits it (call_on_function then answers false), and the id is never UINT64_MAX
         click_pass_serial = ++overlay_pass_count;
         uint64_t c = new_obj(K_OVERLAY_CLICK);
         objs[c - 1].x = click_pass_serial;
@@ -8790,7 +8790,7 @@ static bool mod_screen_key(double key, double character, bool ctrl, bool shift, 
     if (!s || !s->open) return false;  // SMOKETEST_EXCL_BRANCH: TestTickContext.press_screen_key calls mod_screen_key only under mod_screen_open(), so neither refusal can be taken
     (void) character; (void) ctrl; (void) shift; (void) repeat;  // the context reads them from the pass's globals
     overlay_pass_taken = false;
-    if (screen_key_fn != UINT64_MAX) {  // SMOKETEST_EXCL_BRANCH: grug_get_on_fn_id answers an id for every export mod_api.json declares, and mod_api.json declares screen_key, so the id is never UINT64_MAX whatever a script exports
+    if (screen_key_fn != UINT64_MAX) {  // SMOKETEST_EXCL_BRANCH: the pinned grug-rs builds grug_get_on_fn_id's table from mod_api.json, so screen_key has an id even when a script omits it (call_on_function then answers false), and the id is never UINT64_MAX
         key_pass_serial = ++overlay_pass_count;
         uint64_t c = new_obj(K_OVERLAY_KEY);
         objs[c - 1].x = key_pass_serial;
@@ -8816,7 +8816,7 @@ static bool mod_screen_scroll(double x, double y, double delta) {
     overlay_mouse_x = x;
     overlay_mouse_y = y;
     overlay_pass_taken = false;
-    if (screen_scroll_fn != UINT64_MAX) {  // SMOKETEST_EXCL_BRANCH: grug_get_on_fn_id answers an id for every export mod_api.json declares, and mod_api.json declares screen_scroll, so the id is never UINT64_MAX whatever a script exports
+    if (screen_scroll_fn != UINT64_MAX) {  // SMOKETEST_EXCL_BRANCH: the pinned grug-rs builds grug_get_on_fn_id's table from mod_api.json, so screen_scroll has an id even when a script omits it (call_on_function then answers false), and the id is never UINT64_MAX
         scroll_pass_serial = ++overlay_pass_count;
         uint64_t c = new_obj(K_OVERLAY_SCROLL);
         objs[c - 1].x = scroll_pass_serial;
@@ -8896,7 +8896,7 @@ static void mod_screen_render(void) {
         }
         widgets[nwidgets++] = s->widgets[i];
     }
-    if (screen_list_row_fn != UINT64_MAX)  // SMOKETEST_EXCL_BRANCH: grug_get_on_fn_id answers an id for every export mod_api.json declares, and mod_api.json declares screen_list_row, so the id is never UINT64_MAX whatever a script exports
+    if (screen_list_row_fn != UINT64_MAX)  // SMOKETEST_EXCL_BRANCH: the pinned grug-rs builds grug_get_on_fn_id's table from mod_api.json, so screen_list_row has an id even when a script omits it (call_on_function then answers false), and the id is never UINT64_MAX
         for (size_t i = 0; i < nwidgets; i++) {
             struct owned_widget* w = widgets[i];
             if (w->kind != WK_LIST || !w->visible || w->rows <= 0) continue;
@@ -8917,7 +8917,7 @@ static void mod_screen_render(void) {
         }
     free(widgets);
     if (open_owned_screen != s || !s->open || s->generation != generation) return;  // SMOKETEST_EXCL_BRANCH: the same check after every row answer returns first, so no state change can reach this one
-    if (screen_render_fn != UINT64_MAX) {  // SMOKETEST_EXCL_BRANCH: grug_get_on_fn_id answers an id for every export mod_api.json declares, and mod_api.json declares screen_render, so the id is never UINT64_MAX whatever a script exports
+    if (screen_render_fn != UINT64_MAX) {  // SMOKETEST_EXCL_BRANCH: the pinned grug-rs builds grug_get_on_fn_id's table from mod_api.json, so screen_render has an id even when a script omits it (call_on_function then answers false), and the id is never UINT64_MAX
         overlay_pass_serial = ++overlay_pass_count;
         uint64_t c = new_obj(K_OVERLAY_RENDER);
         objs[c - 1].x = overlay_pass_serial;
