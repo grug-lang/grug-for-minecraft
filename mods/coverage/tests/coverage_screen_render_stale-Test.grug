@@ -1,9 +1,11 @@
 # An OverlayRenderContext saved by an earlier screen_render and used by a later one is refused: a
-# context is valid only during the export it was passed to, which is what the class states (#2299).
-# The overlay keeps the first frame's context, and P arms the next frame to measure the title with
-# it. That frame writes screen_probe/before.txt and, only when the saved context is accepted, the
-# after marker; a refused call stops the export, so the test waits for the before marker and asserts
-# the after one was never written.
+# context is valid only during the export it was passed to, which is what the class states (#2299,
+# #2379). World key 4 arms the probe and H opens the screen: the first frame keeps its context and
+# the frames after it call one accessor or draw each with the kept one, which by then belongs to an
+# earlier pass. Each refused call stops its frame, so the probe steps through all seventeen calls and
+# the test waits for the last step. Only the after marker of a call that returned would be written.
+# The step past the last call closes the screen and asks screen_height with no screen open, a valid
+# call that answers 0, which is the only way that arm is reachable.
 # A loader without a screen host answers an err to Screen.open, so the test returns early there.
 # It ends early on the dedicated server too, whose joined client owns the screen. A loader run also
 # skips it, as coverage_screen_click_below_half skips its stale-widget arm: core's Java
@@ -15,7 +17,8 @@ waited: number = 0
 screen_waited: number = 0
 
 export init(ctx: TestInitContext) {
-    # The settle wait and the screen guard together pass the default 200 ticks.
+    # The settle wait, the probe's eighteen frames and the screen guard together pass the default
+    # 200 ticks.
     ctx.set_max_ticks(2000)
 }
 
@@ -29,9 +32,10 @@ export tick(ctx: TestTickContext) {
             return
         }
         files: File = File.open(r"files")
-        # The writable directory outlives a run, so both markers start empty.
-        files.write_text("screen_probe/before.txt", "")
-        files.write_text("screen_probe/after.txt", "")
+        # The writable directory outlives a run, so every marker starts empty.
+        files.write_text("screen_probe/render_before.txt", "")
+        files.write_text("screen_probe/render_after.txt", "")
+        files.write_text("screen_probe/height.txt", "")
         ctx.not_done()
         return
     }
@@ -51,53 +55,30 @@ export tick(ctx: TestTickContext) {
             return
         }
         screen_waited = 0
-        # H is the overlay's open key.
+        # 0 resets what the probe and the stack tests read, 4 arms the saved render context probe,
+        # and H opens the screen.
+        ctx.press_world_key(48, false)
+        ctx.press_world_key(52, false)
         ctx.press_world_key(72, false)
         step = 1
-        waited = 0
         ctx.not_done()
         return
     }
 
+    files: File = File.open(r"files")
+    height: string = files.read_text("screen_probe/height.txt").unwrap()
+    if height == "" {
+        waited = waited + 1
+        ctx.assert(waited < 400, "The screen's frames should step the probe to its last call.")
+        ctx.not_done()
+        return
+    }
     if step == 1 {
-        if not ctx.screen_open() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "H should open the coverage screen.")
-            ctx.not_done()
-            return
-        }
-        # The first frame keeps the context a later frame will use, so the arm waits for that frame.
-        if not ctx.overlay_drawn() {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The coverage screen should draw a frame before its context is saved.")
-            ctx.not_done()
-            return
-        }
-        # P arms the next frame's screen_render to use the saved context.
-        ctx.press_screen_key(80, false, false, true)
-        step = 2
-        waited = 0
-        ctx.not_done()
-        return
+        before: string = files.read_text("screen_probe/render_before.txt").unwrap()
+        ctx.assert(before == "16", "Every render context call should be probed, and the last one is step 16.")
+        after: string = files.read_text("screen_probe/render_after.txt").unwrap()
+        ctx.assert(after == "", "Every saved render context call should be refused before the after marker is written.")
+        ctx.assert(height == "0", "A screen_height call with no screen open should answer 0.")
+        ctx.assert(not ctx.screen_open(), "The probe's own close should leave no screen open.")
     }
-
-    if step == 2 {
-        files: File = File.open(r"files")
-        before: string = files.read_text("screen_probe/before.txt").unwrap()
-        after: string = files.read_text("screen_probe/after.txt").unwrap()
-        if before == "" {
-            waited = waited + 1
-            ctx.assert(waited < 200, "The frame should use the saved context and write the before marker.")
-            ctx.not_done()
-            return
-        }
-        ctx.assert(before == "before", "The before marker should be written before the saved context is used.")
-        ctx.assert(after == "", "The saved render context should be refused before the after marker is written.")
-        ctx.close_screen()
-        step = 3
-        ctx.not_done()
-        return
-    }
-
-    ctx.assert(not ctx.screen_open(), "The test's own close should leave no screen open.")
 }

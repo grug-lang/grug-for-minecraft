@@ -1,0 +1,9 @@
+# A path segment is any name that is not empty, a dot or two dots (#1757). A one-letter name, a
+# two-letter name and a two-letter name that starts with a dot are all accepted, so a path_problem
+# check that only knew the dot and parent segments would still let these through.
+export tick(ctx: TestTickContext) {
+    files: File = File.open(r"files")
+    ctx.assert(not files.exists("a"), "A one-letter name should be accepted and name a file nothing wrote.")
+    ctx.assert(not files.exists("ab"), "A two-letter name should be accepted.")
+    ctx.assert(not files.exists(".c"), "A two-letter name that starts with a dot should be accepted.")
+}

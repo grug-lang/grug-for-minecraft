@@ -20,7 +20,30 @@ z: number = center.z()
 # guarded calls in render.
 shape_errors: number = 0
 
+# The chunk context kept from the build before, and the step of the saved-context probe (#2381,
+# #2379). A test saves "stale_render_ctx" and asks for a rebuild each tick; the next builds use the
+# kept context, which by then belongs to an earlier build, so each draw is refused. One call ends
+# the export, so the probe steps through one call per build: draw_box and draw_model. The chunk
+# build contains each refusal, as the game does, which is what lets a passing test read them.
+kept_render_ctx: Option[RenderContext] = Option.new()
+stale_render_step: number = 0
+
 export render(ctx: RenderContext) {
+    if me.get_saved_number("stale_render_ctx") > 0 and kept_render_ctx.has() and stale_render_step < 2 {
+        # The before marker is written, and the after marker only when the call returned: the draw is
+        # refused because this context was kept by an earlier build, and the export stops at the
+        # call. The step is taken before the call, so a refused build still moves the probe on.
+        step: number = stale_render_step
+        stale_render_step = stale_render_step + 1
+        _stale_render_write("render_ctx/before.txt", String.from_number(step))
+        if step == 0 {
+            kept_render_ctx.unwrap().draw_box(0.3, 0.3, 0.3, 0.7, 0.7, 0.7)
+        } else {
+            kept_render_ctx.unwrap().draw_model(r"assets/grug/models/block/coverage_frame_pedestal.json", 0, 0, 0, 0, 0, 0)
+        }
+        _stale_render_write("render_ctx/after.txt", String.from_number(step))
+    }
+    kept_render_ctx.set(ctx)
     ctx.draw_box(0.3, 0.3, 0.3, 0.7, 0.7, 0.7)
 
     _arm(ctx, 0)
@@ -102,4 +125,11 @@ local _neighbor_z(side: number) number {
         return z + 1
     }
     return z
+}
+
+# Writes one of the saved-context probe's markers. A write is an fsync, so only the probe's two
+# writes per build use it.
+local _stale_render_write(path: string, text: string) {
+    files: File = File.open(r"files")
+    files.write_text(path, text)
 }

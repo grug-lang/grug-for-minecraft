@@ -8,12 +8,22 @@
 log: Item = item(resource_location("minecraft:oak_log"))
 stick: Item = item(resource_location("minecraft:stick"))
 
-# The frame context kept from the pass before, and whether the saved-context probe has run (#2380).
-# A test saves "stale_frame_ctx" and the next pass uses the kept context, which by then belongs to an
-# earlier pass, so the accessor is refused. The chunk build and the frame pass contain that error,
-# which is what lets a passing test read the refusal rather than have the run failed by it.
+# The frame context kept from the pass before, and the step of the saved-context probe (#2380,
+# #2379). A test saves "stale_frame_ctx" and the next passes use the kept context, which by then
+# belongs to an earlier pass, so each accessor or draw is refused. One call ends the export, so the
+# probe steps through one call per pass: camera_yaw, partial_tick, draw_liquid, draw_item, draw_box
+# and draw_model. The frame pass contains each refusal, which is what lets a passing test read them
+# rather than have the run failed by them.
 kept_frame_ctx: Option[RenderFrameContext] = Option.new()
-stale_frame_armed: bool = false
+stale_frame_step: number = 0
+
+# The steps of the drawing probes (#2383). A refused draw ends the frame at the call, so the first
+# probe makes one call per frame and its test waits for the last step with an empty after marker. A
+# zero count and a box with an axis of no extent are accepted and draw nothing, so their calls
+# return and the second probe's four steps follow one another. Only the test that saves the number
+# each probe reads arms it.
+bad_draw_step: number = 0
+soft_draw_step: number = 0
 
 # Read every frame, because a reference that interpolates needs the tick and a part that aims
 # itself needs the direction. Nothing here uses either value, but this is the only place their
@@ -60,14 +70,28 @@ export init(ctx: BlockEntityInitContext) {
 }
 
 export render_frame(ctx: RenderFrameContext) {
-    if not stale_frame_armed and me.get_saved_number("stale_frame_ctx") > 0 and kept_frame_ctx.has() {
+    if me.get_saved_number("stale_frame_ctx") > 0 and kept_frame_ctx.has() and stale_frame_step < 6 {
         # The before marker is written, and the after marker only when the call returned: the
         # accessor is refused because this context was kept by an earlier pass, and the export stops
-        # at the call. Only the saved-context test saves the number that arms this.
-        stale_frame_armed = true
-        _stale_frame_write("frame_ctx/before.txt", "before")
-        kept_frame_ctx.unwrap().camera_yaw()
-        _stale_frame_write("frame_ctx/after.txt", "after")
+        # at the call. The step is taken before the call, so a refused pass still moves the probe on
+        # to the next call. Only the saved-context test saves the number that arms this.
+        step: number = stale_frame_step
+        stale_frame_step = stale_frame_step + 1
+        _stale_frame_write("frame_ctx/before.txt", String.from_number(step))
+        if step == 0 {
+            kept_frame_ctx.unwrap().camera_yaw()
+        } else if step == 1 {
+            kept_frame_ctx.unwrap().partial_tick()
+        } else if step == 2 {
+            kept_frame_ctx.unwrap().draw_liquid("minecraft:water", 0.0, 0.0, 0.0, 1.0, 1.0, 1.0)
+        } else if step == 3 {
+            kept_frame_ctx.unwrap().draw_item(log, 0, 1, 0.5, 0.5, 0.5)
+        } else if step == 4 {
+            kept_frame_ctx.unwrap().draw_box(r"assets/grug/textures/block/coverage_block.png", 0.0, 0.0, 0.0, 1.0, 1.0, 1.0)
+        } else {
+            kept_frame_ctx.unwrap().draw_model(r"assets/grug/models/block/coverage_frame_pedestal.json", 0, 0, 0, 0.0, 0.0, 0.0)
+        }
+        _stale_frame_write("frame_ctx/after.txt", String.from_number(step))
     }
     kept_frame_ctx.set(ctx)
     frame_tick = ctx.partial_tick()
@@ -179,6 +203,121 @@ export render_frame(ctx: RenderFrameContext) {
     } else if box_cubes == 2 and not refused_box_cubes {
         refused_box_cubes = true
         ctx.draw_box(r"assets/grug/textures/block/coverage_block.png", -0.5, 0.0, -0.5, 15.5, 16.0, 16.5)
+    }
+
+    # The drawing entry points' refusals (#2383). A refused call ends the frame at the call, so the
+    # probe makes one per frame: the step advances before the call, and only a call that returned
+    # writes the after marker. A test that waits for the last before marker and finds the after
+    # marker empty proves every call was refused.
+    bad_draw: number = me.get_saved_number("bad_draw")
+    if bad_draw > 0 and bad_draw_step < 31 {
+        bad_step: number = bad_draw_step
+        bad_draw_step = bad_step + 1
+        _stale_frame_write("bad_draw/before.txt", String.from_number(bad_step))
+        _bad_draw_call(ctx, bad_step)
+        _stale_frame_write("bad_draw/after.txt", String.from_number(bad_step))
+    }
+
+    # A stack of zero copies and a box with an axis of no extent are accepted and draw nothing, so
+    # these calls return. Each step writes both markers, and the test waits for the last pair.
+    soft_draw: number = me.get_saved_number("soft_draw")
+    if soft_draw > 0 and soft_draw_step < 4 {
+        soft_step: number = soft_draw_step
+        soft_draw_step = soft_step + 1
+        _stale_frame_write("soft_draw/before.txt", String.from_number(soft_step))
+        _soft_draw_call(ctx, soft_step)
+        _stale_frame_write("soft_draw/after.txt", String.from_number(soft_step))
+    }
+}
+
+# One refused draw per step, for the drawing entry points' argument checks (#2383): a liquid the
+# host does not know, a box with each axis reversed in turn, a non-finite liquid corner, a fractional,
+# negative and above-maximum damage, a negative and above-maximum count, a non-finite item position,
+# a texture that is shorter than the PNG signature, one whose signature is wrong and one that is a
+# directory, a texture and a model outside the trees a draw may read, a box whose axes are past what
+# an int and a long hold, and a model whose key has no colon, whose elements is not an array, whose
+# elements is empty, whose parent is missing, one whose parent names itself, one whose parent is not
+# a string, one whose parent string is unclosed, one whose parent is the game's own, one whose parent
+# path is past the host's buffer, whose resource is not under models/, whose turn is not a multiple
+# of 90 or not finite, and whose offsets are not finite.
+local _bad_draw_call(ctx: RenderFrameContext, step: number) {
+    infinity: number = Math.cosh(1000)
+    if step == 0 {
+        ctx.draw_liquid("minecraft:stone", 0.0, 0.0, 0.0, 1.0, 1.0, 1.0)
+    } else if step == 1 {
+        ctx.draw_liquid("minecraft:water", 1.0, 0.0, 0.0, 0.0, 1.0, 1.0)
+    } else if step == 2 {
+        ctx.draw_liquid("minecraft:water", 0.0, 1.0, 0.0, 1.0, 0.0, 1.0)
+    } else if step == 3 {
+        ctx.draw_liquid("minecraft:water", 0.0, 0.0, 1.0, 1.0, 1.0, 0.0)
+    } else if step == 4 {
+        ctx.draw_liquid("minecraft:water", infinity, 0.0, 0.0, infinity, 1.0, 1.0)
+    } else if step == 5 {
+        ctx.draw_item(log, 1.5, 1, 0.5, 0.5, 0.5)
+    } else if step == 6 {
+        ctx.draw_item(log, -1, 1, 0.5, 0.5, 0.5)
+    } else if step == 7 {
+        ctx.draw_item(log, 2147483648.0, 1, 0.5, 0.5, 0.5)
+    } else if step == 8 {
+        ctx.draw_item(log, 0, -1, 0.5, 0.5, 0.5)
+    } else if step == 9 {
+        ctx.draw_item(log, 0, 2147483648.0, 0.5, 0.5, 0.5)
+    } else if step == 10 {
+        ctx.draw_item(log, 0, 1, infinity, 0.5, 0.5)
+    } else if step == 11 {
+        ctx.draw_box(r"assets/coveragebad/textures/block/coverage_short.png", 0.0, 0.0, 0.0, 1.0, 1.0, 1.0)
+    } else if step == 12 {
+        ctx.draw_box(r"assets/coveragebad/textures/block/coverage_bad_magic.png", 0.0, 0.0, 0.0, 1.0, 1.0, 1.0)
+    } else if step == 13 {
+        ctx.draw_box(r"assets/coveragebad/textures/block/coverage_directory.png", 0.0, 0.0, 0.0, 1.0, 1.0, 1.0)
+    } else if step == 14 {
+        ctx.draw_box(r"data/grug/coverage_notassets.png", 0.0, 0.0, 0.0, 1.0, 1.0, 1.0)
+    } else if step == 15 {
+        ctx.draw_box(r"assets/grug.png", 0.0, 0.0, 0.0, 1.0, 1.0, 1.0)
+    } else if step == 16 {
+        ctx.draw_box(r"assets/grug/textures/block/coverage_block.png", 0.0, 0.0, 0.0, 3000000000.0, 3000000000.0, 3000000000.0)
+    } else if step == 17 {
+        ctx.draw_box(r"assets/grug/textures/block/coverage_block.png", 0.0, 0.0, 0.0, infinity, 1.0, 1.0)
+    } else if step == 18 {
+        ctx.draw_model(r"assets/grug/models/block/fixtures_bad/coverage_model_nocolon.json", 0, 0, 0, 0.0, 0.0, 0.0)
+    } else if step == 19 {
+        ctx.draw_model(r"assets/grug/models/block/fixtures_bad/coverage_model_elements_not_array.json", 0, 0, 0, 0.0, 0.0, 0.0)
+    } else if step == 20 {
+        ctx.draw_model(r"assets/grug/models/block/fixtures_bad/coverage_model_noelements_array.json", 0, 0, 0, 0.0, 0.0, 0.0)
+    } else if step == 21 {
+        ctx.draw_model(r"assets/grug/models/block/fixtures_bad/coverage_model_parent_missing.json", 0, 0, 0, 0.0, 0.0, 0.0)
+    } else if step == 22 {
+        ctx.draw_model(r"assets/grug/fixtures_bad/coverage_notmodel.json", 0, 0, 0, 0.0, 0.0, 0.0)
+    } else if step == 23 {
+        ctx.draw_model(r"assets/grug/models/block/coverage_frame_pedestal.json", 45, 0, 0, 0.0, 0.0, 0.0)
+    } else if step == 24 {
+        ctx.draw_model(r"assets/grug/models/block/coverage_frame_pedestal.json", infinity, 0, 0, 0.0, 0.0, 0.0)
+    } else if step == 25 {
+        ctx.draw_model(r"assets/grug/models/block/coverage_frame_pedestal.json", 0, 0, 0, infinity, 0.0, 0.0)
+    } else if step == 26 {
+        ctx.draw_model(r"assets/grug/models/block/fixtures_bad/coverage_model_parent_self.json", 0, 0, 0, 0.0, 0.0, 0.0)
+    } else if step == 27 {
+        ctx.draw_model(r"assets/grug/models/block/fixtures_bad/coverage_model_parent_number.json", 0, 0, 0, 0.0, 0.0, 0.0)
+    } else if step == 28 {
+        ctx.draw_model(r"assets/grug/models/block/fixtures_bad/coverage_model_parent_unclosed.json", 0, 0, 0, 0.0, 0.0, 0.0)
+    } else if step == 29 {
+        ctx.draw_model(r"assets/grug/models/block/fixtures_bad/coverage_model_parent_minecraft.json", 0, 0, 0, 0.0, 0.0, 0.0)
+    } else {
+        ctx.draw_model(r"assets/grug/models/block/fixtures_bad/coverage_model_parent_long.json", 0, 0, 0, 0.0, 0.0, 0.0)
+    }
+}
+
+# The draws that return without recording anything: a stack of zero copies, and a box with one axis
+# of no extent, once per axis, so each arm of the count's zero test is reached (#2383).
+local _soft_draw_call(ctx: RenderFrameContext, step: number) {
+    if step == 0 {
+        ctx.draw_item(log, 0, 0, 0.5, 0.5, 0.5)
+    } else if step == 1 {
+        ctx.draw_box(r"assets/grug/textures/block/coverage_block.png", 0.0, 0.0, 0.0, 0.0, 1.0, 1.0)
+    } else if step == 2 {
+        ctx.draw_box(r"assets/grug/textures/block/coverage_block.png", 0.0, 0.0, 0.0, 1.0, 0.0, 1.0)
+    } else {
+        ctx.draw_box(r"assets/grug/textures/block/coverage_block.png", 0.0, 0.0, 0.0, 1.0, 1.0, 0.0)
     }
 }
 

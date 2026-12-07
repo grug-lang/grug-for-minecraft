@@ -97,10 +97,26 @@ kept_row: Option[ListRowResponse] = Option.new()
 kept_widget_ctx: Option[ScreenWidgetContext] = Option.new()
 stale_widget_once: bool = false
 
-# An OverlayRenderContext kept from the first frame and used again by a later screen_render, which
-# the host refuses, as the context's own class states; P arms the use so one test reads it (#2299).
+# The saved-context probes of the four screen context kinds (#2381, #2379). A test arms one with a
+# world key while no screen is open, and a later pass uses a context kept from an earlier one, which
+# the host refuses. A render context is kept by the next frame and used by the frames after it, so
+# the render probe steps one call per frame: 0 to 16 are the accessors and draws, and step 17 closes
+# the screen and asks screen_height with no screen open. An input context is kept by one click, key
+# or wheel, and each later press of that kind calls one saved accessor: 0 to 12 are the click calls,
+# 13 to 18 the key calls and 19 to 28 the scroll calls. A render step of -2 is idle and -1 waits for
+# the context to be kept.
 kept_render_ctx: Option[OverlayRenderContext] = Option.new()
-stale_render_once: bool = false
+render_ctx_step: number = -2
+kept_click_ctx: Option[OverlayClickContext] = Option.new()
+kept_key_ctx: Option[OverlayKeyContext] = Option.new()
+kept_scroll_ctx: Option[OverlayScrollContext] = Option.new()
+input_ctx_step: number = -2
+save_click_ctx: bool = false
+save_key_ctx: bool = false
+save_scroll_ctx: bool = false
+
+# The item the render probe draws through a saved context, hoisted so the probe allocates none.
+probe_item: Item = item(resource_location("minecraft:stick"))
 
 # The size the first screen's init read, which the api probe writes for a test to compare with the
 # window (#2235).
@@ -361,6 +377,18 @@ export world_key(ctx: OverlayWorldKeyContext) {
         # earlier open of this screen does not start on what it left.
         field_text = "text"
         screen.open()
+    } else if key == 52 {
+        # 4 arms the saved render context probe: the next frame keeps its context and the frames
+        # after it use the kept one, which is refused (#2381). A digit, like the reset, is a key no
+        # other coverage overlay's world_key reads.
+        render_ctx_step = -1
+    } else if key == 53 {
+        # 5 arms the saved input context probe (#2379): the next click, key and wheel each keep
+        # their context, and the frames after them call one saved accessor each.
+        input_ctx_step = 0
+        save_click_ctx = true
+        save_key_ctx = true
+        save_scroll_ctx = true
     } else if key == 48 {
         # 0 resets what the stack tests read, because this mod's own entity outlives a test: the
         # counters it keeps would otherwise carry the previous test's closes and inits into a
@@ -382,6 +410,11 @@ export world_key(ctx: OverlayWorldKeyContext) {
         stack_op = 0
         stack_depth = 0
         api_step = -1
+        render_ctx_step = -2
+        input_ctx_step = -2
+        save_click_ctx = false
+        save_key_ctx = false
+        save_scroll_ctx = false
         declare_probe = 0
         zero_button = false
         zero_list = false
@@ -635,17 +668,65 @@ export screen_render(ctx: OverlayRenderContext) {
         }
         return
     }
-    # A render context saved by an earlier frame is refused in the frame that uses it: the export
-    # writes the before marker and the refusing call stops it before the after marker (#2299). The
-    # first frame keeps its own context, which is the one a later frame uses.
-    if stale_render_once and kept_render_ctx.has() {
-        stale_render_once = false
-        _stack_write("screen_probe/before.txt", "before")
-        kept_render_ctx.unwrap().text_width("coverage screen")
-        _stack_write("screen_probe/after.txt", "after")
-    }
-    if not kept_render_ctx.has() {
+    # The saved input context probe (#2379). One accessor or take of a context kept by an earlier
+    # press, key or wheel is called per frame; the host refuses it because that press's pass has
+    # closed, and the refusal ends this frame. The before marker records the step and the after
+    # marker only a call that returned, so a test that waits for the last step proves every call was
+    # refused.
+    _input_probe(0, 29)
+    # The saved render context probe (#2381, #2379). The armed frame keeps its own context, and every
+    # later frame uses the kept one, which belongs to an earlier pass and is refused. The before
+    # marker is written and the after marker only when the call returned, so a test that waits for
+    # the last step proves every call was refused. The step past the last call closes the screen and
+    # asks screen_height with no screen open, the one way that arm is reachable.
+    if render_ctx_step == -1 {
+        render_ctx_step = 0
         kept_render_ctx.set(ctx)
+    } else if render_ctx_step >= 0 and render_ctx_step < 17 and kept_render_ctx.has() {
+        step: number = render_ctx_step
+        render_ctx_step = step + 1
+        _stack_write("screen_probe/render_before.txt", String.from_number(step))
+        if step == 0 {
+            kept_render_ctx.unwrap().screen_width()
+        } else if step == 1 {
+            kept_render_ctx.unwrap().screen_height()
+        } else if step == 2 {
+            kept_render_ctx.unwrap().gui_left()
+        } else if step == 3 {
+            kept_render_ctx.unwrap().gui_top()
+        } else if step == 4 {
+            kept_render_ctx.unwrap().gui_width()
+        } else if step == 5 {
+            kept_render_ctx.unwrap().gui_height()
+        } else if step == 6 {
+            kept_render_ctx.unwrap().mouse_x()
+        } else if step == 7 {
+            kept_render_ctx.unwrap().mouse_y()
+        } else if step == 8 {
+            kept_render_ctx.unwrap().screen_serial()
+        } else if step == 9 {
+            kept_render_ctx.unwrap().draw_item(probe_item, 0, 0)
+        } else if step == 10 {
+            kept_render_ctx.unwrap().draw_text("probe", 0, 0, Color.rgb(255, 255, 255))
+        } else if step == 11 {
+            kept_render_ctx.unwrap().draw_box(0, 0, 1, 1)
+        } else if step == 12 {
+            kept_render_ctx.unwrap().draw_texture(r"assets/grug/textures/gui/overlay_draw.png", 0, 0, 18, 18)
+        } else if step == 13 {
+            kept_render_ctx.unwrap().draw_nine_slice(r"assets/grug/textures/gui/overlay_draw.png", 0, 0, 36, 36, 6, 6, 6, 6)
+        } else if step == 14 {
+            kept_render_ctx.unwrap().draw_tooltip("probe", 0, 0)
+        } else if step == 15 {
+            kept_render_ctx.unwrap().carried_item()
+        } else {
+            kept_render_ctx.unwrap().text_width("probe")
+        }
+        _stack_write("screen_probe/render_after.txt", String.from_number(step))
+    } else if render_ctx_step == 17 {
+        render_ctx_step = 18
+        # A valid call with neither a container screen nor this mod's screen open answers 0.
+        screen.close()
+        _stack_write("screen_probe/height.txt", String.from_number(ctx.screen_height()))
     }
     screen_renders = screen_renders + 1
     if render_reopen_once {
@@ -702,6 +783,13 @@ export screen_render(ctx: OverlayRenderContext) {
 # new one laid out (#1885). A click the test did not arm is left alone, so the widget under the
 # point still hears it.
 export screen_click(ctx: OverlayClickContext) {
+    # The saved input context probe (#2379). The press that keeps a context handles normally below;
+    # the later frames call one accessor on it instead, which the host refuses because the press's
+    # pass has closed.
+    if save_click_ctx {
+        save_click_ctx = false
+        kept_click_ctx.set(ctx)
+    }
     # A click the mod takes ends the pass before the host's widget loop, as a real screen's button
     # does when it has already handled the press (#2326).
     if click_take_once {
@@ -782,6 +870,13 @@ export screen_click(ctx: OverlayClickContext) {
 # Left, in the field chain's third state, writes what the deactivated field still holds to the
 # mod's own file, so a test can tell that the field lost the keyboard (#1884).
 export screen_key(ctx: OverlayKeyContext) {
+    # The saved key context probe (#2379), at the very top because this export reads its own key
+    # first. The press that keeps the context handles normally below; the later frames call one
+    # saved accessor instead, which the host refuses because the press's pass has closed.
+    if save_key_ctx {
+        save_key_ctx = false
+        kept_key_ctx.set(ctx)
+    }
     key: number = ctx.key()
     # The at sign is the AltGr character the typing test presses, and it writes the control flag the
     # press is reported with: control and alt together are not a chord, so the answer is false
@@ -827,12 +922,6 @@ export screen_key(ctx: OverlayKeyContext) {
     # uses after the call returned (#2237).
     if key == 84 {
         stale_widget_once = true
-        return
-    }
-    # P arms the next screen_render to use the first frame's render context, which the host refuses
-    # because the call it was passed to has returned (#2299).
-    if key == 80 {
-        stale_render_once = true
         return
     }
     # I and U move the button's left edge to the two doubles whose rounding a click test separates:
@@ -922,6 +1011,13 @@ export screen_key(ctx: OverlayKeyContext) {
 # (#1885). A movement the test did not arm is left alone, so the list under the point still takes
 # it.
 export screen_scroll(ctx: OverlayScrollContext) {
+    # The saved scroll context probe (#2379). The wheel that keeps the context scrolls normally
+    # below; the later frames call one saved accessor instead, which the host refuses because the
+    # wheel's pass has closed.
+    if save_scroll_ctx {
+        save_scroll_ctx = false
+        kept_scroll_ctx.set(ctx)
+    }
     # A wheel the mod takes never reaches the list under the point (#2326).
     if scroll_take_once {
         scroll_take_once = false
@@ -1251,4 +1347,90 @@ local _api_probe(ctx: OverlayRenderContext) {
         screen.add_text_field("probe_field", "p", 10, 10, 70, 20)
     }
     files.write_text("screen_api/after.txt", String.from_number(step))
+}
+
+# One saved input context call for the next probe step, if that step belongs to the kind of event
+# that asked: the click steps come first, then the key steps, then the scroll steps (#2379). The call
+# is on a context kept by an earlier press of the same kind, so the host refuses it and ends the
+# frame; the before marker records the step and the after marker only a call that returned.
+local _input_probe(step_first: number, step_count: number) {
+    # The three presses that keep a context have to have run before the probe starts: until then each
+    # step would fail on an empty Option rather than prove the host refuses a saved context.
+    if not kept_click_ctx.has() or not kept_key_ctx.has() or not kept_scroll_ctx.has() {
+        return
+    }
+    if input_ctx_step < step_first or input_ctx_step >= step_first + step_count {
+        return
+    }
+    step: number = input_ctx_step
+    input_ctx_step = step + 1
+    _stack_write("screen_probe/input_before.txt", String.from_number(step))
+    _saved_input_call(step)
+    _stack_write("screen_probe/input_after.txt", String.from_number(step))
+}
+
+# One saved input context accessor per step, in the order the saved-context test reads from the
+# markers: the 13 click calls, then the 6 key calls, then the 10 scroll calls (#2379). Each call is
+# on a context kept by an earlier click, key or wheel, whose pass has closed, so the host refuses it
+# and ends the frame before the after marker.
+local _saved_input_call(step: number) {
+    if step == 0 {
+        kept_click_ctx.unwrap().button()
+    } else if step == 1 {
+        kept_click_ctx.unwrap().shift()
+    } else if step == 2 {
+        kept_click_ctx.unwrap().mouse_x()
+    } else if step == 3 {
+        kept_click_ctx.unwrap().mouse_y()
+    } else if step == 4 {
+        kept_click_ctx.unwrap().screen_width()
+    } else if step == 5 {
+        kept_click_ctx.unwrap().screen_height()
+    } else if step == 6 {
+        kept_click_ctx.unwrap().gui_left()
+    } else if step == 7 {
+        kept_click_ctx.unwrap().gui_top()
+    } else if step == 8 {
+        kept_click_ctx.unwrap().gui_width()
+    } else if step == 9 {
+        kept_click_ctx.unwrap().gui_height()
+    } else if step == 10 {
+        kept_click_ctx.unwrap().carried_item()
+    } else if step == 11 {
+        kept_click_ctx.unwrap().delete_carried_item()
+    } else if step == 12 {
+        kept_click_ctx.unwrap().take()
+    } else if step == 13 {
+        kept_key_ctx.unwrap().key()
+    } else if step == 14 {
+        kept_key_ctx.unwrap().character()
+    } else if step == 15 {
+        kept_key_ctx.unwrap().repeat()
+    } else if step == 16 {
+        kept_key_ctx.unwrap().ctrl()
+    } else if step == 17 {
+        kept_key_ctx.unwrap().shift()
+    } else if step == 18 {
+        kept_key_ctx.unwrap().take()
+    } else if step == 19 {
+        kept_scroll_ctx.unwrap().delta()
+    } else if step == 20 {
+        kept_scroll_ctx.unwrap().mouse_x()
+    } else if step == 21 {
+        kept_scroll_ctx.unwrap().mouse_y()
+    } else if step == 22 {
+        kept_scroll_ctx.unwrap().screen_width()
+    } else if step == 23 {
+        kept_scroll_ctx.unwrap().screen_height()
+    } else if step == 24 {
+        kept_scroll_ctx.unwrap().gui_left()
+    } else if step == 25 {
+        kept_scroll_ctx.unwrap().gui_top()
+    } else if step == 26 {
+        kept_scroll_ctx.unwrap().gui_width()
+    } else if step == 27 {
+        kept_scroll_ctx.unwrap().gui_height()
+    } else {
+        kept_scroll_ctx.unwrap().take()
+    }
 }

@@ -1,0 +1,88 @@
+# The frame pass's drawing entry points report a bad argument and draw nothing (#2383). A refusal
+# ends the export at the call, so the coverage_frame block's frame pass makes one refused call per
+# pass, writing a before marker and, only when the call returned, an after marker. The test arms the
+# probe, waits for the last before marker and finds the after marker empty, which proves every call
+# was refused. A stack of zero copies and a box with an axis of no extent are accepted and draw
+# nothing instead, so their calls return and both markers step on. Only the smoketest host answers
+# these refusals the way the game does for a machine-readable argument, so the test runs there.
+frame_block: Option[BlockEntity] = Option.new()
+armed: bool = false
+soft_armed: bool = false
+waited: number = 0
+soft_waited: number = 0
+
+export init(ctx: TestInitContext) {
+    # The settle wait and the two probes' frame passes fit well inside the default 200: a refused
+    # probe makes one call per pass and an accepted one makes all its calls in one pass, so the
+    # largest wait is the 31 refused steps.
+    ctx.set_max_ticks(800)
+}
+
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "smoketest" {
+        return
+    }
+    if ctx.current_tick() == 0 {
+        _place(ctx)
+        ctx.not_done()
+        return
+    }
+    if not ctx.world_settled() {
+        ctx.not_done()
+        return
+    }
+    files: File = File.open(r"files")
+    if not armed {
+        # The writable directory outlives a run, so every marker starts empty.
+        files.write_text("bad_draw/before.txt", "")
+        files.write_text("bad_draw/after.txt", "")
+        frame_block.unwrap().set_saved_number("bad_draw", 1)
+        armed = true
+        ctx.not_done()
+        return
+    }
+    if not soft_armed {
+        before: string = files.read_text("bad_draw/before.txt").unwrap()
+        if before != "30" {
+            waited = waited + 1
+            ctx.assert(waited < 400, "The block entity's frame pass should refuse every probe call.")
+            ctx.not_done()
+            return
+        }
+        after: string = files.read_text("bad_draw/after.txt").unwrap()
+        ctx.assert(after == "", "Every refused draw should end the pass before the after marker is written.")
+        # The accepted calls run after the refused probe, so the refused number goes away first.
+        files.write_text("soft_draw/before.txt", "")
+        files.write_text("soft_draw/after.txt", "")
+        frame_block.unwrap().set_saved_number("bad_draw", 0)
+        frame_block.unwrap().set_saved_number("soft_draw", 1)
+        soft_armed = true
+        ctx.not_done()
+        return
+    }
+    before: string = files.read_text("soft_draw/before.txt").unwrap()
+    if before != "3" {
+        soft_waited = soft_waited + 1
+        ctx.assert(soft_waited < 200, "The accepted calls should step the probe to its last one.")
+        ctx.not_done()
+        return
+    }
+    after: string = files.read_text("soft_draw/after.txt").unwrap()
+    ctx.assert(after == "3", "An accepted call should return so the after marker is written.")
+    ctx.assert(frame_block.unwrap().get_saved_number("soft_draw") == 1, "The number should still be saved.")
+}
+
+local _place(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    ctx.set_box_radius(6)
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y()
+    z: number = origin.z()
+
+    level.place_block(x, y - 1.88, z + 3, "grug:coverage_frame")
+
+    be_opt: Option[BlockEntity] = level.get_block_entity(x, y - 1.88, z + 3)
+    ctx.assert(be_opt.has(), "The frame-rendered block should have a block entity.")
+    frame_block.set(be_opt.unwrap())
+}
