@@ -452,6 +452,26 @@ public final class GrugServerRun {
     }
 
     /**
+     * Points the height hold at the floor the game's own travel has put the player on, so a travel
+     * into another dimension does not lift them back to the height the run held in the dimension
+     * they left (#2278).
+     *
+     * <p>A test's {@code set_player_position} reaches the hold through {@link #moveToFeet}, and a
+     * travel is the other way the player reaches a new place without a test naming a height. The
+     * player is left where the travel put them: the height the hold then keeps is the destination's
+     * floor, half a block under a portal's feet, so the hold does not fight the game's own landing
+     * and the floor arm still answers a player below that floor. A destination with no floor under
+     * them, which a portal the game places always has, leaves no height to keep, and the height arm
+     * stays out of the way while they fall.
+     */
+    public static void retargetHoldAfterTravel(PlayerEntity player) {
+        GrugLinkArms.applyTo(
+                player,
+                ServerPlayerEntity.class,
+                serverPlayer -> HELD.moveTo(floorUnder(serverPlayer.world, serverPlayer)));
+    }
+
+    /**
      * Puts the player back on the ground the server's own world has under them.
      *
      * <p>A client that fell through the terrain while its chunks were arriving reports a position a
