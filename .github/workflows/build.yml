@@ -1456,6 +1456,11 @@ jobs:
         run: xvfb-run -a -s "-screen 0 1280x720x24 +extension RANDR +extension GLX" .github/scripts/run-multiplayer.sh ${{ matrix.loader }}
         env:
           GRUG_PREBUILT_GRUG_RS: ${{ github.workspace }}/.grug-ci/libgruggers.a
+          # The core runner honours this variable, but this job never set it, so a dispatch with
+          # `mods=coverage` still ran every mod's tests here: #2401's narrowed verification passed
+          # 951 tests per pass instead of the coverage suite alone (#2414). An empty input is what
+          # a pull request and a push to main carry, and it still runs every mod.
+          GRUG_CI_MODS: ${{ inputs.mods }}
           # The coverage suite takes about five minutes on b1.7.3-stationapi, and the 300 s cap
           # stopped it before its last tests while it was still passing them. The cap is the hang
           # detector rather than a second budget, so it leaves room for the suite's growth; the
