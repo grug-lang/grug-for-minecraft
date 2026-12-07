@@ -150,6 +150,11 @@ def layers():
             "GrugBlockDropAccess.class": klass(),
             "vanilla_names.txt": b"",
         },
+        "1.7.10-forge": {
+            "META-INF/MANIFEST.MF": b"Manifest-Version: 1.0\r\n\r\n",
+            "mcmod.info": b"[]",
+            "net/grug/minecraft/forge1710/GrugModLoader.class": klass(),
+        },
         "a1.1.2_01-ornithe": {
             **fabric_layer(
                 "net/grug/minecraft/ornithe/",
@@ -183,7 +188,11 @@ FORGE_LAYERS = {
         "minecraft": "1.20.6",
         "entrypoint": "net.grug.minecraft.forge.GrugModLoader",
         "mixins": "grug-1.20.6-forge.mixins.json",
-    }
+    },
+    "1.7.10-forge": {
+        "minecraft": "1.7.10",
+        "entrypoint": "net.grug.minecraft.forge1710.GrugModLoader",
+    },
 }
 
 CORE = {
@@ -238,6 +247,9 @@ class Fixture:
         (self.repo / "gradle.properties").write_text(f"mod_version={VERSION}\n")
         (self.repo / "loaders" / "1.20.6-forge" / "gradle.properties").write_text(
             "minecraft_version=1.20.6\n"
+        )
+        (self.repo / "loaders" / "1.7.10-forge" / "gradle.properties").write_text(
+            "minecraft_version=1.7.10\n"
         )
         (self.repo / "mods" / "examplemod").mkdir(parents=True)
         self.core = dict(CORE)
@@ -801,7 +813,9 @@ class ForgeFamilyTest(unittest.TestCase):
             universal_jar.JAVA_8, universal_jar.FORGE_MOD, universal_jar.NEOFORGE_MOD, b"grug"
         )
         problems = fixture.problems()
-        self.assertProblem(problems, "Forge 1.7.10 activates no layer, but should stop")
+        self.assertProblem(
+            problems, "Forge 1.7.10 activates no layer, but should activate 1.7.10-forge"
+        )
 
     def test_a_first_class_old_fml_can_read(self):
         fixture = Fixture(self)
@@ -961,6 +975,7 @@ class UnsupportedGameTest(unittest.TestCase):
         self.assertEqual(universal_jar.activate(jar, games["Forge 1.21.1"]), universal_jar.REPORTS)
         self.assertEqual(universal_jar.activate(jar, games["Forge 1.12.2"]), universal_jar.REPORTS)
         self.assertEqual(universal_jar.activate(jar, games["Forge 1.6.4"]), [])
+        self.assertEqual(universal_jar.activate(jar, games["Forge 1.7.10"]), ["1.7.10-forge"])
 
 
 class VersionCheckTest(unittest.TestCase):
@@ -1360,7 +1375,7 @@ class SmokeTest(unittest.TestCase):
 
     def test_the_matrix(self):
         matrix = universal_jar.smoke_matrix()
-        self.assertEqual(len(matrix), 9)
+        self.assertEqual(len(matrix), 8)
         self.assertIn({"game": "Forge 1.21.1", "recipe": "forge-1.21.1"}, matrix)
         self.assertTrue(all(g.expect is None for g in universal_jar.GAMES if g.smoke))
 

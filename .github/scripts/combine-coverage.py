@@ -267,6 +267,10 @@ EXCLUDED_CLASSES = {
     # its block-entity NBT accessor and the name table its tests reach are measured like every other
     # loader's, now that the loader contributes exec data (#580).
     "mod_Grug",
+    # 1.7.10 Forge's adapter is the skeleton that lands with #2438: the 91 methods no port needs yet
+    # throw, so the gate would count them missed. It joins the measured set when the port that calls
+    # each one lands, like every other loader's adapter.
+    "Forge1710Adapter",
     # The client halves split out of mod_Grug for the dedicated server (#166): the render hook FML
     # calls and the registrations only a client makes. Same reason as mod_Grug.
     "GrugClientMod",

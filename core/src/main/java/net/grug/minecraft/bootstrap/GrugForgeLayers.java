@@ -36,6 +36,19 @@ public final class GrugForgeLayers {
     /** Forge's loader class, which reports the game it launched from Forge 1.17 on. */
     static final String FML_LOADER = "net.minecraftforge.fml.loading.FMLLoader";
 
+    /**
+     * FML's loader class before 1.17, which holds the Minecraft version as a constant. FML 1.7.10
+     * to 1.12.2 have it; 1.13 replaced it, which is why {@link #FML_LOADER} answers nothing there.
+     */
+    static final String FML_LOADER_LEGACY = "cpw.mods.fml.common.Loader";
+
+    /**
+     * FML's launch handler before 1.17, whose static {@code side()} is the side the game was
+     * launched on. {@code FMLCommonHandler.instance().getSide()} needs the sided handler FML sets
+     * after the tweaker, while this field is set by the tweaker itself.
+     */
+    static final String FML_LAUNCH_HANDLER_LEGACY = "cpw.mods.fml.relauncher.FMLLaunchHandler";
+
     /** Opens a resource of the grug jar by its name, or answers null for a missing one. */
     interface Resources {
         InputStream open(String name);
@@ -53,6 +66,11 @@ public final class GrugForgeLayers {
         public final String loader;
         public final String minecraft;
         public final String entrypoint;
+
+        /**
+         * The layer's mixin config, or null for a layer that has none such as 1.7.10's: Forge
+         * 1.7.10 ships no Mixin, and the universal jar does not bundle it.
+         */
         public final String mixins;
 
         Layer(String loader, String minecraft, String entrypoint, String mixins) {
@@ -84,19 +102,25 @@ public final class GrugForgeLayers {
 
     /** The table in this jar, against the game Forge launched. */
     public static GrugForgeLayers load() {
-        return new GrugForgeLayers(read(JAR, TABLE), game(FML_LOADER));
+        List<Layer> layers = read(JAR, TABLE);
+        Game game = game(FML_LOADER);
+        if (game == null) {
+            game = legacyGame();
+        }
+        return new GrugForgeLayers(layers, game);
     }
 
     static List<Layer> read(Resources jar, String table) {
         List<Layer> layers = new ArrayList<>();
         for (Map.Entry<String, JsonElement> entry : readJson(jar, table).entrySet()) {
             JsonObject layer = entry.getValue().getAsJsonObject();
+            JsonElement mixins = layer.get("mixins");
             layers.add(
                     new Layer(
                             entry.getKey(),
                             layer.get("minecraft").getAsString(),
                             layer.get("entrypoint").getAsString(),
-                            layer.get("mixins").getAsString()));
+                            mixins == null || mixins.isJsonNull() ? null : mixins.getAsString()));
         }
         return Collections.unmodifiableList(layers);
     }
@@ -137,6 +161,37 @@ public final class GrugForgeLayers {
             return new Game(minecraft, "CLIENT".equals(((Enum<?>) dist).name()));
         } catch (ReflectiveOperationException e) {
             throw Grug.fatal("Forge's " + fmlLoader + " reports no Minecraft version or side", e);
+        }
+    }
+
+    /**
+     * The game FML launched before 1.17, or null when this is not an FML game or its loader class
+     * is absent: Forge 1.13 to 1.16 moved to {@link #FML_LOADER}, which reports no version there,
+     * and every other loader has neither class.
+     */
+    static Game legacyGame() {
+        return legacyGame(FML_LOADER_LEGACY, FML_LAUNCH_HANDLER_LEGACY);
+    }
+
+    static Game legacyGame(String loader, String launchHandler) {
+        Class<?> loaderClass;
+        Object side;
+        try {
+            loaderClass = Class.forName(loader);
+        } catch (ClassNotFoundException e) {
+            return null;
+        }
+        try {
+            String minecraft = (String) loaderClass.getField("MC_VERSION").get(null);
+            side = Class.forName(launchHandler).getMethod("side").invoke(null);
+            if (side == null) {
+                throw Grug.fatal(launchHandler + ".side() reports no side");
+            }
+            return new Game(minecraft, "CLIENT".equals(((Enum<?>) side).name()));
+        } catch (NoSuchFieldException | NoSuchMethodException | ClassNotFoundException e) {
+            return null;
+        } catch (IllegalAccessException | InvocationTargetException e) {
+            throw Grug.fatal("FML's " + loader + " reports no Minecraft version or side", e);
         }
     }
 

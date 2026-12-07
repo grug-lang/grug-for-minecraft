@@ -138,6 +138,26 @@ def mcp_srg(deobfuscation: bytes, mcp_zip: Path) -> bytes:
     return out.getvalue().encode()
 
 
+def reobf_srg(mcp: bytes) -> bytes:
+    """The MCP -> SRG mapping a mod jar is reobfuscated with.
+
+    A mod compiled against the dev jars names members the way a player's MCP workspace does, and FML
+    loads a jar that names them the way ForgeGradle's reobf task leaves them, which is SRG. So this
+    is the mapping above, inverted: the descriptor disambiguates two SRG names that share an MCP
+    one, so only a member with an identical signature can collide, which is the same member.
+    """
+    out = io.StringIO()
+    for line in mcp.decode("utf-8").splitlines():
+        parts = line.split(" ")
+        if parts[0] == "FD:" and len(parts) == 3:
+            out.write(f"FD: {parts[2]} {parts[1]}\n")
+        elif parts[0] == "MD:" and len(parts) == 5:
+            out.write(f"MD: {parts[3]} {parts[2]} {parts[1]} {parts[4]}\n")
+        else:
+            raise SystemExit(f"the SRG to MCP mapping has an unexpected line: {line}")
+    return out.getvalue().encode()
+
+
 def read_csv(data: bytes, names: set[str], name: str) -> dict[str, str]:
     if name not in names:
         raise SystemExit(f"the MCP archive has no {name}")
@@ -220,6 +240,8 @@ def main(argv: list[str]) -> int:
     srg_file.write_bytes(deobfuscation)
     mcp_file = out / "srg-to-mcp.srg"
     mcp_file.write_bytes(mcp_srg(deobfuscation, mcp_zip))
+    reobf_file = out / "mcp-to-srg.srg"
+    reobf_file.write_bytes(reobf_srg(mcp_file.read_bytes()))
     log(
         f"{len(deobfuscation.splitlines())} obfuscated-to-SRG lines, {len(mcp_file.read_text().splitlines())} SRG-to-MCP lines"
     )

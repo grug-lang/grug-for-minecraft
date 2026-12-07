@@ -144,6 +144,28 @@ public final class GrugCoverage implements GrugTestRunner.CoverageRecorder {
     }
 
     /**
+     * Writes what the boot reached, for a run that ends before the runner starts its first test,
+     * such as a boot-only CI run. The boot segment is the one the runner would cut there.
+     */
+    public void bootFinished() {
+        if (agent != null) {
+            cutSegment();
+        }
+    }
+
+    /**
+     * Records the boot for a run that stops before the test runner exists, when this JVM was told
+     * where to write its coverage. A run with no agent and no directory, such as a manual game or a
+     * unit test, has nothing to record, so it says nothing.
+     */
+    public static void recordBootIfConfigured() {
+        if (System.getProperty(DIRECTORY_PROPERTY) == null) {
+            return;
+        }
+        fromEnvironment().bootFinished();
+    }
+
+    /**
      * The file-name label of a segment: the boot stays {@code boot}, and a test's path has its
      * slashes flattened, so {@code coverage/tests/a-Test.grug} is the file {@code
      * NNN-coverage.tests.a-Test.grug.<ext>}. Flattening is a bijection for the paths the runner

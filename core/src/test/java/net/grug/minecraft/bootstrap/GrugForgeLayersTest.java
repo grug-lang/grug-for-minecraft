@@ -25,6 +25,7 @@ class GrugForgeLayersTest {
     void restoreFakeGame() {
         FakeFmlLoader.minecraft = "1.20.6";
         FakeFmlLoader.dist = FakeFmlLoader.Dist.CLIENT;
+        FakeLegacyLaunchHandler.side = FakeLegacyLaunchHandler.Side.CLIENT;
         FakeLayerEntry.constructed = 0;
     }
 
@@ -34,12 +35,13 @@ class GrugForgeLayersTest {
 
     @Test
     void readsEveryLayerOfTheTable() {
-        assertEquals(2, LAYERS.size());
+        assertEquals(3, LAYERS.size());
         GrugForgeLayers.Layer layer = LAYERS.get(0);
         assertEquals("fake-forge", layer.loader);
         assertEquals("1.20.6", layer.minecraft);
         assertEquals("net.grug.minecraft.bootstrap.FakeLayerEntry", layer.entrypoint);
         assertEquals("bootstrap/fake.mixins.json", layer.mixins);
+        assertNull(LAYERS.get(2).mixins);
     }
 
     @Test
@@ -50,6 +52,10 @@ class GrugForgeLayersTest {
         List<GrugForgeLayers.Layer> shipped =
                 GrugForgeLayers.read(GrugForgeLayers.JAR, GrugForgeLayers.TABLE);
         assertEquals("1.20.6-forge", shipped.get(0).loader);
+        assertEquals("1.7.10-forge", shipped.get(1).loader);
+        assertEquals("1.7.10", shipped.get(1).minecraft);
+        // Forge 1.7.10 ships no Mixin, so its layer has no config to start.
+        assertNull(shipped.get(1).mixins);
     }
 
     @Test
@@ -107,6 +113,56 @@ class GrugForgeLayersTest {
                         IllegalStateException.class,
                         () -> GrugForgeLayers.game(SidelessFmlLoader.class.getName()));
         assertTrue(error.getMessage().contains("no Minecraft version or side"));
+    }
+
+    @Test
+    void readsTheGameLegacyFmlReports() {
+        GrugForgeLayers.Game game =
+                GrugForgeLayers.legacyGame(
+                        FakeLegacyLoader.class.getName(), FakeLegacyLaunchHandler.class.getName());
+        assertEquals("1.7.10", game.minecraft);
+        assertTrue(game.client);
+        FakeLegacyLaunchHandler.side = FakeLegacyLaunchHandler.Side.SERVER;
+        assertFalse(
+                GrugForgeLayers.legacyGame(
+                                FakeLegacyLoader.class.getName(),
+                                FakeLegacyLaunchHandler.class.getName())
+                        .client);
+    }
+
+    @Test
+    void aGameWithoutLegacyFmlIsNone() {
+        assertNull(
+                GrugForgeLayers.legacyGame(
+                        "net.grug.minecraft.bootstrap.Absent",
+                        FakeLegacyLaunchHandler.class.getName()));
+        assertNull(
+                GrugForgeLayers.legacyGame(
+                        FakeFmlLoader.class.getName(), FakeLegacyLaunchHandler.class.getName()));
+        assertNull(
+                GrugForgeLayers.legacyGame(
+                        FakeLegacyLoader.class.getName(), FakeFmlLoader.class.getName()));
+    }
+
+    @Test
+    void aFailingLegacySideIsAnInvariant() {
+        FakeLegacyLaunchHandler.side = null;
+        IllegalStateException sideless =
+                assertThrows(
+                        IllegalStateException.class,
+                        () ->
+                                GrugForgeLayers.legacyGame(
+                                        FakeLegacyLoader.class.getName(),
+                                        FakeLegacyLaunchHandler.class.getName()));
+        assertTrue(sideless.getMessage().contains("reports no side"));
+        IllegalStateException thrown =
+                assertThrows(
+                        IllegalStateException.class,
+                        () ->
+                                GrugForgeLayers.legacyGame(
+                                        FakeLegacyLoader.class.getName(),
+                                        ThrowingLegacyLaunchHandler.class.getName()));
+        assertTrue(thrown.getMessage().contains("reports no Minecraft version or side"));
     }
 
     @Test

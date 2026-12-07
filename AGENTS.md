@@ -235,10 +235,10 @@ build batch with `./gradlew --stop` in that loader's directory.
   server exec data predated a core change rather than because of the golden. The 35 jobs are a large
   share of the 60 shared slots, and none can be dropped: a capture is drawn per loader, and
   `universal_jar.py check` needs a layer for every `loaders/` directory, so an installed job cannot
-  start without all five layers and the release jar.
+  start without all six layers and the release jar.
 - A pull request also runs the dedicated-server leg of each loader whose own code its diff touches
   (`dedicated-needed.py --loaders`, #1601, #1656): none for a diff that reaches no loader, one for a
-  single loader, two for shared or Ornithe code and all five for `core/`, the API, `mods/coverage`,
+  single loader, two for shared or Ornithe code and all six for `core/`, the API, `mods/coverage`,
   a mod test that calls a host function the joined client answers (#1706) or a doubt, since such a
   test can fail on a dedicated leg a client leg passes. A pull request also builds
   `layer-<loader>` for each Ornithe loader whose dedicated leg runs (`layer-selection.py`), since
@@ -449,7 +449,7 @@ and the server classes name only the shared one, because a client type on that p
 with `NoClassDefFoundError` (#1246).
 
 - `run-loader.sh` is the only supported way: it resets `run/saves`, sets `GRUG_CI=true`, and
-  publishes `grug-core` to `build/maven` first, which the four standalone loaders resolve. The 1.2.5
+  publishes `grug-core` to `build/maven` first, which the five standalone loaders resolve. The 1.2.5
   loader fetches the pinned 170 MB MCP snapshot into `loaders/1.2.5-forge/mcp125`, which a CI cache
   entry restores; pass `-Pgrug.mcpSnapshot=<path>` to point local iteration at an existing tree.
 - `GRUG_CI_MODS=a,b` (the `mods` input of `gh workflow run build.yml`) loads every mod but runs only
