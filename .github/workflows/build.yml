@@ -505,7 +505,15 @@ jobs:
             echo "Skipping the dedicated-server legs and the layer jobs: every changed path is outside what a loader compiles, so no class a test measures changed, so no coverage can move."
             echo "dedicated=false" >> "$GITHUB_OUTPUT"
             echo "loaders=[]" >> "$GITHUB_OUTPUT"
-            echo "layer=[]" >> "$GITHUB_OUTPUT"
+            # The installed launch does reach the installed jobs (#2118), and a scripts-tier pull
+            # request that changes it has a non-empty installed matrix: universal needs one layer per
+            # loaders/ directory, so the matrix is computed even on this path. A version bump and a
+            # prose diff carry no installed job, and that is the only case left with no layer.
+            if [ "$INSTALLED" = '[]' ]; then
+              echo "layer=[]" >> "$GITHUB_OUTPUT"
+            else
+              echo "layer=$(python3 .github/scripts/layer-selection.py "$EVENT" "$MATRIX" "[]" "$INSTALLED" "$COEXISTENCE")" >> "$GITHUB_OUTPUT"
+            fi
             exit 0
           fi
           # A pull request and a push (#1601) read their diff against the base commit the steps above
