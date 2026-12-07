@@ -192,7 +192,8 @@ public final class GrugSendBuffer {
             System.out.println(
                     "[GRUG CI] The world ran on after "
                             + pausedPolls
-                            + " polls of waiting, with the joined client's connection holding "
+                            + (pausedPolls == 1 ? " poll" : " polls")
+                            + " of waiting, with the joined client's connection holding "
                             + queuedBytes
                             + " bytes.");
             ranOnReported = true;

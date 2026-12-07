@@ -208,6 +208,30 @@ class GrugSendBufferTest {
     }
 
     @Test
+    void aDrainSharesThePauseBudgetTheAdvanceAlreadySpent() {
+        GrugSendBuffer buffer = ciRun();
+        AtomicInteger queued = new AtomicInteger(OVER_THE_MARK);
+        Steps steps = new Steps();
+        AtomicInteger polls = new AtomicInteger();
+        int spent = GrugSendBuffer.MAX_PAUSE_POLLS / 2;
+
+        for (int tick = 0; tick < spent; tick++) {
+            assertEquals(0, buffer.advance(queued::get, 1, steps), "tick " + tick);
+        }
+
+        // The budget belongs to the pause and not to the call: the drain gets what the ticks left,
+        // not a full MAX_PAUSE_POLLS of its own.
+        assertFalse(buffer.drain(queued::get, nanos -> polls.incrementAndGet()));
+        assertEquals(GrugSendBuffer.MAX_PAUSE_POLLS - spent, polls.get());
+        assertEquals(0, steps.ran);
+
+        // And it does not hand the budget back half spent: the pause stays over until the backlog
+        // drops below the mark.
+        assertFalse(buffer.drain(queued::get, nanos -> polls.incrementAndGet()));
+        assertEquals(GrugSendBuffer.MAX_PAUSE_POLLS - spent, polls.get());
+    }
+
+    @Test
     void theThreeRunsFillTheSpaceBetweenTheMarkAndTheDrop() {
         assertEquals(GrugSendBuffer.GAME_DROP_BYTES, FIRST_RUN_QUEUED + FIRST_RUN_ADDED);
         assertEquals(GrugSendBuffer.GAME_DROP_BYTES, SECOND_RUN_QUEUED + SECOND_RUN_ADDED);
