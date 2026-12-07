@@ -1,6 +1,7 @@
-# Covers the string entries' edges (#2327): a substring of a multi-byte character, a case fold that
-# meets a code point outside ASCII, a hexadecimal number read with the p Java's parser wants and
-# refused without it, and an integer read far enough past an int that the read stops early.
+# Covers the string entries' edges (#2327): a substring of a multi-byte character, an ASCII case
+# pair both ways plus a pair of different accented letters, a hexadecimal number read with the p
+# Java's parser wants and refused without it, and an integer read far enough past an int that the
+# read stops early.
 export tick(ctx: TestTickContext) {
     if me.loader_name() != "smoketest" {
         return
@@ -8,9 +9,18 @@ export tick(ctx: TestTickContext) {
     e_acute: string = String.from_character(233)
     ctx.assert(String.substring(e_acute, 0, 1) == e_acute, "A one character substring of a two byte character should be the character.")
 
-    e_acute_upper: string = String.from_character(201)
-    ctx.assert(not String.equals_ignore_case(e_acute, e_acute_upper), "Two different accented letters should not match.")
-    ctx.assert(String.equals_ignore_case(e_acute, e_acute), "A character should match itself.")
+    # An accented case pair cannot be asserted here: this host folds ASCII alone, while the loaders
+    # fold the whole of Unicode, so the pair would pin this host's answer rather than theirs. The
+    # Java unit test covers a pair outside ASCII, and an ASCII pair folds the same way in both. The
+    # accented pair below is not a case pair, so both folds answer it false, and it takes the
+    # reader's two byte path.
+    lower_a: string = String.from_character(97)
+    upper_a: string = String.from_character(65)
+    ctx.assert(String.equals_ignore_case(lower_a, upper_a), "A case pair should be equal ignoring case.")
+    other: string = String.from_character(98)
+    ctx.assert(not String.equals_ignore_case(lower_a, other), "Two different letters should not match.")
+    e_grave: string = String.from_character(232)
+    ctx.assert(not String.equals_ignore_case(e_acute, e_grave), "Two different accented letters should not match.")
 
     ctx.assert(String.to_number("0x1p3").unwrap() == 8, "A hexadecimal float should read.")
     ctx.assert(not String.to_number("0x10").has(), "A hexadecimal text without a p should be refused.")

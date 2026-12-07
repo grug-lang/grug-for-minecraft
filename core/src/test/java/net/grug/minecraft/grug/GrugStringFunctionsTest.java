@@ -1,6 +1,7 @@
 package net.grug.minecraft.grug;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -50,6 +51,14 @@ class GrugStringFunctionsTest {
         assertTrue(HostFunctions.substringProblem("abc", 0.5, 2).contains("whole numbers"));
         assertTrue(HostFunctions.substringProblem("abc", 0, 2.5).contains("whole numbers"));
         assertTrue(HostFunctions.substringProblem("abc", Double.NaN, 2).contains("whole"));
+    }
+
+    @Test
+    void aCasePairOutsideAsciiFoldsAsJavaFoldsIt() {
+        // The smoketest folds ASCII alone, so a coverage test cannot assert this pair; the language
+        // contract is Java's own fold, which matches e acute with its upper case (#2365).
+        assertTrue(HostFunctions.String_equals_ignore_case("\u00e9", "\u00c9"));
+        assertFalse(HostFunctions.String_equals_ignore_case("\u00e9", "\u00e8"));
     }
 
     @Test
