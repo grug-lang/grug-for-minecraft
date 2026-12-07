@@ -47,15 +47,16 @@ export tick(ctx: TestTickContext) {
         return
     }
 
+    # The space bar is a key with no unshifted punctuation symbol above it, so its shifted press types
+    # the space itself rather than looking one up. The press is asked before the error because the
+    # error ends the test, and before the 1.20.6 branch below because that branch closes the screen
+    # and a press needs one open.
+    ctx.press_screen_key(32, false, true, true)
     if me.loader_name() == "1.20.6-forge" {
         ctx.assert(not ctx.press_screen_key(256, false, false, true), "Escape should be left to the overlay.")
         ctx.assert(not ctx.screen_open(), "Escape should close the screen.")
         ctx.close_screen()
     }
-    # The space bar is a key with no unshifted punctuation symbol above it, so its shifted press types
-    # the space itself rather than looking one up. The press is asked before the error because the
-    # error ends the test.
-    ctx.press_screen_key(32, false, true, true)
     # A number that names no key and types no character presses nothing on any screen, so the error
     # is asked for last, after Escape has closed the screen on 1.20.6: the error it raises aborts the
     # test, which expecting it turns into a pass.
