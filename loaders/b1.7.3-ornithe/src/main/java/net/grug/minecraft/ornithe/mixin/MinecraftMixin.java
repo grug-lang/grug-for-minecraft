@@ -3,6 +3,8 @@ package net.grug.minecraft.ornithe.mixin;
 import net.grug.minecraft.core.GrugConnectAddress;
 import net.grug.minecraft.core.GrugGameKeyQueue;
 import net.grug.minecraft.core.GrugMissingClientMod;
+import net.grug.minecraft.core.ModLoaderAdapter;
+import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugOwnedScreen;
 import net.grug.minecraft.grug.GrugOwnedScreens;
 import net.grug.minecraft.ornithe.ClientOrnitheAdapter;
@@ -52,6 +54,10 @@ public abstract class MinecraftMixin implements GrugClientAccess {
     private final GrugClientHooks grug$hooks =
             new GrugClientHooks(
                     (Minecraft) (Object) this, this, "Minecraft Beta 1.7.3 - Ornithe with grug");
+
+    // Whether this client has read GRUG_CI_CLIENT_GAME_SPEED, so it is read once rather than every
+    // tick. See grug$applyJoinedGameSpeed.
+    @Unique private boolean grug$joinedGameSpeedApplied;
 
     static {
         // fabric.mod.json does not depend on osl-keybinds, because a dedicated server cannot load
@@ -109,8 +115,50 @@ public abstract class MinecraftMixin implements GrugClientAccess {
         return GrugGameKeyQueue.eventKeyState(Keyboard.getEventKeyState());
     }
 
+    /**
+     * Runs the joined client's clock at the test speed when the harness asks for it (#2395).
+     *
+     * <p>The dedicated leg launches the client without {@code GRUG_CI}, because a client with it
+     * opens a world of its own and runs tests instead of joining, and that is also what leaves its
+     * timer at real time while the server beside it runs at the runner's speed. {@code
+     * run-multiplayer.sh} sets {@code GRUG_CI_CLIENT_GAME_SPEED} for the client alone, which runs
+     * the timer {@code Minecraft.run} takes the world's ticks from at the same multiplier a
+     * client-only leg gets from {@link GrugClientHooks#setGameSpeed}, without a runner: nothing
+     * restores it, because no runner owns this client. Unset, the client is unchanged, so every
+     * other run of the game is untouched.
+     *
+     * <p>The value is a whole number of at least 1, capped at {@link
+     * ModLoaderAdapter#CLIENT_TICKS_PER_FRAME}, the most ticks the version's timer hands out for
+     * one frame, so a larger value buys nothing and the printed line names the speed applied. A
+     * value of 1 leaves the clock at real time, which is how a control arm keeps the same tree. A
+     * value below 1, or one that is not a whole number, is fatal rather than ignored, like {@code
+     * GRUG_CI_MAX_GAME_SPEED}, because a run that quietly used another speed than the one asked for
+     * cannot be described.
+     */
+    @Unique
+    private void grug$applyJoinedGameSpeed() {
+        if (grug$joinedGameSpeedApplied) return;
+        grug$joinedGameSpeedApplied = true;
+        String requested = System.getenv("GRUG_CI_CLIENT_GAME_SPEED");
+        if (requested == null || requested.isEmpty()) return;
+        int requestedSpeed;
+        try {
+            requestedSpeed = Integer.parseInt(requested);
+        } catch (NumberFormatException e) {
+            throw Grug.fatal("GRUG_CI_CLIENT_GAME_SPEED is not a whole number: " + requested);
+        }
+        if (requestedSpeed < 1) {
+            throw Grug.fatal("GRUG_CI_CLIENT_GAME_SPEED has to be 1 or more, but is " + requested);
+        }
+        if (requestedSpeed == 1) return;
+        int speed = Math.min(requestedSpeed, (int) ModLoaderAdapter.CLIENT_TICKS_PER_FRAME);
+        GrugClientHooks.setGameSpeed(speed);
+        System.out.println("[GRUG CI] Joined client game speed " + speed + "x");
+    }
+
     @Inject(method = "tick", at = @At("HEAD"))
     private void grug$onClientTick(CallbackInfo ci) {
+        grug$applyJoinedGameSpeed();
         // A world reload the runner asked for at a repeat boundary is performed here, before this
         // tick's runner tick, so no test starts inside the call that replaced the world. See
         // #2145.

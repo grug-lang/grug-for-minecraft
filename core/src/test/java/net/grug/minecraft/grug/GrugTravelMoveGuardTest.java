@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import net.grug.minecraft.core.ModLoaderAdapter;
+
 import org.junit.jupiter.api.Test;
 
 /** Covers every transition of {@link GrugTravelMoveGuard}. */
@@ -62,6 +64,51 @@ class GrugTravelMoveGuardTest {
     }
 
     @Test
+    void inLimitMovesDuringAWaitDoNotDisarm() {
+        GrugTravelMoveGuard guard = new GrugTravelMoveGuard();
+        guard.arm();
+
+        // A calm run already under way when the wait starts must not be finished by it: the client
+        // sends that many times as many moves for the same wait, and they are its convergence, not
+        // its end. Without the reset in endWait, the run below would count its first post-wait move
+        // toward this one and disarm a move early.
+        for (int move = 1; move < GrugTravelMoveGuard.CALM; move++) {
+            assertFalse(guard.calmMove());
+        }
+        guard.beginWait();
+
+        // The wait's own moves are skipped, however many of them the client sends.
+        int moves = (int) (GrugTravelMoveGuard.CALM * ModLoaderAdapter.CLIENT_TICKS_PER_FRAME);
+        for (int move = 0; move < moves; move++) {
+            assertFalse(guard.calmMove());
+            assertTrue(guard.armed());
+        }
+
+        // The wait's end starts the run afresh, so the calm moves after it disarm the travel.
+        guard.endWait();
+        for (int move = 1; move < GrugTravelMoveGuard.CALM; move++) {
+            assertFalse(guard.calmMove());
+        }
+        assertTrue(guard.calmMove());
+        assertFalse(guard.armed());
+    }
+
+    @Test
+    void aFarMoveDuringAWaitIsStillAnswered() {
+        GrugTravelMoveGuard guard = new GrugTravelMoveGuard();
+        guard.arm();
+        guard.beginWait();
+
+        assertEquals(GrugTravelMoveGuard.Answer.FIRST_DESTINATION, guard.farMove());
+        guard.endWait();
+        // A second wait starts, and the calm moves of the first wait never spent the budget.
+        guard.beginWait();
+        assertEquals(GrugTravelMoveGuard.Answer.DESTINATION, guard.farMove());
+        guard.endWait();
+        assertTrue(guard.armed());
+    }
+
+    @Test
     void aFarMoveRestartsTheInLimitRun() {
         GrugTravelMoveGuard guard = new GrugTravelMoveGuard();
         guard.arm();
@@ -103,6 +150,31 @@ class GrugTravelMoveGuardTest {
         }
         assertTrue(travelled.calmMove());
         assertFalse(travelled.armed());
+    }
+
+    @Test
+    void aSnapOrRestoreTeleportUsesTheSameBudgetAndCalmRun() {
+        // The adapter arms before the runner's snap, its restore and a test's own position move,
+        // which have no destination wait and no failure path (#2407). This covers the state it
+        // puts the guard in. The wiring itself is the loader's, and no committed test can drive the
+        // 15 ms move burst that makes it necessary.
+        GrugTravelMoveGuard guard = new GrugTravelMoveGuard();
+        guard.arm();
+
+        assertEquals(GrugTravelMoveGuard.Answer.FIRST_DESTINATION, guard.farMove());
+        for (int move = 1; move < GrugTravelMoveGuard.MOVES; move++) {
+            assertEquals(GrugTravelMoveGuard.Answer.DESTINATION, guard.farMove());
+        }
+        // Past the budget the game's own distance check and kick apply, exactly as for a travel.
+        assertEquals(GrugTravelMoveGuard.Answer.NONE, guard.farMove());
+
+        // The ordinary moves after the burst disarm the tolerance, so a later desync still kicks.
+        for (int move = 1; move < GrugTravelMoveGuard.CALM; move++) {
+            assertFalse(guard.calmMove());
+        }
+        assertTrue(guard.calmMove());
+        assertFalse(guard.armed());
+        assertEquals(GrugTravelMoveGuard.Answer.NONE, guard.farMove());
     }
 
     @Test

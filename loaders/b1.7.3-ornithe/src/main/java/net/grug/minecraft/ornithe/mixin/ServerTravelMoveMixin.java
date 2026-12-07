@@ -15,17 +15,18 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Answers, rather than kicks for, a move far from the teleport target while a test's dimension
- * travel is armed (#2242).
+ * Answers, rather than kicks for, a move far from the teleport target while a server teleport of
+ * the joined test player is armed (#2242, #2407).
  *
  * <p>Beta 1.7.3's {@code ServerPlayNetworkHandler.handlePlayerMove} disconnects a client whose move
  * is more than ten blocks from the target the travel's teleport set. The joined client replaces its
  * player at the destination's world spawn after it answers the respawn, and the moves it reports
  * while it does are far from the server's position, so a dispatch slow enough to keep them in
- * flight past the teleport's answer reads the burst as a hack and kicks the test player (#2273).
- * The arm is set only by {@link
- * net.grug.minecraft.ornithe.ServerOrnitheAdapter#setDimensionForTest}, right before the game's own
- * travel, so an ordinary client's check is unchanged.
+ * flight past the teleport's answer reads the burst as a hack and kicks the test player (#2273). A
+ * joined client at the test speed has the same moves in flight when the runner snaps it before a
+ * test or restores it after one, which is why every server teleport of the joined player arms the
+ * tolerance (#2407). The arm is set only by the test adapter, so an ordinary client's check is
+ * unchanged.
  *
  * <p>A far move is answered with the destination again, the same resync the vanilla path sends,
  * rather than swallowed: each queued spawn move then converges on the destination instead of
@@ -48,8 +49,18 @@ public abstract class ServerTravelMoveMixin implements GrugServerTravelArmed {
     public abstract void teleport(double x, double y, double z, float yaw, float pitch);
 
     @Override
-    public void grug$armDimensionTravel() {
+    public void grug$armServerTeleport() {
         grug$travel.arm();
+    }
+
+    @Override
+    public void grug$beginDimensionTravelWait() {
+        grug$travel.beginWait();
+    }
+
+    @Override
+    public void grug$endDimensionTravelWait() {
+        grug$travel.endWait();
     }
 
     @Override
@@ -87,7 +98,7 @@ public abstract class ServerTravelMoveMixin implements GrugServerTravelArmed {
         }
         if (answer == GrugTravelMoveGuard.Answer.FIRST_DESTINATION) {
             ServerPlayNetworkHandler.LOGGER.info(
-                    "answered a move over the limit for a test dimension travel (#2242)");
+                    "answered a move over the limit after a test's server teleport (#2242, #2407)");
         }
         teleport(teleportTargetX, teleportTargetY, teleportTargetZ, player.yaw, player.pitch);
         ci.cancel();

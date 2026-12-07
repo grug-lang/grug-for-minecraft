@@ -1,30 +1,43 @@
 package net.grug.minecraft.grug;
 
 /**
- * The state machine that lets a test's dimension travel answer the joined client's queued moves
- * instead of letting the game kick it (#2242, #2241).
+ * The state machine that lets a server teleport of the joined test player answer the moves it left
+ * queued instead of letting the game kick it (#2242, #2241, #2407).
  *
  * <p>A dimension change sends a respawn and a teleport. The client replaces its player at the new
  * level's world spawn, and the moves it reports while it does are farther than the game's own
- * distance limit from the teleport target. Arming a travel lets the loader answer up to {@value
- * #MOVES} such moves with the destination again, the same resync the game's own path sends, so the
- * burst converges instead of ending in a kick.
+ * distance limit from the teleport target. The runner's snap before a test and its restore after
+ * one teleport the joined player the same way from the handler's side, and a joined client at the
+ * test speed still has moves in flight when they land (#2407). Arming a teleport lets the loader
+ * answer up to {@value #MOVES} such moves with the destination again, the same resync the game's
+ * own path sends, so the burst converges instead of ending in a kick.
  *
  * <p>{@value #CALM} in-limit moves in a row disarm the travel, whether or not a far move was
- * answered. The count runs from the moment of arming, not only after the first answer, so a travel
- * whose client never raced is disarmed by its ordinary moves instead of staying armed and masking a
- * later desync; a far move restarts the run. The loader also disarms a travel that fails before the
- * client reaches the destination, so a failed exit cannot leave the guard armed either, and a
- * client that sends no moves at all never triggers the guard, so a silent client answers nothing.
- * The answer to the travel's own teleport is an in-limit move, and a racing client's queued spawn
- * moves follow it, so one in-limit move cannot end the travel. The loader's exit calls {@link
- * #disarmUnless(boolean)} on every path, and the condition it applies is unit-tested here.
+ * answered, so a travel whose client never raced is disarmed by its ordinary moves instead of
+ * staying armed and masking a later desync; a far move restarts the run. The run does not count
+ * while the loader waits for the client ({@link #beginWait()} to {@link #endWait()}): the client's
+ * ordinary moves during the wait are its convergence, and a joined client that runs at the test
+ * speed sends several times as many of them for the same travel, so counting them disarmed the
+ * guard before the burst the wait leaves queued (#2395). {@link #endWait()} starts the run afresh,
+ * so the burst's first calm move after it is what begins to prove the travel is over. The loader
+ * also disarms a travel that fails before the client reaches the destination, so a failed exit
+ * cannot leave the guard armed either, and a client that sends no moves at all never triggers the
+ * guard, so a silent client answers nothing. The answer to the travel's own teleport is an in-limit
+ * move, and a racing client's queued spawn moves follow it, so one in-limit move cannot end the
+ * travel. The loader's exit calls {@link #disarmUnless(boolean)} on every path, and the condition
+ * it applies is unit-tested here. A snap or restore teleport has no destination wait and no failure
+ * path, so it relies on the budget and the calm run alone (#2407).
  *
  * <p>The transitions are pure so core's unit test covers every combination, and the game-state
  * reading and the teleport stay in each loader's move handler.
  */
 public final class GrugTravelMoveGuard {
-    /** Far moves one travel may answer before the game's own distance check and kick apply. */
+    /**
+     * Far moves one travel may answer before the game's own distance check and kick apply. The
+     * count is the burst the travel leaves queued, which is a fixed number of moves and not a rate,
+     * so it does not follow the client's clock: #2395's 10x legs answer their far moves within the
+     * same twenty, and a budget that grew with the speed would only hide a desync at real time.
+     */
     public static final int MOVES = 20;
 
     /** In-limit moves in a row that prove the burst is over. */
@@ -44,18 +57,40 @@ public final class GrugTravelMoveGuard {
     private int budget;
     private int calm;
     private boolean answered;
+    private boolean waiting;
 
-    /** Arms the guard for one travel. A second call starts the travel over. */
+    /**
+     * Arms the guard for one server teleport of the joined test player. A second call starts it
+     * over.
+     */
     public void arm() {
         armed = true;
         budget = MOVES;
         calm = 0;
         answered = false;
+        waiting = false;
     }
 
     /** Whether a travel is armed, which is the only time a caller reads the move. */
     public boolean armed() {
         return armed;
+    }
+
+    /**
+     * Marks the loader starting its wait for the client to reach the destination. The wait's own
+     * in-limit moves are not evidence that the travel is over, so the calm run does not count them.
+     */
+    public void beginWait() {
+        waiting = true;
+    }
+
+    /**
+     * Marks the loader's wait returning, so the calm run starts afresh: the burst the wait leaves
+     * queued follows it, and the first calm move after the burst is what begins to end the travel.
+     */
+    public void endWait() {
+        waiting = false;
+        calm = 0;
     }
 
     /**
@@ -67,6 +102,7 @@ public final class GrugTravelMoveGuard {
         budget = 0;
         calm = 0;
         answered = false;
+        waiting = false;
     }
 
     /**
@@ -100,10 +136,13 @@ public final class GrugTravelMoveGuard {
 
     /**
      * Records a move within the distance limit and answers whether it disarmed the travel. The
-     * count runs whenever a travel is armed, including before the first far move was answered.
+     * count runs whenever a travel is armed and the loader is not waiting, including before the
+     * first far move was answered. A move that arrives while the loader waits for the client is
+     * skipped, because the client's ordinary moves during the wait are its convergence and a client
+     * at the test speed sends far more of them (#2395).
      */
     public boolean calmMove() {
-        if (!armed) {
+        if (!armed || waiting) {
             return false;
         }
         calm++;

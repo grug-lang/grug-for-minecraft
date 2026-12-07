@@ -651,9 +651,19 @@ fi
 # repeating the build repeats nothing the server did, because its tests have not started. The log of
 # the attempt that failed is kept beside the one that decided the leg, as run-loader.sh keeps its
 # `.attempt-<n>` logs, so the hiccup is still readable after a retry that passed.
+#
+# GRUG_CI_CLIENT_GAME_SPEED gives the joined client the clock a client-only leg runs at, since
+# GRUG_CI has to be unset for it to join a server instead of opening a world of its own (#2395). It
+# is the client's alone: the server already gets its speed from GRUG_CI. It follows
+# GRUG_CI_MAX_GAME_SPEED, the lever that puts a run back in real time, so an arm that sets that to 1
+# compares both sides at real time instead of running the clock anyway, and the loader clamps a
+# larger value to its own cap. The variable is set for every loader's client and only
+# b1.7.3-ornithe reads it today: a loader that starts reading it also needs its own connection
+# timeout held open at that speed, the way ConnectionTimeoutMixin does for ornithe, because the
+# timeout is a real-time rule.
 start_client() {
   : > "$CLIENT_LOG"
-  (cd "$client_dir" && exec env -u GRUG_CI -u GRUG_CI_TESTS -u GRUG_CI_CONTROL_TIMEOUT_MILLIS GRUG_CI_CONTROL_DROP_WIDTH=7 GRUG_CI_CONTROL_LATE_WIDTH=9 GRUG_CI_CONNECT="127.0.0.1:${PORT}" "${second_client_env[@]}" setsid ./gradlew "$client_task" "${gradle_args[@]}" -x test) >"$CLIENT_LOG" 2>&1 &
+  (cd "$client_dir" && exec env -u GRUG_CI -u GRUG_CI_TESTS -u GRUG_CI_CONTROL_TIMEOUT_MILLIS GRUG_CI_CLIENT_GAME_SPEED="${GRUG_CI_MAX_GAME_SPEED:-10}" GRUG_CI_CONTROL_DROP_WIDTH=7 GRUG_CI_CONTROL_LATE_WIDTH=9 GRUG_CI_CONNECT="127.0.0.1:${PORT}" "${second_client_env[@]}" setsid ./gradlew "$client_task" "${gradle_args[@]}" -x test) >"$CLIENT_LOG" 2>&1 &
   client_pid=$!
 }
 
