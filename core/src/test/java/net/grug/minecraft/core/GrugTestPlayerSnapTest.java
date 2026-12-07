@@ -2,6 +2,7 @@ package net.grug.minecraft.core;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
@@ -69,7 +70,7 @@ class GrugTestPlayerSnapTest {
     @Test
     void serverSnapWritesTheBlockCentreAndALevelView() {
         GrugTestPlayerSnap.ServerSave save = new GrugTestPlayerSnap.ServerSave();
-        save.save(new Object(), 12.3, 64.0, -7.8, 90.0F, -12.5F);
+        save.save(new Object(), 12.3, 64.0, -7.8, 90.0F, -12.5F, "overworld");
 
         assertEquals(12.5, save.snappedX());
         assertEquals(64.0, save.snappedY());
@@ -86,17 +87,35 @@ class GrugTestPlayerSnapTest {
     @Test
     void serverRestorePutsBackExactlyWhatTheSnapFound() {
         GrugTestPlayerSnap.ServerSave save = new GrugTestPlayerSnap.ServerSave();
-        save.save(new Object(), 12.3, 64.0, -7.8, 90.0F, -12.5F);
+        save.save(new Object(), 12.3, 64.0, -7.8, 90.0F, -12.5F, "overworld");
 
         assertEquals(12.3, save.savedX());
         assertEquals(64.0, save.savedY());
         assertEquals(-7.8, save.savedZ());
         assertEquals(90.0F, save.savedYaw());
         assertEquals(-12.5F, save.savedPitch());
+        assertEquals("overworld", save.savedDimension());
 
         save.clear();
 
         assertFalse(save.isSaved());
+        assertNull(save.savedDimension());
+    }
+
+    /**
+     * A test can end in another dimension, and the restore travels back to the one the snap found
+     * before it puts the position back, so the next test's room is built there (#2302).
+     */
+    @Test
+    void serverRestoreRemembersTheDimensionTheSnapFound() {
+        GrugTestPlayerSnap.ServerSave save = new GrugTestPlayerSnap.ServerSave();
+        save.save(new Object(), 12.3, 64.0, -7.8, 90.0F, -12.5F, "the_nether");
+
+        assertEquals("the_nether", save.savedDimension());
+
+        save.clear();
+
+        assertNull(save.savedDimension());
     }
 
     /** A server that has not snapped yet, or has already restored, has nothing to put back. */
@@ -106,11 +125,11 @@ class GrugTestPlayerSnapTest {
 
         assertFalse(save.isSaved());
 
-        save.save(new Object(), 0.0, 64.0, 0.0, 0.0F, 0.0F);
+        save.save(new Object(), 0.0, 64.0, 0.0, 0.0F, 0.0F, "overworld");
         save.clear();
         assertFalse(save.isSaved());
 
-        save.save(new Object(), 0.0, 64.0, 0.0, 0.0F, 0.0F);
+        save.save(new Object(), 0.0, 64.0, 0.0, 0.0F, 0.0F, "overworld");
         assertTrue(save.isSaved());
     }
 
@@ -124,7 +143,7 @@ class GrugTestPlayerSnapTest {
         Object starter = new Object();
         Object other = new Object();
         GrugTestPlayerSnap.ServerSave save = new GrugTestPlayerSnap.ServerSave();
-        save.save(starter, 12.3, 64.0, -7.8, 90.0F, -12.5F);
+        save.save(starter, 12.3, 64.0, -7.8, 90.0F, -12.5F, "overworld");
 
         assertFalse(save.claimRestore(other));
         assertFalse(save.isSaved());
@@ -136,7 +155,7 @@ class GrugTestPlayerSnapTest {
     void serverRestoreRefusesWhenTheOwnerIsGone() {
         Object starter = new Object();
         GrugTestPlayerSnap.ServerSave save = new GrugTestPlayerSnap.ServerSave();
-        save.save(starter, 0.0, 64.0, 0.0, 0.0F, 0.0F);
+        save.save(starter, 0.0, 64.0, 0.0, 0.0F, 0.0F, "overworld");
 
         assertFalse(save.claimRestore(null));
         assertFalse(save.isSaved());
@@ -149,7 +168,7 @@ class GrugTestPlayerSnapTest {
 
         assertFalse(save.claimRestore(starter));
 
-        save.save(starter, 12.3, 64.0, -7.8, 90.0F, -12.5F);
+        save.save(starter, 12.3, 64.0, -7.8, 90.0F, -12.5F, "overworld");
 
         assertTrue(save.claimRestore(starter));
         assertEquals(12.3, save.savedX());
@@ -244,7 +263,7 @@ class GrugTestPlayerSnapTest {
         };
         for (double[] at : found) {
             GrugTestPlayerSnap.ServerSave fixed = new GrugTestPlayerSnap.ServerSave(-18.5, -63.5);
-            fixed.save(new Object(), at[0], 70.0, at[1], 0.0F, 0.0F);
+            fixed.save(new Object(), at[0], 70.0, at[1], 0.0F, 0.0F, "overworld");
             assertEquals(-18.5, fixed.snappedX());
             assertEquals(-63.5, fixed.snappedZ());
             assertEquals(70.0, fixed.snappedY());
@@ -252,12 +271,12 @@ class GrugTestPlayerSnapTest {
         // A start given off the block centre is the centre of its block, as the singleplayer snap
         // would make it, including for a negative coordinate.
         GrugTestPlayerSnap.ServerSave off = new GrugTestPlayerSnap.ServerSave(-18.2, -63.9);
-        off.save(new Object(), 5.0, 70.0, 5.0, 0.0F, 0.0F);
+        off.save(new Object(), 5.0, 70.0, 5.0, 0.0F, 0.0F, "overworld");
         assertEquals(GrugTestPlayerSnap.blockCentre(-18.2), off.snappedX());
         assertEquals(GrugTestPlayerSnap.blockCentre(-63.9), off.snappedZ());
         // Without a start the snap still follows the player's block.
         GrugTestPlayerSnap.ServerSave free = new GrugTestPlayerSnap.ServerSave();
-        free.save(new Object(), -17.3, 70.0, -63.2, 0.0F, 0.0F);
+        free.save(new Object(), -17.3, 70.0, -63.2, 0.0F, 0.0F, "overworld");
         assertEquals(-17.5, free.snappedX());
         assertEquals(-63.5, free.snappedZ());
     }

@@ -4,6 +4,7 @@ import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.platform.NativeImage;
 
+import net.grug.minecraft.core.GrugBlockRegion;
 import net.grug.minecraft.core.GrugCaptureWait;
 import net.grug.minecraft.core.GrugCore;
 import net.grug.minecraft.core.GrugItemList;
@@ -709,6 +710,26 @@ public class ClientForgeAdapter extends ForgeAdapter {
             return false;
         }
         return clientSettled(minecraft, simulated);
+    }
+
+    /**
+     * The joined client's own blocks for a settle ask that carries a region (#2302).
+     *
+     * <p>A dedicated server's dimension travel waits for the client to hold the destination's
+     * level, and the blocks at the player's feet are what tell the level the client just left from
+     * the one it arrived in: the two can share the player's position, so a camera read alone would
+     * answer for either. A client with no level holds nothing.
+     */
+    @Override
+    @GrugGenerated(
+            "only a joined client answers a settle ask that carries a region (#2302), which no"
+                    + " test the coverage gate counts can reach")
+    public boolean holdsBlockRegion(GrugBlockRegion.Expected expected) {
+        ClientLevel level = Minecraft.getInstance().level;
+        if (level == null) {
+            return expected == null;
+        }
+        return GrugBlockRegion.holds(expected, new GrugClientBlocks(level));
     }
 
     /**

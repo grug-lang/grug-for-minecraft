@@ -13,6 +13,7 @@ import net.grug.minecraft.core.GrugTestOrigin;
 import net.grug.minecraft.core.GrugTestPlayerSnap;
 import net.grug.minecraft.core.GrugTestRunner;
 import net.grug.minecraft.grug.GrugGenerated;
+import net.grug.minecraft.grug.GrugLevelKey;
 import net.grug.minecraft.grug.GrugModsWatcher;
 import net.grug.minecraft.ornithe.GrugSendQueue;
 import net.grug.minecraft.ornithe.ServerOrnitheAdapter;
@@ -541,7 +542,15 @@ public final class GrugServerRun {
         // The height the run holds is saved with the player, so a test's move can be put back
         // before the next test's room is built (#1847).
         HELD.saveForTest();
-        SNAP.save(player, player.x, player.y, player.z, player.yaw, player.pitch);
+        SNAP.save(
+                player,
+                player.x,
+                player.y,
+                player.z,
+                player.yaw,
+                player.pitch,
+                // Alpha 1.1.2_01 ships only the overworld, so every test starts and ends there.
+                GrugLevelKey.ofNumber(0));
         holdX = SNAP.snappedX();
         holdZ = SNAP.snappedZ();
         moveTo(
