@@ -1,0 +1,62 @@
+# AEColor.matches and GridNode.CHANNEL_COUNT, from Applied Energistics 2 rv3-beta-6 (#2439): two
+# glass cables of different colours do not connect, a Fluix cable connects to either, and a dense
+# cable carries 32 channels against a glass cable's 8. The colours are AEColor.White (0),
+# AEColor.Black (15) and AEColor.Transparent (16), which matches every colour.
+step: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    store: Store = ctx.get_store()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+
+    if step == 0 {
+        # Two different colours side by side: AEColor.matches refuses the pair.
+        level.place_block(x, y, z, "grug:me_glass_cable_white")
+        level.place_block(x + 1, y, z, "grug:me_glass_cable_black")
+        # A Fluix cable between a white and a black one: Transparent matches both.
+        level.place_block(x, y, z + 2, "grug:me_glass_cable_white")
+        level.place_block(x + 1, y, z + 2, "grug:me_glass_cable_fluix")
+        level.place_block(x + 2, y, z + 2, "grug:me_glass_cable_black")
+        # Both capacities, read from the node records.
+        level.place_block(x, y, z + 4, "grug:me_glass_cable_white")
+        level.place_block(x + 2, y, z + 4, "grug:me_dense_cable_fluix")
+        step = 1
+        ctx.not_done()
+    } else {
+        white: number = _slot(ctx, store, level, x, y, z)
+        black: number = _slot(ctx, store, level, x + 1, y, z)
+        id_white: string = store.get_list_text("nodes", white, "grid")
+        id_black: string = store.get_list_text("nodes", black, "grid")
+        ctx.assert(id_white != id_black, "A white cable and a black cable should not connect.")
+
+        left: number = _slot(ctx, store, level, x, y, z + 2)
+        middle: number = _slot(ctx, store, level, x + 1, y, z + 2)
+        right: number = _slot(ctx, store, level, x + 2, y, z + 2)
+        chain: string = store.get_list_text("nodes", left, "grid")
+        ctx.assert(store.get_list_text("nodes", middle, "grid") == chain, "A Fluix cable should connect to a white cable.")
+        ctx.assert(store.get_list_text("nodes", right, "grid") == chain, "A Fluix cable should connect to a black cable.")
+
+        normal: number = _slot(ctx, store, level, x, y, z + 4)
+        dense: number = _slot(ctx, store, level, x + 2, y, z + 4)
+        ctx.assert(store.get_list_number("nodes", normal, "max_channels") == 8, "A glass cable should carry 8 channels.")
+        ctx.assert(store.get_list_number("nodes", dense, "max_channels") == 32, "A dense cable should carry 32 channels.")
+    }
+}
+
+# The node slot at a position: the position row holds the slot plus one, which is how the root finds
+# a neighbour, so a test reads the same row the network does.
+local _slot(ctx: TestTickContext, store: Store, level: Level, x: number, y: number, z: number) number {
+    key: string = String.concat("node/", level.dimension())
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    slot: number = store.get_number(key) - 1
+    ctx.assert(slot >= 0, "A placed node should have a slot.")
+    return slot
+}

@@ -1,0 +1,73 @@
+# The ad hoc branch of PathGridCache.onUpdateTick, from Applied Energistics 2 rv3-beta-6 (#2439): a
+# drive, a chest and one glass cable in a line, with no controller, form one grid of three nodes. Two
+# of them require a channel, so the grid assigns 2, counts 3 nodes times 2 channels, draws 6 / 128 of
+# power and boots 20 ticks, which the rebuild tick decrements to 19 (#1836). Every node is given the
+# assigned channels and every requiring node is active; the reference also asks the grid for power,
+# which waits for the energy milestone.
+step: number = 0
+kept: string = ""
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    store: Store = ctx.get_store()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_drive")
+        level.place_block(x + 1, y, z, "grug:me_glass_cable_white")
+        level.place_block(x + 2, y, z, "grug:me_chest")
+        step = 1
+        ctx.not_done()
+    } else if step == 1 {
+        drive: number = _slot(ctx, store, level, x, y, z)
+        cable: number = _slot(ctx, store, level, x + 1, y, z)
+        chest: number = _slot(ctx, store, level, x + 2, y, z)
+        id: string = store.get_list_text("nodes", drive, "grid")
+        ctx.assert(store.get_list_text("nodes", cable, "grid") == id, "The cable should join the drive's grid.")
+        ctx.assert(store.get_list_text("nodes", chest, "grid") == id, "The chest should join the drive's grid.")
+
+        key: string = String.concat("grid/", id)
+        ctx.assert(store.get_list_number(key, 0, "nodes") == 3, "The grid should hold three nodes.")
+        ctx.assert(store.get_list_number(key, 0, "required_channels") == 2, "The drive and the chest should require two channels.")
+        ctx.assert(store.get_list_number(key, 0, "controller_state") == 0, "A grid with no controller should have no controller state.")
+        ctx.assert(store.get_list_number(key, 0, "channels_in_use") == 2, "The ad hoc grid should assign two channels.")
+        ctx.assert(store.get_list_number(key, 0, "channels_by_blocks") == 6, "Three nodes at two channels should count six channels by blocks.")
+        ctx.assert(store.get_list_number(key, 0, "channel_power_usage") == 0.046875, "Six channels by blocks should draw 6 / 128 of power.")
+        ctx.assert(store.get_list_number(key, 0, "ticks_until_ready") == 19, "The rebuild tick should decrement the 20 tick boot to 19.")
+
+        ctx.assert(store.get_list_number("nodes", drive, "channels") == 2, "The drive should be given the ad hoc channels.")
+        ctx.assert(store.get_list_number("nodes", chest, "channels") == 2, "The chest should be given the ad hoc channels.")
+        ctx.assert(store.get_list_number("nodes", drive, "active") == 1, "A drive with a channel should be active.")
+        ctx.assert(store.get_list_number("nodes", chest, "active") == 1, "A chest with a channel should be active.")
+
+        # A node that joins an existing grid has no id of its own, so the rebuild keeps the grid id the
+        # nodes around it already point at (GridNode.updateState joins it to that grid).
+        kept = id
+        level.place_block(x - 1, y, z, "grug:me_glass_cable_white")
+        step = 2
+        ctx.not_done()
+    } else {
+        drive: number = _slot(ctx, store, level, x, y, z)
+        id: string = store.get_list_text("nodes", drive, "grid")
+        ctx.assert(id == kept, "A node joining a grid should keep that grid's id.")
+        ctx.assert(store.get_list_number(String.concat("grid/", id), 0, "nodes") == 4, "The joined grid should hold four nodes.")
+    }
+}
+
+# The node slot at a position: the position row holds the slot plus one, which is how the root finds
+# a neighbour, so a test reads the same row the network does.
+local _slot(ctx: TestTickContext, store: Store, level: Level, x: number, y: number, z: number) number {
+    key: string = String.concat("node/", level.dimension())
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    slot: number = store.get_number(key) - 1
+    ctx.assert(slot >= 0, "A placed node should have a slot.")
+    return slot
+}
