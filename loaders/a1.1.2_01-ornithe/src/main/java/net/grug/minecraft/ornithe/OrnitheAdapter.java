@@ -10,6 +10,7 @@ import net.grug.minecraft.core.GrugLightBatch;
 import net.grug.minecraft.core.GrugLightSync;
 import net.grug.minecraft.core.GrugLinkArms;
 import net.grug.minecraft.core.GrugOperatorStatus;
+import net.grug.minecraft.core.GrugPlayerFloor;
 import net.grug.minecraft.core.GrugRenderSettle;
 import net.grug.minecraft.core.GrugSavedDataSync;
 import net.grug.minecraft.core.GrugSide;
@@ -2266,12 +2267,18 @@ public class OrnitheAdapter implements ModLoaderAdapter {
     }
 
     /**
-     * Puts the player back on the x and z the snap, or the last {@code set_player_position}, gave
+     * Puts the player back on the pose the snap, or the last {@code set_player_position}, gave
      * them, once per client tick at its head. Whatever moved them since, a crowd of mobs pushing or
-     * hitting them, would otherwise move the camera a capture is drawn from (#1580). The horizontal
-     * velocity goes too, because the game moves the player by the velocity the previous tick ended
-     * with. The height is left to gravity: holding it at the snap's height changed the buildcraft
-     * goldens.
+     * hitting them, would otherwise move the camera a capture is drawn from (#1580). The velocity
+     * goes too, because the game moves the player by the velocity the previous tick ended with.
+     *
+     * <p>The height is the floor's top, which is the feet height the dedicated run's own hold
+     * keeps: this client's {@code y} is its eye, so the hold writes the floor top plus the game's
+     * eye height. Leaving the eye to gravity, as this hold did before #2381, left the camera's
+     * height to whatever the last collision left, and the client legs then drew {@code room_light}
+     * one pixel away from the dedicated leg, which does hold the floor top. The floor is read from
+     * the client's own world, so a test that stands the player on a platform it built keeps that
+     * platform's top.
      */
     @GrugGenerated(
             "the no-player arm: a tick that runs before the world has a player is not reached in"
@@ -2281,9 +2288,37 @@ public class OrnitheAdapter implements ModLoaderAdapter {
         if (pose == null) {
             return;
         }
-        player.updatePositionAndAngles(pose.x, player.y, pose.z, player.yaw, player.pitch);
+        player.updatePositionAndAngles(
+                pose.x, heldEye(player, pose), pose.z, player.yaw, player.pitch);
         player.velocityX = 0.0;
+        player.velocityY = 0.0;
         player.velocityZ = 0.0;
+    }
+
+    /**
+     * The eye the client hold writes: the top of the collision column under the held x and z, the
+     * same feet height the dedicated run's floor hold keeps, lifted by the game's eye height. A
+     * world that has not loaded the chunk, or has no floor under the held point, keeps the height
+     * the player has, so the hold never drops a player over the void.
+     */
+    @GrugGenerated(
+            "the arms without a world, without the chunk loaded and without a floor under the held"
+                    + " point are the failure arms a healthy run cannot enter; the hold that writes"
+                    + " the eye is the same screenshot integration as holdPlayerForTest")
+    private static double heldEye(PlayerEntity player, GrugTestPlayerPin.Pose pose) {
+        World world = MinecraftInstance.get().world;
+        if (world == null
+                || !world.isChunkLoaded((int) Math.floor(pose.x), 64, (int) Math.floor(pose.z))) {
+            return player.y;
+        }
+        double feet = GrugTestOrigin.feetOfEye(player.y);
+        double floor =
+                GrugPlayerFloor.floorTop(
+                        ServerOrnitheAdapter.solidBlocks(world), pose.x, feet, pose.z);
+        if (floor == GrugPlayerFloor.BlockSource.NO_COLLISION) {
+            return player.y;
+        }
+        return GrugTestOrigin.clientEye(floor);
     }
 
     @Override
