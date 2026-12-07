@@ -58,6 +58,8 @@ public final class GrugTravelMoveGuard {
     private int calm;
     private boolean answered;
     private boolean waiting;
+    /** Throwaway #2407 diagnostic: the calm run the last disarm reached. */
+    private int lastDisarmCalm;
 
     /**
      * Arms the guard for one server teleport of the joined test player. A second call starts it
@@ -69,6 +71,7 @@ public final class GrugTravelMoveGuard {
         calm = 0;
         answered = false;
         waiting = false;
+        lastDisarmCalm = 0;
     }
 
     /** Whether a travel is armed, which is the only time a caller reads the move. */
@@ -103,6 +106,7 @@ public final class GrugTravelMoveGuard {
         calm = 0;
         answered = false;
         waiting = false;
+        lastDisarmCalm = 0;
     }
 
     /**
@@ -149,9 +153,23 @@ public final class GrugTravelMoveGuard {
         if (calm < CALM) {
             return false;
         }
+        lastDisarmCalm = calm;
         armed = false;
         budget = 0;
         calm = 0;
         return true;
+    }
+
+    /**
+     * A one-line snapshot for the #2407 diagnostic on a throwaway branch: the state the guard holds
+     * at an arm, an answer and a disarm.
+     */
+    public String debugState() {
+        return "armed=" + armed
+                + " budget=" + budget
+                + " calm=" + calm
+                + " answered=" + answered
+                + " waiting=" + waiting
+                + " lastDisarmCalm=" + lastDisarmCalm;
     }
 }
