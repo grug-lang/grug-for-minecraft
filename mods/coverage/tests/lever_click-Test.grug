@@ -1,0 +1,95 @@
+# A right-click flips a vanilla lever with an empty hand or with a block in it, because the block's
+# use runs before the held item's: a click with one cobblestone held toggles the lever and places
+# nothing, which the count still reading one proves (#2370). The block the clicked lever is attached
+# to then answers a signal, and the unclicked lever stays off, which redstone_signal-Test asserts on
+# every loader. The host model keeps the lever's own on state; on a loader the click is a real use
+# whose update may arrive on a later tick, so each step waits for the state it asked for.
+started: bool = false
+step: number = 0
+waited: number = 0
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(2000)
+}
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y()
+    z: number = origin.z()
+
+    if not started {
+        started = true
+        # The lever default state is wall-mounted in every version, so it gets a stone wall on each
+        # side as well as the support under it, as redstone_signal-Test gives its own.
+        level.place_block(x, y, z, "minecraft:stone")
+        level.place_block(x - 1, y + 1, z, "minecraft:stone")
+        level.place_block(x + 1, y + 1, z, "minecraft:stone")
+        level.place_block(x, y + 1, z - 1, "minecraft:stone")
+        level.place_block(x, y + 1, z + 1, "minecraft:stone")
+        level.place_block(x, y + 1, z, "minecraft:lever")
+        ctx.assert(not level.has_neighbor_signal(x, y, z), "A lever no one clicked should not power the block under it.")
+        ctx.clear_held_item(ctx.get_player())
+        ctx.use_block(level, x, y + 1, z)
+        ctx.not_done()
+        return
+    }
+
+    if step == 0 {
+        if not level.has_neighbor_signal(x, y, z) {
+            waited = waited + 1
+            ctx.assert(waited < 200, "A click on a lever should power the block it is attached to.")
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        ctx.use_block(level, x, y + 1, z)
+        step = 1
+        ctx.not_done()
+        return
+    }
+
+    if step == 1 {
+        if level.has_neighbor_signal(x, y, z) {
+            waited = waited + 1
+            ctx.assert(waited < 200, "A second click on a lever should switch it off.")
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        ctx.set_held_item(ctx.get_player(), item(resource_location("minecraft:cobblestone")))
+        ctx.assert(ctx.get_held_count(ctx.get_player()) == 1, "The one cobblestone should be in the hand before the click.")
+        ctx.use_block(level, x, y + 1, z)
+        step = 2
+        ctx.not_done()
+        return
+    }
+
+    if step == 2 {
+        if not level.has_neighbor_signal(x, y, z) {
+            waited = waited + 1
+            ctx.assert(waited < 200, "A click on a lever with a block in hand should still power the block it is attached to.")
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        ctx.assert(ctx.get_held_count(ctx.get_player()) == 1, "A click the lever handled should not place the held cobblestone.")
+        ctx.use_block(level, x, y + 1, z)
+        step = 3
+        ctx.not_done()
+        return
+    }
+
+    if step == 3 {
+        if level.has_neighbor_signal(x, y, z) {
+            waited = waited + 1
+            ctx.assert(waited < 200, "A second click on a lever should switch it off.")
+            ctx.not_done()
+            return
+        }
+        ctx.assert(not level.has_neighbor_signal(x, y, z), "The lever should be off again after the second click.")
+        ctx.assert(ctx.get_held_count(ctx.get_player()) == 1, "The held cobblestone should survive both clicks.")
+        ctx.clear_held_item(ctx.get_player())
+    }
+}

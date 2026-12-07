@@ -1,0 +1,22 @@
+# item_extracted is told the amount the caller asked for, and every loader's adapter casts that
+# amount to an int before its removeItem, decrStackSize or removeStack runs the hook (#2368). A
+# request of 2147483648 is one past Integer.MAX_VALUE, so that cast saturates it to 2147483647
+# rather than wrapping it, and the slot still gives back only the three it holds. A host that
+# passes the requested double through tells the hook 2147483648, which fails here and on every
+# loader.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y() + 20
+    z: number = origin.z()
+
+    level.place_block(x, y, z, "grug:coverage_me_block")
+    be: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    diamond: Item = item(resource_location("minecraft:diamond"))
+    be.set_item_in_slot(0, diamond, 3)
+
+    ctx.assert(be.take_item_from_slot(0, 2147483648) == 3, "A slot of three gives back three however much is asked.")
+    ctx.assert(be.get_item_count_in_slot(0) == 0, "The slot should be empty after taking more than it held.")
+    ctx.assert(be.get_saved_number("extracted_amount") == 2147483647, "item_extracted should be told the int an adapter's cast makes of the requested amount.")
+}

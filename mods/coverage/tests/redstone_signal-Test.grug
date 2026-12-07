@@ -62,4 +62,15 @@ export tick(ctx: TestTickContext) {
     level.place_block(x + 3, y + 19, z + 6, "minecraft:stone")
     level.place_block(x + 3, y + 20, z + 6, "minecraft:redstone_wire")
     ctx.assert(not level.has_neighbor_signal(x + 3, y + 19, z + 6), "A wire beside an off lever should not power the block it lies on.")
+
+    # A wire beside an unpressed button reads the button's off state, the other part the wire's
+    # neighbour scan knows (#2370). The button gets the same three walls and floor as the lever.
+    level.place_block(x + 6, y + 19, z + 10, "minecraft:stone")
+    level.place_block(x + 5, y + 20, z + 10, "minecraft:stone")
+    level.place_block(x + 6, y + 20, z + 9, "minecraft:stone")
+    level.place_block(x + 6, y + 20, z + 11, "minecraft:stone")
+    level.place_block(x + 6, y + 20, z + 10, "minecraft:stone_button")
+    level.place_block(x + 7, y + 19, z + 10, "minecraft:stone")
+    level.place_block(x + 7, y + 20, z + 10, "minecraft:redstone_wire")
+    ctx.assert(not level.has_neighbor_signal(x + 7, y + 19, z + 10), "A wire beside an unpressed button should not power the block it lies on.")
 }

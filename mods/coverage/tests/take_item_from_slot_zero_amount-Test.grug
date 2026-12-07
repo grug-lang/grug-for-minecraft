@@ -1,0 +1,27 @@
+# take_item_from_slot with an amount of 0 takes nothing, and four loaders' removeItem,
+# decrStackSize and removeStack still run item_extracted with the zero they were asked to remove
+# (#2368). 1.20.6 runs nothing because ContainerHelper.removeItem answers no stack for a zero
+# amount, so the host answers like the four and marks the run STUBBED. The slot stays as it was,
+# and a seeded saved number reads the zero the hook wrote on the four and the smoketest, and the
+# 7 it was seeded with on 1.20.6, where the hook never ran.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y() + 20
+    z: number = origin.z()
+
+    level.place_block(x, y, z, "grug:coverage_me_block")
+    be: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    diamond: Item = item(resource_location("minecraft:diamond"))
+    be.set_item_in_slot(0, diamond, 2)
+    be.set_saved_number("extracted_amount", 7)
+
+    ctx.assert(be.take_item_from_slot(0, 0) == 0, "A zero amount should take nothing.")
+    ctx.assert(be.get_item_count_in_slot(0) == 2, "A zero take should leave the slot as it was.")
+    if me.loader_name() == "1.20.6-forge" {
+        ctx.assert(be.get_saved_number("extracted_amount") == 7, "item_extracted should not run on 1.20.6, so the seeded 7 stays.")
+    } else {
+        ctx.assert(be.get_saved_number("extracted_amount") == 0, "item_extracted should be told the zero amount where it runs.")
+    }
+}
