@@ -863,7 +863,7 @@ static int32_t java_int(double d) {
 // of range, where the cast would be undefined behaviour in C, and Java saturates it (#1749's
 // review). 2^63 is the first double above Long.MAX_VALUE, so the comparison is against it.
 static int64_t java_long(double d) {
-    if (d != d) return 0;  // SMOKETEST_EXCL_BRANCH: every caller checks the value first: set_player_position and Random.new_seeded refuse a non-finite or non-whole input, and the toy scan floors a finite player position, so no committed test passes NaN here
+    if (d != d) return 0;  // SMOKETEST_EXCL_BRANCH: the committed callers check the value first: set_player_position and Random.new_seeded refuse a non-finite or non-whole input, and the toy scan floors a finite player position; the screen code that could pass NaN has no committed test until #2342
     if (d >= 9223372036854775808.0) return INT64_MAX;
     if (d <= -9223372036854775808.0) return INT64_MIN;
     return (int64_t)d;
@@ -2776,7 +2776,7 @@ static void overlay_press_world_key(double code, bool ctrl) {
 // world pass. A loader that registers no binding delivers a raw key this way for each binding its
 // declaration gives that key; a press by id names the one binding it presses.
 static void overlay_deliver_binding(const char* mod, const char* bindingId) {
-    for (size_t i = 0; i < noverlays; i++) {  // SMOKETEST_EXCL_BRANCH: the call names a binding the mod declared, which only an Overlay file declares, so the loop always has at least one overlay
+    for (size_t i = 0; i < noverlays; i++) {  // SMOKETEST_EXCL_BRANCH: the call names a binding the mod declared, so the overlay that declares it matches and the function returns from inside, and the loop's exit is never taken
         const char* overlay_mod = overlays[i].mod;
         if (strcmp(overlay_mod, mod)) continue;
         if (overlay_disabled(overlays[i].path)) continue;

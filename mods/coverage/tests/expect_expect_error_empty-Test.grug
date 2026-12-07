@@ -1,7 +1,12 @@
 # An empty expected error would match every error, which would turn a test that names no message
-# into one that passes whatever the host reports. It is reported as a defect of the test instead,
-# and this test arms the matcher with the message it expects. See #2327.
+# into one that passes whatever the host reports. The smoketest reports it as a defect of the test
+# instead, and this test arms the matcher with the message it expects. A real loader keeps the
+# empty message, so the second call there raises nothing and the test would end still waiting for
+# an error, which is why this runs on the smoketest alone. See #2327.
 export tick(ctx: TestTickContext) {
+    if me.loader_name() != "smoketest" {
+        return
+    }
     ctx.expect_error("TestTickContext.expect_error: the message is empty")
     ctx.expect_error("")
 }
