@@ -3714,7 +3714,7 @@ static union grug_value BE_insert_item_into_inventory(ARGS) {
     for (int pass = 0; pass < 2; pass++)
         for (size_t i = first; be_of(self) && i < first + count && remaining > 0; i++) {
             struct be* b = be_of(self);
-            if (i >= b->nslots) break;  // SMOKETEST_EXCL_BRANCH: insert_range never offers a range past the inventory's slots, so this is only reachable if a slot is removed without the handle dying
+            if (i >= b->nslots) break;
             if (b->has_insertable && !(i >= b->ins_first && i <= b->ins_last)) continue;
             if (b->slots[i].has != (pass == 0)) continue;
             remaining -= insert_into_slot(b, i, a[1]._id, a[2]._number, remaining, a[5]._bool);
