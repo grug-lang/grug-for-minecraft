@@ -100,8 +100,8 @@ Use the following Gradle commands to build and run the specific mod loader envir
 ### Running the Tests
 
 CI runs the whole suite on all five loaders, which is the only thing that proves a change works
-everywhere, and it is far more than most changes need. Booting a game is most of its cost, so run the
-part your change can reach:
+everywhere, and it is far more than most changes need. Boot and build are a couple of minutes per
+loader and the tests are the rest, so run the part your change can reach:
 
 | what you changed | what to run |
 | :--- | :--- |
@@ -116,9 +116,12 @@ xvfb-run -a -s "-screen 0 1280x720x24 +extension RANDR +extension GLX" \
   .github/scripts/run-loader.sh <loader-dir-name> run
 ```
 
-A full run of all five takes about two minutes of game time and, on a 15GB machine, has to be at most
-two at a time. When a run finishes, `GrugTestRunner` prints what every test took, slowest first, so
-the slow one to look at is at the top rather than the one you have to go looking for.
+A full run of all five takes about 42 minutes of game time on a CI runner, four minutes on Alpha and
+19 on 1.20.6, because the suite is 808 tests and only a minute or two per loader is boot and build.
+On a 15GB machine run at most two at a time. The five client runs, the dedicated legs and the
+installs are what a full CI dispatch does in about 35 minutes of wall time over 52 jobs. When a run
+finishes, `GrugTestRunner` prints what every test took, slowest first, so the slow one to look at is
+at the top rather than the one you have to go looking for.
 
 ### Multiplayer
 
