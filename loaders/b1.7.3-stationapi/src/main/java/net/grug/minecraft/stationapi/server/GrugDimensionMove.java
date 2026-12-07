@@ -23,9 +23,10 @@ package net.grug.minecraft.stationapi.server;
  * reached ten times sooner and the arm ended before the travel's spawn moves arrived. Arming every
  * teleport the test adapter makes, a dimension travel, a set-position, a snap and a restore, keeps
  * a burst in flight at a test boundary tolerated too (#2407). The test adapter's per-test reset
- * does not disarm the guard any more, because that reset is exactly when a fast client's burst from
- * the previous test lands; the calm window and the budget end the arm instead, and a respawn still
- * ends it at once.
+ * disarms an arm the previous test's restore left, and the snap the runner makes after that reset
+ * arms its own, so the arm open when the joined client's burst is next read belongs to a teleport.
+ * The calm window and the budget bound an arm between teleports, and a respawn still ends it at
+ * once.
  */
 public final class GrugDimensionMove {
     /** How many over-limit moves one travel tolerates before the game's own check answers. */
