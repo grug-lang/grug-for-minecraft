@@ -644,6 +644,7 @@ public final class GrugControlClient {
             return;
         }
         long id = message.id;
+        GrugControlTiming.handled(id);
         if (!runActive) {
             link.send(
                     GrugControlWire.answerError(

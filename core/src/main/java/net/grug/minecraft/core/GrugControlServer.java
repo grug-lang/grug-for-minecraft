@@ -917,6 +917,7 @@ public final class GrugControlServer {
                             + ") sent to "
                             + to
                             + ", the world is frozen until the client answers");
+            GrugControlTiming.sent(id, "capture");
             if (!link.sendToStarter(
                     to,
                     GrugControlWire.captureRequest(
@@ -953,7 +954,9 @@ public final class GrugControlServer {
     /** Waits for the answer to request {@code id}, or throws why there is none. */
     private byte[] await(Pending request, long id) throws ControlException {
         try {
-            return request.png.get(timeoutMillis, TimeUnit.MILLISECONDS);
+            byte[] answer = request.png.get(timeoutMillis, TimeUnit.MILLISECONDS);
+            GrugControlTiming.answered(id);
+            return answer;
         } catch (TimeoutException e) {
             throw new ControlException(
                     "The client did not answer request "
@@ -1816,6 +1819,8 @@ public final class GrugControlServer {
                             + " sent to "
                             + to
                             + ", the world is frozen until the client answers");
+            GrugControlTiming.sent(
+                    id, call == GrugControlWire.CALL_WORLD_SETTLED ? "world_settled" : "call");
             if (!link.sendToStarter(to, message)) {
                 throw new ControlException(
                         "The player who started the run is not connected any more.");

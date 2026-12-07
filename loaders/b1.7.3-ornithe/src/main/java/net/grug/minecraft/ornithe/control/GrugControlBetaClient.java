@@ -2,6 +2,7 @@ package net.grug.minecraft.ornithe.control;
 
 import net.grug.minecraft.core.GrugControlClient;
 import net.grug.minecraft.core.GrugControlFaults;
+import net.grug.minecraft.core.GrugControlTiming;
 import net.grug.minecraft.core.GrugCore;
 import net.grug.minecraft.core.GrugQuietCount;
 import net.grug.minecraft.core.GrugTestCamera;
@@ -83,6 +84,7 @@ public final class GrugControlBetaClient {
                                                     + " client has no connection to the server");
                                 }
                                 connection.send(new GrugControlPacket(message));
+                                GrugControlTiming.replied(message);
                             },
                             GrugControlBetaClient::capture,
                             GrugControlClient.adapterCaller(GrugCore::getAdapter),

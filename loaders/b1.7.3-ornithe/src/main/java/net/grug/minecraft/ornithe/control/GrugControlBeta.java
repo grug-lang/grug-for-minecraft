@@ -162,6 +162,11 @@ public final class GrugControlBeta {
         return GrugLinkArms.onDedicatedServer(GrugCore.getAdapter(), adapter -> adapter.getSide());
     }
 
+    /** Which end this process is, for the measurement-only timing stamps (#2391). */
+    static boolean serverSide() {
+        return onServer();
+    }
+
     /**
      * Called on the reader thread with a message just read. An answer on a server is handed to the
      * waiting call there, because the game thread that would handle it is the one frozen, and a

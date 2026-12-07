@@ -1,5 +1,6 @@
 package net.grug.minecraft.ornithe.control;
 
+import net.grug.minecraft.core.GrugControlTiming;
 import net.grug.minecraft.core.GrugControlWire;
 import net.grug.minecraft.grug.GrugGenerated;
 import net.minecraft.network.PacketHandler;
@@ -43,6 +44,7 @@ public class GrugControlPacket extends Packet {
     @Override
     public void read(DataInputStream in) throws IOException {
         bytes = GrugControlWire.readFrame(in);
+        GrugControlTiming.read(GrugControlBeta.serverSide() ? "s" : "c", bytes);
         consumed = GrugControlBeta.onRead(bytes);
     }
 
