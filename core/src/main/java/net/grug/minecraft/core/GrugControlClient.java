@@ -856,7 +856,8 @@ public final class GrugControlClient {
     }
 
     /**
-     * Answers whether this client has drawn the world the server's revision describes (#1086).
+     * Answers whether this client has drawn the world the server's revision describes (#1086), and
+     * whether it holds the blocks the ask names (#1664).
      *
      * <p>The ask is what makes the client draw, as a settle wait on a singleplayer client does, so
      * a test that never captures still gets the frames its wait is about. A revision this client
@@ -864,6 +865,13 @@ public final class GrugControlClient {
      * flushed before it, and forgetting the frames counted so far makes the answer wait for frames
      * drawn after those changes arrived. A revision it has already answered is asked of the
      * adapter, so the wait ends once its light and its frames are idle.
+     *
+     * <p>A client whose frames are idle and whose blocks still differ answers {@link
+     * GrugSettleState#BLOCK_MISMATCH} rather than not settled, because the changes the server
+     * flushed before the ask have arrived by then: a difference that survives the drain is a block
+     * the client lost or had overwritten, which the server repairs by resending it (#1664). The
+     * client answers {@link GrugSettleState#DRAINING} while a frame is still owed, which is the
+     * answer whose region resend has to wait for the drain (#1956).
      */
     private void worldSettled(GrugControlWire.Message message) {
         GrugFrameRequest.request();
@@ -877,15 +885,28 @@ public final class GrugControlClient {
         if (revision != seenRevision) {
             seenRevision = revision;
             caller.forgetSettledFrames();
-            link.send(GrugControlWire.answerValue(message.id, (byte) 0));
+            link.send(GrugControlWire.answerValue(message.id, GrugSettleState.DRAINING.wire()));
             return;
         }
-        boolean holds = caller.holdsBlocks(owedRegion);
-        if (holds) {
+        GrugSettleState answer = settleState();
+        if (answer == GrugSettleState.SETTLED) {
             owedRegion = null;
         }
-        boolean settled = caller.isWorldSettled() && holds;
-        link.send(GrugControlWire.answerValue(message.id, (byte) (settled ? 1 : 0)));
+        link.send(GrugControlWire.answerValue(message.id, answer.wire()));
+    }
+
+    /**
+     * The state this client's copy of the world is in now. The frames are asked first, because the
+     * blocks are only read once the client has drawn them: a block that differs while a frame is
+     * still owed may be one that frame applies.
+     */
+    private GrugSettleState settleState() {
+        if (!caller.isWorldSettled()) {
+            return GrugSettleState.DRAINING;
+        }
+        return caller.holdsBlocks(owedRegion)
+                ? GrugSettleState.SETTLED
+                : GrugSettleState.BLOCK_MISMATCH;
     }
 
     private void answer(long id, BufferedImage image) {

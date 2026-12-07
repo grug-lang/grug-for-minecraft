@@ -159,7 +159,7 @@ class GrugLightResendTest {
     void aSettledClientGetsTheRegion() {
         int[] sends = {0};
 
-        GrugLightResend.sendUnlessNotSettled(Boolean.TRUE, () -> sends[0]++);
+        GrugLightResend.sendUnlessNotSettled(GrugSettleState.SETTLED, () -> sends[0]++);
 
         assertEquals(1, sends[0], "a client that settled holds the field the region is cut from");
     }
@@ -168,9 +168,19 @@ class GrugLightResendTest {
     void aClientThatHasNotSettledWaitsForItsDrain() {
         int[] sends = {0};
 
-        GrugLightResend.sendUnlessNotSettled(Boolean.FALSE, () -> sends[0]++);
+        GrugLightResend.sendUnlessNotSettled(GrugSettleState.DRAINING, () -> sends[0]++);
 
         assertEquals(0, sends[0], "the client's drain would light the region away (#1956)");
+    }
+
+    @Test
+    void aClientWhoseBlocksDifferGetsTheRegion() {
+        int[] sends = {0};
+
+        GrugLightResend.sendUnlessNotSettled(GrugSettleState.BLOCK_MISMATCH, () -> sends[0]++);
+
+        assertEquals(
+                1, sends[0], "its frames are idle, so the drain is over and the region repairs it");
     }
 
     @Test
@@ -180,5 +190,28 @@ class GrugLightResendTest {
         GrugLightResend.sendUnlessNotSettled(null, () -> sends[0]++);
 
         assertEquals(1, sends[0], "the ask's failure is reported, and the run is not held for it");
+    }
+
+    @Test
+    void theSectionsOfSeveralBoxesSkipTheChunksBetweenThem() {
+        assertTrue(GrugLightResend.sections(List.of()).isEmpty(), "no box owes nothing");
+        List<int[]> regions =
+                GrugLightResend.sections(
+                        List.of(new int[] {5, 64, 5, 6, 65, 6}, new int[] {40, 64, 5, 41, 65, 6}));
+
+        assertEquals(2, regions.size(), "the chunk between the two boxes is not sent");
+        assertArrayEquals(new int[] {0, 64, 0, 16, 16, 16}, regions.get(0));
+        assertArrayEquals(new int[] {32, 64, 0, 16, 16, 16}, regions.get(1));
+    }
+
+    @Test
+    void theSectionsOfOneBoxSpanEachChunkItReaches() {
+        List<int[]> regions = GrugLightResend.sections(List.of(new int[] {15, 70, 15, 16, 71, 16}));
+
+        assertEquals(4, regions.size());
+        assertArrayEquals(new int[] {0, 64, 0, 16, 16, 16}, regions.get(0));
+        assertArrayEquals(new int[] {0, 64, 16, 16, 16, 16}, regions.get(1));
+        assertArrayEquals(new int[] {16, 64, 0, 16, 16, 16}, regions.get(2));
+        assertArrayEquals(new int[] {16, 64, 16, 16, 16, 16}, regions.get(3));
     }
 }

@@ -15,6 +15,7 @@ import net.grug.minecraft.core.GrugLinkArms;
 import net.grug.minecraft.core.GrugOverlayCalls;
 import net.grug.minecraft.core.GrugPlayerFloor;
 import net.grug.minecraft.core.GrugScreenCalls;
+import net.grug.minecraft.core.GrugSettleState;
 import net.grug.minecraft.core.GrugSide;
 import net.grug.minecraft.core.GrugTestBox;
 import net.grug.minecraft.core.GrugTestCamera;
@@ -710,6 +711,11 @@ public class Grug125ServerAdapter extends Grug125Adapter {
      * changes it was sent, and only then is the region cut and sent. The send bumps the world
      * revision, so the answer the resend invalidates is one taken before it and the next poll is a
      * fresh ask (#1161, #1956).
+     *
+     * <p>A client whose frames are idle and whose blocks are not this server's is answered by a
+     * resend of those blocks rather than by a wait: no later ask repairs a block the client lost or
+     * had overwritten, so a poll that read the answer as "still draining" would hold the light back
+     * until the test's deadline (#1664).
      */
     @Override
     public boolean isWorldSettled() {
@@ -720,30 +726,62 @@ public class Grug125ServerAdapter extends Grug125Adapter {
     private boolean settledForStarter() {
         boolean owed = lightResend.pending();
         World level = (World) getLevel();
-        Boolean asked =
+        String region =
+                placedRegion.ask(
+                        (x, y, z) -> level.getBlockId(x, y, z),
+                        (cx, cz) -> clientHasOrWillGet(level, cx, cz));
+        GrugSettleState asked =
                 GrugForge125Arms.forwarded(
-                        () ->
-                                GrugControlServer125.server()
-                                        .worldSettled(
-                                                placedRegion.ask(
-                                                        (x, y, z) -> level.getBlockId(x, y, z),
-                                                        (cx, cz) ->
-                                                                clientHasOrWillGet(level, cx, cz))),
+                        () -> GrugControlServer125.server().worldSettledState(region),
                         "TestTickContext.world_settled",
                         Grug125ServerAdapter::forwardFailed,
                         null);
         GrugForge125Arms.heldIfSettled(asked, placedRegion);
-        if (owed) {
-            // The joined client's own settle drains the light of the changes it was sent. A region
-            // sent before that drain is lit away by it, leaving the client with the field the drain
-            // computed rather than the swept one, which the two never agree on (#1956). So the
-            // region goes out only once the client answers settled, and the poll that arms or
-            // sends it answers false. A client that could not answer already failed the test, and
-            // the region still goes out so the run is not held to its deadline for it.
-            GrugLightResend.sendUnlessNotSettled(asked, this::resendLight);
-            return false;
+        return GrugForge125Arms.settlePoll(
+                asked, owed, () -> resendPlacedBlocks(region), this::resendLight);
+    }
+
+    /**
+     * Sends this server's blocks for every box a settle ask named, because the client answered that
+     * its copy is not this server's (#1664). Each box's sections are cut as a light resend cuts
+     * them, so the packet carries the whole section the client stores its light in, and the light
+     * is recomputed over the box first: a region sent before the field is swept would put the order
+     * the placements were made in into the client's copy. The world revision moves with the send,
+     * so the next poll asks the client about the world it now holds.
+     */
+    @GrugGenerated(
+            "only a joined client whose blocks were lost or overwritten answers a settle ask with a"
+                    + " mismatch, which no test can make happen on purpose; the decision is core's"
+                    + " GrugForge125Arms.settlePoll")
+    private void resendPlacedBlocks(String region) {
+        GrugBlockRegion.Expected expected = GrugBlockRegion.decode(region);
+        if (expected == null) {
+            return;
         }
-        return GrugForge125Arms.settled(false, asked);
+        World world = (World) getLevel();
+        List<int[]> regions = GrugLightResend.sections(expected.boxes);
+        if (regions.isEmpty()) {
+            return;
+        }
+        for (int[] box : expected.boxes) {
+            relightRoom(
+                    world,
+                    box[0] - 1,
+                    Math.max(box[1] - 1, 0),
+                    box[2] - 1,
+                    box[3] + 1,
+                    Math.min(box[4] + 1, 127),
+                    box[5] + 1);
+        }
+        GrugServerRun.flushBlockChanges();
+        GrugLinkArms.deliver(
+                GrugControlServer125.starterPlayer(),
+                starter -> {
+                    for (int[] one : regions) {
+                        starter.playerNetServerHandler.sendPacket(buildMapChunkPacket(world, one));
+                    }
+                });
+        GrugWorldRevision.bump();
     }
 
     /**
