@@ -1647,7 +1647,7 @@ REGISTER("Math", "pi", Math_pi);
 static union grug_value Math_tau(ARGS) { UNUSED; return num(2 * 3.14159265358979323846); }
 REGISTER("Math", "tau", Math_tau);
 // The entries Build Guide's shape generators need (#1752). Each mirrors Java's Math: a NaN
-// argument stays NaN, min and max prefer the zero that keeps their side's sign, and signum gives
+// argument stays NaN, min and max prefer the zero that keeps their side's sign, and sign gives
 // the number itself for both zeros and for NaN.
 static union grug_value Math_abs(ARGS) { UNUSED; return num(fabs(a[0]._number)); }
 REGISTER("Math", "abs", Math_abs);
@@ -1676,25 +1676,25 @@ static union grug_value Math_min(ARGS) {
     return num(signbit(x) ? x : y);
 }
 REGISTER("Math", "min", Math_min);
-static union grug_value Math_signum(ARGS) {
+static union grug_value Math_sign(ARGS) {
     UNUSED;
     double x = a[0]._number;
     if (x > 0) return num(1.0);
     if (x < 0) return num(-1.0);
     return num(x);  // 0, negative zero and NaN answer themselves, as in Java.
 }
-REGISTER("Math", "signum", Math_signum);
+REGISTER("Math", "sign", Math_sign);
 static union grug_value Math_sinh(ARGS) { UNUSED; return num(sinh(a[0]._number)); }
 REGISTER("Math", "sinh", Math_sinh);
 static union grug_value Math_sqrt(ARGS) { UNUSED; return num(sqrt(a[0]._number)); }
 REGISTER("Math", "sqrt", Math_sqrt);
-static union grug_value Math_toDegrees(ARGS) {
+static union grug_value Math_to_degrees(ARGS) {
     UNUSED;
     // Java's toDegrees multiplies by 180/pi once; multiplying by 180 and then dividing by pi rounds
     // twice and gives a different last bit for about a quarter of all inputs.
     return num(a[0]._number * (180.0 / 3.14159265358979323846));
 }
-REGISTER("Math", "toDegrees", Math_toDegrees);
+REGISTER("Math", "to_degrees", Math_to_degrees);
 
 // =============================================================================================
 // SECTION: String

@@ -250,12 +250,12 @@ Math.max(a: number, b: number) number
 Math.min(a: number, b: number) number
 Math.pi() number
 Math.remainder(value: number, divisor: number) number
-Math.signum(value: number) number
+Math.sign(value: number) number
 Math.sin(angle: number) number
 Math.sinh(value: number) number
 Math.sqrt(value: number) number
 Math.tau() number
-Math.toDegrees(radians: number) number
+Math.to_degrees(radians: number) number
 
 ## Option
 .has() bool

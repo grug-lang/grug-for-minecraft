@@ -7279,7 +7279,7 @@ public class HostFunctions {
      * The sign of a number: 1, -1, or the number itself when it is zero, negative zero or NaN,
      * which is Java's {@code Math.signum}.
      */
-    public static double Math_signum(double value) {
+    public static double Math_sign(double value) {
         return Math.signum(value);
     }
 
@@ -7303,7 +7303,7 @@ public class HostFunctions {
      * also the reference's own runtime, and the form the smoketest's C host computes, so every
      * loader and the smoketest agree.
      */
-    public static double Math_toDegrees(double radians) {
+    public static double Math_to_degrees(double radians) {
         return radians * (180.0 / StrictMath.PI);
     }
 

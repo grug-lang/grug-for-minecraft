@@ -3155,8 +3155,8 @@
 						}
 					]
 				},
-				"signum": {
-					"description": "The sign of a number: 1 for a positive number, -1 for a negative one, and the number itself when it is zero, negative zero or NaN. So Math.signum(0) is 0, Math.signum(-0.0) is -0.0 and Math.signum(NaN) is NaN. A mod that rounds a fraction to the neighbouring block adds 0.5 times this, which keeps the rounding on the side the number points to.",
+				"sign": {
+					"description": "The sign of a number: 1 for a positive number, -1 for a negative one, and the number itself when it is zero, negative zero or NaN. So Math.sign(0) is 0, Math.sign(-0.0) is -0.0 and Math.sign(NaN) is NaN. A mod that rounds a fraction to the neighbouring block adds 0.5 times this, which keeps the rounding on the side the number points to.",
 					"return_type": {
 						"name": "number"
 					},
@@ -3217,8 +3217,8 @@
 						"name": "number"
 					}
 				},
-				"toDegrees": {
-					"description": "The same angle in degrees, which is 180 / pi times the number of radians: Math.toDegrees(Math.pi()) is 180 and Math.toDegrees(Math.tau()) is 360. It is the pair of Java's toRadians, which this API does not have: an angle the game reports in radians becomes the degrees a shape's properties are written in. The conversion multiplies by 180 / pi once, so it answers the same on every loader, where Java 8's own toDegrees rounds twice.",
+				"to_degrees": {
+					"description": "The same angle in degrees, which is 180 / pi times the number of radians: Math.to_degrees(Math.pi()) is 180 and Math.to_degrees(Math.tau()) is 360. It is the pair of Java's toRadians, which this API does not have: an angle the game reports in radians becomes the degrees a shape's properties are written in. The conversion multiplies by 180 / pi once, so it answers the same on every loader, where Java 8's own toDegrees rounds twice.",
 					"return_type": {
 						"name": "number"
 					},
