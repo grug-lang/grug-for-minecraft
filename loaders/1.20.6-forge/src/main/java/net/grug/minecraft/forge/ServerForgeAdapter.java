@@ -290,7 +290,8 @@ public class ServerForgeAdapter extends ForgeAdapter {
         if (player.level() != target) {
             return false;
         }
-        boolean arrived = awaitClientDestination(player, target, false);
+        boolean arrived =
+                awaitClientDestination(player, target, false, "TestTickContext.set_dimension");
         // A later travel that fails must not drop an earlier one's pending restore: that restore's
         // client is still where its respawn left it, and the cleanup has to wait for it (#2242).
         travelRestorePending |= arrived;
@@ -309,19 +310,22 @@ public class ServerForgeAdapter extends ForgeAdapter {
      * client to wait for. The deadline ends the wait, and the test then fails with the reason
      * rather than skipping the arm as a host that cannot travel.
      *
-     * <p>The restore after a travel uses the same wait for the position it puts the player in, with
-     * {@code resendTeleport}: the client lost its copy of that level with the respawn and can
-     * already have fallen through it by the time the chunk arrives, so the position has to be sent
-     * again after the ground is there, and the wait then also holds the client's player at the
-     * server's eye until two samples agree. The travel to a test's destination cannot ask that:
-     * 1.20.6 keeps the player's coordinates across a dimension, and the nether has no ground under
-     * the overworld room's position, so the client falls while the frozen server's player stays,
-     * and its camera could never match (#2302).
+     * <p>{@code resendTeleport} is the restore after a travel. It waits on the same region, and
+     * sends the position once more after that settle: the client lost its copy of the level with
+     * the respawn and can already have fallen through it by the time the chunk arrives, so the
+     * position has to follow the ground. It cannot also require the camera as the travel's original
+     * wait did: this wait runs on the server thread with its tick held, so the client's player is
+     * never ticked and can fall through the level it lost, and its camera and the server's player
+     * then never agree. The region's settle answer is what proves the client holds this level
+     * (#2302).
+     *
+     * <p>{@code caller} names the call the wait belongs to, so a timeout says which one did not
+     * arrive.
      */
     @GrugGenerated(
             "the timeout arm: a healthy client holds the destination's blocks within a few frames")
     private boolean awaitClientDestination(
-            ServerPlayer player, ServerLevel destination, boolean resendTeleport) {
+            ServerPlayer player, ServerLevel destination, boolean resendTeleport, String caller) {
         if (!GrugControlForge.server().hasStarter()) {
             return true;
         }
@@ -349,94 +353,37 @@ public class ServerForgeAdapter extends ForgeAdapter {
                         (bx, by, bz) ->
                                 Block.getId(destination.getBlockState(new BlockPos(bx, by, bz))),
                         (cx, cz) -> destination.hasChunk(cx, cz));
-        Vec3 eye = testPlayerEye(player);
         long deadline = System.nanoTime() + DESTINATION_TIMEOUT_NANOS;
-        if (!resendTeleport) {
-            // One fresh revision is enough for a travel: the chunk went out before it, so an
-            // answer settled at this revision has the client's own copy of the destination's
-            // chunk. A camera sample would never arrive when the destination has no ground under
-            // the kept position, as the nether does not for an overworld room (#2302).
-            GrugWorldRevision.bump();
-            while (System.nanoTime() < deadline) {
-                Boolean settled = askSettled(ask);
-                if (settled == null) {
-                    // The refusal is reported and the client is not answering, so another ask
-                    // would only spend a second timeout on it.
-                    return false;
-                }
-                if (settled) {
-                    return true;
-                }
-            }
-            Grug.hostFunctionErrorHappened(
-                    Grug.statePtr,
-                    "TestTickContext.set_dimension: the joined client did not reach the position"
-                            + " the server holds within 20 seconds");
-            return false;
-        }
-        // The camera of the previous sample. A single read can catch the client between two
-        // positions, so the wait answers only after two samples agree on one. Each sample is read
-        // at its own settle generation: the new revision makes the client forget the frames it has
-        // counted, and a generation answers settled only after the two idle frames that follow it,
-        // so the camera of a later generation is drawn after the previous sample. The polls that
-        // wait for that answer keep the revision, so the count accumulates instead of being
-        // forgotten again each poll (#2242).
-        Vec3 previous = null;
-        long previousGeneration = Long.MIN_VALUE;
-        long generation = Long.MIN_VALUE;
-        boolean sampleOpen = false;
+        // One fresh revision is enough: the chunk went out before it, so an answer settled at this
+        // revision has the client's own copy of the destination's chunk (#2302).
+        GrugWorldRevision.bump();
         while (System.nanoTime() < deadline) {
-            // The restore's first teleport may have landed before the chunk did, leaving the
-            // client falling through a level it does not hold; sending the position again after
-            // the ground is there puts it back on it (#2242).
-            player.connection.teleport(
-                    player.getX(),
-                    player.getY(),
-                    player.getZ(),
-                    player.getYRot(),
-                    player.getXRot());
-            if (GrugTestCamera.opensSettleGeneration(sampleOpen)) {
-                GrugWorldRevision.bump();
-                generation = GrugWorldRevision.current();
-                sampleOpen = true;
-            }
-            Boolean settled = askSettled(ask);
+            Boolean settled = askSettled(ask, caller);
             if (settled == null) {
                 // The refusal is reported and the client is not answering, so another ask would
                 // only spend a second timeout on it.
                 return false;
             }
             if (!settled) {
-                // The client has not drawn this sample's two idle frames yet, so the next poll asks
-                // at the same generation and the frames it has drawn keep counting.
                 continue;
             }
-            // The settled answer took the rest of the budget, so the camera reads it would start
-            // are after the deadline: fail the wait rather than begin them.
-            if (System.nanoTime() >= deadline) {
-                break;
+            if (resendTeleport) {
+                // The ground is there now, so put the client back on it. The next room build's
+                // packets ride the same connection after this one (#2242).
+                player.connection.teleport(
+                        player.getX(),
+                        player.getY(),
+                        player.getZ(),
+                        player.getYRot(),
+                        player.getXRot());
             }
-            Vec3 clientCamera = camera.camera();
-            boolean laterUpdate = GrugTestCamera.laterUpdate(generation, previousGeneration);
-            if (GrugTestCamera.arrivedAt(
-                    clientCamera,
-                    eye,
-                    previous,
-                    laterUpdate,
-                    DESTINATION_EYE_TOLERANCE,
-                    GrugTestCamera.CAPTURE_EYE_TOLERANCE)) {
-                return true;
-            }
-            previous = clientCamera;
-            previousGeneration = generation;
-            // The sample is read, so the next one opens a generation the server has no settled
-            // answer for: its camera has to come from the client after this one.
-            sampleOpen = false;
+            return true;
         }
         Grug.hostFunctionErrorHappened(
                 Grug.statePtr,
-                "TestTickContext.set_dimension: the joined client did not reach the position the"
-                        + " server holds within 20 seconds");
+                caller
+                        + ": the joined client did not reach the position the server holds within"
+                        + " 20 seconds");
         return false;
     }
 
@@ -445,19 +392,18 @@ public class ServerForgeAdapter extends ForgeAdapter {
      * open, and answers its answer, or null when the client refused the ask, whose refusal is
      * reported.
      */
-    private static Boolean askSettled(String ask) {
+    private static Boolean askSettled(String ask, String caller) {
         try {
             return GrugControlForge.server().worldSettled(ask);
         } catch (GrugControlServer.ControlException e) {
-            return travelAskFailed(e);
+            return travelAskFailed(e, caller);
         }
     }
 
     /** A travel's settle ask fails only when the joined client cannot answer it. */
     @GrugGenerated("a travel's settle ask fails only when the joined client cannot answer it")
-    private static Boolean travelAskFailed(GrugControlServer.ControlException e) {
-        Grug.hostFunctionErrorHappened(
-                Grug.statePtr, "TestTickContext.set_dimension: " + e.getMessage());
+    private static Boolean travelAskFailed(GrugControlServer.ControlException e, String caller) {
+        Grug.hostFunctionErrorHappened(Grug.statePtr, caller + ": " + e.getMessage());
         return null;
     }
 
@@ -466,15 +412,6 @@ public class ServerForgeAdapter extends ForgeAdapter {
      * client's player during the travel, and the restored player before the next test.
      */
     private static final long DESTINATION_TIMEOUT_NANOS = 20_000_000_000L;
-
-    /**
-     * How far the joined client's camera may sit from the server's player and still count as having
-     * followed a travel: the client can land a fraction of a block from the teleport target while
-     * the server's own player is not ticked during the wait, and the level it left is many blocks
-     * away (#2242). A second poll then has to find the same camera, so a client still moving
-     * through the destination does not end the wait early.
-     */
-    private static final double DESTINATION_EYE_TOLERANCE = 1.0;
 
     /**
      * Snaps this server's copy of the test player to their block centre through the same teleport
@@ -493,11 +430,18 @@ public class ServerForgeAdapter extends ForgeAdapter {
      */
     @Override
     public void restorePlayerAfterTest() {
-        GrugServerRun.restoreTestPlayer((ServerPlayer) testPlayer());
+        boolean restored = GrugServerRun.restoreTestPlayer((ServerPlayer) testPlayer());
         if (!travelRestorePending) {
             return;
         }
+        // Cleared before the wait, so a wait that times out spends this test's one message and its
+        // one timeout, and the next test does not pay for it again (#2302).
         travelRestorePending = false;
+        if (!restored) {
+            // The restore's own travel is already reported as an err, and its client is in the
+            // level the test left, so there is no destination to wait for.
+            return;
+        }
         awaitRestoredClient();
     }
 
@@ -517,7 +461,7 @@ public class ServerForgeAdapter extends ForgeAdapter {
         if (player == null) {
             return;
         }
-        awaitClientDestination(player, player.serverLevel(), true);
+        awaitClientDestination(player, player.serverLevel(), true, "The test runner");
     }
 
     /**

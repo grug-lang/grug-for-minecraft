@@ -51,19 +51,21 @@ public final class GrugTestPlayerDimension {
     /**
      * Moves the player to {@code dimension} through the adapter's own {@link
      * ModLoaderAdapter#setDimensionForTest}, which is the path a travel test uses and the wait it
-     * carries, and reports a failure when that path answers false: the next test's room is built
-     * around a player still in the level this one left, so the defect has to fail the run. A
-     * snapshot that holds no dimension travels nowhere.
+     * carries, and answers whether the player is there: true when there was nothing to travel or
+     * the travel took, false when it did not. A failed travel is reported as well, because the next
+     * test's room is built around a player still in the level this one left, so the defect has to
+     * fail the run. A snapshot that holds no dimension travels nowhere.
      */
-    public static void travelBack(ModLoaderAdapter adapter, String dimension) {
+    public static boolean travelBack(ModLoaderAdapter adapter, String dimension) {
         if (dimension == null || adapter.setDimensionForTest(dimension)) {
-            return;
+            return true;
         }
         Grug.hostFunctionErrorHappened(
                 Grug.statePtr,
                 "The test runner: the player did not return to "
                         + dimension
                         + " after a test, so the next test would run in the wrong level.");
+        return false;
     }
 
     /**

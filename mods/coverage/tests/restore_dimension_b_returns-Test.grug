@@ -1,21 +1,27 @@
 # Order-pinned: by test name this test runs after restore_dimension_a_leaves_nether-Test.grug, which
 # ends in the nether without travelling back, so it observes what the runner's restore did (#2302).
-# It asserts that the client is back in the overworld before its room is built, and that the room's
-# origin is a block its level holds. A dedicated server's get_client_level is the overworld whatever
-# its joined client is in, so only a client leg can fail the dimension assertion; a dedicated leg
-# fails in the restore instead, when the return travel cannot land. Alpha 1.1.2_01 ships only the
-# overworld, so there is no travel and both tests skip there.
+# That test leaves a marker block 20 blocks out from the room origin, past the radius the area clear
+# reaches, in the overworld and in the level it ended in. This test reads its own level there first
+# and skips when the marker is absent, so it never asserts on a run where that test did not leave
+# it. When the marker is there, this level is where that test ended, and the assertion below fails
+# exactly when the restore left the player in the nether.
+# The assertion needs a level that follows the joined client. On 1.20.6 ForgeAdapter.getLevel()
+# answers the server's overworld on both legs, so that loader's restore is not observed by the pair;
+# its dedicated leg fails in the restore wait instead. Alpha 1.1.2_01 ships only the overworld, so
+# there is no travel and both tests skip there.
 export tick(ctx: TestTickContext) {
     if me.loader_name() == "a1.1.2_01-ornithe" {
         return
     }
     level: Level = ctx.get_client_level()
-    ctx.assert(level.dimension() == "overworld", "The restore after a test that ended in the nether must return the client to the overworld before the next room is built.")
     origin: Vec3 = ctx.get_origin()
     x: number = origin.x()
     y: number = origin.y()
     z: number = origin.z()
-
+    if level.get_block(x + 20, y, z) != "grug:coverage_fixture" {
+        return
+    }
+    ctx.assert(level.dimension() == "overworld", "The restore after a test that ended in the nether must return the player to the overworld before the next room is built.")
     level.place_block(x, y, z, "grug:coverage_fixture")
     ctx.assert(level.get_block(x, y, z) == "grug:coverage_fixture", "The next room's origin must be a block the restored level holds.")
 }
