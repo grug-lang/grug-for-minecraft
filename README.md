@@ -89,3 +89,5 @@ Use the following Gradle commands to build and run the specific mod loader envir
 Every pull request runs the test suite in CI on the loaders and mods its diff reaches, and a red
 suite blocks the merge. The commands to build and run one loader by hand, what a suite costs, the
 in-game test keys and the screenshot reference rules are in [AGENTS.md](AGENTS.md).
+
+Proof for #2403: the docs tier must skip the installed-beside-JEI leg.
