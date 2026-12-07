@@ -30,8 +30,8 @@
 # the way a development client runs: its own Gradle build's runServer, in run-server, after core has
 # been published into build/maven for it to resolve.
 #
-# Needs a display for the client, so run it under xvfb-run. 1.2.5-forge, 1.20.6-forge, a1.1.2_01-ornithe,
-# b1.7.3-ornithe and b1.7.3-stationapi have a server run so far.
+# Needs a display for the client, so run it under xvfb-run. 1.2.5-forge, 1.20.6-forge, 1.7.10-forge,
+# a1.1.2_01-ornithe, b1.7.3-ornithe and b1.7.3-stationapi have a server run so far.
 
 set -uo pipefail
 
@@ -603,6 +603,31 @@ else
 fi
 
 build_deadline=$((SECONDS + ${GRUG_CI_BUILD_TIMEOUT:-600}))
+# A boot-only leg asks only that the platform starts grug (#2438): the server stops itself as soon
+# as the mods have compiled, before it opens the level or accepts a player, so this waits for that
+# line rather than for the ready line and starts no client. The client's own boot-only proof is the
+# loader job's.
+if [ -n "${GRUG_CI_BOOT_ONLY:-}" ]; then
+  while ! grep -qF '[GRUG CI] GRUG LOADED' "$SERVER_LOG"; do
+    if ! kill -0 "$server_pid" 2>/dev/null; then
+      # The process is sampled before the log is read, as the suite's own loop does: a server that
+      # wrote the line and exited between the two reads passed.
+      if grep -qF '[GRUG CI] GRUG LOADED' "$SERVER_LOG"; then
+        break
+      fi
+      echo "==> The dedicated server exited before grug loaded." >&2
+      tail -n 40 "$SERVER_LOG" >&2
+      exit 1
+    fi
+    if [ "$SECONDS" -ge "$build_deadline" ]; then
+      echo "==> The dedicated server did not load grug after ${GRUG_CI_BUILD_TIMEOUT:-600}s." >&2
+      exit 1
+    fi
+    sleep 1
+  done
+  echo "==> [GRUG CI] The dedicated server of ${LOADER} loaded grug. The tests were not run: this is a boot-only run."
+  exit 0
+fi
 while ! grep -qE "$READY_RE" "$SERVER_LOG"; do
   if ! kill -0 "$server_pid" 2>/dev/null; then
     # The retry spends what is left of the first attempt's window rather than asking for a second

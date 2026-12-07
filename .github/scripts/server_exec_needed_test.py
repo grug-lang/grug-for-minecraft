@@ -23,7 +23,14 @@ REPO_SPEC = importlib.util.spec_from_file_location(
 repo_module = importlib.util.module_from_spec(REPO_SPEC)
 REPO_SPEC.loader.exec_module(repo_module)
 
-ALL = ["1.2.5-forge", "1.20.6-forge", "a1.1.2_01-ornithe", "b1.7.3-ornithe", "b1.7.3-stationapi"]
+ALL = [
+    "1.2.5-forge",
+    "1.20.6-forge",
+    "1.7.10-forge",
+    "a1.1.2_01-ornithe",
+    "b1.7.3-ornithe",
+    "b1.7.3-stationapi",
+]
 ORNITHE = ["a1.1.2_01-ornithe", "b1.7.3-ornithe"]
 
 # One source file per loader, and the two Ornithe builds that declare the shared directory, so the
@@ -35,6 +42,7 @@ BASE = {
     "core/src/main/java/net/grug/minecraft/grug/HostFunctions.java": "class H {}\n",
     "loaders/1.2.5-forge/src/main/java/net/grug/minecraft/forge125/Grug125ServerAdapter.java": "class A {}\n",
     "loaders/1.20.6-forge/src/main/java/net/grug/minecraft/forge/GrugServerRun.java": "class A {}\n",
+    "loaders/1.7.10-forge/src/main/java/net/grug/minecraft/forge1710/GrugModLoader.java": "class A {}\n",
     "loaders/a1.1.2_01-ornithe/src/main/java/net/grug/minecraft/ornithe/ServerGrugModLoader.java": "class A {}\n",
     "loaders/b1.7.3-ornithe/src/main/java/net/grug/minecraft/ornithe/ServerGrugModLoader.java": "class A {}\n",
     "loaders/b1.7.3-stationapi/src/main/java/net/grug/minecraft/stationapi/ServerStationApiAdapter.java": "class A {}\n",

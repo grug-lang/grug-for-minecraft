@@ -99,7 +99,7 @@ gradle_args=(-Dgrug.activeLoader="$LOADER" --stacktrace)
 gradle_args+=(-Dorg.gradle.parallel=true)
 
 # CI builds the grug-rs static library once per run and passes it to every job as an artifact,
-# because it is the same file for all five loaders. Handing it over takes cloneGrugRs and buildGrugRs
+# because it is the same file for all six loaders. Handing it over takes cloneGrugRs and buildGrugRs
 # out of the task graph, which is a git fetch plus a cargo build this job would otherwise repeat. Left
 # unset locally, where building grug-rs from the pinned revision is the point.
 if [ -n "${GRUG_PREBUILT_GRUG_RS:-}" ]; then
@@ -124,7 +124,7 @@ fi
 export GRUG_CI_TEST_TIMES_FILE="${REPO_ROOT}/${LOADER_DIR}/test-times.json"
 
 # The universal jar a production run launches, resolved before the cd below. It is assembled from
-# all five loaders, which no single loader's build produces, so it is handed in rather than built.
+# all six loaders, which no single loader's build produces, so it is handed in rather than built.
 if [ "$PHASE" = production ]; then
   if [ -z "${GRUG_UNIVERSAL_JAR:-}" ] || [ ! -f "$GRUG_UNIVERSAL_JAR" ]; then
     echo "==> ERROR: production launches the universal jar; set GRUG_UNIVERSAL_JAR to one assembled by .github/scripts/universal_jar.py." >&2
