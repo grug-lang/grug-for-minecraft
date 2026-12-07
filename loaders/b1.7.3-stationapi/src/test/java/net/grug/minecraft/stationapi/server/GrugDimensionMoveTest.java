@@ -242,4 +242,24 @@ class GrugDimensionMoveTest {
                 move.tolerateOverLimit(GrugDimensionMove.BUDGET_MILLIS - 1),
                 "the next test's ordinary over-limit move is still the game's to disconnect");
     }
+
+    /**
+     * The test boundary ends the arm the previous test left, as the adapter's per-test reset does
+     * (#2395): an arm that outlived its test would answer this test's over-limit move with a resync
+     * instead of letting the game's own check kick, and would clear a real fall this test takes.
+     */
+    @Test
+    void aTestBoundaryDisarmEndsTheArmThePreviousTestLeft() {
+        GrugDimensionMove move = new GrugDimensionMove();
+        // The previous test's own teleport armed the tolerance and answered its spawn burst.
+        move.arm(0);
+        assertTrue(move.tolerateOverLimit(0));
+
+        move.disarm();
+
+        assertFalse(move.isArmed(), "the previous test's arm must not outlive its test");
+        assertFalse(
+                move.tolerateOverLimit(GrugDimensionMove.CALM_MILLIS),
+                "this test's over-limit move is the game's to disconnect");
+    }
 }
