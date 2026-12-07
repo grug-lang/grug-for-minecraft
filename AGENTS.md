@@ -575,7 +575,13 @@ failure really is. `LOGGER.info` and `LOGGER.debug` are diagnostics, never a def
   banner-commented sections, with generated code beside it. Its coverage (lines and branches, 100%
   eventually) comes from `mods/coverage/` tests alone; C tests of pure helpers go in a separate
   `selftest` binary that never feeds it, with expected values from a real JDK where a number is
-  checked. Once it can run a mod's logic tests
+  checked. A marker that hides a line or an arm from that gate carries `@YYYY-MM-DDTHH:MMZ`, the UTC
+  minute a person or agent last checked its reason against the line and the tests, and a change to
+  the fenced line, or to a test that reaches it, needs that check again: the stamp moves to the
+  check's minute, or the marker goes and a test takes the arm. A branch that adds or moves a marker
+  is measured on the `main` it will land on, with the markers neutralized for the measurement,
+  because a reason true at an older commit can be false the moment it lands. Once it can run a
+  mod's logic tests
   (#1586), run them there before a port's first push instead of using CI to find out whether the
   mod's shape works. Build the host at `-O0` while iterating (`make -C .github/smoketest OUT=/tmp/sm
   CFLAGS="-O0 -g -Wall -Wextra -Wpedantic -Werror -std=gnu11"`): 0.86 s against 3.46 s at the
