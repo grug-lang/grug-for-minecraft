@@ -112,6 +112,14 @@ hud_mark: bool = false
 # default.
 fill_on: bool = false
 
+# Whether the overlay draws a block handle above the box, which the chord Ctrl+Shift+G toggles and
+# overlay_block_draw-Test switches on and off again. Alpha and Beta answer a block's name with the
+# block itself, so a loader that draws one has to turn it into the game's item for that block, and
+# the recipe screen's category tabs draw exactly such a handle. Off by default, for the same reason
+# the fill is: the overlay draws on every mod's screens and a drawing left on would change later
+# captures.
+block_on: bool = false
+
 # Covers the overlay host functions through a real screen: the context's numbers and modifiers,
 # draw_item, draw_box, take, the cursor the reference deletes, give_item and give_item_stack, and
 # the loader's item list behind item_at. The box sits at the centre of the screen, where the
@@ -164,6 +172,12 @@ export render(ctx: OverlayRenderContext) {
     # that drew nothing.
     if fill_on {
         ctx.draw_fill(box_x, box_y - 26, box_x + 18, box_y - 8, Color.rgba(255, 0, 0, 255))
+    }
+    # Cobblestone's icon in the same square while a test proves that a block handle is drawn as the
+    # game's item for it (#867). The name answers the block itself on Alpha and Beta, so a loader
+    # without that conversion crashes the frame here instead of showing the icon.
+    if block_on {
+        ctx.draw_item(item(resource_location("minecraft:cobblestone")), 1, box_x + 1, box_y - 25)
     }
 }
 
@@ -293,6 +307,11 @@ export key(ctx: OverlayKeyContext) {
     # it in.
     if ctx.key() == 70 and ctx.ctrl() and ctx.shift() {
         fill_on = not fill_on
+        ctx.take()
+    }
+    # Ctrl+Shift+G toggles the block draw the same way, and is taken whatever state it leaves it in.
+    if ctx.key() == 71 and ctx.ctrl() and ctx.shift() {
+        block_on = not block_on
         ctx.take()
     }
 }
