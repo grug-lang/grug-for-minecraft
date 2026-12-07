@@ -74,9 +74,15 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
-        # The same press again lands on the value the slider now holds, so nothing changes.
+        # The same press again lands on the value the slider now holds, so nothing changes. Clearing the
+        # marker first is what makes "no callback" observable: the overlay writes the value only when
+        # its callback runs, so a callback that repeated the same value would write it again (#2361).
+        files.write_text("screen_slider/value.txt", "")
         ctx.click_screen(109, 80, 0)
-        ctx.assert(files.read_text("screen_slider/value.txt").unwrap() == "10", "A press on the slider's current value must not report a change.")
+        ctx.assert(files.read_text("screen_slider/value.txt").unwrap() == "", "A press on the slider's current value must not report a change.")
+        # The next step reads the same marker to tell its move from a write that never happened, so
+        # it starts again at the value the slider holds.
+        files.write_text("screen_slider/value.txt", "10")
         step = 3
         waited = 0
         ctx.not_done()

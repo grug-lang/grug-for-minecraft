@@ -1,7 +1,10 @@
 # A list declared zero pixels high still hit-tests a one pixel side, and the row math of a list whose
 # declared height is zero still runs on the clamp the game uses: the press reaches row 0 of the one
 # pixel the list draws, and a wheel over it leaves the list where it is because the declared viewport
-# has no height (#2326). Ctrl+9 makes the init declare the list at height 0 and H opens the screen.
+# has no height (#2326). A zero-height list paints no row, which the frame J marks shows, and the
+# test then rebuilds the screen so the normal-height list draws the row it begins at, which shows a
+# wheel that moved it (#2361). Ctrl+9 makes the init declare the list at height 0, P gives it ten
+# rows and H opens the screen.
 # A loader without a screen host answers an err to Screen.open, so the test returns early there, and
 # it ends early on the dedicated server, whose joined client owns the screen.
 started: bool = false
@@ -43,6 +46,9 @@ export tick(ctx: TestTickContext) {
         screen_waited = 0
         ctx.press_world_key(48, false)
         ctx.press_world_key(57, true)
+        # P gives the zero-height list ten rows, so a wheel that wrongly scrolled it leaves a scroll
+        # the rebuild below cannot clamp away, and the row it begins at reaches the frame (#2361).
+        ctx.press_world_key(80, false)
         ctx.press_world_key(72, false)
         step = 1
         waited = 0
@@ -69,11 +75,53 @@ export tick(ctx: TestTickContext) {
         ctx.click_screen(ctx.screen_width() - 100, 130, 0)
         files: File = File.open(r"files")
         ctx.assert(files.read_text("screen_widget/list.txt").unwrap() == "0", "A press on a zero-height list's one pixel side should select row 0.")
+        # The list paints no row, so the frame J marks asks no row of it and writes nothing: the
+        # marker stays empty, where a frame of a list whose declared height was ignored would write
+        # the row it painted (#2361).
+        files.write_text("screen_mark/frame.txt", "")
+        ctx.press_screen_key(74, false, false, true)
+        step = 2
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    if step == 2 {
+        files: File = File.open(r"files")
+        if files.read_text("screen_mark/frame.txt").unwrap() != "frame" {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The zero-height list should be followed by a frame.")
+            ctx.not_done()
+            return
+        }
+        ctx.assert(files.read_text("screen_reopen/rows.txt").unwrap() == "", "A zero-height list should paint no row, so no first row is written.")
         # A wheel over the list has no row to move to, because its declared viewport has no height.
+        # No frame of the zero-height list can show where it begins, so a rebuild declares the list
+        # at its normal height with the scroll it kept, and the row that frame draws is what shows
+        # whether the wheel moved it (#2361).
         ctx.scroll_screen(ctx.screen_width() - 100, 130, -1)
-        ctx.assert(files.read_text("screen_reopen/rows.txt").unwrap() == "", "A zero-height list should draw no row, so no first row is written.")
+        ctx.rebuild_screen()
+        files.write_text("screen_mark/frame.txt", "")
+        ctx.press_screen_key(74, false, false, true)
+        step = 3
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    if step == 3 {
+        files: File = File.open(r"files")
+        if files.read_text("screen_mark/frame.txt").unwrap() != "frame" {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The zero-height list should be followed by a frame at its normal height.")
+            ctx.not_done()
+            return
+        }
+        ctx.assert(files.read_text("screen_reopen/rows.txt").unwrap() == "0", "A wheel over a zero-height list must leave its first row at 0.")
         ctx.close_screen()
         ctx.assert(not ctx.screen_open(), "The test's own close should leave no screen open.")
+        # 8 gives the list its default three rows back, so no test that runs after this one inherits ten.
+        ctx.press_world_key(56, false)
         return
     }
 
