@@ -22,8 +22,8 @@ _START's, a START with no STOP, a STOP with no START and a nested START are all 
 is reported against its line and the marker excludes nothing, so a broken block leaves its lines
 counted rather than hiding them. It prints both percentages and the uncovered ``line`` numbers and
 branch lines, and exits 0, unless ``--assert`` is given, which exits 1 below 100% of either or on a
-bad marker. The job runs with the assertion on only when SMOKETEST_ASSERT_COVERAGE is exactly
-`true`: it stays off until #2220 reaches 100%.
+bad marker. The job runs with the assertion on by default; a diagnostic run turns it off by
+setting SMOKETEST_ASSERT_COVERAGE to exactly `false`.
 """
 
 from __future__ import annotations

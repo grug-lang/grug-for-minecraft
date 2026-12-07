@@ -17,11 +17,9 @@
 #       request the job passes no value and the mods are the ones SMOKETEST_BASE_SHA's diff
 #       changed; the weekly dispatch passes `all`; a porting agent passes the one mod it works on.
 #
-# Switches. The contract and test assertions are on by default, and off only when set to exactly
-# `false` (so `true`, `0` and empty leave them on), which is how a diagnostic run turns one off
-# without touching a repository setting. SMOKETEST_ASSERT_COVERAGE stays off until #2220 reaches 100%
-# (the host is about 99% of lines and 86% of branch outcomes on main), and is on only when set to
-# exactly `true` (so `false`, `0` and empty leave it off):
+# Switches. All three assertions are on by default, and off only when the variable is set to
+# exactly `false` (so `true`, `0` and empty leave them on), which is how a diagnostic run turns one
+# off without touching a repository setting:
 #   SMOKETEST_ASSERT_CONTRACT   fail unless the only entries still missing are the graphical ones
 #                               contract_baseline.txt allows, the #1548 closure check
 #   SMOKETEST_ASSERT_COVERAGE   fail below 100% line or branch coverage of smoketest.c (see line_coverage.py)
@@ -100,7 +98,7 @@ make -C "$here" CC=gcc OUT="$build/cov" CFLAGS="-O0 -g -Wall -Wextra -Wpedantic 
 run "$build/cov" coverage
 (cd "$build" && gcov --branch-probabilities --json-format --stdout cov-smoketest.gcda >gcov.json 2>/dev/null)
 cov_args=()
-[ "${SMOKETEST_ASSERT_COVERAGE:-}" = true ] && cov_args=(--assert)
+[ "${SMOKETEST_ASSERT_COVERAGE:-true}" != false ] && cov_args=(--assert)
 python3 "$here/line_coverage.py" "$build/gcov.json" "$here/smoketest.c" "${cov_args[@]}" || status=1
 
 # A pull request runs the mods it changed as a report, never a gate (#1589): the host stubs every
