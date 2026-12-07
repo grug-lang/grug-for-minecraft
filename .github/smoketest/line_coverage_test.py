@@ -186,13 +186,14 @@ class LineCoverageTest(unittest.TestCase):
             )[1]
         )
 
-    def test_an_unclosed_start_keeps_its_lines_excluded(self):
+    def test_an_unclosed_start_excludes_nothing(self):
         src = f"// SMOKETEST_EXCL_START@{STAMP}: aborts the process\na\n"
         excluded, problems = lc.excluded_lines(src)
-        self.assertEqual(excluded, {1, 2})
+        # The START is a problem, so its block hides nothing.
+        self.assertEqual(excluded, set())
         self.assertTrue(any("never stopped" in p for p in problems))
 
-    def test_a_nested_start_still_excludes_the_outer_block(self):
+    def test_a_nested_start_excludes_only_its_own_block(self):
         src = (
             f"// SMOKETEST_EXCL_START@{STAMP}: outer\n"
             "a\n"
@@ -202,8 +203,8 @@ class LineCoverageTest(unittest.TestCase):
             "c\n"
         )
         excluded, problems = lc.excluded_lines(src)
-        # The outer block's lines stay excluded, so the set does not shrink by accident.
-        self.assertEqual(excluded, {1, 2, 3, 4, 5})
+        # The outer START is the problem, so only the inner block is excluded.
+        self.assertEqual(excluded, {3, 4, 5})
         self.assertTrue(any("inside the one at line 1" in p for p in problems))
 
     def test_branches_are_counted_and_an_uncovered_one_is_listed(self):

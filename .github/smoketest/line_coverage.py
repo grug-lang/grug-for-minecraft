@@ -95,9 +95,8 @@ def _scan(source: str) -> tuple[set[int], set[int], list[str]]:
                 problems.append(
                     f"line {number}: SMOKETEST_EXCL_START inside the one at line {start}"
                 )
-                # The outer block's lines stay excluded, so a nested START does not shrink the set.
-                if start_good:
-                    excluded.update(pending)
+                # The outer START is a problem, so its block hides nothing; the inner one starts
+                # fresh and may still be well formed.
             start, start_stamp, start_good = number, stamp, good
             pending = [number]
         elif kind == "_STOP":
@@ -120,8 +119,6 @@ def _scan(source: str) -> tuple[set[int], set[int], list[str]]:
             excluded.add(number)
     if start is not None:
         problems.append(f"line {start}: SMOKETEST_EXCL_START is never stopped")
-        if start_good:
-            excluded.update(pending)
     return excluded, branches, problems
 
 
