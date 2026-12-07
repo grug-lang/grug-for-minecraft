@@ -22,6 +22,7 @@ import net.grug.minecraft.grug.GrugWorldKeys;
 import net.grug.minecraft.grug.GrugWorldOverlay;
 import net.grug.minecraft.ornithe.GrugClientHooks;
 import net.grug.minecraft.ornithe.mixin.GrugFillInvoker;
+import net.minecraft.block.Block;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.screen.inventory.menu.InventoryMenuScreen;
@@ -195,7 +196,9 @@ public final class GrugOverlayHost {
                 for (GrugScreenItemDraw item : geometry.items()) {
                     GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
                     if (item.count() == 0) continue;
-                    ItemStack stack = new ItemStack((Item) item.item(), item.count());
+                    Item drawn = drawnItem(item.item());
+                    if (drawn == null) continue;
+                    ItemStack stack = new ItemStack(drawn, item.count());
                     renderItem.renderGuiItem(
                             minecraft.textRenderer,
                             minecraft.textureManager,
@@ -223,6 +226,22 @@ public final class GrugOverlayHost {
                     (int) box.x1(), (int) box.y1(), (int) box.x2(), (int) box.y2(), 0x80FFFFFF);
         }
         drawTooltips(minecraft, fill, geometry.tooltips());
+    }
+
+    /**
+     * The item to draw a recorded item as: the game's own item for a block handle, because this
+     * version answers a block's name with the block itself and the recipe screen's category tabs
+     * draw one, and the item itself otherwise.
+     */
+    private static Item drawnItem(Object itemObj) {
+        return itemObj instanceof Item ? (Item) itemObj : blockItem((Block) itemObj);
+    }
+
+    @GrugGenerated(
+            "the item-less block: a block this version has no item for, such as water, is drawn as"
+                    + " nothing rather than crashing the frame")
+    private static Item blockItem(Block block) {
+        return block.id >= 0 && block.id < Item.BY_ID.length ? Item.BY_ID[block.id] : null;
     }
 
     /**
