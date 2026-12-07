@@ -443,6 +443,7 @@ public class ServerStationApiAdapter extends StationApiAdapter {
         ((GrugDimensionMoveAccess) ((ServerPlayerEntity) player).networkHandler)
                 .grug$armDimensionMove();
         server.playerManager.changePlayerDimension((ServerPlayerEntity) player);
+        GrugServerRun.retargetHoldAfterTravel(player);
         return player.dimensionId == target;
     }
 

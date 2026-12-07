@@ -1,0 +1,127 @@
+# A dimension travel moves the run's height hold to the floor the game put the player on (#2278).
+# A player raised above the room's floor before the travel must land on the destination's floor,
+# not be lifted back to the height the run kept in the dimension they left.
+
+# Only the b1.7.3-stationapi dedicated host keeps a height while it runs, so this test returns on
+# every other loader. The first travel pair is a warm-up that makes both dimensions' portals, from
+# the floor the run starts on, because a travel that creates a portal puts it near the height the
+# player travelled from; the measured travel then goes to the portal that already exists, and the
+# raised fixture block ten blocks above the feet is far above it. The block is inside the 57-block
+# cleared area the runner leaves above every test's room. The travel back ends the test in the
+# overworld, where the next test's room is built, and waits out the burst that follows it, as
+# set_dimension-Test does for its last travel (#2273).
+step: number = 0
+raised: number = 0.0
+arrival: number = 0.0
+stand_x: number = 0.0
+stand_z: number = 0.0
+block_x: number = 0.0
+block_z: number = 0.0
+back_until: number = 0
+
+export init(ctx: TestInitContext) {
+    # Four travels, each with a dimension to load, so the default 200 ticks is too tight; every
+    # wait ends on its own condition.
+    ctx.set_max_ticks(1600)
+}
+
+export tick(ctx: TestTickContext) {
+    if not me.on_dedicated_server() or me.loader_name() != "b1.7.3-stationapi" {
+        return
+    }
+    if step == 0 {
+        ctx.assert(ctx.set_dimension("the_nether"), "The warm-up nether travel answers true.")
+        step = 1
+        ctx.not_done()
+        return
+    }
+
+    if step == 1 {
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        ctx.assert(ctx.set_dimension("overworld"), "The warm-up return answers true.")
+        step = 2
+        ctx.not_done()
+        return
+    }
+
+    if step == 2 {
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        start: Vec3 = ctx.get_player().position()
+        block_x = Math.floor(start.x() + 1.0)
+        block_z = Math.floor(start.z())
+        stand_x = block_x + 0.5
+        stand_z = block_z + 0.5
+        raised = Math.floor(start.y()) + 10.0
+        ctx.get_client_level().place_block(block_x, raised - 1.0, block_z, "minecraft:stone")
+        step = 3
+        ctx.not_done()
+        return
+    }
+
+    if step == 3 {
+        # The client's own copy has to hold the block before the player is moved onto it, or a
+        # client tick applies gravity and the feet leave the height the test named.
+        if ctx.get_client_level().is_air(block_x, raised - 1.0, block_z) {
+            ctx.not_done()
+            return
+        }
+        ctx.set_player_position(stand_x, raised, stand_z)
+        feet: Vec3 = ctx.get_player().position()
+        ctx.assert(_near(feet.y(), raised), "The player stands on the raised fixture.")
+        ctx.assert(ctx.set_dimension("the_nether"), "The measured nether travel answers true.")
+        # Read where the game's own travel put the player, before the next tick's hold can move
+        # them.
+        arrival = ctx.get_player().position().y()
+        step = 4
+        ctx.not_done()
+        return
+    }
+
+    if step == 4 {
+        # The hold runs before a tick, so this is where the height of the dimension the player
+        # left would have pulled them back to the raised feet. The destination's portal puts them
+        # half a block above its floor, and the client's own fall takes them the rest of the way,
+        # so a settled player is the arrival or a fraction under it.
+        feet: Vec3 = ctx.get_player().position()
+        ctx.assert(feet.y() < arrival + 1.0, "The travel does not lift the player back to the height the run held in the overworld.")
+        ctx.assert(feet.y() > arrival - 2.0, "The travel leaves the player on the destination's floor.")
+        ctx.assert(ctx.set_dimension("overworld"), "The travel back answers true.")
+        back_until = ctx.elapsed_millis() + 2500
+        step = 5
+        ctx.not_done()
+        return
+    }
+
+    if step == 5 {
+        # The return's respawn can put the joined client at the overworld's world spawn while the
+        # destination's teleport is still in flight, and a move from the spawn can arrive about a
+        # second after the travel, which the armed tolerance answers (#2273). Staying through the
+        # window makes a kick land in this test instead of a later one, and the camera read
+        # asserts that the joined client is at the server's destination when the test ends.
+        if ctx.elapsed_millis() < back_until {
+            ctx.not_done()
+            return
+        }
+        feet: Vec3 = ctx.get_player().position()
+        cam: Vec3 = ctx.camera()
+        dx: number = cam.x() - feet.x()
+        dz: number = cam.z() - feet.z()
+        if dx * dx + dz * dz >= 4.0 and ctx.elapsed_millis() < back_until + 2000 {
+            ctx.not_done()
+            return
+        }
+        ctx.assert(dx * dx + dz * dz < 4.0, "The joined client is at the destination after the travel's move burst.")
+    }
+}
+
+# A block in 1024, the tolerance set_player_position-Test uses: the older loaders carry the
+# position as a float, so a coordinate near 70 expands when it is read back as a double.
+local _near(a: number, b: number) bool {
+    return a > b - 0.0009765625 and a < b + 0.0009765625
+}
