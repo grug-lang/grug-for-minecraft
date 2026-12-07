@@ -323,7 +323,9 @@ public final class GrugServerRun {
      * Puts the server's copy of the test player back where {@link #snapToBlockCentre} found them,
      * with the view they had, so a test that moved the player leaves nothing behind for the next
      * one to inherit. The runner calls this when every test ends, whether it passed, failed or
-     * aborted.
+     * aborted, and reads the answer to know whether the restore's own travel took: a failed travel
+     * is already reported by {@link GrugTestPlayerDimension#travelBack}, and the caller must not
+     * spend a second restore wait on the level it did not leave.
      *
      * <p>A test that ended in another dimension is travelled back through {@link
      * net.grug.minecraft.core.ModLoaderAdapter#setDimensionForTest} before the position is put
@@ -332,15 +334,20 @@ public final class GrugServerRun {
      * staying where the test left them. A server whose snap did not run, because it had no player
      * copy yet, restores nothing.
      */
-    public static void restoreTestPlayer(ServerPlayer player) {
-        GrugLinkArms.runOn(SNAP.claimRestore(player), player, GrugServerRun::putBack);
+    public static boolean restoreTestPlayer(ServerPlayer player) {
+        boolean[] restored = {false};
+        GrugLinkArms.runOn(
+                SNAP.claimRestore(player), player, found -> restored[0] = putBack(found));
+        return restored[0];
     }
 
-    private static void putBack(ServerPlayer player) {
-        GrugTestPlayerDimension.travelBack(GrugCore.getAdapter(), SNAP.savedDimension());
+    private static boolean putBack(ServerPlayer player) {
+        boolean travelled =
+                GrugTestPlayerDimension.travelBack(GrugCore.getAdapter(), SNAP.savedDimension());
         player.connection.teleport(
                 SNAP.savedX(), SNAP.savedY(), SNAP.savedZ(), SNAP.savedYaw(), SNAP.savedPitch());
         SNAP.clear();
+        return travelled;
     }
 
     /**

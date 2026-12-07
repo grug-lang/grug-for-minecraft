@@ -399,20 +399,30 @@ public final class GrugServerRun {
      * in the level this one started in (#2302). The teleport sends the packet, so the joined
      * client's camera and view go back with the player. A player this server does not own, or a
      * snap that did not run, restores nothing.
+     *
+     * <p>Answers whether the restore's own travel took: false is a travel that failed, already
+     * reported by {@link GrugTestPlayerDimension#travelBack}, and the runner must not wait for a
+     * destination that never arrived (#2302).
      */
-    public static void restoreTestPlayer(PlayerEntity player) {
+    public static boolean restoreTestPlayer(PlayerEntity player) {
+        boolean[] restored = {false};
         GrugLinkArms.runIf(
                 SNAP.claimRestore(player),
                 () ->
                         GrugLinkArms.applyTo(
-                                player, ServerPlayerEntity.class, GrugServerRun::restorePlayer));
+                                player,
+                                ServerPlayerEntity.class,
+                                found -> restored[0] = restorePlayer(found)));
+        return restored[0];
     }
 
-    private static void restorePlayer(ServerPlayerEntity serverPlayer) {
-        GrugTestPlayerDimension.travelBack(GrugCore.getAdapter(), SNAP.savedDimension());
+    private static boolean restorePlayer(ServerPlayerEntity serverPlayer) {
+        boolean travelled =
+                GrugTestPlayerDimension.travelBack(GrugCore.getAdapter(), SNAP.savedDimension());
         serverPlayer.networkHandler.teleport(
                 SNAP.savedX(), SNAP.savedY(), SNAP.savedZ(), SNAP.savedYaw(), SNAP.savedPitch());
         SNAP.clear();
+        return travelled;
     }
 
     /**

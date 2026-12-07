@@ -3,10 +3,16 @@
 # travel, before it restores the position (#2302). This test travels to the nether, waits for the
 # world it arrives in to settle, and ends there without travelling back, so the restore is the only
 # thing that brings the player home.
-# restore_dimension_b_returns-Test.grug is pinned to run after this one by test name and asserts
-# that its room is built in the overworld. Alpha 1.1.2_01 ships only the overworld, so there is no
-# travel and both tests skip there.
+# It leaves a marker block 20 blocks out from the room origin, past the radius the next test's area
+# clear reaches, in the overworld before the travel and again in the level it ends in, so
+# restore_dimension_b_returns-Test.grug can tell whether this test ran and where it ended.
+# restore_dimension_b_returns-Test.grug is pinned to run after this one by test name and asserts the
+# overworld only where it finds this test's marker. Alpha 1.1.2_01 ships only the overworld, so
+# there is no travel and both tests skip there.
 step: number = 0
+marker_x: number = 0
+marker_y: number = 0
+marker_z: number = 0
 
 export init(ctx: TestInitContext) {
     if me.loader_name() != "a1.1.2_01-ornithe" {
@@ -21,8 +27,18 @@ export tick(ctx: TestTickContext) {
     }
     if step == 0 {
         ctx.assert(ctx.get_client_level().dimension() == "overworld", "The test world starts in the overworld.")
-        ctx.assert(ctx.set_dimension("the_nether"), "The travel to the nether answers true.")
+        origin: Vec3 = ctx.get_origin()
+        marker_x = origin.x() + 20
+        marker_y = origin.y()
+        marker_z = origin.z()
+        ctx.get_client_level().place_block(marker_x, marker_y, marker_z, "grug:coverage_fixture")
         step = 1
+        ctx.not_done()
+        return
+    }
+    if step == 1 {
+        ctx.assert(ctx.set_dimension("the_nether"), "The travel to the nether answers true.")
+        step = 2
         ctx.not_done()
         return
     }
@@ -32,6 +48,10 @@ export tick(ctx: TestTickContext) {
         ctx.not_done()
         return
     }
+    # The marker in the level the travel left the player in: the next test reads the level it is in,
+    # so a restore that leaves it here finds this block and asserts the dimension instead of
+    # skipping. A host whose level is the server's overworld writes the block above again.
+    ctx.get_client_level().place_block(marker_x, marker_y, marker_z, "grug:coverage_fixture")
     # Ending here leaves the player in the nether. The runner's restore, not this test, is what has
-    # to bring them back, which is the path the next test observes.
+    # to bring them back, which the next test observes.
 }
