@@ -9,7 +9,8 @@ the 1.2.5 loader: talk to MCP directly and keep every version pinned.
 The game's jar is obfuscated with Notch's names and Forge's universal jar is distributed in that
 same namespace with SRG member names, while a mod is written against MCP names. So the pipeline is:
 
-  1. download the client jar, the Forge installer and userdev jars, mcp_stable and SpecialSource;
+  1. download the client and server jars, the Forge installer and userdev jars, mcp_stable and
+     SpecialSource;
   2. decompress the userdev jar's deobfuscation data into an obfuscated -> SRG mapping;
   3. build the SRG -> MCP mapping from mcp_stable's fields.csv and methods.csv;
   4. remap the client jar and the universal jar in two passes, obfuscated -> SRG -> MCP;
@@ -41,6 +42,12 @@ CLIENT_URL = (
     "https://launcher.mojang.com/v1/objects/e80d9b3bf5085002218d4be59e668bac718abbc6/client.jar"
 )
 CLIENT_SHA1 = "e80d9b3bf5085002218d4be59e668bac718abbc6"
+# The 1.7.10 dedicated server jar, from the same version file. The client and server jars share one
+# obfuscation, so the layer needs no second remapping: FML's runtime deobfuscator renames both.
+SERVER_URL = (
+    "https://launcher.mojang.com/v1/objects/952438ac4e01b4d115c5fc38f891710c4941df29/server.jar"
+)
+SERVER_SHA1 = "952438ac4e01b4d115c5fc38f891710c4941df29"
 FORGE_MAVEN = "https://maven.minecraftforge.net"
 SPECIAL_SOURCE_URL = (
     "https://repo1.maven.org/maven2/net/md-5/SpecialSource/1.11.4/SpecialSource-1.11.4-shaded.jar"
@@ -211,6 +218,7 @@ def main(argv: list[str]) -> int:
     client = download(
         CLIENT_URL, downloads / f"client-{args.minecraft}.jar", 4_000_000, CLIENT_SHA1
     )
+    download(SERVER_URL, downloads / f"server-{args.minecraft}.jar", 8_000_000, SERVER_SHA1)
     installer = download(
         f"{forge_base}-installer.jar", downloads / f"forge-{versioned}-installer.jar", 2_000_000
     )
