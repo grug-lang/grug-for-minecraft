@@ -70,18 +70,18 @@ public final class GrugLightResend {
     }
 
     /**
-     * Runs {@code send} with the owed region unless the joined client answered that its world has
-     * not settled yet: its own drain lights the region away on the way in, and the field that drain
-     * computed is the one the client would keep (#1956). A client that did not answer at all had
-     * its failure reported already, and the region still goes out so the run is not held to its
-     * deadline for it.
+     * Runs {@code send} unless the joined client answered that its world is still draining: its own
+     * drain lights the region away on the way in, and the field that drain computed is the one the
+     * client would keep (#1956). A client that did not answer at all had its failure reported
+     * already, and a client whose blocks differ has drawn its frames, so the region goes out to
+     * repair them and the run is not held to its deadline (#1664).
      *
      * <p>The three answers a settle ask gives are the loader's to read and this rule's to apply, so
      * the rule lives here where a unit test settles each of them, rather than in the adapter, where
      * only a game run could reach the answer that is not settled.
      */
-    public static void sendUnlessNotSettled(Boolean settled, Runnable send) {
-        if (settled == null || settled) {
+    public static void sendUnlessNotSettled(GrugSettleState settled, Runnable send) {
+        if (settled == null || settled != GrugSettleState.DRAINING) {
             send.run();
         }
     }
@@ -123,21 +123,49 @@ public final class GrugLightResend {
         owed = false;
         waited = false;
         sent = new int[] {minX, minY, minZ, maxX, maxY, maxZ};
-        int fromY = Math.max(minY, 0);
-        int toY = Math.min(maxY, WORLD_HEIGHT - 1);
+        return sections(sent);
+    }
+
+    /**
+     * The regions to send the client for every box in {@code boxes}, each cut to the whole
+     * sixteen-block sections it falls in, clamped to this version's height, and one per chunk. A
+     * box is cut on its own, so two distant placements do not make the region reach the chunks
+     * between them.
+     *
+     * <p>Pure, so that a resend of blocks a client lost covers the same sections {@link #due} would
+     * (#1664).
+     */
+    public static List<int[]> sections(List<int[]> boxes) {
+        List<int[]> regions = new ArrayList<>();
+        for (int[] box : boxes) {
+            regions.addAll(sections(box));
+        }
+        return regions;
+    }
+
+    /**
+     * The regions to send the client for the box {@code {minX, minY, minZ, maxX, maxY, maxZ}}, each
+     * as {@code {x, y, z, sizeX, sizeY, sizeZ}} in blocks, one per chunk and cut to the whole
+     * sixteen-block sections the box falls in.
+     */
+    private static List<int[]> sections(int[] box) {
+        List<int[]> regions = new ArrayList<>();
+        int fromY = Math.max(box[1], 0);
+        int toY = Math.min(box[4], WORLD_HEIGHT - 1);
         if (fromY > toY) {
             return regions;
         }
-        // The whole section each corner falls in, clamped to the world's height: a carrier that can
-        // name cells sends the section a client stores its light in, not the cells that changed.
-        int fromX = minX & ~15;
-        int fromZ = minZ & ~15;
+        // The whole section each corner falls in: a client keeps its light per section and applies
+        // a packet only to the cells the packet names, so the section is what it stores its light
+        // in and not the cells that changed (#1956).
+        int fromX = box[0] & ~15;
+        int fromZ = box[2] & ~15;
         int lowY = fromY & ~15;
         // The last section of the world ends at 127, the highest value `toY | 15` can take for a
         // toY inside the world, so the section needs no clamp of its own.
         int highY = toY | 15;
-        for (int chunkX = fromX >> 4; chunkX <= maxX >> 4; chunkX++) {
-            for (int chunkZ = fromZ >> 4; chunkZ <= maxZ >> 4; chunkZ++) {
+        for (int chunkX = fromX >> 4; chunkX <= box[3] >> 4; chunkX++) {
+            for (int chunkZ = fromZ >> 4; chunkZ <= box[5] >> 4; chunkZ++) {
                 regions.add(new int[] {chunkX << 4, lowY, chunkZ << 4, 16, highY - lowY + 1, 16});
             }
         }

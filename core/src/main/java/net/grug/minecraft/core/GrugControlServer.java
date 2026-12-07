@@ -1411,6 +1411,17 @@ public final class GrugControlServer {
      * test's placements reach in packets (#1664).
      */
     public boolean worldSettled(String region) throws ControlException {
+        return worldSettledState(region) == GrugSettleState.SETTLED;
+    }
+
+    /**
+     * As {@link #worldSettled(String)}, answering which of the three states the client's copy is
+     * in, so a loader can tell a client that is still draining from one whose blocks it has to
+     * resend (#1664). Only {@link GrugSettleState#SETTLED} is remembered as settled; the other two
+     * are asked again at the same revision, because the client may have finished drawing or the
+     * loader may have resent the blocks by then.
+     */
+    public GrugSettleState worldSettledState(String region) throws ControlException {
         Object to = starter.get();
         if (to == null) {
             throw new ControlException(
@@ -1420,7 +1431,7 @@ public final class GrugControlServer {
         long revision = GrugWorldRevision.current();
         long screen = screenRevision.get();
         if (settled.answeredSettled(revision, screen)) {
-            return true;
+            return GrugSettleState.SETTLED;
         }
         if (settled.needsFlush(revision)) {
             link.flushWorld();
@@ -1440,11 +1451,12 @@ public final class GrugControlServer {
             FAILED.set(true);
             throw e;
         }
-        if (result != 0 && result != 1) {
-            throw failure("The client answered world_settled with " + result + ", not 0 or 1.");
+        GrugSettleState state = GrugSettleState.fromWire(result);
+        if (state == null) {
+            throw failure("The client answered world_settled with " + result + ", not 0, 1 or 2.");
         }
-        settled.record(revision, screen, result == 1);
-        return result == 1;
+        settled.record(revision, screen, state.settled());
+        return state;
     }
 
     private static ControlException failure(String message) {

@@ -521,7 +521,7 @@ class GrugControlTest {
         @Override
         public boolean holdsBlocks(GrugBlockRegion.Expected expected) {
             asked = expected;
-            return holds;
+            return expected == null || holds;
         }
 
         @Override
@@ -962,6 +962,56 @@ class GrugControlTest {
         assertTrue(loop.server.worldSettled(ask));
         // An ask with no placements replaces the expectation.
         loop.server.worldSettled("");
+    }
+
+    @Test
+    void aSettleAnswerTellsADrainingClientFromOneWhoseBlocksDiffer() throws Exception {
+        Settled settled = new Settled();
+        Loopback loop = new Loopback() {};
+        loop.server = new GrugControlServer(loop, 1000);
+        loop.client = new GrugControlClient(loop, solid(0), settled, -1, -1);
+        loop.client.beginRun();
+        GrugBlockRegion placed = new GrugBlockRegion();
+        placed.note(3, 64, 3);
+        String ask = placed.ask((x, y, z) -> 54, (cx, cz) -> true);
+
+        // A revision the client has not seen is draining, and so is a client still owing frames,
+        // whatever its blocks say: the frame it owes may be the one that applies them.
+        settled.settled = false;
+        settled.holds = false;
+        assertEquals(GrugSettleState.DRAINING, loop.server.worldSettledState(ask));
+        settled.settled = false;
+        settled.holds = true;
+        assertEquals(GrugSettleState.DRAINING, loop.server.worldSettledState(ask));
+
+        // The frames are idle and the blocks still differ, so the answer is a mismatch and not a
+        // drain: no later ask repairs a block the client lost or had overwritten (#1664).
+        settled.settled = true;
+        settled.holds = false;
+        assertEquals(GrugSettleState.BLOCK_MISMATCH, loop.server.worldSettledState(ask));
+        assertFalse(loop.server.worldSettled(ask), "a mismatch is not settled");
+
+        // A mismatch is not remembered as settled, so the next ask is a fresh question.
+        int asked = loop.toClient.size();
+        assertEquals(GrugSettleState.BLOCK_MISMATCH, loop.server.worldSettledState(ask));
+        assertEquals(asked + 1, loop.toClient.size());
+
+        // Both hold: settled, and the answer is remembered for its revision.
+        settled.holds = true;
+        assertEquals(GrugSettleState.SETTLED, loop.server.worldSettledState(ask));
+        asked = loop.toClient.size();
+        assertEquals(GrugSettleState.SETTLED, loop.server.worldSettledState(ask));
+        assertEquals(
+                asked,
+                loop.toClient.size(),
+                "a settled answer holds while the world does not move");
+
+        // An ask that names no blocks cannot mismatch: a client whose frames are idle is settled
+        // however its last region compared.
+        settled.holds = false;
+        GrugWorldRevision.bump();
+        assertEquals(GrugSettleState.DRAINING, loop.server.worldSettledState(""));
+        assertEquals(GrugSettleState.SETTLED, loop.server.worldSettledState(""));
     }
 
     @Test
@@ -4980,7 +5030,7 @@ class GrugControlTest {
                     @Override
                     public boolean sendToStarter(Object starter, byte[] message) {
                         long id = GrugControlWire.decode(message).id;
-                        server[0].onMessage(PLAYER, GrugControlWire.answerValue(id, (byte) 2));
+                        server[0].onMessage(PLAYER, GrugControlWire.answerValue(id, (byte) 3));
                         return true;
                     }
 
@@ -5001,9 +5051,10 @@ class GrugControlTest {
 
         GrugControlServer.ControlException e =
                 assertThrows(
-                        GrugControlServer.ControlException.class, () -> server[0].worldSettled());
+                        GrugControlServer.ControlException.class,
+                        () -> server[0].worldSettledState(""));
 
-        assertTrue(e.getMessage().contains("not 0 or 1"), e.getMessage());
+        assertTrue(e.getMessage().contains("not 0, 1 or 2"), e.getMessage());
         assertTrue(GrugControlServer.failed());
     }
 

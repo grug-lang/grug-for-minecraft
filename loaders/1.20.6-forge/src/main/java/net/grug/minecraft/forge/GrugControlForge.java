@@ -86,8 +86,10 @@ public final class GrugControlForge {
                         // code 24 for the client block-entity read, which an older client has no
                         // arm for. #2306 took 19 with the call code 25 for the saved-data sequence
                         // a travel waits on, which an older client would reject as an unknown call
-                        // while reading the request.
-                        .networkProtocolVersion(19)
+                        // while reading the request. #1664 took 20 for the third world-settled
+                        // answer, a block mismatch an older server would read as not settled and
+                        // wait out the test's deadline for.
+                        .networkProtocolVersion(20)
                         .optional()
                         .simpleChannel()
                         .messageBuilder(Packet.class, NetworkProtocol.PLAY)

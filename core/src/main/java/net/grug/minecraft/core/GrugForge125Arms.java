@@ -131,10 +131,11 @@ public final class GrugForge125Arms {
 
     /**
      * The client answered settled, so the blocks a test placed are held and the next ask carries
-     * none.
+     * none. A draining answer and a block mismatch keep the region: the first ask may yet see the
+     * blocks arrive, and the second is the answer a resend repairs (#1664).
      */
-    public static void heldIfSettled(Boolean asked, GrugBlockRegion region) {
-        if (asked != null && asked) {
+    public static void heldIfSettled(GrugSettleState asked, GrugBlockRegion region) {
+        if (asked == GrugSettleState.SETTLED) {
             region.answeredSettled();
         }
     }
@@ -142,13 +143,36 @@ public final class GrugForge125Arms {
     /**
      * Whether the world is settled for a poll: {@code asked} is the client's answer, null when the
      * client could not answer (which settles, after the report) and absent when the poll owed a
-     * region and asked no one.
+     * region and asked no one. Only a settled answer counts, so a mismatch keeps the poll false
+     * until the loader has resent the blocks (#1664).
      */
-    public static boolean settled(boolean owed, Boolean asked) {
+    public static boolean settled(boolean owed, GrugSettleState asked) {
         if (!owed && asked == null) {
             return true;
         }
-        return GrugRenderSettle.serverSettled(asked != null && asked, owed);
+        return GrugRenderSettle.serverSettled(asked != null && asked.settled(), owed);
+    }
+
+    /**
+     * The answer a settle poll gives, and what a mismatch makes it do first (#1664): the blocks a
+     * joined client lost go out again, and the poll answers false because that send moves the world
+     * the client holds. A draining client only waits, and its light region stays withheld because
+     * its own drain would light the region away (#1956). A settled one ends the poll.
+     *
+     * <p>The loader passes the two resends, so every arm is a unit test here rather than a branch
+     * in an adapter that only a real lost block reaches.
+     */
+    public static boolean settlePoll(
+            GrugSettleState asked, boolean owed, Runnable resendBlocks, Runnable resendLight) {
+        if (asked == GrugSettleState.BLOCK_MISMATCH) {
+            resendBlocks.run();
+            return false;
+        }
+        if (owed) {
+            GrugLightResend.sendUnlessNotSettled(asked, resendLight);
+            return false;
+        }
+        return settled(false, asked);
     }
 
     /** The capture's answer, or null after reporting a bad rectangle or a failed ask. */

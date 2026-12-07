@@ -13,6 +13,7 @@ import net.grug.minecraft.core.GrugOverlayCalls;
 import net.grug.minecraft.core.GrugPlayerFloor;
 import net.grug.minecraft.core.GrugRenderSettle;
 import net.grug.minecraft.core.GrugScreenCalls;
+import net.grug.minecraft.core.GrugSettleState;
 import net.grug.minecraft.core.GrugSide;
 import net.grug.minecraft.core.GrugTestCamera;
 import net.grug.minecraft.core.GrugTestOrigin;
@@ -1096,6 +1097,11 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
      * {@code resendTeleport}: the client lost its copy of that level with the respawn and can
      * already have fallen through it by the time the chunk arrives, so the position has to be sent
      * again after the ground is there.
+     *
+     * <p>The ask carries the blocks, so it tells an answer that is still draining from one whose
+     * blocks differ from this server's. The second has drawn its frames, so the chunk is sent again
+     * from this server's copy rather than waited on: a block the client lost or had overwritten
+     * does not repair itself, and the wait would otherwise fail at its deadline (#1664).
      */
     @GrugGenerated(
             "the timeout arm: a healthy client holds the destination's blocks within a few frames")
@@ -1124,13 +1130,7 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
         // ticks, which this wait holds. The load makes the chunk exist in the client's copy, and
         // the region packet then fills it with this server's blocks.
         joined.networkHandler.sendPacket(new LoadWorldChunkPacket(chunkX, chunkZ, true));
-        WorldChunkPacket chunk =
-                new WorldChunkPacket(chunkX * 16, 0, chunkZ * 16, 16, 128, 16, destination);
-        // The load has to reach the client before the region that fills it, and both must ride the
-        // connection's ordinary queue, which keeps their order. The delayed chunk queue is a second
-        // list the writer drains, so a region there can overtake a load waiting in the first.
-        chunk.shouldDelay = false;
-        joined.networkHandler.sendPacket(chunk);
+        sendDestinationRegion(joined, destination, chunkX, chunkZ);
         GrugBlockRegion region = new GrugBlockRegion();
         region.note(x, feet - 1, z);
         region.note(x, feet, z);
@@ -1186,13 +1186,26 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
                 generation = GrugWorldRevision.current();
                 sampleOpen = true;
             }
-            Boolean settled = askSettled(ask);
-            if (settled == null) {
+            GrugSettleState state = askSettled(ask);
+            if (state == null) {
                 // The refusal is reported and the client is not answering, so another ask would
                 // only spend a second timeout on it.
                 return false;
             }
-            if (!settled) {
+            if (state == GrugSettleState.BLOCK_MISMATCH) {
+                // The client drew this generation's frames and its copy is still not this
+                // server's, which no later ask repairs. The chunk goes out again from this
+                // server's copy; the next poll asks at the same generation, whose frames the send
+                // makes busy again (#1664). A chunk packet leaves the client's block entities
+                // empty, so the data this wait resent before is resent after the next settled
+                // answer.
+                sendDestinationRegion(joined, destination, chunkX, chunkZ);
+                if (savedDataSent) {
+                    savedDataSent = false;
+                }
+                continue;
+            }
+            if (state != GrugSettleState.SETTLED) {
                 // The client has not drawn this sample's two idle frames yet, so the next poll asks
                 // at the same generation and the frames it has drawn keep counting. The world did
                 // not move, so the previous sample still stands.
@@ -1306,18 +1319,40 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
 
     /**
      * Asks the joined client whether it holds {@code ask} at the settle generation the wait has
-     * open, and answers its answer, or null when the client refused the ask, whose refusal is
+     * open, and answers its state, or null when the client refused the ask, whose refusal is
      * reported. The answer is settled only once the client has drawn that generation's two idle
      * frames, and an ask at a revision whose handshake the server remembered as unsettled always
      * reaches the client, so no poll can be answered from the memory without the client having
-     * drawn a frame (#2242).
+     * drawn a frame (#2242). A client whose frames are idle and whose blocks differ answers {@link
+     * GrugSettleState#BLOCK_MISMATCH}, which the wait repairs by resending the chunk (#1664).
      */
-    private static Boolean askSettled(String ask) {
+    private static GrugSettleState askSettled(String ask) {
         return GrugLinkArms.callOrReport(
-                () -> GrugControlBeta.server().worldSettled(ask),
+                () -> GrugControlBeta.server().worldSettledState(ask),
                 "TestTickContext.set_dimension: ",
-                (Boolean) null,
+                (GrugSettleState) null,
                 ServerOrnitheAdapter::reportFailure);
+    }
+
+    /**
+     * Sends the joined client this server's blocks for the chunk the travel wait is about, as the
+     * region packet the client fills its copy from. The load has to reach the client before the
+     * region that fills it, and both ride the connection's ordinary queue, which keeps their order:
+     * the delayed chunk queue is a second list the writer drains, so a region there can overtake a
+     * load waiting in the first.
+     *
+     * <p>The wait sends it once when it starts and again on every answer whose blocks differ from
+     * this server's, which is a block the client lost or had overwritten (#1664).
+     */
+    @GrugGenerated(
+            "only the mismatch arm of the excluded travel wait calls it, which no test can make"
+                    + " happen on purpose: the client has to lose a block")
+    private static void sendDestinationRegion(
+            ServerPlayerEntity joined, ServerWorld destination, int chunkX, int chunkZ) {
+        WorldChunkPacket chunk =
+                new WorldChunkPacket(chunkX * 16, 0, chunkZ * 16, 16, 128, 16, destination);
+        chunk.shouldDelay = false;
+        joined.networkHandler.sendPacket(chunk);
     }
 
     /**
