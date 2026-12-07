@@ -83,6 +83,7 @@ import net.ornithemc.osl.core.api.util.NamespacedIdentifier;
 import net.ornithemc.osl.core.api.util.NamespacedIdentifiers;
 import net.ornithemc.osl.lifecycle.api.client.MinecraftInstance;
 
+import org.lwjgl.BufferUtils;
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL12;
@@ -92,6 +93,7 @@ import java.io.File;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.nio.ByteBuffer;
+import java.nio.IntBuffer;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -1451,6 +1453,20 @@ public class OrnitheAdapter implements ModLoaderAdapter {
     public void buildTestBox(int radius) {
         PlayerEntity player = (PlayerEntity) testPlayer();
         if (player == null) return;
+        World boxWorld = (World) getLevel();
+        System.out.println(
+                "[GRUG Y] box feet="
+                        + feetY(player)
+                        + " x="
+                        + player.x
+                        + " z="
+                        + player.z
+                        + " radius="
+                        + radius
+                        + " ticks="
+                        + (boxWorld == null ? -1 : boxWorld.ticks)
+                        + " ambient="
+                        + (boxWorld == null ? -1 : boxWorld.ambientDarkness));
         GrugTestBox.build(this, getLevel(), player.x, feetY(player), player.z, radius, false);
     }
 
@@ -2301,24 +2317,62 @@ public class OrnitheAdapter implements ModLoaderAdapter {
      * world that has not loaded the chunk, or has no floor under the held point, keeps the height
      * the player has, so the hold never drops a player over the void.
      */
+    private static String lastHeldEyeLine;
+
     @GrugGenerated(
             "the arms without a world, without the chunk loaded and without a floor under the held"
                     + " point are the failure arms a healthy run cannot enter; the hold that writes"
                     + " the eye is the same screenshot integration as holdPlayerForTest")
     private static double heldEye(PlayerEntity player, GrugTestPlayerPin.Pose pose) {
         World world = MinecraftInstance.get().world;
-        if (world == null
-                || !world.isChunkLoaded((int) Math.floor(pose.x), 64, (int) Math.floor(pose.z))) {
-            return player.y;
+        String arm;
+        double eye;
+        double floor = Double.NaN;
+        boolean chunkLoaded = false;
+        if (world == null) {
+            arm = "no world";
+            eye = player.y;
+        } else {
+            chunkLoaded =
+                    world.isChunkLoaded(
+                            (int) Math.floor(pose.x), 64, (int) Math.floor(pose.z));
+            if (!chunkLoaded) {
+                arm = "no chunk";
+                eye = player.y;
+            } else {
+                double feet = GrugTestOrigin.feetOfEye(player.y);
+                floor =
+                        GrugPlayerFloor.floorTop(
+                                ServerOrnitheAdapter.solidBlocks(world), pose.x, feet, pose.z);
+                if (floor == GrugPlayerFloor.BlockSource.NO_COLLISION) {
+                    arm = "no floor";
+                    eye = player.y;
+                } else {
+                    arm = "floor";
+                    eye = GrugTestOrigin.clientEye(floor);
+                }
+            }
         }
-        double feet = GrugTestOrigin.feetOfEye(player.y);
-        double floor =
-                GrugPlayerFloor.floorTop(
-                        ServerOrnitheAdapter.solidBlocks(world), pose.x, feet, pose.z);
-        if (floor == GrugPlayerFloor.BlockSource.NO_COLLISION) {
-            return player.y;
+        String line =
+                "[GRUG Y] hold arm="
+                        + arm
+                        + " pose="
+                        + pose.x
+                        + ","
+                        + pose.z
+                        + " playerY="
+                        + player.y
+                        + " chunkLoaded="
+                        + chunkLoaded
+                        + " floor="
+                        + floor
+                        + " wrote="
+                        + eye;
+        if (!line.equals(lastHeldEyeLine)) {
+            lastHeldEyeLine = line;
+            System.out.println(line);
         }
-        return GrugTestOrigin.clientEye(floor);
+        return eye;
     }
 
     @Override
@@ -2627,7 +2681,60 @@ public class OrnitheAdapter implements ModLoaderAdapter {
             return null;
         }
 
+        PlayerEntity camera = GrugClientPlayer.get();
+        World captureWorld = MinecraftInstance.get().world;
+        String line =
+                "[GRUG Y] capture "
+                        + operation
+                        + " rect="
+                        + (int) x1
+                        + ","
+                        + (int) y1
+                        + ","
+                        + (int) x2
+                        + ","
+                        + (int) y2
+                        + " camera="
+                        + (camera == null
+                                ? "no player"
+                                : camera.x
+                                        + ","
+                                        + camera.y
+                                        + ","
+                                        + camera.z
+                                        + " lastY="
+                                        + camera.lastY
+                                        + " tilt="
+                                        + camera.tilt
+                                        + " pitch="
+                                        + camera.pitch)
+                        + " ticks="
+                        + (captureWorld == null ? -1 : captureWorld.ticks)
+                        + " viewport="
+                        + glViewportForDiagnostics(mc);
+        if (!line.equals(lastCaptureLine)) {
+            lastCaptureLine = line;
+            System.out.println(line);
+        }
         return captureRectangle(operation, (int) x1, (int) y1, (int) x2, (int) y2, mc.height);
+    }
+
+    private static String lastCaptureLine;
+
+    private static String glViewportForDiagnostics(Minecraft mc) {
+        IntBuffer viewport = BufferUtils.createIntBuffer(16);
+        GL11.glGetInteger(GL11.GL_VIEWPORT, viewport);
+        return viewport.get(0)
+                + ","
+                + viewport.get(1)
+                + "x"
+                + viewport.get(2)
+                + "x"
+                + viewport.get(3)
+                + " mc="
+                + mc.width
+                + "x"
+                + mc.height;
     }
 
     /** Returns null if the coordinate is in range, or a message naming it if it isn't. */

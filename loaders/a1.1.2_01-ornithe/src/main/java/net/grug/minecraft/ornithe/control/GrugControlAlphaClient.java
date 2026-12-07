@@ -221,10 +221,35 @@ public final class GrugControlAlphaClient {
      * height (#2381), so the tilt is written back to zero for a held player as well. The frame the
      * next tick's capture reads is then drawn level, whichever kind of run owns the view.
      */
+    private static String lastFrameLine;
+
     public static void afterClientTick(Minecraft mc) {
         if (!pending && GrugTestPlayerPin.target() == null) return;
         PlayerEntity player = mc.player;
         if (player == null) return;
+        String line =
+                "[GRUG Y] frame y="
+                        + player.y
+                        + " prevY="
+                        + player.prevY
+                        + " lastY="
+                        + player.lastY
+                        + " tilt="
+                        + player.tilt
+                        + " pitch="
+                        + player.pitch
+                        + " pending="
+                        + pending
+                        + " namedEyeY="
+                        + (eye == null ? "none" : String.valueOf(eye.y()))
+                        + " target="
+                        + (GrugTestPlayerPin.target() == null ? "none" : "held")
+                        + " ticks="
+                        + (mc.world == null ? -1 : mc.world.ticks);
+        if (!line.equals(lastFrameLine)) {
+            lastFrameLine = line;
+            System.out.println(line);
+        }
         player.tilt = 0.0F;
         player.lastTilt = 0.0F;
     }
