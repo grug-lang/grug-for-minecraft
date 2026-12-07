@@ -1,0 +1,28 @@
+# A block entity whose render places a block at its own position replaces itself, so the chunk
+# rebuild that ran the render no longer owns the block entity it started with and must not write the
+# mesh it built to it (#2381). A render that places a block is a mod-tree defect the real loader
+# reports, so only the smoketest places this fixture.
+phase: number = 0
+
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "smoketest" {
+        return
+    }
+
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y() + 20)
+    z: number = Math.floor(origin.z())
+
+    if phase == 0 {
+        level.place_block(x, y, z, "grug:coverage_replace")
+        ctx.assert(level.get_block(x, y, z) == "grug:coverage_replace", "The replacing block should be in place before its geometry is built.")
+        phase = 1
+        ctx.not_done()
+        return
+    }
+
+    # The frame pass after the first tick built the chunk, whose render replaced the block.
+    ctx.assert(level.get_block(x, y, z) == "grug:coverage_block", "The render should have replaced its own block.")
+}

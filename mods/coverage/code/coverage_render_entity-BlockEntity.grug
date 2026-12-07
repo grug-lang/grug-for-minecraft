@@ -44,6 +44,14 @@ export render(ctx: RenderContext) {
         _stale_render_write("render_ctx/after.txt", String.from_number(step))
     }
     kept_render_ctx.set(ctx)
+    # A render that raises on every build, so a test can reach the caller's error arm without
+    # spending the once-per-block-entity refusal below. No committed test sets this outside the
+    # smoketest, whose caller is the only one that asks a render at call time.
+    if me.get_saved_number("render_error") == 1 {
+        ctx.draw_box(0.9, 0.9, 0.9, 0.1, 0.1, 0.1)
+        return
+    }
+
     ctx.draw_box(0.3, 0.3, 0.3, 0.7, 0.7, 0.7)
 
     _arm(ctx, 0)

@@ -44,6 +44,17 @@ export tick(ctx: TestTickContext) {
         block.set_item_count_in_slot(0, 1)
         ctx.assert(block.get_item_count_in_slot(0) == 1, "A count of 1 should leave 1.")
 
+        # A count no game writes is stored as given by the host model and marks the run stubbed, so
+        # only the smoketest can assert what it leaves (#2382).
+        if me.loader_name() == "smoketest" {
+            block.set_item_in_slot(0, diamond, -1)
+            ctx.assert(block.get_item_count_in_slot(0) == -1, "A count of -1 should be stored as given.")
+            ctx.assert(not block.get_item_in_slot(0).has(), "A count of -1 should report no item.")
+            block.set_item_in_slot(0, diamond, 1.5)
+            ctx.assert(block.get_item_count_in_slot(0) == 1.5, "A fractional count should be stored as given.")
+            ctx.assert(block.get_item_in_slot(0).has(), "A fractional count should report an item.")
+        }
+
         # Counting and extracting across the inventory.
         block.set_item_in_slot(0, diamond, 4)
         ctx.assert(block.count_item_in_inventory(diamond, 0) == 4, "Expected 4 diamonds.")

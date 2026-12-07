@@ -23,6 +23,10 @@
 		{
 			"id": "coverage_unbound",
 			"name": "Coverage Unbound Binding"
+		},
+		{
+			"id": "coverage_many_reports",
+			"name": "Coverage Many Reports Binding"
 		}
 	],
 	"config": [

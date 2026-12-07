@@ -1,0 +1,29 @@
+# A slot answer of 100 from a slot holding 100 moves more than a whole stack. The destination's stack
+# limit is the game's and the smoketest's model has none, so only the smoketest asserts the whole
+# hundred arrived; on a real loader the pipe still takes every item the source offered and the
+# destination clamps what it holds (#2382). The consumed answer with no result, the host's other
+# extract_item_into edge, is extract_item_into_removed-Test's arm, and the slot amount's cap is
+# extract_item_into_edge_counts-Test's.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y() + 20
+    z: number = origin.z()
+
+    level.place_block(x + 3, y, z, "grug:coverage_response_block")
+    large: BlockEntity = level.get_block_entity(x + 3, y, z).unwrap()
+    diamond: Item = item(resource_location("minecraft:diamond"))
+    large.set_item_in_slot(0, diamond, 1)
+    large.set_item_count_in_slot(0, 100)
+    large.set_saved_number("extract_mode", 1)
+    large.set_saved_number("slot", 0)
+    large.set_saved_number("amount", 100)
+    level.place_block(x + 4, y, z, "grug:coverage_block")
+    big_target: BlockEntity = level.get_block_entity(x + 4, y, z).unwrap()
+
+    if me.loader_name() == "smoketest" {
+        ctx.assert(large.extract_item_into(big_target, 0, 0) == 100, "The host should answer the 100 items it moved.")
+        ctx.assert(big_target.get_item_count_in_slot(0) == 100, "The host should hold all 100 items.")
+    }
+}

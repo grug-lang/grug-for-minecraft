@@ -1,0 +1,37 @@
+# A world overlay can publish numbers with report_number, and the host's store grows from its first
+# allocation of eight when a ninth name arrives (#2382). The coverage mod's overlay publishes nine
+# while the coverage_many_reports binding is on, and the test reads them back through reported_number
+# and turns the publish off again so no later test pays for it. The published numbers live in the JVM
+# that runs the pass, so a dedicated server's test reads none, and the publish is the smoketest's own
+# model here.
+started: bool = false
+waited: number = 0
+
+export tick(ctx: TestTickContext) {
+    if not started {
+        started = true
+        if me.loader_name() != "smoketest" {
+            return
+        }
+        ctx.press_world_key_id("coverage_many_reports")
+        ctx.not_done()
+        return
+    }
+
+    if ctx.reported_number("many_8") != 8 {
+        waited = waited + 1
+        ctx.assert(waited < 200, "The ninth published number should reach the store.")
+        ctx.not_done()
+        return
+    }
+
+    ctx.assert(ctx.reported_number("many_0") == 0, "The first published number should read back.")
+    ctx.assert(ctx.reported_number("many_1") == 1, "The second published number should read back.")
+    ctx.assert(ctx.reported_number("many_4") == 4, "The fifth published number should read back.")
+    ctx.assert(ctx.reported_number("many_8") == 8, "The ninth published number should read back.")
+    ctx.assert(ctx.reported_number("no_such_report") == 0, "A name the mod did not report should read as zero.")
+
+    # The binding has no default_key, so there is no real key to press instead, and the second press
+    # turns the nine reports off again.
+    ctx.press_world_key_id("coverage_many_reports")
+}

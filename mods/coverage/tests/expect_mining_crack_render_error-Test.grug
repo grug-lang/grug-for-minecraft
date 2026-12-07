@@ -1,0 +1,22 @@
+# A render that raises while the mining crack asks for its geometry is reported instead of answering
+# (#2381). The fixture's error is the draw_box refusal, which a real 1.20.6 never reaches because its
+# mining_crack asks the baked model rather than running the block's render, so the test runs in the
+# smoketest alone.
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "smoketest" {
+        return
+    }
+
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y() + 20)
+    z: number = Math.floor(origin.z())
+
+    level.place_block(x, y, z, "grug:coverage_render")
+    be: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    be.set_saved_number("render_error", 1)
+
+    ctx.expect_error("The box was not recorded")
+    ctx.mining_crack(level, x, y, z)
+}

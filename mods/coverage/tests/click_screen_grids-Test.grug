@@ -1,0 +1,66 @@
+# The smoketest's own model of a press on a mod GUI's crafting grids walks the grids in order and the
+# nine slots of each until one is hovered (#2384). Three presses take the arms: the first lands on
+# slot 0 of the first grid while a second grid follows, so the grid loop breaks on its next turn; the
+# second lands inside the panel where no slot is, so both grids run their nine slots out; the third is
+# a right-button press on a slot. Four more presses sit one pixel outside the nine slots, left, right,
+# above and below, so every one of slot_hovered's four refusals is taken. The block entity declares
+# item_inserted, so the slot presses also report that the model leaves the hook to the loader and mark
+# the run STUBBED.
+# Only the smoketest maps this press, so the test asserts nothing on another loader.
+started: bool = false
+step: number = 0
+waited: number = 0
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(2000)
+}
+
+export tick(ctx: TestTickContext) {
+    if not started {
+        started = true
+        if me.loader_name() != "smoketest" {
+            return
+        }
+        ctx.close_screen()
+        ctx.clear_carried_item()
+        level: Level = ctx.get_client_level()
+        origin: Vec3 = ctx.get_origin()
+        level.place_block(origin.x(), origin.y(), origin.z(), "grug:coverage_click")
+        ctx.use_block(level, origin.x(), origin.y(), origin.z())
+        ctx.not_done()
+        return
+    }
+
+    if step == 0 {
+        waited = waited + 1
+        ctx.assert(waited < 200, "The two-grid GUI should open its screen.")
+        if not ctx.screen_open() {
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        left: number = ctx.gui_left()
+        top: number = ctx.gui_top()
+        level: Level = ctx.get_client_level()
+        origin: Vec3 = ctx.get_origin()
+        block_entity: BlockEntity = level.get_block_entity(origin.x(), origin.y(), origin.z()).unwrap()
+        # The first grid starts 30 pixels in and 17 down, so its first slot's square is 38 by 25 from
+        # the panel's corner.
+        ctx.assert(not ctx.click_screen(left + 38, top + 25, 0), "A press on the first grid's first slot should answer false.")
+        ctx.assert(block_entity.get_item_count_in_slot(0) == 0, "The empty slot should stay empty when the cursor is empty.")
+        # A press inside the panel and off every slot: grid 0 starts at x 30, so x 2 misses it.
+        ctx.assert(not ctx.click_screen(left + 2, top + 2, 0), "A press off every slot should answer false.")
+        # One pixel outside the nine slots on each side: x 28 is left of the first column's cell, x 84
+        # is right of the third, y 15 is above the first row and y 71 below the third.
+        ctx.assert(not ctx.click_screen(left + 28, top + 25, 0), "A press left of the grids should answer false.")
+        ctx.assert(not ctx.click_screen(left + 84, top + 25, 0), "A press right of the grids should answer false.")
+        ctx.assert(not ctx.click_screen(left + 38, top + 15, 0), "A press above the grids should answer false.")
+        ctx.assert(not ctx.click_screen(left + 38, top + 71, 0), "A press below the grids should answer false.")
+        ctx.assert(not ctx.click_screen(left + 38, top + 25, 1), "A right-button press on a slot should answer false.")
+        ctx.assert(block_entity.get_item_count_in_slot(0) == 0, "A right-button press should leave the slot empty.")
+        ctx.assert(not ctx.get_carried_item().has(), "A right-button press should leave the cursor empty.")
+        ctx.close_screen()
+        step = 1
+        return
+    }
+}
