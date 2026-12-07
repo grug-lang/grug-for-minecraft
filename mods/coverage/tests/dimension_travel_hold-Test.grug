@@ -9,13 +9,18 @@
 # pair is a warm-up that makes both dimensions' portals, from the floor the run starts on, because a
 # travel that creates a portal puts it near the height the player travelled from; the measured
 # travel then goes to the portal that already exists, and the raised fixture block ten blocks above
-# the feet is far above it. The block is inside the 57-block cleared area the runner leaves above
-# every test's room. The travel back ends the test in the overworld, where the next test's room is
-# built, and waits out the burst that follows it, as set_dimension-Test does for its last travel
-# (#2273).
+# the feet is far above it. The return can land on an overworld portal the ground already holds,
+# which may be far below the room, so the measured part first puts the player back where the run
+# began; the raise is then relative to the room's floor and not to that portal. The block is inside
+# the 57-block cleared area the runner leaves above every test's room. The travel back ends the
+# test in the overworld, where the next test's room is built, and waits out the burst that follows
+# it, as set_dimension-Test does for its last travel (#2273).
 step: number = 0
 raised: number = 0.0
 arrival: number = 0.0
+origin_x: number = 0.0
+origin_y: number = 0.0
+origin_z: number = 0.0
 stand_x: number = 0.0
 stand_z: number = 0.0
 block_x: number = 0.0
@@ -33,6 +38,10 @@ export tick(ctx: TestTickContext) {
         return
     }
     if step == 0 {
+        start: Vec3 = ctx.get_player().position()
+        origin_x = start.x()
+        origin_y = start.y()
+        origin_z = start.z()
         ctx.assert(ctx.set_dimension("the_nether"), "The warm-up nether travel answers true.")
         step = 1
         ctx.not_done()
@@ -55,6 +64,11 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
+        # The warm-up return can land on an overworld portal the ground already holds, which may be
+        # far below the room, so the measured travel starts from where the run began. That keeps the
+        # raise relative to the room's floor, so the nether portal the warm-up made is far below the
+        # raised feet whichever portal the return found.
+        ctx.set_player_position(origin_x, origin_y, origin_z)
         start: Vec3 = ctx.get_player().position()
         block_x = Math.floor(start.x() + 1.0)
         block_z = Math.floor(start.z())
@@ -93,7 +107,7 @@ export tick(ctx: TestTickContext) {
         # half a block above its floor, and the client's own fall takes them the rest of the way,
         # so a settled player is the arrival or a fraction under it.
         feet: Vec3 = ctx.get_player().position()
-        ctx.assert(arrival < raised - 1.0, "The destination's portal is at least a block below the raised fixture, so a lift back to it is visible.")
+        ctx.assert(arrival <= raised - 1.0, "The destination's portal is at least a block below the raised fixture, so a lift back to it is visible.")
         ctx.assert(feet.y() < arrival + 1.0, "The travel does not lift the player back to the height the run held in the overworld.")
         ctx.assert(feet.y() > arrival - 2.0, "The travel leaves the player on the destination's floor.")
         ctx.assert(ctx.set_dimension("overworld"), "The travel back answers true.")
