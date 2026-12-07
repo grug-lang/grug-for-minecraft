@@ -2638,8 +2638,8 @@ static char last_msg[4096];    // the same error's message alone, which is what 
 static char contained_error[4096];
 
 // A live block entity from its handle, or NULL. A handle is BE_BASE plus the index the store handed
-// out, so it names a live entry until the world removes that entry, which a test can then still
-// hold and drive.
+// out, so it names the store entry until the world removes that entry; a test can hold the handle
+// past that removal, and a host call on it then answers the not-live error.
 static struct be* be_of(uint64_t h) {
     if (h < BE_BASE) return NULL;
     size_t i = (size_t)(h - BE_BASE);
@@ -3258,7 +3258,7 @@ REGISTER("Level", "get_block_entity", Level_get_block_entity);
 static union grug_value BE_block_pos(ARGS) {
     UNUSED;
     struct be* b = be_of(a[0]._id);
-    if (!b) return fail("BlockEntity.block_pos: not a live block entity");  // SMOKETEST_EXCL_BRANCH: the game keeps the block entity object a handle resolved to, so a handle held past its block's removal still answers the old position on every loader, and no test can assert this arm there
+    if (!b) return fail("BlockEntity.block_pos: not a live block entity");
     uint64_t p = new_obj(K_BLOCKPOS);
     objs[p - 1].x = (double)b->x; objs[p - 1].y = (double)b->y; objs[p - 1].z = (double)b->z;
     return id(p);
