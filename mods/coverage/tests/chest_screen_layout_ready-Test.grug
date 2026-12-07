@@ -1,0 +1,83 @@
+# The game's own chest screen answers its layout the tick it reports itself open. Minecraft.setScreen
+# makes the screen field visible before it calls the screen's init, and init is what fills leftPos and
+# topPos, so a host whose geometry reads are not marshalled to the client thread can answer 0 for a
+# screen that is still being laid out. A test that computes a press from those numbers then presses
+# the wrong slot (#2406).
+# The screen is opened and closed many times, because the window is one frame of the client's work
+# and a single open rarely lands in it. Every reopened panel is the same window, so its left and top
+# have to answer the same each time, and a stale 0 is not that.
+# Only 1.20.6, 1.2.5 and the host measure the game's own container screen: Alpha, Beta and Beta's
+# StationAPI answer their gui_* calls only for a mod's own GrugScreen, so they have no chest panel to
+# read. The host's fake screen has its layout as soon as it opens, which is the answer the real
+# loaders owe once the screen is laid out.
+started: bool = false
+loader: string = ""
+opening: bool = false
+opened: number = 0
+target: number = 200
+waited: number = 0
+measured: bool = false
+expect_left: number = 0
+expect_top: number = 0
+
+export init(ctx: TestInitContext) {
+    # Two hundred opens are two hundred screens the client has to lay out, which is far more than
+    # the default budget of 200 ticks covers.
+    ctx.set_max_ticks(1000)
+}
+
+export tick(ctx: TestTickContext) {
+    if not started {
+        started = true
+        loader = me.loader_name()
+        if loader != "smoketest" and loader != "1.20.6-forge" and loader != "1.2.5-forge" {
+            return
+        }
+        ctx.close_screen()
+        level: Level = ctx.get_client_level()
+        origin: Vec3 = ctx.get_origin()
+        level.place_block(origin.x(), origin.y(), origin.z(), "minecraft:chest")
+        # A vanilla chest opens only on a right-click with an empty hand.
+        ctx.clear_held_item(ctx.get_player())
+        ctx.use_block(level, origin.x(), origin.y(), origin.z())
+        opening = true
+        ctx.not_done()
+        return
+    }
+    if opened >= target {
+        return
+    }
+    if opening {
+        waited = waited + 1
+        ctx.assert(waited < 200, "A chest should open its screen on a right-click with an empty hand.")
+        if not ctx.screen_open() {
+            ctx.not_done()
+            return
+        }
+        # This is the first tick the screen reports itself open, so its layout has to be there
+        # already: the screen's init runs before setScreen returns.
+        left: number = ctx.gui_left()
+        top: number = ctx.gui_top()
+        ctx.assert(left > 0, "The chest panel's left should be positive on the tick its screen reports open.")
+        ctx.assert(top > 0, "The chest panel's top should be positive on the tick its screen reports open.")
+        if measured {
+            ctx.assert(left == expect_left, "A reopened chest panel should keep its left edge.")
+            ctx.assert(top == expect_top, "A reopened chest panel should keep its top edge.")
+        } else {
+            measured = true
+            expect_left = left
+            expect_top = top
+        }
+        ctx.close_screen()
+        opened = opened + 1
+        waited = 0
+        opening = false
+        ctx.not_done()
+        return
+    }
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    ctx.use_block(level, origin.x(), origin.y(), origin.z())
+    opening = true
+    ctx.not_done()
+}

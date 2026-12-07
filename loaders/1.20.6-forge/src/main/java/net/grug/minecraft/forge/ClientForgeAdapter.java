@@ -630,10 +630,24 @@ public class ClientForgeAdapter extends ForgeAdapter {
         return screen instanceof AbstractContainerScreen<?> container ? container : null;
     }
 
+    // The test runner is driven from the integrated server thread, but the screen and its layout
+    // belong to the client thread, and Minecraft.setScreen makes the field visible before it calls
+    // the screen's init, which is what fills leftPos and topPos. A geometry read left on the server
+    // thread therefore answered 0 for a screen whose layout was still to come, and a press computed
+    // from those numbers landed in the wrong slot (#2406). Each read is marshalled like
+    // click_screen, so it runs after setScreen returned and the screen has its layout.
+
     @Override
     @GrugGenerated("the no-screen arm: a run measures the screen it just opened")
     public double screenWidthForTest() {
         if (refuseWithoutAClient("TestTickContext.screen_width")) return 0.0;
+        double[] width = new double[1];
+        onClientThread(() -> width[0] = screenWidthOnClient());
+        return width[0];
+    }
+
+    @GrugGenerated("the no-screen arm: a run measures the screen it just opened")
+    private static double screenWidthOnClient() {
         Screen screen = Minecraft.getInstance().screen;
         return screen == null ? 0.0 : screen.width;
     }
@@ -642,6 +656,13 @@ public class ClientForgeAdapter extends ForgeAdapter {
     @GrugGenerated("the no-screen arm: a run measures the screen it just opened")
     public double guiLeftForTest() {
         if (refuseWithoutAClient("TestTickContext.gui_left")) return 0.0;
+        double[] left = new double[1];
+        onClientThread(() -> left[0] = guiLeftOnClient());
+        return left[0];
+    }
+
+    @GrugGenerated("the no-screen arm: a run measures the screen it just opened")
+    private static double guiLeftOnClient() {
         AbstractContainerScreen<?> container = openContainerScreen();
         return container == null ? 0.0 : container.getGuiLeft();
     }
@@ -650,6 +671,13 @@ public class ClientForgeAdapter extends ForgeAdapter {
     @GrugGenerated("the no-screen arm: a run measures the screen it just opened")
     public double guiWidthForTest() {
         if (refuseWithoutAClient("TestTickContext.gui_width")) return 0.0;
+        double[] width = new double[1];
+        onClientThread(() -> width[0] = guiWidthOnClient());
+        return width[0];
+    }
+
+    @GrugGenerated("the no-screen arm: a run measures the screen it just opened")
+    private static double guiWidthOnClient() {
         // A mod owns the whole window, and its screen_render context is given that rectangle, so
         // the measure it is given is the window's width rather than a container panel's (#2326).
         Screen screen = Minecraft.getInstance().screen;
@@ -662,6 +690,13 @@ public class ClientForgeAdapter extends ForgeAdapter {
     @GrugGenerated("the no-screen arm: a run measures the screen it just opened")
     public double guiTopForTest() {
         if (refuseWithoutAClient("TestTickContext.gui_top")) return 0.0;
+        double[] top = new double[1];
+        onClientThread(() -> top[0] = guiTopOnClient());
+        return top[0];
+    }
+
+    @GrugGenerated("the no-screen arm: a run measures the screen it just opened")
+    private static double guiTopOnClient() {
         AbstractContainerScreen<?> container = openContainerScreen();
         return container == null ? 0.0 : container.getGuiTop();
     }
@@ -670,6 +705,13 @@ public class ClientForgeAdapter extends ForgeAdapter {
     @GrugGenerated("the no-screen arm: a run measures the screen it just opened")
     public double guiHeightForTest() {
         if (refuseWithoutAClient("TestTickContext.gui_height")) return 0.0;
+        double[] height = new double[1];
+        onClientThread(() -> height[0] = guiHeightOnClient());
+        return height[0];
+    }
+
+    @GrugGenerated("the no-screen arm: a run measures the screen it just opened")
+    private static double guiHeightOnClient() {
         // As gui_width: a mod screen's screen_render context is given the whole window (#2326).
         Screen screen = Minecraft.getInstance().screen;
         if (screen instanceof GrugOwnedScreenHost) return screen.height;
