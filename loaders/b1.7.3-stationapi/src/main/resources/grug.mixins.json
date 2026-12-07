@@ -16,7 +16,8 @@
     "ConnectionAccess",
     "PlayerManagerRespawnMixin",
     "ServerCloseScreenMixin",
-    "ServerPlayNetworkHandlerMoveMixin"
+    "ServerPlayNetworkHandlerMoveMixin",
+    "ServerPlayerTickHoldMixin"
   ],
   "client": [
     "ClientMoveFallMixin",
