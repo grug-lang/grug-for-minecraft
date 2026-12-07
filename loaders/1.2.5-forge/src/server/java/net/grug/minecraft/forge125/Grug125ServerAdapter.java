@@ -343,6 +343,7 @@ public class Grug125ServerAdapter extends Grug125Adapter {
                 .getServer()
                 .configManager
                 .sendPlayerToOtherDimension(player, parsed.number());
+        GrugServerRun.retargetHoldAfterTravel(player);
         return player.dimension == parsed.number();
     }
 
