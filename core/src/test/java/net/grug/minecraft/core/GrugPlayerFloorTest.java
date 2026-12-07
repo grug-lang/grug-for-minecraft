@@ -109,6 +109,36 @@ class GrugPlayerFloorTest {
     }
 
     /**
+     * A level that counts the positions the floor reads and fails the test once the count passes
+     * what a whole build height can hold. A test-set height far above the world then fails at once
+     * rather than reading a billion empty blocks, which is the stall this guards against.
+     */
+    private static final class CountingLevel implements BlockSource {
+        /** More than the bounded scan from {@link GrugPlayerFloor#SCAN_TOP} down can ask. */
+        private static final int MAX_READS = 1000;
+
+        private final FakeLevel level;
+        private int reads;
+
+        CountingLevel(FakeLevel level) {
+            this.level = level;
+        }
+
+        @Override
+        public double collisionTop(int x, int y, int z, double pointX, double pointZ) {
+            reads++;
+            if (reads > MAX_READS) {
+                throw new AssertionError(
+                        "the floor scanned "
+                                + reads
+                                + " blocks, so a height above the world was not clamped to the"
+                                + " top bound");
+            }
+            return level.collisionTop(x, y, z, pointX, pointZ);
+        }
+    }
+
+    /**
      * The height job 126621651945 got stuck at: the client fell into ground whose top is 71, and
      * the server accepted a position 0.051 inside the top block because the box it tested was
      * contracted. The floor is 71, the player is not on it, and the feet are inside the ground, so
@@ -317,6 +347,40 @@ class GrugPlayerFloorTest {
         assertEquals(
                 GrugPlayerFloor.SCAN_TOP + 1.0,
                 GrugPlayerFloor.floorTop(alwaysSolid, -23.5, 71.0, -64.5));
+    }
+
+    /**
+     * A grug test can set the feet far above the world with {@code set_player_position}, and the a1
+     * hold passes that height straight to the floor. The downward scan has to start at the top
+     * bound rather than at the feet, or one tick reads about a billion empty blocks and the client
+     * stalls instead of drawing (#2415). A height of 1e9 answers the same floor as the top bound,
+     * and an empty column reads only the bounded scan.
+     */
+    @Test
+    void aFeetHeightFarAboveTheWorldStartsAtTheTopBound() {
+        FakeLevel level = new FakeLevel();
+        level.addSolid(0, 64, 0);
+
+        double fromTop = GrugPlayerFloor.floorTop(level, 0.5, GrugPlayerFloor.SCAN_TOP, 0.5);
+        assertEquals(65.0, fromTop);
+        CountingLevel high = new CountingLevel(level);
+        assertEquals(fromTop, GrugPlayerFloor.floorTop(high, 0.5, 1e9, 0.5));
+
+        CountingLevel empty = new CountingLevel(new FakeLevel());
+        assertEquals(Double.NEGATIVE_INFINITY, GrugPlayerFloor.floorTop(empty, 0.5, 1e9, 0.5));
+        assertTrue(empty.reads <= 1000, "the scan read " + empty.reads + " blocks");
+    }
+
+    /**
+     * The floor the hold reads is written as the eye the game draws from, lifted by the eye height,
+     * and no floor under the held point keeps the eye the player has rather than dropping them.
+     */
+    @Test
+    void aFloorLiftsTheHeldEyeAndNoFloorKeepsIt() {
+        assertEquals(
+                GrugTestOrigin.clientEye(65.0),
+                GrugPlayerFloor.heldEye(GrugTestOrigin.clientEye(70.0), 65.0));
+        assertEquals(71.25, GrugPlayerFloor.heldEye(71.25, BlockSource.NO_COLLISION));
     }
 
     /**

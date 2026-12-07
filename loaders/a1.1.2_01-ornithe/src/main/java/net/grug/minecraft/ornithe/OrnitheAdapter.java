@@ -2267,6 +2267,19 @@ public class OrnitheAdapter implements ModLoaderAdapter {
     }
 
     /**
+     * The eye the last client tick held the test's player at, or null when no test holds one. The
+     * frame boundary pins the player there, so the frame a test in this client's own process reads
+     * is drawn at the eye the room was built around rather than one float ulp above it, where the
+     * tick's physics leaves it (#2381).
+     */
+    private static Vec3 heldTestEye;
+
+    /** The eye the frame boundary pins a held test player at, or null when none is held. */
+    public static Vec3 heldTestEyeForFrame() {
+        return heldTestEye;
+    }
+
+    /**
      * Puts the player back on the pose the snap, or the last {@code set_player_position}, gave
      * them, once per client tick at its head. Whatever moved them since, a crowd of mobs pushing or
      * hitting them, would otherwise move the camera a capture is drawn from (#1580). The velocity
@@ -2288,8 +2301,9 @@ public class OrnitheAdapter implements ModLoaderAdapter {
         if (pose == null) {
             return;
         }
-        player.updatePositionAndAngles(
-                pose.x, heldEye(player, pose), pose.z, player.yaw, player.pitch);
+        double eye = heldEye(player, pose);
+        heldTestEye = new Vec3(pose.x, eye, pose.z);
+        player.updatePositionAndAngles(pose.x, eye, pose.z, player.yaw, player.pitch);
         player.velocityX = 0.0;
         player.velocityY = 0.0;
         player.velocityZ = 0.0;
@@ -2298,13 +2312,14 @@ public class OrnitheAdapter implements ModLoaderAdapter {
     /**
      * The eye the client hold writes: the top of the collision column under the held x and z, the
      * same feet height the dedicated run's floor hold keeps, lifted by the game's eye height. A
-     * world that has not loaded the chunk, or has no floor under the held point, keeps the height
-     * the player has, so the hold never drops a player over the void.
+     * world that has not loaded the chunk keeps the height the player has, and {@link
+     * GrugPlayerFloor#heldEye} keeps it too when there is no floor under the held point, so the
+     * hold never drops a player over the void.
      */
     @GrugGenerated(
-            "the arms without a world, without the chunk loaded and without a floor under the held"
-                    + " point are the failure arms a healthy run cannot enter; the hold that writes"
-                    + " the eye is the same screenshot integration as holdPlayerForTest")
+            "the arms without a world and without the chunk loaded are the failure arms a healthy"
+                    + " run cannot enter; the hold that writes the eye is the same screenshot"
+                    + " integration as holdPlayerForTest")
     private static double heldEye(PlayerEntity player, GrugTestPlayerPin.Pose pose) {
         World world = MinecraftInstance.get().world;
         if (world == null
@@ -2315,10 +2330,7 @@ public class OrnitheAdapter implements ModLoaderAdapter {
         double floor =
                 GrugPlayerFloor.floorTop(
                         ServerOrnitheAdapter.solidBlocks(world), pose.x, feet, pose.z);
-        if (floor == GrugPlayerFloor.BlockSource.NO_COLLISION) {
-            return player.y;
-        }
-        return GrugTestOrigin.clientEye(floor);
+        return GrugPlayerFloor.heldEye(player.y, floor);
     }
 
     @Override
@@ -2329,6 +2341,7 @@ public class OrnitheAdapter implements ModLoaderAdapter {
         if (!testPlayerSnapped) return;
         testPlayerSnapped = false;
         GrugTestPlayerPin.release();
+        heldTestEye = null;
 
         PlayerEntity player = GrugClientPlayer.get();
         if (player != null) {

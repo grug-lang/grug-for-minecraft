@@ -1,10 +1,11 @@
 # A mod screen replaces the game's own container screen when a script opens one while the player's
 # inventory is up, whether with `open` or with `open_over` (#2384). The smoketest cannot model
 # whether the carried stack comes back from that replacement, so both calls mark the run STUBBED and
-# clear the container screen, which is what this test holds them to: the inventory is opened, the
-# coverage screen opens over it with H, and then the inventory is opened again and the long-field
-# screen opens over it with L. Only the smoketest models the replacement, so the test asserts nothing
-# on another loader.
+# clear the container screen. `screen_open()` alone cannot tell that replacement from H or L doing
+# nothing, because the inventory already made it true; what the host changes is the container's own
+# state, so the test puts a stack on its cursor and asserts the opening took the stack and the
+# screen away with it. Only the smoketest models the replacement, so the test asserts nothing on
+# another loader.
 started: bool = false
 step: number = 0
 
@@ -20,6 +21,7 @@ export tick(ctx: TestTickContext) {
         }
         ctx.close_screen()
         ctx.open_inventory(ctx.get_player())
+        ctx.set_carried_item(item_at(0))
         ctx.press_world_key(72, false)
         step = 1
         ctx.not_done()
@@ -28,9 +30,11 @@ export tick(ctx: TestTickContext) {
 
     if step == 1 {
         ctx.assert(ctx.screen_open(), "H should open the coverage screen over the inventory.")
+        ctx.assert(not ctx.get_carried_item().has(), "H should clear the container screen, so the stack its cursor carried goes too.")
         ctx.close_screen()
         ctx.assert(not ctx.screen_open(), "The test's own close should leave no screen open.")
         ctx.open_inventory(ctx.get_player())
+        ctx.set_carried_item(item_at(0))
         ctx.press_world_key(76, false)
         step = 2
         ctx.not_done()
@@ -39,6 +43,7 @@ export tick(ctx: TestTickContext) {
 
     if step == 2 {
         ctx.assert(ctx.screen_open(), "L should open the long-field screen over the inventory.")
+        ctx.assert(not ctx.get_carried_item().has(), "L should clear the container screen, so the stack its cursor carried goes too.")
         ctx.close_screen()
         ctx.assert(not ctx.screen_open(), "The test's own close should leave no screen open.")
         step = 3
