@@ -121,3 +121,5 @@ babric_lwjgl() {
     --include-class "${lwjgl_dir}/lwjgl_util-${lwjgl}.jar"
     --include-natives "${lwjgl_dir}/lwjgl-platform-${lwjgl}-natives-linux.jar")
 }
+
+# Proof for #2403: a no-op edit of the installed launch, which no class reads.
