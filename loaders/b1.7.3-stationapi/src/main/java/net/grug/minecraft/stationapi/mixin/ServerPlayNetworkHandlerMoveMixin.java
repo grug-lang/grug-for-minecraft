@@ -2,6 +2,7 @@ package net.grug.minecraft.stationapi.mixin;
 
 import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.stationapi.GrugDimensionMoveAccess;
+import net.grug.minecraft.stationapi.GrugEntityFallAccess;
 import net.grug.minecraft.stationapi.server.GrugDimensionMove;
 import net.minecraft.entity.player.ServerPlayerEntity;
 import net.minecraft.network.packet.play.PlayerMovePacket;
@@ -46,6 +47,12 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * snap and restore teleports, so those arm the guard too (#2407). Its bounds are real time, not
  * packet counts, because the client's tick rate follows the test speed (#2395): the test reset no
  * longer disarms the arm either, since that reset is when the previous test's burst lands.
+ *
+ * <p>That burst also carries a fall distance: while a capture freezes the server, the client at the
+ * test speed falls a dozen blocks, and the moves it queues would add that distance to the player's
+ * fall on the server, which a teleport does not clear. A position report inside the armed window is
+ * a teleport echo or a stale burst move rather than a real fall, so the guard clears the field
+ * before the game applies it (#2395); the client clears it when the teleport reaches it.
  */
 @GrugGenerated(
         "a mixin merged into the game's server handler, which the game runs; "
@@ -63,6 +70,7 @@ public abstract class ServerPlayNetworkHandlerMoveMixin implements GrugDimension
     @Unique private PlayerMovePacket grug$queuedMove;
     @Unique private boolean grug$landing;
     @Unique private boolean grug$replaying;
+    @Unique private boolean grug$armedPositionMove;
 
     @Override
     public void grug$armServerTeleport() {
@@ -76,6 +84,19 @@ public abstract class ServerPlayNetworkHandlerMoveMixin implements GrugDimension
     @Unique
     private static long grug$nowMillis() {
         return System.nanoTime() / 1_000_000L;
+    }
+
+    /**
+     * Clears the player's fall distance when the guard answers a position report, so a burst of
+     * stale moves cannot add its distance to the player's fall (#2395). A position report inside an
+     * armed window is a teleport echo or a stale burst move, never a real fall.
+     */
+    @Unique
+    private void grug$clearMovementFall(GrugDimensionMove state, boolean hasPosition) {
+        this.grug$armedPositionMove = hasPosition && state.isArmed();
+        if (this.grug$armedPositionMove) {
+            ((GrugEntityFallAccess) this.player).grug$resetFallDistance();
+        }
     }
 
     @Override
@@ -99,6 +120,7 @@ public abstract class ServerPlayNetworkHandlerMoveMixin implements GrugDimension
     @Inject(method = "onPlayerMove", at = @At("HEAD"), cancellable = true)
     private void grug$tolerateTravelMove(PlayerMovePacket packet, CallbackInfo ci) {
         this.grug$landing = false;
+        this.grug$armedPositionMove = false;
         GrugDimensionMove state = grug$dimensionMoveState();
         if (!state.isArmed()) {
             return;
@@ -113,6 +135,13 @@ public abstract class ServerPlayNetworkHandlerMoveMixin implements GrugDimension
         }
         boolean hasPosition =
                 packet.changePosition && !(packet.y == -999.0 && packet.eyeHeight == -999.0);
+        // A position report inside an armed window is a teleport echo or a stale burst move, not a
+        // real fall: at the test speed the client falls a dozen blocks while a capture freezes the
+        // server, and the burst that arrives after it would otherwise add that distance to the
+        // player's fall and kill them on the landing (#2395). The client clears the same field when
+        // a
+        // teleport reaches it; here the server clears it before the game applies the move.
+        grug$clearMovementFall(state, hasPosition);
         boolean lands = grug$landsOnTarget(packet);
         if (!this.teleported) {
             if (lands) {
@@ -201,6 +230,17 @@ public abstract class ServerPlayNetworkHandlerMoveMixin implements GrugDimension
             ((ServerPlayNetworkHandler) (Object) this).onPlayerMove(queued);
         } finally {
             this.grug$replaying = false;
+        }
+    }
+
+    /**
+     * Clears what the move's own landing added after the game applied it, so the next packet, which
+     * may arrive after the arm ended, does not inherit it (#2395).
+     */
+    @Inject(method = "onPlayerMove", at = @At("TAIL"))
+    private void grug$clearFallAfterMove(PlayerMovePacket packet, CallbackInfo ci) {
+        if (this.grug$armedPositionMove) {
+            ((GrugEntityFallAccess) this.player).grug$resetFallDistance();
         }
     }
 
