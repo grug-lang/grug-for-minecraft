@@ -6,6 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
 
+import java.io.ByteArrayOutputStream;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /** Whether a dedicated server waits for a joined client that is behind (#1802, #2317). */
@@ -229,6 +232,32 @@ class GrugSendBufferTest {
         // drops below the mark.
         assertFalse(buffer.drain(queued::get, nanos -> polls.incrementAndGet()));
         assertEquals(GrugSendBuffer.MAX_PAUSE_POLLS - spent, polls.get());
+    }
+
+    @Test
+    void aOnePollWaitRunsOnAndSaysOnePoll() {
+        GrugSendBuffer buffer = ciRun();
+        AtomicInteger queued = new AtomicInteger(OVER_THE_MARK);
+        AtomicInteger polls = new AtomicInteger();
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        PrintStream original = System.out;
+
+        try {
+            System.setOut(new PrintStream(out, true));
+            assertTrue(
+                    buffer.drain(
+                            queued::get,
+                            nanos -> {
+                                polls.incrementAndGet();
+                                queued.set(GrugSendBuffer.LOW_WATER_BYTES);
+                            }));
+        } finally {
+            System.setOut(original);
+        }
+
+        assertEquals(1, polls.get());
+        String printed = new String(out.toByteArray(), StandardCharsets.UTF_8);
+        assertTrue(printed.contains("after 1 poll of waiting"), printed);
     }
 
     @Test
