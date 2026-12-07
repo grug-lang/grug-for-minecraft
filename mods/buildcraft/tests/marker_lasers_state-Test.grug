@@ -1,0 +1,71 @@
+# Covers the state the Land Mark's two drawings are read from, from BuildCraft 2.2.14 (#2428): two
+# marks linked on x leave the y and z vectors unset, so the origin draws the red box as the single x
+# edge between them (createLasers collapses an unlinked axis to the origin's own coordinate), and a
+# mark with two unset axes draws blue signal rays along those two (switchSignals). The torch under
+# the origin is what makes the rays appear, and has_neighbor_signal is the query the reference's
+# World.x asks. The drawing itself is asserted by marker_lasers-Test.grug, which needs a frame; this
+# fixture is that test's scene, without the wall and the capture.
+step: number = 0
+waited: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y() - 2.88)
+    z: number = Math.floor(origin.z())
+
+    if step == 0 {
+        # The stone holds the torch, and the torch stands under the origin mark, as the redstone
+        # engine and the powered golden pipe tests power their blocks.
+        level.place_block(x + 1, y - 2, z + 4, "minecraft:stone")
+        level.place_block(x + 1, y - 1, z + 4, "minecraft:redstone_torch")
+        level.place_block(x + 1, y, z + 4, "grug:marker")
+        level.place_block(x + 3, y, z + 4, "grug:marker")
+        ctx.use_block(level, x + 1, y, z + 4)
+        step = 1
+        ctx.not_done()
+    } else {
+        origin_marker: BlockEntity = _entity(ctx, level, x + 1, y, z + 4)
+        if origin_marker.get_saved_number("linked") == 0 {
+            waited = waited + 1
+            ctx.assert(waited < 100, "A right click on the west mark should link the mark two blocks east.")
+            ctx.not_done()
+            return
+        }
+
+        ctx.assert(origin_marker.get_saved_number("axis") == 3, "The clicked mark should be the group's origin.")
+        ctx.assert(origin_marker.get_saved_number("origin_x") == x + 1, "The origin should be the clicked mark's x.")
+        ctx.assert(origin_marker.get_saved_number("origin_y") == y, "The origin should be the clicked mark's y.")
+        ctx.assert(origin_marker.get_saved_number("origin_z") == z + 4, "The origin should be the clicked mark's z.")
+        ctx.assert(origin_marker.get_saved_number("v0set") == 1, "The x axis should be set.")
+        ctx.assert(origin_marker.get_saved_number("v0x") == x + 3, "The x vector should be the mark two blocks east.")
+        ctx.assert(origin_marker.get_saved_number("v1set") == 0, "The y axis should stay unset, so the y rays are drawn.")
+        ctx.assert(origin_marker.get_saved_number("v2set") == 0, "The z axis should stay unset, so the z rays are drawn.")
+
+        ctx.assert(origin_marker.get_saved_number("x_min") == x + 1, "The box should start at the origin's x.")
+        ctx.assert(origin_marker.get_saved_number("x_max") == x + 3, "The box should end at the x vector.")
+        ctx.assert(origin_marker.get_saved_number("y_min") == y, "An unset y axis should collapse the box to the origin.")
+        ctx.assert(origin_marker.get_saved_number("y_max") == y, "An unset y axis should collapse the box to the origin.")
+        ctx.assert(origin_marker.get_saved_number("z_min") == z + 4, "An unset z axis should collapse the box to the origin.")
+        ctx.assert(origin_marker.get_saved_number("z_max") == z + 4, "An unset z axis should collapse the box to the origin.")
+
+        east: BlockEntity = _entity(ctx, level, x + 3, y, z + 4)
+        ctx.assert(east.get_saved_number("linked") == 1, "The x vector should hold the group too.")
+        ctx.assert(east.get_saved_number("axis") == 0, "The x vector should be the x axis's mark.")
+        ctx.assert(east.get_saved_number("origin_x") == x + 1, "The x vector should know the same origin.")
+        ctx.assert(east.get_saved_number("v1set") == 0, "The x vector should leave y unset as the origin does.")
+        ctx.assert(east.get_saved_number("v2set") == 0, "The x vector should leave z unset as the origin does.")
+        ctx.assert(east.get_saved_number("x_min") == x + 1, "The x vector should answer the whole box.")
+        ctx.assert(east.get_saved_number("x_max") == x + 3, "The x vector should answer the whole box.")
+
+        ctx.assert(level.has_neighbor_signal(x + 1, y, z + 4), "The torch under the origin should power it.")
+        ctx.assert(not level.has_neighbor_signal(x + 3, y, z + 4), "The x vector should stay unpowered.")
+    }
+}
+
+local _entity(ctx: TestTickContext, level: Level, x: number, y: number, z: number) BlockEntity {
+    block_entity: Option[BlockEntity] = level.get_block_entity(x, y, z)
+    ctx.assert(block_entity.has(), "A placed marker should have a block entity.")
+    return block_entity.unwrap()
+}
