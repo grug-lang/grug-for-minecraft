@@ -11,11 +11,14 @@ prints the discover job's outputs, one ``key=value`` line each, ready for ``$GIT
     mods=buildcraft,coverage
     smoke=false
     reference=false
+    coexistence=true
     tier=code
 
 ``build`` is the matrix of the development loader jobs, ``installed`` the matrix of the jobs that run
 the suite again in a player's install, and ``mods`` the selection those jobs run, empty for "every
-mod". ``smoke`` and ``reference`` say whether those two jobs can see anything the diff changed, and
+mod". ``coexistence`` says whether a pull request's diff reaches the installed 1.20.6-forge game the
+installed-beside-JEI leg runs (#2403), which coexistence-needed.py answers. ``smoke`` and
+``reference`` say whether those two jobs can see anything the diff changed, and
 ``tier`` says which of the four answers below the diff got: ``code`` runs the jobs the two axes
 select, the three narrower tiers select no coverage, dedicated, layer or reference job, and
 ``version`` also keeps the one loader job whose build reads the repository version. The reasons
@@ -26,6 +29,14 @@ installed jobs installed-needed.py says a changed golden can reach (#2118), and 
 diff changes neither a golden nor the installed launch, because a game installed the way a player's
 launcher installs one is only worth a runner when it draws a frame the diff can move or runs the
 launch the diff changes.
+
+``coexistence`` is asked of the ``code`` tier alone, and false on every other answer, and a push and
+a dispatch do not ask it: the leg it names runs on those events through the universal jar whatever
+the diff reaches, so only a pull request reads it. ``core/``, ``mod_api.json``,
+``loaders/1.20.6-forge/`` and the installed launch answer true, because that leg is the only run with
+another mod beside grug and a change there is green on every development and plain installed leg
+until it reddens this one (#2397, #2406). Every other path answers false, and an empty or unreadable
+diff answers true: the direction that runs the leg.
 
 Three rules, from #707's design (#909):
 
@@ -164,6 +175,7 @@ def every_mod_outputs(loaders: list[str]) -> dict:
         "mods": "",
         "smoke": "true",
         "reference": "true",
+        "coexistence": "false",
         "tier": "code",
     }
 
@@ -225,6 +237,21 @@ def coverage_mod(repo: Path) -> bool:
         return affected.ALWAYS in affected.tree_files(repo, "HEAD")
     except Exception:  # noqa: BLE001 - a tree this cannot read leaves no mod to narrow to
         return False
+
+
+def coexistence_axis(event: str, paths: list[str]) -> tuple[bool, list[str]]:
+    """coexistence-needed.py's answer for this diff, and its reasons.
+
+    The installed-beside-JEI leg runs on a push and a dispatch through the universal jar whatever the
+    diff reaches, so only a pull request asks (#2403), and only the ``code`` tier: every narrower
+    answer has no class for that leg to see. A selection that cannot be computed runs the leg.
+    """
+    if event != "pull_request" or not paths:
+        return False, []
+    try:
+        return sibling("coexistence-needed").selects(paths)
+    except Exception as e:  # noqa: BLE001 - a selection that cannot be computed runs the leg
+        return True, [f"the coexistence leg's selection cannot be computed ({e!r}), so it runs"]
 
 
 def docs_path(path: str) -> bool:
@@ -329,6 +356,7 @@ def version_tier(reason: str) -> tuple[dict, list[str]]:
         "mods": mods,
         "smoke": "false",
         "reference": "false",
+        "coexistence": "false",
         "tier": "version",
     }, lines
 
@@ -410,6 +438,7 @@ def no_class(repo: Path, tier: str, reason: str, base: str = "") -> tuple[dict, 
         "mods": mods,
         "smoke": "false",
         "reference": "false",
+        "coexistence": "false",
         "tier": tier,
     }, lines
 
@@ -472,8 +501,13 @@ def decide(repo: Path, event: str, base: str = "", no_carry_over: bool = False):
         if tier != "code":
             return no_class(repo, tier, tier_reason, base)
 
+    # The installed-beside-JEI leg's trigger (#2403), asked of the code tier alone: every narrower
+    # answer has no class that leg's game runs.
+    coexistence, coexistence_lines = coexistence_axis(event, paths)
+
     # Rule 1: the mod axis, which is affected-mods.py's own answer.
     selection, lines = mod_axis(repo, base)
+    lines.extend(coexistence_lines)
     selection_text = "" if selection is None else ",".join(selection)
 
     # Rule 2: the loader axis, which is affected-loaders.py's, plus the CI's own machinery.
@@ -562,6 +596,7 @@ def decide(repo: Path, event: str, base: str = "", no_carry_over: bool = False):
         "mods": selection_text,
         "smoke": "true" if smoke else "false",
         "reference": "true" if needed else "false",
+        "coexistence": "true" if coexistence else "false",
         "tier": "code",
     }
     return outputs, lines
