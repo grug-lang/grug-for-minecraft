@@ -51,8 +51,11 @@ export tick(ctx: TestTickContext) {
         ctx.assert(not ctx.block_ray_trace(level, x, y, z, 0.05, 0.01, 0.05, 0.05, 0.99, 0.05), "A ray through the empty corner should miss the block.")
         # A frozen axis outside the box misses before the other axes are read (#2327).
         ctx.assert(not ctx.block_ray_trace(level, x, y, z, 0.9, 0.5, 0.5, 0.9, 0.5, 2.5), "A ray whose frozen axis lies past the box should miss it.")
-        # A segment that starts inside the box meets it at 0 (#2327).
-        ctx.assert(ctx.block_ray_trace(level, x, y, z, 0.5, 0.5, 0.5, 0.6, 0.6, 0.6), "A segment starting inside the box should hit it.")
+        # A segment that starts inside the box leaves through the face it travels to, which every
+        # version's clipper reports. A segment that ends inside the box too crosses no face, and the
+        # versions disagree about that one (1.20.6 reports the start, the older ones miss it), so no
+        # committed test asserts it (#2327).
+        ctx.assert(ctx.block_ray_trace(level, x, y, z, 0.5, 0.5, 0.5, 1.2, 0.5, 0.5), "A segment starting inside the box should leave through its face.")
         # A diagonal that clips no box corner misses when its slabs never overlap (#2327).
         ctx.assert(not ctx.block_ray_trace(level, x, y, z, 0.0, 0.0, 0.0, 1.0, 0.2, 1.0), "A diagonal between two slabs should miss the box.")
         # A ray that travels along a negative axis enters the box from the other side (#2327).
