@@ -1,7 +1,9 @@
 # Covers the selection a list keeps when its row count changes (#2238): a selected row is cleared
-# when the new count no longer holds it, and a row selected inside the new count is kept. The mod's
-# screen_init runs both changes and writes the two answers to `screen_selection/after.txt`, which
-# the test reads back as "-1:1".
+# when the new count no longer holds it, and a row selected while the list is small is kept when the
+# count grows past it. The mod's screen_init runs both changes and writes the two answers to
+# `screen_selection/after.txt`, which the test reads back as "-1:2". The 0 key clears that file, so a
+# second pass in the same game directory cannot answer for this one, and the test fails if the reset
+# left an earlier pass's answer (#2339).
 # A loader without a screen host or a world overlay cannot open the screen, and a dedicated server's
 # joined client owns it, so the test returns early on those.
 started: bool = false
@@ -39,9 +41,6 @@ export tick(ctx: TestTickContext) {
         }
         screen_waited = 0
         ctx.press_world_key(48, false)
-        # 6 arms the selection change, then H opens the screen whose init runs it.
-        ctx.press_world_key(50, false)
-        ctx.press_world_key(72, false)
         step = 1
         waited = 0
         ctx.not_done()
@@ -49,6 +48,25 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 1 {
+        # The 0 press reaches the client before this tick, so the file holds what the reset left. A
+        # reset that did not clear it would leave an earlier pass's answer, which this test must not
+        # read as its own (#2339).
+        files: File = File.open(r"files")
+        answer: Option[string] = files.read_text("screen_selection/after.txt")
+        if answer.has() {
+            ctx.assert(answer.unwrap() == "", "The 0 reset should clear the selection answer an earlier pass left.")
+        }
+        # P gives the list ten rows, more than its viewport shows, 2 arms the row change, and H
+        # opens the screen whose init runs it.
+        ctx.press_world_key(80, false)
+        ctx.press_world_key(50, false)
+        ctx.press_world_key(72, false)
+        step = 2
+        ctx.not_done()
+        return
+    }
+
+    if step == 2 {
         if not ctx.screen_open() {
             waited = waited + 1
             ctx.assert(waited < 200, "H should open the coverage screen.")
@@ -63,11 +81,20 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
-        ctx.assert(answer.unwrap() == "-1:1", String.concat("A row past a smaller count should clear and a row inside a larger one should stay, and the file holds ", answer.unwrap()))
+        text: string = answer.unwrap()
+        if text == "" {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The init's row change should write the selection it ended with.")
+            ctx.not_done()
+            return
+        }
+        ctx.assert(text == "-1:2", String.concat("A row past a smaller count should clear and a row selected in it should stay when the list grows to its rows, and the file holds ", text))
         # A wheel over a point no list covers falls through to the screen, which takes nothing.
         ctx.assert(not ctx.scroll_screen(5, 5, 1), "A wheel over no list should be left to the screen.")
         ctx.close_screen()
         ctx.assert(not ctx.screen_open(), "The test's own close should leave no screen open.")
+        # 8 gives the list its default rows back, so no test that runs after this one inherits ten.
+        ctx.press_world_key(56, false)
         return
     }
 

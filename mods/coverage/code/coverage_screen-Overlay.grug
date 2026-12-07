@@ -365,7 +365,9 @@ export world_key(ctx: OverlayWorldKeyContext) {
         # 0 resets what the stack tests read, because this mod's own entity outlives a test: the
         # counters it keeps would otherwise carry the previous test's closes and inits into a
         # file this one reads. The markers start empty for the same reason, so a test that proves
-        # a close heard nothing cannot read an earlier test's close.
+        # a close heard nothing cannot read an earlier test's close. The selection answer is
+        # cleared with them, because it outlives a suite pass in the same game directory, and a
+        # test that arms the row change has to read this pass's answer or none (#2339).
         # The reset is a digit, and no other coverage overlay's world_key reads one, so this press
         # reaches only this script. A letter is not safe for a reset a test presses once: Z is
         # coverage_overlay's depth-line toggle, and one press would leave that line drawn for every
@@ -400,6 +402,7 @@ export world_key(ctx: OverlayWorldKeyContext) {
         _stack_write("screen_stack/counts.txt", "")
         _stack_write("screen_stack/covered.txt", "")
         _stack_write("screen_stack/depth.txt", "")
+        _stack_write("screen_selection/after.txt", "")
         missed_closes = 0
     } else if key == 75 {
         reopen_once = true
@@ -537,18 +540,21 @@ export screen_init(ctx: ScreenInitContext) {
         list.set(screen.add_list("rows", width - 150, 130, 140, 80, 10))
     }
     list.unwrap().set_rows(list_rows)
-    # The selection-after-rows-change arm: a selected row survives a change to more rows and is
-    # cleared when the change leaves it past the end. The two results are written for the test.
+    # The selection-after-rows-change arm (#2238, #2339): a selection is cleared when the change
+    # leaves it past the end, and one made while the list is small survives the growth to
+    # `list_rows`, which holds more rows than the viewport shows once a test pressed P. The row is
+    # selected before the growth, with no select between them, so the value read after the growth
+    # can only be the selection it kept. Both results are written for the test.
     if rows_change_mode == 1 {
         rows_change_mode = 0
         list.unwrap().select(2)
         list.unwrap().set_rows(1)
         past_end: number = list.unwrap().selected()
+        # Three rows is the small count the row is selected in, and the growth that follows goes to
+        # the list's own count, so a test that pressed P grows ten rows against a viewport of eight.
         list.unwrap().set_rows(3)
-        list.unwrap().select(1)
-        # A change to the row count while the selected row is still in range keeps the selection,
-        # which is the arm a change that clears it does not take.
-        list.unwrap().set_rows(3)
+        list.unwrap().select(2)
+        list.unwrap().set_rows(list_rows)
         kept: number = list.unwrap().selected()
         _stack_write("screen_selection/after.txt", String.concat(String.from_number(past_end), String.concat(":", String.from_number(kept))))
     }
