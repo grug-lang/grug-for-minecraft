@@ -49,6 +49,7 @@ public final class GrugVanillaBlocks {
                     Arrays.asList(
                             "1.2.5-forge",
                             "1.20.6-forge",
+                            "1.7.10-forge",
                             "a1.1.2_01-ornithe",
                             "b1.7.3-ornithe",
                             "b1.7.3-stationapi"));

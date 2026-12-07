@@ -2223,7 +2223,7 @@ jobs:
       # OpenGL driver with its own system-wide deploy script (unattended mode, choice 1), because
       # LWJGL asks GDI, which goes to the registered driver. Pinned like every other version here.
       - name: Install software OpenGL (loaders that open a window first)
-        if: matrix.dir == '1.20.6-forge' || matrix.dir == '1.2.5-forge'
+        if: matrix.dir == '1.20.6-forge' || matrix.dir == '1.2.5-forge' || matrix.dir == '1.7.10-forge'
         shell: pwsh
         env:
           MESA_VERSION: 26.2.4
@@ -2267,7 +2267,7 @@ jobs:
       # few LWJGL files the entry above keeps are in this one too, a few MB for the three legacy
       # loaders, which is cheaper than leaving them out of a path a cache cannot exclude from.
       - name: Cache the launcher's libraries (portablemc loaders only)
-        if: matrix.dir != '1.2.5-forge'
+        if: matrix.dir != '1.2.5-forge' && matrix.dir != '1.7.10-forge'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/grug-production/main/libraries
@@ -2453,37 +2453,38 @@ jobs:
           distribution: temurin
           java-version: 21
 
-      # 1.2.5's installed game boots on Java 8 through the loader's own Gradle wrapper, as in the build
-      # job; JAVA_HOME goes back to 21 for that wrapper.
-      - name: Set up JDK 8 (1.2.5-forge only)
-        if: matrix.dir == '1.2.5-forge'
+      # 1.2.5's and 1.7.10's installed games boot on Java 8 through the loader's own Gradle task, as
+      # in the build job; JAVA_HOME goes back to 21 for that task's Gradle.
+      - name: Set up JDK 8 (1.2.5-forge and 1.7.10-forge)
+        if: matrix.dir == '1.2.5-forge' || matrix.dir == '1.7.10-forge'
         id: java8
         uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
         with:
           distribution: temurin
           java-version: 8
 
-      - name: Restore JDK 21 for Gradle (1.2.5-forge only)
-        if: matrix.dir == '1.2.5-forge'
+      - name: Restore JDK 21 for Gradle (1.2.5-forge and 1.7.10-forge)
+        if: matrix.dir == '1.2.5-forge' || matrix.dir == '1.7.10-forge'
         run: echo "JAVA_HOME=${{ steps.java21.outputs.path }}" >> "$GITHUB_ENV"
 
-      # Only 1.2.5's launch runs Gradle, to obfuscate its runtime out of the MCP snapshot; the other
-      # four are installed by a launcher. Restored from the build job's caches, never saved here, and
-      # split as the build job splits them (see .github/actions/setup-loader-build).
-      - name: Restore the Gradle distributions (1.2.5-forge only)
-        if: matrix.dir == '1.2.5-forge'
+      # Only 1.2.5's and 1.7.10's launches run Gradle, to obfuscate their runtime out of the MCP
+      # snapshot and to start the obfuscated client; the other four are installed by a launcher.
+      # Restored from the build job's caches, never saved here, and split as the build job splits
+      # them (see .github/actions/setup-loader-build).
+      - name: Restore the Gradle distributions (loaders that launch through Gradle)
+        if: matrix.dir == '1.2.5-forge' || matrix.dir == '1.7.10-forge'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.gradle/wrapper
           key: grug-gradle-dists-${{ runner.os }}-${{ hashFiles('gradle/wrapper/gradle-wrapper.properties', 'loaders/*/gradle/wrapper/gradle-wrapper.properties') }}
           restore-keys: grug-gradle-dists-${{ runner.os }}-
 
-      - name: Restore the Gradle dependencies (1.2.5-forge only)
-        if: matrix.dir == '1.2.5-forge'
+      - name: Restore the Gradle dependencies (loaders that launch through Gradle)
+        if: matrix.dir == '1.2.5-forge' || matrix.dir == '1.7.10-forge'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.gradle/caches/modules-2
-          key: grug-gradle-${{ runner.os }}-${{ matrix.dir }}-${{ hashFiles('.github/actions/setup-loader-build/action.yml', 'gradle.properties', 'settings.gradle.kts', 'gradle/jacoco-loader.gradle', 'loaders/1.2.5-forge/gradle.properties', 'loaders/1.2.5-forge/gradle/wrapper/gradle-wrapper.properties', 'loaders/1.2.5-forge/settings.gradle', 'loaders/1.2.5-forge/settings.gradle.kts', 'loaders/1.2.5-forge/build.gradle', 'loaders/1.2.5-forge/build.gradle.kts') }}
+          key: grug-gradle-${{ runner.os }}-${{ matrix.dir }}-${{ hashFiles('.github/actions/setup-loader-build/action.yml', 'gradle.properties', 'settings.gradle.kts', 'gradle/jacoco-loader.gradle', format('loaders/{0}/gradle.properties', matrix.dir), format('loaders/{0}/gradle/wrapper/gradle-wrapper.properties', matrix.dir), format('loaders/{0}/settings.gradle', matrix.dir), format('loaders/{0}/settings.gradle.kts', matrix.dir), format('loaders/{0}/build.gradle', matrix.dir), format('loaders/{0}/build.gradle.kts', matrix.dir)) }}
           restore-keys: grug-gradle-${{ runner.os }}-${{ matrix.dir }}-
 
       - name: Restore the 1.2.5 MCP snapshot (1.2.5-forge only)
@@ -2549,7 +2550,7 @@ jobs:
       # which is what changes the files; a bump therefore writes one new entry and the old one is
       # evicted by age.
       - name: Cache the launcher's libraries (portablemc loaders only)
-        if: matrix.dir != '1.2.5-forge'
+        if: matrix.dir != '1.2.5-forge' && matrix.dir != '1.7.10-forge'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/grug-production/main/libraries
@@ -2563,11 +2564,15 @@ jobs:
           GRUG_UNIVERSAL_JAR: ${{ github.workspace }}/universal/grug.jar
           # The mods this run's suite is (#909): the matrix entry's selection, empty for every mod.
           GRUG_CI_MODS: ${{ matrix.mods }}
+          # 1.7.10-forge has only its layer's start so far, so its installed game stops as soon as
+          # grug has compiled the mods and run-loader.sh reports a boot-only pass (#2438). The other
+          # loaders run the suite as usual; an empty value is not a request.
+          GRUG_CI_BOOT_ONLY: ${{ matrix.dir == '1.7.10-forge' && '1' || '' }}
           # The game's own limit. The launcher's install has its own, GRUG_CI_INSTALL_TIMEOUT (600 s
           # by default), so a slow download there cannot spend this time (#725). This run executes
           # the same suite as the development client job, so it takes the same cap: 2100 s on
           # 1.20.6-forge, which is the measured 1330 s of that suite plus the headroom #2286 records,
-          # and 1200 s on the other four. An install at its 600 s cap and a suite at 2100 s still
+          # and 1200 s on the other five. An install at its 600 s cap and a suite at 2100 s still
           # leave 5 minutes of the 50 minute wall for setup and upload.
           GRUG_CI_RUN_TIMEOUT: ${{ matrix.dir == '1.20.6-forge' && '2100' || '1200' }}
           # An update-goldens dispatch accepts each unmatched capture in this run too, so it does

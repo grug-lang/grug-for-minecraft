@@ -173,6 +173,17 @@ EOF
     exec ./gradlew runProduction -Pgrug.productionGameDir="$GAME_DIR" --stacktrace --no-daemon
     ;;
 
+  1.7.10-forge)
+    # The same shape as 1.2.5: FML 1.7.10 runs the obfuscated client with the Forge universal jar
+    # beside it rather than in a development workspace, and no launcher here installs
+    # 10.13.4.1448. The loader is part of the root build, so its task is asked for by path. The
+    # universal jar is already in the game directory's mods/.
+    echo "[GRUG CI] GAME LAUNCHING"
+    cd "$REPO_ROOT"
+    exec ./gradlew :loaders:1.7.10-forge:runProduction \
+      -Pgrug.productionGameDir="$GAME_DIR" --stacktrace --no-daemon
+    ;;
+
   *)
     echo "==> ERROR: launch-production.sh does not know how to install ${LOADER}." >&2
     exit 1

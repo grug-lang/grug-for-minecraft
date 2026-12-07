@@ -15,8 +15,8 @@ import java.util.List;
 /** Covers the canonical block name table every loader reads out of the core jar. */
 class GrugVanillaBlocksTest {
 
-    /** Five loader columns, so a test table has the width {@link GrugVanillaBlocks} insists on. */
-    private static final String FIVE_COLUMNS = " stone stone stone stone stone";
+    /** Six loader columns, so a test table has the width {@link GrugVanillaBlocks} insists on. */
+    private static final String SIX_COLUMNS = " stone stone stone stone stone stone";
 
     @Test
     void everyCanonicalNameRoundTripsThroughEveryLoader() {
@@ -50,7 +50,7 @@ class GrugVanillaBlocksTest {
     @Test
     void aLoaderResolvesTheBlockACanonicalNameNamesToIt() {
         // The lit torch is the case from #58: four loaders spell it redstone_torch and 1.2.5's
-        // obfuscated runtime knows it as a word-ordered key, but all five put the lit block there.
+        // obfuscated runtime knows it as a word-ordered key, but all six put the lit block there.
         // StationAPI's own name for it is the reverse, which is the mismatch the table absorbs.
         assertEquals(
                 "activeredstonetorch",
@@ -62,6 +62,18 @@ class GrugVanillaBlocksTest {
                 "redstone_torch_lit",
                 GrugVanillaBlocks.forLoader("b1.7.3-stationapi")
                         .localName("minecraft:redstone_torch"));
+        // 1.7.10's registry shares the modern path for the torch, and keeps 1.13's old names for
+        // the
+        // blocks it renamed.
+        assertEquals(
+                "redstone_torch",
+                GrugVanillaBlocks.forLoader("1.7.10-forge").localName("minecraft:redstone_torch"));
+        assertEquals(
+                "stonebrick",
+                GrugVanillaBlocks.forLoader("1.7.10-forge").localName("minecraft:stone_bricks"));
+        assertEquals(
+                "wool",
+                GrugVanillaBlocks.forLoader("1.7.10-forge").localName("minecraft:white_wool"));
     }
 
     @Test
@@ -156,18 +168,18 @@ class GrugVanillaBlocksTest {
     @Test
     void anUnknownLoaderIsRejected() {
         assertThrows(
-                IllegalArgumentException.class, () -> GrugVanillaBlocks.forLoader("1.7.10-forge"));
+                IllegalArgumentException.class, () -> GrugVanillaBlocks.forLoader("1.8.9-forge"));
     }
 
     @Test
     void theTableInTheJarHasAColumnForEveryLoader() {
         // Guards the packaging rather than the parsing: the file has to be a core resource, because
-        // that is the only place all five loaders can find it.
+        // that is the only place all six loaders can find it.
         assertNotNull(
                 GrugVanillaBlocks.class.getResourceAsStream("/vanilla_blocks.txt"),
                 "vanilla_blocks.txt is not a core resource");
         assertEquals(
-                GrugVanillaBlocks.loaderIds().size(), 5, "the table has one column per loader");
+                GrugVanillaBlocks.loaderIds().size(), 6, "the table has one column per loader");
         assertTrue(GrugVanillaBlocks.canonicalNames().size() > 0, "the table is empty");
     }
 
@@ -178,16 +190,16 @@ class GrugVanillaBlocksTest {
         IllegalStateException failure =
                 assertThrows(
                         IllegalStateException.class,
-                        () -> parse("minecraft:stone stone stone stone stone"));
+                        () -> parse("minecraft:stone stone stone stone stone stone"));
         assertTrue(
-                failure.getMessage().contains("has 5 columns"),
+                failure.getMessage().contains("has 6 columns"),
                 "the failure should say how short the row is: " + failure.getMessage());
     }
 
     @Test
     void commentsAndBlankLinesAreNotRows() throws IOException {
         GrugVanillaBlocks.Table table =
-                parse("# a comment\n\nminecraft:stone" + FIVE_COLUMNS + "\n");
+                parse("# a comment\n\nminecraft:stone" + SIX_COLUMNS + "\n");
         assertEquals(1, table.canonicalNames().size());
     }
 
@@ -198,7 +210,7 @@ class GrugVanillaBlocksTest {
         // to and the name goes to that loader's resolver as a mod wrote it. The other columns of
         // the
         // row are unaffected.
-        GrugVanillaBlocks.Table table = parse("minecraft:stone stone - stone stone stone\n");
+        GrugVanillaBlocks.Table table = parse("minecraft:stone stone - stone stone stone stone\n");
         assertEquals("stone", table.loader("1.2.5-forge").localName("minecraft:stone"));
         assertEquals("stone", table.loader("1.20.6-forge").localName("minecraft:stone"));
         assertEquals("stone", table.loader("b1.7.3-ornithe").localName("minecraft:stone"));

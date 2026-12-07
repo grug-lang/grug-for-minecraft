@@ -1,6 +1,7 @@
 # The names each loader has that deliberately have no canonical row in
-# core/src/main/resources/vanilla_blocks.txt: the flowing liquids, and the blocks Minecraft dropped
-# or folded into a blockstate. vanilla_blocks.py --verify-blocks LOADER=DUMP fails on any other name
+# core/src/main/resources/vanilla_blocks.txt: the flowing liquids, the blocks Minecraft dropped or
+# folded into a blockstate, 1.7.10's air, which nothing places, and the variant blocks 1.13 split
+# into blocks of their own. vanilla_blocks.py --verify-blocks LOADER=DUMP fails on any other name
 # a dump has that the table does not mention, so this file turns the unmentioned report into a
 # checked decision.
 #
@@ -14,6 +15,17 @@
 1.2.5-forge activeovenstone
 1.2.5-forge activeredstonerepeater
 1.2.5-forge chestlocked
+1.7.10-forge air
+1.7.10-forge double_plant
+1.7.10-forge double_wooden_slab
+1.7.10-forge flowing_lava
+1.7.10-forge flowing_water
+1.7.10-forge leaves2
+1.7.10-forge lit_furnace
+1.7.10-forge log2
+1.7.10-forge powered_comparator
+1.7.10-forge powered_repeater
+1.7.10-forge skull
 a1.1.2_01-ornithe flowing_water
 a1.1.2_01-ornithe flowing_lava
 a1.1.2_01-ornithe lit_furnace
