@@ -1119,7 +1119,9 @@ class ServerUnlistedTest(unittest.TestCase):
         names = [path for path in (*self.REQUIRED_PASSES, *extra) if path not in omit]
         lines += [f"[GRUG CI] PASS {path}-Test.grug" for path in names]
         lines += [
-            f"[GRUG MULTIPLAYER] {path}-Test.grug drew the overlay" for path in OVERLAY_DRAWN_TESTS
+            f"[GRUG MULTIPLAYER] {path}-Test.grug drew the overlay"
+            for path in OVERLAY_DRAWN_TESTS
+            if path not in omit
         ]
         lines.append("[GRUG CI] ALL 50 TESTS PASSED")
         return "\n".join(lines) + "\n"
@@ -1134,6 +1136,8 @@ class ServerUnlistedTest(unittest.TestCase):
                 "GRUG_CI_RUN_TIMEOUT": "60",
             }
         )
+        # A developer's own GRUG_CI_MODS must not turn the full-run cases into partial ones (#2414).
+        env.pop("GRUG_CI_MODS", None)
         env.update(extra_env or {})
         env.pop("JAVA_HOME", None)
         env.pop("GRUG_ORNNITHE_SERVER_HASH", None)
@@ -1159,6 +1163,43 @@ class ServerUnlistedTest(unittest.TestCase):
         # The overlay pair is required on every leg now, so this one must have run them.
         self.assertIn("coverage/tests/overlay-Test.grug", log)
         self.assertIn("jei/tests/jei-Test.grug", log)
+
+    def test_a_narrowed_run_does_not_require_an_unselected_mods_test(self):
+        # #2414: a dispatch with -f mods=coverage runs the coverage tests alone, so the required
+        # tests of every other mod are expected to be absent. The guard has to read the selection,
+        # or it rejects the narrowed leg for a test the selection deliberately left out.
+        omitted = {
+            path
+            for path in (*self.REQUIRED_PASSES, *OVERLAY_DRAWN_TESTS)
+            if path.split("/")[0] != "coverage"
+        }
+        self.lines_file.write_text(self.server_lines(omit=omitted))
+        result = self.run_script({"GRUG_CI_MODS": "coverage"})
+
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertIn("run on the dedicated server with a client connected.", result.stdout)
+        log = (self.loader / "run-server-ci.log").read_text()
+        for mod in ("buildcraft", "buildguide", "jei", "safesquares", "mobcap"):
+            self.assertNotIn(f"PASS {mod}/", log)
+
+    def test_a_full_run_still_requires_a_test_of_any_mod(self):
+        # #2414: an unset, empty or blank selection is a full run, and it keeps every check. The
+        # proof dispatch that exposed the guard ran coverage alone and was rejected for the absent
+        # buildcraft wrench, so that exact test is the one a full run must still demand.
+        for selection in (None, "", " \t "):
+            with self.subTest(selection=selection):
+                self.lines_file.write_text(
+                    self.server_lines(omit={"buildcraft/tests/redstone_engine_wrench"})
+                )
+                extra_env = {} if selection is None else {"GRUG_CI_MODS": selection}
+                result = self.run_script(extra_env)
+
+                self.assertEqual(1, result.returncode, result.stdout)
+                self.assertIn(
+                    "==> The run passed, but buildcraft/tests/redstone_engine_wrench-Test.grug"
+                    " did not run on the dedicated server.",
+                    result.stderr,
+                )
 
     # The four #1161 captures the run script requires by name on every leg.
     WALL_BACKED = (

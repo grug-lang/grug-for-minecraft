@@ -358,6 +358,28 @@ pathlib.Path(sys.argv[2]).write_text(json.dumps({"mods": {name: {"on": True} for
 PY
 }
 
+# A run narrowed by GRUG_CI_MODS is a partial run (#2414): a required test is required only when its
+# mod is selected, and a test of a mod the run leaves out is expected to be absent. The selection is
+# a comma separated list of mod directory names, and a test path's mod is its first segment
+# (buildcraft/tests/x-Test.grug is buildcraft). An unset, empty or blank selection is a full run, in
+# which every required test is required, because that is what a pull request and a push to main run.
+mod_selected() {
+  local test_path="$1"
+  local mod="${test_path%%/*}"
+  local selection="${GRUG_CI_MODS:-}"
+  # Blank means full: the dispatch input is empty on a pull request and a push to main.
+  [ -n "${selection//[[:space:]]/}" ] || return 0
+  local name
+  local IFS=,
+  for name in $selection; do
+    # A name may be padded, as the runner's own parse tolerates (#909).
+    name="${name#"${name%%[![:space:]]*}"}"
+    name="${name%"${name##*[![:space:]]}"}"
+    [ "$name" = "$mod" ] && return 0
+  done
+  return 1
+}
+
 # A CI run that could not record its coverage must not report success, which is GrugCoverage's own
 # rule. The segments are written by the game itself, so an agent that never attached, or a directory
 # the upload cannot see, would otherwise look exactly like a leg that recorded everything and let the
@@ -808,6 +830,7 @@ while :; do
     # client's own, where the game already removes the tile, so it cannot fail without the fix.
     if [ "$LOADER" = "1.20.6-forge" ] || [ "$LOADER" = "1.2.5-forge" ] || [ "$LOADER" = "a1.1.2_01-ornithe" ] || [ "$LOADER" = "b1.7.3-ornithe" ] || [ "$LOADER" = "b1.7.3-stationapi" ]; then
       for required in forwarded_capture forwarded_capture_dropped forwarded_capture_late forwarded_capture_late_then forwarded_capture_same_tick forwarded_world_settled forwarded_screen_open forwarded_screen_width forwarded_gui_left forwarded_gui_top forwarded_gui_width forwarded_gui_height forwarded_close_screen forwarded_open_inventory client_block_entity_cleared client_saved_number coverage_frame_saved_number coverage_frame_saved_list_energy coverage_mesh_saved_number coverage_mesh_saved_reinit coverage_mesh_frame_saved_number; do
+        mod_selected "coverage/tests/${required}" || continue
         if ! grep -qF "[GRUG CI] PASS coverage/tests/${required}-Test.grug" "$SERVER_LOG"; then
           echo "==> The run passed, but coverage/tests/${required}-Test.grug did not run on the dedicated server." >&2
           exit 1
@@ -819,6 +842,7 @@ while :; do
     # tests are the call itself and the face it clicks, and the other three are its first proof: a
     # block entity change, a placement, and the wrench.
     for use_block in coverage/tests/use_block_effects coverage/tests/use_block_faces buildcraft/tests/redstone_engine_wrench buildcraft/tests/wooden_pipe_wrench coverage/tests/decline_use_places; do
+      mod_selected "$use_block" || continue
       if ! grep -qF "[GRUG CI] PASS ${use_block}-Test.grug" "$SERVER_LOG"; then
         echo "==> The run passed, but ${use_block}-Test.grug did not run on the dedicated server." >&2
         exit 1
@@ -829,6 +853,7 @@ while :; do
     # sound also exercises the new play_ui_sound forwarding, because that leg plays its button click;
     # a 1.2.5 leg plays nothing, so its PASS only proves the test ran there.
     for promoted in coverage/tests/decline_use coverage/tests/sound; do
+      mod_selected "$promoted" || continue
       if ! grep -qF "[GRUG CI] PASS ${promoted}-Test.grug" "$SERVER_LOG"; then
         echo "==> The run passed, but ${promoted}-Test.grug did not run on the dedicated server." >&2
         exit 1
@@ -852,6 +877,7 @@ while :; do
         ;;
     esac
     for unlisted in $server_unlisted; do
+      mod_selected "$unlisted" || continue
       if ! grep -qF "[GRUG CI] PASS ${unlisted}-Test.grug" "$SERVER_LOG"; then
         echo "==> The run passed, but ${unlisted}-Test.grug did not run on the dedicated server." >&2
         exit 1
@@ -893,6 +919,7 @@ while :; do
     esac
     missing_wall_backed=""
     for wall_backed in $wall_backed_tests; do
+      mod_selected "$wall_backed" || continue
       if ! grep -qF "[GRUG CI] PASS ${wall_backed}-Test.grug" "$SERVER_LOG"; then
         missing_wall_backed="$missing_wall_backed ${wall_backed}-Test.grug"
       fi
@@ -917,7 +944,7 @@ while :; do
     # the room was built around. A loader whose capture client ignored the eye would otherwise
     # still be green, so every loader is required, the a1.1.2_01 one since its camera was fixed
     # (#1190).
-    if ! grep -qF '[GRUG CI] PASS coverage/tests/camera-Test.grug' "$SERVER_LOG"; then
+    if mod_selected coverage/tests/camera && ! grep -qF '[GRUG CI] PASS coverage/tests/camera-Test.grug' "$SERVER_LOG"; then
       echo "==> The run passed, but coverage/tests/camera-Test.grug did not run on the dedicated server." >&2
       exit 1
     fi
@@ -928,7 +955,7 @@ while :; do
     # fail it; the 1.2.5, a1.1.2_01 and b1.7.3 saves already start centred, so their PASS is the
     # guard that the origin still comes from the test player. Requiring it also catches a leg that
     # skipped the test instead.
-    if ! grep -qF '[GRUG CI] PASS coverage/tests/test_origin_follows_the_test_player-Test.grug' "$SERVER_LOG"; then
+    if mod_selected coverage/tests/test_origin_follows_the_test_player && ! grep -qF '[GRUG CI] PASS coverage/tests/test_origin_follows_the_test_player-Test.grug' "$SERVER_LOG"; then
       echo "==> The run passed, but coverage/tests/test_origin_follows_the_test_player-Test.grug did not run on the dedicated server." >&2
       exit 1
     fi
@@ -942,7 +969,7 @@ while :; do
     # the drift the pin removes.
     case "$LOADER" in
       b1.7.3-ornithe | a1.1.2_01-ornithe)
-        if ! grep -qF '[GRUG CI] PASS coverage/tests/forwarded_capture_pinned_eye-Test.grug' "$SERVER_LOG"; then
+        if mod_selected coverage/tests/forwarded_capture_pinned_eye && ! grep -qF '[GRUG CI] PASS coverage/tests/forwarded_capture_pinned_eye-Test.grug' "$SERVER_LOG"; then
           echo "==> The run passed, but coverage/tests/forwarded_capture_pinned_eye-Test.grug did not run on the dedicated server." >&2
           exit 1
         fi
@@ -986,6 +1013,7 @@ while :; do
     esac
     if [ -n "$gui_tests" ]; then
       for gui in $gui_tests; do
+        mod_selected "$gui" || continue
         if ! grep -qF "[GRUG CI] PASS ${gui}-Test.grug" "$SERVER_LOG"; then
           echo "==> The run passed, but ${gui}-Test.grug did not run on the dedicated server." >&2
           exit 1
@@ -1000,6 +1028,7 @@ while :; do
     # has to keep.
     if [ "$LOADER" = "1.20.6-forge" ] || [ "$LOADER" = "1.2.5-forge" ] || [ "$LOADER" = "b1.7.3-ornithe" ] || [ "$LOADER" = "b1.7.3-stationapi" ] || [ "$LOADER" = "a1.1.2_01-ornithe" ]; then
       for input in forwarded_press_screen_key forwarded_scroll_screen; do
+        mod_selected "coverage/tests/${input}" || continue
         if ! grep -qF "[GRUG CI] PASS coverage/tests/${input}-Test.grug" "$SERVER_LOG"; then
           echo "==> The run passed, but coverage/tests/${input}-Test.grug did not run." >&2
           exit 1
@@ -1069,6 +1098,7 @@ while :; do
             continue
             ;;
         esac
+        mod_selected "$overlay" || continue
         if ! grep -qF "[GRUG CI] PASS ${overlay}-Test.grug" "$SERVER_LOG"; then
           echo "==> The run passed, but ${overlay}-Test.grug did not run on the dedicated server." >&2
           exit 1
@@ -1088,7 +1118,7 @@ while :; do
     if [ "$SECOND_CLIENT" = true ]; then
       # The second-player test's assertions are about the starter, and this is the only leg with a
       # second real player, so a leg that skipped it would pass with the property unproven.
-      if ! grep -qF '[GRUG CI] PASS coverage/tests/second_player-Test.grug' "$SERVER_LOG"; then
+      if mod_selected coverage/tests/second_player && ! grep -qF '[GRUG CI] PASS coverage/tests/second_player-Test.grug' "$SERVER_LOG"; then
         echo "==> The run passed, but coverage/tests/second_player-Test.grug did not run." >&2
         exit 1
       fi
