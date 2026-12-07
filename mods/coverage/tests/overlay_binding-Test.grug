@@ -12,6 +12,7 @@ turned_off: bool = false
 drawn_waited: number = 0
 scan_waited: number = 0
 cleared_at: number = 0
+floor_changed: bool = false
 cx: number = 0
 cz: number = 0
 fy: number = 0
@@ -59,13 +60,26 @@ export tick(ctx: TestTickContext) {
             cx = nx
             fy = ny
             cz = nz
+            floor_changed = false
             ctx.not_done()
             return
         }
         level: Level = ctx.get_client_level()
-        # The stone under the feet is placed again rather than assumed, so the fixture does not
-        # depend on the room.
-        level.place_block(cx, fy - 1, cz, "minecraft:stone")
+        # The room build already placed stone in the cell under the feet, so placing stone again
+        # would be the block that is already there: b1.7.3's World.setBlock sends nothing for an
+        # unchanged block and 1.20.6's Level.setBlock returns before any update, so that write
+        # changes no light and a joined client whose copy of the section is stale is never repaired
+        # by it (#2394). Clearing the cell and putting the stone back in this one tick is a real
+        # change of the block and of the section's light, and no tick passes with the player
+        # unsupported. It is done once: a placement on every poll would dirty the section again on
+        # every tick and the settle below would never answer.
+        if not floor_changed {
+            level.place_block(cx, fy - 1, cz, "minecraft:air")
+            level.place_block(cx, fy - 1, cz, "minecraft:stone")
+            floor_changed = true
+            ctx.not_done()
+            return
+        }
         # A joined client's copy receives the stone a tick or more after the test places it, and
         # the scan reads that copy, so the square is waited for before the count is asserted.
         squares: SpawnSquares = ctx.get_spawn_squares(0)
@@ -81,8 +95,19 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
-        # The stone can change the light of the section it sits in, and a joined client gets that
-        # light in a packet, so the two reads are compared only once the copies agree.
+        # The loader notes the changed cell for a light resend of its section, but sends that
+        # section only from its settle poll, once the block change has reached the client, and the
+        # client's own relight of a block change alone is a level off this server's swept field at
+        # the section's edge (#1092). So the poll is made until the resend has run before the
+        # client's light is compared.
+        if not ctx.world_settled() {
+            scan_waited = scan_waited + 1
+            ctx.assert(scan_waited < 300, "The world should settle after the changed section is resent.")
+            ctx.not_done()
+            return
+        }
+        # The resend has gone out, and the client's copy holds the section's light once it has
+        # applied it, so this read is the proof that the client followed the change the test made.
         if not ctx.light_applied(cx, fy, cz) {
             scan_waited = scan_waited + 1
             ctx.assert(scan_waited < 300, "The client's light should reach the section the stone changed.")
