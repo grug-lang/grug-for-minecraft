@@ -544,8 +544,9 @@ game_start_re="^> Task ${task_prefix:-:}runClient( |\$)"
 # The end of a production install, which is where the game's own limit starts. portablemc 5.0.6
 # prints "Launched" once it has spawned the game process, and only then: its install events end
 # with "Loader installed, retrying to start the game", a word "Launched" does not contain. A loader
-# whose production launch installs nothing (1.2.5-forge runs the game from its Gradle task) prints
-# the harness line instead, in launch-production.sh, so its limit starts at the launch as before.
+# whose production launch installs nothing (1.2.5-forge and 1.7.10-forge run the game from their
+# Gradle task) prints the harness line instead, in launch-production.sh, so its limit starts at the
+# launch as before.
 production_game_start_re='Launched|\[GRUG CI\] GAME LAUNCHING'
 
 # The launcher's own account of a failed install: portablemc's [ ERRO ] lines name the URL and the

@@ -412,6 +412,27 @@ tasks.register('runClient', Exec) {
     }
 }
 
+// The installed leg's launch: the universal jar run-loader.sh put in the production game directory's
+// mods/ is the only mod, and no GRUG_MODS_DIR is set, so grug has to find, extract and load its
+// bundled mods the way it does in a player's game. The client launch above is reused on a fresh game
+// directory, with no assets staged: a boot-only run stops before the game reads them, as the
+// development client's empty run/assets shows.
+tasks.register('runProduction', Exec) {
+    description = 'Launches the universal jar alone in a production-style 1.7.10 client on Java 8.'
+    dependsOn 'prepareMinecraft', 'extractNatives'
+    doFirst {
+        def gameDirProperty = findProperty('grug.productionGameDir')
+        if (!gameDirProperty) {
+            throw new GradleException('runProduction needs -Pgrug.productionGameDir=<game dir>.')
+        }
+        def gameDir = file(gameDirProperty)
+        def assets = new File(gameDir, 'assets')
+        assets.mkdirs()
+        workingDir = gameDir
+        commandLine launchCommand(gameDir, assets)
+    }
+}
+
 tasks.register('runServer', Exec) {
     description = 'Starts the 1.7.10 dedicated server the way an installed game does, on Java 8.'
     dependsOn 'modJar', 'coverageClasses'

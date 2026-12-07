@@ -1,20 +1,26 @@
 # The canonical vanilla block names, and each loader's own spelling for the same block.
 #
 # Mods name vanilla blocks with the canonical name and read them back with get_block, so a name has
-# to mean one block on all five loaders. This file says what each loader calls the block a canonical
+# to mean one block on all six loaders. This file says what each loader calls the block a canonical
 # name refers to. See #58.
 #
 # A canonical name is the one modern Minecraft uses, which is the 1.20.6-forge column. Every loader's
 # spelling is listed, including the ones that already agree, so this is the whole audit rather than a
-# list of patches. The rows cover every block the four older loaders have that has a modern name:
-# the Beta block set they share (ids 1-96) and the blocks 1.2.5 added (ids 97-124).
+# list of patches. The rows cover every block the five older loaders have that has a modern name:
+# the Beta block set they share, the blocks 1.2.5 added, and the blocks 1.7.10 added.
 #
 # A `-` means the loader has no such block, so a mod naming it gets a host function error there
 # rather than a different block. Some blocks have no canonical name and so no row: the flowing
-# liquids, and the ones Minecraft dropped or folded into a blockstate (the burning furnace, the
-# powered repeater, the locked chest, Beta's April Fools chest, and the lit redstone lamp). The old
-# pumpkin is here as `pumpkin` even though it carries a face, which 1.20.6 splits into the blank
-# `pumpkin` and `carved_pumpkin`; the row maps the block, not the texture.
+# liquids, the ones Minecraft dropped or folded into a blockstate (the burning furnace, the powered
+# repeater, the locked chest, Beta's April Fools chest, and the lit redstone lamp), and 1.7.10's
+# variant blocks whose variants 1.13 split into blocks of their own (the second leaf and log set, the
+# double-tall plant, the double wooden slab and the mob heads). The old pumpkin is here as `pumpkin`
+# even though it carries a face, which 1.20.6 splits into the blank `pumpkin` and `carved_pumpkin`;
+# the row maps the block, not the texture. For the same reason 1.7.10's metadata variants map to the
+# variant a placed block gets, like `wool` for `white_wool` and `carpet` for `white_carpet`.
+#
+# 1.7.10-forge's block registry names carry the `minecraft:` namespace (`minecraft:stone`), so its
+# column holds the path half, the form its resolver takes, as every other column does.
 #
 # The redstone ore, torch and lamp rows follow the modern default state, which is what a placed block
 # gets in 1.20.6: a redstone torch is lit, and an ore and a lamp are unlit. The pre-1.13 second names
@@ -35,122 +41,163 @@
 # Checked by vanilla_blocks.py, whose --verify-blocks re-checks a column against that loader's own
 # block names when given a dump of them and fails on a name neither the column nor
 # vanilla_blocks_unmapped.txt mentions, and by vanilla_blocks_test.py and GrugVanillaBlocksTest.
-minecraft:bedrock bedrock bedrock bedrock bedrock bedrock
-minecraft:bookshelf bookshelf bookshelf bookshelf bookshelf bookshelf
-minecraft:brewing_stand brewingstand brewing_stand - - -
-minecraft:brick_stairs brickstairs brick_stairs - - -
-minecraft:bricks brick bricks bricks bricks bricks
-minecraft:brown_mushroom brownmushroom brown_mushroom brown_mushroom brown_mushroom brown_mushroom
-minecraft:brown_mushroom_block browncapmushroom brown_mushroom_block - - -
-minecraft:cactus cactus cactus cactus cactus cactus
-minecraft:cake cake cake - cake cake
-minecraft:cauldron cauldron cauldron - - -
-minecraft:chest chest chest chest chest chest
-minecraft:clay blockclay clay clay clay clay
-minecraft:coal_ore coalore coal_ore coal_ore coal_ore coal_ore
-minecraft:cobblestone cobblestone cobblestone cobblestone cobblestone cobblestone
-minecraft:cobweb web cobweb - web cobweb
-minecraft:crafting_table workbench crafting_table crafting_table crafting_table crafting_table
-minecraft:dandelion plantyellow dandelion yellow_flower yellow_flower dandelion
-minecraft:dead_bush bushdead dead_bush - deadbush dead_bush
-minecraft:detector_rail detectorrail detector_rail - detector_rail detector_rail
-minecraft:diamond_block blockdiamond diamond_block diamond_block diamond_block diamond_block
-minecraft:diamond_ore diamondore diamond_ore diamond_ore diamond_ore diamond_ore
-minecraft:dirt dirt dirt dirt dirt dirt
-minecraft:dispenser dispenser dispenser - dispenser dispenser
-minecraft:dragon_egg dragonegg dragon_egg - - -
-minecraft:enchanting_table enchantmenttable enchanting_table - - -
-minecraft:end_portal endportal end_portal - - -
-minecraft:end_portal_frame endframeportal end_portal_frame - - -
-minecraft:end_stone stonewhite end_stone - - -
-minecraft:farmland fieldtilled farmland farmland farmland farmland
-minecraft:fire fire fire fire fire fire
-minecraft:furnace idleovenstone furnace furnace furnace furnace
-minecraft:glass glass glass glass glass glass
-minecraft:glass_pane glassthin glass_pane - - -
-minecraft:glowstone glowstone glowstone - glowstone glowstone
-minecraft:gold_block blockgold gold_block gold_block gold_block gold_block
-minecraft:gold_ore goldore gold_ore gold_ore gold_ore gold_ore
-minecraft:grass_block grass grass_block grass grass grass_block
-minecraft:gravel gravel gravel gravel gravel gravel
-minecraft:ice ice ice ice ice ice
-minecraft:infested_stone silverfish infested_stone - - -
-minecraft:iron_bars fenceiron iron_bars - - -
-minecraft:iron_block blockiron iron_block iron_block iron_block iron_block
-minecraft:iron_door dooriron iron_door iron_door iron_door iron_door
-minecraft:iron_ore ironore iron_ore iron_ore iron_ore iron_ore
-minecraft:jack_o_lantern lanternpumpkin jack_o_lantern - lit_pumpkin jack_o_lantern
-minecraft:jukebox jukebox jukebox jukebox jukebox jukebox
-minecraft:ladder ladder ladder ladder ladder ladder
-minecraft:lapis_block blocklapis lapis_block - lapis_block lapis_block
-minecraft:lapis_ore lapisore lapis_ore - lapis_ore lapis_ore
-minecraft:lava lavastill lava lava lava lava
-minecraft:lever lever lever lever lever lever
-minecraft:lily_pad waterlily lily_pad - - -
-minecraft:lit_redstone_lamp activelampredstone - - - -
-minecraft:lit_redstone_ore glowingoreredstone - lit_redstone_ore lit_redstone_ore redstone_ore_lit
-minecraft:melon melon melon - - -
-minecraft:melon_stem melonstem melon_stem - - -
-minecraft:mossy_cobblestone cobblestonemossy mossy_cobblestone mossy_cobblestone mossy_cobblestone mossy_cobblestone
-minecraft:moving_piston movingpiston moving_piston - moving_block moving_piston
-minecraft:mycelium mycelium mycelium - - -
-minecraft:nether_brick_fence fencenether nether_brick_fence - - -
-minecraft:nether_brick_stairs bricknetherstairs nether_brick_stairs - - -
-minecraft:nether_bricks bricknether nether_bricks - - -
-minecraft:nether_portal portal nether_portal - nether_portal nether_portal
-minecraft:nether_wart netherstalk nether_wart - - -
-minecraft:netherrack netherrack netherrack - netherrack netherrack
-minecraft:note_block music note_block - noteblock note_block
-minecraft:oak_door doorwood oak_door wooden_door wooden_door oak_door
-minecraft:oak_fence fence oak_fence fence fence oak_fence
-minecraft:oak_fence_gate fencegate oak_fence_gate - - -
-minecraft:oak_leaves leaves oak_leaves leaves leaves leaves
-minecraft:oak_log wood oak_log log log log
-minecraft:oak_planks planks oak_planks planks planks oak_planks
-minecraft:oak_pressure_plate planksplatepressure oak_pressure_plate wooden_pressure_plate wooden_pressure_plate oak_pressure_plate
-minecraft:oak_sapling sapling oak_sapling sapling sapling sapling
-minecraft:oak_sign postsign oak_sign standing_sign standing_sign oak_sign
-minecraft:oak_stairs compactplanksstair oak_stairs oak_stairs oak_stairs oak_stairs
-minecraft:oak_trapdoor trapdoor oak_trapdoor - trapdoor oak_trapdoor
-minecraft:oak_wall_sign signwall oak_wall_sign wall_sign wall_sign oak_wall_sign
-minecraft:obsidian obsidian obsidian obsidian obsidian obsidian
-minecraft:piston basepiston piston - piston piston
-minecraft:piston_head extensionpiston piston_head - piston_head piston_head
-minecraft:poppy plantred poppy red_flower red_flower rose
-minecraft:powered_rail poweredrail powered_rail - powered_rail powered_rail
-minecraft:pumpkin pumpkin pumpkin - pumpkin carved_pumpkin
-minecraft:pumpkin_stem pumpkinstem pumpkin_stem - - -
-minecraft:rail rail rail rail rail rail
-minecraft:red_mushroom mushroomred red_mushroom red_mushroom red_mushroom red_mushroom
-minecraft:red_mushroom_block capmushroomred red_mushroom_block - - -
-minecraft:redstone_lamp idlelampredstone redstone_lamp - - -
-minecraft:redstone_ore oreredstone redstone_ore redstone_ore redstone_ore redstone_ore
-minecraft:redstone_torch activeredstonetorch redstone_torch redstone_torch redstone_torch redstone_torch_lit
-minecraft:redstone_wire redstonewire redstone_wire redstone_wire redstone_wire redstone_wire
-minecraft:repeater idleredstonerepeater repeater - repeater repeater
-minecraft:sand sand sand sand sand sand
-minecraft:sandstone sandstone sandstone - sandstone sandstone
-minecraft:short_grass grasstall short_grass - tallgrass grass
-minecraft:smooth_stone doublestair smooth_stone double_stone_slab double_stone_slab double_slab
-minecraft:snow snow snow snow_layer snow_layer snow
-minecraft:snow_block blocksnow snow_block snow snow snow_block
-minecraft:soul_sand sandslow soul_sand - soul_sand soul_sand
-minecraft:spawner mobspawner spawner mob_spawner mob_spawner spawner
-minecraft:sponge sponge sponge sponge sponge sponge
-minecraft:sticky_piston basepistonsticky sticky_piston - sticky_piston sticky_piston
-minecraft:stone stone stone stone stone stone
-minecraft:stone_brick_stairs bricksmoothstairsstone stone_brick_stairs - - -
-minecraft:stone_bricks brickstone stone_bricks - - -
-minecraft:stone_button button stone_button stone_button stone_button stone_button
-minecraft:stone_pressure_plate platepressurestone stone_pressure_plate stone_pressure_plate stone_pressure_plate stone_pressure_plate
-minecraft:stone_slab singlestair stone_slab stone_slab stone_slab slab
-minecraft:stone_stairs cobblestonecompactstair stone_stairs stone_stairs stone_stairs cobblestone_stairs
-minecraft:sugar_cane reed sugar_cane reeds reeds sugar_cane
-minecraft:tnt tnt tnt tnt tnt tnt
-minecraft:torch torchwood torch torch torch torch
-minecraft:unlit_redstone_torch idleredstonetorch - unlit_redstone_torch unlit_redstone_torch redstone_torch
-minecraft:vine vine vine - - -
-minecraft:water stillwater water water water water
-minecraft:wheat crops wheat wheat wheat wheat
-minecraft:white_bed bed white_bed - bed red_bed
-minecraft:white_wool cloth white_wool wool wool wool
+minecraft:acacia_stairs - acacia_stairs acacia_stairs - - -
+minecraft:activator_rail - activator_rail activator_rail - - -
+minecraft:anvil - anvil anvil - - -
+minecraft:beacon - beacon beacon - - -
+minecraft:bedrock bedrock bedrock bedrock bedrock bedrock bedrock
+minecraft:birch_stairs - birch_stairs birch_stairs - - -
+minecraft:bookshelf bookshelf bookshelf bookshelf bookshelf bookshelf bookshelf
+minecraft:brewing_stand brewingstand brewing_stand brewing_stand - - -
+minecraft:brick_stairs brickstairs brick_stairs brick_stairs - - -
+minecraft:bricks brick bricks brick_block bricks bricks bricks
+minecraft:brown_mushroom brownmushroom brown_mushroom brown_mushroom brown_mushroom brown_mushroom brown_mushroom
+minecraft:brown_mushroom_block browncapmushroom brown_mushroom_block brown_mushroom_block - - -
+minecraft:cactus cactus cactus cactus cactus cactus cactus
+minecraft:cake cake cake cake - cake cake
+minecraft:carrots - carrots carrots - - -
+minecraft:cauldron cauldron cauldron cauldron - - -
+minecraft:chest chest chest chest chest chest chest
+minecraft:clay blockclay clay clay clay clay clay
+minecraft:coal_block - coal_block coal_block - - -
+minecraft:coal_ore coalore coal_ore coal_ore coal_ore coal_ore coal_ore
+minecraft:cobblestone cobblestone cobblestone cobblestone cobblestone cobblestone cobblestone
+minecraft:cobblestone_wall - cobblestone_wall cobblestone_wall - - -
+minecraft:cobweb web cobweb web - web cobweb
+minecraft:cocoa - cocoa cocoa - - -
+minecraft:command_block - command_block command_block - - -
+minecraft:comparator - comparator unpowered_comparator - - -
+minecraft:crafting_table workbench crafting_table crafting_table crafting_table crafting_table crafting_table
+minecraft:dandelion plantyellow dandelion yellow_flower yellow_flower yellow_flower dandelion
+minecraft:dark_oak_stairs - dark_oak_stairs dark_oak_stairs - - -
+minecraft:daylight_detector - daylight_detector daylight_detector - - -
+minecraft:dead_bush bushdead dead_bush deadbush - deadbush dead_bush
+minecraft:detector_rail detectorrail detector_rail detector_rail - detector_rail detector_rail
+minecraft:diamond_block blockdiamond diamond_block diamond_block diamond_block diamond_block diamond_block
+minecraft:diamond_ore diamondore diamond_ore diamond_ore diamond_ore diamond_ore diamond_ore
+minecraft:dirt dirt dirt dirt dirt dirt dirt
+minecraft:dispenser dispenser dispenser dispenser - dispenser dispenser
+minecraft:dragon_egg dragonegg dragon_egg dragon_egg - - -
+minecraft:dropper - dropper dropper - - -
+minecraft:emerald_block - emerald_block emerald_block - - -
+minecraft:emerald_ore - emerald_ore emerald_ore - - -
+minecraft:enchanting_table enchantmenttable enchanting_table enchanting_table - - -
+minecraft:end_portal endportal end_portal end_portal - - -
+minecraft:end_portal_frame endframeportal end_portal_frame end_portal_frame - - -
+minecraft:end_stone stonewhite end_stone end_stone - - -
+minecraft:ender_chest - ender_chest ender_chest - - -
+minecraft:farmland fieldtilled farmland farmland farmland farmland farmland
+minecraft:fire fire fire fire fire fire fire
+minecraft:flower_pot - flower_pot flower_pot - - -
+minecraft:furnace idleovenstone furnace furnace furnace furnace furnace
+minecraft:glass glass glass glass glass glass glass
+minecraft:glass_pane glassthin glass_pane glass_pane - - -
+minecraft:glowstone glowstone glowstone glowstone - glowstone glowstone
+minecraft:gold_block blockgold gold_block gold_block gold_block gold_block gold_block
+minecraft:gold_ore goldore gold_ore gold_ore gold_ore gold_ore gold_ore
+minecraft:grass_block grass grass_block grass grass grass grass_block
+minecraft:gravel gravel gravel gravel gravel gravel gravel
+minecraft:hay_block - hay_block hay_block - - -
+minecraft:heavy_weighted_pressure_plate - heavy_weighted_pressure_plate heavy_weighted_pressure_plate - - -
+minecraft:hopper - hopper hopper - - -
+minecraft:ice ice ice ice ice ice ice
+minecraft:infested_stone silverfish infested_stone monster_egg - - -
+minecraft:iron_bars fenceiron iron_bars iron_bars - - -
+minecraft:iron_block blockiron iron_block iron_block iron_block iron_block iron_block
+minecraft:iron_door dooriron iron_door iron_door iron_door iron_door iron_door
+minecraft:iron_ore ironore iron_ore iron_ore iron_ore iron_ore iron_ore
+minecraft:jack_o_lantern lanternpumpkin jack_o_lantern lit_pumpkin - lit_pumpkin jack_o_lantern
+minecraft:jukebox jukebox jukebox jukebox jukebox jukebox jukebox
+minecraft:jungle_stairs - jungle_stairs jungle_stairs - - -
+minecraft:ladder ladder ladder ladder ladder ladder ladder
+minecraft:lapis_block blocklapis lapis_block lapis_block - lapis_block lapis_block
+minecraft:lapis_ore lapisore lapis_ore lapis_ore - lapis_ore lapis_ore
+minecraft:lava lavastill lava lava lava lava lava
+minecraft:lever lever lever lever lever lever lever
+minecraft:light_weighted_pressure_plate - light_weighted_pressure_plate light_weighted_pressure_plate - - -
+minecraft:lily_pad waterlily lily_pad waterlily - - -
+minecraft:lit_redstone_lamp activelampredstone - lit_redstone_lamp - - -
+minecraft:lit_redstone_ore glowingoreredstone - lit_redstone_ore lit_redstone_ore lit_redstone_ore redstone_ore_lit
+minecraft:melon melon melon melon_block - - -
+minecraft:melon_stem melonstem melon_stem melon_stem - - -
+minecraft:mossy_cobblestone cobblestonemossy mossy_cobblestone mossy_cobblestone mossy_cobblestone mossy_cobblestone mossy_cobblestone
+minecraft:moving_piston movingpiston moving_piston piston_extension - moving_block moving_piston
+minecraft:mycelium mycelium mycelium mycelium - - -
+minecraft:nether_brick_fence fencenether nether_brick_fence nether_brick_fence - - -
+minecraft:nether_brick_stairs bricknetherstairs nether_brick_stairs nether_brick_stairs - - -
+minecraft:nether_bricks bricknether nether_bricks nether_brick - - -
+minecraft:nether_portal portal nether_portal portal - nether_portal nether_portal
+minecraft:nether_quartz_ore - nether_quartz_ore quartz_ore - - -
+minecraft:nether_wart netherstalk nether_wart nether_wart - - -
+minecraft:netherrack netherrack netherrack netherrack - netherrack netherrack
+minecraft:note_block music note_block noteblock - noteblock note_block
+minecraft:oak_button - oak_button wooden_button - - -
+minecraft:oak_door doorwood oak_door wooden_door wooden_door wooden_door oak_door
+minecraft:oak_fence fence oak_fence fence fence fence oak_fence
+minecraft:oak_fence_gate fencegate oak_fence_gate fence_gate - - -
+minecraft:oak_leaves leaves oak_leaves leaves leaves leaves leaves
+minecraft:oak_log wood oak_log log log log log
+minecraft:oak_planks planks oak_planks planks planks planks oak_planks
+minecraft:oak_pressure_plate planksplatepressure oak_pressure_plate wooden_pressure_plate wooden_pressure_plate wooden_pressure_plate oak_pressure_plate
+minecraft:oak_sapling sapling oak_sapling sapling sapling sapling sapling
+minecraft:oak_sign postsign oak_sign standing_sign standing_sign standing_sign oak_sign
+minecraft:oak_slab - oak_slab wooden_slab - - -
+minecraft:oak_stairs compactplanksstair oak_stairs oak_stairs oak_stairs oak_stairs oak_stairs
+minecraft:oak_trapdoor trapdoor oak_trapdoor trapdoor - trapdoor oak_trapdoor
+minecraft:oak_wall_sign signwall oak_wall_sign wall_sign wall_sign wall_sign oak_wall_sign
+minecraft:obsidian obsidian obsidian obsidian obsidian obsidian obsidian
+minecraft:packed_ice - packed_ice packed_ice - - -
+minecraft:piston basepiston piston piston - piston piston
+minecraft:piston_head extensionpiston piston_head piston_head - piston_head piston_head
+minecraft:poppy plantred poppy red_flower red_flower red_flower rose
+minecraft:potatoes - potatoes potatoes - - -
+minecraft:powered_rail poweredrail powered_rail golden_rail - powered_rail powered_rail
+minecraft:pumpkin pumpkin pumpkin pumpkin - pumpkin carved_pumpkin
+minecraft:pumpkin_stem pumpkinstem pumpkin_stem pumpkin_stem - - -
+minecraft:quartz_block - quartz_block quartz_block - - -
+minecraft:quartz_stairs - quartz_stairs quartz_stairs - - -
+minecraft:rail rail rail rail rail rail rail
+minecraft:red_mushroom mushroomred red_mushroom red_mushroom red_mushroom red_mushroom red_mushroom
+minecraft:red_mushroom_block capmushroomred red_mushroom_block red_mushroom_block - - -
+minecraft:redstone_block - redstone_block redstone_block - - -
+minecraft:redstone_lamp idlelampredstone redstone_lamp redstone_lamp - - -
+minecraft:redstone_ore oreredstone redstone_ore redstone_ore redstone_ore redstone_ore redstone_ore
+minecraft:redstone_torch activeredstonetorch redstone_torch redstone_torch redstone_torch redstone_torch redstone_torch_lit
+minecraft:redstone_wire redstonewire redstone_wire redstone_wire redstone_wire redstone_wire redstone_wire
+minecraft:repeater idleredstonerepeater repeater unpowered_repeater - repeater repeater
+minecraft:sand sand sand sand sand sand sand
+minecraft:sandstone sandstone sandstone sandstone - sandstone sandstone
+minecraft:sandstone_stairs - sandstone_stairs sandstone_stairs - - -
+minecraft:short_grass grasstall short_grass tallgrass - tallgrass grass
+minecraft:smooth_stone doublestair smooth_stone double_stone_slab double_stone_slab double_stone_slab double_slab
+minecraft:snow snow snow snow_layer snow_layer snow_layer snow
+minecraft:snow_block blocksnow snow_block snow snow snow snow_block
+minecraft:soul_sand sandslow soul_sand soul_sand - soul_sand soul_sand
+minecraft:spawner mobspawner spawner mob_spawner mob_spawner mob_spawner spawner
+minecraft:sponge sponge sponge sponge sponge sponge sponge
+minecraft:spruce_stairs - spruce_stairs spruce_stairs - - -
+minecraft:sticky_piston basepistonsticky sticky_piston sticky_piston - sticky_piston sticky_piston
+minecraft:stone stone stone stone stone stone stone
+minecraft:stone_brick_stairs bricksmoothstairsstone stone_brick_stairs stone_brick_stairs - - -
+minecraft:stone_bricks brickstone stone_bricks stonebrick - - -
+minecraft:stone_button button stone_button stone_button stone_button stone_button stone_button
+minecraft:stone_pressure_plate platepressurestone stone_pressure_plate stone_pressure_plate stone_pressure_plate stone_pressure_plate stone_pressure_plate
+minecraft:stone_slab singlestair stone_slab stone_slab stone_slab stone_slab slab
+minecraft:stone_stairs cobblestonecompactstair stone_stairs stone_stairs stone_stairs stone_stairs cobblestone_stairs
+minecraft:sugar_cane reed sugar_cane reeds reeds reeds sugar_cane
+minecraft:terracotta - terracotta hardened_clay - - -
+minecraft:tnt tnt tnt tnt tnt tnt tnt
+minecraft:torch torchwood torch torch torch torch torch
+minecraft:trapped_chest - trapped_chest trapped_chest - - -
+minecraft:tripwire - tripwire tripwire - - -
+minecraft:tripwire_hook - tripwire_hook tripwire_hook - - -
+minecraft:unlit_redstone_torch idleredstonetorch - unlit_redstone_torch unlit_redstone_torch unlit_redstone_torch redstone_torch
+minecraft:vine vine vine vine - - -
+minecraft:water stillwater water water water water water
+minecraft:wheat crops wheat wheat wheat wheat wheat
+minecraft:white_bed bed white_bed bed - bed red_bed
+minecraft:white_carpet - white_carpet carpet - - -
+minecraft:white_stained_glass - white_stained_glass stained_glass - - -
+minecraft:white_stained_glass_pane - white_stained_glass_pane stained_glass_pane - - -
+minecraft:white_terracotta - white_terracotta stained_hardened_clay - - -
+minecraft:white_wool cloth white_wool wool wool wool wool

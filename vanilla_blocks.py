@@ -6,7 +6,7 @@ block by name can get a different block on a different loader. The result of wor
 happens is ``core/src/main/resources/vanilla_blocks.txt``: one row per block, the canonical name
 mods write, and the spelling each loader uses for that same block. ``GrugVanillaBlocks`` reads it at
 run time, so this file is not documentation but the thing that makes a name mean one block on all
-five loaders.
+six loaders.
 
 Run with no arguments it checks that file, and that is what CI runs. A canonical name has to be a
 ``minecraft:`` name in lower case snake case, every loader under ``loaders/`` needs a column, a
