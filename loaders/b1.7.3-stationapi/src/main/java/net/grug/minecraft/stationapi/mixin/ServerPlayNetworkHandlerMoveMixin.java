@@ -25,22 +25,27 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * and the move is dropped. The travel's own landing packet does not end the tolerance, because the
  * queued burst can follow it, and neither does the echo of a tolerated answer: the client sends
  * that echo when it answers the resync, and the travel's spawn moves can still be in flight behind
- * it (#2273). {@link GrugDimensionMove#CALM} in-limit position packets in a row end the arm once
- * the client settles, and {@link GrugDimensionMove#BUDGET} bounds one whose still client sends only
- * look-only packets; {@link GrugDimensionMove#LIMIT}, a respawn and the budget all end the
- * tolerance, so every other move keeps the game's own disconnect.
+ * it (#2273). {@link GrugDimensionMove#CALM_MILLIS} of in-limit position reports ends the arm once
+ * the client settles, and {@link GrugDimensionMove#BUDGET_MILLIS} bounds one whose still client
+ * sends only look-only packets; {@link GrugDimensionMove#LIMIT}, a respawn and the budget all end
+ * the tolerance, so every other move keeps the game's own disconnect.
  *
  * <p>The queued move reaches the game's check only after the landing packet has set {@code
  * teleported}, because before that the game ignores every move. Whether the client writes one of
  * its queued moves before or after its echo of the teleport is a race between its tick thread and
  * its packet reader: the server saw a far move after the landing and kicked the test player in run
  * 47529222875, and the same burst arrived before the landing in the probe run of the same travel. A
- * test travel's arming therefore keeps the last queued position packet and plays it back once the
+ * teleport's arming therefore keeps the last queued position packet and plays it back once the
  * landing has been handled, so the arm answers that order on every run instead of one race in many.
  * The landing that carries a queued move does not advance the calm run and the replay does not
  * spend the budget, so the stored move is always answered under the tolerance it was stored under.
- * The packet is the client's own, unchanged, and only a test travel arms the guard, so no other
- * move is reordered.
+ * The packet is the client's own, unchanged, and only the test adapter's teleports arm the guard (a
+ * dimension travel, a set-position, a snap and a restore, #2407), so no other move is reordered.
+ *
+ * <p>A joined client at the test speed has the same burst in flight at the runner's set-position,
+ * snap and restore teleports, so those arm the guard too (#2407). Its bounds are real time, not
+ * packet counts, because the client's tick rate follows the test speed (#2395): the test reset no
+ * longer disarms the arm either, since that reset is when the previous test's burst lands.
  */
 @GrugGenerated(
         "a mixin merged into the game's server handler, which the game runs; "
@@ -60,11 +65,17 @@ public abstract class ServerPlayNetworkHandlerMoveMixin implements GrugDimension
     @Unique private boolean grug$replaying;
 
     @Override
-    public void grug$armDimensionMove() {
-        grug$dimensionMoveState().arm();
+    public void grug$armServerTeleport() {
+        grug$dimensionMoveState().arm(grug$nowMillis());
         this.grug$queuedMove = null;
         this.grug$landing = false;
         this.grug$replaying = false;
+    }
+
+    /** The guard's clock, which is monotonic and independent of the client's tick rate (#2395). */
+    @Unique
+    private static long grug$nowMillis() {
+        return System.nanoTime() / 1_000_000L;
     }
 
     @Override
@@ -95,7 +106,7 @@ public abstract class ServerPlayNetworkHandlerMoveMixin implements GrugDimension
         // A replayed packet was counted when it was stored, so counting it again would spend the
         // budget twice and could disarm before the tolerance answers the replay.
         if (!this.grug$replaying) {
-            state.observePacket();
+            state.observePacket(grug$nowMillis());
             if (!state.isArmed()) {
                 return;
             }
@@ -121,7 +132,7 @@ public abstract class ServerPlayNetworkHandlerMoveMixin implements GrugDimension
             double dy = packet.y - this.player.y;
             double dz = packet.z - this.player.z;
             if (dx * dx + dy * dy + dz * dz > 100.0) {
-                if (state.tolerateOverLimit()) {
+                if (state.tolerateOverLimit(grug$nowMillis())) {
                     System.out.println(
                             "[GRUG CI] tolerated move "
                                     + state.tolerated()
@@ -161,7 +172,7 @@ public abstract class ServerPlayNetworkHandlerMoveMixin implements GrugDimension
         if (this.grug$landing && this.grug$queuedMove != null) {
             return;
         }
-        state.moveInLimit(hasPosition);
+        state.moveInLimit(hasPosition, grug$nowMillis());
     }
 
     /**
