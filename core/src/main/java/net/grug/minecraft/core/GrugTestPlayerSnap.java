@@ -42,7 +42,10 @@ public final class GrugTestPlayerSnap {
      *
      * <p>It holds what the snap writes as well as what it found, so every loader's server half asks
      * the same object for both and the values cannot drift apart: the centre of the saved block on
-     * x and z, the saved height (the floor hold owns that), and a level view.
+     * x and z, the saved height (the floor hold owns that), a level view, and the dimension the
+     * player was in. The dimension is kept because a test that ends outside the one it started in
+     * would otherwise be put back at the start's coordinates inside the wrong level, and the next
+     * test's room would be built there (#2302).
      */
     public static final class ServerSave {
         private final boolean fixedStart;
@@ -55,6 +58,7 @@ public final class GrugTestPlayerSnap {
         private double z;
         private float yaw;
         private float pitch;
+        private String dimension;
 
         /** A save whose snap goes to the centre of the block the player was found in. */
         public ServerSave() {
@@ -80,15 +84,25 @@ public final class GrugTestPlayerSnap {
         /**
          * Saves the player as the game reports them, before the snap moves them. {@code owner} is
          * the player object the values belong to, compared by reference in {@link #claimRestore},
-         * so the saved position is never put on another player (#1308).
+         * so the saved position is never put on another player (#1308). {@code dimension} is the
+         * key {@link net.grug.minecraft.grug.GrugLevelKey} gives the level the player is in, which
+         * the restore travels back to before it puts the position back (#2302).
          */
-        public void save(Object owner, double x, double y, double z, float yaw, float pitch) {
+        public void save(
+                Object owner,
+                double x,
+                double y,
+                double z,
+                float yaw,
+                float pitch,
+                String dimension) {
             this.owner = owner;
             this.x = x;
             this.y = y;
             this.z = z;
             this.yaw = yaw;
             this.pitch = pitch;
+            this.dimension = dimension;
             this.saved = true;
         }
 
@@ -176,10 +190,20 @@ public final class GrugTestPlayerSnap {
             return pitch;
         }
 
+        /**
+         * The dimension key the restore travels back to before it writes the position, or null when
+         * the snapshot holds none. A test that ends in another dimension is put back in the one it
+         * started in, which is what the next test's room is built in (#2302).
+         */
+        public String savedDimension() {
+            return dimension;
+        }
+
         /** Forgets the saved state, so the next restore is a no-op until another snap saves it. */
         public void clear() {
             this.saved = false;
             this.owner = null;
+            this.dimension = null;
         }
     }
 }

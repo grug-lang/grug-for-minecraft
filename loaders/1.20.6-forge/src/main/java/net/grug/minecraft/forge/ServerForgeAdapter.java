@@ -12,6 +12,7 @@ import net.grug.minecraft.core.GrugScreenCalls;
 import net.grug.minecraft.core.GrugSide;
 import net.grug.minecraft.core.GrugTestCamera;
 import net.grug.minecraft.core.GrugTestOrigin;
+import net.grug.minecraft.core.GrugTestPlayerDimension;
 import net.grug.minecraft.core.GrugTestPlayerMove;
 import net.grug.minecraft.core.GrugUseBlockFace;
 import net.grug.minecraft.grug.Grug;
@@ -77,6 +78,11 @@ public class ServerForgeAdapter extends ForgeAdapter {
      * has to be non-zero so a box whose edge is exactly on the point still intersects it.
      */
     private static final double POINT_EDGE = 1e-9;
+
+    /**
+     * Whether the restore after the last test travelled, so its client still has to be waited for.
+     */
+    private boolean travelRestorePending;
 
     @Override
     public GrugSide getSide() {
@@ -244,12 +250,28 @@ public class ServerForgeAdapter extends ForgeAdapter {
      * game's own cross-dimension teleport, which keeps this player object and sends the respawn
      * packet the joined client follows (#2158). False when this version has no such dimension, as a
      * key naming a datapack dimension the save does not carry.
+     *
+     * <p>The game's respawn replaces the client's level and puts its player at the destination's
+     * spawn, and the game's own chunk send and the packets the next test's room build sends run
+     * while that is still arriving. A test that ends in another dimension would then leave the next
+     * test's room sent to a client still in the level the last one left, so the travel does not
+     * answer until that client holds the destination's blocks at the player's feet and its own
+     * player is there (#2302, the rule #2242 added to b1.7.3-ornithe).
      */
     @Override
+    public boolean setDimensionForTest(String dimension) {
+        return travelToDimensionForTest(dimension, "TestTickContext.set_dimension");
+    }
+
+    @Override
+    public boolean setDimensionForTest(String dimension, String caller) {
+        return travelToDimensionForTest(dimension, caller);
+    }
+
     @GrugGenerated(
             "the no-server and no-player arms: a run that switches is on its server thread with a"
                     + " joined player")
-    public boolean setDimensionForTest(String dimension) {
+    private boolean travelToDimensionForTest(String dimension, String caller) {
         GrugLevelKey.Parsed parsed = GrugLevelKey.parse(dimension);
         MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
         ServerPlayer player = (ServerPlayer) testPlayer();
@@ -270,7 +292,14 @@ public class ServerForgeAdapter extends ForgeAdapter {
                 player.getZ(),
                 player.getYRot(),
                 player.getXRot());
-        return player.level() == target;
+        if (player.level() != target) {
+            return false;
+        }
+        boolean arrived = awaitClientDestination(player, target, false, caller);
+        // A later travel that fails must not drop an earlier one's pending restore: that restore's
+        // client is still where its respawn left it, and the cleanup has to wait for it (#2242).
+        travelRestorePending |= arrived;
+        return arrived;
     }
 
     /**
@@ -290,7 +319,33 @@ public class ServerForgeAdapter extends ForgeAdapter {
      */
     @Override
     public void restorePlayerAfterTest() {
-        GrugServerRun.restoreTestPlayer((ServerPlayer) testPlayer());
+        boolean restored = GrugServerRun.restoreTestPlayer((ServerPlayer) testPlayer());
+        boolean wait = GrugTestPlayerDimension.restoreWaitNeeded(travelRestorePending, restored);
+        // Cleared before the wait, so a wait that times out spends this test's one message and its
+        // one timeout, and the next test does not pay for it again (#2302).
+        travelRestorePending = false;
+        if (wait) {
+            awaitRestoredClient();
+        }
+    }
+
+    /**
+     * Waits until the joined client is back at the position the restore put the server's player, so
+     * the next test's room is built around a player the client already has (#2302, #2242).
+     *
+     * <p>The travel's own wait proved the client holds the destination level, but the restore then
+     * moved the server's player to the position the next room is built around. A travel's respawn
+     * replaced the client's player and its copy of the level, and the restore's teleport alone can
+     * leave it falling through ground it no longer holds, so the wait is the destination's for the
+     * position the restore put the server's player in.
+     */
+    @GrugGenerated("the no-player arm: a traveling test has a joined client")
+    private void awaitRestoredClient() {
+        ServerPlayer player = (ServerPlayer) testPlayer();
+        if (player == null) {
+            return;
+        }
+        awaitClientDestination(player, player.serverLevel(), true, "The test runner");
     }
 
     /**

@@ -17,6 +17,7 @@ import net.grug.minecraft.core.GrugSettleState;
 import net.grug.minecraft.core.GrugSide;
 import net.grug.minecraft.core.GrugTestCamera;
 import net.grug.minecraft.core.GrugTestOrigin;
+import net.grug.minecraft.core.GrugTestPlayerDimension;
 import net.grug.minecraft.core.GrugTestPlayerMove;
 import net.grug.minecraft.core.GrugUseBlockFace;
 import net.grug.minecraft.core.GrugWorldRevision;
@@ -1010,8 +1011,17 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
      * that returns false or throws disarms that tolerance again.
      */
     @Override
-    @GrugGenerated("the no-player arm: a run that switches a player has one joined")
     public boolean setDimensionForTest(String dimension) {
+        return travelToDimensionForTest(dimension, "TestTickContext.set_dimension");
+    }
+
+    @Override
+    public boolean setDimensionForTest(String dimension, String caller) {
+        return travelToDimensionForTest(dimension, caller);
+    }
+
+    @GrugGenerated("the no-player arm: a run that switches a player has one joined")
+    private boolean travelToDimensionForTest(String dimension, String caller) {
         GrugLevelKey.Parsed parsed = GrugLevelKey.parse(dimension);
         if (parsed == null
                 || !parsed.numbered()
@@ -1041,7 +1051,7 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
             if (player.dimension != target) {
                 return false;
             }
-            travelled = awaitClientDestinationInWait(player, target, false);
+            travelled = awaitClientDestinationInWait(player, target, false, caller);
             // A later travel that fails must not drop an earlier one's pending restore: that
             // restore's client is still where its respawn left it, and the cleanup has to wait
             // for it (#2242).
@@ -1102,11 +1112,14 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
      * blocks differ from this server's. The second has drawn its frames, so the chunk is sent again
      * from this server's copy rather than waited on: a block the client lost or had overwritten
      * does not repair itself, and the wait would otherwise fail at its deadline (#1664).
+     *
+     * <p>{@code caller} names the call the wait belongs to, so a timeout says which one did not
+     * arrive.
      */
     @GrugGenerated(
             "the timeout arm: a healthy client holds the destination's blocks within a few frames")
     private boolean awaitClientDestination(
-            PlayerEntity player, int target, boolean resendTeleport) {
+            PlayerEntity player, int target, boolean resendTeleport, String caller) {
         if (!GrugControlBeta.server().hasStarter()) {
             return true;
         }
@@ -1120,9 +1133,7 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
         // copy covers every box the region can name. A server without the chunk cannot be what the
         // client is waiting for, and its blocks would all read as air.
         if (destination.getChunkAt(chunkX, chunkZ).blocks == null) {
-            reportFailure(
-                    "TestTickContext.set_dimension: the destination has no blocks at the player's"
-                            + " column");
+            reportFailure(caller + ": the destination has no blocks at the player's" + " column");
             return false;
         }
         ServerPlayerEntity joined = (ServerPlayerEntity) player;
@@ -1186,7 +1197,7 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
                 generation = GrugWorldRevision.current();
                 sampleOpen = true;
             }
-            GrugSettleState state = askSettled(ask);
+            GrugSettleState state = askSettled(ask, caller);
             if (state == null) {
                 // The refusal is reported and the client is not answering, so another ask would
                 // only spend a second timeout on it.
@@ -1221,7 +1232,7 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
                 savedDataSent = true;
             }
             if (savedDataTarget > 0) {
-                Double applied = askSavedDataApplied();
+                Double applied = askSavedDataApplied(caller);
                 if (applied == null) {
                     // The refusal is reported, as a refused settle ask is.
                     return false;
@@ -1259,12 +1270,14 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
         // be right (#2306).
         if (savedDataWaiting) {
             reportFailure(
-                    "TestTickContext.set_dimension: the joined client did not apply the saved data"
+                    caller
+                            + ": the joined client did not apply the saved data"
                             + " of the destination's block entities within 20 seconds");
             return false;
         }
         reportFailure(
-                "TestTickContext.set_dimension: the joined client did not reach the position the"
+                caller
+                        + ": the joined client did not reach the position the"
                         + " server holds within 20 seconds");
         return false;
     }
@@ -1274,10 +1287,10 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
      * null when it refused, whose refusal is reported (#2306). The answer is a measurement, so it
      * rides the same call path as {@link #askSettled}.
      */
-    private static Double askSavedDataApplied() {
+    private static Double askSavedDataApplied(String caller) {
         return GrugLinkArms.callOrReport(
                 () -> GrugControlBeta.server().savedDataApplied(),
-                "TestTickContext.set_dimension: ",
+                caller + ": ",
                 (Double) null,
                 ServerOrnitheAdapter::reportFailure);
     }
@@ -1326,10 +1339,10 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
      * drawn a frame (#2242). A client whose frames are idle and whose blocks differ answers {@link
      * GrugSettleState#BLOCK_MISMATCH}, which the wait repairs by resending the chunk (#1664).
      */
-    private static GrugSettleState askSettled(String ask) {
+    private static GrugSettleState askSettled(String ask, String caller) {
         return GrugLinkArms.callOrReport(
                 () -> GrugControlBeta.server().worldSettledState(ask),
-                "TestTickContext.set_dimension: ",
+                caller + ": ",
                 (GrugSettleState) null,
                 ServerOrnitheAdapter::reportFailure);
     }
@@ -1416,12 +1429,14 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
     public void restorePlayerAfterTest() {
         PlayerEntity player = (PlayerEntity) testPlayer();
         armServerTeleport(player);
-        GrugServerRun.restoreTestPlayer(player);
-        if (!travelRestorePending) {
-            return;
-        }
+        boolean restored = GrugServerRun.restoreTestPlayer(player);
+        boolean wait = GrugTestPlayerDimension.restoreWaitNeeded(travelRestorePending, restored);
+        // Cleared before the wait, so a wait that times out spends this test's one message and its
+        // one timeout, and the next test does not pay for it again (#2302).
         travelRestorePending = false;
-        awaitRestoredClient(player);
+        if (wait) {
+            awaitRestoredClient(player);
+        }
     }
 
     /**
@@ -1440,7 +1455,7 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
         if (player == null) {
             return;
         }
-        awaitClientDestinationInWait(player, player.dimension, true);
+        awaitClientDestinationInWait(player, player.dimension, true, "The test runner");
     }
 
     /**
@@ -1454,7 +1469,7 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
      */
     @GrugGenerated("the no-handler arm: a travel has a joined client")
     private boolean awaitClientDestinationInWait(
-            PlayerEntity player, int target, boolean resendTeleport) {
+            PlayerEntity player, int target, boolean resendTeleport, String caller) {
         GrugServerTravelArmed[] handler = {null};
         GrugLinkArms.applyTo(
                 player,
@@ -1464,7 +1479,7 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
             handler[0].grug$beginDimensionTravelWait();
         }
         try {
-            return awaitClientDestination(player, target, resendTeleport);
+            return awaitClientDestination(player, target, resendTeleport, caller);
         } finally {
             if (handler[0] != null) {
                 handler[0].grug$endDimensionTravelWait();

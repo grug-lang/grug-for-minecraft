@@ -3,12 +3,14 @@ package net.grug.minecraft.forge;
 import com.mojang.authlib.GameProfile;
 import com.mojang.logging.LogUtils;
 
+import net.grug.minecraft.core.GrugBlockRegion;
 import net.grug.minecraft.core.GrugBlockSync;
 import net.grug.minecraft.core.GrugClientLight;
 import net.grug.minecraft.core.GrugGiveCalls;
 import net.grug.minecraft.core.GrugItemList;
 import net.grug.minecraft.core.GrugItemSearch;
 import net.grug.minecraft.core.GrugLightSync;
+import net.grug.minecraft.core.GrugLinkArms;
 import net.grug.minecraft.core.GrugOperatorStatus;
 import net.grug.minecraft.core.GrugRenderSettle;
 import net.grug.minecraft.core.GrugSavedDataSync;
@@ -16,6 +18,7 @@ import net.grug.minecraft.core.GrugTestBox;
 import net.grug.minecraft.core.GrugTestRunner;
 import net.grug.minecraft.core.GrugTickLockstep;
 import net.grug.minecraft.core.GrugWorldReady;
+import net.grug.minecraft.core.GrugWorldRevision;
 import net.grug.minecraft.core.ModLoaderAdapter;
 import net.grug.minecraft.forge.block.entity.GrugBlockEntity;
 import net.grug.minecraft.forge.gui.GrugMenu;
@@ -39,6 +42,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
@@ -65,6 +69,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.CraftingRecipe;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeType;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.Level;
@@ -507,6 +512,174 @@ public abstract class ForgeAdapter implements ModLoaderAdapter {
         }
         return clientLevel();
     }
+
+    /**
+     * Waits until the joined client holds the destination's blocks at the player's column and
+     * answers settled, then answers whether it arrived.
+     *
+     * <p>The ask carries the three blocks of the player's column through the same checksum a
+     * client-only settle uses ({@link GrugBlockRegion}): a client still in the level it left
+     * answers a different one there, and an unreceived chunk answers absent. The chunks are sent
+     * after the respawn on the same connection, so a checksum that matches proves the client
+     * applied the destination's chunk to the destination's level. A server with no starter has no
+     * client to wait for. The deadline ends the wait, and the test then fails with the reason
+     * rather than skipping the arm as a host that cannot travel.
+     *
+     * <p>The chunks sent are not only the player's own: the next test's room, and the light around
+     * it, reaches into the neighbouring ones, and a chunk the game still has queued for this
+     * connection is not one it sends that room's changes to. See {@link #sendRoomChunks}.
+     *
+     * <p>{@code resendTeleport} is the restore after a travel. It waits on the same region, and
+     * sends the position once more after that settle: the client lost its copy of the level with
+     * the respawn and can already have fallen through it by the time the chunk arrives, so the
+     * position has to follow the ground. It cannot also require the camera as the travel's original
+     * wait did: this wait runs on the server thread with its tick held, so the client's player is
+     * never ticked and can fall through the level it lost, and its camera and the server's player
+     * then never agree. The region's settle answer is what proves the client holds this level
+     * (#2302).
+     *
+     * <p>{@code caller} names the call the wait belongs to, so a timeout says which one did not
+     * arrive.
+     *
+     * <p>Both travels use it, the dedicated adapter's and the singleplayer client's own, because
+     * the client of a singleplayer run loses its copy of the level at a respawn exactly as a joined
+     * one does, and its next room build's changes are dropped the same way when the game still has
+     * the chunk queued (#2302).
+     */
+    @GrugGenerated(
+            "the timeout arm: a healthy client holds the destination's blocks within a few frames")
+    static boolean awaitClientDestination(
+            ServerPlayer player, ServerLevel destination, boolean resendTeleport, String caller) {
+        if (!GrugControlForge.server().hasStarter()) {
+            return true;
+        }
+        int x = (int) Math.floor(player.getX());
+        int z = (int) Math.floor(player.getZ());
+        int feet = (int) Math.floor(player.getY());
+        // The game's own chunk send runs between ticks, which this wait holds, so the
+        // destination's chunks are loaded and sent here, after the respawn the travel already
+        // sent: the connection keeps that order, so the client applies them to the level it has
+        // just switched to (#2302, the rule #2242 added to b1.7.3-ornithe). They have to be there
+        // for the ask's checksum: a server without them would read every position as air and agree
+        // with a client in a level that is mostly air too.
+        sendRoomChunks(player, destination);
+        GrugBlockRegion region = new GrugBlockRegion();
+        region.note(x, feet - 1, z);
+        region.note(x, feet, z);
+        region.note(x, feet + 1, z);
+        String ask =
+                region.ask(
+                        (bx, by, bz) ->
+                                Block.getId(
+                                        destination.getBlockState(
+                                                new net.minecraft.core.BlockPos(bx, by, bz))),
+                        (cx, cz) -> destination.hasChunk(cx, cz));
+        long deadline = System.nanoTime() + DESTINATION_TIMEOUT_NANOS;
+        // One fresh revision is enough: the chunk went out before it, so an answer settled at this
+        // revision has the client's own copy of the destination's chunk (#2302).
+        GrugWorldRevision.bump();
+        while (System.nanoTime() < deadline) {
+            Boolean settled = askSettled(ask, caller);
+            if (settled == null) {
+                // The refusal is reported and the client is not answering, so another ask would
+                // only spend a second timeout on it.
+                return false;
+            }
+            if (!settled) {
+                continue;
+            }
+            if (resendTeleport) {
+                // The ground is there now, so put the client back on it. The next room build's
+                // packets ride the same connection after this one (#2242).
+                player.connection.teleport(
+                        player.getX(),
+                        player.getY(),
+                        player.getZ(),
+                        player.getYRot(),
+                        player.getXRot());
+            }
+            return true;
+        }
+        Grug.hostFunctionErrorHappened(
+                Grug.statePtr,
+                caller
+                        + ": the joined client did not reach the position the server holds within"
+                        + " 20 seconds");
+        return false;
+    }
+
+    /**
+     * Sends the joined client every chunk the next test's room can reach, and takes each one out of
+     * the connection's pending-chunk set first.
+     *
+     * <p>A respawn for a dimension change replaces the client's copy of its level, and the game
+     * queues the whole new view again. That queue is per connection rather than per level, and the
+     * send that drains it runs between ticks, which a travel's wait holds: so a chunk of the view
+     * can still be waiting there when the wait's ask is answered, and the game reads a chunk with
+     * an entry as one the client does not hold while it broadcasts a change. The next room's build
+     * changes blocks and light in every chunk it reaches, and a chunk the game does not consider
+     * held has those changes dropped instead of queued, so nothing sends them afterwards (#2302).
+     * The send here is the client's copy of the destination's chunks, and the removal is what lets
+     * the build's own changes through.
+     *
+     * <p>The view is moved to the player first, because the game's tick would do that for the
+     * position the restore put them in and the tick is held here (#2242). The chunks are the ones
+     * within {@link #ROOM_REACH_CHUNKS} of the player's own, which is what a room of the widest
+     * radius the host builds covers, and the run gives the client a render distance of two chunks
+     * so that it holds them.
+     */
+    static void sendRoomChunks(ServerPlayer player, ServerLevel destination) {
+        destination.getChunkSource().move(player);
+        ChunkPos centre = player.chunkPosition();
+        for (int dx = -ROOM_REACH_CHUNKS; dx <= ROOM_REACH_CHUNKS; dx++) {
+            for (int dz = -ROOM_REACH_CHUNKS; dz <= ROOM_REACH_CHUNKS; dz++) {
+                ChunkPos pos = new ChunkPos(centre.x + dx, centre.z + dz);
+                // A chunk with an entry is one the game has not sent to this level, so the removal
+                // sends no forget packet for it and the send below is its only copy.
+                if (player.connection.chunkSender.isPending(pos.toLong())) {
+                    player.connection.chunkSender.dropChunk(player, pos);
+                }
+                LevelChunk chunk = destination.getChunk(pos.x, pos.z);
+                player.connection.send(
+                        new ClientboundLevelChunkWithLightPacket(
+                                chunk, destination.getLightEngine(), null, null));
+            }
+        }
+    }
+
+    /**
+     * Asks the joined client whether it holds {@code ask} at the settle generation the wait has
+     * open, and answers its answer, or null when the client refused the ask, whose refusal is
+     * reported.
+     */
+    static Boolean askSettled(String ask, String caller) {
+        return GrugLinkArms.callOrReport(
+                () -> GrugControlForge.server().worldSettled(ask),
+                caller + ": ",
+                (Boolean) null,
+                ForgeAdapter::travelAskFailed);
+    }
+
+    /** A travel's settle ask fails only when the joined client cannot answer it. */
+    @GrugGenerated("a travel's settle ask fails only when the joined client cannot answer it")
+    static void travelAskFailed(String message) {
+        Grug.hostFunctionErrorHappened(Grug.statePtr, message);
+    }
+
+    /**
+     * How long a dimension travel waits for the joined client: the destination's blocks and the
+     * client's player during the travel, and the restored player before the next test.
+     */
+    static final long DESTINATION_TIMEOUT_NANOS = 20_000_000_000L;
+
+    /**
+     * How many chunks from the player's own the next test's room can reach. The widest room the
+     * host builds has a radius of 30 plus its wall ring (#948), and the player can stand anywhere
+     * in their chunk, so the farthest block is at most 30 + 1 + 15 = 46 from the chunk's origin,
+     * which is two chunks. The run gives the client a render distance of two chunks for the same
+     * reason, so every one of these chunks is one the server sends it.
+     */
+    static final int ROOM_REACH_CHUNKS = 2;
 
     /**
      * The level's name: the save's own name on the dedicated server, and on a client the address it
