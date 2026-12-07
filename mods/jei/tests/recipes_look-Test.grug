@@ -27,13 +27,8 @@ retry_at: number = 0
 closing: number = 0
 last_screen: Option[Screenshot] = Option.new()
 last_tabs: Option[Screenshot] = Option.new()
-probe_p1: Option[Screenshot] = Option.new()
-probe_p2: Option[Screenshot] = Option.new()
-probe_p3: Option[Screenshot] = Option.new()
-probe_p4: Option[Screenshot] = Option.new()
-probe_t1: Option[Screenshot] = Option.new()
-probe_t2: Option[Screenshot] = Option.new()
-probe_t3: Option[Screenshot] = Option.new()
+probe_step: number = 0
+probe_strip: Option[Screenshot] = Option.new()
 
 export init(ctx: TestInitContext) {
     # A loader that reads the back buffer can serve a capture a frame drawn several ticks ago, so
@@ -178,19 +173,17 @@ export tick(ctx: TestTickContext) {
         ctx.not_done()
         return
     }
+    # PROBE, throwaway branch only: three samplings of the crafting grid in one tick, then the
+    # same strip on the two ticks after it. A readback that changes inside one tick is not a frame
+    # that changed, and tells the two apart before anything is measured against a golden.
+    if probe_step < 3 {
+        _probe_frame(ctx, probe_step)
+        probe_step = probe_step + 1
+        ctx.not_done()
+        return
+    }
     settled: Screenshot = ctx.screenshot().capture(_panel_left(), _panel_top(), _panel_right(), _panel_bottom())
     tabs: Screenshot = ctx.screenshot().capture(_tabs_left(), _tabs_top(), _tabs_right(ctx), _tabs_bottom())
-    # PROBE: which quarter of the panel and which third of the tab row move between frames, and
-    # the four crops of two different samplings, accepted into the tree for a look.
-    if settles == 0 {
-        ctx.screenshot().equals(r"screenshots/probe/panel-a", _panel_left(), _panel_top(), _panel_right(), _panel_bottom())
-        ctx.screenshot().equals(r"screenshots/probe/tabs-a", _tabs_left(), _tabs_top(), _tabs_right(ctx), _tabs_bottom())
-    }
-    if settles == 2 {
-        ctx.screenshot().equals(r"screenshots/probe/panel-b", _panel_left(), _panel_top(), _panel_right(), _panel_bottom())
-        ctx.screenshot().equals(r"screenshots/probe/tabs-b", _tabs_left(), _tabs_top(), _tabs_right(ctx), _tabs_bottom())
-    }
-    _probe_parts(ctx)
     if last_screen.has() and (not settled.same_as(last_screen.unwrap()) or not tabs.same_as(last_tabs.unwrap())) {
         settles = settles + 1
         ctx.assert(settles < 8, "The recipe screen never stopped changing between frames.")
@@ -321,56 +314,61 @@ local _frame_ticks() number {
     return 12
 }
 
-# PROBE, throwaway branch only: compare each part of the two crops with the part the previous
-# sampling took, and print the ones that moved.
-local _probe_parts(ctx: TestTickContext) {
-    p1: Screenshot = ctx.screenshot().capture(_panel_left(), _panel_top(), _panel_mid_x(), _panel_mid_y())
-    if probe_p1.has() and not p1.same_as(probe_p1.unwrap()) {
-        print("PROBE changed: panel top left")
+# PROBE, throwaway branch only: three samplings of the crafting grid's icon strip in one tick, then
+# the same strip on the next two ticks. Two changes inside one tick mean the readback is what moved,
+# not the frame; a change only between ticks means the drawing of the strip itself differs.
+local _probe_frame(ctx: TestTickContext, step: number) {
+    first: Screenshot = ctx.screenshot().capture(_probe_left(), _probe_top(), _probe_right(), _probe_bottom())
+    second: Screenshot = ctx.screenshot().capture(_probe_left(), _probe_top(), _probe_right(), _probe_bottom())
+    third: Screenshot = ctx.screenshot().capture(_probe_left(), _probe_top(), _probe_right(), _probe_bottom())
+    if not second.same_as(first) {
+        print("PROBE the same tick's second sampling differs from the first")
     }
-    probe_p1.set(p1)
-    p2: Screenshot = ctx.screenshot().capture(_panel_mid_x(), _panel_top(), _panel_right(), _panel_mid_y())
-    if probe_p2.has() and not p2.same_as(probe_p2.unwrap()) {
-        print("PROBE changed: panel top right")
+    if not third.same_as(first) {
+        print("PROBE the same tick's third sampling differs from the first")
     }
-    probe_p2.set(p2)
-    p3: Screenshot = ctx.screenshot().capture(_panel_left(), _panel_mid_y(), _panel_mid_x(), _panel_bottom())
-    if probe_p3.has() and not p3.same_as(probe_p3.unwrap()) {
-        print("PROBE changed: panel bottom left")
+    if probe_strip.has() and not first.same_as(probe_strip.unwrap()) {
+        print("PROBE this tick's first sampling differs from the previous tick's")
     }
-    probe_p3.set(p3)
-    p4: Screenshot = ctx.screenshot().capture(_panel_mid_x(), _panel_mid_y(), _panel_right(), _panel_bottom())
-    if probe_p4.has() and not p4.same_as(probe_p4.unwrap()) {
-        print("PROBE changed: panel bottom right")
+    probe_strip.set(first)
+    if step == 0 {
+        ctx.screenshot().equals(r"screenshots/probe/s0r0", _probe_left(), _probe_top(), _probe_right(), _probe_bottom())
+        ctx.screenshot().equals(r"screenshots/probe/s0r1", _probe_left(), _probe_top(), _probe_right(), _probe_bottom())
+        ctx.screenshot().equals(r"screenshots/probe/s0r2", _probe_left(), _probe_top(), _probe_right(), _probe_bottom())
+        ctx.screenshot().equals(r"screenshots/probe/panel0", _panel_left(), _panel_top(), _panel_right(), _panel_bottom())
+        print("PROBE step 0 taken")
+        return
     }
-    probe_p4.set(p4)
-    t1: Screenshot = ctx.screenshot().capture(_tabs_left(), _tabs_top(), _tabs_split(ctx, 1), _tabs_bottom())
-    if probe_t1.has() and not t1.same_as(probe_t1.unwrap()) {
-        print("PROBE changed: tabs first third")
+    if step == 1 {
+        ctx.screenshot().equals(r"screenshots/probe/s1r0", _probe_left(), _probe_top(), _probe_right(), _probe_bottom())
+        ctx.screenshot().equals(r"screenshots/probe/s1r1", _probe_left(), _probe_top(), _probe_right(), _probe_bottom())
+        ctx.screenshot().equals(r"screenshots/probe/s1r2", _probe_left(), _probe_top(), _probe_right(), _probe_bottom())
+        ctx.screenshot().equals(r"screenshots/probe/panel1", _panel_left(), _panel_top(), _panel_right(), _panel_bottom())
+        print("PROBE step 1 taken")
+        return
     }
-    probe_t1.set(t1)
-    t2: Screenshot = ctx.screenshot().capture(_tabs_split(ctx, 1), _tabs_top(), _tabs_split(ctx, 2), _tabs_bottom())
-    if probe_t2.has() and not t2.same_as(probe_t2.unwrap()) {
-        print("PROBE changed: tabs middle third")
-    }
-    probe_t2.set(t2)
-    t3: Screenshot = ctx.screenshot().capture(_tabs_split(ctx, 2), _tabs_top(), _tabs_right(ctx), _tabs_bottom())
-    if probe_t3.has() and not t3.same_as(probe_t3.unwrap()) {
-        print("PROBE changed: tabs last third")
-    }
-    probe_t3.set(t3)
+    ctx.screenshot().equals(r"screenshots/probe/s2r0", _probe_left(), _probe_top(), _probe_right(), _probe_bottom())
+    ctx.screenshot().equals(r"screenshots/probe/s2r1", _probe_left(), _probe_top(), _probe_right(), _probe_bottom())
+    ctx.screenshot().equals(r"screenshots/probe/s2r2", _probe_left(), _probe_top(), _probe_right(), _probe_bottom())
+    ctx.screenshot().equals(r"screenshots/probe/panel2", _panel_left(), _panel_top(), _panel_right(), _panel_bottom())
+    print("PROBE step 2 taken")
 }
 
-local _panel_mid_x() number {
-    return _panel_left() + Math.floor((_panel_right() - _panel_left()) / 2)
+# The strip around the crafting grid's first row of icons, where the two probe samplings differed.
+local _probe_left() number {
+    return _panel_left() + 120
 }
 
-local _panel_mid_y() number {
-    return _panel_top() + Math.floor((_panel_bottom() - _panel_top()) / 2)
+local _probe_top() number {
+    return _panel_top() + 110
 }
 
-local _tabs_split(ctx: TestTickContext, part: number) number {
-    return _tabs_left() + Math.floor((_tabs_right(ctx) - _tabs_left()) * part / 3)
+local _probe_right() number {
+    return _probe_left() + 120
+}
+
+local _probe_bottom() number {
+    return _probe_top() + 60
 }
 
 # The recipe panel is 198 scaled pixels wide, centred, and 45 pixels down from the screen's top; at
