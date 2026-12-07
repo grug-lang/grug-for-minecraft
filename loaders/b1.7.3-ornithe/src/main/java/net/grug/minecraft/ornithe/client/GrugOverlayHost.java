@@ -162,14 +162,22 @@ public final class GrugOverlayHost {
         // turns it off again, so a slime rendered earlier in the session decides it. That is
         // what made the JEI item list capture flake (#1137). Pin both capabilities off for the
         // icons and put back what the frame had, so this draw is the same whatever ran before.
+        // The depth test is pinned off for the same reason: the item draw scales its model by ten
+        // and shifts it three units into the screen, so a block icon's far half sits behind the
+        // plane the panel's fills and textures wrote depth for. With the depth test on, as the
+        // frame leaves it, the far edge of each block's top face is clipped against that plane,
+        // and which pixel it loses changes between the frames a capture can read, so the recipe
+        // screen's settle never stopped (#1737). The other loaders' item draws pin it off too.
         // The frame's state goes back in a finally, so a draw that throws cannot leave either
-        // capability, or the lighting, off for the rest of the session (#1144). The lighting is
-        // turned on inside the try that turns it off, so a throw from turning it on is put back
-        // the same way.
+        // capability, the depth test or the lighting off for the rest of the session (#1144). The
+        // lighting is turned on inside the try that turns it off, so a throw from turning it on is
+        // put back the same way.
         boolean normalized = GL11.glIsEnabled(GL11.GL_NORMALIZE);
         boolean rescaled = GL11.glIsEnabled(GL12.GL_RESCALE_NORMAL);
+        boolean depthTest = GL11.glIsEnabled(GL11.GL_DEPTH_TEST);
         GL11.glDisable(GL11.GL_NORMALIZE);
         GL11.glDisable(GL12.GL_RESCALE_NORMAL);
+        GL11.glDisable(GL11.GL_DEPTH_TEST);
         try {
             try {
                 // Inside the try whose finally turns it off, so a throw from turning it on is
@@ -199,6 +207,7 @@ public final class GrugOverlayHost {
         } finally {
             if (normalized) GL11.glEnable(GL11.GL_NORMALIZE);
             if (rescaled) GL11.glEnable(GL12.GL_RESCALE_NORMAL);
+            if (depthTest) GL11.glEnable(GL11.GL_DEPTH_TEST);
         }
         drawTexts(minecraft, geometry.texts());
         for (GrugScreenBox box : geometry.boxes()) {
