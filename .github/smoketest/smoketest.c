@@ -2745,7 +2745,8 @@ static void clear_world_overlays(void) {
 // gap contract_baseline.txt records, and no test can draw them (#2222).
 static void ask_world_overlays(uint64_t fn, enum kind kind, const char* name, bool missing_is_stub) {
     for (size_t i = 0; i < noverlays; i++) {
-        if (!cur_test_mod || strcmp(overlays[i].mod, cur_test_mod)) continue;  // SMOKETEST_EXCL_BRANCH: ask_world_overlays is only called while a test of a mod runs, so cur_test_mod is never NULL
+        if (!cur_test_mod) continue;  // SMOKETEST_EXCL_BRANCH: ask_world_overlays is only called while a test of a mod runs, so cur_test_mod is never NULL
+        if (strcmp(overlays[i].mod, cur_test_mod)) continue;
         if (overlay_disabled(overlays[i].path)) continue;
         char err[sizeof last_msg];
         world_pass_serial = ++world_pass_count;
@@ -2771,7 +2772,7 @@ static void overlay_render_world(void) {
 }
 // The game calls render_hud once per frame while a world is shown and no screen is open (#2222).
 static void overlay_render_hud(bool screen_open) {
-    if (screen_open || mod_screen_open()) return;  // SMOKETEST_EXCL_BRANCH: every loader suppresses the HUD pass while any screen is open, a mod's own included, and no committed test leaves a mod screen open while the world HUD pass runs; the false arm is the pass every committed HUD test takes
+    if (screen_open || mod_screen_open()) return;
     if (hud_render_fn != UINT64_MAX) ask_world_overlays(hud_render_fn, K_HUD_CTX, "render_hud", true);  // SMOKETEST_EXCL_BRANCH: grug_get_on_fn_id answers every export mod_api.json declares, so the false arm needs a mod whose Overlay entity lacks render_hud
 }
 static void overlay_press_world_key(double code, bool ctrl) {
@@ -2874,7 +2875,9 @@ static void reap_bes(void) {
     for (size_t i = 0; i < nbes; i++) if (bes[i].doomed) release_be(&bes[i]);
 }
 static void clear_bes(void) {
-    for (size_t i = 0; i < nbes; i++) if (bes[i].live || bes[i].doomed) release_be(&bes[i]);  // SMOKETEST_EXCL_BRANCH: a doomed block entity is released by reap_bes when the outermost call returns, so clear_bes never sees one that is no longer live
+    // Every slot below nbes is live or was already released by reap_bes, and release_be is a no-op
+    // on a released one, so clear_bes releases them all.
+    for (size_t i = 0; i < nbes; i++) release_be(&bes[i]);
     nbes = 0;
     // Every test starts in a fresh world, so the store starts from no allocation at all rather than
     // from the size an earlier test grew it to. That is what makes the first-allocation arm of
@@ -2941,7 +2944,7 @@ static union grug_value BIC_declare(ARGS) { UNUSED; return none(); }
 static union grug_value BIC_set_inventory_size(ARGS) {
     UNUSED;
     double n = a[1]._number;
-    if (!is_whole(n) || n < 0 || n > 1024) return fail("BlockInitContext.set_inventory_size: the smoketest models whole sizes from 0 to 1024");  // SMOKETEST_EXCL: no committed test (the 1024 cap is this host's own)
+    if (!is_whole(n) || n < 0 || n > 1024) return fail("BlockInitContext.set_inventory_size: the smoketest models whole sizes from 0 to 1024");  // SMOKETEST_EXCL_BRANCH: no committed test declares a fractional, negative or above-cap size, which fails its run
     cur_binit.slots = (long)n;
     return none();
 }
@@ -2960,8 +2963,8 @@ REGISTER("BlockInitContext", "set_hardness", BIC_set_hardness);
 static union grug_value BIC_set_explosion_resistance(ARGS) {
     UNUSED;
     double value = a[1]._number;
-    // SMOKETEST_EXCL_START: no committed test declares a negative resistance, which fails its run
-    if (!(value >= 0)) {
+    if (!(value >= 0)) {  // SMOKETEST_EXCL_BRANCH: no committed test declares a negative resistance, which fails its run
+        // SMOKETEST_EXCL_START: no committed test declares a negative resistance, which fails its run
         char text[64];
         double_text(value, text, sizeof text);
         return fail("BlockInitContext.set_explosion_resistance: the value has to be from 0 up, and the value was %s", text);
@@ -2980,8 +2983,8 @@ REGISTER("BlockInitContext", "set_explosion_resistance", BIC_set_explosion_resis
 static union grug_value BIC_set_light(ARGS) {
     UNUSED;
     double value = a[1]._number;
-    // SMOKETEST_EXCL_START: no committed test declares an out-of-range light, which fails its run
-    if (!(value >= 0 && value <= 1)) {
+    if (!(value >= 0 && value <= 1)) {  // SMOKETEST_EXCL_BRANCH: no committed test declares an out-of-range light, which fails its run
+        // SMOKETEST_EXCL_START: no committed test declares an out-of-range light, which fails its run
         char text[64];
         double_text(value, text, sizeof text);
         return fail("BlockInitContext.set_light: the value has to be a fraction from 0 to 1, and the value was %s", text);
@@ -3151,7 +3154,7 @@ static bool file_has_export(long file, const char* name) {
     snprintf(path, sizeof path, "%s/%s", g_mods_dir, G.f.ptr[file].path);
     snprintf(needle, sizeof needle, "export %s(", name);
     FILE* f = fopen(path, "rb");
-    if (!f) return false;  // SMOKETEST_EXCL: a compiled file is always readable
+    if (!f) return false;  // SMOKETEST_EXCL_BRANCH: a compiled file only fails to read if it vanished after compiling, and no test removes one
     size_t n = fread(buf, 1, sizeof buf - 1, f);
     fclose(f);
     buf[n] = 0;
@@ -3290,8 +3293,8 @@ REGISTER("BlockEntity", "level", BE_level);
 static union grug_value BIC_set_power_receiver(ARGS) {
     UNUSED;
     double m = a[1]._number;
-    if (!cur_init_be) return fail("BlockEntityInitContext.set_power_receiver: only legal while init() is running");  // SMOKETEST_EXCL: no committed test
-    if (!is_whole(m) || m < 0 || m > 2147483647.0) return fail("max_stored has to be a whole number from 0 to 2147483647");  // SMOKETEST_EXCL: no committed test
+    if (!cur_init_be) return fail("BlockEntityInitContext.set_power_receiver: only legal while init() is running");  // SMOKETEST_EXCL_BRANCH: a call outside init() would take this, and grug only offers BlockInitContext during init()
+    if (!is_whole(m) || m < 0 || m > 2147483647.0) return fail("max_stored has to be a whole number from 0 to 2147483647");  // SMOKETEST_EXCL_BRANCH: no committed test declares a fractional, negative or above-maximum storage, which fails its run
     struct be* b = &bes[cur_init_be - 1];
     b->power = true;
     b->max_energy = m;
@@ -3302,13 +3305,13 @@ REGISTER("BlockEntityInitContext", "set_power_receiver", BIC_set_power_receiver)
 static union grug_value BE_is_power_receiver(ARGS) {
     UNUSED;
     struct be* b = be_of(a[0]._id);
-    if (!b) return fail("BlockEntity.is_power_receiver: not a live block entity");  // SMOKETEST_EXCL: no committed test
+    if (!b) return fail("BlockEntity.is_power_receiver: not a live block entity");  // SMOKETEST_EXCL_BRANCH: grug never hands out a released block entity, so no committed test can pass one
     return boolean(b->power);
 }
 REGISTER("BlockEntity", "is_power_receiver", BE_is_power_receiver);
 static struct be* receiver_of(uint64_t h, const char* who) {
     struct be* b = be_of(h);
-    if (!b) fail("%s: not a live block entity", who);  // SMOKETEST_EXCL: no committed test
+    if (!b) fail("%s: not a live block entity", who);  // SMOKETEST_EXCL_BRANCH: grug never hands out a released block entity, so no committed test can pass one
     else if (!b->power) { fail("%s: this block entity is not an energy receiver", who); b = NULL; }
     return b;
 }
@@ -3346,7 +3349,7 @@ REGISTER("BlockEntity", "extract_energy", BE_extract_energy);
 static union grug_value BE_get_inventory_size(ARGS) {
     UNUSED;
     struct be* b = be_of(a[0]._id);
-    if (!b) return fail("BlockEntity.get_inventory_size: not a live block entity");  // SMOKETEST_EXCL: no committed test
+    if (!b) return fail("BlockEntity.get_inventory_size: not a live block entity");  // SMOKETEST_EXCL_BRANCH: grug never hands out a released block entity, so no committed test can pass one
     return num((double)b->nslots);
 }
 REGISTER("BlockEntity", "get_inventory_size", BE_get_inventory_size);
@@ -3363,7 +3366,7 @@ static struct slot* slot_of(struct be* b, double s) { return slot_in_range(b, s)
 static union grug_value BE_get_item_count_in_slot(ARGS) {
     UNUSED;
     struct be* b = be_of(a[0]._id);
-    if (!b) return fail("BlockEntity.get_item_count_in_slot: not a live block entity");  // SMOKETEST_EXCL: no committed test
+    if (!b) return fail("BlockEntity.get_item_count_in_slot: not a live block entity");  // SMOKETEST_EXCL_BRANCH: grug never hands out a released block entity, so no committed test can pass one
     struct slot* sl = slot_of(b, a[1]._number);
     return num(sl ? sl->count : 0);
 }
@@ -3372,7 +3375,7 @@ static uint64_t be_inserted_fn, be_extracted_fn, be_neighbor_fn, be_output_taken
 static union grug_value BE_set_item_in_slot(ARGS) {
     UNUSED;
     struct be* b = be_of(a[0]._id);
-    if (!b) return fail("BlockEntity.set_item_in_slot: not a live block entity");  // SMOKETEST_EXCL: no committed test
+    if (!b) return fail("BlockEntity.set_item_in_slot: not a live block entity");  // SMOKETEST_EXCL_BRANCH: grug never hands out a released block entity, so no committed test can pass one
     if (!slot_in_range(b, a[1]._number)) return fail("BlockEntity.set_item_in_slot: there is no slot %g, the inventory has %zu", a[1]._number, b->nslots);
     struct slot* sl = &b->slots[(size_t)a[1]._number];
     // The tests write whole counts from 0 up; any other count (negative, fractional, NaN) is not
@@ -3407,7 +3410,7 @@ static void slot_clear(struct slot* sl) { memset(sl, 0, sizeof *sl); }
 static union grug_value BE_get_item_in_slot(ARGS) {
     UNUSED;
     struct be* b = be_of(a[0]._id);
-    if (!b) return fail("BlockEntity.get_item_in_slot: not a live block entity");  // SMOKETEST_EXCL: no committed test
+    if (!b) return fail("BlockEntity.get_item_in_slot: not a live block entity");  // SMOKETEST_EXCL_BRANCH: grug never hands out a released block entity, so no committed test can pass one
     struct slot* sl = slot_of(b, a[1]._number);
     uint64_t o = new_obj(K_OPTION);
     if (sl && sl->has && sl->count > 0) { objs[o - 1].has = true; objs[o - 1].val = id(sl->item); }
@@ -3417,7 +3420,7 @@ REGISTER("BlockEntity", "get_item_in_slot", BE_get_item_in_slot);
 static union grug_value BE_get_item_damage_in_slot(ARGS) {
     UNUSED;
     struct be* b = be_of(a[0]._id);
-    if (!b) return fail("BlockEntity.get_item_damage_in_slot: not a live block entity");  // SMOKETEST_EXCL: no committed test
+    if (!b) return fail("BlockEntity.get_item_damage_in_slot: not a live block entity");  // SMOKETEST_EXCL_BRANCH: grug never hands out a released block entity, so no committed test can pass one
     struct slot* sl = slot_of(b, a[1]._number);
     // A stack of size 0 is the empty slot every version's isEmpty() reports, so it answers no damage
     // either, as 1.20.6 already does and inventory_slot_edges-Test asserts on every version.
@@ -3427,10 +3430,10 @@ REGISTER("BlockEntity", "get_item_damage_in_slot", BE_get_item_damage_in_slot);
 static union grug_value BE_set_item_damage_in_slot(ARGS) {
     UNUSED;
     struct be* b = be_of(a[0]._id);
-    if (!b) return fail("BlockEntity.set_item_damage_in_slot: not a live block entity");  // SMOKETEST_EXCL: no committed test
+    if (!b) return fail("BlockEntity.set_item_damage_in_slot: not a live block entity");  // SMOKETEST_EXCL_BRANCH: grug never hands out a released block entity, so no committed test can pass one
     struct slot* sl = slot_of(b, a[1]._number);
     // Damage is a whole number in the game (the adapter truncates it to an int); inventory_ops-Test sets whole ones.
-    if (!(is_whole(a[2]._number) && a[2]._number >= 0)) stubbed = true;  // SMOKETEST_EXCL: no committed test
+    if (!(is_whole(a[2]._number) && a[2]._number >= 0)) stubbed = true;  // SMOKETEST_EXCL_BRANCH: no committed test writes a negative, fractional or NaN damage
     if (sl && sl->has) sl->damage = a[2]._number;
     return none();
 }
@@ -3438,7 +3441,7 @@ REGISTER("BlockEntity", "set_item_damage_in_slot", BE_set_item_damage_in_slot);
 static union grug_value BE_set_item_count_in_slot(ARGS) {
     UNUSED;
     struct be* b = be_of(a[0]._id);
-    if (!b) return fail("BlockEntity.set_item_count_in_slot: not a live block entity");  // SMOKETEST_EXCL: no committed test
+    if (!b) return fail("BlockEntity.set_item_count_in_slot: not a live block entity");  // SMOKETEST_EXCL_BRANCH: grug never hands out a released block entity, so no committed test can pass one
     struct slot* sl = slot_of(b, a[1]._number);
     // The adapter reads the slot's stack and changes nothing when there is none: an empty or
     // out-of-range slot has no count to write, so the call is a no-op rather than an err (#2231).
@@ -3446,7 +3449,7 @@ static union grug_value BE_set_item_count_in_slot(ARGS) {
     double count = a[2]._number;
     // Every loader's adapter truncates the count to an int. The committed tests write whole counts,
     // so a fractional one is modelled by that truncation but marks the run stubbed.
-    if (!is_whole(count)) stubbed = true;  // SMOKETEST_EXCL: no committed test writes a fractional count
+    if (!is_whole(count)) stubbed = true;  // SMOKETEST_EXCL_BRANCH: a fractional count would take this, and grug's set_item_count_in_slot takes an int
     // A count of zero or less empties the slot and a positive one writes the stack's own count
     // field, which the save keeps, so it is not clamped to the item's limit (item_stack_save). A
     // count above Integer.MAX_VALUE saturates as every adapter's `(int) count` cast does, so
@@ -3462,9 +3465,9 @@ static double slot_take(struct slot* sl, double amount) {
     // allowed: the wooden pipe asks with the energy it can spend, which can be zero
     // (wooden_pipe_entity-BlockEntity). The adapter truncates a fractional amount to an int, and a
     // negative one behaves differently across the versions, so those mark the test stubbed.
-    if (!(is_whole(amount) && amount >= 0)) stubbed = true;  // SMOKETEST_EXCL: no committed test
+    if (!(is_whole(amount) && amount >= 0)) stubbed = true;  // SMOKETEST_EXCL_BRANCH: no committed test takes a negative, fractional or NaN amount
     double took = amount < sl->count ? amount : sl->count;
-    if (!(took > 0)) took = 0;  // SMOKETEST_EXCL: no mods/coverage test asks for a zero amount
+    if (!(took > 0)) took = 0;  // SMOKETEST_EXCL_BRANCH: a take of zero would take this, and no committed test asks for one
     sl->count -= took;
     if (sl->count <= 0) slot_clear(sl);
     return took;
@@ -3472,7 +3475,7 @@ static double slot_take(struct slot* sl, double amount) {
 static union grug_value BE_take_item_from_slot(ARGS) {
     UNUSED;
     struct be* b = be_of(a[0]._id);
-    if (!b) return fail("BlockEntity.take_item_from_slot: not a live block entity");  // SMOKETEST_EXCL: no committed test
+    if (!b) return fail("BlockEntity.take_item_from_slot: not a live block entity");  // SMOKETEST_EXCL_BRANCH: grug never hands out a released block entity, so no committed test can pass one
     struct slot* sl = slot_of(b, a[1]._number);
     if (!sl || !sl->has) return num(0);
     double took = slot_take(sl, a[2]._number);
@@ -3491,13 +3494,13 @@ REGISTER("BlockEntity", "take_item_from_slot", BE_take_item_from_slot);
 // GrugSlotAccess truncates the slot to an int before it tests the range, so 0.5 asks about slot 0.
 static double jint(double d) {
     // A NaN or an out-of-int slot is clamped as the Java cast does, but no committed test asks about one.
-    if (isnan(d) || d >= 2147483647.0 || d <= -2147483648.0) stubbed = true;  // SMOKETEST_EXCL_BRANCH: no committed test passes a NaN or out-of-int slot to is_slot_insertable or is_slot_extractable
+    if (isnan(d) || d >= 2147483647.0 || d <= -2147483648.0) stubbed = true;
     return isnan(d) ? 0 : d >= 2147483647.0 ? 2147483647.0 : d <= -2147483648.0 ? -2147483648.0 : trunc(d); }
 static bool slot_extractable(const struct be* b, double slot) { return !b->has_extractable || (jint(slot) >= b->ext_first && jint(slot) <= b->ext_last); }
 static union grug_value BE_count_item_in_inventory(ARGS) {
     UNUSED;
     struct be* b = be_of(a[0]._id);
-    if (!b) return fail("BlockEntity.count_item_in_inventory: not a live block entity");  // SMOKETEST_EXCL: no committed test
+    if (!b) return fail("BlockEntity.count_item_in_inventory: not a live block entity");  // SMOKETEST_EXCL_BRANCH: grug never hands out a released block entity, so no committed test can pass one
     double total = 0;
     for (size_t i = 0; i < b->nslots; i++)
         if (b->slots[i].has && b->slots[i].item == a[1]._id && b->slots[i].damage == a[2]._number) total += b->slots[i].count;
@@ -3507,12 +3510,13 @@ REGISTER("BlockEntity", "count_item_in_inventory", BE_count_item_in_inventory);
 static union grug_value BE_extract_item_from_inventory(ARGS) {
     UNUSED;
     struct be* b = be_of(a[0]._id);
-    if (!b) return fail("BlockEntity.extract_item_from_inventory: not a live block entity");  // SMOKETEST_EXCL: no committed test
+    if (!b) return fail("BlockEntity.extract_item_from_inventory: not a live block entity");  // SMOKETEST_EXCL_BRANCH: grug never hands out a released block entity, so no committed test can pass one
     // The loader's extractItemFromInventory takes through removeItem, which fires item_extracted,
     // and this host takes the slot itself without running the hook, so an inventory whose block
     // entity declares it is stubbed.
     if (b->item_extracted) stubbed = true;  // SMOKETEST_EXCL_BRANCH: no committed test extracts from an inventory whose block entity declares item_extracted
-    if (!is_whole(a[2]._number) || !is_whole(a[3]._number)) stubbed = true;  // SMOKETEST_EXCL: no committed test
+    if (!is_whole(a[2]._number)) stubbed = true;  // SMOKETEST_EXCL_BRANCH: no committed test extracts a fractional damage
+    if (!is_whole(a[3]._number)) stubbed = true;  // SMOKETEST_EXCL_BRANCH: no committed test extracts a fractional amount
     double left = a[3]._number, total = 0;
     for (size_t i = 0; i < b->nslots && left > 0; i++)
         if (slot_extractable(b, (double)i) && b->slots[i].has && b->slots[i].item == a[1]._id && b->slots[i].damage == a[2]._number) {
@@ -3527,7 +3531,7 @@ REGISTER("BlockEntity", "extract_item_from_inventory", BE_extract_item_from_inve
 // open everywhere, a declared range is inclusive, a last below the first declares no slot, and
 // declaring again replaces the range. Only legal during init(), like set_power_receiver.
 static union grug_value BIC_set_slots(const union grug_value a[], bool insertable) {
-    if (!cur_init_be) return fail("BlockEntityInitContext: slot ranges are only legal while init() is running");  // SMOKETEST_EXCL: no committed test
+    if (!cur_init_be) return fail("BlockEntityInitContext: slot ranges are only legal while init() is running");  // SMOKETEST_EXCL_BRANCH: a slot-range call outside init() would take this, and grug only offers BlockEntityInitContext during init()
     struct be* b = &bes[cur_init_be - 1];
     if (insertable) { b->has_insertable = true; b->ins_first = a[1]._number; b->ins_last = a[2]._number; }
     else { b->has_extractable = true; b->ext_first = a[1]._number; b->ext_last = a[2]._number; }
@@ -3540,14 +3544,14 @@ REGISTER("BlockEntityInitContext", "set_extractable_slots", BIC_set_extractable_
 static union grug_value BE_is_slot_insertable(ARGS) {
     UNUSED;
     struct be* b = be_of(a[0]._id);
-    if (!b) return fail("BlockEntity.is_slot_insertable: not a live block entity");  // SMOKETEST_EXCL: no committed test
+    if (!b) return fail("BlockEntity.is_slot_insertable: not a live block entity");  // SMOKETEST_EXCL_BRANCH: grug never hands out a released block entity, so no committed test can pass one
     return boolean(!b->has_insertable || (jint(a[1]._number) >= b->ins_first && jint(a[1]._number) <= b->ins_last));
 }
 REGISTER("BlockEntity", "is_slot_insertable", BE_is_slot_insertable);
 static union grug_value BE_is_slot_extractable(ARGS) {
     UNUSED;
     struct be* b = be_of(a[0]._id);
-    if (!b) return fail("BlockEntity.is_slot_extractable: not a live block entity");  // SMOKETEST_EXCL: no committed test
+    if (!b) return fail("BlockEntity.is_slot_extractable: not a live block entity");  // SMOKETEST_EXCL_BRANCH: grug never hands out a released block entity, so no committed test can pass one
     return boolean(slot_extractable(b, a[1]._number));
 }
 REGISTER("BlockEntity", "is_slot_extractable", BE_is_slot_extractable);
@@ -3557,7 +3561,7 @@ REGISTER("BlockEntity", "is_slot_extractable", BE_is_slot_extractable);
 // asked finishes the response when the export returns. A response's error inside the export is
 // re-raised by the asking host function, which is what aborts the test's tick as expect_error needs.
 static bool begin_answer(struct obj* r, const char* method, const char* export_name) {
-    if (!r->open) { fail("%s: the response is only valid during the %s call it was passed to, and that call has returned.", method, export_name); return false; }  // SMOKETEST_EXCL: reached once TestTickContext.notify_neighbors exists (expect_response_*_stale-Test)
+    if (!r->open) { fail("%s: the response is only valid during the %s call it was passed to, and that call has returned.", method, export_name); return false; }
     if (r->has) { fail("%s: %s has already been answered, and a response is answered once.", method, export_name); return false; }
     r->has = true;
     return true;
@@ -3565,7 +3569,7 @@ static bool begin_answer(struct obj* r, const char* method, const char* export_n
 enum { ANS_REFUSE = 1, ANS_SLOT, ANS_CRAFT, ANS_CRAFT_CONSUMED };  // r->z; 0 is unanswered
 static union grug_value Resp_extract_answer(const union grug_value a[], const char* method, int kind) {
     struct obj* r = get_obj(a[0]._id, K_EXTRACT_RESPONSE);
-    if (!r) return fail("%s: not an ExtractResponse", method);  // SMOKETEST_EXCL: no committed test
+    if (!r) return fail("%s: not an ExtractResponse", method);  // SMOKETEST_EXCL_BRANCH: grug type-checks the ExtractResponse, so no committed test can pass another type
     if (!begin_answer(r, method, "extract_item")) return none();
     r->z = kind;
     if (kind == ANS_SLOT) { r->x = a[1]._number; r->y = a[2]._number; }
@@ -3574,14 +3578,14 @@ static union grug_value Resp_extract_answer(const union grug_value a[], const ch
 static union grug_value ER_refuse(ARGS) { UNUSED; return Resp_extract_answer(a, "ExtractResponse.refuse", ANS_REFUSE); }
 static union grug_value ER_give_from_slot(ARGS) { UNUSED; return Resp_extract_answer(a, "ExtractResponse.give_from_slot", ANS_SLOT); }
 static union grug_value ER_give_crafting_result(ARGS) { UNUSED; return Resp_extract_answer(a, "ExtractResponse.give_crafting_result", ANS_CRAFT); }
-static union grug_value ER_give_crafting_result_consumed(ARGS) { UNUSED; return Resp_extract_answer(a, "ExtractResponse.give_crafting_result_consumed", ANS_CRAFT_CONSUMED); }  // SMOKETEST_EXCL: reached once update_recipe_output exists (expect_response_extract_twice_crafting_result_consumed-Test)
+static union grug_value ER_give_crafting_result_consumed(ARGS) { UNUSED; return Resp_extract_answer(a, "ExtractResponse.give_crafting_result_consumed", ANS_CRAFT_CONSUMED); }
 REGISTER("ExtractResponse", "refuse", ER_refuse);
 REGISTER("ExtractResponse", "give_from_slot", ER_give_from_slot);
 REGISTER("ExtractResponse", "give_crafting_result", ER_give_crafting_result);
 REGISTER("ExtractResponse", "give_crafting_result_consumed", ER_give_crafting_result_consumed);
 static union grug_value AR_answer(const union grug_value a[], const char* method, int kind) {
     struct obj* r = get_obj(a[0]._id, K_ADD_RESPONSE);
-    if (!r) return fail("%s: not an AddResponse", method);  // SMOKETEST_EXCL: no committed test
+    if (!r) return fail("%s: not an AddResponse", method);  // SMOKETEST_EXCL_BRANCH: grug type-checks the AddResponse, so no committed test can pass another type
     if (!begin_answer(r, method, "add_item")) return none();
     r->z = kind;
     if (kind == ANS_SLOT) r->x = a[1]._number;
@@ -3596,7 +3600,7 @@ REGISTER("AddResponse", "accept_into_slot", AR_accept_into_slot);
 enum { LIQ_AMOUNT = 1, LIQ_LIQUID, LIQ_NONE };
 static union grug_value Resp_liquid_answer(const union grug_value a[], const char* method, int kind) {
     struct obj* r = get_obj(a[0]._id, K_LIQUID_RESPONSE);
-    if (!r) return fail("%s: not a LiquidResponse", method);  // SMOKETEST_EXCL: grug type-checks the argument
+    if (!r) return fail("%s: not a LiquidResponse", method);  // SMOKETEST_EXCL_BRANCH: grug type-checks the LiquidResponse, so no committed test can pass another type
     if (!begin_answer(r, method, "liquid")) return none();
     r->z = kind;
     if (kind == LIQ_AMOUNT) r->x = a[1]._number;
@@ -3623,7 +3627,7 @@ static bool ask_response(struct be* b, uint64_t fn, enum kind kind, const union 
     all[nargs] = id(rid);
     bool ran = call_export(b->entity, fn, all, nargs + 1, err);
     objs[rid - 1].open = false;
-    if (!ran) return false;  // SMOKETEST_EXCL: no committed test asks a block entity without the export
+    if (!ran) return false;
     // The real host closes the response and answers -1 when the export errors, the error already
     // contained; here the error is raised again so the asking tick aborts, the only way a test can see
     // it. That tick ends there, so the value the call would have answered is never read.
@@ -3647,7 +3651,8 @@ static double insert_into_slot(struct be* b, size_t i, uint64_t item, double dam
     // amount or damage that is not a whole int is not asserted by any test: such a call marks the
     // test stubbed. The limit comes from the toy's item table, which is the same number
     // item_max_stack answers, so an item it has no row for stacks to 64 as the game's own does.
-    if (!is_whole(amount) || amount < 0 || amount > 2147483647.0 || !is_whole(damage)) stubbed = true;  // SMOKETEST_EXCL_BRANCH: no committed test inserts a fractional, negative or NaN amount or damage
+    if (!is_whole(amount) || amount < 0 || amount > 2147483647.0) stubbed = true;  // SMOKETEST_EXCL_BRANCH: no committed test inserts a fractional, negative or NaN amount
+    if (!is_whole(damage)) stubbed = true;  // SMOKETEST_EXCL_BRANCH: no committed test inserts a fractional damage
     const char* nm = objs[item - 1].str;
     double max_stack = item_max_stack(nm);
     struct slot* sl = &b->slots[i];
@@ -3705,7 +3710,7 @@ static union grug_value BE_insert_item_into_inventory(ARGS) {
     if (!is_whole(from_side) || from_side < 0 || from_side > 5)
         return fail("BlockEntity.insert_item_into_inventory: from_side has to be a whole number from 0 to 5, and was %g.", from_side);
     uint64_t self = a[0]._id;
-    if (!be_of(self)) return fail("BlockEntity.insert_item_into_inventory: not a live block entity");  // SMOKETEST_EXCL: no committed test
+    if (!be_of(self)) return fail("BlockEntity.insert_item_into_inventory: not a live block entity");  // SMOKETEST_EXCL_BRANCH: grug never hands out a released block entity, so no committed test can pass one
     double remaining = a[3]._number;
     size_t first = 0, count = 0;
     insert_range(be_of(self), from_side, &first, &count);
@@ -3812,7 +3817,7 @@ REGISTER("BlockEntity", "update_recipe_output", BE_update_recipe_output);
 static union grug_value BE_get_crafting_result_item(ARGS) {
     UNUSED;
     struct be* b = be_of(a[0]._id);
-    if (!b) return fail("BlockEntity.get_crafting_result_item: not a live block entity");  // SMOKETEST_EXCL: no committed test
+    if (!b) return fail("BlockEntity.get_crafting_result_item: not a live block entity");  // SMOKETEST_EXCL_BRANCH: grug never hands out a released block entity, so no committed test can pass one
     uint64_t o = new_obj(K_OPTION);
     if (b->has_result) { objs[o - 1].has = true; objs[o - 1].val = id(item_named(b->res_name)); }
     return id(o);
@@ -3821,7 +3826,7 @@ REGISTER("BlockEntity", "get_crafting_result_item", BE_get_crafting_result_item)
 static union grug_value BE_get_crafting_result_damage(ARGS) {
     UNUSED;
     struct be* b = be_of(a[0]._id);
-    if (!b) return fail("BlockEntity.get_crafting_result_damage: not a live block entity");  // SMOKETEST_EXCL: no committed test
+    if (!b) return fail("BlockEntity.get_crafting_result_damage: not a live block entity");  // SMOKETEST_EXCL_BRANCH: grug never hands out a released block entity, so no committed test can pass one
     return num(b->has_result ? b->res_damage : 0);
 }
 REGISTER("BlockEntity", "get_crafting_result_damage", BE_get_crafting_result_damage);
@@ -3829,7 +3834,7 @@ static union grug_value BE_take_crafting_result(ARGS) {
     UNUSED;
     struct be* b = be_of(a[0]._id);
     if (!b) return fail("BlockEntity.take_crafting_result: not a live block entity");  // SMOKETEST_EXCL_BRANCH: no committed test passes anything but a live block entity
-    if (!b->entity) return fail("BlockEntity.take_crafting_result: the block entity has no crafting result container.");  // SMOKETEST_EXCL_BRANCH: no committed test takes from a block entity that is not a grug one
+    if (!b->entity) return fail("BlockEntity.take_crafting_result: the block entity has no crafting result container.");
     if (!b->has_result) return num(0);
     double want = a[1]._number;
     if (!(want >= 1) || !is_whole(want)) stubbed = true;  // SMOKETEST_EXCL_BRANCH: no committed test takes a fraction, NaN or less than one
@@ -3861,22 +3866,20 @@ REGISTER("BlockEntity", "consume_crafting_ingredients", BE_consume_crafting_ingr
 static union grug_value BE_ask_extract_item(ARGS) {
     UNUSED;
     struct be* b = be_of(a[0]._id);
-    if (!b) return fail("BlockEntity.ask_extract_item: not a live block entity");  // SMOKETEST_EXCL: no committed test
+    if (!b) return fail("BlockEntity.ask_extract_item: not a live block entity");  // SMOKETEST_EXCL_BRANCH: grug never hands out a released block entity, so no committed test can pass one
     struct obj r; bool errored;
     union grug_value args[2] = {num(a[1]._number), boolean(false)};
     uint64_t self = a[0]._id;
     double offered = b->has_result ? b->res_count : 0;  // read before the export, which may craft the next result
     bool ran = ask_response(b, G.be_extract_item, K_EXTRACT_RESPONSE, args, 2, &r, &errored, "extract_item");
-    if (!ran) return num(-1);  // SMOKETEST_EXCL: no committed test asks a block entity without the export
+    if (!ran) return num(-1);
     if (errored) return none();
     b = be_of(self);
-    if (!b) return num(0);  // SMOKETEST_EXCL: no committed test replaces a block entity from inside extract_item
+    if (!b) return num(0);  // SMOKETEST_EXCL_BRANCH: a test that replaces its block entity inside extract_item would take this, and none does
     if (r.z == ANS_SLOT) {
         if (!slot_named_ok(b, r.x, "extract_item")) return none();
-        // SMOKETEST_EXCL_START: reached once extract_item_into exists (response_extract-Test)
         struct slot* sl = &b->slots[(size_t)r.x];
         return num(r.y < sl->count ? r.y : sl->count);
-        // SMOKETEST_EXCL_STOP
     }
     // A crafting result answer offers the cached result's count, or, for a consumed answer, the count the
     // result had when the pipe asked, because the export may have crafted the next one into the holder.
@@ -3908,10 +3911,10 @@ static union grug_value BE_extract_item_into(ARGS) {
     const char* offered_name = b->res_name;
     double offered_damage = b->res_damage;
     bool ran = ask_response(b, G.be_extract_item, K_EXTRACT_RESPONSE, args, 2, &r, &errored, "extract_item");
-    if (!ran) return num(-1);  // SMOKETEST_EXCL_BRANCH: no committed test moves from a block entity without the export
+    if (!ran) return num(-1);
     if (errored) return none();
     b = be_of(self); d = be_of(dest);
-    if (!b || !d) return num(0);  // SMOKETEST_EXCL_BRANCH: no committed test replaces a block entity from inside extract_item
+    if (!b || !d) return num(0);  // SMOKETEST_EXCL_BRANCH: no committed test passes anything but live block entities
     uint64_t item = 0; double damage = 0, taken = 0;
     if (r.z == ANS_SLOT) {
         if (!slot_named_ok(b, r.x, "extract_item")) return none();
@@ -3922,7 +3925,7 @@ static union grug_value BE_extract_item_into(ARGS) {
         if (b->item_extracted) stubbed = true;  // SMOKETEST_EXCL_BRANCH: this host takes the slot without running item_extracted, which the loader's takeItemFromSlot does, and no committed test answers a slot from a block entity that declares it
         taken = slot_take(sl, count);
     } else if (r.z == ANS_CRAFT) {
-        if (!b->has_result) return num(0);  // SMOKETEST_EXCL_BRANCH: no committed test answers a result that is not there
+        if (!b->has_result) return num(0);
         item = item_named(b->res_name); damage = b->res_damage;
         taken = b->res_count;  // the host asks for the whole count it was offered
         b->has_result = false; b->res_count = 0;
@@ -3944,7 +3947,7 @@ REGISTER("BlockEntity", "extract_item_into", BE_extract_item_into);
 static union grug_value BE_add_item(ARGS) {
     UNUSED;
     struct be* b = be_of(a[0]._id);
-    if (!b) return fail("BlockEntity.add_item: not a live block entity");  // SMOKETEST_EXCL: no committed test
+    if (!b) return fail("BlockEntity.add_item: not a live block entity");  // SMOKETEST_EXCL_BRANCH: grug never hands out a released block entity, so no committed test can pass one
     uint64_t self = a[0]._id;
     double count = a[3]._number, remaining = count;
     while (remaining > 0) {
@@ -4002,7 +4005,7 @@ static bool liquid_amount_ok(struct obj* r, double requested, bool fills, char* 
 static union grug_value BE_offer_liquid(ARGS) {
     UNUSED;
     struct be* b = be_of(a[0]._id);
-    if (!b) return fail("BlockEntity.offer_liquid: not a live block entity");  // SMOKETEST_EXCL: no committed test
+    if (!b) return fail("BlockEntity.offer_liquid: not a live block entity");  // SMOKETEST_EXCL_BRANCH: grug never hands out a released block entity, so no committed test can pass one
     const char* liquid = canonical_liquid(a[1]._string);
     if (!liquid) return fail("BlockEntity.offer_liquid: %s is not a liquid. A liquid is named by its still block, such as minecraft:water or minecraft:lava.", a[1]._string);
     if (!isfinite(a[2]._number)) {
@@ -4024,7 +4027,7 @@ REGISTER("BlockEntity", "offer_liquid", BE_offer_liquid);
 static union grug_value offer_here(ARGS, uint64_t fn) {
     UNUSED;
     struct be* b = be_of(a[0]._id);
-    if (!b) return fail("BlockEntity.offer_liquid_here: not a live block entity");  // SMOKETEST_EXCL: no committed test
+    if (!b) return fail("BlockEntity.offer_liquid_here: not a live block entity");  // SMOKETEST_EXCL_BRANCH: grug never hands out a released block entity, so no committed test can pass one
     const char* liquid = canonical_liquid(a[1]._string);
     if (!liquid) return fail("BlockEntity.offer_liquid_here: %s is not a liquid. A liquid is named by its still block, such as minecraft:water or minecraft:lava.", a[1]._string);
     if (!isfinite(a[2]._number)) {
@@ -4048,7 +4051,7 @@ REGISTER("BlockEntity", "offer_liquid_here", BE_offer_liquid_here);
 static union grug_value BE_take_liquid(ARGS) {
     UNUSED;
     struct be* b = be_of(a[0]._id);
-    if (!b) return fail("BlockEntity.take_liquid: not a live block entity");  // SMOKETEST_EXCL: no committed test
+    if (!b) return fail("BlockEntity.take_liquid: not a live block entity");  // SMOKETEST_EXCL_BRANCH: grug never hands out a released block entity, so no committed test can pass one
     if (!isfinite(a[1]._number)) {
         char amount_text[40];
         number_text(a[1]._number, amount_text, sizeof amount_text);
@@ -4067,7 +4070,7 @@ REGISTER("BlockEntity", "take_liquid", BE_take_liquid);
 static union grug_value take_here(ARGS, uint64_t fn) {
     UNUSED;
     struct be* b = be_of(a[0]._id);
-    if (!b) return fail("BlockEntity.take_liquid_here: not a live block entity");  // SMOKETEST_EXCL: no committed test
+    if (!b) return fail("BlockEntity.take_liquid_here: not a live block entity");  // SMOKETEST_EXCL_BRANCH: grug never hands out a released block entity, so no committed test can pass one
     if (!isfinite(a[1]._number)) {
         char amount_text[40];
         number_text(a[1]._number, amount_text, sizeof amount_text);
@@ -4089,7 +4092,7 @@ REGISTER("BlockEntity", "take_liquid_here", BE_take_liquid_here);
 static union grug_value BE_get_liquid(ARGS) {
     UNUSED;
     struct be* b = be_of(a[0]._id);
-    if (!b) return fail("BlockEntity.get_liquid: not a live block entity");  // SMOKETEST_EXCL: no committed test
+    if (!b) return fail("BlockEntity.get_liquid: not a live block entity");  // SMOKETEST_EXCL_BRANCH: grug never hands out a released block entity, so no committed test can pass one
     struct obj r; bool errored;
     uint64_t o = new_obj(K_OPTION);
     if (!ask_response(b, G.be_get_liquid, K_LIQUID_RESPONSE, a, 0, &r, &errored, "get_liquid")) return id(o);
@@ -4104,7 +4107,7 @@ REGISTER("BlockEntity", "get_liquid", BE_get_liquid);
 static union grug_value BE_get_liquid_amount(ARGS) {
     UNUSED;
     struct be* b = be_of(a[0]._id);
-    if (!b) return fail("BlockEntity.get_liquid_amount: not a live block entity");  // SMOKETEST_EXCL: no committed test
+    if (!b) return fail("BlockEntity.get_liquid_amount: not a live block entity");  // SMOKETEST_EXCL_BRANCH: grug never hands out a released block entity, so no committed test can pass one
     struct obj r; bool errored;
     if (!ask_response(b, G.be_get_liquid_amount, K_LIQUID_RESPONSE, a, 0, &r, &errored, "get_liquid_amount")) return num(0);
     if (errored) return none();
@@ -4115,7 +4118,7 @@ REGISTER("BlockEntity", "get_liquid_amount", BE_get_liquid_amount);
 static union grug_value BE_get_liquid_capacity(ARGS) {
     UNUSED;
     struct be* b = be_of(a[0]._id);
-    if (!b) return fail("BlockEntity.get_liquid_capacity: not a live block entity");  // SMOKETEST_EXCL: no committed test
+    if (!b) return fail("BlockEntity.get_liquid_capacity: not a live block entity");  // SMOKETEST_EXCL_BRANCH: grug never hands out a released block entity, so no committed test can pass one
     struct obj r; bool errored;
     if (!ask_response(b, G.be_get_liquid_capacity, K_LIQUID_RESPONSE, a, 0, &r, &errored, "get_liquid_capacity")) return num(0);
     if (errored) return none();
@@ -4131,11 +4134,11 @@ static union grug_value RFC_draw_liquid(ARGS) {
     UNUSED;
     if (!pass_ctx(a, K_FRAME_CTX, "RenderFrameContext.draw_liquid", "render_frame")) return none();  // SMOKETEST_EXCL_BRANCH: no committed test saves a frame context and calls it after the pass, which is the only way this refuses; the Java unit test covers it
     const char* liquid = canonical_liquid(a[1]._string);
-    if (!liquid) return fail("RenderFrameContext.draw_liquid: %s is not a liquid.", a[1]._string);  // SMOKETEST_EXCL: every committed draw_liquid names water or the liquid a tank holds, so no test asks for a name that is not a liquid
+    if (!liquid) return fail("RenderFrameContext.draw_liquid: %s is not a liquid.", a[1]._string);  // SMOKETEST_EXCL_BRANCH: a draw_liquid naming a liquid the host does not know would take this, and every committed call names a known one
     if (!(a[2]._number <= a[5]._number && a[3]._number <= a[6]._number && a[4]._number <= a[7]._number))  // SMOKETEST_EXCL_BRANCH: every committed draw_liquid draws a box the right way round; a test for this refusal would be a new fixture, not a port
         return fail("RenderFrameContext.draw_liquid: The box was not recorded. Its corners have to be the right way round: the first of each pair is the near corner and must be no greater than the second.");  // SMOKETEST_EXCL: as above
-    for (int i = 2; i <= 7; i++)  // SMOKETEST_EXCL_BRANCH: a committed test would have to draw a liquid at a non-finite corner, which no mod does
-        if (!isfinite(a[i]._number)) return fail("RenderFrameContext.draw_liquid: The corners have to be finite, and one was not.");  // SMOKETEST_EXCL: as above
+    for (int i = 2; i <= 7; i++)
+        if (!isfinite(a[i]._number)) return fail("RenderFrameContext.draw_liquid: The corners have to be finite, and one was not.");  // SMOKETEST_EXCL_BRANCH: a draw_liquid at a non-finite corner would take this, and no committed test draws one
     double v[6] = {a[2]._number, a[3]._number, a[4]._number, a[5]._number, a[6]._number, a[7]._number};
     draws_add(&frame_draws, DRAW_LIQUID, liquid, v, 6);
     return none();
@@ -4170,10 +4173,12 @@ static union grug_value RFC_draw_item(ARGS) {
     double damage = a[2]._number, count = a[3]._number;
     if (!is_whole(damage) || damage < 0 || damage > 2147483647.0)  // SMOKETEST_EXCL_BRANCH: every committed draw_item passes a damage of 0, so no test asks for a refused one
         return fail("RenderFrameContext.draw_item: The damage has to be a whole number from 0 to 2147483647, and %g is not one.", damage);  // SMOKETEST_EXCL: as above
-    if (!is_whole(count) || count < 0 || count > 2147483647.0)  // SMOKETEST_EXCL_BRANCH: the only refused count a committed test asks for is 1.5 (coverage_frame_box), so the negative and above-maximum arms have no test
+    if (!is_whole(count))
         return fail("RenderFrameContext.draw_item: The count has to be a whole number from 0 to 2147483647, and %g is not one.", count);
-    for (int i = 4; i <= 6; i++)  // SMOKETEST_EXCL_BRANCH: every committed draw_item passes a finite position, so no test asks for a refused one
-        if (!isfinite(a[i]._number)) return fail("RenderFrameContext.draw_item: The position has to be finite, and one of its coordinates was not.");  // SMOKETEST_EXCL: as above
+    if (count < 0 || count > 2147483647.0)  // SMOKETEST_EXCL_BRANCH: no committed test asks for a negative or above-maximum count
+        return fail("RenderFrameContext.draw_item: The count has to be a whole number from 0 to 2147483647, and %g is not one.", count);  // SMOKETEST_EXCL: as above, the range refusal has no committed test
+    for (int i = 4; i <= 6; i++)
+        if (!isfinite(a[i]._number)) return fail("RenderFrameContext.draw_item: The position has to be finite, and one of its coordinates was not.");  // SMOKETEST_EXCL_BRANCH: a draw_item at a non-finite position would take this, and every committed call passes finite ones
     if (count == 0) return none();  // SMOKETEST_EXCL_BRANCH: every committed draw_item that runs at all asks for at least one copy
     double v[6] = {damage, count, a[4]._number, a[5]._number, a[6]._number, 0};
     draws_add(&frame_draws, DRAW_ITEM, item->str, v, 5);
@@ -4184,7 +4189,7 @@ REGISTER("RenderFrameContext", "draw_item", RFC_draw_item);
 static union grug_value TTC_tick_block_entity(ARGS) {
     UNUSED;
     struct be* b = be_of(a[1]._id);
-    if (!b) return fail("TestTickContext.tick_block_entity: not a live block entity");  // SMOKETEST_EXCL_BRANCH: tick_block_entity is only called with a live BlockEntity grug holds, so the not-live report cannot be taken
+    if (!b) return fail("TestTickContext.tick_block_entity: not a live block entity");
     if (!b->entity) return fail("Only a grug block entity has a tick to run");
     double n = a[2]._number;
     if (!is_whole(n) || n < 0 || n > 2147483647.0) return fail("The ticks have to be a whole number from 0 to 2147483647");
@@ -4277,7 +4282,7 @@ REGISTER("TestTickContext", "notify_neighbors", TTC_notify_neighbors);
 static union grug_value BE_set_saved_number(ARGS) {
     UNUSED;
     struct be* b = be_of(a[0]._id);
-    if (!b) return fail("BlockEntity.set_saved_number: not a live block entity");  // SMOKETEST_EXCL: no committed test
+    if (!b) return fail("BlockEntity.set_saved_number: not a live block entity");  // SMOKETEST_EXCL_BRANCH: grug never hands out a released block entity, so no committed test can pass one
     if (!b->entity) return fail("Only a grug block entity saves numbers");  // expect_*_saved_*_on_a_chest-Test
     for (size_t i = 0; i < b->nnums; i++) if (!strcmp(b->nums[i].k, a[1]._string)) { b->nums[i].v = a[2]._number; return none(); }
     b->nums = xrealloc(b->nums, (b->nnums + 1) * sizeof *b->nums);
@@ -4289,7 +4294,7 @@ REGISTER("BlockEntity", "set_saved_number", BE_set_saved_number);
 static union grug_value BE_get_saved_number(ARGS) {
     UNUSED;
     struct be* b = be_of(a[0]._id);
-    if (!b) return fail("BlockEntity.get_saved_number: not a live block entity");  // SMOKETEST_EXCL: no committed test
+    if (!b) return fail("BlockEntity.get_saved_number: not a live block entity");  // SMOKETEST_EXCL_BRANCH: grug never hands out a released block entity, so no committed test can pass one
     if (!b->entity) return fail("Only a grug block entity saves numbers");  // expect_*_saved_*_on_a_chest-Test
     for (size_t i = 0; i < b->nnums; i++) if (!strcmp(b->nums[i].k, a[1]._string)) return num(b->nums[i].v);
     return num(0);
@@ -4304,7 +4309,7 @@ REGISTER("BlockEntity", "get_saved_number", BE_get_saved_number);
 static union grug_value BE_redraw(ARGS) {
     UNUSED;
     struct be* b = be_of(a[0]._id);
-    if (!b) return fail("BlockEntity.redraw: not a live block entity");  // SMOKETEST_EXCL: no committed test
+    if (!b) return fail("BlockEntity.redraw: not a live block entity");  // SMOKETEST_EXCL_BRANCH: grug never hands out a released block entity, so no committed test can pass one
     if (!b->entity) return fail("redraw: Only a grug block entity has a render function to draw again.");
     b->chunk_dirty = true;  // the client builds the block's geometry again on its next frame
     b->client_send_owed = true;  // the redraw carries the saved numbers even for a block that draws none
@@ -4321,7 +4326,8 @@ static union grug_value TTC_client_saved_number(ARGS) {
     UNUSED;
     struct be* b = be_of(a[1]._id);
     double v = 0;
-    for (size_t i = 0; b && i < b->nclient_nums; i++) if (!strcmp(b->client_nums[i].k, a[2]._string)) v = b->client_nums[i].v;  // SMOKETEST_EXCL_BRANCH: no committed test asks about a block entity that is gone
+    if (b)  // SMOKETEST_EXCL_BRANCH: a call about a block entity that is gone would take this, and no committed test makes one
+        for (size_t i = 0; i < b->nclient_nums; i++) if (!strcmp(b->client_nums[i].k, a[2]._string)) v = b->client_nums[i].v;
     return num(v);
 }
 REGISTER("TestTickContext", "client_saved_number", TTC_client_saved_number);
@@ -4365,7 +4371,7 @@ static struct record* record_at(struct be* b, const char* name, double index) {
 static union grug_value BE_get_saved_list_size(ARGS) {
     UNUSED;
     struct be* b = be_of(a[0]._id);
-    if (!b) return fail("BlockEntity.get_saved_list_size: not a live block entity");  // SMOKETEST_EXCL: no committed test
+    if (!b) return fail("BlockEntity.get_saved_list_size: not a live block entity");  // SMOKETEST_EXCL_BRANCH: grug never hands out a released block entity, so no committed test can pass one
     if (!b->entity) return fail("Only a grug block entity saves lists");  // expect_*_saved_*_on_a_chest-Test
     struct list* l = find_list(b, a[1]._string);
     return num(l ? (double)l->nr : 0);
@@ -4374,7 +4380,7 @@ REGISTER("BlockEntity", "get_saved_list_size", BE_get_saved_list_size);
 static union grug_value BE_append_saved_list_record(ARGS) {
     UNUSED;
     struct be* b = be_of(a[0]._id);
-    if (!b) return fail("BlockEntity.append_saved_list_record: not a live block entity");  // SMOKETEST_EXCL: no committed test
+    if (!b) return fail("BlockEntity.append_saved_list_record: not a live block entity");  // SMOKETEST_EXCL_BRANCH: grug never hands out a released block entity, so no committed test can pass one
     if (!b->entity) return fail("Only a grug block entity saves lists");
     struct list* l = find_list(b, a[1]._string);
     if (!l) {
@@ -4391,24 +4397,22 @@ REGISTER("BlockEntity", "append_saved_list_record", BE_append_saved_list_record)
 static union grug_value BE_remove_saved_list_record(ARGS) {
     UNUSED;
     struct be* b = be_of(a[0]._id);
-    if (!b) return fail("BlockEntity.remove_saved_list_record: not a live block entity");  // SMOKETEST_EXCL: no committed test
+    if (!b) return fail("BlockEntity.remove_saved_list_record: not a live block entity");  // SMOKETEST_EXCL_BRANCH: grug never hands out a released block entity, so no committed test can pass one
     if (!b->entity) return fail("Only a grug block entity saves lists");
     struct record* r = record_at(b, a[1]._string, a[2]._number);
     if (!r) return none();
-    // SMOKETEST_EXCL_START: reached once a test that removes a record can run, the committed ones needing entries the smoketest lacks
     struct list* l = find_list(b, a[1]._string);
     for (size_t j = 0; j < r->nn; j++) free(r->n[j].k);
     free(r->n);
     memmove(r, r + 1, (size_t)(l->r + l->nr - (r + 1)) * sizeof *r);
     l->nr--;
     return none();
-    // SMOKETEST_EXCL_STOP
 }
 REGISTER("BlockEntity", "remove_saved_list_record", BE_remove_saved_list_record);
 static union grug_value BE_get_saved_list_number(ARGS) {
     UNUSED;
     struct be* b = be_of(a[0]._id);
-    if (!b) return fail("BlockEntity.get_saved_list_number: not a live block entity");  // SMOKETEST_EXCL: no committed test
+    if (!b) return fail("BlockEntity.get_saved_list_number: not a live block entity");  // SMOKETEST_EXCL_BRANCH: grug never hands out a released block entity, so no committed test can pass one
     if (!b->entity) return fail("Only a grug block entity saves lists");
     struct record* r = record_at(b, a[1]._string, a[2]._number);
     if (!r) return none();
@@ -4419,7 +4423,7 @@ REGISTER("BlockEntity", "get_saved_list_number", BE_get_saved_list_number);
 static union grug_value BE_set_saved_list_number(ARGS) {
     UNUSED;
     struct be* b = be_of(a[0]._id);
-    if (!b) return fail("BlockEntity.set_saved_list_number: not a live block entity");  // SMOKETEST_EXCL: no committed test
+    if (!b) return fail("BlockEntity.set_saved_list_number: not a live block entity");  // SMOKETEST_EXCL_BRANCH: grug never hands out a released block entity, so no committed test can pass one
     if (!b->entity) return fail("Only a grug block entity saves lists");  // expect_*_saved_*_on_a_chest-Test
     struct record* r = record_at(b, a[1]._string, a[2]._number);
     if (!r) return none();
@@ -4460,7 +4464,7 @@ static bool item_known(const char* name) {
 static union grug_value BE_set_saved_list_item(ARGS) {
     UNUSED;
     struct be* b = be_of(a[0]._id);
-    if (!b) return fail("BlockEntity.set_saved_list_item: not a live block entity");  // SMOKETEST_EXCL: no committed test
+    if (!b) return fail("BlockEntity.set_saved_list_item: not a live block entity");  // SMOKETEST_EXCL_BRANCH: grug never hands out a released block entity, so no committed test can pass one
     if (!b->entity) return fail("Only a grug block entity saves lists");
     struct obj* item = get_obj(a[3]._id, K_ITEM);
     if (!item) return fail("BlockEntity.set_saved_list_item: not an Item");  // SMOKETEST_EXCL_BRANCH: grug type-checks the argument, so a test cannot pass anything but an Item
@@ -4474,7 +4478,7 @@ REGISTER("BlockEntity", "set_saved_list_item", BE_set_saved_list_item);
 static union grug_value BE_get_saved_list_item(ARGS) {
     UNUSED;
     struct be* b = be_of(a[0]._id);
-    if (!b) return fail("BlockEntity.get_saved_list_item: not a live block entity");  // SMOKETEST_EXCL: no committed test
+    if (!b) return fail("BlockEntity.get_saved_list_item: not a live block entity");  // SMOKETEST_EXCL_BRANCH: grug never hands out a released block entity, so no committed test can pass one
     if (!b->entity) return fail("Only a grug block entity saves lists");  // expect_*_saved_*_on_a_chest-Test
     struct record* r = record_at(b, a[1]._string, a[2]._number);
     uint64_t o = new_obj(K_OPTION);
@@ -4489,7 +4493,7 @@ REGISTER("BlockEntity", "get_saved_list_item", BE_get_saved_list_item);
 static union grug_value BE_set_saved_string(ARGS) {
     UNUSED;
     struct be* b = be_of(a[0]._id);
-    if (!b) return fail("BlockEntity.set_saved_string: not a live block entity");  // SMOKETEST_EXCL: no committed test
+    if (!b) return fail("BlockEntity.set_saved_string: not a live block entity");  // SMOKETEST_EXCL_BRANCH: grug never hands out a released block entity, so no committed test can pass one
     if (!b->entity) return fail("Only a grug block entity saves text");  // saved_strings_on_a_chest-Test
     for (size_t i = 0; i < b->nstrs; i++) if (!strcmp(b->strs[i].k, a[1]._string)) {
         free(b->strs[i].v);
@@ -4505,7 +4509,7 @@ REGISTER("BlockEntity", "set_saved_string", BE_set_saved_string);
 static union grug_value BE_get_saved_string(ARGS) {
     UNUSED;
     struct be* b = be_of(a[0]._id);
-    if (!b) return fail("BlockEntity.get_saved_string: not a live block entity");  // SMOKETEST_EXCL: no committed test
+    if (!b) return fail("BlockEntity.get_saved_string: not a live block entity");  // SMOKETEST_EXCL_BRANCH: grug never hands out a released block entity, so no committed test can pass one
     if (!b->entity) return fail("Only a grug block entity saves text");  // saved_strings_on_a_chest-Test
     uint64_t o = new_obj(K_OPTION);
     for (size_t i = 0; i < b->nstrs; i++) if (!strcmp(b->strs[i].k, a[1]._string)) {
@@ -4519,7 +4523,7 @@ REGISTER("BlockEntity", "get_saved_string", BE_get_saved_string);
 static union grug_value BE_set_saved_list_string(ARGS) {
     UNUSED;
     struct be* b = be_of(a[0]._id);
-    if (!b) return fail("BlockEntity.set_saved_list_string: not a live block entity");  // SMOKETEST_EXCL: no committed test
+    if (!b) return fail("BlockEntity.set_saved_list_string: not a live block entity");  // SMOKETEST_EXCL_BRANCH: grug never hands out a released block entity, so no committed test can pass one
     if (!b->entity) return fail("Only a grug block entity saves lists");  // saved_strings_on_a_chest-Test
     struct record* r = record_at(b, a[1]._string, a[2]._number);
     if (r) { free(r->text); r->text = xstrdup(a[3]._string); }
@@ -4529,7 +4533,7 @@ REGISTER("BlockEntity", "set_saved_list_string", BE_set_saved_list_string);
 static union grug_value BE_get_saved_list_string(ARGS) {
     UNUSED;
     struct be* b = be_of(a[0]._id);
-    if (!b) return fail("BlockEntity.get_saved_list_string: not a live block entity");  // SMOKETEST_EXCL: no committed test
+    if (!b) return fail("BlockEntity.get_saved_list_string: not a live block entity");  // SMOKETEST_EXCL_BRANCH: grug never hands out a released block entity, so no committed test can pass one
     if (!b->entity) return fail("Only a grug block entity saves lists");  // saved_strings_on_a_chest-Test
     struct record* r = record_at(b, a[1]._string, a[2]._number);
     uint64_t o = new_obj(K_OPTION);
@@ -5844,9 +5848,9 @@ static union grug_value OverlayWorldContext_report_number(ARGS) {
     // reported instead. No committed mod asks for either, because an err raised in render_world
     // fails its own test run, so the refusals are covered by HostFunctionsWorldOverlayContextTest
     // in the Java unit tests.
-    if (!a[1]._string[0]) return fail("OverlayWorldContext.report_number: The name has to be a name a test can read the report back with, and was empty.");  // SMOKETEST_EXCL: no committed mod reports from render_world with a name a test cannot ask for
-    if (!isfinite(a[2]._number)) return fail("OverlayWorldContext.report_number: The value has to be finite, and was not.");  // SMOKETEST_EXCL: no committed mod reports a value that is not finite
-    if (!world_pass_mod) return fail("OverlayWorldContext.report_number: The overlay is not one of a mod, so it has no tests to report to.");  // SMOKETEST_EXCL: ask_world_overlays sets the mod for every world pass it opens
+    if (!a[1]._string[0]) return fail("OverlayWorldContext.report_number: The name has to be a name a test can read the report back with, and was empty.");  // SMOKETEST_EXCL_BRANCH: an empty report name would take this, and every committed mod names what it reports
+    if (!isfinite(a[2]._number)) return fail("OverlayWorldContext.report_number: The value has to be finite, and was not.");  // SMOKETEST_EXCL_BRANCH: a NaN or infinite report value would take this, and no committed mod reports one
+    if (!world_pass_mod) return fail("OverlayWorldContext.report_number: The overlay is not one of a mod, so it has no tests to report to.");  // SMOKETEST_EXCL_BRANCH: a report from a pass with no mod would take this, and ask_world_overlays sets the mod for every pass
     report_number_value(world_pass_mod, a[1]._string, a[2]._number);
     return none();
 }
@@ -5934,7 +5938,9 @@ static union grug_value Config_bool(ARGS) {
     UNUSED;
     const struct mod_option* option = config_option(a, "Config.bool");
     if (!option) return boolean(false);
-    return boolean(!strcmp(option->type, "boolean") && !strcmp(option->def, "true"));  // SMOKETEST_EXCL_BRANCH: the coverage mod's only boolean option declares default true, and a test cannot change about.json, so the second comparison's false arm cannot be taken
+    if (strcmp(option->type, "boolean")) return boolean(false);
+    if (strcmp(option->def, "true")) return boolean(false);  // SMOKETEST_EXCL_BRANCH: the coverage mod's only boolean option declares default true, and a test cannot change about.json, so the false answer has no committed test
+    return boolean(true);
 }
 REGISTER("Config", "bool", Config_bool);
 static union grug_value Config_number(ARGS) {
@@ -5988,7 +5994,7 @@ static union grug_value hf_gui(ARGS) {
 REGISTER(NULL, "gui", hf_gui);
 static struct gui* gui_of(uint64_t h, const char* who) {
     struct obj* o = get_obj(h, K_GUI);
-    if (!o) { fail("%s: not a GUI", who); return NULL; }  // SMOKETEST_EXCL: no committed test passes anything but a GUI
+    if (!o) { fail("%s: not a GUI", who); return NULL; }  // SMOKETEST_EXCL_BRANCH: grug type-checks the GUI argument, so no committed test can pass another object
     return &guis[(size_t)o->x];
 }
 static bool gui_full(size_t n, const char* who, const char* what) {
@@ -6026,10 +6032,10 @@ REGISTER("GUI", "add_player_inventory", GUI_add_player_inventory);
 static union grug_value GUI_add_text(ARGS) {
     UNUSED;
     struct gui* gu = gui_of(a[0]._id, "GUI.add_text");
-    if (gu && !get_obj(a[4]._id, K_COLOR)) return fail("GUI.add_text: not a color");  // SMOKETEST_EXCL: no committed test passes anything but a Color; Java checks the handle before the cap and the text
     if (!gu) return none();  // SMOKETEST_EXCL_BRANCH: grug type-checks a GUI and the host frees none within a test, so gui_of never answers NULL here
+    if (!get_obj(a[4]._id, K_COLOR)) return fail("GUI.add_text: not a color");  // SMOKETEST_EXCL_BRANCH: no committed test passes anything but a Color, and Java checks the handle before the cap and the text
     if (gui_full(gu->ntexts, "GUI.add_text", "texts")) return none();
-    if (strlen(a[1]._string) > (1u << 20)) return fail("GUI.add_text: A GUI's text is at most 1048576 bytes long, so this one of %zu bytes is not added.", strlen(a[1]._string));  // SMOKETEST_EXCL: no committed test adds a megabyte of text
+    if (strlen(a[1]._string) > (1u << 20)) return fail("GUI.add_text: A GUI's text is at most 1048576 bytes long, so this one of %zu bytes is not added.", strlen(a[1]._string));  // SMOKETEST_EXCL_BRANCH: a call adding a megabyte of text would take this, and no committed test does
     gu->ntexts++;
     return none();
 }
@@ -6037,9 +6043,9 @@ REGISTER("GUI", "add_text", GUI_add_text);
 static union grug_value GUI_open(ARGS) {
     UNUSED;
     struct gui* gu = gui_of(a[0]._id, "GUI.open");
-    if (!gu) return none();  // SMOKETEST_EXCL: gui_of raised already
+    if (!gu) return none();  // SMOKETEST_EXCL_BRANCH: gui_of already raised for a non-GUI, so only another object type could take this
     struct be* b = be_of(a[2]._id);
-    if (!b) return fail("GUI.open: not a live block entity");  // SMOKETEST_EXCL: no committed test
+    if (!b) return fail("GUI.open: not a live block entity");  // SMOKETEST_EXCL_BRANCH: grug never hands out a released block entity, so no committed test can pass one
     for (size_t i = 0; i < gu->ngrids; i++)
         for (long k = 0; k < 9; k++) {
             long slot = (int32_t)((uint32_t)gu->grid_start[i] + (uint32_t)k);  // int addition wraps in Java
@@ -6119,8 +6125,8 @@ REGISTER("TestTickContext", "screen_width", TTC_screen_width);
 // clear_carried_item empties it, and get_carried_item answers it or an empty Option.
 static union grug_value TTC_set_carried_item(ARGS) {
     UNUSED;
-    if (!get_obj(a[1]._id, K_ITEM)) return fail("TestTickContext.set_carried_item: not an Item");  // SMOKETEST_EXCL: no committed test
-    if (!screen_is_open) return none();  // SMOKETEST_EXCL: every committed caller has a screen open
+    if (!get_obj(a[1]._id, K_ITEM)) return fail("TestTickContext.set_carried_item: not an Item");  // SMOKETEST_EXCL_BRANCH: grug type-checks the item argument, so no committed test can pass another type
+    if (!screen_is_open) return none();  // SMOKETEST_EXCL_BRANCH: a set_carried_item with no screen open would take this, and every committed caller has one
     carried_has = true; carried_item = a[1]._id; carried_count = 1; carried_damage = 0;
     return none();
 }
@@ -6137,22 +6143,26 @@ REGISTER("TestTickContext", "get_carried_item", TTC_get_carried_item);
 
 // Why TestTickContext.click_screen refuses a press, or false (HostFunctions.screenClickProblem and
 // GrugScreenCalls.buttonProblem, whose MAX_BUTTON is 2).
-// SMOKETEST_EXCL_START: no committed test presses with a bad button or position; selftest.c checks the helper
 static bool click_problem(double x, double y, double button, char* out, size_t cap) {
-    if (!isfinite(x) || !isfinite(y)) { snprintf(out, cap, "The position has to be finite."); return true; }
-    if (!isfinite(button)) { snprintf(out, cap, "The button has to be finite."); return true; }
-    if (button != floor(button) || button < 0 || button > 2) {
+    if (!isfinite(x) || !isfinite(y)) { snprintf(out, cap, "The position has to be finite."); return true; }  // SMOKETEST_EXCL_BRANCH: no committed test presses with a non-finite position; selftest.c checks the helper
+    if (!isfinite(button)) { snprintf(out, cap, "The button has to be finite."); return true; }  // SMOKETEST_EXCL_BRANCH: no committed test presses with a non-finite button; selftest.c checks the helper
+    if (button != floor(button) || button < 0 || button > 2) {  // SMOKETEST_EXCL_BRANCH: no committed test presses with a bad button; selftest.c checks the helper
+        // SMOKETEST_EXCL_START: no committed test presses with a bad button; selftest.c checks the helper
         char t[400];
         double_text(button, t, sizeof t);
         snprintf(out, cap, "The button has to be a whole number from 0 to 2, where 0 is the left button, 1 the right and 2 the middle, and was %s.", t);
         return true;
+        // SMOKETEST_EXCL_STOP
     }
     return false;
 }
-// SMOKETEST_EXCL_STOP
-// SMOKETEST_EXCL_START: the committed presses all land on the centre of a slot; selftest.c checks the square's edges
-static bool slot_hovered(double mx, double my, double sx, double sy) { return mx >= sx - 1 && mx < sx + 17 && my >= sy - 1 && my < sy + 17; }
-// SMOKETEST_EXCL_STOP
+static bool slot_hovered(double mx, double my, double sx, double sy) {
+    if (!(mx >= sx - 1)) return false;  // SMOKETEST_EXCL_BRANCH: a press one pixel left of the slot would take this; every committed press lands on the centre of a slot, and selftest.c checks the square's edges
+    if (!(mx < sx + 17)) return false;
+    if (!(my >= sy - 1)) return false;  // SMOKETEST_EXCL_BRANCH: a press one pixel above the slot would take this; every committed press lands on the centre of a slot, and selftest.c checks the square's edges
+    if (!(my < sy + 17)) return false;  // SMOKETEST_EXCL_BRANCH: a press one pixel below the slot would take this; every committed press lands on the centre of a slot, and selftest.c checks the square's edges
+    return true;
+}
 // A press the open screen's overlays were asked for, and whether one took it (#615, #863). The
 // overlay section below owns the pass; this is only its entry from the screen's own press path.
 static bool overlay_click_taken(double x, double y, double button);
@@ -6169,10 +6179,10 @@ static bool overlay_click_taken(double x, double y, double button);
 static union grug_value TTC_click_screen(ARGS) {
     UNUSED;
     char msg[600];
-    if (click_problem(a[1]._number, a[2]._number, a[3]._number, msg, sizeof msg)) return fail("TestTickContext.click_screen: %s", msg);  // SMOKETEST_EXCL: see click_problem
+    if (click_problem(a[1]._number, a[2]._number, a[3]._number, msg, sizeof msg)) return fail("TestTickContext.click_screen: %s", msg);  // SMOKETEST_EXCL_BRANCH: a non-finite position or a bad button would take this; selftest.c checks click_problem, and no committed press does
     if (overlay_click_taken(a[1]._number, a[2]._number, a[3]._number)) return boolean(true);
     if (mod_screen_open()) return boolean(mod_screen_click(a[1]._number, a[2]._number, a[3]._number));
-    if (!screen_is_open) { stubbed = true; return boolean(false); }  // SMOKETEST_EXCL: every committed click that passes has a screen open
+    if (!screen_is_open) { stubbed = true; return boolean(false); }  // SMOKETEST_EXCL_BRANCH: a click_screen with no screen open would take this, and no committed click does
     struct be* b = be_of(screen_be);
     if (!b) { stubbed = true; return boolean(false); }  // the player's inventory screen has no block entity, and the vanilla slot overlay-Test presses on it is not modelled, so that run is STUBBED
     double mx = a[1]._number - gui_geometry(0), my = a[2]._number - gui_geometry(1);
@@ -6188,20 +6198,25 @@ static union grug_value TTC_click_screen(ARGS) {
         }
     } else {
         struct gui* gu = &guis[screen_gui];
-        for (size_t g = 0; g < gu->ngrids && !hit; g++)  // SMOKETEST_EXCL_BRANCH: every committed press hits a slot of the first grid, so no loop runs out of grids
-            for (int k = 0; k < 9 && !hit; k++) {  // SMOKETEST_EXCL_BRANCH: the committed presses hit slot 0 of the grid, so the nine slots never run out
+        for (size_t g = 0; g < gu->ngrids; g++) {
+            if (hit) break;  // SMOKETEST_EXCL_BRANCH: every committed press hits a slot of the first grid, so a second grid is never asked
+            for (int k = 0; k < 9; k++) {  // SMOKETEST_EXCL_BRANCH: the committed presses hit slot 0 of the grid, so the nine slots never run out
+                if (hit) break;
                 double sx = gu->grid_x[g] + (k % 3) * 18, sy = gu->grid_y[g] + (k / 3) * 18;
                 if (slot_hovered(mx, my, sx, sy)) hit = slot_of(b, (double)(int32_t)((uint32_t)gu->grid_start[g] + (uint32_t)k));
             }
+        }
     }
     if (a[3]._number != 0 || !hit) { stubbed = true; return boolean(false); }  // SMOKETEST_EXCL_BRANCH: the committed presses are all left clicks on a slot
     if (!carried_has && hit->has) {
         carried_has = true; carried_item = hit->item; carried_count = hit->count; carried_damage = hit->damage;
         slot_clear(hit);
-    } else if (carried_has && !hit->has) {  // SMOKETEST_EXCL_BRANCH: the remaining arm is a carried stack pressed on a slot that already holds one, the unmodelled case line 6150 excludes; no committed test presses it
-        hit->has = true; hit->item = carried_item; hit->count = carried_count; hit->damage = carried_damage;
-        carried_has = false;
-    } else if (carried_has) stubbed = true;  // SMOKETEST_EXCL: a carried stack over a full slot swaps or merges, and no committed test presses one
+    } else if (carried_has) {
+        if (!hit->has) {  // SMOKETEST_EXCL_BRANCH: a carried stack pressed on a slot that already holds one is the unmodelled case above, and no committed test presses it
+            hit->has = true; hit->item = carried_item; hit->count = carried_count; hit->damage = carried_damage;
+            carried_has = false;
+        } else stubbed = true;  // SMOKETEST_EXCL: a carried stack over a full slot swaps or merges, and no committed test presses one
+    }
     if (b->item_inserted) stubbed = true;  // SMOKETEST_EXCL_BRANCH: whether a slot click runs item_inserted is the loader's, and no committed block with a screen declares it
     return boolean(false);
 }
@@ -6347,7 +6362,6 @@ static bool nbt_is_index(const char* p, size_t n) {
     for (size_t i = 0; i < n; i++) if (p[i] < '0' || p[i] > '9') return false;
     return true;
 }
-// SMOKETEST_EXCL_START: the validation helpers are reached by selftest.c, which proves every message against GrugBlockEntityNbt; no committed test stages a bad type, value or path
 // Why a dotted path is not a path (the Java parsePath messages), or false when it is one.
 static bool nbt_path_problem(const char* path, char* out, size_t cap) {
     bool prev_index = false, first = true;
@@ -6355,15 +6369,17 @@ static bool nbt_path_problem(const char* path, char* out, size_t cap) {
     for (;;) {
         const char* dot = strchr(p, '.');
         size_t n = dot ? (size_t)(dot - p) : strlen(p);
-        if (!n) { snprintf(out, cap, "The path \"%s\" has an empty part.", path); return true; }
+        if (!n) { snprintf(out, cap, "The path \"%s\" has an empty part.", path); return true; }  // SMOKETEST_EXCL_BRANCH: no committed test stages a path with an empty part
         bool idx = nbt_is_index(p, n);
-        if (idx && (first || prev_index)) { snprintf(out, cap, "The path \"%s\" has an index that does not follow a key.", path); return true; }
-        if (idx && n > 9) { snprintf(out, cap, "The index %.*s in the path \"%s\" is too large.", (int)n, p, path); return true; }
+        if (idx) {
+            if (first || prev_index) { snprintf(out, cap, "The path \"%s\" has an index that does not follow a key.", path); return true; }  // SMOKETEST_EXCL_BRANCH: no committed test stages a path with an index that does not follow a key
+            if (n > 9) { snprintf(out, cap, "The index %.*s in the path \"%s\" is too large.", (int)n, p, path); return true; }  // SMOKETEST_EXCL_BRANCH: no committed test stages an index longer than nine digits
+        }
         prev_index = idx; first = false;
         if (!dot) break;
         p = dot + 1;
     }
-    if (prev_index) { snprintf(out, cap, "The path \"%s\" has to end in a key, not an index.", path); return true; }
+    if (prev_index) { snprintf(out, cap, "The path \"%s\" has to end in a key, not an index.", path); return true; }  // SMOKETEST_EXCL_BRANCH: no committed test stages a path that ends in an index
     return false;
 }
 // Why a value does not fit its NBT type (the Java checkValue message), or false when it does.
@@ -6374,17 +6390,18 @@ static bool nbt_value_problem(const char* type, double v, char* out, size_t cap)
     else if (!strcmp(type, "int")) { lo = -2147483648.0; hi = 2147483647.0; }
     else if (!strcmp(type, "long")) { lo = -9223372036854775808.0; hi = 9223372036854775807.0; }
     else return false;
-    if (v == rint(v) && v >= lo && v <= hi) return false;
+    if (v == rint(v)) {
+        if (v >= lo && v <= hi) return false;  // SMOKETEST_EXCL_BRANCH: no committed test stages a whole value outside its type's range, so the refusal to accept it is never taken
+    }
     char vt[64], lot[32], hit[32];
     double_text(v, vt, sizeof vt);
     snprintf(lot, sizeof lot, "%.0f", lo);
     // Java casts the bounds to long, which saturates 2^63 to Long.MAX_VALUE
-    snprintf(hit, sizeof hit, "%s", !strcmp(type, "long") ? "9223372036854775807" : "");
-    if (!hit[0]) snprintf(hit, sizeof hit, "%.0f", hi);
+    snprintf(hit, sizeof hit, "%s", !strcmp(type, "long") ? "9223372036854775807" : "");  // SMOKETEST_EXCL_BRANCH: no committed test stages an out-of-range long, so the long arm is never taken
+    if (!hit[0]) snprintf(hit, sizeof hit, "%.0f", hi);  // SMOKETEST_EXCL_BRANCH: no committed test stages an out-of-range long, so the long max is never read
     snprintf(out, cap, "A %s has to be a whole number from %s to %s, not %s.", type, lot, hit, vt);
     return true;
 }
-// SMOKETEST_EXCL_STOP
 struct nbt_edit { size_t be; char* path; double value; bool is_item; uint64_t item; };
 static struct nbt_edit* nbt_staged;
 static size_t nnbt_staged, capnbt_staged;
@@ -6399,13 +6416,13 @@ static void nbt_stage(struct be* b, const char* path, double value, bool is_item
 static union grug_value TTC_set_nbt_number(ARGS) {
     UNUSED;
     struct be* b = be_of(a[1]._id);
-    if (!b) return fail("TestTickContext.set_nbt_number: not a live block entity");  // SMOKETEST_EXCL: no committed test
+    if (!b) return fail("TestTickContext.set_nbt_number: not a live block entity");  // SMOKETEST_EXCL_BRANCH: grug never hands out a released block entity, so no committed test can pass one
     const char* type = a[3]._string;
     char msg[512];
     if (strcmp(type, "byte") && strcmp(type, "short") && strcmp(type, "int") && strcmp(type, "long") && strcmp(type, "float") && strcmp(type, "double"))
-        return fail("TestTickContext.set_nbt_number: The type has to be one of [byte, short, int, long, float, double], not \"%s\".", type);  // SMOKETEST_EXCL: no committed test stages a bad type
-    if (nbt_value_problem(type, a[4]._number, msg, sizeof msg)) return fail("TestTickContext.set_nbt_number: %s", msg);  // SMOKETEST_EXCL: no committed test stages a bad value
-    if (nbt_path_problem(a[2]._string, msg, sizeof msg)) return fail("TestTickContext.set_nbt_number: %s", msg);  // SMOKETEST_EXCL: no committed test stages a bad path
+        return fail("TestTickContext.set_nbt_number: The type has to be one of [byte, short, int, long, float, double], not \"%s\".", type);
+    if (nbt_value_problem(type, a[4]._number, msg, sizeof msg)) return fail("TestTickContext.set_nbt_number: %s", msg);
+    if (nbt_path_problem(a[2]._string, msg, sizeof msg)) return fail("TestTickContext.set_nbt_number: %s", msg);  // SMOKETEST_EXCL_BRANCH: a staged edit with a bad path would take this, and no committed test stages one
     // The loader's putFloat narrows a declared float to 32 bits, as Float.parseFloat does, so a
     // saved number written as one reads back the float and not the double the script asked for.
     double value = !strcmp(type, "float") ? (double)(float)a[4]._number : a[4]._number;
@@ -6416,9 +6433,9 @@ REGISTER("TestTickContext", "set_nbt_number", TTC_set_nbt_number);
 static union grug_value TTC_set_nbt_item(ARGS) {
     UNUSED;
     struct be* b = be_of(a[1]._id);
-    if (!b) return fail("TestTickContext.set_nbt_item: not a live block entity");  // SMOKETEST_EXCL: no committed test
+    if (!b) return fail("TestTickContext.set_nbt_item: not a live block entity");  // SMOKETEST_EXCL_BRANCH: grug never hands out a released block entity, so no committed test can pass one
     char msg[512];
-    if (nbt_path_problem(a[2]._string, msg, sizeof msg)) return fail("TestTickContext.set_nbt_item: %s", msg);  // SMOKETEST_EXCL: no committed test stages a bad path
+    if (nbt_path_problem(a[2]._string, msg, sizeof msg)) return fail("TestTickContext.set_nbt_item: %s", msg);  // SMOKETEST_EXCL_BRANCH: a staged item edit with a bad path would take this, and no committed test stages one
     nbt_stage(b, a[2]._string, 0, true, a[3]._id);
     return none();
 }
@@ -6533,12 +6550,12 @@ static bool nbt_apply(struct be* b, const struct nbt_edit* e, char* out, size_t 
 static union grug_value TTC_load_nbt(ARGS) {
     UNUSED;
     struct be* b = be_of(a[1]._id);
-    if (!b) return fail("TestTickContext.load_nbt: not a live block entity");  // SMOKETEST_EXCL: no committed test
+    if (!b) return fail("TestTickContext.load_nbt: not a live block entity");  // SMOKETEST_EXCL_BRANCH: grug never hands out a released block entity, so no committed test can pass one
     size_t idx = (size_t)(b - bes), kept = 0, taken = 0;
     char msg[512];
     bool bad = false;
     for (size_t i = 0; i < nnbt_staged; i++) {
-        if (nbt_staged[i].be != idx) { nbt_staged[kept++] = nbt_staged[i]; continue; }  // SMOKETEST_EXCL: no committed test stages edits for two block entities at once
+        if (nbt_staged[i].be != idx) { nbt_staged[kept++] = nbt_staged[i]; continue; }  // SMOKETEST_EXCL_BRANCH: an edit staged for another block entity would take this, and no committed test stages two
         taken++;
         if (!bad && nbt_apply(b, &nbt_staged[i], msg, sizeof msg)) bad = true;
         free(nbt_staged[i].path);
