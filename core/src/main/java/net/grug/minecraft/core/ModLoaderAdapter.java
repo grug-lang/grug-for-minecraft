@@ -1477,6 +1477,11 @@ public interface ModLoaderAdapter {
      * A client restores its own local player; a dedicated server restores its copy of the joined
      * player through the same teleport the snap used, so the joined client's camera goes back with
      * it. Either side restores nothing when its snap did not run. See #393 and #408.
+     *
+     * <p>The runner puts the player back in the dimension their snap found before it calls this,
+     * through {@link #setDimensionForTest}, so an implementation here writes only the position. A
+     * client's recorded dimension lives in the runner's box builder, and a dedicated server keeps
+     * its own in {@link GrugTestPlayerSnap.ServerSave} and travels back in its restore (#2302).
      */
     void restorePlayerAfterTest();
 

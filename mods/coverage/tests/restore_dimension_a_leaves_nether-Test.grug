@@ -1,0 +1,37 @@
+# A test that ends outside the dimension it started in must not leave the next test's room there:
+# the runner's restore puts the player back in the dimension it started in, through the loader's own
+# travel, before it restores the position (#2302). This test travels to the nether, waits for the
+# world it arrives in to settle, and ends there without travelling back, so the restore is the only
+# thing that brings the player home.
+# restore_dimension_b_returns-Test.grug is pinned to run after this one by test name and asserts
+# that its room is built in the overworld. Alpha 1.1.2_01 ships only the overworld, so there is no
+# travel and both tests skip there.
+step: number = 0
+
+export init(ctx: TestInitContext) {
+    if me.loader_name() != "a1.1.2_01-ornithe" {
+        # The travel and the world it arrives in need more than the default 200 ticks.
+        ctx.set_max_ticks(1200)
+    }
+}
+
+export tick(ctx: TestTickContext) {
+    if me.loader_name() == "a1.1.2_01-ornithe" {
+        return
+    }
+    if step == 0 {
+        ctx.assert(ctx.get_client_level().dimension() == "overworld", "The test world starts in the overworld.")
+        ctx.assert(ctx.set_dimension("the_nether"), "The travel to the nether answers true.")
+        step = 1
+        ctx.not_done()
+        return
+    }
+    # The settle wait every travel test makes before it travels again, so this test ends where a
+    # test that travels normally would, and the restore's travel back meets a settled world.
+    if not ctx.world_settled() {
+        ctx.not_done()
+        return
+    }
+    # Ending here leaves the player in the nether. The runner's restore, not this test, is what has
+    # to bring them back, which is the path the next test observes.
+}
