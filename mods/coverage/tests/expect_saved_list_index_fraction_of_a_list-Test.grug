@@ -1,0 +1,21 @@
+# A fraction names no record even when the list holds some, so the call is reported rather than
+# rounded to a record the script did not mean. The smoketest host prints the last index the list has
+# while a loader prints the int range and the value it was given, so the assertion is the prefix
+# both share, as the three other index tests do. The appends are asserted to have made two records,
+# and the smoketest's coverage measures that this arm runs (#2442).
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y() + 20
+    z: number = origin.z()
+
+    level.place_block(x, y, z, "grug:coverage_init_block")
+    be: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    be.append_saved_list_record("things")
+    be.append_saved_list_record("things")
+    ctx.assert(be.get_saved_list_size("things") == 2, "the two appends should make two records.")
+
+    ctx.expect_error("The index has to be a whole number from 0 to")
+    value: number = be.get_saved_list_number("things", 1.5, "speed")
+}
