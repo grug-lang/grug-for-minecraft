@@ -1,13 +1,15 @@
 # Order-pinned: by test name this test runs after restore_dimension_a_leaves_nether-Test.grug, which
 # ends in the nether without travelling back, so it observes what the runner's restore did (#2302).
-# That test leaves a marker block 20 blocks out from the room origin, past the radius the area clear
-# reaches, in the overworld and in the level it ended in. This test reads its own level there first
-# and skips when the marker is absent, so it never asserts on a run where that test did not leave
-# it. When the marker is there, this level is where that test ended, and the assertion below fails
-# exactly when the restore left the player in the nether. The test that read the marker then takes
-# it away, because the column it stands in is where test_box_clears_mob-Test.grug spawns the mob it
-# keeps outside the room: that mob suffocated in the marker and its drop failed that test's
-# no-drop check on this pair's first proof dispatch.
+# That test leaves a lapis marker block 20 blocks out from the room origin, past the radius the area
+# clear reaches, in the overworld and in the level it ended in. This test reads its own level there
+# first and skips when the marker is absent, so it never asserts on a run where that test did not
+# leave it. When the marker is there, this level is where that test ended, and the assertion below
+# fails exactly when the restore left the player in the nether. The test that read the marker then
+# takes it away, because the column it stands in is where test_box_clears_mob-Test.grug spawns the
+# mob it keeps outside the room: that mob suffocated in the marker and its drop failed that test's
+# no-drop check on this pair's first proof dispatch. The marker is lapis rather than the fixture
+# block the pair started with, whose block entity spawns a diamond that falls into the same
+# twenty-block count after the marker itself is gone (#2302).
 # The assertion needs a level that follows the joined client. On 1.20.6 ForgeAdapter.getLevel()
 # answers the server's overworld on both legs, so that loader's restore is not observed by the pair;
 # its dedicated leg fails in the restore wait instead. Alpha 1.1.2_01 ships only the overworld, so
@@ -21,7 +23,7 @@ export tick(ctx: TestTickContext) {
     x: number = origin.x()
     y: number = origin.y()
     z: number = origin.z()
-    if level.get_block(x + 20, y, z) != "grug:coverage_fixture" {
+    if level.get_block(x + 20, y, z) != "minecraft:lapis_block" {
         return
     }
     ctx.assert(level.dimension() == "overworld", "The restore after a test that ended in the nether must return the player to the overworld before the next room is built.")
