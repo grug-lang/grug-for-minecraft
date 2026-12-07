@@ -244,6 +244,8 @@ class GrugCoverageTest {
                 coverage.testStarting("coverage/tests/a-Test.grug");
                 coverage.runPassed();
                 new GrugCoverage(bare, null).runPassed();
+                // A boot-only run with no agent records nothing either, and still ends normally.
+                coverage.bootFinished();
             } finally {
                 System.setErr(savedErr);
                 System.setOut(savedOut);

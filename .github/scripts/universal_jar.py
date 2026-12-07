@@ -119,6 +119,9 @@ class Layer:
 # One entry per loaders/* directory. A new loader has to be added here, or the check fails.
 LAYERS = {
     "1.20.6-forge": Layer("forge", "net/grug/minecraft/forge/"),
+    # 1.7.10 has no Mixin, so its table entry names no mixin config: FML discovers the layer through
+    # core's GrugForgeMod, the one class in the jar that carries FML 1.7.10's @Mod (#2438).
+    "1.7.10-forge": Layer("forge", "net/grug/minecraft/forge1710/"),
     # Reobfuscation moves this helper from net.minecraft.src into the default package, where the
     # obfuscated vanilla classes it reaches live. GrugBlockDropAccess reads Block.damageDropped,
     # which is protected, so it has to sit in the game's own package the same way.
@@ -716,6 +719,9 @@ def check_forge_family(jar, repo):
                 f"{FORGE_LAYERS_TABLE} starts {loader} at {entrypoint}, which is missing"
             )
         mixins = entry.get("mixins")
+        if mixins is None:
+            # A Forge with no Mixin, such as 1.7.10, starts its layer without a config.
+            continue
         if mixins not in configs:
             problems.append(
                 f"{loader}'s mixin config {mixins} is not in the manifest's MixinConfigs"
@@ -1040,10 +1046,9 @@ GAMES = [
         "Forge 1.7.10",
         "fml-asm5",
         "1.7.10",
-        {"forge": "10.13.4.1614"},
-        None,
+        {"forge": "10.13.4.1448"},
+        "1.7.10-forge",
         asm=52,
-        smoke="forge-1.7.10",
     ),
     Game(
         "Forge 1.6.4",
@@ -1121,7 +1126,17 @@ def activate(jar, game):
             if class_version(root.files[name]) > game.asm:
                 break
             if (FML_1_7_MOD if game.minecraft == "1.7.10" else FORGE_MOD) in root.files[name]:
-                return REPORTS
+                # GrugForgeMod starts the table's layer for 1.7.10, and on every other game of the
+                # mechanism it starts none and reports grug's error (#2438).
+                if game.minecraft != "1.7.10":
+                    return REPORTS
+                table = json.loads(root.files[FORGE_LAYERS_TABLE])
+                layers = [
+                    loader
+                    for loader, entry in table.items()
+                    if entry["minecraft"] == game.minecraft
+                ]
+                return sorted(layers) or REPORTS
         return []
     if game.kind == "fml-asm4":
         # The first class it cannot read makes it ignore the jar, and it reads them in jar order.

@@ -7,9 +7,9 @@
 // trial measured that pipeline at about 10 s cold, and it pins Forge 10.13.4.1448 exactly, which is
 // the part RetroFuturaGradle cannot do without patching the plugin.
 //
-// The loader does not run yet: this skeleton compiles and writes its layer of the universal jar, and
-// `runClient`, the dedicated-server leg and the goldens land with the runtime port. The adapter says
-// so itself, one throwing method at a time.
+// The loader boots in CI today: `runClient` launches the client the way an installed game does, and
+// a boot-only run stops once grug has compiled the mods. The adapter is a skeleton, so the suite and
+// the goldens land with the runtime port; the dedicated-server leg follows the same route.
 //
 // Java 8 is the target for the classes that run in the game. The Gradle daemon stays on the JDK the
 // root build uses, and the toolchain only selects javac and the compiler's class library.
@@ -36,6 +36,35 @@ java {
 
 def minecraftDevJar = layout.buildDirectory.file('mcp/minecraft-dev.jar')
 def forgeDevJar = layout.buildDirectory.file('mcp/forge-dev.jar')
+def buildDirFile = layout.buildDirectory.get().asFile
+
+repositories {
+    // Mojang's own repository holds the 1.7.10 libraries and Forge's universal jar.
+    maven { url = 'https://libraries.minecraft.net' }
+    // Central's filtered mirror (#1453): the coverage agent (org.jacoco, org.ow2.asm) and the
+    // test framework are resolved here first, so a 429 from Central cannot fail their download.
+    maven {
+        url 'https://maven-central.storage-download.googleapis.com/maven2/'
+        content {
+            includeGroup 'org.jacoco'
+            includeGroup 'org.ow2.asm'
+            includeGroup 'org.junit'
+            includeGroup 'org.junit.jupiter'
+            includeGroup 'org.junit.platform'
+            includeGroup 'org.opentest4j'
+            includeGroup 'org.apiguardian'
+        }
+    }
+    mavenCentral()
+}
+
+configurations {
+    // The libraries a 1.7.10 instance itself puts on the classpath, from Mojang's version json and
+    // Forge's installer profile, which is all the production-style launch has.
+    gameLibs
+    // LWJGL 2 and JInput natives for -Djava.library.path.
+    natives
+}
 
 dependencies {
     implementation project(':core')
@@ -43,6 +72,47 @@ dependencies {
     // Only compileJava reads these: they are the game's own classes, as the installed loader will
     // load them, and nothing of them is packaged into the loader's jar.
     compileOnly files(minecraftDevJar, forgeDevJar)
+
+    // Forge's own list, which it installs beside Minecraft's: LaunchWrapper 1.11 loads the game,
+    // ASM 5 reads its classes, and the rest is what FML 1.7.10 names.
+    gameLibs 'net.minecraft:launchwrapper:1.11'
+    gameLibs 'org.ow2.asm:asm-all:5.0.3'
+    gameLibs 'lzma:lzma:0.0.1'
+    gameLibs 'net.sf.jopt-simple:jopt-simple:4.5'
+    gameLibs 'com.google.guava:guava:17.0'
+    gameLibs 'org.apache.commons:commons-lang3:3.3.2'
+
+    // Minecraft 1.7.10's own libraries, exactly as its version json lists them.
+    gameLibs 'com.mojang:netty:1.8.8'
+    gameLibs 'com.mojang:realms:1.3.5'
+    gameLibs 'org.apache.commons:commons-compress:1.8.1'
+    gameLibs 'org.apache.httpcomponents:httpclient:4.3.3'
+    gameLibs 'commons-logging:commons-logging:1.1.3'
+    gameLibs 'org.apache.httpcomponents:httpcore:4.3.2'
+    gameLibs 'java3d:vecmath:1.3.1'
+    gameLibs 'net.sf.trove4j:trove4j:3.0.3'
+    gameLibs 'com.ibm.icu:icu4j-core-mojang:51.2'
+    gameLibs 'com.paulscode:codecjorbis:20101023'
+    gameLibs 'com.paulscode:codecwav:20101023'
+    gameLibs 'com.paulscode:libraryjavasound:20101123'
+    gameLibs 'com.paulscode:librarylwjglopenal:20100824'
+    gameLibs 'com.paulscode:soundsystem:20120107'
+    gameLibs 'io.netty:netty-all:4.0.10.Final'
+    gameLibs 'commons-io:commons-io:2.4'
+    gameLibs 'commons-codec:commons-codec:1.9'
+    gameLibs 'net.java.jinput:jinput:2.0.5'
+    gameLibs 'net.java.jutils:jutils:1.0.0'
+    gameLibs 'com.google.code.gson:gson:2.2.4'
+    gameLibs 'com.mojang:authlib:1.5.21'
+    gameLibs 'org.apache.logging.log4j:log4j-api:2.0-beta9'
+    gameLibs 'org.apache.logging.log4j:log4j-core:2.0-beta9'
+    gameLibs 'org.lwjgl.lwjgl:lwjgl:2.9.1'
+    gameLibs 'org.lwjgl.lwjgl:lwjgl_util:2.9.1'
+    gameLibs 'tv.twitch:twitch:5.16'
+
+    def nativeClassifier = System.getProperty('os.name').startsWith('Windows') ? 'windows' : 'linux'
+    natives "org.lwjgl.lwjgl:lwjgl-platform:2.9.1:natives-${nativeClassifier}"
+    natives "net.java.jinput:jinput-platform:2.0.5:natives-${nativeClassifier}"
 }
 
 def prepareMinecraft = tasks.register('prepareMinecraft', Exec) {
@@ -93,10 +163,230 @@ tasks.named('processResources', ProcessResources) {
 // This loader's layer of the universal jar, at the path universal_jar.py and run-loader.sh expect
 // from every loader. The root's metadata and the runtime are core's, which universal_jar.py merges
 // beside it; this jar holds only the adapter and its own development metadata.
-tasks.register('layerJar', Jar) {
-    from(zipTree(tasks.named('jar').flatMap { it.archiveFile })) {
-        exclude 'META-INF/MANIFEST.MF'
+//
+// A 1.7.10 mod jar names its members the way ForgeGradle's reobf task leaves them: the game's class
+// names are MCP's and its member names are SRG's (a real 1.7.10 jar names `net/minecraft/block/Block`
+// and `func_149684_b`). FML's runtime deobfuscation maps those class names back to Notch, so the
+// reobfuscation here is the member-only MCP to SRG mapping setup_mcp.py inverts from srg-to-mcp.srg.
+// It has no class lines at all, which is why the layer's classes are the ones compileJava wrote.
+def layerJarFile = new File(buildDirFile, "layer/grug-${project.projectDir.name}.jar")
+// The shaded SpecialSource setup_mcp.py downloads, which produced the mapping this inverts.
+def specialSourceJar = new File(buildDirFile, 'mcp/downloads/SpecialSource-1.11.4-shaded.jar')
+
+tasks.register('reobfLayerJar', Exec) {
+    description = 'Renames the layer\'s member references from MCP to SRG, as a 1.7.10 mod jar has them'
+    dependsOn 'jar', prepareMinecraft
+    inputs.file(tasks.named('jar').flatMap { it.archiveFile })
+    inputs.file(new File(buildDirFile, 'mcp/mcp-to-srg.srg'))
+    outputs.file(layerJarFile)
+    doFirst {
+        layerJarFile.parentFile.mkdirs()
+        commandLine 'java', '-jar', specialSourceJar.absolutePath,
+                '--in-jar', tasks.named('jar').get().archiveFile.get().asFile.absolutePath,
+                '--out-jar', layerJarFile.absolutePath,
+                '--srg-in', new File(buildDirFile, 'mcp/mcp-to-srg.srg').absolutePath
     }
-    archiveFileName = "grug-${project.projectDir.name}.jar"
-    destinationDirectory = layout.buildDirectory.dir('layer')
+}
+
+tasks.register('layerJar') {
+    description = 'Writes this loader\'s layer of the universal jar'
+    dependsOn 'reobfLayerJar'
+}
+
+// -- The production-style client run --------------------------------------------------------------
+//
+// 1.7.10 FML is not a development environment: it is loaded by LaunchWrapper into the obfuscated
+// client with the Forge universal jar beside it, and it reobfuscates the mods folder's classes at
+// runtime. The run therefore mirrors an installed game rather than a dev workspace: the vanilla
+// client jar and Forge universal on the classpath, the one jar FML reads in mods/, and core's
+// release jar (gson inside it, relocated) beside the layer in that jar. Packaging core's plain jar
+// instead would make this loader's run depend on a gson newer than the 2.2.4 the game ships.
+def coreReleaseJar = project(':core').tasks.named('shadowJar').flatMap { it.archiveFile }
+def devModJarFile = new File(buildDirFile, "libs/grug-${project.projectDir.name}-mod.jar")
+def nativesDir = new File(buildDirFile, 'natives')
+def runDir = new File(project.projectDir, 'run')
+def modsDir = new File(project.projectDir.parentFile.parentFile, 'mods')
+def downloadsDir = new File(buildDirFile, 'mcp/downloads')
+def forgeUniversalJar = new File(
+        downloadsDir, "forge-${minecraft_version}-${forge_version}-${minecraft_version}-universal.jar")
+def windows = System.getProperty('os.name').startsWith('Windows')
+
+tasks.register('modJar', Jar) {
+    description = 'Packs core and the reobfuscated layer into the one jar FML 1.7.10 reads from mods/'
+    dependsOn 'reobfLayerJar', project(':core').tasks.named('shadowJar')
+    destinationDirectory = layout.buildDirectory.dir('libs')
+    archiveFileName = devModJarFile.name
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    // Core first, so its @Mod class is found before any layer class. Both are Java 8, which is the
+    // newest class file FML 1.7.10's ASM 5 reads, so the scan order changes no outcome.
+    from(zipTree(coreReleaseJar)) {
+        exclude 'META-INF/MANIFEST.MF'
+        exclude 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA'
+    }
+    from(zipTree(layerJarFile))
+}
+
+tasks.register('extractNatives') {
+    description = 'Extracts the LWJGL 2 / JInput natives of the running OS for -Djava.library.path.'
+    outputs.dir nativesDir
+    doLast {
+        delete nativesDir
+        nativesDir.mkdirs()
+        configurations.natives.files.each { jar ->
+            copy {
+                from zipTree(jar)
+                into nativesDir
+                duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+            }
+        }
+    }
+}
+
+tasks.register('prepareRunDir') {
+    description = 'Stages the production-style mod jar into run/.'
+    dependsOn 'modJar'
+    outputs.upToDateWhen { false }
+    doLast {
+        // Deliberately leaves run/saves alone. run-loader.sh replaces it with a fresh copy of the
+        // test save before a CI launch, which is where that reset has to happen; a manual runClient
+        // keeps whatever the player built, the same as every other loader.
+        def runModsDir = new File(runDir, 'mods')
+        delete runModsDir
+        runModsDir.mkdirs()
+        copy {
+            from devModJarFile
+            into runModsDir
+        }
+        // A reference run stages the real mod's jars separately, because this task owns run/mods
+        // and deletes it every launch. GRUG_REFERENCE_MODS_DIR is that staged directory.
+        def referenceMods = System.getenv('GRUG_REFERENCE_MODS_DIR')
+        if (referenceMods != null && !referenceMods.isEmpty()) {
+            copy {
+                from new File(referenceMods)
+                into runModsDir
+            }
+        }
+        new File(runDir, 'assets').mkdirs()
+    }
+}
+
+// Resolve the Java 8 the game must run on. The build/Gradle JVM stays modern; only the game JVM
+// here has to be 8. CI installs a JDK 8 alongside the build JDK and points GRUG_JAVA8 at it.
+def findJava8 = {
+    def candidates = []
+    def prop = findProperty('grug.java8')
+    if (prop) candidates << prop
+    ['GRUG_JAVA8', 'JAVA_HOME_8_X64', 'JAVA_HOME_8', 'JAVA8_HOME', 'JDK8_HOME'].each { key ->
+        def value = System.getenv(key)
+        if (value) candidates << value
+    }
+    candidates.addAll([
+        '/usr/lib/jvm/java-8-openjdk',
+        '/usr/lib/jvm/java-8-openjdk-amd64',
+        '/usr/lib/jvm/temurin-8-jdk-amd64',
+        '/usr/lib/jvm/zulu-8',
+        '/usr/lib/jvm/zulu8',
+    ])
+    for (candidate in candidates) {
+        def exe = new File(candidate, windows ? 'bin/java.exe' : 'bin/java')
+        if (!exe.canExecute()) continue
+        def release = new File(candidate, 'release')
+        if (release.isFile()) {
+            def text = release.text
+            if (!(text.contains('JAVA_VERSION="1.8') || text.contains('JAVA_VERSION="8'))) continue
+        }
+        return exe.absolutePath
+    }
+    return null
+}
+
+// The JaCoCo agent's arguments for the game JVM. gradle/jacoco-loader.gradle attaches the agent to
+// the other loaders' JavaExec run tasks; this loader launches the game itself on Java 8 (Exec
+// tasks), so the same arguments go on the command line it builds. Only CI records, and only this
+// project's classes are instrumented. The agent writes nothing itself (output=none): run-loader.sh
+// terminates the game as soon as the tests pass, which can interrupt a shutdown-hook write, so
+// GrugCoverage cuts the segments from inside the game, as it does for every loader.
+def jacocoLaunchArgs = {
+    if (System.getenv('GRUG_CI') != 'true') {
+        return []
+    }
+    def agent = project.configurations.grugJacocoAgent.singleFile
+    return [
+        "-Dgrug.coverage.dir=${new File(buildDirFile, 'jacoco').absolutePath}",
+        "-javaagent:${agent}=output=none,dumponexit=false,includes=net.grug.*",
+    ]
+}
+
+// The java command that boots the obfuscated 1.7.10 client with LaunchWrapper and FML, the way an
+// installed game does.
+def launchCommand = { File gameDir, File assets ->
+    def java8 = findJava8()
+    if (java8 == null) {
+        throw new GradleException(
+            'Java 8 is required to launch 1.7.10. Install it or set GRUG_JAVA8 / -Pgrug.java8.')
+    }
+    def classpath = []
+    classpath.addAll(configurations.gameLibs.files.collect { it.absolutePath })
+    classpath << new File(downloadsDir, "client-${minecraft_version}.jar").absolutePath
+    classpath << forgeUniversalJar.absolutePath
+
+    def command = []
+    // CI wraps the whole job in xvfb-run, which sets DISPLAY; only add one for a bare local run.
+    if (!windows && !System.getenv('DISPLAY')) {
+        command += ['xvfb-run', '-a', '-s',
+            '-screen 0 1280x720x24 +extension RANDR +extension GLX']
+    }
+    command += [java8, "-Djava.library.path=${nativesDir.absolutePath}"]
+    // The CI runner's GL is Mesa's llvmpipe, and LWJGL 2 refuses a software pixel format unless
+    // this is set. A machine with a GPU ignores it.
+    command += ['-Dorg.lwjgl.opengl.Display.allowSoftwareOpenGL=true']
+    command += jacocoLaunchArgs()
+    command += ['-cp', classpath.join(File.pathSeparator),
+        'net.minecraft.launchwrapper.Launch',
+        '--username', 'Player',
+        '--version', minecraft_version,
+        '--gameDir', gameDir.absolutePath,
+        '--assetsDir', assets.absolutePath,
+        '--assetIndex', minecraft_version,
+        '--uuid', '00000000000000000000000000000000',
+        '--accessToken', '0',
+        '--userProperties', '{}',
+        '--userType', 'legacy',
+        '--tweakClass', 'cpw.mods.fml.common.launcher.FMLTweaker']
+    return command
+}
+
+tasks.register('runClient', Exec) {
+    description = 'Launches the reobfuscated loader in a production-style 1.7.10 client on Java 8.'
+    dependsOn 'prepareRunDir', 'extractNatives', 'coverageClasses'
+    workingDir = runDir
+    // GRUG_CI comes from the environment: run-loader.sh exports it, so CI runs the tests while a
+    // plain runClient just launches the game to play. A reference run points GRUG_MODS_DIR at a
+    // harness-only directory so no grug port loads; a normal dev run uses the repository's mods.
+    environment 'GRUG_MODS_DIR', System.getenv('GRUG_MODS_DIR') ?: modsDir.absolutePath
+    // The suite cannot run until the adapter's methods land with the port that needs each one, so a
+    // CI run stops as soon as grug has compiled the mods. Run-loader.sh reads the line it prints and
+    // reports a boot-only pass; remove this with the first port (#2438).
+    if (System.getenv('GRUG_CI') == 'true' && findProperty('grug.bootOnly') != 'false') {
+        environment 'GRUG_CI_BOOT_ONLY', '1'
+    }
+    doFirst {
+        def assetsDir = System.getenv('GRUG_ASSETS_DIR')
+        def assets = (assetsDir != null && !assetsDir.isEmpty())
+            ? new File(assetsDir)
+            : new File(runDir, 'assets')
+        commandLine launchCommand(runDir, assets)
+    }
+}
+
+// The classes the coverage gate reports on must be the bytes the agent instrumented, because JaCoCo
+// identifies a class by its bytes. This loader runs reobfuscated (every member reference is renamed),
+// so build/classes/java/main is not what ran. Stage the layer jar's entries, the same way
+// 1.2.5-forge does, so the gate's byte-matching rules find them.
+tasks.register('coverageClasses', Sync) {
+    description = 'Stages the reobfuscated classes the coverage report is built from.'
+    dependsOn 'reobfLayerJar'
+    from zipTree(layerJarFile)
+    include '**/*.class'
+    into new File(buildDirFile, 'coverage-classes')
 }

@@ -3,5 +3,9 @@
     "minecraft": "1.20.6",
     "entrypoint": "net.grug.minecraft.forge.GrugModLoader",
     "mixins": "grug-1.20.6-forge.mixins.json"
+  },
+  "1.7.10-forge": {
+    "minecraft": "1.7.10",
+    "entrypoint": "net.grug.minecraft.forge1710.GrugModLoader"
   }
 }

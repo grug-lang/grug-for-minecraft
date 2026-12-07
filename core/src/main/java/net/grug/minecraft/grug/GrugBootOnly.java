@@ -1,5 +1,7 @@
 package net.grug.minecraft.grug;
 
+import net.grug.minecraft.core.GrugCoverage;
+
 import java.io.PrintStream;
 import java.util.function.Function;
 import java.util.function.IntConsumer;
@@ -26,6 +28,10 @@ final class GrugBootOnly {
 
     static void finish(Function<String, String> env, PrintStream out, IntConsumer exit) {
         if (env.apply("GRUG_CI_BOOT_ONLY") == null) return;
+        // The runner writes the boot segment when its first test starts, and a boot-only run never
+        // reaches one, so this is its only chance to record what the boot itself executed. The
+        // coverage gate then counts this loader's boot like every other loader's.
+        GrugCoverage.recordBootIfConfigured();
         out.println(MESSAGE);
         out.flush();
         exit.accept(0);
