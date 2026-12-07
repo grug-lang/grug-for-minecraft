@@ -126,6 +126,10 @@ def prepareMinecraft = tasks.register('prepareMinecraft', Exec) {
     inputs.property('forge_version', forge_version)
     inputs.property('mcp_version', mcp_version)
     outputs.dir(out)
+    // The output directory existing is not enough: a cache entry restored from before the dedicated
+    // leg may hold every file except the server jar, and the task would then be up to date while
+    // runServer's classpath lacks it. Naming the jar makes its absence re-run the download.
+    outputs.file(layout.buildDirectory.file("mcp/downloads/server-${minecraft_version}.jar"))
 
     doFirst {
         commandLine 'python3', script.asFile.absolutePath,
@@ -205,8 +209,12 @@ def coreReleaseJar = project(':core').tasks.named('shadowJar').flatMap { it.arch
 def devModJarFile = new File(buildDirFile, "libs/grug-${project.projectDir.name}-mod.jar")
 def nativesDir = new File(buildDirFile, 'natives')
 def runDir = new File(project.projectDir, 'run')
+// The dedicated leg's game directory, which run-multiplayer.sh fills with the test save, eula.txt
+// and server.properties before the Gradle task starts.
+def serverRunDir = new File(project.projectDir, 'run-server')
 def modsDir = new File(project.projectDir.parentFile.parentFile, 'mods')
 def downloadsDir = new File(buildDirFile, 'mcp/downloads')
+def vanillaServerJar = new File(downloadsDir, "server-${minecraft_version}.jar")
 def forgeUniversalJar = new File(
         downloadsDir, "forge-${minecraft_version}-${forge_version}-${minecraft_version}-universal.jar")
 def windows = System.getProperty('os.name').startsWith('Windows')
@@ -306,13 +314,15 @@ def findJava8 = {
 // project's classes are instrumented. The agent writes nothing itself (output=none): run-loader.sh
 // terminates the game as soon as the tests pass, which can interrupt a shutdown-hook write, so
 // GrugCoverage cuts the segments from inside the game, as it does for every loader.
-def jacocoLaunchArgs = {
+def jacocoLaunchArgs = { String directoryName ->
     if (System.getenv('GRUG_CI') != 'true') {
         return []
     }
     def agent = project.configurations.grugJacocoAgent.singleFile
     return [
-        "-Dgrug.coverage.dir=${new File(buildDirFile, 'jacoco').absolutePath}",
+        "-Dgrug.coverage.dir=${new File(buildDirFile, directoryName).absolutePath}",
+        // The client and the server each record into a directory of their own, so neither overwrites
+        // the other's segments when run-multiplayer.sh runs both.
         "-javaagent:${agent}=output=none,dumponexit=false,includes=net.grug.*",
     ]
 }
@@ -340,7 +350,7 @@ def launchCommand = { File gameDir, File assets ->
     // The CI runner's GL is Mesa's llvmpipe, and LWJGL 2 refuses a software pixel format unless
     // this is set. A machine with a GPU ignores it.
     command += ['-Dorg.lwjgl.opengl.Display.allowSoftwareOpenGL=true']
-    command += jacocoLaunchArgs()
+    command += jacocoLaunchArgs('jacoco')
     command += ['-cp', classpath.join(File.pathSeparator),
         'net.minecraft.launchwrapper.Launch',
         '--username', 'Player',
@@ -356,6 +366,29 @@ def launchCommand = { File gameDir, File assets ->
     return command
 }
 
+// The dedicated server's launch: the same libraries and Forge universal jar with Mojang's server
+// jar instead of the client, and FML's server tweaker, which names net.minecraft.server.MinecraftServer
+// as the launch target. The server works in the game directory run-multiplayer.sh prepared.
+def serverLaunchCommand = { File gameDir ->
+    def java8 = findJava8()
+    if (java8 == null) {
+        throw new GradleException(
+                'Java 8 is required to run 1.7.10. Install it or set GRUG_JAVA8 / -Pgrug.java8.')
+    }
+    def classpath = []
+    classpath.addAll(configurations.gameLibs.files.collect { it.absolutePath })
+    classpath << vanillaServerJar.absolutePath
+    classpath << forgeUniversalJar.absolutePath
+    // No natives and no software-OpenGL flag: a dedicated server opens no window.
+    def command = [java8]
+    command += jacocoLaunchArgs('jacoco-server')
+    command += ['-cp', classpath.join(File.pathSeparator),
+        'net.minecraft.launchwrapper.Launch',
+        '--tweakClass', 'cpw.mods.fml.common.launcher.FMLServerTweaker',
+        'nogui']
+    return command
+}
+
 tasks.register('runClient', Exec) {
     description = 'Launches the reobfuscated loader in a production-style 1.7.10 client on Java 8.'
     dependsOn 'prepareRunDir', 'extractNatives', 'coverageClasses'
@@ -367,7 +400,7 @@ tasks.register('runClient', Exec) {
     // The suite cannot run until the adapter's methods land with the port that needs each one, so a
     // CI run stops as soon as grug has compiled the mods. Run-loader.sh reads the line it prints and
     // reports a boot-only pass; remove this with the first port (#2438).
-    if (System.getenv('GRUG_CI') == 'true' && findProperty('grug.bootOnly') != 'false') {
+    if (System.getenv('GRUG_CI') == 'true') {
         environment 'GRUG_CI_BOOT_ONLY', '1'
     }
     doFirst {
@@ -376,6 +409,30 @@ tasks.register('runClient', Exec) {
             ? new File(assetsDir)
             : new File(runDir, 'assets')
         commandLine launchCommand(runDir, assets)
+    }
+}
+
+tasks.register('runServer', Exec) {
+    description = 'Starts the 1.7.10 dedicated server the way an installed game does, on Java 8.'
+    dependsOn 'modJar', 'coverageClasses'
+    workingDir = serverRunDir
+    // The dedicated leg's world, eula.txt and server.properties are run-multiplayer.sh's; this task
+    // stages only mods/, which it owns, the way runClient's prepareRunDir owns run/mods.
+    environment 'GRUG_MODS_DIR', System.getenv('GRUG_MODS_DIR') ?: modsDir.absolutePath
+    // The adapter is a skeleton, so a CI run only proves that the server starts the layer: grug
+    // stops the run as soon as the mods have compiled. Remove this with the first port (#2438).
+    if (System.getenv('GRUG_CI') == 'true') {
+        environment 'GRUG_CI_BOOT_ONLY', '1'
+    }
+    doFirst {
+        def runModsDir = new File(serverRunDir, 'mods')
+        delete runModsDir
+        runModsDir.mkdirs()
+        copy {
+            from devModJarFile
+            into runModsDir
+        }
+        commandLine serverLaunchCommand(serverRunDir)
     }
 }
 

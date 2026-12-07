@@ -1218,8 +1218,11 @@ jobs:
       # test tick, so the step writes it rather than the test, which leaves the config alone.
       # A rejoin-proof dispatch runs the rejoin proof below, which is a proof of its own and whose
       # launch wipes the same store, so the restart proof's two launches would only add boots to it.
+      # 1.7.10-forge is excluded because it is boot-only until its adapter lands (#2438): its launch
+      # stops as soon as grug has compiled the mods and runs no test, so it could neither write nor
+      # read the state file.
       - name: "Restart proof (${{ matrix.dir }}): first launch writes the state file"
-        if: inputs.rejoin-proof != true && ((inputs.repeats || vars.GRUG_CI_REPEATS || '1') == '1') && inputs.accept != true && ((matrix.mods || inputs.mods) == '' || contains(format(',{0},', matrix.mods || inputs.mods), ',buildguide,'))
+        if: matrix.dir != '1.7.10-forge' && inputs.rejoin-proof != true && ((inputs.repeats || vars.GRUG_CI_REPEATS || '1') == '1') && inputs.accept != true && ((matrix.mods || inputs.mods) == '' || contains(format(',{0},', matrix.mods || inputs.mods), ',buildguide,'))
         run: |
           store="loaders/${{ matrix.dir }}/run/grug_mod_files/buildguide/files"
           rm -rf "loaders/${{ matrix.dir }}/run/grug_mod_files"
@@ -1257,7 +1260,7 @@ jobs:
           GRUG_CI_RUN_TIMEOUT: '600'
 
       - name: "Restart proof (${{ matrix.dir }}): second launch loads it"
-        if: inputs.rejoin-proof != true && ((inputs.repeats || vars.GRUG_CI_REPEATS || '1') == '1') && inputs.accept != true && ((matrix.mods || inputs.mods) == '' || contains(format(',{0},', matrix.mods || inputs.mods), ',buildguide,'))
+        if: matrix.dir != '1.7.10-forge' && inputs.rejoin-proof != true && ((inputs.repeats || vars.GRUG_CI_REPEATS || '1') == '1') && inputs.accept != true && ((matrix.mods || inputs.mods) == '' || contains(format(',{0},', matrix.mods || inputs.mods), ',buildguide,'))
         run: |
           xvfb-run -a -s "-screen 0 1280x720x24 +extension RANDR +extension GLX" .github/scripts/run-loader.sh "${{ matrix.dir }}" run
           store="loaders/${{ matrix.dir }}/run/grug_mod_files/buildguide/files"
@@ -1289,7 +1292,7 @@ jobs:
         # The selection is matched as a substring, because the expression language has no replace
         # to trim a comma list: "coverage, buildguide" must still run the proof, and no mod name
         # contains "buildguide" besides the mod itself, so a false match costs one extra launch.
-        if: inputs.rejoin-proof == true && inputs.accept != true && ((matrix.mods || inputs.mods) == '' || contains(matrix.mods || inputs.mods, 'buildguide'))
+        if: matrix.dir != '1.7.10-forge' && inputs.rejoin-proof == true && inputs.accept != true && ((matrix.mods || inputs.mods) == '' || contains(matrix.mods || inputs.mods, 'buildguide'))
         run: |
           store="loaders/${{ matrix.dir }}/run/grug_mod_files/buildguide/files"
           rm -rf "loaders/${{ matrix.dir }}/run/grug_mod_files"
@@ -1445,17 +1448,17 @@ jobs:
           # cache entry restores and this job populates (#1244); the other three have no such install.
           server-install: ${{ matrix.loader == 'b1.7.3-ornithe' || matrix.loader == 'a1.1.2_01-ornithe' }}
 
-      # The 1.2.5 server and client both boot on Java 8, as the loader jobs do (#166).
-      - name: Set up JDK 8 (1.2.5-forge only)
-        if: matrix.loader == '1.2.5-forge'
+      # The 1.2.5 and 1.7.10 server and client both boot on Java 8, as the loader jobs do (#166).
+      - name: Set up JDK 8 (Java 8 games only)
+        if: matrix.loader == '1.2.5-forge' || matrix.loader == '1.7.10-forge'
         uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
         id: java8
         with:
           distribution: temurin
           java-version: 8
 
-      - name: Restore JDK 21 for Gradle (1.2.5-forge only)
-        if: matrix.loader == '1.2.5-forge'
+      - name: Restore JDK 21 for Gradle (Java 8 games only)
+        if: matrix.loader == '1.2.5-forge' || matrix.loader == '1.7.10-forge'
         run: echo "JAVA_HOME=${{ steps.setup.outputs.java21-path }}" >> "$GITHUB_ENV"
 
       - name: Install dependencies
@@ -1515,6 +1518,9 @@ jobs:
           # this, and run-multiplayer.sh prints which mode the leg is in.
           GRUG_UPDATE_GOLDENS: ${{ inputs.update-goldens && '1' || '' }}
           GRUG_CI_STARTER_LEAVES: ${{ inputs.starter-leaves && matrix.loader == '1.20.6-forge' && '1' || '' }}
+          # 1.7.10-forge has only its layer's start so far: the server stops as soon as grug has
+          # compiled the mods, and run-multiplayer.sh reports that as a boot-only pass (#2438).
+          GRUG_CI_BOOT_ONLY: ${{ matrix.loader == '1.7.10-forge' && '1' || '' }}
 
       # The install is a toolchain nothing else can rebuild, and run-multiplayer.sh finishes it
       # before the suite starts, so it is saved in a step of its own rather than by the cache step's
