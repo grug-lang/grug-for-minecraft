@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""Tests that a release's mod_version bump rekeys no loader cache (#1002, #2445).
+"""Tests that a release's mod_version bump rekeys no cache a run writes (#1002, #2445).
 
 `mod_version` is a line in the root gradle.properties and every release changes it (#499). It
-resolves nothing, so a key that hashes it writes a new generation whose content is the previous
-generation's, and restore-keys means no run ever needs that generation: the entry is dead the moment
-it is written and the store holds it until the prune (#1805). On 2026-12-05 and 2026-12-07 the two
-bumps rewrote the five Windows dependency entries, 456.7 MB per bump, and #2445 is the cap that
-growth runs into.
+resolves nothing, so a key that hashes it writes a new generation of its family on every bump. The
+bumped entry is the one every later run hits, because its key matches from then on and
+`actions/cache` does not re-save on a hit. The entry written before the bump is the dead one:
+`restore-keys` hands a run the newest entry of a family and never an older one (#1805). So the bump
+writes 456.7 MB of the five Windows dependency entries for nothing, and the store holds two
+generations of that family, 913 MB, until the prune deletes the older one. On 2026-12-05 and again
+on 2026-12-07 the bump did exactly that, and #2445 is the cap that growth runs into.
 
 The Windows boot job computes that key in a bash step, because hashFiles cannot skip a line, so the
 test runs that step: it fills the step's expressions in for one leg, puts two gradle.properties
@@ -14,7 +16,9 @@ files that differ only in mod_version in front of it, and asserts the keys are e
 another root property, which can decide what the build resolves, must still move the key.
 
 Only a step that writes an entry can add to the store, so a restore-only step is not held to the
-first rule: it reads through restore-keys and writes nothing.
+first rule: it reads through restore-keys and writes nothing. A key that a step computes for a later
+save (the Windows job's, the action's Ornithe install) cannot be read here, so the rule covers a
+literal hashFiles argument, and the Windows step is held to its mod_version filter directly.
 """
 
 import os
@@ -30,16 +34,19 @@ import yaml
 REPO = Path(__file__).resolve().parents[2]
 BUILD = REPO / ".github" / "workflows" / "build.yml"
 LOADER_ACTION = REPO / ".github" / "actions" / "setup-loader-build" / "action.yml"
-# Every file whose cache keys write an entry: the workflow and the action that computes the loaders'.
-KEY_FILES = [BUILD, LOADER_ACTION]
+PRECOMMIT = REPO / ".github" / "workflows" / "pre-commit.yml"
+# The files with a step that writes an entry today: both workflows that do, and the action that
+# computes the loaders' keys. Every other file of those two directories is checked to write none.
+KEY_FILES = [BUILD, LOADER_ACTION, PRECOMMIT]
 WINDOWS_JOB = "windows"
 LOADER = "1.20.6-forge"
 FILES_HASH = "f" * 64
 
-# The bare file name, which a key that hashes the whole root gradle.properties names. A loader's own
-# properties are written `format('loaders/{0}/gradle.properties', ...)`, so they do not match.
-ROOT_PROPERTIES = re.compile(r"""['"]gradle\.properties['"]""")
+# The cache actions that write an entry: `actions/cache` saves after a miss, and `actions/cache/save`
+# saves without ever reading. `actions/cache/restore` writes nothing.
+CACHE_WRITERS = ("actions/cache@", "actions/cache/save@")
 MOD_VERSION_LINE = "grep -v '^mod_version='"
+QUOTED = re.compile(r"""['"]([^'"]+)['"]""")
 
 PROPERTIES = {
     "minecraft_version": "1.20.6",
@@ -64,13 +71,35 @@ def cache_writers(path):
     for job in jobs(path).values():
         for step in job.get("steps") or []:
             uses = step.get("uses") or ""
-            if uses.startswith("actions/cache@") and (step.get("with") or {}).get("key"):
+            if uses.startswith(CACHE_WRITERS) and (step.get("with") or {}).get("key"):
                 yield path.name, step
 
 
 def hashed_files(expression):
     """The arguments of every hashFiles call in a step input."""
     return re.findall(r"hashFiles\((.*?)\)\s*\}\}", expression, re.S)
+
+
+def hashes_root_properties(pattern):
+    """Whether a hashFiles glob can match the root gradle.properties, whose mod_version moves.
+
+    A loader's own file is spelled `format('loaders/{0}/gradle.properties', ...)`, so a glob under
+    `loaders/` is that loader's, not the root one. Everything else that names or can reach a
+    `.properties` file at the root is the root one: the bare name, `**/gradle.properties` as
+    setup-java spells it, and a `*.properties` glob that sweeps the whole root.
+    """
+    if "loaders/" in pattern:
+        return False
+    name = re.sub(r"^(?:\*\*/|\*/)+", "", pattern)
+    return name == "gradle.properties" or name.endswith(".properties")
+
+
+def hashed_root_properties(expression):
+    """The globs of a step's cache key that can match the root gradle.properties."""
+    found = []
+    for arguments in hashed_files(expression):
+        found += [name for name in QUOTED.findall(arguments) if hashes_root_properties(name)]
+    return found
 
 
 def windows_cache_step():
@@ -139,21 +168,87 @@ class NoReleaseVersionTest(unittest.TestCase):
         for path in KEY_FILES:
             for name, step in cache_writers(path):
                 with self.subTest(file=name, step=step.get("name")):
-                    key = step["with"]["key"]
-                    for arguments in hashed_files(key):
-                        checked += 1
-                        self.assertIsNone(
-                            ROOT_PROPERTIES.search(arguments),
-                            f"{name} hashes the whole root gradle.properties, whose mod_version"
-                            " changes every release",
-                        )
-        # A regex that stopped matching would make every key pass without looking.
+                    checked += 1
+                    self.assertEqual(
+                        hashed_root_properties(step["with"]["key"]),
+                        [],
+                        f"{name} hashes a glob that can reach the root gradle.properties, whose"
+                        " mod_version changes every release",
+                    )
+        # A file that stopped yielding steps would make every key pass without looking.
         self.assertGreater(checked, 0)
+
+    def test_every_file_that_writes_a_cache_is_listed(self):
+        writing = set()
+        for directory, pattern in (
+            (REPO / ".github" / "workflows", "*.yml"),
+            (REPO / ".github" / "actions", "*/action.yml"),
+        ):
+            for path in sorted(directory.glob(pattern)):
+                if any(True for _ in cache_writers(path)):
+                    writing.add(path)
+        self.assertEqual(
+            writing - set(KEY_FILES), set(), "a file that writes a cache is not checked"
+        )
+        self.assertIn(PRECOMMIT, KEY_FILES)
 
     def test_the_windows_key_is_computed_without_mod_version(self):
         step = key_step(windows_cache_step())
         self.assertIn(MOD_VERSION_LINE, step["run"])
         self.assertIn("RUNNER_OS", step["run"])
+
+
+class RootPropertiesGlobTest(unittest.TestCase):
+    def test_a_glob_that_can_reach_the_root_properties_is_caught(self):
+        for pattern in (
+            "gradle.properties",
+            "**/gradle.properties",
+            "*.properties",
+            "**/*.properties",
+            "gradle/*.properties",
+        ):
+            with self.subTest(pattern=pattern):
+                self.assertTrue(hashes_root_properties(pattern), pattern)
+
+    def test_a_loader_own_file_is_not_the_root_one(self):
+        for pattern in (
+            "loaders/{0}/gradle.properties",
+            "loaders/*/gradle.properties",
+            "settings.gradle.kts",
+            "gradle/jacoco-loader.gradle",
+        ):
+            with self.subTest(pattern=pattern):
+                self.assertFalse(hashes_root_properties(pattern), pattern)
+
+    def test_a_save_step_is_a_writer(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "workflow.yml"
+            path.write_text(
+                "jobs:\n"
+                "  job:\n"
+                "    steps:\n"
+                "      - uses: actions/cache/save@deadbeef\n"
+                "        with:\n"
+                "          key: k-${{ hashFiles('**/gradle.properties') }}\n"
+            )
+            writers = list(cache_writers(path))
+        self.assertEqual(len(writers), 1)
+        self.assertEqual(
+            hashed_root_properties(writers[0][1]["with"]["key"]), ["**/gradle.properties"]
+        )
+
+    def test_a_restore_step_is_not_a_writer(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "action.yml"
+            path.write_text(
+                "runs:\n"
+                "  using: composite\n"
+                "  steps:\n"
+                "    - uses: actions/cache/restore@deadbeef\n"
+                "      with:\n"
+                "        key: k-${{ hashFiles('gradle.properties') }}\n"
+            )
+            self.assertEqual(list(cache_writers(path)), [])
 
 
 class WindowsKeyTest(unittest.TestCase):
@@ -173,7 +268,8 @@ class WindowsKeyTest(unittest.TestCase):
         self.assertIn(FILES_HASH, key)
 
     def test_the_cache_step_falls_back_to_the_previous_generation(self):
-        # A bump still restores the generation before it, so this saves the store and costs no fetch.
+        # A changed input outside the bump still restores the family's newest entry, so a miss costs
+        # what the entry lacks and never a cold fetch.
         step = windows_cache_step()
         self.assertEqual(
             step["with"]["restore-keys"], "grug-gradle-${{ runner.os }}-${{ matrix.dir }}-"
