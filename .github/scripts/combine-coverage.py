@@ -142,8 +142,8 @@ EXCLUDED_CLASSES = {
     "MinecraftMixin",
     # Holds the joined client's connection timeout at zero while a control run owns it (#2395). A
     # mixin, so unmeasurable for the reason above: its method is copied into Connection and never
-    # runs in place. The run check it makes is GrugClientHooks', which is excluded with the rest of
-    # the loader's wiring.
+    # runs in place. Both b1.7.3 loaders have one. The run check it makes is GrugClientHooks', which
+    # is excluded with the rest of the loader's wiring.
     "ConnectionTimeoutMixin",
     "MinecraftTimerMixin",
     "MinecraftServerTickMixin",
