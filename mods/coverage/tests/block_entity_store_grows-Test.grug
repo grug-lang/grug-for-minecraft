@@ -1,0 +1,23 @@
+# The world's block entity store starts at thirty-two entries and doubles when those fill, so a
+# test that places thirty-three block entity blocks in one world takes the doubling arm. Every
+# chest keeps its own block entity and its own twenty-seven slots across the move.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y() + 20
+    z: number = origin.z()
+
+    i: number = 0
+    while i < 33 {
+        level.place_block(x + i, y, z, "minecraft:chest")
+        i = i + 1
+    }
+
+    i = 0
+    while i < 33 {
+        chest: BlockEntity = level.get_block_entity(x + i, y, z).unwrap()
+        ctx.assert(chest.get_inventory_size() == 27, "Every chest in a store that grew should keep its inventory.")
+        i = i + 1
+    }
+}

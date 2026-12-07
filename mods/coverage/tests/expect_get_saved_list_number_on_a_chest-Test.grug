@@ -1,0 +1,16 @@
+# Reading a number from a record of a list on a vanilla chest must report an error: the chest saves
+# no lists, so no record holds the number. The other saved-list calls on a chest are
+# expect_*_saved_*_on_a_chest-Test.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y() + 20
+    z: number = origin.z()
+
+    level.place_block(x, y, z, "minecraft:chest")
+    chest: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+
+    ctx.expect_error("Only a grug block entity saves lists")
+    number: number = chest.get_saved_list_number("things", 0, "n")
+}

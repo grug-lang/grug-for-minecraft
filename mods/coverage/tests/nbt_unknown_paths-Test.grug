@@ -1,0 +1,29 @@
+# A path under no root a grug block entity reads is dropped by the load, and the smoketest models
+# that drop rather than writing something the game would throw away. A path of nine parts fills the
+# host's own eight-piece array, and a piece that starts with a minus is a key, not an index, as the
+# game's path parser reads it.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y() + 20
+    z: number = origin.z()
+
+    level.place_block(x, y, z, "grug:coverage_init_block")
+    be: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    be.set_saved_number("amount", 5)
+    record: number = be.append_saved_list_record("things")
+    be.set_saved_list_number("things", record, "n", 1)
+
+    ctx.set_nbt_number(be, "CustomKey", "double", 1)
+    ctx.set_nbt_number(be, "Other.a.b.c.d", "double", 2)
+    ctx.set_nbt_number(be, "a.b.c.d.e.f.g.h.i", "double", 3)
+    ctx.set_nbt_number(be, "GrugExtra.-1", "double", 4)
+    ctx.set_nbt_number(be, "GrugLists.0.Other.0.Item", "double", 5)
+    ctx.load_nbt(be)
+    be = level.get_block_entity(x, y, z).unwrap()
+
+    ctx.assert(be.get_saved_number("amount") == 5, "A path no grug key reads should leave the numbers alone.")
+    ctx.assert(be.get_saved_list_number("things", 0, "n") == 1, "It should leave the record's number alone.")
+    ctx.assert(be.get_saved_list_size("things") == 1, "It should leave the list alone.")
+}

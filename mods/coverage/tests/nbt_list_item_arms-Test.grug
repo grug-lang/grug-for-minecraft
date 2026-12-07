@@ -1,0 +1,27 @@
+# Paths under a list's record that name something the record's read ignores write a key nothing
+# reads and leave the record alone: a key other than Item or Numbers, an index path under another
+# key, a key other than Value inside a recorded number, and a number appended at the list's size.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y() + 20
+    z: number = origin.z()
+
+    level.place_block(x, y, z, "grug:coverage_init_block")
+    be: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    record: number = be.append_saved_list_record("things")
+    be.set_saved_list_number("things", record, "n", 1)
+    stick: Item = item(resource_location("minecraft:stick"))
+
+    ctx.set_nbt_item(be, "GrugLists.0.Records.0.Foo", stick)
+    ctx.set_nbt_number(be, "GrugLists.0.Records.0.Other.0.Value", "double", 2)
+    ctx.set_nbt_number(be, "GrugLists.0.Records.0.Numbers.0.NotValue", "double", 3)
+    ctx.set_nbt_number(be, "GrugLists.0.Records.0.Numbers.1.Value", "double", 4)
+    ctx.load_nbt(be)
+    be = level.get_block_entity(x, y, z).unwrap()
+
+    ctx.assert(be.get_saved_list_number("things", 0, "n") == 1, "The record's own number should be unchanged.")
+    ctx.assert(not be.get_saved_list_item("things", 0).has(), "A key the record's read ignores should not add an item.")
+    ctx.assert(be.get_saved_list_size("things") == 1, "It should not add or remove a record.")
+}
