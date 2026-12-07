@@ -21,6 +21,8 @@
   "client": [
     "ClientMoveFallMixin",
     "ScreenSetDiagMixin",
+    "ScreenCloseDiagMixin",
+    "ClientCloseDiagMixin",
     "ConnectScreenMixin",
     "ConnectionTimeoutMixin",
     "FlattenedClientPlayNetworkHandlerMixin",

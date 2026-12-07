@@ -129,6 +129,22 @@ public class GrugScreenHandler extends ScreenHandler {
 
     @Override
     public boolean canUse(PlayerEntity player) {
-        return this.blockInventory.canPlayerUse(player);
+        boolean diagUse = this.blockInventory.canPlayerUse(player);
+        System.out.println(
+                "[GRUG CI] diag canUse: handler "
+                        + this.syncId
+                        + " use? "
+                        + diagUse
+                        + " player "
+                        + player.x
+                        + ","
+                        + player.y
+                        + ","
+                        + player.z
+                        + " block "
+                        + ((net.grug.minecraft.stationapi.block.entity.GrugBlockEntity)
+                                        this.blockInventory)
+                                .getPosForDiag());
+        return diagUse;
     }
 }

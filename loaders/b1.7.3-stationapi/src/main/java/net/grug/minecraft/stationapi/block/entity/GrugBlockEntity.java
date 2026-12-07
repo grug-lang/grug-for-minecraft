@@ -142,6 +142,11 @@ public class GrugBlockEntity extends BlockEntity
         resultInventory.setStack(0, stack);
     }
 
+    /** Temporary (#2395): the block's position, for a reach check's diagnostics. */
+    public String getPosForDiag() {
+        return this.x + "," + this.y + "," + this.z;
+    }
+
     /** Removes up to {@code amount} from the cached result and returns what was removed. */
     public ItemStack takeResultStack(int amount) {
         return resultInventory.removeStack(0, amount);
