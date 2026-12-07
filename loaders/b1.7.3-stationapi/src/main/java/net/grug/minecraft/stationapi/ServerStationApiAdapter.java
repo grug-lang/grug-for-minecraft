@@ -392,9 +392,23 @@ public class ServerStationApiAdapter extends StationApiAdapter {
     }
 
     private static boolean movePlayer(PlayerEntity player, double x, double y, double z) {
+        armServerTeleport(player);
         GrugServerRun.moveToFeet(player, x, y, z);
         GrugTestState.playerMovedTo(x, y, z);
         return true;
+    }
+
+    /**
+     * Arms the handler's move tolerance around one server teleport of the joined test player
+     * (#2273, #2407). A joined client at the test speed still has moves in flight when the runner
+     * sets its position, snaps it before a test or restores it after one, and Beta's handler reads
+     * a queued move that is far from the teleport target as a hack and disconnects the player. The
+     * guard answers such a move with the destination until the client settles, and the test
+     * boundary disarms it, so only the test adapter's own teleports are answered.
+     */
+    private static void armServerTeleport(PlayerEntity player) {
+        ((GrugDimensionMoveAccess) ((ServerPlayerEntity) player).networkHandler)
+                .grug$armServerTeleport();
     }
 
     /**
@@ -410,15 +424,16 @@ public class ServerStationApiAdapter extends StationApiAdapter {
      * would read one of those as a hack and kick the player (#2273). The travel's own end cannot
      * disarm it: {@code changePlayerDimension} returns as soon as the destination is queued, and
      * the client's queued moves arrive after that return, so disarming there would leave the burst
-     * to the game's own check. The guard ends after a run of {@code GrugDimensionMove.CALM}
-     * position packets inside the limit, which is the client settled at the destination, and {@code
-     * GrugDimensionMove.BUDGET} bounds an arming that never settles by counting all moves, because
-     * a client that never reports a position cannot start that run. An echo of a tolerated answer
-     * does not end it: the travel's spawn moves can still be in flight behind that echo, so only
-     * the calm run and the budget prove the burst is over (#2273). {@code GrugDimensionMove.LIMIT}
-     * bounds how many over-limit moves one arming answers, and a respawn clears it. Only this test
-     * travel arms it, and {@link #forgetQueuedGivesForTest} disarms it at the next test's reset, so
-     * an ordinary portal travel in a later test keeps the game's own check.
+     * to the game's own check. The guard ends after {@code GrugDimensionMove.CALM_MILLIS} of
+     * in-limit position reports, which is the client settled at the destination, and {@code
+     * GrugDimensionMove.BUDGET_MILLIS} bounds an arming that never settles, because a client that
+     * never reports a position cannot start that calm window. Both bounds are real time, so a
+     * joined client at the test speed does not reach them ten times sooner (#2395). An echo of a
+     * tolerated answer does not end it: the travel's spawn moves can still be in flight behind that
+     * echo, so only the calm window and the budget prove the burst is over (#2273). {@code
+     * GrugDimensionMove.LIMIT} bounds how many over-limit moves one arming answers, and a respawn
+     * clears it. The test adapter's own teleports arm it: this travel, the runner's set-position,
+     * its snap and its restore (#2407).
      */
     @Override
     @GrugGenerated("the no-player arm: a run that switches a player has one joined")
@@ -445,8 +460,7 @@ public class ServerStationApiAdapter extends StationApiAdapter {
         // own. The countdown is refreshed on every tick the player stands in a portal, so the
         // cooldown holds for as long as a test works at the destination (#2411).
         player.portalCooldown = 10;
-        ((GrugDimensionMoveAccess) ((ServerPlayerEntity) player).networkHandler)
-                .grug$armDimensionMove();
+        armServerTeleport(player);
         server.playerManager.changePlayerDimension((ServerPlayerEntity) player);
         GrugServerRun.retargetHoldAfterTravel(player);
         return player.dimensionId == target;
@@ -459,7 +473,9 @@ public class ServerStationApiAdapter extends StationApiAdapter {
      */
     @Override
     public void snapPlayerForTestOnServer() {
-        GrugServerRun.snapToBlockCentre((PlayerEntity) testPlayer());
+        PlayerEntity player = (PlayerEntity) testPlayer();
+        armServerTeleport(player);
+        GrugServerRun.snapToBlockCentre(player);
     }
 
     /**
@@ -469,7 +485,9 @@ public class ServerStationApiAdapter extends StationApiAdapter {
      */
     @Override
     public void restorePlayerAfterTest() {
-        GrugServerRun.restoreTestPlayer((PlayerEntity) testPlayer());
+        PlayerEntity player = (PlayerEntity) testPlayer();
+        armServerTeleport(player);
+        GrugServerRun.restoreTestPlayer(player);
     }
 
     /** Asked of the client of the player who started the run, with the world frozen (#1040). */
@@ -1062,26 +1080,15 @@ public class ServerStationApiAdapter extends StationApiAdapter {
     /**
      * Drops a give the joined client sent for the test that just ended, so the next test starts
      * with the inventory its reset cleared rather than an item that give added (#1144). The queue
-     * lives in core's server, and only this loader holds that server. The same reset disarms a
-     * dimension-travel tolerance still open from the test that just ended, so an ordinary portal
-     * travel in this test keeps the game's own move check rather than being resynced (#2273).
+     * lives in core's server, and only this loader holds that server. A move tolerance still open
+     * from the test that just ended is left armed: the joined client at the test speed can have the
+     * previous test's burst in flight exactly when this reset runs, and the calmer arm ends on its
+     * own bounds (#2395, #2407).
      */
     @Override
     public void forgetQueuedGivesForTest() {
         GrugControlStation.server().forgetQueuedGives();
-        GrugArms.ifType(
-                testPlayer(),
-                ServerPlayerEntity.class,
-                ServerStationApiAdapter::disarmDimensionMove,
-                ServerStationApiAdapter::noPlayerToDisarm);
     }
-
-    private static void disarmDimensionMove(ServerPlayerEntity player) {
-        ((GrugDimensionMoveAccess) player.networkHandler).grug$disarmDimensionMove();
-    }
-
-    @GrugGenerated("a run starts only once its player has joined, so a player is always there")
-    private static void noPlayerToDisarm() {}
 
     /** The client's cap of ticks for one frame, which the server takes as extra ticks per tick. */
     @Override
