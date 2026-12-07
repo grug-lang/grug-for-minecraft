@@ -24,9 +24,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * while it does are far from the server's position, so a dispatch slow enough to keep them in
  * flight past the teleport's answer reads the burst as a hack and kicks the test player (#2273). A
  * joined client at the test speed has the same moves in flight when the runner snaps it before a
- * test or restores it after one, which is why every server teleport of the joined player arms the
- * tolerance (#2407). The arm is set only by the test adapter, so an ordinary client's check is
- * unchanged.
+ * test or restores it after one, which is why the test adapter arms the joined player's snap and
+ * restore teleports (#2407). The arm is set only by the test adapter, so an ordinary client's check
+ * is unchanged.
  *
  * <p>A far move is answered with the destination again, the same resync the vanilla path sends,
  * rather than swallowed: each queued spawn move then converges on the destination instead of
@@ -85,9 +85,11 @@ public abstract class ServerTravelMoveMixin implements GrugServerTravelArmed {
         }
         if (!far) {
             // The game's own in-limit path runs under the same guard: a vehicle move returns
-            // before its distance check, so only a move that reaches it counts.
+            // before its distance check, so only a move that reaches it counts. A packet without
+            // a position is in limit against the player itself, but it cannot show that the
+            // client's position has caught up, so it does not advance the calm run (#2407).
             if (teleported && player.vehicle == null) {
-                grug$travel.calmMove();
+                grug$travel.calmMove(positioned);
             }
             return;
         }
