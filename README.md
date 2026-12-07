@@ -55,8 +55,8 @@ Only Linux is supported for now. Windows is tracked in
 https://github.com/grug-lang/grug-for-minecraft/issues/491 and macOS in
 https://github.com/grug-lang/grug-for-minecraft/issues/492.
 
-grug is singleplayer-only for now; multiplayer is tracked in
-[#36](https://github.com/grug-lang/grug-for-minecraft/issues/36).
+Multiplayer is supported: CI runs the whole test suite on each loader's dedicated server with a
+real client joined, so the server and client split is tested on every loader.
 
 ## For Developers
 
