@@ -12,10 +12,15 @@
 # would be removed by that item sweep even if the build never swept its own area, so only a mob the
 # item sweep does not know about tells the two sweeps apart (#2128). The outside mob proves the item
 # sweep still takes what the area's sweep did not, wherever it stands.
-# Everything happens in the one tick, so the game's own spawner cannot add a mob the counts would
-# see, and the area's sweep removes every mob this test leaves in it. The explicit removal at the
-# end is the belt to that braces: a loader whose area sweep is broken fails its assertion first, and
-# this is what takes the mob on the paths that reach it.
+
+# The counts are read against a baseline taken after the world's own hostile mobs are cleared, and
+# each spawn has to add exactly the one mob it creates. A hostile mob of the world's own that the
+# clear does not take then does not fail the test as long as the baseline holds it: the rebuild has
+# to bring the count back to the baseline, which needs both mobs this test spawned removed and lets
+# the sweep take an extra one as well (#2399). The drop check reads only the sixteen-block box the
+# build clears, because the twenty-block sphere it used to read reached the column of the mob
+# outside the area, so an item something else left there was counted as a drop of one of these two
+# mobs (#2399).
 export tick(ctx: TestTickContext) {
     if ctx.current_tick() == 0 {
         level: Level = ctx.get_client_level()
@@ -28,10 +33,15 @@ export tick(ctx: TestTickContext) {
         if me.loader_name() == "a1.1.2_01-ornithe" {
             mob_id = "Slime"
         }
-        # The room first, so the rebuilds below have a room to find whole, and no hostile mob of the
-        # world's own so the two spawned below are the only ones counted.
+        # The room first, so the rebuilds below have a room to find whole, and then the world's own
+        # hostile mobs, in three rounds as remove_entities-Test does: a passenger is not counted
+        # until its mount is removed, and each round frees the riders the last one left.
         ctx.set_box_radius(6)
-        ctx.remove_entities(level, "hostile")
+        round: number = 0
+        while round < 3 {
+            ctx.remove_entities(level, "hostile")
+            round = round + 1
+        }
 
         # The origin is the player's eye lifted three blocks, so it holds the player's own column:
         # the lift is vertical and moves no x or z. The area reaches sixteen blocks around the
@@ -41,30 +51,90 @@ export tick(ctx: TestTickContext) {
         # column was taken by the mob sweep, and this proves the item sweep's half instead.
         px: number = Math.floor(origin.x())
         pz: number = Math.floor(origin.z())
+        base: number = level.count_mobs("hostile")
         ctx.spawn_world_mob(level, mob_id, px + 3.5, origin.y(), pz + 0.5)
+        inside: number = level.count_mobs("hostile")
+        message: string = "The mob spawned inside the area should exist before the room is rebuilt: the world held "
+        message = String.concat(message, String.from_number(base))
+        message = String.concat(message, " hostile mobs before the spawn and ")
+        message = String.concat(message, String.from_number(inside))
+        message = String.concat(message, " after it.")
+        ctx.assert(inside == base + 1, message)
+
         ctx.spawn_mob(level, mob_id, px + 20.5, origin.y(), pz + 0.5)
-        ctx.assert(level.count_mobs("hostile") == 2, "Both spawned mobs should exist before the room is rebuilt.")
+        both: number = level.count_mobs("hostile")
+        message = "Both spawned mobs should exist before the room is rebuilt: the world held "
+        message = String.concat(message, String.from_number(inside))
+        message = String.concat(message, " hostile mobs before the outside spawn and ")
+        message = String.concat(message, String.from_number(both))
+        message = String.concat(message, " after it.")
+        ctx.assert(both == inside + 1, message)
 
         # A different radius, so the room is rebuilt in full and its area cleared, which is the
         # sweep that has to take the mob standing in it before the ground goes out from under it.
         # Only that sweep can take the mob spawn_world_mob added.
         ctx.set_box_radius(4)
-        ctx.assert(level.count_mobs("hostile") == 0, "The rebuild should leave no mob of the two behind.")
-        ctx.assert(level.count_item_entities(px + 0.5, origin.y(), pz + 0.5, 20) == 0, "Removing a mob should leave no drop on the room's floor.")
+        after: number = level.count_mobs("hostile")
+        message = "The rebuild should leave no mob of the two behind: the world held "
+        message = String.concat(message, String.from_number(base))
+        message = String.concat(message, " hostile mobs before the spawns and ")
+        message = String.concat(message, String.from_number(after))
+        message = String.concat(message, " after the rebuild.")
+        ctx.assert(after <= base, message)
+
+        # The box the build clears, which the sweep reads with the same sixteen blocks: a drop of
+        # either mob lands in it, while an item further out, such as one beside the column of the
+        # mob outside the area, was never a drop of these mobs and stays out of the count.
+        dropped: number = level.count_item_entities(px + 0.5, origin.y(), pz + 0.5, 16)
+        drop_message: string = "Removing a mob should leave no drop on the room's floor: the 16-block box held "
+        drop_message = String.concat(drop_message, String.from_number(dropped))
+        drop_message = String.concat(drop_message, " items")
+        nearest: Option[ItemEntity] = level.find_item_entity(px + 0.5, origin.y(), pz + 0.5, 16)
+        if nearest.has() {
+            at: Vec3 = ctx.item_entity_position(nearest.unwrap())
+            drop_message = String.concat(drop_message, ", the first at ")
+            drop_message = String.concat(drop_message, String.from_number(at.x()))
+            drop_message = String.concat(drop_message, ", ")
+            drop_message = String.concat(drop_message, String.from_number(at.y()))
+            drop_message = String.concat(drop_message, ", ")
+            drop_message = String.concat(drop_message, String.from_number(at.z()))
+        }
+        drop_message = String.concat(drop_message, ".")
+        ctx.assert(dropped == 0, drop_message)
 
         # Nothing is in the area now, which is the empty box the sweep walks through on every
         # rebuild of a room a test has already built.
+        empty: number = level.count_mobs("hostile")
         ctx.set_box_radius(5)
-        ctx.assert(level.count_mobs("hostile") == 0, "A rebuild with nothing in its area should leave no mob behind.")
+        empty_after: number = level.count_mobs("hostile")
+        message = "A rebuild with nothing in its area should leave no mob behind: the world held "
+        message = String.concat(message, String.from_number(empty))
+        message = String.concat(message, " hostile mobs before it and ")
+        message = String.concat(message, String.from_number(empty_after))
+        message = String.concat(message, " after it.")
+        ctx.assert(empty_after <= empty, message)
 
         # The same radius again, so a loader that can read its blocks finds the room whole and takes
         # the path that leaves it in place: a mob that got into a whole room has to go from that
         # path too, or it outlives the sweep. It is spawned with spawn_world_mob again, so only the
         # area's sweep can take it here as well.
+        room_base: number = level.count_mobs("hostile")
         ctx.spawn_world_mob(level, mob_id, px + 3.5, origin.y(), pz + 0.5)
-        ctx.assert(level.count_mobs("hostile") == 1, "The mob spawned in the whole room should exist before its rebuild.")
+        room_spawned: number = level.count_mobs("hostile")
+        message = "The mob spawned in the whole room should exist before its rebuild: the world held "
+        message = String.concat(message, String.from_number(room_base))
+        message = String.concat(message, " hostile mobs before the spawn and ")
+        message = String.concat(message, String.from_number(room_spawned))
+        message = String.concat(message, " after it.")
+        ctx.assert(room_spawned == room_base + 1, message)
         ctx.set_box_radius(5)
-        ctx.assert(level.count_mobs("hostile") == 0, "The build's sweep should also remove the mob from a room it found whole.")
+        room_after: number = level.count_mobs("hostile")
+        message = "The build's sweep should also remove the mob from a room it found whole: the world held "
+        message = String.concat(message, String.from_number(room_base))
+        message = String.concat(message, " hostile mobs before the spawn and ")
+        message = String.concat(message, String.from_number(room_after))
+        message = String.concat(message, " after the rebuild.")
+        ctx.assert(room_after <= room_base, message)
 
         # The mobs stood in the area the build clears, so the sweeps above are expected to have taken
         # them all. Removing them again costs nothing and leaves nothing for the runner's own sweep
