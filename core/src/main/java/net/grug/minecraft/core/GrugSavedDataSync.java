@@ -419,8 +419,8 @@ public final class GrugSavedDataSync {
     /**
      * Appends one script-supplied value to the snapshot. A backslash escapes a backslash and each
      * of the separators the snapshot writes, {@code ; = | ,}, and {@code \0} is the absent value:
-     * no real text can produce that sequence, because its own backslash is doubled, so a record
-     * whose text is the string {@code "null"} stays distinct from one that holds no text.
+     * no real text can produce that sequence, because its own backslash is doubled, so the literal
+     * text {@code "null"} is distinct from the absent value a record with no item writes.
      */
     private static void appendValue(StringBuilder text, String value) {
         if (value == null) {
