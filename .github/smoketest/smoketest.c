@@ -4966,7 +4966,9 @@ static bool outline_at(union grug_value level, long x, long y, long z, struct ou
     return true;
 }
 // Whether the segment s + t*d meets the box, for t in [0, 1], by the slab method. A segment that
-// starts inside the box meets it at 0, and one that ends inside it still meets it.
+// starts inside the box meets it at 0, and one that ends inside it still meets it. The game's own
+// clipper crosses a face instead, so a segment with both ends inside is a miss there (except on
+// 1.20.6, whose VoxelShape reports the start), and no committed test asserts that case.
 static bool segment_box_hit(const double v[6], const double s[3], const double d[3]) {
     double tmin = 0.0, tmax = 1.0;
     for (int i = 0; i < 3; i++) {
@@ -4975,7 +4977,7 @@ static bool segment_box_hit(const double v[6], const double s[3], const double d
             continue;
         }
         double t1 = (v[i] - s[i]) / d[i], t2 = (v[i + 3] - s[i]) / d[i];
-        if (t1 > t2) { double t = t1; t1 = t2; t2 = t; }  // SMOKETEST_EXCL_BRANCH: no committed test traces a ray backwards along an axis
+        if (t1 > t2) { double t = t1; t1 = t2; t2 = t; }
         if (t1 > tmin) tmin = t1;
         if (t2 < tmax) tmax = t2;
         if (tmin > tmax) return false;

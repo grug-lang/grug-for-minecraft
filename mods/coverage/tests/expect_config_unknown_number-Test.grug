@@ -3,6 +3,6 @@
 # test's expect_error turns the report into the pass.
 export tick(ctx: TestTickContext) {
     cfg: Config = ctx.get_config()
-    ctx.expect_error("mod coverage declares no option named nope.")
-    cfg.number("nope")
+    ctx.expect_error("mod coverage declares no option named nope_number.")
+    cfg.number("nope_number")
 }
