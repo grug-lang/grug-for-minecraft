@@ -4169,13 +4169,13 @@ REGISTER("BlockEntity", "get_liquid_capacity", BE_get_liquid_capacity);
 // be the right way round, as RenderContext.draw_box's do.
 static union grug_value RFC_draw_liquid(ARGS) {
     UNUSED;
-    if (!pass_ctx(a, K_FRAME_CTX, "RenderFrameContext.draw_liquid", "render_frame")) return none();  // SMOKETEST_EXCL_BRANCH: no committed test saves a frame context and calls it after the pass, which is the only way this refuses; the Java unit test covers it
+    if (!pass_ctx(a, K_FRAME_CTX, "RenderFrameContext.draw_liquid", "render_frame")) return none();
     const char* liquid = canonical_liquid(a[1]._string);
-    if (!liquid) return fail("RenderFrameContext.draw_liquid: %s is not a liquid.", a[1]._string);  // SMOKETEST_EXCL_BRANCH: a draw_liquid naming a liquid the host does not know would take this, and every committed call names a known one
-    if (!(a[2]._number <= a[5]._number && a[3]._number <= a[6]._number && a[4]._number <= a[7]._number))  // SMOKETEST_EXCL_BRANCH: every committed draw_liquid draws a box the right way round; a test for this refusal would be a new fixture, not a port
-        return fail("RenderFrameContext.draw_liquid: The box was not recorded. Its corners have to be the right way round: the first of each pair is the near corner and must be no greater than the second.");  // SMOKETEST_EXCL: as above
+    if (!liquid) return fail("RenderFrameContext.draw_liquid: %s is not a liquid.", a[1]._string);
+    if (!(a[2]._number <= a[5]._number && a[3]._number <= a[6]._number && a[4]._number <= a[7]._number))
+        return fail("RenderFrameContext.draw_liquid: The box was not recorded. Its corners have to be the right way round: the first of each pair is the near corner and must be no greater than the second.");
     for (int i = 2; i <= 7; i++)
-        if (!isfinite(a[i]._number)) return fail("RenderFrameContext.draw_liquid: The corners have to be finite, and one was not.");  // SMOKETEST_EXCL_BRANCH: a draw_liquid at a non-finite corner would take this, and no committed test draws one
+        if (!isfinite(a[i]._number)) return fail("RenderFrameContext.draw_liquid: The corners have to be finite, and one was not.");
     double v[6] = {a[2]._number, a[3]._number, a[4]._number, a[5]._number, a[6]._number, a[7]._number};
     draws_add(&frame_draws, DRAW_LIQUID, liquid, v, 6);
     return none();
@@ -4188,13 +4188,13 @@ REGISTER("RenderFrameContext", "draw_liquid", RFC_draw_liquid);
 // towards positive z, and half the tick has passed.
 static union grug_value RFC_camera_yaw(ARGS) {
     UNUSED;
-    if (!pass_ctx(a, K_FRAME_CTX, "RenderFrameContext.camera_yaw", "render_frame")) return num(0);  // SMOKETEST_EXCL_BRANCH: a saved frame context is refused, and no committed test saves one for later
+    if (!pass_ctx(a, K_FRAME_CTX, "RenderFrameContext.camera_yaw", "render_frame")) return num(0);
     return num(0);
 }
 REGISTER("RenderFrameContext", "camera_yaw", RFC_camera_yaw);
 static union grug_value RFC_partial_tick(ARGS) {
     UNUSED;
-    if (!pass_ctx(a, K_FRAME_CTX, "RenderFrameContext.partial_tick", "render_frame")) return num(0);  // SMOKETEST_EXCL_BRANCH: a saved frame context is refused, and no committed test saves one for later
+    if (!pass_ctx(a, K_FRAME_CTX, "RenderFrameContext.partial_tick", "render_frame")) return num(0);
     return num(0.5);
 }
 REGISTER("RenderFrameContext", "partial_tick", RFC_partial_tick);
@@ -4204,19 +4204,19 @@ REGISTER("RenderFrameContext", "partial_tick", RFC_partial_tick);
 // 0 up, or a position that is not finite, is reported and nothing is drawn.
 static union grug_value RFC_draw_item(ARGS) {
     UNUSED;
-    if (!pass_ctx(a, K_FRAME_CTX, "RenderFrameContext.draw_item", "render_frame")) return none();  // SMOKETEST_EXCL_BRANCH: a saved frame context is refused, and no committed test saves one for later
+    if (!pass_ctx(a, K_FRAME_CTX, "RenderFrameContext.draw_item", "render_frame")) return none();
     struct obj* item = get_obj(a[1]._id, K_ITEM);
     if (!item) return fail("RenderFrameContext.draw_item: not an Item");  // SMOKETEST_EXCL_BRANCH: grug type-checks the argument, so a test cannot pass anything but an Item
     double damage = a[2]._number, count = a[3]._number;
-    if (!is_whole(damage) || damage < 0 || damage > 2147483647.0)  // SMOKETEST_EXCL_BRANCH: every committed draw_item passes a damage of 0, so no test asks for a refused one
-        return fail("RenderFrameContext.draw_item: The damage has to be a whole number from 0 to 2147483647, and %g is not one.", damage);  // SMOKETEST_EXCL: as above
+    if (!is_whole(damage) || damage < 0 || damage > 2147483647.0)
+        return fail("RenderFrameContext.draw_item: The damage has to be a whole number from 0 to 2147483647, and %g is not one.", damage);
     if (!is_whole(count))
         return fail("RenderFrameContext.draw_item: The count has to be a whole number from 0 to 2147483647, and %g is not one.", count);
-    if (count < 0 || count > 2147483647.0)  // SMOKETEST_EXCL_BRANCH: no committed test asks for a negative or above-maximum count
-        return fail("RenderFrameContext.draw_item: The count has to be a whole number from 0 to 2147483647, and %g is not one.", count);  // SMOKETEST_EXCL: as above, the range refusal has no committed test
+    if (count < 0 || count > 2147483647.0)
+        return fail("RenderFrameContext.draw_item: The count has to be a whole number from 0 to 2147483647, and %g is not one.", count);
     for (int i = 4; i <= 6; i++)
-        if (!isfinite(a[i]._number)) return fail("RenderFrameContext.draw_item: The position has to be finite, and one of its coordinates was not.");  // SMOKETEST_EXCL_BRANCH: a draw_item at a non-finite position would take this, and every committed call passes finite ones
-    if (count == 0) return none();  // SMOKETEST_EXCL_BRANCH: every committed draw_item that runs at all asks for at least one copy
+        if (!isfinite(a[i]._number)) return fail("RenderFrameContext.draw_item: The position has to be finite, and one of its coordinates was not.");
+    if (count == 0) return none();
     double v[6] = {damage, count, a[4]._number, a[5]._number, a[6]._number, 0};
     draws_add(&frame_draws, DRAW_ITEM, item->str, v, 5);
     return none();
@@ -6692,7 +6692,7 @@ REGISTER("TestTickContext", "set_box_radius", TTC_set_box_radius);
 // mod_api.json requires the report.
 static union grug_value RenderContext_draw_box(ARGS) {
     UNUSED;
-    if (!pass_ctx(a, K_RENDER_CTX, "RenderContext.draw_box", "render")) return none();  // SMOKETEST_EXCL_BRANCH: only a test that saved a render context and used it after the pass could have it refused, and no committed test does
+    if (!pass_ctx(a, K_RENDER_CTX, "RenderContext.draw_box", "render")) return none();
     if (!(a[1]._number <= a[4]._number && a[2]._number <= a[5]._number && a[3]._number <= a[6]._number))  // SMOKETEST_EXCL_BRANCH: 1.20.6's mining_crack asks the baked model instead of running the block's render, so a committed test for this refusal would redden that loader; the valid-box path is coverage_render_mining's
         return fail("RenderContext.draw_box: The box was not recorded. Its corners have to be the right way round: the first of each pair is the near corner and must be no greater than the second, so draw_box(0, 0, 0, 1, 1, 1) and not draw_box(1, 0, 0, 0, 1, 1).");  // SMOKETEST_EXCL: 1.20.6's mining_crack asks the baked model instead of running the block's render, so a committed test for this refusal would redden that loader
     double v[6] = {a[1]._number, a[2]._number, a[3]._number, a[4]._number, a[5]._number, a[6]._number};
@@ -7185,6 +7185,11 @@ static bool overlay_first_frame_recorded, overlay_first_frame_cleared;
 static double overlay_screen_serial;
 static double overlay_pass_serial;  // 0 while no OverlayRenderContext pass is open
 static double overlay_pass_count;   // the serial the last opened pass took, which never repeats
+// An input context is valid only during the export it was passed to, so a handle saved from an
+// earlier press, key or wheel is refused, whether a later pass of the same kind is open or none is.
+// Each pass gives its context a serial that never repeats, and the serial is 0 outside a pass, so a
+// saved context compares against a value no earlier pass assigned.
+static double click_pass_serial, key_pass_serial, scroll_pass_serial;
 static double overlay_mouse_x, overlay_mouse_y;
 static bool overlay_pass_drew;
 static bool overlay_key_held;
@@ -7395,40 +7400,47 @@ static union grug_value option_of_carried(void) {
 
 static bool render_context(uint64_t handle) {
     struct obj* o = get_obj(handle, K_OVERLAY_RENDER);
-    if (!o || overlay_pass_serial == 0) return false;  // SMOKETEST_EXCL_BRANCH: no committed test reads a render context outside the export it was passed to, so the null context and closed pass arms cannot be taken
+    if (!o) return false;  // SMOKETEST_EXCL_BRANCH: grug's types keep a render accessor on its own context kind, so a test cannot pass another object
+    // A context whose pass has closed compares its own serial with the zero a closed pass carries,
+    // so a saved one is refused whether a later pass of the kind is open or none is.
     return o->x == overlay_pass_serial;
 }
-static union grug_value ORC_screen_width(ARGS) { UNUSED; if (!render_context(a[0]._id)) return fail("OverlayRenderContext.screen_width: not a render pass"); return num(gui_geometry(4)); }  // SMOKETEST_EXCL_BRANCH: no committed test reads an overlay context outside the export that was passed it
+static union grug_value ORC_screen_width(ARGS) { UNUSED; if (!render_context(a[0]._id)) return fail("OverlayRenderContext.screen_width: not a render pass"); return num(gui_geometry(4)); }
 REGISTER("OverlayRenderContext", "screen_width", ORC_screen_width);
-static union grug_value ORC_screen_height(ARGS) { UNUSED; if (!render_context(a[0]._id)) return fail("OverlayRenderContext.screen_height: not a render pass"); return num(screen_is_open || mod_screen_open() ? WINDOW_H : 0); }  // SMOKETEST_EXCL_BRANCH: no committed test reads an overlay context outside the export that was passed it
+// The window height a height accessor answers while its screen is open. Every screen context kind
+// shares it, so the two ways a screen can be open are covered by whichever kind has both: a
+// container screen sets screen_is_open and a mod-owned one answers mod_screen_open, and a probe that
+// closes the mod screen inside its own pass reaches the neither-open arm.
+static double overlay_screen_height(void) { return screen_is_open || mod_screen_open() ? WINDOW_H : 0; }
+static union grug_value ORC_screen_height(ARGS) { UNUSED; if (!render_context(a[0]._id)) return fail("OverlayRenderContext.screen_height: not a render pass"); return num(overlay_screen_height()); }
 REGISTER("OverlayRenderContext", "screen_height", ORC_screen_height);
-static union grug_value ORC_gui_left(ARGS) { UNUSED; if (!render_context(a[0]._id)) return fail("OverlayRenderContext.gui_left: not a render pass"); return num(gui_geometry(0)); }  // SMOKETEST_EXCL_BRANCH: no committed test reads an overlay context outside the export that was passed it
+static union grug_value ORC_gui_left(ARGS) { UNUSED; if (!render_context(a[0]._id)) return fail("OverlayRenderContext.gui_left: not a render pass"); return num(gui_geometry(0)); }
 REGISTER("OverlayRenderContext", "gui_left", ORC_gui_left);
-static union grug_value ORC_gui_top(ARGS) { UNUSED; if (!render_context(a[0]._id)) return fail("OverlayRenderContext.gui_top: not a render pass"); return num(gui_geometry(1)); }  // SMOKETEST_EXCL_BRANCH: no committed test reads an overlay context outside the export that was passed it
+static union grug_value ORC_gui_top(ARGS) { UNUSED; if (!render_context(a[0]._id)) return fail("OverlayRenderContext.gui_top: not a render pass"); return num(gui_geometry(1)); }
 REGISTER("OverlayRenderContext", "gui_top", ORC_gui_top);
-static union grug_value ORC_gui_width(ARGS) { UNUSED; if (!render_context(a[0]._id)) return fail("OverlayRenderContext.gui_width: not a render pass"); return num(gui_geometry(2)); }  // SMOKETEST_EXCL_BRANCH: no committed test reads an overlay context outside the export that was passed it
+static union grug_value ORC_gui_width(ARGS) { UNUSED; if (!render_context(a[0]._id)) return fail("OverlayRenderContext.gui_width: not a render pass"); return num(gui_geometry(2)); }
 REGISTER("OverlayRenderContext", "gui_width", ORC_gui_width);
-static union grug_value ORC_gui_height(ARGS) { UNUSED; if (!render_context(a[0]._id)) return fail("OverlayRenderContext.gui_height: not a render pass"); return num(gui_geometry(3)); }  // SMOKETEST_EXCL_BRANCH: no committed test reads an overlay context outside the export that was passed it
+static union grug_value ORC_gui_height(ARGS) { UNUSED; if (!render_context(a[0]._id)) return fail("OverlayRenderContext.gui_height: not a render pass"); return num(gui_geometry(3)); }
 REGISTER("OverlayRenderContext", "gui_height", ORC_gui_height);
-static union grug_value ORC_mouse_x(ARGS) { UNUSED; if (!render_context(a[0]._id)) return fail("OverlayRenderContext.mouse_x: not a render pass"); return num(overlay_mouse_x); }  // SMOKETEST_EXCL_BRANCH: no committed test reads an overlay context outside the export that was passed it
+static union grug_value ORC_mouse_x(ARGS) { UNUSED; if (!render_context(a[0]._id)) return fail("OverlayRenderContext.mouse_x: not a render pass"); return num(overlay_mouse_x); }
 REGISTER("OverlayRenderContext", "mouse_x", ORC_mouse_x);
-static union grug_value ORC_mouse_y(ARGS) { UNUSED; if (!render_context(a[0]._id)) return fail("OverlayRenderContext.mouse_y: not a render pass"); return num(overlay_mouse_y); }  // SMOKETEST_EXCL_BRANCH: no committed test reads an overlay context outside the export that was passed it
+static union grug_value ORC_mouse_y(ARGS) { UNUSED; if (!render_context(a[0]._id)) return fail("OverlayRenderContext.mouse_y: not a render pass"); return num(overlay_mouse_y); }
 REGISTER("OverlayRenderContext", "mouse_y", ORC_mouse_y);
-static union grug_value ORC_screen_serial(ARGS) { UNUSED; if (!render_context(a[0]._id)) return fail("OverlayRenderContext.screen_serial: not a render pass"); return num(overlay_screen_serial); }  // SMOKETEST_EXCL_BRANCH: no committed test reads an overlay context outside the export that was passed it
+static union grug_value ORC_screen_serial(ARGS) { UNUSED; if (!render_context(a[0]._id)) return fail("OverlayRenderContext.screen_serial: not a render pass"); return num(overlay_screen_serial); }
 REGISTER("OverlayRenderContext", "screen_serial", ORC_screen_serial);
-static union grug_value ORC_draw_item(ARGS) { UNUSED; if (!render_context(a[0]._id)) return fail("OverlayRenderContext.draw_item: not a render pass"); overlay_pass_drew = true; return none(); }  // SMOKETEST_EXCL_BRANCH: no committed test reads an overlay context outside the export that was passed it
+static union grug_value ORC_draw_item(ARGS) { UNUSED; if (!render_context(a[0]._id)) return fail("OverlayRenderContext.draw_item: not a render pass"); overlay_pass_drew = true; return none(); }
 REGISTER("OverlayRenderContext", "draw_item", ORC_draw_item);
-static union grug_value ORC_draw_text(ARGS) { UNUSED; if (!render_context(a[0]._id)) return fail("OverlayRenderContext.draw_text: not a render pass"); overlay_pass_drew = true; return none(); }  // SMOKETEST_EXCL_BRANCH: no committed test reads an overlay context outside the export that was passed it
+static union grug_value ORC_draw_text(ARGS) { UNUSED; if (!render_context(a[0]._id)) return fail("OverlayRenderContext.draw_text: not a render pass"); overlay_pass_drew = true; return none(); }
 REGISTER("OverlayRenderContext", "draw_text", ORC_draw_text);
-static union grug_value ORC_draw_box(ARGS) { UNUSED; if (!render_context(a[0]._id)) return fail("OverlayRenderContext.draw_box: not a render pass"); overlay_pass_drew = true; return none(); }  // SMOKETEST_EXCL_BRANCH: no committed test reads an overlay context outside the export that was passed it
+static union grug_value ORC_draw_box(ARGS) { UNUSED; if (!render_context(a[0]._id)) return fail("OverlayRenderContext.draw_box: not a render pass"); overlay_pass_drew = true; return none(); }
 REGISTER("OverlayRenderContext", "draw_box", ORC_draw_box);
-static union grug_value ORC_draw_texture(ARGS) { UNUSED; if (!render_context(a[0]._id)) return fail("OverlayRenderContext.draw_texture: not a render pass"); overlay_pass_drew = true; return none(); }  // SMOKETEST_EXCL_BRANCH: no committed test reads an overlay context outside the export that was passed it
+static union grug_value ORC_draw_texture(ARGS) { UNUSED; if (!render_context(a[0]._id)) return fail("OverlayRenderContext.draw_texture: not a render pass"); overlay_pass_drew = true; return none(); }
 REGISTER("OverlayRenderContext", "draw_texture", ORC_draw_texture);
-static union grug_value ORC_draw_nine_slice(ARGS) { UNUSED; if (!render_context(a[0]._id)) return fail("OverlayRenderContext.draw_nine_slice: not a render pass"); overlay_pass_drew = true; return none(); }  // SMOKETEST_EXCL_BRANCH: no committed test reads an overlay context outside the export that was passed it
+static union grug_value ORC_draw_nine_slice(ARGS) { UNUSED; if (!render_context(a[0]._id)) return fail("OverlayRenderContext.draw_nine_slice: not a render pass"); overlay_pass_drew = true; return none(); }
 REGISTER("OverlayRenderContext", "draw_nine_slice", ORC_draw_nine_slice);
-static union grug_value ORC_draw_tooltip(ARGS) { UNUSED; if (!render_context(a[0]._id)) return fail("OverlayRenderContext.draw_tooltip: not a render pass"); overlay_pass_drew = true; return none(); }  // SMOKETEST_EXCL_BRANCH: no committed test reads an overlay context outside the export that was passed it
+static union grug_value ORC_draw_tooltip(ARGS) { UNUSED; if (!render_context(a[0]._id)) return fail("OverlayRenderContext.draw_tooltip: not a render pass"); overlay_pass_drew = true; return none(); }
 REGISTER("OverlayRenderContext", "draw_tooltip", ORC_draw_tooltip);
-static union grug_value ORC_carried_item(ARGS) { UNUSED; if (!render_context(a[0]._id)) return fail("OverlayRenderContext.carried_item: not a render pass"); return option_of_carried(); }  // SMOKETEST_EXCL_BRANCH: no committed test reads an overlay context outside the export that was passed it
+static union grug_value ORC_carried_item(ARGS) { UNUSED; if (!render_context(a[0]._id)) return fail("OverlayRenderContext.carried_item: not a render pass"); return option_of_carried(); }
 REGISTER("OverlayRenderContext", "carried_item", ORC_carried_item);
 
 // =============================================================================================
@@ -7449,30 +7461,34 @@ static bool overlay_key_shift;
 static bool overlay_key_repeat;
 static double overlay_scroll_x, overlay_scroll_y, overlay_scroll_delta;
 
-static bool click_context(uint64_t handle) { return get_obj(handle, K_OVERLAY_CLICK) != NULL; }
-static union grug_value OCC_button(ARGS) { UNUSED; if (!click_context(a[0]._id)) return fail("OverlayClickContext.button: not a click pass"); return num(overlay_click_button); }  // SMOKETEST_EXCL_BRANCH: no committed test reads an overlay context outside the export that was passed it
+static bool click_context(uint64_t handle) {
+    struct obj* o = get_obj(handle, K_OVERLAY_CLICK);
+    if (!o) return false;  // SMOKETEST_EXCL_BRANCH: grug's types keep a click accessor on its own context kind, so a test cannot pass another object
+    return o->x == click_pass_serial;
+}
+static union grug_value OCC_button(ARGS) { UNUSED; if (!click_context(a[0]._id)) return fail("OverlayClickContext.button: not a click pass"); return num(overlay_click_button); }
 REGISTER("OverlayClickContext", "button", OCC_button);
-static union grug_value OCC_shift(ARGS) { UNUSED; if (!click_context(a[0]._id)) return fail("OverlayClickContext.shift: not a click pass"); return boolean(false); }  // SMOKETEST_EXCL_BRANCH: no committed test reads an overlay context outside the export that was passed it
+static union grug_value OCC_shift(ARGS) { UNUSED; if (!click_context(a[0]._id)) return fail("OverlayClickContext.shift: not a click pass"); return boolean(false); }
 REGISTER("OverlayClickContext", "shift", OCC_shift);
-static union grug_value OCC_mouse_x(ARGS) { UNUSED; if (!click_context(a[0]._id)) return fail("OverlayClickContext.mouse_x: not a click pass"); return num(overlay_click_x); }  // SMOKETEST_EXCL_BRANCH: no committed test reads an overlay context outside the export that was passed it
+static union grug_value OCC_mouse_x(ARGS) { UNUSED; if (!click_context(a[0]._id)) return fail("OverlayClickContext.mouse_x: not a click pass"); return num(overlay_click_x); }
 REGISTER("OverlayClickContext", "mouse_x", OCC_mouse_x);
-static union grug_value OCC_mouse_y(ARGS) { UNUSED; if (!click_context(a[0]._id)) return fail("OverlayClickContext.mouse_y: not a click pass"); return num(overlay_click_y); }  // SMOKETEST_EXCL_BRANCH: no committed test reads an overlay context outside the export that was passed it
+static union grug_value OCC_mouse_y(ARGS) { UNUSED; if (!click_context(a[0]._id)) return fail("OverlayClickContext.mouse_y: not a click pass"); return num(overlay_click_y); }
 REGISTER("OverlayClickContext", "mouse_y", OCC_mouse_y);
-static union grug_value OCC_screen_width(ARGS) { UNUSED; if (!click_context(a[0]._id)) return fail("OverlayClickContext.screen_width: not a click pass"); return num(gui_geometry(4)); }  // SMOKETEST_EXCL_BRANCH: no committed test reads an overlay context outside the export that was passed it
+static union grug_value OCC_screen_width(ARGS) { UNUSED; if (!click_context(a[0]._id)) return fail("OverlayClickContext.screen_width: not a click pass"); return num(gui_geometry(4)); }
 REGISTER("OverlayClickContext", "screen_width", OCC_screen_width);
-static union grug_value OCC_screen_height(ARGS) { UNUSED; if (!click_context(a[0]._id)) return fail("OverlayClickContext.screen_height: not a click pass"); return num(screen_is_open || mod_screen_open() ? WINDOW_H : 0); }  // SMOKETEST_EXCL_BRANCH: no committed test reads an overlay context outside the export that was passed it
+static union grug_value OCC_screen_height(ARGS) { UNUSED; if (!click_context(a[0]._id)) return fail("OverlayClickContext.screen_height: not a click pass"); return num(overlay_screen_height()); }
 REGISTER("OverlayClickContext", "screen_height", OCC_screen_height);
-static union grug_value OCC_gui_left(ARGS) { UNUSED; if (!click_context(a[0]._id)) return fail("OverlayClickContext.gui_left: not a click pass"); return num(gui_geometry(0)); }  // SMOKETEST_EXCL_BRANCH: no committed test reads an overlay context outside the export that was passed it
+static union grug_value OCC_gui_left(ARGS) { UNUSED; if (!click_context(a[0]._id)) return fail("OverlayClickContext.gui_left: not a click pass"); return num(gui_geometry(0)); }
 REGISTER("OverlayClickContext", "gui_left", OCC_gui_left);
-static union grug_value OCC_gui_top(ARGS) { UNUSED; if (!click_context(a[0]._id)) return fail("OverlayClickContext.gui_top: not a click pass"); return num(gui_geometry(1)); }  // SMOKETEST_EXCL_BRANCH: no committed test reads an overlay context outside the export that was passed it
+static union grug_value OCC_gui_top(ARGS) { UNUSED; if (!click_context(a[0]._id)) return fail("OverlayClickContext.gui_top: not a click pass"); return num(gui_geometry(1)); }
 REGISTER("OverlayClickContext", "gui_top", OCC_gui_top);
-static union grug_value OCC_gui_width(ARGS) { UNUSED; if (!click_context(a[0]._id)) return fail("OverlayClickContext.gui_width: not a click pass"); return num(gui_geometry(2)); }  // SMOKETEST_EXCL_BRANCH: no committed test reads an overlay context outside the export that was passed it
+static union grug_value OCC_gui_width(ARGS) { UNUSED; if (!click_context(a[0]._id)) return fail("OverlayClickContext.gui_width: not a click pass"); return num(gui_geometry(2)); }
 REGISTER("OverlayClickContext", "gui_width", OCC_gui_width);
-static union grug_value OCC_gui_height(ARGS) { UNUSED; if (!click_context(a[0]._id)) return fail("OverlayClickContext.gui_height: not a click pass"); return num(gui_geometry(3)); }  // SMOKETEST_EXCL_BRANCH: no committed test reads an overlay context outside the export that was passed it
+static union grug_value OCC_gui_height(ARGS) { UNUSED; if (!click_context(a[0]._id)) return fail("OverlayClickContext.gui_height: not a click pass"); return num(gui_geometry(3)); }
 REGISTER("OverlayClickContext", "gui_height", OCC_gui_height);
-static union grug_value OCC_carried_item(ARGS) { UNUSED; if (!click_context(a[0]._id)) return fail("OverlayClickContext.carried_item: not a click pass"); return option_of_carried(); }  // SMOKETEST_EXCL_BRANCH: no committed test reads an overlay context outside the export that was passed it
+static union grug_value OCC_carried_item(ARGS) { UNUSED; if (!click_context(a[0]._id)) return fail("OverlayClickContext.carried_item: not a click pass"); return option_of_carried(); }
 REGISTER("OverlayClickContext", "carried_item", OCC_carried_item);
-static union grug_value OCC_delete_carried_item(ARGS) { UNUSED; if (!click_context(a[0]._id)) return fail("OverlayClickContext.delete_carried_item: not a click pass"); carried_has = false; return none(); }  // SMOKETEST_EXCL_BRANCH: no committed test reads an overlay context outside the export that was passed it
+static union grug_value OCC_delete_carried_item(ARGS) { UNUSED; if (!click_context(a[0]._id)) return fail("OverlayClickContext.delete_carried_item: not a click pass"); carried_has = false; return none(); }
 REGISTER("OverlayClickContext", "delete_carried_item", OCC_delete_carried_item);
 // The inventory's own close from an overlay's click (#1217, coverage_overlay-Overlay.grug). The only
 // committed caller is click_screen_release-Test, which returns on every loader but 1.20.6-forge, so
@@ -7493,43 +7509,51 @@ static union grug_value OCC_close_screen(ARGS) {
 }
 // SMOKETEST_EXCL_STOP
 REGISTER("OverlayClickContext", "close_screen", OCC_close_screen);
-static union grug_value OCC_take(ARGS) { UNUSED; if (!click_context(a[0]._id)) return fail("OverlayClickContext.take: not a click pass"); overlay_pass_taken = true; return none(); }  // SMOKETEST_EXCL_BRANCH: no committed test reads an overlay context outside the export that was passed it
+static union grug_value OCC_take(ARGS) { UNUSED; if (!click_context(a[0]._id)) return fail("OverlayClickContext.take: not a click pass"); overlay_pass_taken = true; return none(); }
 REGISTER("OverlayClickContext", "take", OCC_take);
 
-static bool key_context(uint64_t handle) { return get_obj(handle, K_OVERLAY_KEY) != NULL; }
-static union grug_value OKC_key(ARGS) { UNUSED; if (!key_context(a[0]._id)) return fail("OverlayKeyContext.key: not a key pass"); return num(overlay_key_code); }  // SMOKETEST_EXCL_BRANCH: no committed test reads an overlay context outside the export that was passed it
+static bool key_context(uint64_t handle) {
+    struct obj* o = get_obj(handle, K_OVERLAY_KEY);
+    if (!o) return false;  // SMOKETEST_EXCL_BRANCH: grug's types keep a key accessor on its own context kind, so a test cannot pass another object
+    return o->x == key_pass_serial;
+}
+static union grug_value OKC_key(ARGS) { UNUSED; if (!key_context(a[0]._id)) return fail("OverlayKeyContext.key: not a key pass"); return num(overlay_key_code); }
 REGISTER("OverlayKeyContext", "key", OKC_key);
-static union grug_value OKC_character(ARGS) { UNUSED; if (!key_context(a[0]._id)) return fail("OverlayKeyContext.character: not a key pass"); return num(overlay_key_character); }  // SMOKETEST_EXCL_BRANCH: no committed test reads an overlay context outside the export that was passed it
+static union grug_value OKC_character(ARGS) { UNUSED; if (!key_context(a[0]._id)) return fail("OverlayKeyContext.character: not a key pass"); return num(overlay_key_character); }
 REGISTER("OverlayKeyContext", "character", OKC_character);
-static union grug_value OKC_repeat(ARGS) { UNUSED; if (!key_context(a[0]._id)) return fail("OverlayKeyContext.repeat: not a key pass"); return boolean(overlay_key_repeat); }  // SMOKETEST_EXCL_BRANCH: no committed test reads an overlay context outside the export that was passed it
+static union grug_value OKC_repeat(ARGS) { UNUSED; if (!key_context(a[0]._id)) return fail("OverlayKeyContext.repeat: not a key pass"); return boolean(overlay_key_repeat); }
 REGISTER("OverlayKeyContext", "repeat", OKC_repeat);
-static union grug_value OKC_ctrl(ARGS) { UNUSED; if (!key_context(a[0]._id)) return fail("OverlayKeyContext.ctrl: not a key pass"); return boolean(overlay_key_ctrl); }  // SMOKETEST_EXCL_BRANCH: no committed test reads an overlay context outside the export that was passed it
+static union grug_value OKC_ctrl(ARGS) { UNUSED; if (!key_context(a[0]._id)) return fail("OverlayKeyContext.ctrl: not a key pass"); return boolean(overlay_key_ctrl); }
 REGISTER("OverlayKeyContext", "ctrl", OKC_ctrl);
-static union grug_value OKC_shift(ARGS) { UNUSED; if (!key_context(a[0]._id)) return fail("OverlayKeyContext.shift: not a key pass"); return boolean(overlay_key_shift); }  // SMOKETEST_EXCL_BRANCH: no committed test reads an overlay context outside the export that was passed it
+static union grug_value OKC_shift(ARGS) { UNUSED; if (!key_context(a[0]._id)) return fail("OverlayKeyContext.shift: not a key pass"); return boolean(overlay_key_shift); }
 REGISTER("OverlayKeyContext", "shift", OKC_shift);
-static union grug_value OKC_take(ARGS) { UNUSED; if (!key_context(a[0]._id)) return fail("OverlayKeyContext.take: not a key pass"); overlay_pass_taken = true; return none(); }  // SMOKETEST_EXCL_BRANCH: no committed test reads an overlay context outside the export that was passed it
+static union grug_value OKC_take(ARGS) { UNUSED; if (!key_context(a[0]._id)) return fail("OverlayKeyContext.take: not a key pass"); overlay_pass_taken = true; return none(); }
 REGISTER("OverlayKeyContext", "take", OKC_take);
 
-static bool scroll_context(uint64_t handle) { return get_obj(handle, K_OVERLAY_SCROLL) != NULL; }
-static union grug_value OSC_delta(ARGS) { UNUSED; if (!scroll_context(a[0]._id)) return fail("OverlayScrollContext.delta: not a scroll pass"); return num(overlay_scroll_delta); }  // SMOKETEST_EXCL_BRANCH: no committed test reads an overlay context outside the export that was passed it
+static bool scroll_context(uint64_t handle) {
+    struct obj* o = get_obj(handle, K_OVERLAY_SCROLL);
+    if (!o) return false;  // SMOKETEST_EXCL_BRANCH: grug's types keep a scroll accessor on its own context kind, so a test cannot pass another object
+    return o->x == scroll_pass_serial;
+}
+static union grug_value OSC_delta(ARGS) { UNUSED; if (!scroll_context(a[0]._id)) return fail("OverlayScrollContext.delta: not a scroll pass"); return num(overlay_scroll_delta); }
 REGISTER("OverlayScrollContext", "delta", OSC_delta);
-static union grug_value OSC_mouse_x(ARGS) { UNUSED; if (!scroll_context(a[0]._id)) return fail("OverlayScrollContext.mouse_x: not a scroll pass"); return num(overlay_scroll_x); }  // SMOKETEST_EXCL_BRANCH: no committed test reads an overlay context outside the export that was passed it
+static union grug_value OSC_mouse_x(ARGS) { UNUSED; if (!scroll_context(a[0]._id)) return fail("OverlayScrollContext.mouse_x: not a scroll pass"); return num(overlay_scroll_x); }
 REGISTER("OverlayScrollContext", "mouse_x", OSC_mouse_x);
-static union grug_value OSC_mouse_y(ARGS) { UNUSED; if (!scroll_context(a[0]._id)) return fail("OverlayScrollContext.mouse_y: not a scroll pass"); return num(overlay_scroll_y); }  // SMOKETEST_EXCL_BRANCH: no committed test reads an overlay context outside the export that was passed it
+static union grug_value OSC_mouse_y(ARGS) { UNUSED; if (!scroll_context(a[0]._id)) return fail("OverlayScrollContext.mouse_y: not a scroll pass"); return num(overlay_scroll_y); }
 REGISTER("OverlayScrollContext", "mouse_y", OSC_mouse_y);
-static union grug_value OSC_screen_width(ARGS) { UNUSED; if (!scroll_context(a[0]._id)) return fail("OverlayScrollContext.screen_width: not a scroll pass"); return num(gui_geometry(4)); }  // SMOKETEST_EXCL_BRANCH: no committed test reads an overlay context outside the export that was passed it
+static union grug_value OSC_screen_width(ARGS) { UNUSED; if (!scroll_context(a[0]._id)) return fail("OverlayScrollContext.screen_width: not a scroll pass"); return num(gui_geometry(4)); }
 REGISTER("OverlayScrollContext", "screen_width", OSC_screen_width);
-static union grug_value OSC_screen_height(ARGS) { UNUSED; if (!scroll_context(a[0]._id)) return fail("OverlayScrollContext.screen_height: not a scroll pass"); return num(screen_is_open || mod_screen_open() ? WINDOW_H : 0); }  // SMOKETEST_EXCL_BRANCH: no committed test reads an overlay context outside the export that was passed it
+static union grug_value OSC_screen_height(ARGS) { UNUSED; if (!scroll_context(a[0]._id)) return fail("OverlayScrollContext.screen_height: not a scroll pass"); return num(overlay_screen_height()); }
 REGISTER("OverlayScrollContext", "screen_height", OSC_screen_height);
-static union grug_value OSC_gui_left(ARGS) { UNUSED; if (!scroll_context(a[0]._id)) return fail("OverlayScrollContext.gui_left: not a scroll pass"); return num(gui_geometry(0)); }  // SMOKETEST_EXCL_BRANCH: no committed test reads an overlay context outside the export that was passed it
+static union grug_value OSC_gui_left(ARGS) { UNUSED; if (!scroll_context(a[0]._id)) return fail("OverlayScrollContext.gui_left: not a scroll pass"); return num(gui_geometry(0)); }
 REGISTER("OverlayScrollContext", "gui_left", OSC_gui_left);
-static union grug_value OSC_gui_top(ARGS) { UNUSED; if (!scroll_context(a[0]._id)) return fail("OverlayScrollContext.gui_top: not a scroll pass"); return num(gui_geometry(1)); }  // SMOKETEST_EXCL_BRANCH: no committed test reads an overlay context outside the export that was passed it
+static union grug_value OSC_gui_top(ARGS) { UNUSED; if (!scroll_context(a[0]._id)) return fail("OverlayScrollContext.gui_top: not a scroll pass"); return num(gui_geometry(1)); }
 REGISTER("OverlayScrollContext", "gui_top", OSC_gui_top);
-static union grug_value OSC_gui_width(ARGS) { UNUSED; if (!scroll_context(a[0]._id)) return fail("OverlayScrollContext.gui_width: not a scroll pass"); return num(gui_geometry(2)); }  // SMOKETEST_EXCL_BRANCH: no committed test reads an overlay context outside the export that was passed it
+static union grug_value OSC_gui_width(ARGS) { UNUSED; if (!scroll_context(a[0]._id)) return fail("OverlayScrollContext.gui_width: not a scroll pass"); return num(gui_geometry(2)); }
 REGISTER("OverlayScrollContext", "gui_width", OSC_gui_width);
-static union grug_value OSC_gui_height(ARGS) { UNUSED; if (!scroll_context(a[0]._id)) return fail("OverlayScrollContext.gui_height: not a scroll pass"); return num(gui_geometry(3)); }  // SMOKETEST_EXCL_BRANCH: no committed test reads an overlay context outside the export that was passed it
+static union grug_value OSC_gui_height(ARGS) { UNUSED; if (!scroll_context(a[0]._id)) return fail("OverlayScrollContext.gui_height: not a scroll pass"); return num(gui_geometry(3)); }
 REGISTER("OverlayScrollContext", "gui_height", OSC_gui_height);
-static union grug_value OSC_take(ARGS) { UNUSED; if (!scroll_context(a[0]._id)) return fail("OverlayScrollContext.take: not a scroll pass"); overlay_pass_taken = true; return none(); }  // SMOKETEST_EXCL_BRANCH: no committed test reads an overlay context outside the export that was passed it
+static union grug_value OSC_take(ARGS) { UNUSED; if (!scroll_context(a[0]._id)) return fail("OverlayScrollContext.take: not a scroll pass"); overlay_pass_taken = true; return none(); }
 REGISTER("OverlayScrollContext", "take", OSC_take);
 
 // The open screen's overlays are asked for one press, in mod order, until one takes it.
@@ -7543,9 +7567,12 @@ static bool overlay_click_taken(double x, double y, double button) {
     for (size_t i = 0; i < noverlays; i++) {
         if (overlay_disabled(overlays[i].path)) continue;
         overlay_pass_taken = false;
+        click_pass_serial = ++overlay_pass_count;
         uint64_t c = new_obj(K_OVERLAY_CLICK);
+        objs[c - 1].x = click_pass_serial;
         union grug_value arg = id(c);
         call_overlay_export(overlays[i].entity, overlay_click_fn, &arg, 1);
+        click_pass_serial = 0;
         if (overlay_pass_taken) return true;
     }
     return false;
@@ -7629,9 +7656,12 @@ static union grug_value press_screen_key_call(
     for (size_t i = 0; i < noverlays; i++) {
         if (overlay_disabled(overlays[i].path)) continue;
         overlay_pass_taken = false;
+        key_pass_serial = ++overlay_pass_count;
         uint64_t c = new_obj(K_OVERLAY_KEY);
+        objs[c - 1].x = key_pass_serial;
         union grug_value arg = id(c);
         call_overlay_export(overlays[i].entity, overlay_key_fn, &arg, 1);
+        key_pass_serial = 0;
         if (overlay_pass_taken) { taken = true; break; }
     }
     // A press with release lets go of whatever was held, as the loader sets its held key to none.
@@ -7720,9 +7750,12 @@ static union grug_value TTC_scroll_screen(ARGS) {
     for (size_t i = 0; i < noverlays; i++) {
         if (overlay_disabled(overlays[i].path)) continue;
         overlay_pass_taken = false;
+        scroll_pass_serial = ++overlay_pass_count;
         uint64_t c = new_obj(K_OVERLAY_SCROLL);
+        objs[c - 1].x = scroll_pass_serial;
         union grug_value arg = id(c);
         call_overlay_export(overlays[i].entity, overlay_scroll_fn, &arg, 1);
+        scroll_pass_serial = 0;
         if (overlay_pass_taken) return boolean(true);
     }
     return boolean(false);
@@ -8697,9 +8730,12 @@ static bool mod_screen_click(double x, double y, double button) {
     overlay_mouse_y = y;
     overlay_pass_taken = false;
     if (screen_click_fn != UINT64_MAX) {  // SMOKETEST_EXCL_BRANCH: the coverage mod's Overlay declares screen_click, and no committed test opens another mod's screen
+        click_pass_serial = ++overlay_pass_count;
         uint64_t c = new_obj(K_OVERLAY_CLICK);
+        objs[c - 1].x = click_pass_serial;
         union grug_value arg = id(c);
         call_screen_export(s, screen_click_fn, &arg, 1);
+        click_pass_serial = 0;
         if (overlay_pass_taken) return true;
     }
     if (button != 0) return false;  // a button, a box, a list and a slider react to the left button only
@@ -8772,9 +8808,12 @@ static bool mod_screen_key(double key, double character, bool ctrl, bool shift, 
     (void) character; (void) ctrl; (void) shift; (void) repeat;  // the context reads them from the pass's globals
     overlay_pass_taken = false;
     if (screen_key_fn != UINT64_MAX) {  // SMOKETEST_EXCL_BRANCH: the coverage mod's Overlay declares screen_key, and no committed test opens another mod's screen
+        key_pass_serial = ++overlay_pass_count;
         uint64_t c = new_obj(K_OVERLAY_KEY);
+        objs[c - 1].x = key_pass_serial;
         union grug_value arg = id(c);
         call_screen_export(s, screen_key_fn, &arg, 1);
+        key_pass_serial = 0;
     }
     // Escape is the game's close of the whole stack: the screen that heard the export is the one
     // screen_closed runs on, whichever screen that export left open, so the answer is the export's
@@ -8795,9 +8834,12 @@ static bool mod_screen_scroll(double x, double y, double delta) {
     overlay_mouse_y = y;
     overlay_pass_taken = false;
     if (screen_scroll_fn != UINT64_MAX) {  // SMOKETEST_EXCL_BRANCH: the coverage mod's Overlay declares screen_scroll, and no committed test opens another mod's screen
+        scroll_pass_serial = ++overlay_pass_count;
         uint64_t c = new_obj(K_OVERLAY_SCROLL);
+        objs[c - 1].x = scroll_pass_serial;
         union grug_value arg = id(c);
         call_screen_export(s, screen_scroll_fn, &arg, 1);
+        scroll_pass_serial = 0;
         if (overlay_pass_taken) return true;
     }
     // A screen_scroll answer may have closed or reopened the screen, and the list fallback below
@@ -9035,7 +9077,7 @@ static const char* path_problem(const char* path, bool allow_root) {
     for (const char* s = path;;) {
         const char* e = strchr(s, '/');
         size_t n = e ? (size_t)(e - s) : strlen(s);
-        if (n == 0 || (n == 1 && s[0] == '.') || (n == 2 && s[0] == '.' && s[1] == '.'))  // SMOKETEST_EXCL_BRANCH: a committed test covers the .. segment; an empty or . segment has no grug test
+        if (n == 0 || (n == 1 && s[0] == '.') || (n == 2 && s[0] == '.' && s[1] == '.'))
             return "has an empty or relative segment, and no path may climb out of files.";
         if (segment_illegal(s, n))
             return "holds a character Windows refuses in a name, so it is not a portable file name.";
@@ -9133,11 +9175,17 @@ static int read_asset(const char* mod, const char* path, const char* who, const 
 // separately, because the asset reader takes the two.
 static const char* asset_mod_path(const char* resource, const char* tree, const char** path) {
     const char* assets = strstr(resource, "/assets/");
-    if (!assets || assets == resource) return NULL;  // SMOKETEST_EXCL_BRANCH: every committed draw names a file under a mod's assets/
+    // A fixture ships a file outside assets/ to reach this: the compiler refuses a resource that
+    // names no shipped file, so the tree a draw may read is the only thing keeping a file out.
+    if (!assets) return NULL;
+    if (assets == resource) return NULL;  // SMOKETEST_EXCL_BRANCH: the grug compiler refuses a leading slash, so no resource is the /assets/ substring itself
     const char* ns = assets + 8;
     const char* slash = strchr(ns, '/');
-    if (!slash || slash == ns) return NULL;  // SMOKETEST_EXCL_BRANCH: every committed draw names a namespace before its path
-    if (strstr(resource, "..")) return NULL;  // SMOKETEST_EXCL_BRANCH: no committed draw climbs out of the assets tree
+    // A fixture ships a file directly under assets/, with no namespace or tree after it, to reach
+    // this: its resource ends in the file's name and the compiler accepts it.
+    if (!slash) return NULL;
+    if (slash == ns) return NULL;  // SMOKETEST_EXCL_BRANCH: an empty namespace needs a //, which the grug compiler refuses, so no resource has its slash right after /assets/
+    if (strstr(resource, "..")) return NULL;  // SMOKETEST_EXCL_BRANCH: the grug compiler refuses the .. in a resource literal, so no grug call can climb out of the assets tree
     if (strncmp(slash + 1, tree, strlen(tree))) return NULL;
     size_t len = (size_t)(assets - resource);
     char* mod = xmalloc(len + 1);
@@ -9151,7 +9199,7 @@ static const char* asset_mod_path(const char* resource, const char* tree, const 
 // file shorter than the signature is refused without reading past the terminator read_regular adds.
 static bool png_header_ok(const char* bytes) {
     static const unsigned char magic[8] = {0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'};
-    return strlen(bytes) >= sizeof magic && !memcmp(bytes, magic, sizeof magic);  // SMOKETEST_EXCL_BRANCH: every committed box names a file at least as long as the signature, so no test asks for a zero-byte or truncated one
+    return strlen(bytes) >= sizeof magic && !memcmp(bytes, magic, sizeof magic);
 }
 // The quote is a named constant, so a line that compares against it holds no quote character and
 // can carry a coverage marker.
@@ -9165,28 +9213,24 @@ static const char* model_value(const char* text, const char* key) {
     const char* at = strstr(text, needle);
     if (!at) return NULL;
     const char* p = skip_json_space(at + strlen(needle));
-    if (*p != ':') return NULL;  // SMOKETEST_EXCL_BRANCH: every shipped model puts a colon after each of its keys
+    if (*p != ':') return NULL;
     return skip_json_space(p + 1);
 }
 // Whether a model names any elements of its own: an "elements" array that is not empty.
 static bool model_own_elements(const char* text) {
     const char* at = model_value(text, "elements");
     if (!at) return false;
-    if (*at != '[') return false;  // SMOKETEST_EXCL_BRANCH: every shipped model's elements value is an array
+    if (*at != '[') return false;
     at = skip_json_space(at + 1);
-    return *at != ']';  // SMOKETEST_EXCL_BRANCH: no shipped model has an empty elements array
+    return *at != ']';
 }
 // How many elements a model names: one or more, 0 when it and every parent it can reach name none,
 // and -1 when its own file cannot be read. A model that only swaps a texture of its parent's names
 // no elements of its own, so the parent chain is followed the way the game merges the two.
 static int model_elements(const char* mod, const char* path, int depth) {
     const char* text = NULL;
-    if (read_asset(mod, path, "RenderContext.draw_model", &text) != TREE_FILE) return -1;  // SMOKETEST_EXCL_BRANCH: a committed draw names a model the mod ships, and so does every parent chain it reaches
+    if (read_asset(mod, path, "RenderContext.draw_model", &text) != TREE_FILE) return -1;
     if (model_own_elements(text)) return 1;
-    // SMOKETEST_EXCL_START: the parent chain is followed only by a model that names no elements of
-    // its own, and no committed coverage test draws one: mods/coverage/'s tests draw a model with
-    // its own elements or coverage_model_empty.json, which names no parent either. Only buildcraft's
-    // redstone engine models inherit their elements from a parent in the mod's own tree.
     const char* parent = model_value(text, "parent");
     if (!parent) return 0;
     if (depth >= 16) return 0;
@@ -9195,15 +9239,14 @@ static int model_elements(const char* mod, const char* path, int depth) {
     const char* end = strchr(name, JSON_QUOTE);
     if (!end) return 0;
     const char* colon = memchr(name, ':', (size_t)(end - name));
-    if (*name == 'm' && !strncmp(name, "minecraft:", 10) && colon) return 0;  // the game's own tree is not shipped here
+    if (!strncmp(name, "minecraft:", 10)) return 0;  // the game's own tree is not shipped here
     const char* name_path = colon ? colon + 1 : name;
     char built[512];
     int n = colon
         ? snprintf(built, sizeof built, "assets/%.*s/models/%.*s.json", (int)(colon - name), name, (int)(end - name_path), name_path)
         : snprintf(built, sizeof built, "assets/minecraft/models/%.*s.json", (int)(end - name_path), name_path);
-    if (n < 0 || (size_t)n >= sizeof built) return 0;
+    if (n >= (int)sizeof built) return 0;
     return model_elements(mod, keep(xstrdup(built)), depth + 1);
-    // SMOKETEST_EXCL_STOP
 }
 // The cubes one axis of a box covers, as GrugBoxDraw.cubes counts it: the reference's loop runs
 // while its index is below the size, so a fractional remainder is one more cube showing that part
@@ -9212,16 +9255,16 @@ static int model_elements(const char* mod, const char* path, int depth) {
 // saturates instead of wrapping, so a size an int cannot hold answers INT_MAX.
 static long box_axis_cubes(double from, double to) {
     double size = ceil(to - from);
-    return size >= (double)INT_MAX ? (long)INT_MAX : (long)size;  // SMOKETEST_EXCL_BRANCH: no committed box has an axis an int cannot count
+    return size >= (double)INT_MAX ? (long)INT_MAX : (long)size;
 }
 // How many unit cubes a box covers in all, exactly as GrugBoxDraw.cubeCount counts it: 0 when any
 // axis covers none, whatever the others are, and a product that saturates at LONG_MAX instead of
 // wrapping, so a box far past the limit cannot pass the check by overflowing to a small count.
 static long box_cube_count(double x1, double y1, double z1, double x2, double y2, double z2) {
     long x = box_axis_cubes(x1, x2), y = box_axis_cubes(y1, y2), z = box_axis_cubes(z1, z2);
-    if (x == 0 || y == 0 || z == 0) return 0;  // SMOKETEST_EXCL_BRANCH: no committed box has an axis of no extent
+    if (x == 0 || y == 0 || z == 0) return 0;
     long xy = x * y;
-    if (xy > LONG_MAX / z) return LONG_MAX;  // SMOKETEST_EXCL_BRANCH: no committed box has axes that multiply past a long, and coverage_frame_box_cubes only reaches the per-call limit
+    if (xy > LONG_MAX / z) return LONG_MAX;
     return xy * z;
 }
 // What GrugRenderPass.recordBox answers when a box passes one of its two limits, or NULL when the
@@ -9230,10 +9273,8 @@ static long box_cube_count(double x1, double y1, double z1, double x2, double y2
 static const char* box_cube_refusal(long cubes, long frame) {
     static char text[256];
     if (cubes > 4096) {
-        if (cubes == LONG_MAX) {  // SMOKETEST_EXCL_BRANCH: no committed box comes near the int limit on an axis
-            // SMOKETEST_EXCL_START: no committed box has an axis an int cannot count, so the saturated wording has no caller here; selftest.c checks the text
+        if (cubes == LONG_MAX) {
             return "The box was not recorded. It covers more unit cubes than the 4096 a draw_box call may cover, which is 16 by 16 by 16 cubes.";
-            // SMOKETEST_EXCL_STOP
         }
         snprintf(text, sizeof text, "The box was not recorded. It covers %ld unit cubes, and a draw_box call may cover at most 4096, which is 16 by 16 by 16 cubes.", cubes);
         return text;
@@ -9252,22 +9293,22 @@ static const char* box_cube_refusal(long cubes, long frame) {
 // per frame, which is what the loaders' own cube loops bound the work with.
 static union grug_value RFC_draw_box(ARGS) {
     UNUSED;
-    if (!pass_ctx(a, K_FRAME_CTX, "RenderFrameContext.draw_box", "render_frame")) return none();  // SMOKETEST_EXCL_BRANCH: a saved frame context is refused, and no committed test saves one for later
+    if (!pass_ctx(a, K_FRAME_CTX, "RenderFrameContext.draw_box", "render_frame")) return none();
     const char* resource = a[1]._string;
     const char* path = NULL;
     const char* mod = asset_mod_path(resource, "textures/block/", &path);
     if (!mod) return fail("RenderFrameContext.draw_box: %s is not a PNG under the mod's textures/block.", resource);
     const char* bytes = NULL;
-    if (read_asset(mod, path, "RenderFrameContext.draw_box", &bytes) != TREE_FILE)  // SMOKETEST_EXCL_BRANCH: every committed box names a texture the mod ships
-        return fail("RenderFrameContext.draw_box: the texture %s is not a file the mod ships.", resource);  // SMOKETEST_EXCL: as above
-    if (!png_header_ok(bytes))  // SMOKETEST_EXCL_BRANCH: every committed box names a real PNG
-        return fail("RenderFrameContext.draw_box: the texture %s does not hold a PNG image.", resource);  // SMOKETEST_EXCL: as above
+    if (read_asset(mod, path, "RenderFrameContext.draw_box", &bytes) != TREE_FILE)
+        return fail("RenderFrameContext.draw_box: the texture %s is not a file the mod ships.", resource);
+    if (!png_header_ok(bytes))
+        return fail("RenderFrameContext.draw_box: the texture %s does not hold a PNG image.", resource);
     static const char* const axes[3] = {"x", "y", "z"};
     for (int i = 0; i < 3; i++)
         if (a[2 + i]._number > a[5 + i]._number)
             return fail("RenderFrameContext.draw_box: %s1 has to be at most %s2, and %g is past %g, so the box was not recorded.", axes[i], axes[i], a[2 + i]._number, a[5 + i]._number);
-    for (int i = 2; i <= 7; i++)  // SMOKETEST_EXCL_BRANCH: every committed box has finite corners
-        if (!isfinite(a[i]._number)) return fail("RenderFrameContext.draw_box: Every corner has to be finite, and one was not.");  // SMOKETEST_EXCL: as above
+    for (int i = 2; i <= 7; i++)
+        if (!isfinite(a[i]._number)) return fail("RenderFrameContext.draw_box: Every corner has to be finite, and one was not.");
     long cubes = box_cube_count(a[2]._number, a[3]._number, a[4]._number, a[5]._number, a[6]._number, a[7]._number);
     const char* refusal = box_cube_refusal(cubes, frame_box_cubes);
     if (refusal) return fail("RenderFrameContext.draw_box: %s", refusal);
@@ -9282,20 +9323,20 @@ REGISTER("RenderFrameContext", "draw_box", RFC_draw_box);
 // chunk mesh or the frame. A model the mod does not ship, one with no elements to draw, a turn that
 // is not a multiple of 90 and an offset that is not finite are each reported and nothing is drawn.
 static union grug_value draw_model_entry(const union grug_value a[], enum kind ctx_kind, const char* method, const char* pass) {
-    if (!pass_ctx(a, ctx_kind, method, pass)) return none();  // SMOKETEST_EXCL_BRANCH: a saved render context is refused, and no committed test saves one for later
+    if (!pass_ctx(a, ctx_kind, method, pass)) return none();
     const char* resource = a[1]._string;
     const char* path = NULL;
     const char* mod = asset_mod_path(resource, "models/", &path);
-    if (!mod) return fail("%s: %s is not a file under the mod's models tree.", method, resource);  // SMOKETEST_EXCL_BRANCH: every committed draw_model names a file under models/, so no test asks for this refusal
+    if (!mod) return fail("%s: %s is not a file under the mod's models tree.", method, resource);
     int elements = model_elements(mod, path, 0);
-    if (elements < 0) return fail("%s: the model %s is not a file the mod ships.", method, resource);  // SMOKETEST_EXCL: every committed draw_model names a model the mod ships
+    if (elements < 0) return fail("%s: the model %s is not a file the mod ships.", method, resource);
     if (elements == 0)
         return fail("%s: the model %s has no elements to draw, and a model grug cannot draw is reported and not drawn, as the entry promises.", method, resource);
     for (int i = 2; i <= 4; i++)
-        if (!isfinite(a[i]._number) || fmod(a[i]._number, 90) != 0)  // SMOKETEST_EXCL_BRANCH: every committed draw_model turns its model by multiples of 90, so no test asks for this refusal
-            return fail("%s: The angles have to be multiples of 90 degrees, and one was not, so the model was not drawn.", method);  // SMOKETEST_EXCL: as above
-    for (int i = 5; i <= 7; i++)  // SMOKETEST_EXCL_BRANCH: every committed draw_model passes finite offsets
-        if (!isfinite(a[i]._number)) return fail("%s: The offsets have to be finite numbers, and one was not, so the model was not drawn.", method);  // SMOKETEST_EXCL: as above
+        if (!isfinite(a[i]._number) || fmod(a[i]._number, 90) != 0)
+            return fail("%s: The angles have to be multiples of 90 degrees, and one was not, so the model was not drawn.", method);
+    for (int i = 5; i <= 7; i++)
+        if (!isfinite(a[i]._number)) return fail("%s: The offsets have to be finite numbers, and one was not, so the model was not drawn.", method);
     struct draw_list* out = ctx_kind == K_FRAME_CTX ? &frame_draws : cur_chunk;
     double v[6] = {a[2]._number, a[3]._number, a[4]._number, a[5]._number, a[6]._number, a[7]._number};
     draws_add(out, DRAW_MODEL, resource, v, 6);
@@ -9314,7 +9355,7 @@ static union grug_value some_text(const char* text) {
 static union grug_value File_read_text(ARGS) {
     UNUSED;
     const char* mod = file_mod(a, "File.read_text");
-    if (!mod) return none();  // SMOKETEST_EXCL_BRANCH: no committed test calls a failed File.open's handle
+    if (!mod) return none();  // SMOKETEST_EXCL_BRANCH: an error in File.open ends the test at that call, so no test reaches a call on the handle it made
     const char* path = a[1]._string;
     const char* clash = case_clash_in_path(mod, path);
     if (clash)
@@ -9322,11 +9363,11 @@ static union grug_value File_read_text(ARGS) {
     const char* text = NULL;
     int written = read_tree(mod, false, path, "File.read_text", &text);
     if (written == TREE_FILE) return some_text(text);
-    if (written == TREE_FAILED) return none();  // SMOKETEST_EXCL_BRANCH: only a read the filesystem refuses, which no test makes
+    if (written == TREE_FAILED) return none();
     if (written == TREE_NOT_FILE) return fail("File.read_text: The path \"%s\" names a directory, not a file.", path);
     int shipped = read_tree(mod, true, path, "File.read_text", &text);
     if (shipped == TREE_FILE) return some_text(text);
-    if (shipped == TREE_FAILED) return none();  // SMOKETEST_EXCL_BRANCH: as above, for the shipped tree
+    if (shipped == TREE_FAILED) return none();  // SMOKETEST_EXCL_BRANCH: the own tree answers the same path first, so a test cannot make only the shipped read fail
     if (shipped == TREE_NOT_FILE) return fail("File.read_text: The path \"%s\" names a directory, not a file.", path);
     return id(new_obj(K_OPTION));
 }
@@ -9335,15 +9376,15 @@ REGISTER("File", "read_text", File_read_text);
 static union grug_value File_exists(ARGS) {
     UNUSED;
     const char* mod = file_mod(a, "File.exists");
-    if (!mod) return boolean(false);  // SMOKETEST_EXCL_BRANCH: no committed test calls a failed File.open's handle
+    if (!mod) return boolean(false);  // SMOKETEST_EXCL_BRANCH: an error in File.open ends the test at that call, so no test reaches a call on the handle it made
     const char* clash = case_clash_in_path(mod, a[1]._string);
     if (clash)
         return fail("File.exists: The path \"%s\" differs only in case from \"%s\", which is one file on Windows and two on this system, so it is not a portable file name.", a[1]._string, clash);
     char full[4096];
     struct stat st;
-    if (!tree_path(mod, false, a[1]._string, false, "File.exists", full, sizeof full)) return boolean(false);  // SMOKETEST_EXCL_BRANCH: a refused path ends the test at the call
+    if (!tree_path(mod, false, a[1]._string, false, "File.exists", full, sizeof full)) return boolean(false);
     if (stat(full, &st) == 0) return boolean(true);
-    if (!tree_path(mod, true, a[1]._string, false, "File.exists", full, sizeof full)) return boolean(false);  // SMOKETEST_EXCL_BRANCH: as above
+    if (!tree_path(mod, true, a[1]._string, false, "File.exists", full, sizeof full)) return boolean(false);  // SMOKETEST_EXCL_BRANCH: the own tree refuses the same path first, so a test cannot reach this one
     return boolean(stat(full, &st) == 0);
 }
 REGISTER("File", "exists", File_exists);
@@ -9409,7 +9450,7 @@ static bool list_both(const char* mod, const char* path, const char* who, struct
 static union grug_value File_entry_count(ARGS) {
     UNUSED;
     const char* mod = file_mod(a, "File.entry_count");
-    if (!mod) return num(0);  // SMOKETEST_EXCL_BRANCH: no committed test calls a failed File.open's handle
+    if (!mod) return num(0);  // SMOKETEST_EXCL_BRANCH: an error in File.open ends the test at that call, so no test reaches a call on the handle it made
     struct names names = {0};
     if (!list_both(mod, a[1]._string, "File.entry_count", &names)) return num(0);
     size_t n = names.len;
@@ -9420,7 +9461,7 @@ REGISTER("File", "entry_count", File_entry_count);
 static union grug_value File_entry_name(ARGS) {
     UNUSED;
     const char* mod = file_mod(a, "File.entry_name");
-    if (!mod) return str("");  // SMOKETEST_EXCL_BRANCH: no committed test calls a failed File.open's handle
+    if (!mod) return str("");  // SMOKETEST_EXCL_BRANCH: an error in File.open ends the test at that call, so no test reaches a call on the handle it made
     const char* path = a[1]._string;
     double index = a[2]._number;
     if (!is_whole(index) || index < 0 || index > 2147483647.0)
@@ -9633,7 +9674,7 @@ static int file_write(const char* mod, const char* path, const char* text, char*
 static union grug_value File_write_text(ARGS) {
     UNUSED;
     const char* mod = file_mod(a, "File.write_text");
-    if (!mod) return none();  // SMOKETEST_EXCL_BRANCH: no committed test calls a failed File.open's handle
+    if (!mod) return none();  // SMOKETEST_EXCL_BRANCH: an error in File.open ends the test at that call, so no test reaches a call on the handle it made
     char problem[4200];
     if (file_write(mod, a[1]._string, a[2]._string, problem, sizeof problem) != WRITE_LANDED) return fail("File.write_text: %s", problem);
     return none();
@@ -9642,7 +9683,7 @@ REGISTER("File", "write_text", File_write_text);
 static union grug_value File_try_write_text(ARGS) {
     UNUSED;
     const char* mod = file_mod(a, "File.try_write_text");
-    if (!mod) return boolean(false);  // SMOKETEST_EXCL_BRANCH: no committed test calls a failed File.open's handle
+    if (!mod) return boolean(false);  // SMOKETEST_EXCL_BRANCH: an error in File.open ends the test at that call, so no test reaches a call on the handle it made
     char problem[4200];
     int outcome = file_write(mod, a[1]._string, a[2]._string, problem, sizeof problem);
     if (outcome == WRITE_REFUSED) return fail("File.try_write_text: %s", problem);

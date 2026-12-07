@@ -1,0 +1,102 @@
+# An OverlayClickContext, OverlayKeyContext and OverlayScrollContext saved by one press each and used
+# by a later frame are refused: a context is valid only during the export it was passed to (#2379).
+# World key 5 arms the probe and H opens the screen; the test then sends one click, one key and one
+# wheel, each of which keeps its context and still reaches the screen normally. The screen's frames
+# after that each call one accessor or take on the context an earlier press kept, which the host
+# refuses; only an after marker of a call that returned would be written, so an empty after marker at
+# the last step proves every call was refused. The click and the wheel land at (0,0), inside no
+# widget or list, and the key is G, which the screen does not handle, so the presses change nothing
+# else.
+# Only the smoketest host refuses a saved context rather than reporting a mod-tree defect through
+# requireContext, so that is the only loader this test runs on. A loader without an owned screen host
+# answers an err to Screen.open, and the dedicated server's joined client owns the screen, so the
+# test returns early on both.
+started: bool = false
+step: number = 0
+waited: number = 0
+screen_waited: number = 0
+
+export init(ctx: TestInitContext) {
+    # The settle wait, the screen guard and the probe's twenty-nine frames fit well inside the
+    # default 200 ticks, but a slower run needs the room.
+    ctx.set_max_ticks(600)
+}
+
+export tick(ctx: TestTickContext) {
+    if not started {
+        started = true
+        if not me.owned_screens_supported() or not me.world_overlay_supported() or me.on_dedicated_server() {
+            return
+        }
+        if me.loader_name() != "smoketest" {
+            return
+        }
+        files: File = File.open(r"files")
+        # The writable directory outlives a run, so every marker starts empty.
+        files.write_text("screen_probe/input_before.txt", "")
+        files.write_text("screen_probe/input_after.txt", "")
+        ctx.not_done()
+        return
+    }
+
+    if step == 0 {
+        if not ctx.world_settled() {
+            waited = waited + 1
+            ctx.assert(waited < 1000, "The world should settle before the screen opens.")
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        if ctx.screen_open() {
+            screen_waited = screen_waited + 1
+            ctx.assert(screen_waited < 200, "No screen should be open before the test opens its own.")
+            ctx.not_done()
+            return
+        }
+        screen_waited = 0
+        # 0 resets what the probe reads, 5 arms the saved input context probe, and H opens the screen.
+        ctx.press_world_key(48, false)
+        ctx.press_world_key(53, false)
+        ctx.press_world_key(72, false)
+        step = 1
+        ctx.not_done()
+        return
+    }
+
+    if step == 1 {
+        if not ctx.screen_open() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "H should open the coverage screen.")
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        step = 2
+        ctx.not_done()
+        return
+    }
+
+    if step == 2 {
+        # One click, one key and one wheel keep a context each; the frames after them call one saved
+        # accessor each.
+        ctx.click_screen(0, 0, 0)
+        ctx.press_screen_key(71, false, false, false)
+        ctx.scroll_screen(0, 0, 1)
+        step = 3
+        ctx.not_done()
+        return
+    }
+
+    files: File = File.open(r"files")
+    before: string = files.read_text("screen_probe/input_before.txt").unwrap()
+    if before != "28" {
+        waited = waited + 1
+        ctx.assert(waited < 400, "The screen's frames should step the probe to its last call, step 28.")
+        ctx.not_done()
+        return
+    }
+    after: string = files.read_text("screen_probe/input_after.txt").unwrap()
+    ctx.assert(after == "", "Every saved input context call should be refused before the after marker is written.")
+    ctx.close_screen()
+    ctx.assert(not ctx.screen_open(), "The test's own close should leave no screen open.")
+}

@@ -1,10 +1,12 @@
 # A frame context saved by one frame pass and used by a later one is refused: a context is legal
-# only during the export it was passed to (#2380). The chunk build and the frame pass contain the
-# error, as the game does, so the run is unaffected and the before/after markers read the refusal.
-# The coverage_frame block entity's frame pass runs every tick, so the context kept by the pass
-# before the armed one belongs to an earlier serial by the time the probe uses it. Only the smoketest
-# host refuses a saved context rather than reporting a mod-tree defect through requireContext, so
-# that is the only loader this test runs on.
+# only during the export it was passed to (#2380, #2379). The chunk build and the frame pass contain
+# the error, as the game does, so the run is unaffected and the before/after markers read the
+# refusal. The coverage_frame block entity's frame pass runs every tick, so the context kept by the
+# pass before the armed one belongs to an earlier serial by the time the probe uses it. The probe
+# steps through camera_yaw, partial_tick, draw_liquid, draw_item, draw_box and draw_model, one call
+# per pass, because a refusal ends the export at the call. Only the smoketest host refuses a saved
+# context rather than reporting a mod-tree defect through requireContext, so that is the only loader
+# this test runs on.
 frame_block: Option[BlockEntity] = Option.new()
 armed: bool = false
 waited: number = 0
@@ -39,15 +41,14 @@ export tick(ctx: TestTickContext) {
     }
     files: File = File.open(r"files")
     before: string = files.read_text("frame_ctx/before.txt").unwrap()
-    if before == "" {
+    if before != "5" {
         waited = waited + 1
-        ctx.assert(waited < 200, "The block entity's frame pass should run the probe.")
+        ctx.assert(waited < 200, "The block entity's frame pass should run every step of the probe.")
         ctx.not_done()
         return
     }
-    ctx.assert(before == "before", "The probe should write its before marker.")
     after: string = files.read_text("frame_ctx/after.txt").unwrap()
-    ctx.assert(after == "", "A saved frame context should be refused before the after marker is written.")
+    ctx.assert(after == "", "Every saved frame context call should be refused before the after marker is written.")
 }
 
 local _place(ctx: TestTickContext) {

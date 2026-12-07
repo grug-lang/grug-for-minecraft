@@ -1,0 +1,1 @@
+A directory named with a texture extension, which the compiler accepts as an existing resource and the host refuses because it is not a file.
