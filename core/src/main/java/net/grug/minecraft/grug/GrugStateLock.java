@@ -1,3 +1,4 @@
+// Proof for #2403: this comment changes no behaviour.
 package net.grug.minecraft.grug;
 
 import java.util.concurrent.CountDownLatch;
