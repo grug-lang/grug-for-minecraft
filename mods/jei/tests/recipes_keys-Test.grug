@@ -1,26 +1,42 @@
 # While the recipe screen is open it takes every key, as the reference's RecipesGui does by
 # replacing the inventory screen: back, the page keys with and without shift, the field's focus
-# chord, and a plain letter all reach it and none closes it. Escape and the inventory key close it,
-# and the inventory below is still open. Ctrl+O is the one chord the overlay handles before the
-# screen, so it hides and shows the item list behind an open recipe screen, and the list is left
-# hidden when the screen closes over a hidden list. See #867.
+# chord, and a plain letter all reach it and none closes it. R opens the recipes that produce the
+# item under the pointer and U the recipes that take it, and an item with no recipe in that
+# direction opens nothing. Escape and the inventory key close it, and the inventory below is still
+# open. Ctrl+O is the one chord the overlay handles before the screen, so it hides and shows the
+# item list behind an open recipe screen, and the list is left hidden when the screen closes over a
+# hidden list. See #867.
+
+# The pointer is what the list's hover reads, and it reaches the frame the loader draws one frame
+# after it is moved, not the frame the move was made in. The test parks it on a cell with
+# set_mouse_position, waits for that frame, and tries the press again while the hover is not there
+# yet. Which item a cell holds, and which direction its recipe is in, belong to the running game,
+# so the direction is read from the index itself, with recipe_count_for, instead of assuming what
+# the host lists first. The refused press and the press that opens go in one tick, so no frame can
+# come between them: a refused press next to the one that opens proves the direction, not a hover
+# that had not arrived.
 
 # The recipe screen is drawn from the game's font, which the smoketest estimates and marks STUBBED
 # (OverlayRenderContext.text_width), so a pass here proves the keys and not their picture. Only the
 # loader's own run proves the picture.
 
-query: string = "crafting table"
+frame_scale: number = 3
 
 started: bool = false
 opened: bool = false
-searched: bool = false
+cleared: bool = false
 waited: number = 0
 step: number = 0
 settled: number = 0
+presses: number = 0
+retry_at: number = 0
+cell: number = 0
+exclusive: bool = false
 
 export init(ctx: TestInitContext) {
-    # One frame per press, several presses deep, above the default 200 ticks.
-    ctx.set_max_ticks(600)
+    # Two opens, each waiting for the frame the pointer needs, several presses deep, above the
+    # default 200 ticks.
+    ctx.set_max_ticks(1200)
 }
 
 export tick(ctx: TestTickContext) {
@@ -67,46 +83,52 @@ export tick(ctx: TestTickContext) {
         return
     }
 
-    # The list's first cell has to hold an item the index has a recipe for, and a search for the
-    # crafting table names one on every loader with item names; Alpha has none, so its field stays
-    # empty and its list keeps the order the index lists, whose first item is smeltable. The field
-    # gives the keyboard back before the recipe key can reach the list.
-    if not searched {
-        ctx.assert(ctx.click_screen(_field_x(ctx), _field_y(ctx), 1), "A right click on the field should clear it and focus it.")
-        if me.loader_name() != "a1.1.2_01-ornithe" {
-            _type(ctx, query)
-            ctx.assert(search_item_count(query) > 0, "The named item should be in the filtered list.")
-        }
+    # The search text outlives the screen, so the cell the pointer is parked on is the host list's
+    # item at that index only once the field is empty. A right click empties it and puts the list
+    # back on its first page, and Escape gives the keyboard back before the recipe key can reach
+    # the list.
+    if not cleared {
+        ctx.assert(ctx.click_screen(_field_x(ctx), _field_y(ctx), 1), "A right click on the field should empty the search.")
         ctx.assert(ctx.press_screen_key(256, false, false, true), "Escape should give the field's keyboard back.")
-        searched = true
-        ctx.not_done()
-        return
-    }
-
-    # The pointer is put on the list's first cell by pressing it, which the hover then reads; the
-    # item the press gives is emptied from the hand once it arrives.
-    if step == 0 {
-        ctx.assert(ctx.click_screen(_cell_x(ctx), _cell_y(), 0), "The list should take a press on its first cell.")
-        step = 1
+        cleared = true
         waited = 0
         ctx.not_done()
         return
     }
-    if step == 1 {
-        waited = waited + 1
-        if ctx.get_held_count(ctx.get_player()) == 0 {
-            ctx.assert(waited < 100, "A press on a list cell should give the item to the player.")
-            ctx.not_done()
-            return
+
+    # The first open is R on a cell a recipe produces, preferred one no recipe takes so R is the
+    # only key that can open it. U is refused beside it in the same tick, which with the frame the
+    # pointer was waited for proves the direction the press opened.
+    if step == 0 {
+        cell = _cell_with(ctx, false, true)
+        exclusive = cell >= 0
+        if not exclusive {
+            cell = _cell_with(ctx, false, false)
         }
-        ctx.clear_held_item(ctx.get_player())
-        step = 2
+        ctx.assert(cell >= 0, "The page should list an item that a recipe produces.")
+        _point_at(ctx, cell)
+        presses = 0
+        retry_at = ctx.current_tick()
+        step = 1
         ctx.not_done()
         return
     }
-    if step == 2 {
-        ctx.assert(ctx.press_screen_key(82, false, false, true), "R over a list item should open its recipes.")
-        step = 3
+    if step == 1 {
+        if ctx.current_tick() < retry_at + _frame_ticks() {
+            ctx.not_done()
+            return
+        }
+        if exclusive {
+            ctx.assert(not ctx.press_screen_key(85, false, false, true), "U over an item no recipe takes should open nothing.")
+        }
+        if ctx.press_screen_key(82, false, false, true) {
+            step = 3
+            ctx.not_done()
+            return
+        }
+        presses = presses + 1
+        ctx.assert(presses < 8, "R over a list item should open its recipes.")
+        retry_at = ctx.current_tick()
         ctx.not_done()
         return
     }
@@ -175,38 +197,49 @@ export tick(ctx: TestTickContext) {
         ctx.not_done()
         return
     }
-    # The inventory key closes the screen too.
+
+    # The second open is U on a cell a recipe takes, preferred one no recipe produces so U is the
+    # only key that can open it, with R refused beside it in the same tick.
     if step == 10 {
-        ctx.assert(ctx.click_screen(_cell_x(ctx), _cell_y(), 0), "The list should take a press on its first cell.")
+        cell = _cell_with(ctx, true, true)
+        exclusive = cell >= 0
+        if not exclusive {
+            cell = _cell_with(ctx, true, false)
+        }
+        ctx.assert(cell >= 0, "The page should list an item that a recipe takes.")
+        _point_at(ctx, cell)
+        presses = 0
+        retry_at = ctx.current_tick()
         step = 11
-        waited = 0
         ctx.not_done()
         return
     }
     if step == 11 {
-        waited = waited + 1
-        if ctx.get_held_count(ctx.get_player()) == 0 {
-            ctx.assert(waited < 100, "A press on a list cell should give the item to the player.")
+        if ctx.current_tick() < retry_at + _frame_ticks() {
             ctx.not_done()
             return
         }
-        ctx.clear_held_item(ctx.get_player())
-        step = 12
+        if exclusive {
+            ctx.assert(not ctx.press_screen_key(82, false, false, true), "R over an item no recipe produces should open nothing.")
+        }
+        if ctx.press_screen_key(85, false, false, true) {
+            step = 12
+            ctx.not_done()
+            return
+        }
+        presses = presses + 1
+        ctx.assert(presses < 8, "U over a list item should open its uses.")
+        retry_at = ctx.current_tick()
         ctx.not_done()
         return
     }
+
+    # The inventory key closes the screen too.
     if step == 12 {
-        ctx.assert(ctx.press_screen_key(82, false, false, true), "R over a list item should open its recipes.")
-        ctx.assert(_screen_open(ctx), "The second R should open the recipe screen.")
-        step = 13
-        ctx.not_done()
-        return
-    }
-    if step == 13 {
         ctx.assert(ctx.press_screen_key(69, false, false, true), "The open recipe screen should take the inventory key.")
         ctx.assert(ctx.screen_open(), "The inventory key should close the recipe screen and leave the inventory open.")
         ctx.assert(_list_open(ctx), "The list should be shown once the inventory key closed the recipe screen.")
-        step = 14
+        step = 13
         settled = 0
         ctx.not_done()
         return
@@ -237,8 +270,64 @@ local _list_open(ctx: TestTickContext) bool {
     return taken
 }
 
-local _cell_x(ctx: TestTickContext) number {
-    return _grid_x(ctx) + 9
+# How many game ticks a frame can hide the pointer for: the runner runs up to ten ticks per frame
+# at the loader's top speed (#677), and twelve past the move hold one that drew it.
+local _frame_ticks() number {
+    return 12
+}
+
+# The cell, on the list's first page, of the first item a recipe of the wanted direction is for,
+# preferring one whose recipes only go that way so the direction is the only one that can open it.
+# A page holds columns times rows cells of the host's own list, sorted by item name, and every
+# loader's first page holds both a produced item and a taken one.
+local _cell_with(ctx: TestTickContext, uses: bool, only_this_way: bool) number {
+    columns: number = _columns(ctx)
+    cells: number = columns * _rows(ctx)
+    count: number = search_item_count("")
+    if count < cells {
+        cells = count
+    }
+    index: number = 0
+    while index < cells {
+        item: Item = item_at(index)
+        if _count_for(item, uses) > 0 {
+            if not only_this_way or _count_for(item, not uses) == 0 {
+                return index
+            }
+        }
+        index = index + 1
+    }
+    return -1
+}
+
+# How many recipes a category list holds for an item, in the direction the recipes of that item are
+# looked up: the pressed key opens only when the index answers at least one.
+local _count_for(item: Item, uses: bool) number {
+    total: number = 0
+    category: number = 0
+    categories: number = recipe_category_count()
+    while category < categories {
+        total = total + recipe_count_for(category, item, uses)
+        category = category + 1
+    }
+    return total
+}
+
+# Parks the pointer on a page-0 cell's middle, in the window pixels set_mouse_position takes. The
+# logic smoketest has no window to park a cursor in, so it moves its own overlay's pointer with a
+# wheel pass of zero around a point instead, which is the only pointer it reads and which turns no
+# page.
+local _point_at(ctx: TestTickContext, index: number) {
+    columns: number = _columns(ctx)
+    column: number = Math.remainder(index, columns)
+    row: number = Math.floor(index / columns)
+    x: number = _grid_x(ctx) + column * 18 + 9
+    y: number = 28 + row * 18 + 9
+    if me.loader_name() == "smoketest" {
+        ctx.assert(not ctx.scroll_screen(x, y, 0), "A wheel turn of zero should page nothing.")
+        return
+    }
+    ctx.set_mouse_position(x * frame_scale, y * frame_scale)
 }
 
 # The search field is a 20 pixel bar at the bottom of the grid, 6 pixels above the screen's edge.
@@ -248,112 +337,6 @@ local _field_x(ctx: TestTickContext) number {
 
 local _field_y(ctx: TestTickContext) number {
     return _screen_height(ctx) - 16
-}
-
-# The screen's height is not a test value, so it is read back from the centered container GUI.
-local _screen_height(ctx: TestTickContext) number {
-    return ctx.gui_top() * 2 + ctx.gui_height()
-}
-
-# Types a lower case text through the field's own character path, a space included.
-local _type(ctx: TestTickContext, text: string) {
-    index: number = 0
-    while index < String.length(text) {
-        letter: string = String.substring(text, index, index + 1)
-        ctx.assert(ctx.press_screen_key(_letter_code(letter), false, false, true), "A character should be taken while the field is focused.")
-        index = index + 1
-    }
-}
-
-# The code a press of the lower case letter answers, which is the upper case letter's character code,
-# and the space bar's own.
-local _letter_code(letter: string) number {
-    if letter == " " {
-        return 32
-    }
-    if letter == "a" {
-        return 65
-    }
-    if letter == "b" {
-        return 66
-    }
-    if letter == "c" {
-        return 67
-    }
-    if letter == "d" {
-        return 68
-    }
-    if letter == "e" {
-        return 69
-    }
-    if letter == "f" {
-        return 70
-    }
-    if letter == "g" {
-        return 71
-    }
-    if letter == "h" {
-        return 72
-    }
-    if letter == "i" {
-        return 73
-    }
-    if letter == "j" {
-        return 74
-    }
-    if letter == "k" {
-        return 75
-    }
-    if letter == "l" {
-        return 76
-    }
-    if letter == "m" {
-        return 77
-    }
-    if letter == "n" {
-        return 78
-    }
-    if letter == "o" {
-        return 79
-    }
-    if letter == "p" {
-        return 80
-    }
-    if letter == "q" {
-        return 81
-    }
-    if letter == "r" {
-        return 82
-    }
-    if letter == "s" {
-        return 83
-    }
-    if letter == "t" {
-        return 84
-    }
-    if letter == "u" {
-        return 85
-    }
-    if letter == "v" {
-        return 86
-    }
-    if letter == "w" {
-        return 87
-    }
-    if letter == "x" {
-        return 88
-    }
-    if letter == "y" {
-        return 89
-    }
-    if letter == "z" {
-        return 90
-    }
-    return 0
-}
-
-local _cell_y() number {
-    return 28 + 9
 }
 
 # The page buttons are 20 pixel squares at the top of the 22 pixels above the grid, back at the
@@ -368,6 +351,20 @@ local _back_x(ctx: TestTickContext) number {
 
 local _next_x(ctx: TestTickContext) number {
     return _grid_x(ctx) + _columns(ctx) * 18 - 10
+}
+
+# The screen's height is not a test value, so it is read back from the centered container GUI.
+local _screen_height(ctx: TestTickContext) number {
+    return ctx.gui_top() * 2 + ctx.gui_height()
+}
+
+# The grid holds at most sixteen rows of 18 pixels between the two 22 pixel bands and the border.
+local _rows(ctx: TestTickContext) number {
+    rows: number = Math.floor((_screen_height(ctx) - 22 - 22 - 12) / 18)
+    if rows > 16 {
+        return 16
+    }
+    return rows
 }
 
 # The grid starts after the panel's own width and its 6 pixel border, and at most nine columns of
