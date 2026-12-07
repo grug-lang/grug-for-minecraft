@@ -10,7 +10,8 @@
     "EntityFallMixin",
     "FlattenedChunkMixin",
     "ResourcePackManagerMixin",
-    "WorldBatchLightMixin"
+    "WorldBatchLightMixin",
+    "WorldRandomTicksMixin"
   ],
   "server": [
     "ConnectionAccess",

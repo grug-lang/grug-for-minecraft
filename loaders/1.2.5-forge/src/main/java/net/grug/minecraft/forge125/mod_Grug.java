@@ -3,6 +3,7 @@ package net.grug.minecraft.forge125;
 import cpw.mods.fml.common.FMLCommonHandler;
 
 import net.grug.minecraft.core.GrugCore;
+import net.grug.minecraft.core.GrugRandomTicks;
 import net.grug.minecraft.forge125.block.GrugBlocks;
 import net.grug.minecraft.forge125.block.entity.GrugSavedDataPacket;
 import net.grug.minecraft.forge125.client.GrugClientSetup;
@@ -13,15 +14,18 @@ import net.grug.minecraft.grug.FileInfo;
 import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugEntities;
 import net.grug.minecraft.grug.GrugFileIndex;
+import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.grug.GrugIdShortage;
 import net.grug.minecraft.grug.GrugModsDirectory;
 import net.grug.minecraft.grug.GrugModsWatcher;
 import net.minecraft.src.BaseMod;
+import net.minecraft.src.World;
 
 import java.io.File;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.function.IntUnaryOperator;
 import java.util.logging.Logger;
 
 /**
@@ -86,6 +90,7 @@ public class mod_Grug extends BaseMod {
 
         GrugCore.initialize(
                 client ? new Grug125ClientAdapter() : serverAdapter(), modApiJson, activeGrugDir);
+        installRandomTicksHook();
 
         // A dedicated server has no renderer, so only the client registers the render type.
         if (client) {
@@ -145,6 +150,23 @@ public class mod_Grug extends BaseMod {
                             .newInstance();
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException("The dedicated server's classes are missing.", e);
+        }
+    }
+
+    /**
+     * Hands the runtime's patched {@code World.tickBlocksAndAmbiance} the count of random block
+     * samples a chunk tick should run. The loader sets the hook once and core decides per tick
+     * whether a test run freezes it; see {@code tools/PatchRandomTicks.java} and #2252.
+     */
+    @GrugGenerated("the field exists only in the patched game class, which a unit test cannot load")
+    private static void installRandomTicksHook() {
+        try {
+            World.class
+                    .getField("grugRandomTickSamples")
+                    .set(null, (IntUnaryOperator) GrugRandomTicks::samples);
+        } catch (NoSuchFieldException | IllegalAccessException e) {
+            throw new IllegalStateException(
+                    "The 1.2.5 runtime is missing the grug random-tick hook.", e);
         }
     }
 
