@@ -1,0 +1,59 @@
+# The smoketest's own model of a press on a vanilla chest maps the nine-by-three slot block and
+# answers a press outside it as a click the host does not model, which marks the run STUBBED and
+# answers false (#2384). Four presses walk the block's edges, because the host tests the column and
+# then the row with `&&`: left of the grid, right of it, above it and below it. Nothing else is
+# placed or carried, so a press that changed the chest would fail the count checks.
+# Only the smoketest maps a container press, so the test asserts nothing on another loader.
+started: bool = false
+step: number = 0
+waited: number = 0
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(2000)
+}
+
+export tick(ctx: TestTickContext) {
+    if not started {
+        started = true
+        if me.loader_name() != "smoketest" {
+            return
+        }
+        ctx.close_screen()
+        ctx.clear_carried_item()
+        level: Level = ctx.get_client_level()
+        origin: Vec3 = ctx.get_origin()
+        level.place_block(origin.x(), origin.y(), origin.z(), "minecraft:chest")
+        # A vanilla chest opens only on a right-click with an empty hand.
+        ctx.clear_held_item(ctx.get_player())
+        ctx.use_block(level, origin.x(), origin.y(), origin.z())
+        ctx.not_done()
+        return
+    }
+
+    if step == 0 {
+        waited = waited + 1
+        ctx.assert(waited < 200, "A chest should open its screen on a right-click with an empty hand.")
+        if not ctx.screen_open() {
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        left: number = ctx.gui_left()
+        top: number = ctx.gui_top()
+        # The slots start 8 pixels in and 18 down, one 18-pixel cell each, so these four presses fall
+        # outside the block on one axis each: one column left, one column right, one row above and one
+        # row below.
+        ctx.assert(not ctx.click_screen(left + 2, top + 26, 0), "A press left of the chest's slots should answer false.")
+        ctx.assert(not ctx.click_screen(left + 170, top + 26, 0), "A press right of the chest's slots should answer false.")
+        ctx.assert(not ctx.click_screen(left + 16, top + 2, 0), "A press above the chest's slots should answer false.")
+        ctx.assert(not ctx.click_screen(left + 16, top + 72, 0), "A press below the chest's slots should answer false.")
+        level: Level = ctx.get_client_level()
+        origin: Vec3 = ctx.get_origin()
+        chest: BlockEntity = level.get_block_entity(origin.x(), origin.y(), origin.z()).unwrap()
+        ctx.assert(chest.get_item_count_in_slot(0) == 0, "A press outside the slots should leave the chest empty.")
+        ctx.assert(not ctx.get_carried_item().has(), "A press outside the slots should leave the cursor empty.")
+        ctx.close_screen()
+        step = 1
+        return
+    }
+}

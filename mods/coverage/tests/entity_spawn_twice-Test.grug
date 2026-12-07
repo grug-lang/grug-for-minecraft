@@ -1,0 +1,25 @@
+# Spawning the same entity twice is not something a game is asked, so the smoketest marks the run
+# STUBBED and records the spawn rather than guessing what the second one does. The stack the entity
+# carries is unchanged either way, which is all this test reads (#2382).
+started: bool = false
+
+export tick(ctx: TestTickContext) {
+    if not started {
+        started = true
+        if me.loader_name() != "smoketest" {
+            return
+        }
+        level: Level = ctx.get_client_level()
+        origin: Vec3 = ctx.get_origin()
+        x: number = origin.x()
+        y: number = origin.y() + 20
+        z: number = origin.z()
+
+        diamond: Item = item(resource_location("minecraft:diamond"))
+        stack: ItemStack = item_stack(diamond, 0, 1)
+        spawned: ItemEntity = item_entity(level, x, y, z, stack)
+        spawned.entity().spawn(level)
+        spawned.entity().spawn(level)
+        ctx.assert(spawned.count() == 1, "Spawning twice should leave the stack alone.")
+    }
+}

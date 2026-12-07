@@ -1,0 +1,66 @@
+# The missed-close store holds the scripts whose screen the game ended without asking their
+# screen_closed, one entry per script (#1939). Its first allocation holds eight, and the ninth
+# distinct script doubles it (#2384). This test stacks ten scripts' screens in one tick and then
+# notes nine distinct scripts from two `open` calls, so the ninth note has to grow the store.
+
+# 0 resets the coverage mod's own state, H opens the coverage screen, L opens the long-field screen,
+# 3 opens the nine-widget screen with `open`, which notes the two screens below it, and Control+C
+# opens the five missed_close scripts over the stack. Ctrl+A then opens the item-colour screen with
+# `open`, which notes those six, and H opens the coverage screen again, which notes the item-colour
+# script as the ninth. Every script whose note the growth kept reports the close in its next world
+# pass, so the five reports this test waits for would be missing had the growth dropped the entries
+# it already held.
+# Only the smoketest's own store is what this test measures, so it asserts nothing on another loader.
+started: bool = false
+step: number = 0
+waited: number = 0
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(2000)
+}
+
+export tick(ctx: TestTickContext) {
+    if not started {
+        started = true
+        if me.loader_name() != "smoketest" {
+            return
+        }
+        ctx.close_screen()
+        ctx.press_world_key(48, false)
+        ctx.press_world_key(72, false)
+        ctx.press_world_key(76, false)
+        ctx.press_world_key(51, false)
+        # One Control+C press opens all five missed_close screens over the stack, because a world
+        # key is asked on every overlay of the mod.
+        ctx.press_world_key(67, true)
+        ctx.press_world_key(65, true)
+        ctx.press_world_key(72, false)
+        step = 1
+        ctx.not_done()
+        return
+    }
+
+    if step == 1 {
+        ctx.assert(ctx.screen_open(), "H should open the coverage screen again over the item-colour one.")
+        if ctx.reported_number("missed_close_a") < 1 or ctx.reported_number("missed_close_b") < 1 or ctx.reported_number("missed_close_c") < 1 {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The world pass should report the close the first three missed_close scripts were never told.")
+            ctx.not_done()
+            return
+        }
+        if ctx.reported_number("missed_close_d") < 1 or ctx.reported_number("missed_close_e") < 1 {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The world pass should report the close the last two missed_close scripts were never told.")
+            ctx.not_done()
+            return
+        }
+        ctx.assert(ctx.reported_number("missed_close_a") == 1, "The first missed_close script should report one close.")
+        ctx.assert(ctx.reported_number("missed_close_b") == 1, "The second missed_close script should report one close.")
+        ctx.assert(ctx.reported_number("missed_close_c") == 1, "The third missed_close script should report one close.")
+        ctx.assert(ctx.reported_number("missed_close_d") == 1, "The fourth missed_close script should report one close.")
+        ctx.assert(ctx.reported_number("missed_close_e") == 1, "The fifth missed_close script should report one close.")
+        ctx.close_screen()
+        step = 2
+        return
+    }
+}

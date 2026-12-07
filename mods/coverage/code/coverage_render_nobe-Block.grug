@@ -1,0 +1,9 @@
+# A block that declares custom rendering and no block entity script, so it resolves to custom
+# rendering with no script file to run (#2381). mining_crack has no geometry to ask for and answers
+# false. Only the smoketest asks a render at call time, and the real loaders treat this declaration
+# as a mod-tree defect, so only a smoketest-guarded test places it.
+export init(ctx: BlockInitContext) {
+    ctx.set_hardness(1)
+    ctx.set_material("stone")
+    ctx.set_custom_render()
+}

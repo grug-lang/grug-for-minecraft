@@ -1,0 +1,9 @@
+# A source for extract_item_into whose block entity answers a slot and declares item_extracted, so
+# the host takes the slot itself without running the hook, which the loaders' takeItemFromSlot does
+# (#2382). Two slots, so the answer can name the second one.
+export init(ctx: BlockInitContext) {
+    ctx.set_hardness(1)
+    ctx.set_material("stone")
+    ctx.set_block_entity(e"coverage_extract_slot_entity")
+    ctx.set_inventory_size(2)
+}

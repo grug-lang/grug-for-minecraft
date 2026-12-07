@@ -1,0 +1,25 @@
+# search_item_count and search_item_at take a text without a size limit, and the host's tokenizer
+# truncates each word to its own buffers instead of reading past them: a word longer than the 128-byte
+# token buffer keeps only its first 127 characters, a quoted word or a plain one longer than the
+# 256-byte raw buffer keeps only its first 255, and only the first eight alternatives of a segment are
+# kept. None of the words below matches an item, so each search lists nothing on every loader, and a
+# host that read past a buffer or kept the ninth alternative would answer differently.
+word_128: string = "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+quoted_256: string = "\"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz\""
+word_256: string = "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+nine_alternatives: string = "zzzz1|zzzz2|zzzz3|zzzz4|zzzz5|zzzz6|zzzz7|zzzz8|zzzz9"
+
+export tick(ctx: TestTickContext) {
+    if ctx.current_tick() != 0 {
+        return
+    }
+    if not me.overlay_supported() {
+        # This loader lists no items.
+        return
+    }
+
+    ctx.assert(search_item_count(word_128) == 0, "A word past the token buffer should match nothing.")
+    ctx.assert(search_item_count(quoted_256) == 0, "A quoted word past the raw buffer should match nothing.")
+    ctx.assert(search_item_count(word_256) == 0, "A word past the raw buffer should match nothing.")
+    ctx.assert(search_item_count(nine_alternatives) == 0, "A ninth alternative should not be searched.")
+}

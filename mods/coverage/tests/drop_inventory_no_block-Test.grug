@@ -1,0 +1,16 @@
+# drop_inventory drops the contents of the block entity at a position into the world. Every loader's
+# own drop casts the position's block entity to an inventory, so only the smoketest can ask a position
+# with none and read the entry's refusal; the same call there would dereference nothing (#2382).
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "smoketest" {
+        return
+    }
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x() + 20
+    y: number = origin.y() + 20
+    z: number = origin.z()
+
+    ctx.expect_error("there is no block entity with an inventory at that position")
+    drop_inventory(level, x, y, z)
+}

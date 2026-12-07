@@ -133,6 +133,13 @@ api_step: number = -1
 # marker, and the after marker proves whether the call returned (#2326).
 declare_probe: number = 0
 
+# Whether the next frame asks its list for one row past the end, which the host refuses with an
+# error the game contains because a screen export's err is printed and cleared (#2384). Ctrl+M arms
+# it, and the init keeps the list handle for the frame to ask, because only a frame export runs
+# inside the containment.
+select_probe: bool = false
+probe_list: Option[Widget] = Option.new()
+
 # Whether the next init declares its button zero pixels wide or its list zero pixels high, which the
 # hit-test and list-math tests need: a side below one is clamped to one pixel, and a list that tall
 # has no row inside it (#2326). Armed with a world key before the open.
@@ -427,6 +434,7 @@ export world_key(ctx: OverlayWorldKeyContext) {
         # The widths the last frame wrote are a cache, not a value the test reads: without this a
         # later test in the same run clears the file and the unchanged pair is never written again.
         widths_written = ""
+        select_probe = false
         _stack_write("screen_stack/init.txt", "")
         _stack_write("screen_stack/closed.txt", "")
         _stack_write("screen_stack/frame.txt", "")
@@ -436,6 +444,8 @@ export world_key(ctx: OverlayWorldKeyContext) {
         _stack_write("screen_stack/covered.txt", "")
         _stack_write("screen_stack/depth.txt", "")
         _stack_write("screen_selection/after.txt", "")
+        _stack_write("screen_probe/select_before.txt", "")
+        _stack_write("screen_probe/select_after.txt", "")
         missed_closes = 0
     } else if key == 75 {
         reopen_once = true
@@ -484,6 +494,10 @@ export world_key(ctx: OverlayWorldKeyContext) {
         # 2 arms the selection-after-rows-change arm of #2238. The digit is one no other committed
         # test presses as a world key, so the press reaches only this script.
         rows_change_mode = 1
+    } else if key == 77 and ctx.ctrl() {
+        # Ctrl+M arms the past-the-end select the next init asks for, which no other coverage test
+        # presses with Control (#2384). Plain M is left to the triangle and world overlay tests.
+        select_probe = true
     }
 }
 
@@ -573,6 +587,9 @@ export screen_init(ctx: ScreenInitContext) {
         list.set(screen.add_list("rows", width - 150, 130, 140, 80, 10))
     }
     list.unwrap().set_rows(list_rows)
+    # The frame's past-the-end select probe keeps the list it asks, because a frame export is where
+    # the game contains a refusal (#2384).
+    probe_list.set(list.unwrap())
     # The selection-after-rows-change arm (#2238, #2339): a selection is cleared when the change
     # leaves it past the end, and one made while the list is small survives the growth to
     # `list_rows`, which holds more rows than the viewport shows once a test pressed P. The row is
@@ -658,6 +675,16 @@ export screen_render(ctx: OverlayRenderContext) {
         }
         ctx.draw_text("other screen", 10, 10, Color.rgb(255, 255, 255))
         return
+    }
+    # The past-the-end select (#2384): the list has list_rows rows, so asking for row list_rows is
+    # refused. A screen export's err is contained by the game, so the refusal ends this frame and
+    # not the test. The before marker proves the frame reached the call and the after marker, which
+    # only a returned select writes, stays empty.
+    if select_probe {
+        select_probe = false
+        _stack_write("screen_probe/select_before.txt", "1")
+        probe_list.unwrap().select(list_rows)
+        _stack_write("screen_probe/select_after.txt", "1")
     }
     # The widget api probe, which Ctrl+D arms before the screen opens. It runs before the frame's own
     # drawing so a refused call ends this export without the rest of the frame doing work for a

@@ -1,0 +1,11 @@
+# A block whose block entity replaces it with a plain block when its geometry is built, so the
+# rebuild that ran the render no longer owns the block entity it read (#2381). It declares custom
+# rendering and a block entity, which is the state whose rebuild has to re-check what it holds after
+# the render, and it is only placed by the smoketest, because a render that places a block is a
+# mod-tree defect the real loader reports.
+export init(ctx: BlockInitContext) {
+    ctx.set_hardness(1)
+    ctx.set_material("stone")
+    ctx.set_block_entity(e"coverage_replace_entity")
+    ctx.set_custom_render()
+}

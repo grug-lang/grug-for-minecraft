@@ -1,0 +1,9 @@
+# A path that names no slash is no client resource, so a state change on it reports no reload. The
+# real call finds no file with that name, so deleting it and putting it back disturb nothing there,
+# and the count stays zero; a mod file always lives inside a mod, so no path without a slash can be
+# one (#2382).
+export tick(ctx: TestTickContext) {
+    ctx.set_mod_file_state("noSlash", "deleted")
+    ctx.set_mod_file_state("noSlash", "normal")
+    ctx.assert(ctx.reload_count("noSlash") == 0, "A path with no slash should report no reload.")
+}

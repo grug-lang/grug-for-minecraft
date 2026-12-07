@@ -1,0 +1,9 @@
+# Answers a pipe from the slot and amount a test saved, and counts the item_extracted calls the
+# loader's removeItem fires, which the smoketest's extract_item_into does not model (#2382).
+export item_extracted(slot: number, amount: number) {
+    me.set_saved_number("extractions", me.get_saved_number("extractions") + 1)
+}
+
+export extract_item(from_side: number, remove: bool, response: ExtractResponse) {
+    response.give_from_slot(me.get_saved_number("slot"), me.get_saved_number("amount"))
+}

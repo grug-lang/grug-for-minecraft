@@ -24,6 +24,12 @@ export shape(ctx: ShapeContext, world: Level, x: number, y: number, z: number) {
 
     be: BlockEntity = be_opt.unwrap()
     mode: number = be.get_saved_number("mode")
+    if mode == 4 {
+        # A shape that adds no box at all: the game then keeps the block's full cube, and so does
+        # the host's own guess.
+        return
+    }
+
     if mode == 3 {
         # A selection box and no collision box: the block can be clicked and entities pass through
         # it, which the versions with one collision box say with a null box.

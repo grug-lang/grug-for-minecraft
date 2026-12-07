@@ -10,6 +10,12 @@
 #   8 gives from slot 0 and then gives the crafting result (extract_item only)
 #   7 answers the first time it is asked and errors on every later ask (add_item only)
 #   9 errors, so the host reports the export's err and moves nothing (extract_item only)
+#   10 places air where this block entity is, so the host finds no live source when the export
+#      returns, and 11 places air one block along +x, where extract_item_into's tests put the
+#      destination, so the host finds no live destination (extract_item only)
+#   12 answers with the consumed crafting result, which a source with no result offers as nothing
+# output_mode 1 makes output_taken place air one block along +x, the destination extract_item_into's
+# tests put there, so the host finds no live destination after a crafting result was taken.
 # liquid_mode behaves the same way for offer_liquid: 2 and 3 answer twice, 4 says nothing, 5 keeps the
 # response for on_neighbor_change, 9 answers a liquid where an amount was asked for, 10 answers a
 # negative amount, 16 a NaN and 17 an infinity, 18 answers the amount it was offered, in that amount's
@@ -44,6 +50,16 @@ export on_neighbor_change() {
     }
 }
 
+# Replaces the block one along +x when a test saves output_mode 1, which is where extract_item_into's
+# tests put the destination, so the host finds no live destination after taking a crafting result
+# (#2382).
+export output_taken(amount: number) {
+    if me.get_saved_number("output_mode") == 1 {
+        here: Vec3 = me.block_pos().center()
+        level.place_block(here.x() + 1, here.y(), here.z(), "minecraft:air")
+    }
+}
+
 export extract_item(from_side: number, remove: bool, response: ExtractResponse) {
     me.set_saved_number("seen_side", from_side)
     if remove {
@@ -75,6 +91,16 @@ export extract_item(from_side: number, remove: bool, response: ExtractResponse) 
         # The export errors, so the host reports it and moves nothing (#2237).
         empty: Option[Item] = Option.new()
         empty.unwrap()
+    } else if mode == 10 {
+        here: Vec3 = me.block_pos().center()
+        level.place_block(here.x(), here.y(), here.z(), "minecraft:air")
+        response.give_from_slot(0, 1)
+    } else if mode == 11 {
+        here: Vec3 = me.block_pos().center()
+        level.place_block(here.x() + 1, here.y(), here.z(), "minecraft:air")
+        response.give_from_slot(0, 1)
+    } else if mode == 12 {
+        response.give_crafting_result_consumed()
     } else {
         response.refuse()
     }
