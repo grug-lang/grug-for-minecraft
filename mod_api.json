@@ -858,31 +858,6 @@
 						}
 					]
 				},
-				"get_saved_list_string": {
-					"description": "The text a record of a saved list holds, or none when it holds none, so a record that saved no text and one that saved an empty string are told apart. The sibling of get_saved_list_item for a record that carries a name rather than an item, such as a pipe's per-side identity. Reported when the block entity has no such list, or the index is not a whole number from 0 to the list's size minus one.",
-					"return_type": {
-						"name": "Option",
-						"generics": [
-							{
-								"name": "string"
-							}
-						]
-					},
-					"parameters": [
-						{
-							"name": "name",
-							"type": {
-								"name": "string"
-							}
-						},
-						{
-							"name": "index",
-							"type": {
-								"name": "number"
-							}
-						}
-					]
-				},
 				"get_saved_number": {
 					"description": "The number a block entity saved under a name with set_saved_number, or 0 when it never saved one, which is the default a fresh save answers too. Only a grug block entity saves numbers; asking any other block entity is reported.",
 					"return_type": {
@@ -1197,29 +1172,6 @@
 							"name": "value",
 							"type": {
 								"name": "number"
-							}
-						}
-					]
-				},
-				"set_saved_list_string": {
-					"description": "Saves text in one record of a saved list, the sibling of set_saved_list_item for a record that carries a name rather than an item. The text survives the block entity's chunk being unloaded and loaded again, with the rest of the list. Reported when the block entity has no such list, or the index is not a whole number from 0 to the list's size minus one.",
-					"parameters": [
-						{
-							"name": "name",
-							"type": {
-								"name": "string"
-							}
-						},
-						{
-							"name": "index",
-							"type": {
-								"name": "number"
-							}
-						},
-						{
-							"name": "value",
-							"type": {
-								"name": "string"
 							}
 						}
 					]

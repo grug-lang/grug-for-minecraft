@@ -2606,7 +2606,7 @@ static uint64_t draws_hash(const struct draw_list* l) {
 // the member scope already calls me.block_pos(). The ids start far above the object table's.
 #define BE_BASE (1ull << 40)
 struct kv { char* k; double v; };
-struct record { struct kv* n; size_t nn; uint64_t item; bool has_item; char* text; };
+struct record { struct kv* n; size_t nn; uint64_t item; bool has_item; };
 struct text { char* k; char* v; };
 struct list { char* name; struct record* r; size_t nr; };
 struct slot { bool has; uint64_t item; double count, damage; };
@@ -2864,7 +2864,6 @@ static void free_list(struct list* l) {
     for (size_t i = 0; i < l->nr; i++) {
         for (size_t j = 0; j < l->r[i].nn; j++) free(l->r[i].n[j].k);
         free(l->r[i].n);
-        free(l->r[i].text);
     }
     free(l->r); free(l->name);
 }
@@ -4525,8 +4524,7 @@ static union grug_value BE_get_saved_list_item(ARGS) {
 REGISTER("BlockEntity", "get_saved_list_item", BE_get_saved_list_item);
 
 // Saved text (saved_strings-Test, tank persistence). An empty string is stored and read as itself,
-// so get_saved_string tells it from a name that was never saved, and a list record's text is its
-// own field beside its numbers and its item.
+// so get_saved_string tells it from a name that was never saved.
 static union grug_value BE_set_saved_string(ARGS) {
     UNUSED;
     struct be* b = be_of(a[0]._id);
@@ -4557,35 +4555,11 @@ static union grug_value BE_get_saved_string(ARGS) {
     return id(o);
 }
 REGISTER("BlockEntity", "get_saved_string", BE_get_saved_string);
-static union grug_value BE_set_saved_list_string(ARGS) {
-    UNUSED;
-    struct be* b = be_of(a[0]._id);
-    if (!b) return fail("BlockEntity.set_saved_list_string: not a live block entity");  // SMOKETEST_EXCL_BRANCH: grug never hands out a released block entity, so no committed test can pass one
-    if (!b->entity) return fail("Only a grug block entity saves lists");  // saved_strings_on_a_chest-Test
-    struct record* r = record_at(b, a[1]._string, a[2]._number);
-    if (r) { free(r->text); r->text = xstrdup(a[3]._string); }
-    return none();
-}
-REGISTER("BlockEntity", "set_saved_list_string", BE_set_saved_list_string);
-static union grug_value BE_get_saved_list_string(ARGS) {
-    UNUSED;
-    struct be* b = be_of(a[0]._id);
-    if (!b) return fail("BlockEntity.get_saved_list_string: not a live block entity");  // SMOKETEST_EXCL_BRANCH: grug never hands out a released block entity, so no committed test can pass one
-    if (!b->entity) return fail("Only a grug block entity saves lists");  // saved_strings_on_a_chest-Test
-    struct record* r = record_at(b, a[1]._string, a[2]._number);
-    uint64_t o = new_obj(K_OPTION);
-    if (r && r->text) {
-        objs[o - 1].has = true;
-        objs[o - 1].val = str(keep(xstrdup(r->text)));
-    }
-    return id(o);
-}
-REGISTER("BlockEntity", "get_saved_list_string", BE_get_saved_list_string);
 
 // round_trip_nbt (nbt_round_trip-Test, power_nbt_round_trip-Test, saved_lists-Test, saved_strings-Test,
 // item_stack_save-Test, the pipe reload tests): write the block entity's NBT and read it back, as every
-// loader's roundTripNbt does. The NBT holds the saved numbers, the saved lists (records of numbers, an item
-// and text), the saved text, the energy, the inventory's size and stacks, and the crafting result, and the
+// loader's roundTripNbt does. The NBT holds the saved numbers, the saved lists (records of numbers and an
+// item), the saved text, the energy, the inventory's size and stacks, and the crafting result, and the
 // load replaces each of those with what the NBT holds. The model keeps the same state, so a round trip
 // copies it into a save and copies the save back over the emptied fields: a kind the save forgot would not
 // come back. The save narrows a stack's count to a byte on the four older loaders, so a count past 127 is
@@ -4612,7 +4586,6 @@ static struct list* saved_lists_copy(const struct list* src, size_t n) {
             d[i].r[j].n = saved_nums_copy(src[i].r[j].n, d[i].r[j].nn);
             d[i].r[j].has_item = src[i].r[j].has_item;
             d[i].r[j].item = src[i].r[j].item;
-            d[i].r[j].text = src[i].r[j].text ? xstrdup(src[i].r[j].text) : NULL;
         }
     }
     return d;

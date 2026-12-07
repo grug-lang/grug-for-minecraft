@@ -113,30 +113,4 @@ class GrugSavedListsTest {
         GrugSavedLists.setItem(machine, stored, null);
         assertEquals(appended + 3, machine.changes, "no item twice is not a change");
     }
-
-    @Test
-    void savingEqualTextStoresItAndMarksNothing() {
-        Machine machine = new Machine();
-        int record = GrugSavedLists.append(machine, "items");
-        GrugSavedLists.Record stored = GrugSavedLists.record(machine, "items", record);
-        int appended = machine.changes;
-
-        GrugSavedLists.setText(machine, stored, "north");
-        assertEquals(appended + 1, machine.changes, "a record with no text gained some");
-
-        GrugSavedLists.setText(machine, stored, "north");
-        assertEquals(appended + 1, machine.changes, "the same text again is not a change");
-        assertEquals("north", stored.text());
-
-        GrugSavedLists.setText(machine, stored, "south");
-        assertEquals(appended + 2, machine.changes);
-        assertEquals("south", stored.text());
-
-        GrugSavedLists.setText(machine, stored, null);
-        assertEquals(appended + 3, machine.changes, "dropping the text is a change");
-        assertNull(stored.text());
-
-        GrugSavedLists.setText(machine, stored, null);
-        assertEquals(appended + 3, machine.changes, "no text twice is not a change");
-    }
 }

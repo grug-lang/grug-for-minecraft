@@ -657,9 +657,6 @@ public class GrugBlockEntity extends BlockEntity
                     numbers.add(numberTag);
                 }
                 recordTag.put("Numbers", numbers);
-                if (record.text() != null) {
-                    recordTag.putString("Text", record.text());
-                }
                 if (record.item() != null) {
                     ItemStack stack =
                             (ItemStack) GrugCore.getAdapter().createItemStack(record.item(), 0, 1);
@@ -718,8 +715,7 @@ public class GrugBlockEntity extends BlockEntity
                             GrugCore.getAdapter()
                                     .getStackItem(new ItemStack(recordTag.getCompound("Item")));
                 }
-                String text = recordTag.contains("Text") ? recordTag.getString("Text") : null;
-                records.add(new GrugSavedLists.Record(numbers, item, text));
+                records.add(new GrugSavedLists.Record(numbers, item));
             }
             lists.put(listTag.getString("Name"), records);
         }
