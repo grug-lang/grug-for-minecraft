@@ -1,9 +1,10 @@
 # Covers the selection a list keeps when its row count changes (#2238): a selected row is cleared
-# when the new count no longer holds it, and a row selected while the list is small is kept when the
-# count grows past it. The mod's screen_init runs both changes and writes the two answers to
-# `screen_selection/after.txt`, which the test reads back as "-1:2". The 0 key clears that file, so a
-# second pass in the same game directory cannot answer for this one, and the test fails if the reset
-# left an earlier pass's answer (#2339).
+# when the new count no longer holds it, a row selected while the list is small is kept when the
+# count grows past it, and the growth reaches the list's own count. The mod's screen_init runs both
+# changes and writes the three answers to `screen_selection/after.txt`, which the test reads back as
+# "-1:2:9" after P gave the list ten rows. The 0 key clears that file, so a second pass in the same
+# game directory cannot answer for this one, and the test fails if the reset left an earlier pass's
+# answer (#2339).
 # A loader without a screen host or a world overlay cannot open the screen, and a dedicated server's
 # joined client owns it, so the test returns early on those.
 started: bool = false
@@ -48,14 +49,21 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 1 {
-        # The 0 press reaches the client before this tick, so the file holds what the reset left. A
-        # reset that did not clear it would leave an earlier pass's answer, which this test must not
-        # read as its own (#2339).
+        # The 0 press is queued to the client, so wait for the reset to clear the answer an earlier
+        # pass in this game directory may have left. The file may be missing, which is no answer, or
+        # written empty by the reset. A reset that did not clear it would leave the earlier pass's
+        # answer, which this test must not read as its own (#2339).
         files: File = File.open(r"files")
         answer: Option[string] = files.read_text("screen_selection/after.txt")
         if answer.has() {
-            ctx.assert(answer.unwrap() == "", "The 0 reset should clear the selection answer an earlier pass left.")
+            if answer.unwrap() != "" {
+                waited = waited + 1
+                ctx.assert(waited < 200, "The 0 reset should clear the selection answer an earlier pass left.")
+                ctx.not_done()
+                return
+            }
         }
+        waited = 0
         # P gives the list ten rows, more than its viewport shows, 2 arms the row change, and H
         # opens the screen whose init runs it.
         ctx.press_world_key(80, false)
@@ -88,7 +96,7 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
-        ctx.assert(text == "-1:2", String.concat("A row past a smaller count should clear and a row selected in it should stay when the list grows to its rows, and the file holds ", text))
+        ctx.assert(text == "-1:2:9", String.concat("A row past a smaller count should clear, a row selected in the small list should stay when the list grows, and the growth should reach the list's ten rows so its last row can be selected, and the file holds ", text))
         # A wheel over a point no list covers falls through to the screen, which takes nothing.
         ctx.assert(not ctx.scroll_screen(5, 5, 1), "A wheel over no list should be left to the screen.")
         ctx.close_screen()

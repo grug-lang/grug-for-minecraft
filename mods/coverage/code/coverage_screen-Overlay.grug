@@ -543,20 +543,22 @@ export screen_init(ctx: ScreenInitContext) {
     # The selection-after-rows-change arm (#2238, #2339): a selection is cleared when the change
     # leaves it past the end, and one made while the list is small survives the growth to
     # `list_rows`, which holds more rows than the viewport shows once a test pressed P. The row is
-    # selected before the growth, with no select between them, so the value read after the growth
-    # can only be the selection it kept. Both results are written for the test.
+    # selected while the list has three rows, and the growth follows with no select between them, so
+    # the value read after the growth can only be the selection it kept. The last row is selected
+    # afterwards, and it exists only if the growth reached `list_rows`: at three rows the index is
+    # past the end, which is an err. All three results are written for the test.
     if rows_change_mode == 1 {
         rows_change_mode = 0
         list.unwrap().select(2)
         list.unwrap().set_rows(1)
         past_end: number = list.unwrap().selected()
-        # Three rows is the small count the row is selected in, and the growth that follows goes to
-        # the list's own count, so a test that pressed P grows ten rows against a viewport of eight.
         list.unwrap().set_rows(3)
         list.unwrap().select(2)
         list.unwrap().set_rows(list_rows)
         kept: number = list.unwrap().selected()
-        _stack_write("screen_selection/after.txt", String.concat(String.from_number(past_end), String.concat(":", String.from_number(kept))))
+        list.unwrap().select(list_rows - 1)
+        last: number = list.unwrap().selected()
+        _stack_write("screen_selection/after.txt", String.concat(String.from_number(past_end), String.concat(":", String.concat(String.from_number(kept), String.concat(":", String.from_number(last))))))
     }
     if long_text {
         # The test wrote the text it expects the model to keep, so the count is the test's own and
