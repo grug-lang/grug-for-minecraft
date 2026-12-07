@@ -4,6 +4,7 @@ import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.platform.NativeImage;
 
+import net.grug.minecraft.core.GrugBlockRegion;
 import net.grug.minecraft.core.GrugCaptureWait;
 import net.grug.minecraft.core.GrugCore;
 import net.grug.minecraft.core.GrugItemList;
@@ -754,6 +755,26 @@ public class ClientForgeAdapter extends ForgeAdapter {
     }
 
     /**
+     * The joined client's own blocks for a settle ask that carries a region (#2302).
+     *
+     * <p>A dedicated server's dimension travel waits for the client to hold the destination's
+     * level, and the blocks at the player's feet are what tell the level the client just left from
+     * the one it arrived in: the two can share the player's position, so a camera read alone would
+     * answer for either. A client with no level holds nothing.
+     */
+    @Override
+    @GrugGenerated(
+            "only a joined client answers a settle ask that carries a region (#2302), which no"
+                    + " test the coverage gate counts can reach")
+    public boolean holdsBlockRegion(GrugBlockRegion.Expected expected) {
+        ClientLevel level = Minecraft.getInstance().level;
+        if (level == null) {
+            return expected == null;
+        }
+        return GrugBlockRegion.holds(expected, new GrugClientBlocks(level));
+    }
+
+    /**
      * One completed frame, called from the render event handler: the level has been uploaded and
      * drawn, so whether it still had work in it is the answer a capture reading this frame needs.
      *
@@ -1137,10 +1158,31 @@ public class ClientForgeAdapter extends ForgeAdapter {
      * instead; a test that needs the switch runs on the server in that case.
      */
     @Override
+    public boolean setDimensionForTest(String dimension) {
+        return travelToDimensionForTest(dimension, "TestTickContext.set_dimension");
+    }
+
+    @Override
+    public boolean setDimensionForTest(String dimension, String caller) {
+        return travelToDimensionForTest(dimension, caller);
+    }
+
+    /**
+     * The client's own travel into {@code dimension}, which is the integrated server's teleport
+     * plus the wait for the client to hold the level it arrives in.
+     *
+     * <p>The wait makes the same proof a dedicated server's travel does, because the client of a
+     * singleplayer run loses its copy of the level at the respawn exactly as a joined one does, and
+     * the game's chunk send runs between ticks: the level's key arrives with the respawn, so a wait
+     * that stopped there let the next test's room build run while the destination's chunks were
+     * still queued, and the blocks and light that build wrote were dropped for a chunk the
+     * connection did not hold (#2302, reddening the installed-beside-JEI leg). See {@link
+     * ForgeAdapter#sendRoomChunks}.
+     */
     @GrugGenerated(
             "the no-server and no-player arms: a run that switches is in singleplayer and has a"
                     + " player")
-    public boolean setDimensionForTest(String dimension) {
+    private boolean travelToDimensionForTest(String dimension, String caller) {
         GrugLevelKey.Parsed parsed = GrugLevelKey.parse(dimension);
         Minecraft minecraft = Minecraft.getInstance();
         MinecraftServer server = minecraft.getSingleplayerServer();
@@ -1174,12 +1216,93 @@ public class ClientForgeAdapter extends ForgeAdapter {
                             + dimension
                             + " after the server moved the player there.");
         }
+        if (!awaitClientDestination(player, target, caller)) {
+            // The timeout is reported by the wait itself, which names the call that did not
+            // arrive, so a test's travel fails its assertion and the restore's is an err.
+            return false;
+        }
         // The travel leaves the world the test's room is in, and the settle debts describe that
         // world's light and blocks: the client no longer holds that level, so it could never
         // answer them, and the wait that follows the travel would run to the test's deadline. The
         // next rebuild in the level the player came back to owes its own. See #2158.
         GrugLightSync.forgetRoom();
         BLOCK_SYNC.forgetAll();
+        return true;
+    }
+
+    /**
+     * Sends the integrated client the chunks the next test's room can reach and waits until it
+     * holds the destination's blocks at the player's column.
+     *
+     * <p>A respawn replaces the client's copy of its level, and the game queues the whole new view
+     * for it. That queue drains between ticks, which this wait holds, so the chunks can still be
+     * waiting when the next test's room build writes its blocks and light: the game sends that
+     * chunk after those changes, and the client applies the older copy over them, leaving the room
+     * drawn from a light field one level off or from blocks it never saw (#2302, the failure that
+     * reddened the installed-beside-JEI leg). {@link ForgeAdapter#sendRoomChunks} sends this
+     * level's chunks itself and takes them out of the queue, and the wait ends only once the
+     * client's own copy holds the blocks at the player's column, which is the same proof the
+     * dedicated adapter's region ask makes.
+     *
+     * <p>The blocks are read on the client thread, because the client's level belongs to it, and
+     * the expected ids are read here before the wait: the world does not change while this server
+     * thread is held.
+     */
+    @GrugGenerated(
+            "the timeout arm: a healthy integrated client applies the chunks in a few frames")
+    private boolean awaitClientDestination(
+            ServerPlayer player, ServerLevel destination, String caller) {
+        ForgeAdapter.sendRoomChunks(player, destination);
+        int x = (int) Math.floor(player.getX());
+        int feet = (int) Math.floor(player.getY());
+        int z = (int) Math.floor(player.getZ());
+        int[] expected = new int[3];
+        for (int i = 0; i < expected.length; i++) {
+            expected[i] =
+                    net.minecraft.world.level.block.Block.getId(
+                            destination.getBlockState(
+                                    new net.minecraft.core.BlockPos(x, feet - 1 + i, z)));
+        }
+        long deadline = System.nanoTime() + ForgeAdapter.DESTINATION_TIMEOUT_NANOS;
+        boolean[] held = new boolean[1];
+        while (System.nanoTime() < deadline) {
+            onClientThread(() -> held[0] = clientHoldsBlocks(x, feet, z, expected));
+            if (held[0]) {
+                return true;
+            }
+            try {
+                Thread.sleep(1L);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return false;
+            }
+        }
+        Grug.hostFunctionErrorHappened(
+                Grug.statePtr,
+                caller
+                        + ": the client did not hold the destination's blocks at the player's"
+                        + " column within 20 seconds");
+        return false;
+    }
+
+    /**
+     * Whether the client's own copy holds the blocks the server read, read on the client thread.
+     */
+    @GrugGenerated("the no-level arm: a travel's wait runs while the client has a level")
+    private static boolean clientHoldsBlocks(int x, int feet, int z, int[] expected) {
+        ClientLevel level = Minecraft.getInstance().level;
+        if (level == null || !level.getChunkSource().hasChunk(x >> 4, z >> 4)) {
+            return false;
+        }
+        for (int i = 0; i < expected.length; i++) {
+            int client =
+                    net.minecraft.world.level.block.Block.getId(
+                            level.getBlockState(
+                                    new net.minecraft.core.BlockPos(x, feet - 1 + i, z)));
+            if (client != expected[i]) {
+                return false;
+            }
+        }
         return true;
     }
 

@@ -14,6 +14,7 @@ import net.grug.minecraft.core.GrugSavedDataSync;
 import net.grug.minecraft.core.GrugSendBuffer;
 import net.grug.minecraft.core.GrugServerJoin;
 import net.grug.minecraft.core.GrugStarterPlacement;
+import net.grug.minecraft.core.GrugTestPlayerDimension;
 import net.grug.minecraft.core.GrugTestPlayerSnap;
 import net.grug.minecraft.core.GrugTestRunner;
 import net.grug.minecraft.forge125.block.entity.GrugSavedDataPacket;
@@ -22,6 +23,7 @@ import net.grug.minecraft.forge125.control.GrugControlFind;
 import net.grug.minecraft.forge125.control.GrugControlPacket;
 import net.grug.minecraft.forge125.control.GrugControlServer125;
 import net.grug.minecraft.grug.GrugGenerated;
+import net.grug.minecraft.grug.GrugLevelKey;
 import net.grug.minecraft.grug.GrugModsWatcher;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.src.EntityPlayerMP;
@@ -386,7 +388,8 @@ public final class GrugServerRun implements ITickHandler {
                             found.posY,
                             found.posZ,
                             found.rotationYaw,
-                            found.rotationPitch);
+                            found.rotationPitch,
+                            GrugLevelKey.ofNumber(found.dimension));
                     found.playerNetServerHandler.teleportTo(
                             SNAP.snappedX(),
                             SNAP.snappedY(),
@@ -402,14 +405,19 @@ public final class GrugServerRun implements ITickHandler {
      * one to inherit. The runner calls this when every test ends, whether it passed, failed or
      * aborted.
      *
-     * <p>The teleport sends the packet, so the joined client's camera and view go back with the
-     * player. A server whose snap did not run, because it had no player copy yet, restores nothing.
+     * <p>A test that ended in another dimension is travelled back through {@link
+     * net.grug.minecraft.core.ModLoaderAdapter#setDimensionForTest} before the position is put
+     * back, so the next test's room is built in the level this one started in (#2302). The teleport
+     * sends the packet, so the joined client's camera and view go back with the player. A server
+     * whose snap did not run, because it had no player copy yet, restores nothing.
      */
     public static void restoreTestPlayer(EntityPlayerMP player) {
         GrugLinkArms.deliverIf(
                 SNAP.claimRestore(player),
                 player,
                 found -> {
+                    GrugTestPlayerDimension.travelBack(
+                            GrugCore.getAdapter(), SNAP.savedDimension());
                     found.playerNetServerHandler.teleportTo(
                             SNAP.savedX(),
                             SNAP.savedY(),
