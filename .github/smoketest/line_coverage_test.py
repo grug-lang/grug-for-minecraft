@@ -88,6 +88,21 @@ class LineCoverageTest(unittest.TestCase):
                 self.assertTrue(problems)
                 self.assertIn("line 1", problems[0])
 
+    def test_a_stamp_glued_to_the_marker_name_is_a_problem(self):
+        src = "a // SMOKETEST_EXCL2026-01-02T03:04Z: an allocation failure\n"
+        total, _, missed, problems = lines_of(lc.measure(gcov({1: 0}), src))
+        # The missing @ makes it a marker with no stamp, so it is reported instead of skipped.
+        self.assertEqual((total, missed), (1, [1]))
+        self.assertTrue(any("needs a stamp" in p for p in problems))
+
+    def test_a_minute_that_does_not_exist_is_a_problem(self):
+        for stamp in ("2026-13-07T01:53Z", "2026-02-30T01:53Z", "2026-01-02T24:00Z"):
+            with self.subTest(stamp=stamp):
+                src = f"a // SMOKETEST_EXCL@{stamp}: an allocation failure\n"
+                excluded, problems = lc.excluded_lines(src)
+                self.assertEqual(excluded, set())
+                self.assertTrue(any("not a real UTC minute" in p for p in problems))
+
     def test_a_marker_without_a_reason_is_a_problem_and_excludes_nothing(self):
         for src, counts, total_lines in (
             (f"a // SMOKETEST_EXCL@{STAMP}\n", {1: 1}, 1),
@@ -158,6 +173,25 @@ class LineCoverageTest(unittest.TestCase):
         self.assertEqual((total, covered, missed), (2, 1, [2]))
         self.assertEqual(len(problems), 1)
         self.assertIn("line 3", problems[0])
+
+    def test_a_bad_stop_withdraws_the_whole_block(self):
+        src = (
+            f"// SMOKETEST_EXCL_START@{STAMP}: aborts the process\n"
+            "a\n"
+            f"// SMOKETEST_EXCL_STOP@{STAMP}: reviewed above\n"
+            "b\n"
+        )
+        excluded, problems = lc.excluded_lines(src)
+        # The STOP is a problem, so the block before it and the line after it are both counted.
+        self.assertEqual(excluded, set())
+        self.assertTrue(any("takes no reason" in p for p in problems))
+
+    def test_a_start_without_a_stamp_reports_no_none_mismatch(self):
+        src = f"// SMOKETEST_EXCL_START: aborts the process\na\n// SMOKETEST_EXCL_STOP@{STAMP}\n"
+        excluded, problems = lc.excluded_lines(src)
+        self.assertEqual(excluded, set())
+        self.assertTrue(any("needs a stamp" in p for p in problems))
+        self.assertFalse(any("None" in p for p in problems))
 
     def test_a_stop_takes_no_reason(self):
         src = (
