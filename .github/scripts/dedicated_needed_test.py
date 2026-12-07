@@ -41,7 +41,14 @@ BASE = {
     "loaders/b1.7.3-stationapi/src/ServerStationApiAdapter.java": "class S {}\n",
     "loaders/1.20.6-forge/src/main/java/GrugServerRun.java": "class S {}\n",
 }
-ALL = ["1.2.5-forge", "1.20.6-forge", "a1.1.2_01-ornithe", "b1.7.3-ornithe", "b1.7.3-stationapi"]
+ALL = [
+    "1.2.5-forge",
+    "1.20.6-forge",
+    "1.7.10-forge",
+    "a1.1.2_01-ornithe",
+    "b1.7.3-ornithe",
+    "b1.7.3-stationapi",
+]
 ORNITHE = ["a1.1.2_01-ornithe", "b1.7.3-ornithe"]
 DISPATCH = ("--event", "workflow_dispatch", "--ref", "refs/heads/g1342")
 

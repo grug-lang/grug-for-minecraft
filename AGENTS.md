@@ -453,7 +453,7 @@ and the server classes name only the shared one, because a client type on that p
 with `NoClassDefFoundError` (#1246).
 
 - `run-loader.sh` is the only supported way: it resets `run/saves`, sets `GRUG_CI=true`, and
-  publishes `grug-core` to `build/maven` first, which the five standalone loaders resolve. The 1.2.5
+  publishes `grug-core` to `build/maven` first, which the four standalone loaders resolve. The 1.2.5
   loader fetches the pinned 170 MB MCP snapshot into `loaders/1.2.5-forge/mcp125`, which a CI cache
   entry restores; pass `-Pgrug.mcpSnapshot=<path>` to point local iteration at an existing tree.
 - `GRUG_CI_MODS=a,b` (the `mods` input of `gh workflow run build.yml`) loads every mod but runs only
