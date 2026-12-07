@@ -32,7 +32,7 @@ messages until it ends. A subagent that would edit the same files as another is 
 instead. The review queue is the orchestrator's own bottleneck, so it merges as work reports rather
 than letting a backlog build; when ten disjoint tasks cannot be named, the issue body records which
 area is blocked and why rather than starting overlapping work. Pull request runs may overlap only
-while the 20 shared job slots allow it. The orchestrator may change its own process without asking,
+while the 60 shared job slots allow it. The orchestrator may change its own process without asking,
 unless the change is drastic, such as a different model or servers the maintainer would have to
 rent: it applies the optimization, records it in the issue or pull request, and reports what it
 changed.
@@ -229,8 +229,8 @@ build batch with `./gradlew --stop` in that loader's directory.
   `core-release`, `universal`, every loader's `layer` and one installed job per loader the golden's
   mod declares (#2118). #2118's probe, on a branch that re-encoded one golden, ran 35 jobs: five
   build, five layer, five installed and five dedicated-server legs, the last because the carried-over
-  server exec data predated a core change rather than because of the golden. Against the plan's 20
-  concurrent jobs the run's jobs queue, and none can be dropped: a capture is drawn per loader, and
+  server exec data predated a core change rather than because of the golden. The 35 jobs are a large
+  share of the 60 shared slots, and none can be dropped: a capture is drawn per loader, and
   `universal_jar.py check` needs a layer for every `loaders/` directory, so an installed job cannot
   start without all five layers and the release jar.
 - A pull request also runs the dedicated-server leg of each loader whose own code its diff touches
@@ -251,7 +251,7 @@ build batch with `./gradlew --stop` in that loader's directory.
   A push to `main` runs only the mods its merge touched, on the loaders those reach, and leaves
   every other loader's job on `mods/coverage` alone, which is all the coverage gate counts (#909),
   except that a golden or an asset merge runs that mod's tests
-  on every loader, `installed` included, which costs a push 21 jobs against the plan's 20; the
+  on every loader, `installed` included, which costs a push 21 jobs; the
   Monday schedule holds nothing back. `gh workflow run build.yml --ref <branch>` gives a
   branch the full pipeline, with `-f repeats=<n>` to repeat the suite in one session and
   `-f base=<commit>` to compare the branch with the commit it started from, which drops the Windows
@@ -271,9 +271,9 @@ build batch with `./gradlew --stop` in that loader's directory.
   never which loaders. For one client leg that is three jobs, `discover`, `grug-rs` and `build`, and
   disabling `grug-rs` because the question does not read it skips `build`, which needs it.
   The 258 branch dispatches of one week held 15% of the pool and 275 of 1,660 runner job-hours against
-  20 slots (#1535), so a dispatch that needs more says in its issue which jobs and why, and only a
-  branch verification dispatch, an accept dispatch and a release dispatch may run the full pipeline,
-  because their verdict is the pipeline itself. A measurement whose
+  the 20 slots of the time (#1535), so a dispatch that needs more says in its issue which jobs and
+  why, and only a branch verification dispatch, an accept dispatch and a release dispatch may run the
+  full pipeline, because their verdict is the pipeline itself. A measurement whose
   question names one loader uses the same branch with `-f repeats=`, because the repeat needs that
   loader's jobs and not the other four's: the three 10-repeat #1580 a1 probes each ran 54 jobs and
   about 180 runner minutes, where three jobs a session would have answered the same question. A
@@ -343,10 +343,11 @@ build batch with `./gradlew --stop` in that loader's directory.
   `.github/actions/setup-loader-build/action.yml`, a loader's `gradle.properties` or
   a build file misses the exact cache keys; editing `build.yml` does not. The Gradle dependencies
   fall back to the loader's previous entry (`restore-keys`), but the Minecraft toolchain has no
-  fallback, so a miss there fetches it again, about 60 s on `1.20.6-forge`. The plan allows 20
-  concurrent jobs, shared by all runs: an agent waits for the queue before a proof, a measurement
-  or a release it chooses to dispatch, while the four-hourly check above dispatches when due and
-  lets its jobs queue. A key miss writes a new entry beside the old one, which nothing deletes, so
+  fallback, so a miss there fetches it again, about 60 s on `1.20.6-forge`. The plan allows 60
+  concurrent jobs, shared by all runs, so a proof, a measurement or a release an agent dispatches
+  runs beside the day's merges instead of behind them; two full dispatches at once still fill the
+  pool. The four-hourly check above dispatches when due and lets its jobs queue. A key miss writes
+  a new entry beside the old one, which nothing deletes, so
   editing the action stores every entry it rekeys again: #699 measured one generation at 1.97 GB,
   into a store capped at 10 GB where the least recently used entry goes first.
 - A loader job restores the project's `build/` and `.gradle/`, so Gradle's up-to-date check decides
@@ -463,8 +464,21 @@ with `NoClassDefFoundError` (#1246).
   the same way, but check grug syntax before pushing: `~/agent-workspaces/grug-check.sh <worktree>`
   compiles every `.grug` file with `grugc`.
 - Print diagnostics before `ALL N TESTS PASSED`: `run-loader.sh` stops reading the log there.
+- Run the part a change can reach rather than all five. `./gradlew :core:test
+  -Dgrug.activeLoader=a1.1.2_01-ornithe` and `python3 core/test_generate.py` cover `core/`,
+  `mod_api.json` and the adapter generator without booting a game; `run-loader.sh <loader> run`
+  covers one loader; a grug script or mod needs the loader it is developed for, since every
+  `*-Test.grug` joins all five suites.
+- A full run of all five takes about 42 minutes of game time on a CI runner, four minutes on Alpha
+  and 19 on 1.20.6, because the suite is 808 tests and only a minute or two per loader is boot and
+  build. On a 15GB machine run at most two at a time, and end a local batch with
+  `./gradlew --stop`. The five client runs, the dedicated legs and the installs are what a full CI
+  dispatch does in about 35 minutes of wall time over 52 jobs. `GrugTestRunner` prints what every
+  test took, slowest first, at the end of a run.
 - Accepted goldens come from GitHub's runners, never a local run: a world capture differs slightly.
-  A failing job uploads its capture (`gh run download <run-id> --name loader-<loader>-screenshots`).
+  A failing job uploads its capture (`gh run download <run-id> --name loader-<loader>-screenshots`,
+  and the reference job as `reference-<loader>-screenshots`), also for a test with no reference
+  yet.
   A CI run also refuses to bootstrap an empty reference directory, and the suite fails fast at the
   first mismatch, so a set of new or changed goldens is one dispatch, not one rerun each:
   `gh workflow run build.yml --ref <branch> -f update-goldens=true`. That input sets
@@ -668,8 +682,35 @@ maintainer relaxed that in #1040), but tests that mix world changes with screens
 working. Mod authors never build packets: the channel is loader plumbing that the host functions
 use.
 
+Where each loader stands today, because "not supported" and "cannot exist" are different answers and
+only the first is a piece of work in progress:
+
+| Minecraft Version | Mod Loader | Dedicated server exists? | grug on a dedicated server | `GUI.open` across a connection |
+| :--- | :--- | :--- | :--- | :--- |
+| **1.20.6** | Forge | yes | no, [#167](https://github.com/grug-lang/grug-for-minecraft/issues/167) | the server side of it already exists (`ServerPlayer.openMenu`), unexercised: [#167](https://github.com/grug-lang/grug-for-minecraft/issues/167) |
+| **1.2.5** | Forge | yes, Minecraft 1.2.5 shipped one | runs the tests, with the `1.2.5-forge` entry of the dispatch-only `multiplayer` job: the loader builds the server from Mojang's 1.2.5 server jar and Forge's server hooks, a client joins it and the server drives the tests, and a client-only call is forwarded to the joined client of the player who started the run ([#166](https://github.com/grug-lang/grug-for-minecraft/issues/166)) | no |
+| **Beta 1.7.3** | Ornithe | yes, as `b1.7.3`: Ornithe lists a `b1.7.3` intermediary for both environments | yes, the `b1.7.3-ornithe` job of `build.yml` runs the test suite on an Ornithe `b1.7.3` dedicated server with a client connected, and a client-only call is forwarded to the joined client of the player who started the run ([#163](https://github.com/grug-lang/grug-for-minecraft/issues/163)) | no, it reports a host-function error: [#164](https://github.com/grug-lang/grug-for-minecraft/issues/164) |
+| **Beta 1.7.3** | StationAPI | yes | yes, the `b1.7.3-stationapi` job of `build.yml` runs the test suite on a StationAPI `b1.7.3` dedicated server with a client connected, and a client-only call is forwarded to the joined client of the player who started the run; the server holds grug's resource pack, and a grug err reaches the player whose work raised it ([#165](https://github.com/grug-lang/grug-for-minecraft/issues/165)) | no, and nothing opens it: the screen handler is registered client-side only, and [#165](https://github.com/grug-lang/grug-for-minecraft/issues/165) is where that has to change |
+| **Alpha 1.1.2_01** | Ornithe | yes, as `a0.2.1`: Alpha servers were numbered apart from the client, and Ornithe lists an `a0.2.1` intermediary for both environments | yes, the `a1.1.2_01-ornithe` job of `build.yml` runs the test suite on an Ornithe `a0.2.1` dedicated server with a client connected ([#1021](https://github.com/grug-lang/grug-for-minecraft/issues/1021)), and a client-only call is forwarded to the joined client of the player who started the run | not tested |
+
+The Alpha row is about this loader rather than about Minecraft: Alpha 1.1.2_01 did have a dedicated
+server in the real game. It is called `a0.2.1` (released 2010-09-19, it accepts client 1.1.0 to
+1.1.2_01), and Ornithe's metadata has an `a0.2.1` intermediary, so an earlier claim that Ornithe ships
+no server jar for the version was a naming mismatch. The loader's layer also loads on that server,
+which renamed some members the client has (the block-id getter, the inventory writes), so the adapter
+a server runs reaches them by reflection.
+
 ## Writing tests
 
+- **R** in any world runs every test, in a normal build with no environment variable set, from
+  source or an installed release, and the game stays open afterwards. A run forces 1280x720 and
+  restores the previous resolution, so captures match the resolution their references were taken
+  at. A failing test stops the run there and reports why in chat. On 1.20.6 and 1.2.5 Forge a run
+  starts only for an operator and a non-operator is told so; the older loaders have no such check.
+- **M** toggles the window between its size and a forced 1280x720 and prints the cursor's pixel
+  position in chat, in the top-left-origin convention `TestTickContext.screenshot().equals` takes.
+  Open the screen a test is being written against, press M, hover the pixel and read the `Cursor:`
+  line: the coordinates M prints are the ones CI sees.
 - `tick(ctx)` runs once per tick; `ctx.not_done()` keeps the test alive.
 - Every call that drives or reads the running test is a method of `ctx` (`ctx.screenshot()`,
   `ctx.get_origin()`), so a helper that makes one takes `ctx` as a parameter. What describes the

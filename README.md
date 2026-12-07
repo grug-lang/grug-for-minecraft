@@ -55,23 +55,8 @@ Only Linux is supported for now. Windows is tracked in
 https://github.com/grug-lang/grug-for-minecraft/issues/491 and macOS in
 https://github.com/grug-lang/grug-for-minecraft/issues/492.
 
-### Test Keys
-
-grug's test suite runs from inside the game, in a normal build, with no environment variable to set.
-Press **R** in any world to run every test. It works the same whether you built grug from source or
-installed a release, and the game stays open afterwards so you can press R again.
-
-| Key | What it does |
-| :--- | :--- |
-| **M** | Toggles the window between its current size and a forced 1280x720. While it's on, the cursor's pixel position is kept in chat, in the same top-left-origin convention `TestTickContext.screenshot().equals` takes: open the screen you're writing a test against, hover the pixel you want, and read the coordinate off the latest `Cursor:` line. Press M first, or the coordinates you read won't be the ones CI sees. |
-| **R** | Runs every test. It forces 1280x720 for the duration of the run and restores the previous resolution afterwards, so tests always run at the resolution their references were captured at. |
-
-A failing test stops the run there and reports why in your chat. If M had already forced the
-resolution, a run leaves it alone, so a second press of M is still the way back.
-
-In singleplayer the run is always allowed. On a server whose loader checks it (1.20.6 Forge and
-1.2.5 Forge), a run starts only for an operator: the server judges the start, and a player who is
-not an operator is told so in chat and gets no run. The older loaders have no such check yet.
+grug is singleplayer-only for now; multiplayer is tracked in
+[#36](https://github.com/grug-lang/grug-for-minecraft/issues/36).
 
 ## For Developers
 
@@ -97,72 +82,8 @@ Use the following Gradle commands to build and run the specific mod loader envir
 | **Beta 1.7.3** | StationAPI | `./gradlew :loaders:b1.7.3-stationapi:runClient` |
 | **Alpha 1.1.2_01** | Ornithe | `./gradlew :loaders:a1.1.2_01-ornithe:runClient` |
 
-### Running the Tests
+### Testing
 
-CI runs the whole suite on all five loaders, which is the only thing that proves a change works
-everywhere, and it is far more than most changes need. Boot and build are a couple of minutes per
-loader and the tests are the rest, so run the part your change can reach:
-
-| what you changed | what to run |
-| :--- | :--- |
-| `core/`, `mod_api.json`, the grug adapter generator | `./gradlew :core:test -Dgrug.activeLoader=a1.1.2_01-ornithe` and `python3 core/test_generate.py`. No game boots. |
-| one loader | `.github/scripts/run-loader.sh <loader-dir-name> run`, under `xvfb-run` if there is no X server |
-| a grug script, or a mod | the loader you are developing for, since every `*-Test.grug` joins all five suites |
-
-With no display to hand, that is:
-
-```sh
-xvfb-run -a -s "-screen 0 1280x720x24 +extension RANDR +extension GLX" \
-  .github/scripts/run-loader.sh <loader-dir-name> run
-```
-
-A full run of all five takes about 42 minutes of game time on a CI runner, four minutes on Alpha and
-19 on 1.20.6, because the suite is 808 tests and only a minute or two per loader is boot and build.
-On a 15GB machine run at most two at a time. The five client runs, the dedicated legs and the
-installs are what a full CI dispatch does in about 35 minutes of wall time over 52 jobs. When a run
-finishes, `GrugTestRunner` prints what every test took, slowest first, so the slow one to look at is
-at the top rather than the one you have to go looking for.
-
-### Multiplayer
-
-**grug is singleplayer-only today.** No loader runs the test suite or opens a GUI on a dedicated
-server, and no loader is exercised in multiplayer by CI. A mod's `tick` is the exception, and only in
-the sense that it would be called: it runs wherever the mod's blocks are registered, which on three of
-the five loaders already includes a dedicated server, but nobody has ever observed it happen there.
-The table below says where each loader actually stands, because "not supported" and "cannot exist" are
-different answers and only the first is a piece of work in progress.
-
-| Minecraft Version | Mod Loader | Dedicated server exists? | grug on a dedicated server | `GUI.open` across a connection |
-| :--- | :--- | :--- | :--- | :--- |
-| **1.20.6** | Forge | yes | no, [#167](https://github.com/grug-lang/grug-for-minecraft/issues/167) | the server side of it already exists (`ServerPlayer.openMenu`), unexercised: [#167](https://github.com/grug-lang/grug-for-minecraft/issues/167) |
-| **1.2.5** | Forge | yes, Minecraft 1.2.5 shipped one | runs the tests, with the `1.2.5-forge` entry of the dispatch-only `multiplayer` job: the loader builds the server from Mojang's 1.2.5 server jar and Forge's server hooks, a client joins it and the server drives the tests, and a client-only call is forwarded to the joined client of the player who started the run ([#166](https://github.com/grug-lang/grug-for-minecraft/issues/166)) | no |
-| **Beta 1.7.3** | Ornithe | yes, as `b1.7.3`: Ornithe lists a `b1.7.3` intermediary for both environments | yes, the `b1.7.3-ornithe` job of `build.yml` runs the test suite on an Ornithe `b1.7.3` dedicated server with a client connected, and a client-only call is forwarded to the joined client of the player who started the run ([#163](https://github.com/grug-lang/grug-for-minecraft/issues/163)) | no, it reports a host-function error: [#164](https://github.com/grug-lang/grug-for-minecraft/issues/164) |
-| **Beta 1.7.3** | StationAPI | yes | yes, the `b1.7.3-stationapi` job of `build.yml` runs the test suite on a StationAPI `b1.7.3` dedicated server with a client connected, and a client-only call is forwarded to the joined client of the player who started the run; the server holds grug's resource pack, and a grug err reaches the player whose work raised it ([#165](https://github.com/grug-lang/grug-for-minecraft/issues/165)) | no, and nothing opens it: the screen handler is registered client-side only, and [#165](https://github.com/grug-lang/grug-for-minecraft/issues/165) is where that has to change |
-| **Alpha 1.1.2_01** | Ornithe | yes, as `a0.2.1`: Alpha servers were numbered apart from the client, and Ornithe lists an `a0.2.1` intermediary for both environments | yes, the `a1.1.2_01-ornithe` job of `build.yml` runs the test suite on an Ornithe `a0.2.1` dedicated server with a client connected ([#1021](https://github.com/grug-lang/grug-for-minecraft/issues/1021)), and a client-only call is forwarded to the joined client of the player who started the run | not tested |
-
-The Alpha row is about this loader rather than about Minecraft: Alpha 1.1.2_01 did have a dedicated
-server in the real game. It is called `a0.2.1` (released 2010-09-19, it accepts client 1.1.0 to
-1.1.2_01), and Ornithe's metadata has an `a0.2.1` intermediary, so an earlier claim here that Ornithe
-ships no server jar for the version was a naming mismatch. The loader's layer also loads on that
-server, which renamed some members the client has (the block-id getter, the inventory writes), so
-the adapter a server runs reaches them by reflection.
-
-### Accepting Screenshot References
-
-A screenshot test compares its capture against the PNGs in the reference directory it names,
-which is `screenshots/` or any directory nested under it in the mod, each PNG named after the
-loader that produced it, so a rendering that none of them represents yet has to be accepted
-explicitly, from a CI runner's capture: a world capture from a local run can differ slightly. A
-failing job uploads its unmatched capture as `loader-<loader>-screenshots` (the reference job as
-`reference-<loader>-screenshots`), also for a test with no reference yet; copy that loader's PNG
-into the reference directory.
-
-The `update-goldens` phase writes every unmatched capture into the reference directory under the
-running loader's name instead of failing, so the new PNGs turn up in `git status` to review:
-
-```sh
-.github/scripts/run-loader.sh <loader-dir-name> update-goldens
-```
-
-Use it locally for a GUI capture, or on CI when many references change at once, since the suite
-stops at its first failure.
+Every pull request runs the test suite in CI on the loaders and mods its diff reaches, and a red
+suite blocks the merge. The commands to build and run one loader by hand, what a suite costs, the
+in-game test keys and the screenshot reference rules are in [AGENTS.md](AGENTS.md).
