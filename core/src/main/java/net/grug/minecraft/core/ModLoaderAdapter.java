@@ -2182,8 +2182,10 @@ public interface ModLoaderAdapter {
     }
 
     /**
-     * A category's title in the language the game runs in: the game's own name for the block a
-     * category is named after, and the reference's text for the categories it names itself.
+     * A category's title: the reference's own language key for a category JEI names itself, such as
+     * {@code gui.jei.category.craftingTable}, which the recipe screen translates from the mod's
+     * language file, or the game's own name for the block a category is named after, which is
+     * already text.
      */
     @GrugGenerated("no recipe list: a loader without a recipe manager keeps this default")
     default String recipeCategoryName(int category) {

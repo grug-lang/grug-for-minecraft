@@ -31,5 +31,5 @@ export screen_init(ctx: ScreenInitContext) {
 
 export screen_render(ctx: OverlayRenderContext) {
     ctx.draw_texture(r"assets/grug/textures/block/coverage_block.png", 9, 39, 18, 18)
-    ctx.draw_item(item(resource_location("grug:coverage_item")), 10, 40)
+    ctx.draw_item(item(resource_location("grug:coverage_item")), 1, 10, 40)
 }

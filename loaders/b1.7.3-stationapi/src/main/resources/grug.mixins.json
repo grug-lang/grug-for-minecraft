@@ -9,7 +9,10 @@
     "ChunkMixin",
     "EntityFallMixin",
     "FlattenedChunkMixin",
+    "FurnaceBlockEntityInvoker",
     "ResourcePackManagerMixin",
+    "ShapedRecipeAccess",
+    "ShapelessRecipeAccess",
     "WorldBatchLightMixin",
     "WorldRandomTicksMixin"
   ],

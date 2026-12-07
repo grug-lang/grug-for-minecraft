@@ -4338,14 +4338,16 @@ public class HostFunctions {
     public static String recipe_category_kind(double category) {
         int categories = GrugCore.getAdapter().recipeCategoryCount();
         String problem = indexIntoProblem(category, categories, "category");
+        String answer = null;
         if (problem == null) {
-            problem = recipeCategoryAnswerMissing(category, categories, "layout");
+            answer = GrugCore.getAdapter().recipeCategoryKind((int) category);
+            problem = recipeCategoryAnswerProblem(answer, category, categories, "layout");
         }
         if (problem != null) {
             Grug.hostFunctionErrorHappened(Grug.statePtr, "recipe_category_kind: " + problem);
             return "";
         }
-        return GrugCore.getAdapter().recipeCategoryKind((int) category);
+        return answer;
     }
 
     /** The title of a category in the language the game runs in. */
@@ -4353,14 +4355,16 @@ public class HostFunctions {
     public static String recipe_category_name(double category) {
         int categories = GrugCore.getAdapter().recipeCategoryCount();
         String problem = indexIntoProblem(category, categories, "category");
+        String answer = null;
         if (problem == null) {
-            problem = recipeCategoryAnswerMissing(category, categories, "name");
+            answer = GrugCore.getAdapter().recipeCategoryName((int) category);
+            problem = recipeCategoryAnswerProblem(answer, category, categories, "name");
         }
         if (problem != null) {
             Grug.hostFunctionErrorHappened(Grug.statePtr, "recipe_category_name: " + problem);
             return "";
         }
-        return GrugCore.getAdapter().recipeCategoryName((int) category);
+        return answer;
     }
 
     /** How many recipes a category holds. */
@@ -4613,6 +4617,19 @@ public class HostFunctions {
             return problem;
         }
         return indexIntoProblem(slot, slots, "slot");
+    }
+
+    /**
+     * Why the loader's answer for a category is refused, or null when it gave one. A loader that
+     * counts a category but answers no layout kind or no title for it is a loader defect, and the
+     * message says which entry is missing.
+     */
+    static String recipeCategoryAnswerProblem(
+            String answer, double category, int categories, String what) {
+        if (answer != null) {
+            return null;
+        }
+        return recipeCategoryAnswerMissing(category, categories, what);
     }
 
     /** Why a category's own answer is missing, which is a loader defect rather than a mod's. */

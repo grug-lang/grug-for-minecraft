@@ -63,8 +63,8 @@
 					"tracking_issue": 872
 				},
 				{
-					"what": "The list is paged with the back and next buttons, which are drawn as the reference's nine-slice button, the highlighted one while the pointer is over it, with the reference's arrow centred on it. The arrow is drawn at the image's own brightness where the reference dims it to 0xE0E0E0 (white while hovered), and it is drawn whole, 9 by 9 pixels, where the reference trims its top and bottom rows and draws a 9 by 7 arrow, so one pixel at the arrow's bottom tip is drawn here that the reference drops. The reference's PageNavigation.draw also fills the 20 pixel row between the buttons with a translucent 0x30000000 strip behind the number, which the port does not draw, so the number sits on the bare screen.",
-					"why": "The overlay's draw_texture takes no colour, so the arrow cannot be dimmed or lit; the trim is a sprite cut, not a part of a texture a nine-slice or a plain draw can express. The strip needs a rectangle of an arbitrary colour, and the overlay's draw_box has one fixed highlight colour and takes no colour, so it is recorded here with the rest of the chrome.",
+					"what": "The list is paged with the back and next buttons, which are drawn as the reference's nine-slice button, the highlighted one while the pointer is over it, with the reference's arrow centred on it. The arrow is drawn at the image's own brightness where the reference dims it to 0xE0E0E0 (white while hovered), and it is drawn whole, 9 by 9 pixels, where the reference trims its top and bottom rows and draws a 9 by 7 arrow, so one pixel at the arrow's bottom tip is drawn here that the reference drops.",
+					"why": "The overlay's draw_texture takes no colour, so the arrow cannot be dimmed or lit; the trim is a sprite cut, not a part of a texture a nine-slice or a plain draw can express.",
 					"tracking_issue": 870
 				},
 				{
@@ -93,13 +93,18 @@
 					"tracking_issue": 869
 				},
 				{
-					"what": "Right-clicking an item does not open its uses or recipes, and there are no recipe categories or recipe screen.",
-					"why": "The recipe viewer's category, uses and recipes host API is a separate piece of work.",
+					"what": "Recipes and uses open on R and U over an item of the list. The reference also opens them on a left or right click over the item (its showRecipe2 and showUses2 mouse bindings), and Ctrl+C over a recipe copies the recipe's registry name to the clipboard, which the port does not do. The port draws the recipe screen as a mode of the item-list overlay, over the screen the list is on, where the reference opens a RecipesGui screen of its own that replaces that screen, so the port keeps the inventory drawn, darkened, behind its recipe screen and the reference hides it. The keys and presses a recipe screen takes are the same in both.",
+					"why": "The overlay host gives the list's press and its button, which the port uses to give an item, so a press cannot also open the item's recipes without a host call that tells the two uses apart; no host call writes the clipboard. An overlay draws on the screen it is on and cannot hide that screen, and a grug screen of its own would be a screen the list is no longer drawn on.",
+					"tracking_issue": 867
+				},
+				{
+					"what": "On 1.20.6 there is no brewing category: its recipes change a potion's damage value, and the port's item is one per registry key, so it cannot draw the potion a brewing slot holds. The anvil category holds its repair recipes only, because its enchanted-book recipes name enchanted books, which are damage variants too. The information category is empty in vanilla and the reference hides it, so the port has none, as the reference with no ingredient info registered.",
+					"why": "The host exposes one Item per registry key with no damage or components, so a potion, a splash potion, a lingering potion and an enchanted book with a given enchantment are the same one item and cannot be shown in a slot. The remaining categories are the ones the vanilla plugin registers, in its order.",
 					"tracking_issue": 867
 				},
 				{
 					"what": "The bookmark key toggles an item of JEI's own two lists under the pointer, the ingredient list's and the bookmark list's, but not an item in the game's own slots: an item in the player's inventory, a chest or a crafting table cannot be bookmarked from that slot here, where the reference's wrapped container screen answers the ingredient under the mouse.",
-					"why": "The bookmark key is answered from the overlay's own geometry, because no host call reports which slot of the game's screen is under the pointer and an overlay is not given the screen's slots. The reference asks its CombinedRecipeFocusSource, which wraps the container screen and the open recipe screen as well as the two overlays; this port has no recipe screen to ask and no host function for a slot under the mouse.",
+					"why": "The bookmark key is answered from the overlay's own geometry, because no host call reports which slot of the game's screen is under the pointer and an overlay is not given the screen's slots. The reference asks its CombinedRecipeFocusSource, which wraps the container screen as well as the two overlays, and this port has no host function for a slot under the mouse.",
 					"tracking_issue": 868
 				},
 				{

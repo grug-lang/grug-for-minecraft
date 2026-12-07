@@ -10,6 +10,8 @@ import net.grug.minecraft.core.GrugLightSweep;
 import net.grug.minecraft.core.GrugLightSync;
 import net.grug.minecraft.core.GrugLinkArms;
 import net.grug.minecraft.core.GrugOperatorStatus;
+import net.grug.minecraft.core.GrugRecipeBook;
+import net.grug.minecraft.core.GrugRecipeBookAdapter;
 import net.grug.minecraft.core.GrugRegistryNames;
 import net.grug.minecraft.core.GrugRelitSections;
 import net.grug.minecraft.core.GrugRenderSettle;
@@ -87,7 +89,7 @@ import java.util.function.IntSupplier;
  * signatures in the 1.2.5 decompile (see {@code net.minecraft.src}). Method-level coverage
  * annotations call out the parts an ordinary test cannot reach.
  */
-public abstract class Grug125Adapter implements ModLoaderAdapter {
+public abstract class Grug125Adapter extends GrugRecipeBookAdapter implements ModLoaderAdapter {
 
     /**
      * This loader's directory under {@code loaders/}, which names the screenshot references it
@@ -2514,6 +2516,21 @@ public abstract class Grug125Adapter implements ModLoaderAdapter {
         // GrugRecipeParser reads the mods' data/<namespace>/recipes tree in modsLoaded and hands
         // each recipe to ModLoader.addRecipe or addShapelessRecipe.
         return true;
+    }
+
+    /**
+     * The recipe screen's index, built the first time a recipe call asks for it and kept for the
+     * run. 1.2.5 registers its recipes once, in the crafting, furnace recipe and burn tables, so
+     * there is no manager whose change would make the index stale.
+     */
+    private GrugRecipeBook recipeBook;
+
+    @Override
+    protected GrugRecipeBook recipeBook() {
+        if (recipeBook == null) {
+            recipeBook = Grug125RecipeIndex.build();
+        }
+        return recipeBook;
     }
 
     @Override
