@@ -415,6 +415,10 @@ not left in the tree to be rerun again.
   Sunday release has to be green. A later push that goes green does not close a flake: a rerun that
   passes is not a fix, and the flake is still in the tree, so its occurrence goes in the tracking
   issue and its fix lands in its own pull request even when `main` is green again.
+- A branch that reds on the same capture twice stops and explains that capture before it pushes again:
+  `smoketest-arms-2381-2384` pushed through five identical `room_light` reds, 1 of 230,400 pixels
+  against `a1.1.2_01-ornithe.png`, and spent 1,011.3 runner minutes on them on 2026-12-07. Name the
+  pixel, fix it, or accept the golden, then push once.
 - A proof is dispatched only on a pull request head whose own run is green, and a failed proof arm is
   rerun only after its failing leg's log has been read and the cause named. On 2026-11-13 five of the
   ten red dispatches were the branch's own new code before it measured, and the rule that a subagent
