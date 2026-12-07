@@ -5,7 +5,9 @@
 # unset), and the origin's y and z vectors are unset, so a torch under it makes its four blue rays
 # appear. The marks stand two blocks apart, at eye level and four blocks along the camera's line, so
 # both fit in the crop; east is to the camera's left, so the scene sits left of the crosshair, clear
-# of the version text, the chat stack, the achievement popup and the first-person hand. The
+# of the version text, the chat stack, the achievement popup, the first-person hand and the outline
+# the crosshair's block draws. The joined client on a dedicated leg shades that outline a little
+# lighter than a client-only run does (#1161), and a crop that held it would fail there alone. The
 # reference run captures the same scene with the real block and compares nothing, as marker_placed
 # does.
 anchor_x: number = 0
@@ -64,13 +66,13 @@ export tick(ctx: TestTickContext) {
         level: Level = ctx.get_client_level()
         ctx.assert(level.has_neighbor_signal(anchor_x + 1, marker_y, anchor_z + 4), "The torch under the origin should power it.")
         if me.is_reference() {
-            ctx.screenshot().capture(100, 220, 630, 500)
+            ctx.screenshot().capture(100, 220, 560, 500)
         } else {
             marker: BlockEntity = _entity(ctx, level, anchor_x + 1, marker_y, anchor_z + 4)
             ctx.assert(marker.get_saved_number("linked") == 1, "The origin should hold the group.")
             ctx.assert(marker.get_saved_number("v1set") == 0, "The y axis should stay unset, so its rays are drawn.")
             ctx.assert(marker.get_saved_number("v2set") == 0, "The z axis should stay unset, so its rays are drawn.")
-            ctx.screenshot().equals(r"screenshots/marker_lasers", 100, 220, 630, 500)
+            ctx.screenshot().equals(r"screenshots/marker_lasers", 100, 220, 560, 500)
         }
     }
 }
