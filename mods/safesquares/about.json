@@ -168,8 +168,8 @@
 					"tracking_issue": 1255
 				},
 				{
-					"what": "The cross is drawn at the host's own line width of two pixels whatever cross_line_width says.",
-					"why": "OverlayWorldContext.draw_line takes no width, because the host's world line renderer draws one width. The option is declared so a player's file matches the reference's, and the reference's default of two pixels is what the host draws.",
+					"what": "The cross is drawn at the host's own line width whatever cross_line_width says: two pixels on a1.1.2_01, Beta and 1.2.5, and 2.5 pixels on 1.20.6, whose line render type sets its own width.",
+					"why": "OverlayWorldContext.draw_line takes no width, because the host's world line renderer draws one width per loader. The option is declared so a player's file matches the reference's, and the reference's default of two pixels is what the four older loaders draw; 1.20.6 draws 2.5, which is that loader's line render type.",
 					"tracking_issue": 1255
 				},
 				{
@@ -180,6 +180,16 @@
 				{
 					"what": "The render distance is capped at 32 blocks, where the reference accepts 1 to 256: the config's max is 32, so a player's file cannot ask for the reference's full range.",
 					"why": "A scan is a cube of side 2 * render_distance + 1, so 256 is 513 blocks on a side, about 135 million cells in one scan, and the port's scan runs on the render thread; 32 is 65 blocks on a side.",
+					"tracking_issue": 1255
+				},
+				{
+					"what": "An 8-digit #AARRGGBB colour's alpha is parsed but not drawn: a translucent line colour shows as opaque.",
+					"why": "OverlayWorldContext.draw_line records only the colour and every loader draws the world's lines opaque, and the Color entry documents its alpha as read only by a translucent triangle. The reference blends its lines with the configured alpha through its own shader.",
+					"tracking_issue": 1255
+				},
+				{
+					"what": "The scan is centred on the block that contains the player's feet, where the reference truncates the player's x and y toward zero, so at negative coordinates the reference's cube is one block off from the port's.",
+					"why": "OverlayWorldContext.get_spawn_squares chooses its own centre from the player's feet and floors it, which is the block the feet are in and is right for every mod that reads the batch; the mod cannot pass a centre, and making the shared entry truncate would make it wrong for the world it describes.",
 					"tracking_issue": 1255
 				}
 			]
