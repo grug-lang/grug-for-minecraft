@@ -27,7 +27,8 @@
         "grug.control.mixins.json",
         "grug.server.mixins.json",
         "grug.placed.mixins.json",
-        "grug.block.mixins.json"
+        "grug.block.mixins.json",
+        "grug.recipes.mixins.json"
     ],
     "depends": {
         "minecraft": "1.0.0-beta.7.3",

@@ -1,0 +1,14 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "net.grug.minecraft.ornithe.mixin",
+  "compatibilityLevel": "JAVA_8",
+  "mixins": [
+    "CraftingManagerAccess",
+    "FurnaceBlockEntityInvoker",
+    "RecipeAccess"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

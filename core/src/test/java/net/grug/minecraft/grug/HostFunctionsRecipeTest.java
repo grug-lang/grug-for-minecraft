@@ -93,4 +93,16 @@ class HostFunctionsRecipeTest {
         assertTrue(problem.contains("The category at index 1 has no layout"), problem);
         assertTrue(problem.contains("although the loader counts 3 categories."), problem);
     }
+
+    @Test
+    void aCategoryTheLoaderAnsweredIsAccepted() {
+        assertNull(HostFunctions.recipeCategoryAnswerProblem("Crafting", 0.0, 3, "name"));
+        assertNull(HostFunctions.recipeCategoryAnswerProblem("crafting", 1.0, 3, "layout"));
+    }
+
+    @Test
+    void aCategoryTheLoaderLeftUnansweredNamesWhatIsMissing() {
+        String problem = HostFunctions.recipeCategoryAnswerProblem(null, 2.0, 3, "name");
+        assertTrue(problem.contains("The category at index 2 has no name"), problem);
+    }
 }

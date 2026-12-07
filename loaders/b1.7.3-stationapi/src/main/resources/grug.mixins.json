@@ -8,7 +8,10 @@
     "BlockWithEntityMixin",
     "ChunkMixin",
     "FlattenedChunkMixin",
+    "FurnaceBlockEntityInvoker",
     "ResourcePackManagerMixin",
+    "ShapedRecipeAccess",
+    "ShapelessRecipeAccess",
     "WorldBatchLightMixin"
   ],
   "server": [

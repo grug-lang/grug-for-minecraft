@@ -186,7 +186,6 @@ recipe_tab_page: number = 0
 recipe_title_size: number = 0
 recipe_area_height: number = 0
 
-
 export render(ctx: OverlayRenderContext) {
     # The frame's geometry and pointer are kept before anything returns early, because a key event
     # carries neither and the bookmark key needs the cell the pointer was over.
@@ -240,13 +239,15 @@ export render(ctx: OverlayRenderContext) {
     _fit_page(columns * rows, count)
     _draw_search(ctx, grid_x, columns * slot, screen_height)
     _draw_slot_background(ctx, grid_x, grid_y, columns, rows)
+    # PageNavigation.draw's 0x30000000 strip behind the page number, from the back button's right
+    # edge to the next button's left edge. It is drawn before the buttons, as the reference does.
+    ctx.draw_fill(grid_x + button_size, border_margin, columns * slot - button_size * 2, button_size, Color.rgba(0, 0, 0, 48))
     # The two page buttons, with the arrow the pointer is over lit, the reference's GuiIconButton.
     _draw_page_button(ctx, grid_x, true, _button_step(mouse_x, mouse_y, screen_width, ctx.gui_left(), ctx.gui_width(), columns) == -1)
     _draw_page_button(ctx, grid_x + columns * slot - button_size, false, _button_step(mouse_x, mouse_y, screen_width, ctx.gui_left(), ctx.gui_width(), columns) == 1)
     # PageNavigation.draw: the page shown and the page count, centred on the 20 pixel row the two
     # buttons sit in, which the reference draws whenever the grid has room, a single page included
-    # (its PageNavigation is made with hideOnSinglePage false). The strip behind it is part of the
-    # chrome the port does not draw.
+    # (its PageNavigation is made with hideOnSinglePage false).
     pages: number = _page_count(columns * rows, count)
     page_text: string = String.concat(String.from_number(page + 1), String.concat("/", String.from_number(pages)))
     page_text_x: number = grid_x + Math.floor((columns * slot - ctx.text_width(page_text)) / 2 + 0.5)
@@ -1273,13 +1274,15 @@ local _draw_recipes(ctx: OverlayRenderContext) {
     mouse_y: number = ctx.mouse_y()
     ctx.draw_fill(0, 0, screen_width, screen_height, Color.rgba(16, 16, 16, 200))
     ctx.draw_nine_slice(r"assets/grug/textures/gui/gui_background.png", gui_left, gui_top, recipe_width, area_height, 16, 16, 16, 16)
-    ctx.draw_texture(r"assets/grug/textures/gui/strip.png", gui_left + 19, gui_top + 4, 160, 13)
-    ctx.draw_texture(r"assets/grug/textures/gui/strip.png", gui_left + 19, gui_top + 19, 160, 13)
+    # RecipesGui.draw's two 0x30000000 strips behind the category title and the page number,
+    # between the two buttons of each row.
+    ctx.draw_fill(gui_left + 19, gui_top + 4, 160, 13, Color.rgba(0, 0, 0, 48))
+    ctx.draw_fill(gui_left + 19, gui_top + 19, 160, 13, Color.rgba(0, 0, 0, 48))
     category: number = _category_global()
     kind: string = recipe_category_kind(category)
     width: number = _category_width(ctx, kind)
     height: number = _category_height(kind)
-    title: string = _strip_styling(recipe_category_name(category))
+    title: string = _strip_styling(_category_name(category))
     if ctx.text_width(title) > recipe_title_width {
         title = _truncate_title(ctx, title)
     }
@@ -1313,7 +1316,7 @@ local _draw_recipes(ctx: OverlayRenderContext) {
     _draw_tab_nav(ctx, gui_left, gui_top, mouse_x, mouse_y)
     hovered_tab: number = _tab_at(mouse_x, mouse_y, gui_left, gui_top)
     if hovered_tab >= 0 {
-        ctx.draw_tooltip(_strip_styling(recipe_category_name(_category_global_at(hovered_tab))), mouse_x, mouse_y)
+        ctx.draw_tooltip(_strip_styling(_category_name(_category_global_at(hovered_tab))), mouse_x, mouse_y)
     }
     _draw_recipe_tooltips(ctx, kind, category, gui_left, gui_top, area_height, width, height, mouse_x, mouse_y)
 }
@@ -1882,6 +1885,18 @@ local _category_height(kind: string) number {
     return 18
 }
 
+# A category's title: the loader answers the reference's own language key for a category JEI names
+# itself, and the game's block name for one it names after a block. The key is translated from the
+# mod's own language file, which the host reads, and a name that is already text has no entry there
+# and comes back unchanged.
+local _category_name(category: number) string {
+    name: string = recipe_category_name(category)
+    if String.length(name) == 0 {
+        return name
+    }
+    return String.translate(name)
+}
+
 # StringUtil.stripStyling with the legacy codes the game's fonts read: a section sign and the code
 # character after it are dropped. The host answers a category's title already translated, so a
 # styled block name is the only text that carries one here.
@@ -2112,7 +2127,7 @@ local _draw_tab_icon(ctx: OverlayRenderContext, category: number, x: number, y: 
         return
     }
     if kind == "cooking" {
-        name: string = recipe_category_name(category)
+        name: string = _category_name(category)
         if name == String.translate("gui.jei.category.smoking") {
             ctx.draw_item(item(resource_location("minecraft:smoker")), 1, x + 4, y + 4)
         } else if name == String.translate("gui.jei.category.blasting") {

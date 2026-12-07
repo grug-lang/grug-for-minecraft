@@ -1,0 +1,421 @@
+# Captures the recipe screen the item list opens on R (#867): the opaque panel's background,
+# title, page number and header buttons, and the tab row above it. The screen is opened on the one
+# item the search names, so the recipe under it is the same feature on every loader that has item
+# names: the crafting table, whose crafting recipe is the reference's own shaped layout. Alpha has
+# no item names, so its search stays empty and the screen opens on the list's first item, whose
+# direction is read from the index.
+
+# The two crops are opaque: the panel is the reference's nine-slice, and the tab row is cut below
+# the tabs' rounded top corners and above their three pixel overlap onto the panel, where every
+# column of the row is a tab. The row is not cut from its top, because the transparent corners would
+# pin the screen behind them, which an installed launch renders differently (#2088, #2098). No other
+# capture holds either: the list's chrome is the list's own, and the recipe screen's category art is
+# drawn inside the panel.
+
+# The pointer is a client's own, so a dedicated server skips the test as the list's chrome does.
+
+frame_scale: number = 3
+query: string = "crafting table"
+
+started: bool = false
+opened: bool = false
+searched: bool = false
+waited: number = 0
+presses: number = 0
+settles: number = 0
+retry_at: number = 0
+last_screen: Option[Screenshot] = Option.new()
+last_tabs: Option[Screenshot] = Option.new()
+
+export init(ctx: TestInitContext) {
+    # A loader that reads the back buffer can serve a capture a frame drawn several ticks ago, so
+    # the frame is waited for in captures taken 30 ticks apart, up to eight times.
+    ctx.set_max_ticks(1200)
+}
+
+export tick(ctx: TestTickContext) {
+    if not started {
+        started = true
+        if not me.overlay_supported() {
+            # This loader draws no overlays; the deviation is in about.json.
+            return
+        }
+        if me.on_dedicated_server() {
+            # The parked cursor is a client's own pointer, and the server's test cannot move it.
+            return
+        }
+        ctx.close_screen()
+        ctx.not_done()
+        return
+    }
+
+    # A world frame has to be drawn before a screen that shows the player opens (#1287).
+    if not opened {
+        waited = waited + 1
+        ctx.assert(waited < 1000, "The world should settle before the inventory opens.")
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        ctx.open_inventory(ctx.get_player())
+        opened = true
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    if not ctx.screen_open() {
+        waited = waited + 1
+        ctx.assert(waited < 100, "The player's inventory screen should open.")
+        ctx.not_done()
+        return
+    }
+
+    if not ctx.overlay_drawn() {
+        waited = waited + 1
+        ctx.assert(waited < 200, "A frame with the overlay should be drawn on the open screen.")
+        ctx.not_done()
+        return
+    }
+
+    ctx.assert(ctx.screen_width() == 426 or ctx.screen_width() == 427, "The CI window should be 1280x720 at a GUI scale of 3.")
+    ctx.assert(_columns(ctx) >= 4, "The display area right of the GUI should leave room for the grid's four columns.")
+
+    # A host with no recipe index has no screen to capture: the smoketest's book is empty, and the
+    # loader runs are where this test has something to prove. The logic tests prove the index itself.
+    if recipe_category_count() == 0 {
+        return
+    }
+
+    # A right click on the field empties it and focuses it; the typed search then names one item, so
+    # the first cell holds that item on every loader with item names. Alpha's items have none, so
+    # its field stays empty and the first cell holds the list's first item.
+    if not searched {
+        ctx.assert(_press(ctx, _field_x(ctx), _field_y(ctx), 1), "A right click on the field should clear it and focus it.")
+        if me.loader_name() != "a1.1.2_01-ornithe" {
+            _type(ctx, query)
+            # The host's own search is what the pointer's frame lists, so the named item is proved
+            # to be in it before the recipe screen is asked for it.
+            ctx.assert(search_item_count(query) > 0, "The named item should be in the filtered list.")
+        }
+        searched = true
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    # The field has given the keyboard back before the recipe key can reach the list, the
+    # reference's Escape and this port's own unfocus key.
+    if waited == 0 {
+        _take_key(ctx, 256, "Escape should give the field's keyboard back.")
+        waited = 1
+        ctx.not_done()
+        return
+    }
+
+    # The pointer reaches the frame the loader draws, not the one the call was made in, so the cell
+    # is pointed at and the direction the hovered item has a recipe in is read from the index. R
+    # opens its recipes and U its uses, and a press on the open screen does nothing, so pressing
+    # again is what waits out the frame the pointer needs.
+    if presses == 0 {
+        target: Item = _target()
+        produces: number = _count_for(target, false)
+        takes: number = _count_for(target, true)
+        # The smoketest's host answers an item from an empty list, which no recipe names; the loader
+        # runs are where the named item's recipe is proved, by the logic tests beside this one.
+        if produces == 0 and takes == 0 {
+            return
+        }
+        ctx.set_mouse_position(_cell_x(ctx) * frame_scale, _cell_y() * frame_scale)
+        presses = 1
+        retry_at = ctx.current_tick()
+        ctx.not_done()
+        return
+    }
+    # The pointer reaches the frame the loader draws, not the one the call was made in, so the press
+    # is tried again while the hover is not there yet; a press on the open screen does nothing.
+    if presses < 6 and ctx.current_tick() >= retry_at + 2 {
+        key: number = 82
+        if _count_for(_target(), false) == 0 {
+            key = 85
+        }
+        opened_recipe: bool = ctx.press_screen_key(key, false, false, true)
+        if me.is_reference() {
+            # The harness overlay takes no press, so the reference's JEI answers the key and the
+            # press's own outcome says nothing; the capture below is a measurement of real JEI.
+            presses = 6
+        } else if opened_recipe {
+            presses = 6
+        } else {
+            presses = presses + 1
+            retry_at = ctx.current_tick()
+        }
+        ctx.assert(me.is_reference() or opened_recipe, "R or U should open the recipe screen over the hovered item.")
+        ctx.not_done()
+        return
+    }
+
+    # The panel and the tab row are waited for to stop changing between captures taken 30 ticks
+    # apart: the older loaders read the back buffer. The wait compares the crops with `same_as`,
+    # the exact comparison the goldens below perform.
+    if ctx.current_tick() < retry_at + 30 {
+        ctx.not_done()
+        return
+    }
+    settled: Screenshot = ctx.screenshot().capture(_panel_left(), _panel_top(), _panel_right(), _panel_bottom())
+    tabs: Screenshot = ctx.screenshot().capture(_tabs_left(), _tabs_top(), _tabs_right(ctx), _tabs_bottom())
+    if last_screen.has() and (not settled.same_as(last_screen.unwrap()) or not tabs.same_as(last_tabs.unwrap())) {
+        settles = settles + 1
+        ctx.assert(settles < 8, "The recipe screen never stopped changing between frames.")
+        last_screen.set(settled)
+        last_tabs.set(tabs)
+        retry_at = ctx.current_tick()
+        ctx.not_done()
+        return
+    }
+    if not last_screen.has() {
+        last_screen.set(settled)
+        last_tabs.set(tabs)
+        retry_at = ctx.current_tick()
+        ctx.not_done()
+        return
+    }
+    if me.is_reference() {
+        # The reference's frame is a measurement of real JEI, not a golden (#874), so the crops are
+        # read back without comparing them, which still checks that they lie inside the frame.
+        ctx.close_screen()
+        return
+    }
+    ctx.screenshot().equals(r"screenshots/jei_recipes_screen", _panel_left(), _panel_top(), _panel_right(), _panel_bottom())
+    # From one scaled pixel inside the first tab to one window pixel inside the last: the row is
+    # opaque there, and the ends stay off the screen behind the tabs at either scaled width.
+    ctx.screenshot().equals(r"screenshots/jei_recipes_tabs", _tabs_left() + 1, _tabs_top(), _tabs_right(ctx) - 1, _tabs_bottom())
+    # The search is taken back out and the recipe screen closed, so the list a later test sees is
+    # the one it expects.
+    _take_key(ctx, 256, "Escape should close the recipe screen.")
+    _press(ctx, _field_x(ctx), _field_y(ctx), 1)
+    _take_key(ctx, 256, "Escape should give the field's keyboard back.")
+    ctx.close_screen()
+}
+
+# The item the pointer is parked on: the named item when the search names one, the list's first item
+# otherwise.
+local _target() Item {
+    if me.loader_name() == "a1.1.2_01-ornithe" {
+        return item_at(0)
+    }
+    return search_item_at(query, 0)
+}
+
+# A press the reference's JEI answers itself, whose outcome only the port's overlay reports.
+local _take_key(ctx: TestTickContext, key: number, message: string) bool {
+    taken: bool = ctx.press_screen_key(key, false, false, true)
+    if not me.is_reference() {
+        ctx.assert(taken, message)
+    }
+    return taken
+}
+
+# A click the reference's JEI answers itself, whose outcome only the port's overlay reports.
+local _press(ctx: TestTickContext, x: number, y: number, button: number) bool {
+    taken: bool = ctx.click_screen(x, y, button)
+    if not me.is_reference() {
+        ctx.assert(taken, "The screen should take the press.")
+    }
+    return taken
+}
+
+# How many recipes a category list holds for an item, in the direction the recipes of that item are
+# looked up: the screen opens only when the index answers at least one.
+local _count_for(item: Item, uses: bool) number {
+    total: number = 0
+    category: number = 0
+    categories: number = recipe_category_count()
+    while category < categories {
+        total = total + recipe_count_for(category, item, uses)
+        category = category + 1
+    }
+    return total
+}
+
+# The recipe panel is 198 scaled pixels wide, centred, and 45 pixels down from the screen's top; at
+# 1280x720 its height is the screen's 240 less the 68 the reference keeps below it. The crop is
+# exactly the panel at either scaled width: its first window column is inside the panel there.
+local _panel_left() number {
+    return 114 * frame_scale
+}
+
+local _panel_top() number {
+    return 45 * frame_scale
+}
+
+local _panel_right() number {
+    return 312 * frame_scale
+}
+
+local _panel_bottom() number {
+    return 217 * frame_scale
+}
+
+# The tab row starts one tab height above the panel, less the three pixels the tabs overlap it, and
+# the crop's own top and bottom are those two edges. Its right end is the last tab the row shows.
+local _tabs_top() number {
+    return 27 * frame_scale
+}
+
+local _tabs_bottom() number {
+    return 47 * frame_scale
+}
+
+local _tabs_left() number {
+    return 116 * frame_scale
+}
+
+local _tabs_right(ctx: TestTickContext) number {
+    return (116 + _tabs_shown(ctx) * 24) * frame_scale
+}
+
+local _tabs_shown(ctx: TestTickContext) number {
+    count: number = recipe_category_count()
+    per_page: number = Math.floor(194 / 24)
+    if per_page > count {
+        return count
+    }
+    return per_page
+}
+
+local _cell_x(ctx: TestTickContext) number {
+    return _grid_x(ctx) + 9
+}
+
+local _cell_y() number {
+    return 28 + 9
+}
+
+# The search field is a 20 pixel bar at the bottom of the grid, 6 pixels above the screen's edge.
+local _field_x(ctx: TestTickContext) number {
+    return _grid_x(ctx) + 5
+}
+
+local _field_y(ctx: TestTickContext) number {
+    return _screen_height(ctx) - 16
+}
+
+# The grid starts after the panel's own width and its 6 pixel border, and at most nine columns of
+# 18 pixels fit the screen beside it.
+local _grid_x(ctx: TestTickContext) number {
+    display_left: number = ctx.gui_left() + ctx.gui_width()
+    available_width: number = ctx.screen_width() - display_left - 12
+    return display_left + 6 + (available_width - _columns(ctx) * 18)
+}
+
+local _columns(ctx: TestTickContext) number {
+    available_width: number = ctx.screen_width() - ctx.gui_left() - ctx.gui_width() - 12
+    columns: number = Math.floor(available_width / 18)
+    if columns > 9 {
+        columns = 9
+    }
+    return columns
+}
+
+# The screen's height is not a test value, so it is read back from the centered container GUI.
+local _screen_height(ctx: TestTickContext) number {
+    return ctx.gui_top() * 2 + ctx.gui_height()
+}
+
+# Types a lower case text through the field's own character path, a space included.
+local _type(ctx: TestTickContext, text: string) {
+    index: number = 0
+    while index < String.length(text) {
+        letter: string = String.substring(text, index, index + 1)
+        ctx.assert(ctx.press_screen_key(_letter_code(letter), false, false, true), "A character should be taken while the field is focused.")
+        index = index + 1
+    }
+}
+
+# The code a press of the lower case letter answers, which is the upper case letter's character code,
+# and the space bar's own.
+local _letter_code(letter: string) number {
+    if letter == " " {
+        return 32
+    }
+    if letter == "a" {
+        return 65
+    }
+    if letter == "b" {
+        return 66
+    }
+    if letter == "c" {
+        return 67
+    }
+    if letter == "d" {
+        return 68
+    }
+    if letter == "e" {
+        return 69
+    }
+    if letter == "f" {
+        return 70
+    }
+    if letter == "g" {
+        return 71
+    }
+    if letter == "h" {
+        return 72
+    }
+    if letter == "i" {
+        return 73
+    }
+    if letter == "j" {
+        return 74
+    }
+    if letter == "k" {
+        return 75
+    }
+    if letter == "l" {
+        return 76
+    }
+    if letter == "m" {
+        return 77
+    }
+    if letter == "n" {
+        return 78
+    }
+    if letter == "o" {
+        return 79
+    }
+    if letter == "p" {
+        return 80
+    }
+    if letter == "q" {
+        return 81
+    }
+    if letter == "r" {
+        return 82
+    }
+    if letter == "s" {
+        return 83
+    }
+    if letter == "t" {
+        return 84
+    }
+    if letter == "u" {
+        return 85
+    }
+    if letter == "v" {
+        return 86
+    }
+    if letter == "w" {
+        return 87
+    }
+    if letter == "x" {
+        return 88
+    }
+    if letter == "y" {
+        return 89
+    }
+    if letter == "z" {
+        return 90
+    }
+    return 0
+}
