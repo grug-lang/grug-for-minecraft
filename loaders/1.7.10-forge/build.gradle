@@ -141,6 +141,8 @@ def prepareMinecraft = tasks.register('prepareMinecraft', Exec) {
     // leg may hold every file except the server jar, and the task would then be up to date while
     // runServer's classpath lacks it. Naming the jar makes its absence re-run the download.
     outputs.file(new File(mcpDir, "downloads/server-${minecraft_version}.jar"))
+    // The reobfuscation reads this to climb from a subclass to the class that declares a member.
+    outputs.file(new File(mcpDir, "inheritance.txt"))
 
     doFirst {
         commandLine 'python3', script.asFile.absolutePath,
@@ -193,13 +195,18 @@ tasks.register('reobfLayerJar', Exec) {
     dependsOn 'jar', prepareMinecraft
     inputs.file(tasks.named('jar').flatMap { it.archiveFile })
     inputs.file(new File(mcpDir, 'mcp-to-srg.srg'))
+    inputs.file(new File(mcpDir, 'inheritance.txt'))
     outputs.file(layerJarFile)
     doFirst {
         layerJarFile.parentFile.mkdirs()
         commandLine 'java', '-jar', specialSourceJar.absolutePath,
                 '--in-jar', tasks.named('jar').get().archiveFile.get().asFile.absolutePath,
                 '--out-jar', layerJarFile.absolutePath,
-                '--srg-in', new File(mcpDir, 'mcp-to-srg.srg').absolutePath
+                '--srg-in', new File(mcpDir, 'mcp-to-srg.srg').absolutePath,
+                // A member is named after the class the compiler saw, often a subclass, so the
+                // owner alone does not find it in the mapping: the hierarchy lets SpecialSource
+                // climb to the class that declares it, the way ForgeGradle's reobf does.
+                '--read-inheritance', new File(mcpDir, 'inheritance.txt').absolutePath
     }
 }
 

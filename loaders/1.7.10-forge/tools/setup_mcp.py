@@ -14,10 +14,18 @@ same namespace with SRG member names, while a mod is written against MCP names. 
   2. decompress the userdev jar's deobfuscation data into an obfuscated -> SRG mapping;
   3. build the SRG -> MCP mapping from mcp_stable's fields.csv and methods.csv;
   4. remap the client jar and the universal jar in two passes, obfuscated -> SRG -> MCP;
-  5. write minecraft-dev.jar and forge-dev.jar, which compileJava puts on its classpath.
+  5. write minecraft-dev.jar and forge-dev.jar, which compileJava puts on its classpath;
+  6. write their class hierarchy, which the layer's reobfuscation climbs to rename an inherited
+     member.
 
 Two passes are required: SpecialSource resolves a member mapping by the owner it sees in the jar,
 so a class rename and a member rename in one pass leave the members at their SRG names.
+
+The hierarchy is the second pass's other half. A mod's bytecode names a member with the class the
+compiler saw, and that is often a subclass: `EntityPlayer.posX` is declared on `Entity`, so the
+mapping only holds `Entity/posX`, and a remap that looks the owner up alone leaves the reference at
+its MCP name, which the game then fails to find. `inheritance.txt` lists every class's superclass
+and interfaces, and SpecialSource climbs it before giving up on a member.
 
 Everything is cached in --out, so a later build only re-downloads a file that is missing or too
 small, and Gradle skips the whole task while its declared inputs and outputs are unchanged.
@@ -30,6 +38,7 @@ import csv
 import hashlib
 import io
 import lzma
+import struct
 import subprocess
 import sys
 import time
@@ -201,6 +210,76 @@ def reobf_srg(mcp: bytes) -> bytes:
     return out.getvalue().encode()
 
 
+def write_inheritance(jars: list[Path], destination: Path) -> set[str]:
+    """Write the class hierarchy SpecialSource climbs to rename an inherited member.
+
+    `InheritanceMap` reads one `child parent ...` line per class, and a member reference whose owner
+    is a subclass is mapped through the class that declares it. Both dev jars are read: Forge's
+    classes extend Minecraft's, and a mod may name a member on either. The names are also returned,
+    because the reobfuscation's mapping needs an identity entry for each of them.
+    """
+    lines: list[str] = []
+    for jar in jars:
+        with zipfile.ZipFile(jar) as archive:
+            for name in archive.namelist():
+                if not name.endswith(".class"):
+                    continue
+                child, parents = class_parents(archive.read(name))
+                if parents:
+                    lines.append(" ".join([child, *parents]))
+    lines.sort()
+    destination.write_text("\n".join(lines) + "\n")
+    return {name for line in lines for name in line.split()}
+
+
+def class_parents(data: bytes) -> tuple[str, list[str]]:
+    """A class file's binary name and the binary names of its superclass and interfaces."""
+    magic, _minor, _major, pool_count = struct.unpack_from(">IHHH", data)
+    if magic != 0xCAFEBABE:
+        raise SystemExit("a dev jar holds something that is not a class file")
+    utf8: dict[int, str] = {}
+    class_names: dict[int, int] = {}
+    offset = 10
+    index = 1
+    while index < pool_count:
+        tag = data[offset]
+        offset += 1
+        if tag == 1:
+            (length,) = struct.unpack_from(">H", data, offset)
+            offset += 2
+            utf8[index] = data[offset : offset + length].decode("utf-8", "replace")
+            offset += length
+        elif tag in (3, 4, 9, 10, 11, 12, 17, 18):
+            offset += 4
+        elif tag == 7:
+            (class_names[index],) = struct.unpack_from(">H", data, offset)
+            offset += 2
+        elif tag in (8, 16, 19, 20):
+            offset += 2
+        elif tag == 15:
+            offset += 3
+        elif tag in (5, 6):
+            offset += 8
+            index += 1
+        else:
+            raise SystemExit(f"a class file has constant pool tag {tag}")
+        index += 1
+    offset += 2
+    (this_class,) = struct.unpack_from(">H", data, offset)
+    offset += 2
+    (super_class,) = struct.unpack_from(">H", data, offset)
+    offset += 2
+    (interface_count,) = struct.unpack_from(">H", data, offset)
+    offset += 2
+    parents = []
+    if super_class:
+        parents.append(utf8[class_names[super_class]])
+    for position in range(interface_count):
+        (interface,) = struct.unpack_from(">H", data, offset + 2 * position)
+        parents.append(utf8[class_names[interface]])
+    return utf8[class_names[this_class]], parents
+
+
 def read_csv(data: bytes, names: set[str], name: str) -> dict[str, str]:
     if name not in names:
         raise SystemExit(f"the MCP archive has no {name}")
@@ -308,7 +387,16 @@ def main(argv: list[str]) -> int:
     # restored build cache entry is waste.
     for intermediate in ("minecraft-srg.jar", "forge-srg.jar"):
         (out / intermediate).unlink(missing_ok=True)
-    log("Wrote minecraft-dev.jar and forge-dev.jar")
+    inheritance_names = write_inheritance(
+        [out / "minecraft-dev.jar", out / "forge-dev.jar"], out / "inheritance.txt"
+    )
+    # The game's classes keep their MCP names, but SpecialSource's --read-inheritance maps every name
+    # in that file through the mapping before it stores it, so the mapping needs an identity entry
+    # for each one. An identity rename changes nothing the mod jar is remapped with.
+    with reobf_file.open("ab") as mapping:
+        for name in sorted(inheritance_names):
+            mapping.write(f"CL: {name} {name}\n".encode())
+    log("Wrote minecraft-dev.jar, forge-dev.jar and inheritance.txt")
     return 0
 
 
