@@ -2,9 +2,13 @@ package net.grug.minecraft.forge.gui;
 
 import net.grug.minecraft.forge.GrugModLoader;
 import net.grug.minecraft.grug.GrugSavedNumbers;
+import net.grug.minecraft.grug.GrugSavedStrings;
 import net.grug.minecraft.gui.GrugGuiBuilder;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.renderer.texture.TextureAtlas;
+import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Inventory;
@@ -86,6 +90,88 @@ public class GrugScreen extends AbstractContainerScreen<GrugMenu> {
                     bar.width(),
                     rows);
         }
+        for (GrugGuiBuilder.LiquidGaugeDef gauge : layout.liquidGauges) {
+            int rows =
+                    Math.min(
+                            (int) GrugSavedNumbers.get(menu.blockContainer(), gauge.savedNumber()),
+                            gauge.height());
+            drawLiquidGauge(
+                    guiGraphics,
+                    x + gauge.x(),
+                    y + gauge.y(),
+                    gauge.height(),
+                    rows,
+                    GrugSavedStrings.get(menu.blockContainer(), gauge.savedLiquid()));
+        }
+        for (GrugGuiBuilder.ImageDef image : layout.images) {
+            guiGraphics.blit(
+                    this.backgroundTexture,
+                    x + image.x(),
+                    y + image.y(),
+                    image.u(),
+                    image.v(),
+                    image.width(),
+                    image.height());
+        }
+    }
+
+    /**
+     * Draws the rows of a gauge's liquid from the bottom up, in the reference's 16-pixel bands.
+     *
+     * <p>GuiCombustionEngine's displayGauge tiles the liquid's still tile up the gauge from the
+     * bottom, in bands of up to 16 rows, and the topmost band shows the tile's own top rows rather
+     * than a squashed tile, so each band crops the sprite instead of stretching it. A liquid this
+     * version has no still tile for draws nothing, as the frame pass's own liquid drawing does.
+     */
+    private static void drawLiquidGauge(
+            GuiGraphics guiGraphics, int x, int y, int height, int rows, String liquid) {
+        if (rows <= 0) {
+            return;
+        }
+        TextureAtlasSprite sprite = liquidSprite(liquid);
+        if (sprite == null) {
+            return;
+        }
+        // The sprite's normalized bounds say where it sits in the stitched atlas, whose own size is
+        // the sprite's pixel size divided by that normalized width, so the blit's pixel offsets are
+        // recovered from the sprite rather than assuming a fixed atlas size.
+        int spriteWidth = sprite.contents().width();
+        int spriteHeight = sprite.contents().height();
+        int atlasWidth = Math.round(spriteWidth / (sprite.getU1() - sprite.getU0()));
+        int atlasHeight = Math.round(spriteHeight / (sprite.getV1() - sprite.getV0()));
+        int left = Math.min(rows, height);
+        int drawn = 0;
+        while (left > 0) {
+            int band = Math.min(16, left);
+            guiGraphics.blit(
+                    TextureAtlas.LOCATION_BLOCKS,
+                    x,
+                    y + height - drawn - band,
+                    0,
+                    sprite.getU0() * atlasWidth,
+                    sprite.getV0() * atlasHeight,
+                    spriteWidth,
+                    band,
+                    atlasWidth,
+                    atlasHeight);
+            drawn += band;
+            left -= band;
+        }
+    }
+
+    /** The block atlas sprite of a still liquid, or null for a liquid this version has none for. */
+    private static TextureAtlasSprite liquidSprite(String liquid) {
+        String path;
+        if ("minecraft:water".equals(liquid)) {
+            path = "block/water_still";
+        } else if ("minecraft:lava".equals(liquid)) {
+            path = "block/lava_still";
+        } else {
+            return null;
+        }
+        return Minecraft.getInstance()
+                .getTextureAtlas(TextureAtlas.LOCATION_BLOCKS)
+                .apply(ResourceLocation.withDefaultNamespace(path));
     }
 
     @Override

@@ -191,6 +191,8 @@ File.open(root: resource) File
 ## GUI
 .add_crafting_grid(start_slot: number, x: number, y: number)
 .add_crafting_result(x: number, y: number)
+.add_image(x: number, y: number, u: number, v: number, width: number, height: number)
+.add_liquid_gauge(saved_number: string, saved_liquid: string, x: number, y: number, height: number)
 .add_player_inventory(main_x: number, main_y: number, hotbar_x: number, hotbar_y: number)
 .add_progress_bar(saved_number: string, x: number, y: number, width: number, height: number, u: number, v: number)
 .add_slot(slot: number, x: number, y: number)

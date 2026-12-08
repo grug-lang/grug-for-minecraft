@@ -1,0 +1,25 @@
+{
+    "type": "minecraft:crafting_shaped",
+    "pattern": [
+        "www",
+        " g ",
+        "GpG"
+    ],
+    "key": {
+        "w": {
+            "item": "minecraft:iron_ingot"
+        },
+        "g": {
+            "item": "minecraft:glass"
+        },
+        "G": {
+            "item": "grug:iron_gear"
+        },
+        "p": {
+            "item": "minecraft:piston"
+        }
+    },
+    "result": {
+        "id": "grug:combustion_engine"
+    }
+}

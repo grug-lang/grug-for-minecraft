@@ -1,0 +1,11 @@
+# A gauge's saved-number name is the key the store reads the gauge's height under on every frame, so
+# it is bounded by the store's key bound of 256 bytes (`GrugControlWire.MAX_NAME`), and the call
+# adding a gauge must refuse a name the store would refuse, because a layout the client refuses costs
+# it the connection the layout was sent over. The smoketest refuses the same 257-byte name with the
+# same words the game does. See #1216.
+export tick(ctx: TestTickContext) {
+    layout: GUI = gui(r"assets/grug/textures/gui/crafting.png")
+
+    ctx.expect_error("GUI.add_liquid_gauge: A GUI's saved number name is at most 256 bytes")
+    layout.add_liquid_gauge("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "fuel_liquid", 0, 0, 58)
+}

@@ -2746,6 +2746,55 @@ public class HostFunctions {
                 });
     }
 
+    public static void GUI_add_liquid_gauge(
+            long guiId, String savedNumber, String savedLiquid, double x, double y, double height) {
+        withEntity(
+                "GUI.add_liquid_gauge",
+                "GUI",
+                guiId,
+                gui -> {
+                    GrugGuiBuilder builder = (GrugGuiBuilder) gui;
+                    if (!layoutRecordFits(
+                            "GUI.add_liquid_gauge", builder.liquidGauges.size(), "liquid gauges")) {
+                        return;
+                    }
+                    if (!layoutTextFits(
+                            "GUI.add_liquid_gauge",
+                            savedNumber,
+                            "saved number name",
+                            GrugControlWire.MAX_NAME)) {
+                        return;
+                    }
+                    if (!layoutTextFits(
+                            "GUI.add_liquid_gauge",
+                            savedLiquid,
+                            "saved liquid name",
+                            GrugControlWire.MAX_NAME)) {
+                        return;
+                    }
+                    builder.liquidGauges.add(
+                            new GrugGuiBuilder.LiquidGaugeDef(
+                                    savedNumber, savedLiquid, (int) x, (int) y, (int) height));
+                });
+    }
+
+    public static void GUI_add_image(
+            long guiId, double x, double y, double u, double v, double width, double height) {
+        withEntity(
+                "GUI.add_image",
+                "GUI",
+                guiId,
+                gui -> {
+                    GrugGuiBuilder builder = (GrugGuiBuilder) gui;
+                    if (!layoutRecordFits("GUI.add_image", builder.images.size(), "images")) {
+                        return;
+                    }
+                    builder.images.add(
+                            new GrugGuiBuilder.ImageDef(
+                                    (int) x, (int) y, (int) u, (int) v, (int) width, (int) height));
+                });
+    }
+
     public static void GUI_add_slot(long guiId, double slot, double x, double y) {
         withEntity(
                 "GUI.add_slot",

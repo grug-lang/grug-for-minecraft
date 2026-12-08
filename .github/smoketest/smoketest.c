@@ -6397,7 +6397,7 @@ REGISTER("TestTickContext", "reload_count", TTC_reload_count);
 // opens a screen: a panel with the grids' slots on the block entity, and a mouse cursor. No capture exists
 // behind it, so a test that screenshots the screen still fails, and a pass that opened a screen is STUBBED.
 #define GUI_MAX_ENTRIES 64  // GrugGuiLayoutCodec.MAX_ENTRIES
-struct gui { size_t ngrids; int32_t grid_start[GUI_MAX_ENTRIES], grid_x[GUI_MAX_ENTRIES], grid_y[GUI_MAX_ENTRIES]; size_t nresults, nslots, nbars, ntexts; int32_t slot_index[GUI_MAX_ENTRIES], slot_x[GUI_MAX_ENTRIES], slot_y[GUI_MAX_ENTRIES]; };
+struct gui { size_t ngrids; int32_t grid_start[GUI_MAX_ENTRIES], grid_x[GUI_MAX_ENTRIES], grid_y[GUI_MAX_ENTRIES]; size_t nresults, nslots, nbars, ngauges, nimages, ntexts; int32_t slot_index[GUI_MAX_ENTRIES], slot_x[GUI_MAX_ENTRIES], slot_y[GUI_MAX_ENTRIES]; };
 static struct gui* guis;
 static size_t nguis, capguis;
 // The open screen: the kind of screen it is, the GUI it was built from (an index into guis) and the
@@ -6720,6 +6720,29 @@ static union grug_value GUI_add_progress_bar(ARGS) {
     return none();
 }
 REGISTER("GUI", "add_progress_bar", GUI_add_progress_bar);
+// A liquid gauge is a layout record the host keeps only a count of, and its two saved names are
+// checked against the reader's bound as a progress bar's name is. The smoketest draws nothing, so
+// the gauge itself is not drawn.
+static union grug_value GUI_add_liquid_gauge(ARGS) {
+    UNUSED;
+    struct gui* gu = gui_of(a[0]._id, "GUI.add_liquid_gauge");
+    if (!gu) return none();  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: grug type-checks a GUI and the host frees none within a test, so gui_of never answers NULL here
+    if (gui_full(gu->ngauges, "GUI.add_liquid_gauge", "liquid gauges")) return none();
+    if (strlen(a[1]._string) > 256) return fail("GUI.add_liquid_gauge: A GUI's saved number name is at most 256 bytes long, so this one of %zu bytes is not added.", strlen(a[1]._string));
+    if (strlen(a[2]._string) > 256) return fail("GUI.add_liquid_gauge: A GUI's saved liquid name is at most 256 bytes long, so this one of %zu bytes is not added.", strlen(a[2]._string));
+    gu->ngauges++;
+    return none();
+}
+REGISTER("GUI", "add_liquid_gauge", GUI_add_liquid_gauge);
+static union grug_value GUI_add_image(ARGS) {
+    UNUSED;
+    struct gui* gu = gui_of(a[0]._id, "GUI.add_image");
+    if (!gu) return none();  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: grug type-checks a GUI and the host frees none within a test, so gui_of never answers NULL here
+    if (gui_full(gu->nimages, "GUI.add_image", "images")) return none();
+    gu->nimages++;
+    return none();
+}
+REGISTER("GUI", "add_image", GUI_add_image);
 static union grug_value GUI_add_slot(ARGS) {
     UNUSED;
     struct gui* gu = gui_of(a[0]._id, "GUI.add_slot");

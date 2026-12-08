@@ -1,0 +1,177 @@
+# Covers the combustion engine's piston stroke, as TileEngine.n_ runs it in BuildCraft 2.2.14. A
+# powered engine with energy starts a stroke on one tick (which adds nothing to progress), adds the
+# heat stage's piston speed to progress on every tick after it, hands one stroke's energy to the
+# power pipe it faces once progress passes 0.5, and rests again when progress reaches 1, after which
+# the next stroke starts on the very next tick. EngineIron's speeds rise with its heat: 0.04 for Blue,
+# 0.05 for Green, 0.06 for Yellow and 0.07 for Red, and 0 for the Explosion stage. EngineIron
+# extracts at most 500 a stroke, where EngineStone extracts 100, so a stroke here is five times the
+# steam engine's.
+# The test ticks the engine one tick at a time and waits for the pipe to gain energy instead of
+# counting to the tick a stroke should deliver on: the tick a loader first runs an engine is the
+# loader's business, and a fixed count pinned that rather than the engine's progression, which failed
+# on four of the five loaders (#2429). What a stroke takes (500 energy, or all the engine has) and
+# hands over is asserted exactly. Progress is added in doubles here, where the reference adds floats
+# (#406).
+
+# The engine and the wooden power pipe it faces, kept so the helpers read them.
+engine: Option[BlockEntity] = Option.new()
+pipe: Option[BlockEntity] = Option.new()
+
+# The bound on the ticks one part of a stroke may take before the test calls it stuck. Blue's 0.04
+# passes 0.5 in 13 ticks and reaches 1 in 12 more, so 100 is far beyond any stage and still finite.
+stroke_ticks_max: number = 100
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y() + 15
+    z: number = origin.z()
+
+    # An engine with no energy starts no stroke.
+    _place(ctx, level, x, y, z)
+    engine.unwrap().set_saved_number("energy", 0)
+    ctx.tick_block_entity(engine.unwrap(), 19)
+    ctx.assert(pipe.unwrap().get_energy_stored() == 0, "An engine with no energy should hand the pipe nothing.")
+    ctx.assert(engine.unwrap().get_saved_number("progress") == 0, "An engine with no energy should not move its piston.")
+
+    # Every fixture stays inside the cleared area's radius of 16, in a 3 by 3 grid six blocks apart.
+    _stroke(ctx, level, x + 6, y, z, 100, 1200, true)
+    _stroke(ctx, level, x + 12, y, z, 30000, 2700, true)
+    _stroke(ctx, level, x, y, z + 6, 60000, 5200, true)
+    _stroke(ctx, level, x + 6, y, z + 6, 90000, 7700, true)
+
+    # A stroke whose energy is below 500 hands over all of it, and leaves nothing for a second.
+    _stroke(ctx, level, x + 12, y, z + 6, 90000, 400, false)
+
+    # Without a redstone signal the engine never starts a stroke.
+    _place_unpowered(ctx, level, x, y, z + 12)
+    engine.unwrap().set_saved_number("energy", 1000)
+    ctx.tick_block_entity(engine.unwrap(), 120)
+    ctx.assert(pipe.unwrap().get_energy_stored() == 0, "An engine with no redstone signal should hand the pipe nothing.")
+    ctx.assert(engine.unwrap().get_saved_number("progress") == 0, "An engine with no redstone signal should not move its piston.")
+
+    # A powered engine with energy but no power pipe in front of it never starts a stroke either.
+    _place_bare(ctx, level, x + 6, y, z + 12)
+    engine.unwrap().set_saved_number("energy", 1000)
+    ctx.tick_block_entity(engine.unwrap(), 120)
+    ctx.assert(engine.unwrap().get_saved_number("progress") == 0, "An engine facing no receptor should not move its piston.")
+    ctx.assert(engine.unwrap().get_saved_number("energy") == 1000, "An engine facing no receptor should keep its energy.")
+}
+
+# Runs two strokes of an engine at the given heat and energy, or only the first when second is false,
+# waiting on the pipe rather than on a tick count.
+local _stroke(ctx: TestTickContext, level: Level, x: number, y: number, z: number, heat: number, energy: number, second: bool) {
+    _place(ctx, level, x, y, z)
+    engine.unwrap().set_saved_number("heat", heat)
+    engine.unwrap().set_saved_number("energy", energy)
+
+    # A fresh engine has no fuel and an empty slot, so its energy changes only when a stroke hands
+    # some over.
+    ctx.assert(engine.unwrap().get_saved_number("liquid_qty") == 0, "A fresh engine should hold no fuel.")
+    ctx.assert(engine.unwrap().get_saved_number("burn_time") == 0, "A fresh engine should not be burning.")
+    ctx.assert(pipe.unwrap().get_energy_stored() == 0, "A fresh pipe should hold no energy.")
+    ctx.assert(engine.unwrap().get_saved_number("progress") == 0, "A resting piston should have no progress.")
+
+    # The start tick adds nothing to progress and takes no energy.
+    ctx.tick_block_entity(engine.unwrap(), 1)
+    ctx.assert(engine.unwrap().get_saved_number("progress") == 0, "The start tick should add nothing to progress.")
+    ctx.assert(engine.unwrap().get_saved_number("energy") == energy, "Starting a stroke should not take energy.")
+
+    # A stroke takes 500 of the engine's energy, or all of it when it holds less.
+    handed: number = 500
+    if energy < 500 {
+        handed = energy
+    }
+
+    _tick_until_delivery(ctx, handed)
+    ctx.assert(engine.unwrap().get_saved_number("progress") > 0.5, "The piston should be past halfway when it hands its energy over.")
+    ctx.assert(pipe.unwrap().get_energy_stored() == handed, "The pipe should hold exactly the stroke's energy.")
+    ctx.assert(engine.unwrap().get_saved_number("energy") == energy - handed, "The engine should have lost exactly one stroke of energy.")
+    ctx.assert(engine.unwrap().get_saved_number("burn_time") == 0, "A stroke should not burn anything.")
+
+    # The piston keeps moving until progress reaches 1, and rests on the tick it does.
+    rest_ticks: number = 0
+    while engine.unwrap().get_saved_number("progress") != 0 and rest_ticks < stroke_ticks_max {
+        ctx.tick_block_entity(engine.unwrap(), 1)
+        rest_ticks = rest_ticks + 1
+    }
+    ctx.assert(engine.unwrap().get_saved_number("progress") == 0, "The piston should rest once progress reaches 1.")
+    ctx.assert(pipe.unwrap().get_energy_stored() == handed, "A resting piston should have handed over one stroke.")
+    ctx.assert(engine.unwrap().get_saved_number("energy") == energy - handed, "A resting piston should have taken one stroke's energy.")
+
+    if second {
+        # The next stroke starts on the tick after the rest tick, so wait for the pipe to grow again.
+        second_ticks: number = 0
+        while pipe.unwrap().get_energy_stored() == handed and second_ticks < stroke_ticks_max {
+            ctx.tick_block_entity(engine.unwrap(), 1)
+            second_ticks = second_ticks + 1
+        }
+        ctx.assert(pipe.unwrap().get_energy_stored() == handed + handed, "The second stroke should deliver another stroke's energy.")
+        ctx.assert(engine.unwrap().get_saved_number("energy") == energy - handed - handed, "The engine should have lost one more stroke's energy.")
+    } else {
+        ctx.tick_block_entity(engine.unwrap(), 60)
+        ctx.assert(pipe.unwrap().get_energy_stored() == handed, "An engine emptied by its stroke should deliver no second one.")
+        ctx.assert(engine.unwrap().get_saved_number("progress") == 0, "An engine emptied by its stroke should keep its piston at rest.")
+    }
+}
+
+# Ticks the engine until the pipe holds the stroke's energy, and reports the engine's own state when
+# the bound runs out, so a stuck stroke says what the engine was doing.
+local _tick_until_delivery(ctx: TestTickContext, handed: number) {
+    ticks: number = 0
+    while pipe.unwrap().get_energy_stored() < handed and ticks < stroke_ticks_max {
+        ctx.tick_block_entity(engine.unwrap(), 1)
+        ticks = ticks + 1
+    }
+    message: string = String.concat("The pipe should have held ", String.from_number(handed))
+    message = String.concat(message, " energy; the engine has ")
+    message = String.concat(message, String.from_number(engine.unwrap().get_saved_number("energy")))
+    message = String.concat(message, " energy, progress ")
+    message = String.concat(message, String.from_number(engine.unwrap().get_saved_number("progress")))
+    message = String.concat(message, " and heat ")
+    message = String.concat(message, String.from_number(engine.unwrap().get_saved_number("heat")))
+    ctx.assert(pipe.unwrap().get_energy_stored() >= handed, message)
+}
+
+# Places a stone block, a redstone torch on it, a wooden power pipe and the engine under the pipe,
+# and keeps the powered engine and its pipe.
+local _place(ctx: TestTickContext, level: Level, x: number, y: number, z: number) {
+    level.place_block(x, y - 2, z, "minecraft:stone")
+    level.place_block(x, y - 1, z, "minecraft:redstone_torch")
+    level.place_block(x, y + 1, z, "grug:wooden_power_pipe")
+    level.place_block(x, y, z, "grug:combustion_engine")
+
+    engine_opt: Option[BlockEntity] = level.get_block_entity(x, y, z)
+    pipe_opt: Option[BlockEntity] = level.get_block_entity(x, y + 1, z)
+    ctx.assert(engine_opt.has(), "The combustion engine should have a block entity.")
+    ctx.assert(pipe_opt.has(), "The wooden power pipe should have a block entity.")
+    ctx.assert(level.has_neighbor_signal(x, y, z), "The engine should have a redstone signal.")
+    engine.set(engine_opt.unwrap())
+    pipe.set(pipe_opt.unwrap())
+}
+
+# Places a wooden power pipe and the engine under it, with no torch, and keeps the engine and pipe.
+local _place_unpowered(ctx: TestTickContext, level: Level, x: number, y: number, z: number) {
+    level.place_block(x, y + 1, z, "grug:wooden_power_pipe")
+    level.place_block(x, y, z, "grug:combustion_engine")
+
+    engine_opt: Option[BlockEntity] = level.get_block_entity(x, y, z)
+    pipe_opt: Option[BlockEntity] = level.get_block_entity(x, y + 1, z)
+    ctx.assert(engine_opt.has(), "The combustion engine should have a block entity.")
+    ctx.assert(pipe_opt.has(), "The wooden power pipe should have a block entity.")
+    ctx.assert(not level.has_neighbor_signal(x, y, z), "The engine should have no redstone signal.")
+    engine.set(engine_opt.unwrap())
+    pipe.set(pipe_opt.unwrap())
+}
+
+local _place_bare(ctx: TestTickContext, level: Level, x: number, y: number, z: number) {
+    level.place_block(x, y - 2, z, "minecraft:stone")
+    level.place_block(x, y - 1, z, "minecraft:redstone_torch")
+    level.place_block(x, y, z, "grug:combustion_engine")
+
+    engine_opt: Option[BlockEntity] = level.get_block_entity(x, y, z)
+    ctx.assert(engine_opt.has(), "The combustion engine should have a block entity.")
+    ctx.assert(level.has_neighbor_signal(x, y, z), "The engine should have a redstone signal.")
+    engine.set(engine_opt.unwrap())
+}

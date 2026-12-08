@@ -1,0 +1,103 @@
+# Covers GUI 20, after BuildCraft 2.2.14's GuiCombustionEngine and ContainerEngineRoot: the
+# reference's own panel image, the fuel slot at 52,41, the fuel gauge at 104,19 and the coolant gauge
+# at 122,19, each 58 pixels tall, the "Combustion Engine" title at 50,6, the "Inventory" label at 8,72
+# and the player inventory at 8,84. EngineIron.getScaledBurnTime(58) and getScaledCoolant(58) are the
+# truncated shares of the two 10000 tanks, so 5000 of fuel draws 29 rows and 3000 of coolant 17, and
+# the port sends both row counts to the client each tick in the saved numbers "fuel" and "coolant".
+# The reference draws the gauge's own scale over a gauge only while its row count is positive; that
+# image is the same pixels as the panel, so the port draws it always.
+# A reference run cannot place a metadata 2 engine, as combustion_engine-Test.grug explains, so this
+# test is about the port only; the panel image and its layout are the reference's own.
+engine: Option[BlockEntity] = Option.new()
+
+# Where the engine is, and whether its GUI was asked for.
+ex: number = 0
+ey: number = 0
+ez: number = 0
+opened: bool = false
+
+export tick(ctx: TestTickContext) {
+    if me.is_reference() {
+        return
+    }
+    if ctx.current_tick() == 0 {
+        _setup(ctx)
+        ctx.not_done()
+        return
+    }
+
+    if not opened {
+        # The screen's gauges read the client's own block entity, and a use in the tick after the
+        # placement can reach a client whose copy of the tile has not arrived yet: the screen then
+        # holds a placeholder that never gains the numbers, so the gauges stay empty on every joined
+        # client (#425). A player clicks a machine that already exists, so wait for the copy.
+        if not ctx.client_block_entity_present(ex, ey, ez) {
+            ctx.not_done()
+            return
+        }
+        # The two tanks and the slot are set before the screen opens, so that the first frame holding
+        # the panel already holds both gauges and the item: a capture reads the frame the client drew
+        # last. The engine has no signal, so it burns nothing and neither tank changes.
+        engine.unwrap().set_saved_number("liquid_qty", 5000)
+        engine.unwrap().set_saved_string("liquid_id", "minecraft:lava")
+        engine.unwrap().set_saved_number("coolant_qty", 3000)
+        engine.unwrap().set_saved_string("coolant_id", "minecraft:water")
+        engine.unwrap().set_item_in_slot(0, item(resource_location("minecraft:lava_bucket")), 1)
+
+        player: Player = ctx.get_player()
+        ctx.clear_held_item(player)
+        ctx.use_block(ctx.get_client_level(), ex, ey, ez)
+        opened = true
+        ctx.not_done()
+        return
+    }
+
+    # On a server the screen is opened by a packet from the server, so it is not open yet when
+    # use_block returns, and a settled world does not say the packet has arrived: the world can
+    # answer settled from its first tick, which is how the capture was once taken of the world
+    # instead of the panel. See #418.
+    if not ctx.screen_open() {
+        ctx.not_done()
+        return
+    }
+    if not ctx.world_settled() {
+        ctx.not_done()
+        return
+    }
+    # The gauges are drawn from the client's own copies of the row counts, and a packet carries them
+    # to a joined client a tick or more after the server sets them, so a capture taken as soon as the
+    # screen opens draws empty gauges on a dedicated leg. The engine has no signal, so the rows hold
+    # what the test set.
+    if ctx.client_saved_number(engine.unwrap(), "fuel") != 29 {
+        ctx.not_done()
+        return
+    }
+    if ctx.client_saved_number(engine.unwrap(), "coolant") != 17 {
+        ctx.not_done()
+        return
+    }
+
+    ctx.assert(engine.unwrap().get_saved_number("fuel") == 29, "5000 of 10000 should draw 29 rows.")
+    ctx.assert(engine.unwrap().get_saved_number("coolant") == 17, "3000 of 10000 should draw 17 rows.")
+    ctx.assert(engine.unwrap().get_item_count_in_slot(0) == 1, "The engine's slot should still hold the bucket the panel draws.")
+
+    # The panel is at (376, 111) to (904, 609) at 1280x720, as autocrafting_table-Test.grug explains,
+    # and the crop is inset 10 pixels from its soft outer edge on all four sides.
+    ctx.screenshot().equals(r"screenshots/combustion_engine_gui", 386, 121, 894, 599)
+    ctx.close_screen()
+}
+
+local _setup(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+
+    origin: Vec3 = ctx.get_origin()
+    ex = origin.x()
+    ey = origin.y()
+    ez = origin.z()
+
+    level.place_block(ex, ey, ez, "grug:combustion_engine")
+
+    engine_opt: Option[BlockEntity] = level.get_block_entity(ex, ey, ez)
+    ctx.assert(engine_opt.has(), "The combustion engine should have a block entity.")
+    engine.set(engine_opt.unwrap())
+}

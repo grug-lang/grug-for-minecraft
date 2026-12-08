@@ -1,0 +1,119 @@
+# Covers the combustion engine's burn, after EngineIron.burn in BuildCraft 2.2.14: with a fuel in the
+# tank, a redstone signal and burn time left, a tick takes one off the burn time and adds the fuel's
+# power to the energy and the heat; with no burn time left it takes one off the fuel and refills the
+# burn time from the fuel's total, and a refuel does not burn on its own tick. Lava's power is 1 and
+# its total burning time 20000, so a lava tick adds one and starts a burn of 20. The GUI reads two
+# saved numbers, "fuel" and "coolant", which are getScaledBurnTime(58) and getScaledCoolant(58), the
+# rows each gauge draws. Every check runs inside one tick() call, with the engine ticked directly so
+# the game's own tick cannot burn it.
+# A heat above 100000 is the Explosion stage, and EngineIron.addEnergy explodes at range 8; only a
+# real loader is checked for that, because the smoketest has no loot table for the vanilla blocks the
+# blast breaks, and a burnt engine there is left STUBBED.
+
+engine: Option[BlockEntity] = Option.new()
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y() + 15
+    z: number = origin.z()
+
+    # A new engine with a signal and no fuel does nothing.
+    engine.set(_place(ctx, level, x, y, z, true))
+    ctx.tick_block_entity(engine.unwrap(), 1)
+    ctx.assert(_num("burn_time") == 0, "A new engine should have no burn time.")
+    ctx.assert(_num("liquid_qty") == 0, "A new engine should have no fuel.")
+    ctx.assert(_num("energy") == 0, "A new engine should have no energy.")
+    ctx.assert(_num("heat") == 0, "A new engine should have no heat.")
+
+    # Lava refuels the engine on the tick it is burned and does not leave a burn for the next tick.
+    engine.unwrap().offer_liquid("minecraft:lava", 5, 0, true)
+    ctx.tick_block_entity(engine.unwrap(), 1)
+    ctx.assert(_num("liquid_qty") == 4, "A lava tick should take one fuel.")
+    ctx.assert(_num("burn_time") == 20, "Lava's total burning time should fill 20 ticks.")
+    ctx.assert(_num("energy") == 1, "Lava's power should add one energy.")
+    ctx.assert(_num("heat") == 1, "Lava's power should add one heat.")
+    ctx.assert(_num("fuel") == 0, "4 of 10000 should draw no gauge rows.")
+
+    # The next tick takes one off the burn time, and the heat and energy rise by the power.
+    ctx.tick_block_entity(engine.unwrap(), 1)
+    ctx.assert(_num("burn_time") == 19, "A burn tick should take one burn time.")
+    ctx.assert(_num("liquid_qty") == 4, "A burning tick should not take fuel.")
+    ctx.assert(_num("energy") == 2, "A burn tick should add one energy.")
+    ctx.assert(_num("heat") == 2, "A burn tick should add one heat.")
+
+    # When the burn time runs out, the next tick takes another fuel and starts a new burn.
+    engine.unwrap().set_saved_number("burn_time", 1)
+    engine.unwrap().set_saved_number("liquid_qty", 3)
+    ctx.tick_block_entity(engine.unwrap(), 1)
+    ctx.assert(_num("burn_time") == 0, "The last burn tick should leave no burn time.")
+    ctx.assert(_num("liquid_qty") == 3, "The last burn tick should not take fuel.")
+    ctx.tick_block_entity(engine.unwrap(), 1)
+    ctx.assert(_num("burn_time") == 20, "A spent burn should refill from the next fuel.")
+    ctx.assert(_num("liquid_qty") == 2, "Refuelling should take one fuel.")
+
+    # Without a signal the engine burns nothing, even with fuel and burn time.
+    engine.set(_place(ctx, level, x + 6, y, z, false))
+    engine.unwrap().offer_liquid("minecraft:lava", 5, 0, true)
+    ctx.tick_block_entity(engine.unwrap(), 1)
+    ctx.assert(_num("burn_time") == 0, "An unpowered engine should not burn.")
+    ctx.assert(_num("liquid_qty") == 5, "An unpowered engine should keep its fuel.")
+    ctx.assert(_num("energy") == 0, "An unpowered engine should gain no energy.")
+    ctx.assert(_num("heat") == 0, "An unpowered engine should gain no heat.")
+
+    # Without a signal Engine.update loses ten heat a tick, or one below ten, and one energy down to 1.
+    engine.set(_place(ctx, level, x + 12, y, z, false))
+    engine.unwrap().set_saved_number("heat", 25)
+    ctx.tick_block_entity(engine.unwrap(), 1)
+    ctx.assert(_num("heat") == 15, "An unpowered engine should lose ten heat.")
+    engine.unwrap().set_saved_number("heat", 5)
+    ctx.tick_block_entity(engine.unwrap(), 1)
+    ctx.assert(_num("heat") == 4, "Below ten, an unpowered engine should lose one heat.")
+    engine.unwrap().set_saved_number("energy", 100)
+    ctx.tick_block_entity(engine.unwrap(), 1)
+    ctx.assert(_num("energy") == 99, "An unpowered engine should lose one energy.")
+    engine.unwrap().set_saved_number("energy", 1)
+    ctx.tick_block_entity(engine.unwrap(), 1)
+    ctx.assert(_num("energy") == 1, "An unpowered engine should keep its last energy.")
+
+    # The two gauges read the truncated share of the tanks, computed on the server.
+    engine.set(_place(ctx, level, x, y, z + 6, true))
+    engine.unwrap().set_saved_number("coolant_qty", 5000)
+    engine.unwrap().offer_liquid("minecraft:lava", 5000, 0, true)
+    ctx.tick_block_entity(engine.unwrap(), 1)
+    ctx.assert(_num("liquid_qty") == 4999, "The burn should have taken one fuel.")
+    ctx.assert(_num("fuel") == 28, "4999 of 10000 truncates to 28 rows.")
+    ctx.assert(_num("coolant") == 29, "5000 of 10000 truncates to 29 rows.")
+
+    # A heat that takes the engine past 100000 explodes it at range 8. The blast breaks the torch
+    # under the engine too, and the smoketest has no loot table for a vanilla block, so it marks that
+    # break STUBBED; only a real loader can check the explosion.
+    if me.loader_name() != "smoketest" {
+        engine.set(_place(ctx, level, x + 6, y, z + 6, true))
+        engine.unwrap().offer_liquid("minecraft:lava", 10, 0, true)
+        engine.unwrap().set_saved_number("heat", 100000)
+        ctx.tick_block_entity(engine.unwrap(), 1)
+        ctx.assert(level.get_block(x + 6, y, z + 6) == "minecraft:air", "A heat past 100000 should explode the engine.")
+    }
+}
+
+# The engine's saved number with that name.
+local _num(name: string) number {
+    return engine.unwrap().get_saved_number(name)
+}
+
+# Places a stone block, a redstone torch on it and the engine above the torch, or only the engine when
+# powered is false, and returns the engine's block entity after checking its signal.
+local _place(ctx: TestTickContext, level: Level, x: number, y: number, z: number, powered: bool) BlockEntity {
+    if powered {
+        level.place_block(x, y - 2, z, "minecraft:stone")
+        level.place_block(x, y - 1, z, "minecraft:redstone_torch")
+    }
+    level.place_block(x, y, z, "grug:combustion_engine")
+
+    engine_opt: Option[BlockEntity] = level.get_block_entity(x, y, z)
+    ctx.assert(engine_opt.has(), "The combustion engine should have a block entity.")
+    ctx.assert(level.has_neighbor_signal(x, y, z) == powered, "The engine's redstone signal should match what the test set up.")
+    return engine_opt.unwrap()
+}

@@ -140,18 +140,28 @@
 					"tracking_issue": 2470
 				},
 				{
-					"what": "A wooden item pipe and the wooden, stone and golden power pipes draw an arm against every side of the steam engine, where the reference's `BlockEngine.isPipeConnected` refuses the side the engine's orientation faces, and the item pipe can pull the engine's fuel out of its slot through that side.",
-					"why": "The port has no per-block, per-side pipe connection veto: a pipe connects to any neighbour with an inventory or a declared power receiver, and an engine is both, so the arm and the extraction follow from the steam engine declaring the slot its fuel comes from. #1745 tracks the veto itself.",
+					"what": "A wooden item pipe and the wooden, stone and golden power pipes draw an arm against every side of the steam and combustion engines, where the reference's `BlockEngine.isPipeConnected` refuses the side the engine's orientation faces, and the item pipe can pull the engine's fuel out of its slot through that side.",
+					"why": "The port has no per-block, per-side pipe connection veto: a pipe connects to any neighbour with an inventory or a declared power receiver, and an engine is both, so the arm and the extraction follow from the engines declaring the slot their fuel comes from. #1745 tracks the veto itself.",
 					"tracking_issue": 1745
 				},
 				{
-					"what": "A steam engine's stroke hands its receptor 100 energy, or all the engine has below that, where the reference hands it the smaller of its 100 and the receptor's own maximum: a wooden item pipe takes 64 and the rest is lost, so here it is given 100 and drops 36.",
-					"why": "`Engine.extractEnergy` reads the receptor's `minEnergyReceived` and `maxEnergyReceived`, and no host function gives a neighbouring block entity's provider numbers to the engine, so the engine uses its own cap of 100. #1567 tracks the missing receptor numbers.",
+					"what": "A steam or combustion engine's stroke hands its receptor its own cap, 100 for the steam engine and 500 for the combustion one, or all the engine has below that, where the reference hands it the smaller of that cap and the receptor's own maximum: a wooden item pipe takes 64 and the rest is lost, so here it is given the cap and drops the difference.",
+					"why": "`Engine.extractEnergy` reads the receptor's `minEnergyReceived` and `maxEnergyReceived`, and no host function gives a neighbouring block entity's provider numbers to the engine, so the engine uses its own cap. #1567 tracks the missing receptor numbers.",
 					"tracking_issue": 1567
 				},
 				{
 					"what": "A blaze rod burns in the steam engine for 2400 on 1.2.5, where the reference leaves it in the slot: EngineStone's table has no blaze rod and its fallback, `CoreProxy.addFuel`, asks only the mods' registered fuels (`ModLoader.addAllFuel`). On every other loader the port answers that version's furnace fuel table, which the reference could not have known.",
 					"why": "The port's `item_burn_time` is one general host entry answering the running version's furnace fuel time, rather than a copy of the reference's item table: the reference's own table is the furnace's for wood, sticks, coal, a lava bucket and saplings, and the one item the 1.2.5 furnace adds over it is the blaze rod, 2400. Emulating the reference's narrower fallback would mean copying one version's item table into every loader, which the other ports' fuel needs would share.",
+					"tracking_issue": 2429
+				},
+				{
+					"what": "The combustion engine burns only lava. The reference's fuel table also burns oil (power 2, total burning time 20000) and fuel (power 5, total burning time 50000), and their still liquids are what the two gauges would draw, but the port has no oil or fuel liquid: the reference's oil blocks, oil and fuel buckets and fuel item are not ported.",
+					"why": "A liquid is named by its still block, and the port declares no `buildcraft:oil` or `buildcraft:fuel` block; declaring one only so an engine could hold a liquid nothing can fill it with would give the liquid system a block no feature creates. The oil chain is part of the same issue.",
+					"tracking_issue": 2429
+				},
+				{
+					"what": "A bucket in the combustion engine's slot does nothing, where the reference's `EngineIron.update` asks `API.getLiquidForBucket` for the item in slot 0 and, when it is a lava, oil or fuel bucket, fills 1000 of that liquid into the tank and leaves an empty bucket.",
+					"why": "The port has no liquid container: no host entry maps a bucket item to the liquid it holds and the container it leaves, so a lava bucket cannot be emptied. The reference's `getLiquidForBucket` reads the item's damage for the oil and fuel buckets and its class for the lava one, and the tanks and the refinery need the same mapping.",
 					"tracking_issue": 2429
 				}
 			]

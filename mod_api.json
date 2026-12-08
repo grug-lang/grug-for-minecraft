@@ -2278,6 +2278,82 @@
 						}
 					]
 				},
+				"add_image": {
+					"description": "Adds a still image from the GUI's own background texture at the given GUI position: the (u, v, width, height) rectangle of the panel texture, drawn at (x, y). Images are drawn after the progress bars and the liquid gauges, so one can sit over a gauge's liquid, the way BuildCraft's gauge scale sits over its gauge.",
+					"parameters": [
+						{
+							"name": "x",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "y",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "u",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "v",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "width",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "height",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
+				"add_liquid_gauge": {
+					"description": "Adds a 16-pixel-wide gauge that draws a saved liquid's own still texture from the bottom up, the way BuildCraft's GuiCombustionEngine draws its fuel and coolant gauges: the saved number is the height in pixels of the filled part, and the mod scales it itself, as for a progress bar. The filled rows are tiled in 16-pixel bands from the bottom of the gauge, the way the reference's displayGauge does, and a liquid the running version has no still texture for draws nothing.",
+					"parameters": [
+						{
+							"name": "saved_number",
+							"type": {
+								"name": "string"
+							}
+						},
+						{
+							"name": "saved_liquid",
+							"type": {
+								"name": "string"
+							}
+						},
+						{
+							"name": "x",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "y",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "height",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
 				"add_player_inventory": {
 					"description": "Automatically lays out the player's main inventory and hotbar.",
 					"parameters": [
