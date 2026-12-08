@@ -401,14 +401,18 @@ class GrugTestBoxTest {
 
         // A loader whose client keeps its own copy of the server's light owes every section the
         // rebuilt room's light can change, and stops owing them once the client has held them for
-        // the run of answers a later packet can land in.
+        // the run of fully settled answers a later packet can land in.
         FakeWorld separate = new FakeWorld(true, true);
         separate.build(3);
         assertTrue(GrugLightSync.pendingRoomSections() > 0);
         assertTrue(GrugLightSync.roomSettled((x, y, z) -> null, (x, y, z) -> null));
+        // A matching light whose rest of the answer is not settled yet does not count toward the
+        // run, so the debt stays.
+        GrugLightSync.roomSettledAnswer(false);
         assertTrue(GrugLightSync.pendingRoomSections() > 0);
         for (int answer = 0; answer < GrugLightSync.STABLE_ANSWERS; answer++) {
             assertTrue(GrugLightSync.roomSettled((x, y, z) -> null, (x, y, z) -> null));
+            GrugLightSync.roomSettledAnswer(true);
         }
         assertEquals(0, GrugLightSync.pendingRoomSections());
     }

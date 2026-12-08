@@ -729,8 +729,12 @@ public class ClientForgeAdapter extends ForgeAdapter {
         Object simulated = getLevel();
         // The server's half comes first: it is the half that can be about to change, and a light
         // change the light thread applies between two reads below can then only make the light
-        // comparison fail, never pass early. The client's half is read last, because the frame it
-        // counts is the one a change dirties. See #686.
+        // comparison fail, never pass early. The light comparison comes next and the client's half
+        // last, because the frames it counts are the ones a change dirties. This answer is then
+        // completed with the rest of it, because the run that forgets the light debt counts whole
+        // answers: the runner runs up to ten test ticks for one frame, and counting the ticks on
+        // which only light matched would clear the debt before the two idle frames a capture waits
+        // for. See #686 and #3061.
         if (!serverSettled(minecraft, level)) {
             return false;
         }
@@ -749,9 +753,17 @@ public class ClientForgeAdapter extends ForgeAdapter {
         // noteClientTickHand for why the ask cannot read the renderer itself.
         if (handMovedInLastClientTick) {
             RENDER_SETTLE.noteBusy();
+            GrugLightSync.roomSettledAnswer(false);
             return false;
         }
-        return clientSettled(minecraft, simulated);
+        boolean framesSettled = clientSettled(minecraft, simulated);
+        // A hand or a frame that moved between the light comparison and this read makes the rest
+        // of the answer false, which neither advances nor restarts the light run; the next tick
+        // compares the light again, and a byte that moved since this one restarts it. A light
+        // packet applied between the reads is caught by the client's light queues or by the frames
+        // the change dirties, so it makes this answer false rather than passing early.
+        GrugLightSync.roomSettledAnswer(framesSettled);
+        return framesSettled;
     }
 
     /**
