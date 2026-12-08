@@ -3,6 +3,7 @@ package net.grug.minecraft.forge125;
 import net.grug.minecraft.core.GrugBlockRegion;
 import net.grug.minecraft.core.GrugCore;
 import net.grug.minecraft.core.GrugForcedNormalization;
+import net.grug.minecraft.core.GrugLightSweep;
 import net.grug.minecraft.core.GrugRenderSettle;
 import net.grug.minecraft.core.GrugSide;
 import net.grug.minecraft.core.GrugTestCamera;
@@ -1402,8 +1403,19 @@ public class Grug125ClientAdapter extends Grug125Adapter {
 
     @GrugGenerated("a joined client's own light sweep, which only the multiplayer job runs")
     public void relightClientRoom(int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
-        World world = ModLoader.getMinecraftInstance().theWorld;
+        Minecraft mc = ModLoader.getMinecraftInstance();
+        World world = mc.theWorld;
         Grug125Adapter.relightSweep(world, minX, minY, minZ, maxX, maxY, maxZ);
+        // The sweep writes the light a face is drawn from, and this version's light store tells the
+        // renderer nothing, so a section keeps the mesh it baked from the light the sweep replaced
+        // and a capture would read that stale one. Marking the sections the sweep could have moved
+        // makes the frame hook's force pass compile them before the next frame draws, and the
+        // settle wait is told the mesh is still owed, so the capture reads a frame drawn after the
+        // compile and not the one the buffer already held. See #2453 and #2370.
+        int reach = GrugLightSweep.REACH;
+        mc.renderGlobal.markBlocksForUpdate(
+                minX - reach, minY - reach, minZ - reach, maxX + reach, maxY + reach, maxZ + reach);
+        renderSettle.noteBusy();
     }
 
     /**
