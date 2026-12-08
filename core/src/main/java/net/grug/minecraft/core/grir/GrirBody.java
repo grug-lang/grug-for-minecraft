@@ -15,9 +15,9 @@ import java.util.Set;
 /**
  * Emits one method: the module body, or one function.
  *
- * <p>The module body's method is named {@link #GLOBALS}, which has a {@code $} that no grug name
- * may contain, so an export named {@code init} (as {@code mods/coverage} has) is its own method
- * rather than a duplicate of this one. Its frame is named {@code init_globals}, the name grug's
+ * <p>The module body's method is named {@link #GLOBALS_METHOD}, which has a {@code $} that no grug
+ * name may contain, so an export named {@code init} (as {@code mods/coverage} has) is its own
+ * method rather than a duplicate of this one. Its frame is named {@link #GLOBALS}, the name grug's
  * runtime error text pins for a failure while the members are initialized.
  *
  * <p>Every method wraps its body in a {@code try}/{@code catch} that turns any throwable into a
