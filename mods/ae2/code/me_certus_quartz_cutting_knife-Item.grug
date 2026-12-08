@@ -1,1 +1,15 @@
-# Certus Quartz Cutting Knife: ToolCertusQuartzCuttingKnife, a durability tool. Grug cannot set a stack size or a durability yet, so the item is registered as data only.
+# Certus Quartz Cutting Knife: ToolCertusQuartzCuttingKnife. Its right-click opens GuiQuartzKnife, a
+# 176 by 184 panel drawn from quartzknife.png with its title "Quartz Cutting Knife" at (8, 6) and the
+# reference's inventory label at (8, 91). The input and output slots at (94, 44) and (134, 44), the
+# name field at (24, 32) and the cutting itself live in the tool's own item data, so they are the
+# item-slot and text-field gap recorded in the port notes; the durability the reference gives the tool
+# waits with them.
+export use(ctx: ItemUseContext, player: Player, stack: ItemStack) {
+    layout: GUI = gui(r"assets/grug/textures/gui/quartzknife.png")
+    layout.set_size(176, 184)
+    ink: Color = Color.rgb(64, 64, 64)
+    layout.add_text("Quartz Cutting Knife", 8, 6, ink)
+    layout.add_text("Inventory", 8, 91, ink)
+    layout.add_player_inventory(8, 102, 8, 160)
+    layout.open_item(player, stack)
+}

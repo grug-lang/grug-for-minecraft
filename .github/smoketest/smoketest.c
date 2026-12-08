@@ -133,6 +133,7 @@ enum kind {
     K_ITEM_ENTITY,
     K_ENTITY,
     K_USE_CTX,
+    K_ITEM_USE_CTX,
     K_COLOR,
     K_GUI,
     K_DISPLAY_CTX,
@@ -689,6 +690,10 @@ static double player_x = 8.5, player_y = 65.0, player_z = 8.5;
 // positive looking down. TestTickContext.set_player_rotation turns them, and run_test puts them back
 // before every test, so the initializer is the reset's values too: a level view down +z.
 static double player_yaw = 0.0, player_pitch = 0.0;
+// Whether the test player holds sneak, which TestTickContext.set_sneaking sets and
+// ItemUseContext.is_sneaking reports. run_test clears it before every test, so a test that sneaks
+// leaves nothing for the next one.
+static bool player_sneaking = false;
 // The dimension the test player is in. The toy world is a Beta 1.7.3 world: the overworld and the
 // nether exist, and the end and every named datapack dimension do not, so TestTickContext.set_dimension
 // moves between the first two and answers false for the rest. run_test puts it back before every
@@ -994,6 +999,15 @@ static union grug_value TTC_set_player_rotation(ARGS) {
     return none();
 }
 REGISTER("TestTickContext", "set_player_rotation", TTC_set_player_rotation);
+// The sneak key, which ItemUseContext.is_sneaking reports and which the biometric card's encode and
+// the reference's sneak-only item behaviours read. run_test lets it up before every test.
+static union grug_value TTC_set_sneaking(ARGS) {
+    UNUSED;
+    if (!get_obj(a[1]._id, K_PLAYER)) return fail("TestTickContext.set_sneaking: not a Player");  // SMOKETEST_EXCL_BRANCH@2026-12-08T22:40Z: grug type-checks the player argument, so no test can pass another object and the refusal is untaken
+    player_sneaking = a[2]._bool;
+    return none();
+}
+REGISTER("TestTickContext", "set_sneaking", TTC_set_sneaking);
 // Whether every character of the first length bytes of text is one a resource location's namespace
 // holds, or, with path, one its path holds: the charset 1.20.6's ResourceLocation.tryBuild enforces
 // and GrugLevelKey.parse refuses a key outside of (#2262). A path's + is the encoded / of the form
@@ -2160,7 +2174,10 @@ REGISTER("BlockPos", "center", BlockPos_center);
 // does in the game. The hotbar selection never moves and nothing else about the player is modelled
 // (the hotbar keys and the use of items wait for a committed test that needs them).
 #define INV_SLOTS 36
-static struct inv_slot { bool has; uint64_t item; double count; } inv[INV_SLOTS];
+// A hand slot also carries its stack's data bag index plus one, as a block entity's slot does, so
+// the stack a test fills through Player.get_held_stack keeps what it wrote for the item's own use and
+// for the next read.
+static struct inv_slot { bool has; uint64_t item; double count; uint64_t data; } inv[INV_SLOTS];
 static union grug_value TTC_get_player(ARGS) { UNUSED; return id(new_obj(K_PLAYER)); }
 REGISTER("TestTickContext", "get_player", TTC_get_player);
 static union grug_value TTC_set_held_item(ARGS) {
@@ -2172,7 +2189,7 @@ static union grug_value TTC_set_held_item(ARGS) {
     // The game moves the equip height by at most 0.4 a tick, so the rise is three ticks; this host
     // counts eight frames rather than modelling the easing, which only makes the wait longer.
     if (!inv[0].has) world_written(8);
-    inv[0].has = true; inv[0].item = a[2]._id; inv[0].count = 1;
+    inv[0].has = true; inv[0].item = a[2]._id; inv[0].count = 1; inv[0].data = 0;  // a new stack has no data until something writes it, as set_item_in_slot
     return none();
 }
 REGISTER("TestTickContext", "set_held_item", TTC_set_held_item);
@@ -2180,7 +2197,7 @@ static union grug_value TTC_clear_held_item(ARGS) {
     UNUSED;
     if (!get_obj(a[1]._id, K_PLAYER)) return fail("TestTickContext.clear_held_item: not a Player");  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: grug type-checks the player argument, so no test can pass another object and the refusal is untaken
     if (inv[0].has) world_written(8);  // the hand eases back down, as above
-    inv[0].has = false; inv[0].count = 0;
+    inv[0].has = false; inv[0].count = 0; inv[0].data = 0;
     return none();
 }
 REGISTER("TestTickContext", "clear_held_item", TTC_clear_held_item);
@@ -5816,6 +5833,87 @@ static union grug_value BE_get_item_stack_in_slot(ARGS) {
 REGISTER("BlockEntity", "get_item_stack_in_slot", BE_get_item_stack_in_slot);
 
 // =============================================================================================
+// SECTION: Held stacks and item use
+// =============================================================================================
+// The stack in the test player's hand, as a live handle whose data is the hand's own bag. The bag is
+// made on the first read, as get_item_stack_in_slot makes a slot's, so a write through get_data here
+// is what the item's own use reads and what the next read answers.
+static uint64_t held_stack_handle(void) {
+    if (inv[0].data == 0) inv[0].data = (uint64_t)(new_item_data_store() - stores) + 1;
+    uint64_t st = new_obj(K_ITEM_STACK);
+    objs[st - 1].val = id(inv[0].item);
+    objs[st - 1].x = 0;  // a set_held_item stack is undamaged
+    objs[st - 1].y = inv[0].count;
+    objs[st - 1].seed = inv[0].data;
+    return st;
+}
+static union grug_value Player_get_held_stack(ARGS) {
+    UNUSED;
+    if (!get_obj(a[0]._id, K_PLAYER)) return fail("Player.get_held_stack: not a Player");  // SMOKETEST_EXCL_BRANCH@2026-12-08T22:40Z: grug type-checks the player argument, so no test can pass another object and the refusal is untaken
+    uint64_t o = new_obj(K_OPTION);
+    if (inv[0].has) {
+        uint64_t st = held_stack_handle();  // after new_obj, because it can move the object table
+        objs[o - 1].has = true;
+        objs[o - 1].val = id(st);
+    }
+    return id(o);
+}
+REGISTER("Player", "get_held_stack", Player_get_held_stack);
+// The one name the toy world knows the player by. A loader answers the name the player joined with;
+// the smoketest has one player, so the biometric card writes this name and a test compares the card
+// against Player.get_name rather than a literal.
+static const char* player_name = "Player";
+static union grug_value Player_get_name(ARGS) {
+    UNUSED;
+    if (!get_obj(a[0]._id, K_PLAYER)) return fail("Player.get_name: not a Player");  // SMOKETEST_EXCL_BRANCH@2026-12-08T22:40Z: grug type-checks the player argument, so no test can pass another object and the refusal is untaken
+    return str(player_name);
+}
+REGISTER("Player", "get_name", Player_get_name);
+// The context of an item's use(). It carries the mod store, which is how a portable cell publishes
+// the rows its screen shows into "portable/<player>" for GUI.add_item_view to read, and the sneak
+// key an item's behaviour reads.
+static union grug_value IUC_get_store(ARGS) {
+    UNUSED;
+    if (!get_obj(a[0]._id, K_ITEM_USE_CTX)) return fail("ItemUseContext.get_store: not an ItemUseContext");  // SMOKETEST_EXCL_BRANCH@2026-12-08T22:40Z: grug type-checks the context argument, so no test can pass another object and the refusal is untaken
+    return new_store_handle();
+}
+REGISTER("ItemUseContext", "get_store", IUC_get_store);
+static union grug_value IUC_is_sneaking(ARGS) {
+    UNUSED;
+    if (!get_obj(a[0]._id, K_ITEM_USE_CTX)) return fail("ItemUseContext.is_sneaking: not an ItemUseContext");  // SMOKETEST_EXCL_BRANCH@2026-12-08T22:40Z: grug type-checks the context argument, so no test can pass another object and the refusal is untaken
+    return boolean(player_sneaking);
+}
+REGISTER("ItemUseContext", "is_sneaking", IUC_is_sneaking);
+static uint64_t item_use_fn;
+static struct grug_file_info* item_file_of(const char* name) {
+    if (strncmp(name, "grug:", 5)) return NULL;  // a vanilla item has no script to run, which use_held_item reports as a stub
+    for (size_t i = 0; i < G.f.len; i++) {  // SMOKETEST_EXCL_BRANCH@2026-12-08T22:40Z: every committed item click names a grug item the tree declares, so the loop always returns from inside and its exit is never taken
+        struct grug_file_info* fi = &G.f.ptr[i];
+        if (fi->file_id == UINT64_MAX  // SMOKETEST_EXCL_BRANCH@2026-12-08T22:40Z: every file the tree holds has an id, so none is UINT64_MAX
+            || !fi->entity_type) continue;  // SMOKETEST_EXCL_BRANCH@2026-12-08T22:40Z: every file the tree holds has an entity type, so none is NULL
+        if (!strcmp(fi->entity_type, "Item") && !strcmp(fi->entity_name, name + 5)) return fi;
+    }
+    return NULL;  // SMOKETEST_EXCL_BRANCH@2026-12-08T22:40Z: a grug item with no Item script would take this, and every committed click names one that has a script
+}
+// Runs the held stack's own Item.use, as a loader does when a right-click reaches no block behaviour
+// of its own. Answers whether the item owns the click: a grug item with a use export answers true, and
+// an item with no script, a vanilla item or a grug item with no use export answers false, which leaves
+// the game's own right-click in place. A fresh entity per click loses member state, which is right for
+// the item data this models; the item's state lives in its stack.
+static bool run_held_item_use(uint64_t player) {
+    if (!inv[0].has) return false;
+    struct grug_file_info* fi = item_file_of(objs[inv[0].item - 1].str);
+    if (!fi) return false;
+    void* ent = grug_create_entity(g_state, fi->file_id);
+    uint64_t c = new_obj(K_ITEM_USE_CTX);
+    uint64_t st = held_stack_handle();
+    union grug_value args[3] = {id(c), id(player), id(st)};
+    bool ran = call_export(ent, item_use_fn, args, 3, NULL);
+    grug_deinit_entity(g_state, ent);
+    return ran;
+}
+
+// =============================================================================================
 // SECTION: Block use
 // =============================================================================================
 // use_block (use_block_effects-Test, use_block_faces-Test, decline_use-Test, decline_use_places-Test): a
@@ -5985,6 +6083,11 @@ static union grug_value use_block_click(const union grug_value a[], const char* 
         }
     }
     if (handled || !inv[0].has) return none();
+    // A held grug item that exports use owns the right-click of a block whose own use declined, as
+    // the game hands the click to the item after the block returns false. An item without a use
+    // export leaves the game's own placement in place below. The player is the same fresh handle the
+    // block's use took, since a block click is the test player's own.
+    if (run_held_item_use(new_obj(K_PLAYER))) return none();
     long at[3];
     face_step(face, p[0], p[1], p[2], at);
     // The held name is copied before any call that can create objects and move the object table.
@@ -6026,6 +6129,17 @@ static union grug_value TTC_use_block_face(ARGS) {
     return use_block_click(a, "use_block_face", (int)f);
 }
 REGISTER("TestTickContext", "use_block_face", TTC_use_block_face);
+// use_held_item: right-clicks the air with the held stack, which runs the stack's own Item.use the
+// way a click that reaches no block does. Only a grug item's use is modelled, so an empty hand, a
+// vanilla item or a grug item without a use export marks the run STUBBED rather than answering a
+// screen the item never opens.
+static union grug_value TTC_use_held_item(ARGS) {
+    UNUSED;
+    if (!get_obj(a[1]._id, K_PLAYER)) return fail("TestTickContext.use_held_item: not a Player");  // SMOKETEST_EXCL_BRANCH@2026-12-08T22:40Z: grug type-checks the player argument, so no test can pass another object and the refusal is untaken
+    if (!run_held_item_use(a[1]._id)) stubbed = true;  // an item with no use export is the game's own right-click, which this host does not model
+    return none();
+}
+REGISTER("TestTickContext", "use_held_item", TTC_use_held_item);
 
 // Display ticks (display_tick-Test, display_tick_undeclared-Test, display_tick_particle_toggle-Test,
 // expect_display_tick_*-Test, redstone_engine_particles-Test). The game's random display tick is the
@@ -7394,23 +7508,10 @@ static union grug_value GUI_add_text(ARGS) {
     return none();
 }
 REGISTER("GUI", "add_text", GUI_add_text);
-static union grug_value GUI_open(ARGS) {
-    UNUSED;
-    struct gui* gu = gui_of(a[0]._id, "GUI.open");
-    if (!gu) return none();  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: gui_of already raised for a non-GUI, so only another object type could take this
-    struct be* b = be_of(a[2]._id);
-    if (!b) return fail("GUI.open: not a live block entity");  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: grug never hands out a released block entity, so no committed test can pass one
-    for (size_t i = 0; i < gu->ngrids; i++)
-        for (long k = 0; k < 9; k++) {
-            long slot = (int32_t)((uint32_t)gu->grid_start[i] + (uint32_t)k);  // int addition wraps in Java
-            if (slot < 0 || slot >= (long)b->nslots)
-                return fail("GUI.open: The GUI uses slot %ld, but the block entity only has %zu inventory slots.", slot, b->nslots);
-        }
-    for (size_t i = 0; i < gu->nslots; i++) {
-        long slot = gu->slot_index[i];
-        if (slot < 0 || slot >= (long)b->nslots)
-            return fail("GUI.open: The GUI uses slot %ld, but the block entity only has %zu inventory slots.", slot, b->nslots);
-    }
+// The tail every screen open shares: a fitted panel takes its rows from the window, an item view
+// starts at the first row, and the screen becomes the open one. A block GUI passes its block entity's
+// handle, and an item screen passes none.
+static union grug_value gui_present(struct gui* gu, uint64_t be_handle) {
     // A terminal fits its item rows to the window the screen opens on, which is the reference's own
     // initGui: floor((height - fixed - reserved) / 18) rows, at least 3 and at most max_rows.
     if (gu->fit) {
@@ -7427,12 +7528,43 @@ static union grug_value GUI_open(ARGS) {
     screen_is_open = true;
     screen_kind = SCREEN_GUI;
     screen_gui = (size_t)(gu - guis);
-    screen_be = a[2]._id;
+    screen_be = be_handle;
     carried_has = false;
     mod_screen_close_open();
     return none();
 }
+static union grug_value GUI_open(ARGS) {
+    UNUSED;
+    struct gui* gu = gui_of(a[0]._id, "GUI.open");
+    if (!gu) return none();  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: gui_of already raised for a non-GUI, so only another object type could take this
+    struct be* b = be_of(a[2]._id);
+    if (!b) return fail("GUI.open: not a live block entity");  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: grug never hands out a released block entity, so no committed test can pass one
+    for (size_t i = 0; i < gu->ngrids; i++)
+        for (long k = 0; k < 9; k++) {
+            long slot = (int32_t)((uint32_t)gu->grid_start[i] + (uint32_t)k);  // int addition wraps in Java
+            if (slot < 0 || slot >= (long)b->nslots)
+                return fail("GUI.open: The GUI uses slot %ld, but the block entity only has %zu inventory slots.", slot, b->nslots);
+        }
+    for (size_t i = 0; i < gu->nslots; i++)
+        if (gu->slot_index[i] < 0 || gu->slot_index[i] >= (int32_t)b->nslots)
+            return fail("GUI.open: The GUI shows slot %d, but the block entity only has %zu inventory slots.", gu->slot_index[i], b->nslots);
+    return gui_present(gu, a[2]._id);
+}
 REGISTER("GUI", "open", GUI_open);
+// GUI.open_item: a screen an item opens for itself, such as the portable cell's. It has no block
+// entity, so it binds no machine slot and holds no crafting grid; the item's own rows reach the view
+// through a mod store list the item's use publishes. The window fit, the view scroll reset and the
+// open screen are the same as a block GUI's.
+static union grug_value GUI_open_item(ARGS) {
+    UNUSED;
+    struct gui* gu = gui_of(a[0]._id, "GUI.open_item");
+    if (!gu) return none();  // SMOKETEST_EXCL_BRANCH@2026-12-08T22:40Z: gui_of already raised for a non-GUI, so only another object type could take this
+    if (!get_obj(a[2]._id, K_ITEM_STACK)) return fail("GUI.open_item: not an item stack");  // SMOKETEST_EXCL_BRANCH@2026-12-08T22:40Z: grug type-checks the stack argument, so no test can pass another object and the refusal is untaken
+    if (gu->ngrids > 0 || gu->nslots > 0)
+        return fail("GUI.open_item: An item screen has no block entity, so it cannot bind machine slots or a crafting grid.");  // SMOKETEST_EXCL_BRANCH@2026-12-08T22:40Z: no committed item screen binds one, because an item has no inventory for add_slot to name
+    return gui_present(gu, 0);
+}
+REGISTER("GUI", "open_item", GUI_open_item);
 static union grug_value GUI_set_size(ARGS) {
     UNUSED;
     struct gui* gu = gui_of(a[0]._id, "GUI.set_size");
@@ -11498,6 +11630,7 @@ static int run_test(const char* label, uint64_t file_id, uint64_t tick_fn, uint6
     cur_test_mod = mod_of_file(file_id);
     player_x = origin_x; player_y = origin_y - 3.0 - (double)1.62F; player_z = origin_z;
     player_yaw = 0.0; player_pitch = 0.0;
+    player_sneaking = false;
     player_dimension = "overworld";
     int rc = 0;
     // The mod's server root is made after the store is cleared and before the test's own init, so a
@@ -11725,6 +11858,7 @@ int main(int argc, char** argv) {
     build_toy_recipes();
     G.block_init = grug_get_on_fn_id(g_state, "Block", "init");
     block_use_fn = grug_get_on_fn_id(g_state, "Block", "use");
+    item_use_fn = grug_get_on_fn_id(g_state, "Item", "use");
     block_placed_fn = grug_get_on_fn_id(g_state, "Block", "placed");
     block_break_fn = grug_get_on_fn_id(g_state, "Block", "on_break");
     block_shape_fn = grug_get_on_fn_id(g_state, "Block", "shape");

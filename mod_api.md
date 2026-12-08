@@ -81,6 +81,7 @@ export tick()
 
 ## Item
 export init()
+export use(ctx: ItemUseContext, player: Player, stack: ItemStack)
 
 ## Overlay
 export click(ctx: OverlayClickContext)
@@ -207,6 +208,7 @@ File.open(root: resource) File
 .add_slot(slot: number, x: number, y: number)
 .add_text(text: string, x: number, y: number, color: Color)
 .open(player: Player, block_entity: BlockEntity)
+.open_item(player: Player, stack: ItemStack)
 .set_size(width: number, height: number)
 .set_terminal_size(width: number, base_height: number, reserved_space: number, max_rows: number)
 
@@ -220,6 +222,10 @@ File.open(root: resource) File
 ## ItemStack
 .get_burn_time() number
 .get_data() Store
+
+## ItemUseContext
+.get_store() Store
+.is_sneaking() bool
 
 ## Level
 .count_item_entities(x: number, y: number, z: number, radius: number) number
@@ -377,6 +383,8 @@ Option.new() Option[$Value]
 
 ## Player
 .get_held_item() Option[Item]
+.get_held_stack() Option[ItemStack]
+.get_name() string
 .pitch() number
 .position() Vec3
 .yaw() number
@@ -563,6 +571,7 @@ String.trim(text: string) string
 .set_nbt_number(block_entity: BlockEntity, path: string, type: string, value: number)
 .set_player_position(x: number, y: number, z: number)
 .set_player_rotation(yaw: number, pitch: number)
+.set_sneaking(player: Player, sneaking: bool)
 .spawn_mob(level: Level, id: string, x: number, y: number, z: number)
 .spawn_world_mob(level: Level, id: string, x: number, y: number, z: number)
 .stall(milliseconds: number)
@@ -570,6 +579,7 @@ String.trim(text: string) string
 .tick_level(level: Level, ticks: number) number
 .use_block(level: Level, x: number, y: number, z: number)
 .use_block_face(level: Level, x: number, y: number, z: number, face: number)
+.use_held_item(player: Player)
 .world_overlay_drawn() bool
 .world_settled() bool
 

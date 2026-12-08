@@ -1359,6 +1359,30 @@
 					"name": "init",
 					"description": "Called once at registration time to declare the item's assets.",
 					"engine_called": true
+				},
+				{
+					"name": "use",
+					"description": "Called when a player right-clicks while this item is in their hand, at the air or at a block whose own `use` declined the click. It runs on the server, and on a version whose client predicts a click it runs there too as that prediction. `stack` is the stack in the hand, so `stack.get_data` is the item's own data, which an item that keeps its state in its stack reads and writes here. A screen an item opens is opened with `GUI.open_item`, because an item has no block entity for `GUI.open`. An item without this export keeps the game's own right-click: the game places it when it is a block item, and does nothing for an item with no behaviour of its own.",
+					"parameters": [
+						{
+							"name": "ctx",
+							"type": {
+								"name": "ItemUseContext"
+							}
+						},
+						{
+							"name": "player",
+							"type": {
+								"name": "Player"
+							}
+						},
+						{
+							"name": "stack",
+							"type": {
+								"name": "ItemStack"
+							}
+						}
+					]
 				}
 			]
 		},
@@ -2528,6 +2552,23 @@
 						}
 					]
 				},
+				"open_item": {
+					"description": "Opens the dynamically built GUI for the player from an item rather than a block entity, which is how a tool such as the portable cell shows a screen of its own. `stack` is the stack the screen belongs to, so the host keeps the screen tied to the hand that holds it, and a screen opened this way declares no machine slots: `add_slot` and `add_crafting_grid` bind a block entity's inventory, which an item does not have, so `open_item` refuses a GUI that uses them. An item's own data is a `Store` through `ItemStack.get_data`, and a list an item shows in an item view is published by the item into the store `ItemUseContext.get_store` answers.",
+					"parameters": [
+						{
+							"name": "player",
+							"type": {
+								"name": "Player"
+							}
+						},
+						{
+							"name": "stack",
+							"type": {
+								"name": "ItemStack"
+							}
+						}
+					]
+				},
 				"set_size": {
 					"description": "Sets the panel's size in GUI pixels, the width by the height, for the screen `open` shows. The panel is centered in the window, and a screen that draws its own texture at a non-default size declares that size here, so its texts, its slots and its player inventory keep the positions the reference draws them at. Both are whole numbers from 1 to 4096. A GUI that never calls this opens at 176 by 166, the size of a vanilla container screen.",
 					"parameters": [
@@ -2629,6 +2670,23 @@
 					"description": "The data this stack carries, as a Store: the same numbered rows and lists of records get_store answers for a mod, so a cell's contents or an item's tag are written and read with the Store methods. The data belongs to the stack, not to the mod, and it moves only as far as the stack itself does, so a cell lifted out of a drive keeps what it held. An item with data is still keyed by its item and damage alone in the host's inventories, so two stacks that differ only in their data collide until the item key takes the data in, which #967 tracks.",
 					"return_type": {
 						"name": "Store"
+					}
+				}
+			}
+		},
+		"ItemUseContext": {
+			"description": "The context of an item's use(), passed to it. A context is only valid while its use() call is running: saving it in a member variable and using it later is refused.",
+			"methods": {
+				"get_store": {
+					"description": "The calling mod's own store, the same rows `get_store` answers for a block entity or a test. An item is not a block entity, so this is how an item that keeps a list for its screen, such as a portable cell's contents, publishes that list where `GUI.add_item_view` reads it.",
+					"return_type": {
+						"name": "Store"
+					}
+				},
+				"is_sneaking": {
+					"description": "Whether the player is holding sneak while they right-click, which is how the reference's biometric card tells an encode from an ordinary click.",
+					"return_type": {
+						"name": "bool"
 					}
 				}
 			}
@@ -4457,6 +4515,23 @@
 								"name": "Item"
 							}
 						]
+					}
+				},
+				"get_held_stack": {
+					"description": "The stack in the player's selected hotbar slot, or an empty Option for an empty hand. Unlike `get_held_item` this is the whole stack, so a mod reads its damage, its count and its `get_data`, which is where a portable cell's contents live. A stack written through this handle changes the stack in the hand, so a test fills an item's data in the hand the same way a slot's stack is filled.",
+					"return_type": {
+						"name": "Option",
+						"generics": [
+							{
+								"name": "ItemStack"
+							}
+						]
+					}
+				},
+				"get_name": {
+					"description": "The player's name, which is the identity a server knows them by. The game's own profile also holds a UUID, which this API does not expose, so a mod compares names where the reference compares profiles; the biometric card's owner and the security terminal's owner are such names. A dedicated server answers the name the player joined with, and a single-player game the name the player chose.",
+					"return_type": {
+						"name": "string"
 					}
 				},
 				"pitch": {
@@ -7303,6 +7378,23 @@
 						}
 					]
 				},
+				"set_sneaking": {
+					"description": "Test only: holds sneak down or lets it up for the player the test runs as, which is what `ItemUseContext.is_sneaking` reports and what a sneak-only item behaviour reads, such as the biometric card's encode. The runner puts the player's sneak back where it found it when the test ends. Every loader's client supports it and a dedicated server's test player does too.",
+					"parameters": [
+						{
+							"name": "player",
+							"type": {
+								"name": "Player"
+							}
+						},
+						{
+							"name": "sneaking",
+							"type": {
+								"name": "bool"
+							}
+						}
+					]
+				},
 				"spawn_mob": {
 					"description": "Test only: creates the mob the saved id names (the id the game writes in a world save: \"Zombie\", \"Creeper\", \"Pig\", \"Squid\" and the like) at the specified coordinates in the Level and adds it to the world, as the game's own spawner does after it passes its checks. It does not check that the spawner would allow the mob there, and it adds whatever the id names; an id that is not a mob reports an error. Only legal on the context tick() was passed, while that call is running: a context saved for later is refused.",
 					"parameters": [
@@ -7481,6 +7573,17 @@
 							"name": "face",
 							"type": {
 								"name": "number"
+							}
+						}
+					]
+				},
+				"use_held_item": {
+					"description": "Test only: right-clicks the air with the stack in the player's hand, which is how a test runs an item's own use when the click reaches no block. The held item's `Item.use` export runs with that stack, so a screen it opens is the screen the click opens, with the same panel size and item rows as one a block opens. Only a grug item's own use is modelled: a click with an item that exports none reports that this host has nothing to run. Only legal on the context tick() was passed, while that call is running: a context saved for later is refused.",
+					"parameters": [
+						{
+							"name": "player",
+							"type": {
+								"name": "Player"
 							}
 						}
 					]
