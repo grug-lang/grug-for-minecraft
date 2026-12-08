@@ -2,6 +2,9 @@ package net.grug.minecraft.core;
 
 import net.grug.minecraft.grug.Grug;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /**
  * The give host functions' path from a script to the player, in one place, so the process that runs
  * the script and the process that holds the player give the same way (#1099).
@@ -17,7 +20,8 @@ import net.grug.minecraft.grug.Grug;
  * same game and mods, so the give names an item rather than a place in a list: two lists can index
  * the same item differently, and an index would then give the wrong item with no error. A version
  * whose names are not unique, such as 1.2.5's eleven music discs or a lit block and its unlit twin,
- * is named by its place among the items of that name as well, which {@link #giveName} counts.
+ * is named by its place among the items of that name as well, which {@link #giveName} counts, and a
+ * name whose own text ends in a place is escaped with one so it is not read as another item's.
  */
 public final class GrugGiveCalls {
     @net.grug.minecraft.grug.GrugGenerated("utility class: never instantiated")
@@ -147,7 +151,13 @@ public final class GrugGiveCalls {
      * list's order, which both processes build from the same game and mods, so it tells those items
      * apart even when the two lists index them differently (#1099). A name only one item answers
      * keeps no count, which is every item of every version with a registry key, so its message is
-     * the one it always was.
+     * the one it always was, except a name that already ends in a place, which the next paragraph
+     * covers.
+     *
+     * <p>An item's own name that ends in a place, such as {@code item.record#1}, is given a place
+     * of its own even when no other item answers that name: {@link #itemNamed} reads a trailing
+     * place as the occurrence it names, and the extra place keeps the literal item reachable
+     * instead of letting its name silently name a different item (#3053).
      */
     static String giveName(ModLoaderAdapter adapter, Object item) {
         String name = adapter.itemName(item);
@@ -173,10 +183,79 @@ public final class GrugGiveCalls {
                 before++;
             }
         }
-        if (!found || total < 2) {
+        if (!found) {
+            return name;
+        }
+        if (total < 2 && placeOf(name) < 0) {
             return name;
         }
         return name + "#" + before;
+    }
+
+    /**
+     * The place an occurrence suffix names, or -1 when {@code name} has none. The suffix is the
+     * last {@code #} followed by one or more digits of a non-negative int, so a name that holds a
+     * {@code #} any other way, or a run of digits too long for an int, is only a name. {@link
+     * #giveName} reads this to escape a literal name that would otherwise be read as an occurrence,
+     * and {@link #itemIndexNamed} reads it to choose the occurrence.
+     */
+    static int placeOf(String name) {
+        int hash = name.lastIndexOf('#');
+        if (hash < 0 || hash + 1 == name.length()) {
+            return -1;
+        }
+        int place = 0;
+        for (int index = hash + 1; index < name.length(); index++) {
+            char digit = name.charAt(index);
+            if (digit < '0' || digit > '9') {
+                return -1;
+            }
+            int value = digit - '0';
+            if (place > (Integer.MAX_VALUE - value) / 10) {
+                // A run of digits too long for an int is part of a literal name, not a place.
+                return -1;
+            }
+            place = place * 10 + value;
+        }
+        return place;
+    }
+
+    /**
+     * The index in {@code names} of the item a give name addresses, or -1 when the list has none. A
+     * null entry is an empty slot in a loader's list, which answers no name.
+     *
+     * <p>The occurrence suffix is read before the whole name, because it exists exactly for the
+     * names several items share: {@code item.record#1} is the second item named {@code
+     * item.record}, even when some item is literally named {@code item.record#1} (#3053). {@link
+     * #giveName} escapes a literal name that ends in a place, so that item keeps a name of its own.
+     * A name with no occurrence suffix is the item's whole name, and a place past the last item of
+     * that name is no item, which the caller reports rather than giving some other item.
+     */
+    static int itemIndexNamed(List<String> names, String itemName) {
+        if (itemName == null) {
+            return -1;
+        }
+        int place = placeOf(itemName);
+        if (place >= 0) {
+            String name = itemName.substring(0, itemName.lastIndexOf('#'));
+            int seen = 0;
+            for (int index = 0; index < names.size(); index++) {
+                if (!name.equals(names.get(index))) {
+                    continue;
+                }
+                if (seen == place) {
+                    return index;
+                }
+                seen++;
+            }
+            return -1;
+        }
+        for (int index = 0; index < names.size(); index++) {
+            if (itemName.equals(names.get(index))) {
+                return index;
+            }
+        }
+        return -1;
     }
 
     /**
@@ -184,46 +263,18 @@ public final class GrugGiveCalls {
      * scan compares names, not objects, because the name is the whole of what a client can send:
      * the item object lives in one process and the server's copy is its own.
      *
-     * <p>An item whose own name is the whole message wins over a message that reads as a name and a
-     * place, so a version whose names can hold a {@code #} still finds that item. Otherwise the
-     * part after the last {@code #} is the place among the items of that name that {@link
-     * #giveName} counted, and an item that is not there is null, which the caller reports rather
-     * than giving some other item.
+     * <p>Which name that is, and which item it addresses, is {@link #itemIndexNamed}'s rule, so the
+     * choice is a pure function of the names and is unit-tested apart from a game.
      */
     static Object itemNamed(ModLoaderAdapter adapter, String itemName) {
-        if (itemName == null) {
-            return null;
-        }
         int count = adapter.itemCount();
+        List<String> names = new ArrayList<>(count);
         for (int index = 0; index < count; index++) {
             Object candidate = adapter.itemByIndex(index);
-            if (candidate != null && itemName.equals(adapter.itemName(candidate))) {
-                return candidate;
-            }
+            names.add(candidate == null ? null : adapter.itemName(candidate));
         }
-        int hash = itemName.lastIndexOf('#');
-        if (hash < 0) {
-            return null;
-        }
-        int place;
-        try {
-            place = Integer.parseInt(itemName.substring(hash + 1));
-        } catch (NumberFormatException notAPlace) {
-            return null;
-        }
-        String name = itemName.substring(0, hash);
-        int seen = 0;
-        for (int index = 0; index < count; index++) {
-            Object candidate = adapter.itemByIndex(index);
-            if (candidate == null || !name.equals(adapter.itemName(candidate))) {
-                continue;
-            }
-            if (seen == place) {
-                return candidate;
-            }
-            seen++;
-        }
-        return null;
+        int index = itemIndexNamed(names, itemName);
+        return index < 0 ? null : adapter.itemByIndex(index);
     }
 
     /**

@@ -17,6 +17,7 @@ import java.io.PrintStream;
 import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
@@ -315,17 +316,50 @@ class GrugGiveCallsTest {
     }
 
     @Test
-    void anItemsOwnNameThatReadsAsANameAndAPlaceIsFoundAsItself() {
+    void anOccurrenceNameIsTheOccurrenceEvenWhenAnItemIsLiterallyNamedThat() {
         Items items = new Items();
+        Object first = items.add("item.record");
+        Object second = items.add("item.record");
         Object literal = items.add("item.record#1");
-        items.add("item.record");
-        items.add("item.record");
+        ModLoaderAdapter adapter = items.adapter();
 
-        // A version whose names can hold a # names an item that way, and its own name is what a
-        // give of it carries because no other item answers that name, so it is found as itself
-        // rather than as the second disc.
-        assertEquals("item.record#1", GrugGiveCalls.giveName(items.adapter(), literal));
-        assertEquals(literal, GrugGiveCalls.itemNamed(items.adapter(), "item.record#1"));
+        // The occurrence form exists because the discs share a name, so item.record#1 is the
+        // second disc even when an item is literally named item.record#1. A literal name that
+        // ends in a place is escaped with its own place instead, so the item is still reachable
+        // and its own give name does not silently name another item.
+        Object named = GrugGiveCalls.itemNamed(adapter, "item.record#1");
+        assertTrue(
+                named == second,
+                "item.record#1 names the second disc, not the item literally named item.record#1");
+        assertEquals("item.record#1#0", GrugGiveCalls.giveName(adapter, literal));
+        assertEquals(literal, GrugGiveCalls.itemNamed(adapter, "item.record#1#0"));
+        assertEquals(first, GrugGiveCalls.itemNamed(adapter, "item.record"));
+    }
+
+    @Test
+    void theNameChoiceReadsAPlaceBeforeALiteralName() {
+        List<String> names =
+                Arrays.asList("item.record", null, "item.record", "item.record#1", "item.record#x");
+
+        // Index 0 is the first record, index 2 the second, index 3 the item literally named
+        // item.record#1, and index 4 one whose # is not a place. The place is read first, so
+        // item.record#1 is index 2 even though index 3 has that whole name; the escaped name
+        // giveName writes for index 3 reads that whole name as the base of its own place.
+        assertEquals(2, GrugGiveCalls.itemIndexNamed(names, "item.record#1"));
+        assertEquals(0, GrugGiveCalls.itemIndexNamed(names, "item.record"));
+        assertEquals(0, GrugGiveCalls.itemIndexNamed(names, "item.record#0"));
+        assertEquals(3, GrugGiveCalls.itemIndexNamed(names, "item.record#1#0"));
+        assertEquals(4, GrugGiveCalls.itemIndexNamed(names, "item.record#x"));
+
+        // A place past the last item of the name, a name with no # that is not listed, the empty
+        // name, a place that is no number, a negative place, and no message at all are no item.
+        assertEquals(-1, GrugGiveCalls.itemIndexNamed(names, "item.record#2"));
+        assertEquals(-1, GrugGiveCalls.itemIndexNamed(names, "minecraft:stone"));
+        assertEquals(-1, GrugGiveCalls.itemIndexNamed(names, ""));
+        assertEquals(-1, GrugGiveCalls.itemIndexNamed(names, "item.record#"));
+        assertEquals(-1, GrugGiveCalls.itemIndexNamed(names, "item.record#-1"));
+        assertEquals(-1, GrugGiveCalls.itemIndexNamed(names, "#0"));
+        assertEquals(-1, GrugGiveCalls.itemIndexNamed(names, null));
     }
 
     @Test
