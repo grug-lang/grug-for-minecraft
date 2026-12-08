@@ -12,7 +12,6 @@ import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.ornithemc.osl.lifecycle.api.client.MinecraftInstance;
 
-import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.io.InputStream;
@@ -316,12 +315,12 @@ public final class GrugSheets {
             int height = Math.min(TILE, image.getHeight());
             int x = (slot.index() % 16) * TILE;
             int y = (slot.index() / 16) * TILE;
-            Graphics2D graphics = images.get(slot.sheet()).createGraphics();
-            try {
-                graphics.drawImage(image, x, y, x + width, y + height, 0, 0, width, height, null);
-            } finally {
-                graphics.dispose();
-            }
+            // The pixels are copied as they are, not drawn: a draw composites, and compositing a
+            // half-transparent pixel onto a transparent tile changes its colour by a part in 255
+            // (150,136,114 at alpha 34 comes back as 150,135,113). The game draws a flat icon with
+            // the colour it reads and ignores the alpha, so that part would show in a capture.
+            int[] pixels = image.getRGB(0, 0, width, height, null, 0, width);
+            images.get(slot.sheet()).setRGB(x, y, width, height, pixels, 0, width);
         }
 
         void upload(TextureManager manager) {
