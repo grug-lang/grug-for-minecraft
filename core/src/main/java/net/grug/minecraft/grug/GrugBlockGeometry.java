@@ -1,5 +1,6 @@
 package net.grug.minecraft.grug;
 
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.Set;
 
@@ -55,7 +56,11 @@ public final class GrugBlockGeometry {
             GrugFrameGeometry geometry;
             try {
                 if (entityHandle != 0) {
-                    callExport(entityHandle, frameRenderFnId, GrugRenderPass.context());
+                    callExport(
+                            entityHandle,
+                            frameRenderFnId,
+                            GrugEntityType.RenderContext,
+                            GrugRenderPass.context());
                 }
             } finally {
                 geometry = GrugRenderPass.closeFrame();
@@ -64,6 +69,116 @@ public final class GrugBlockGeometry {
         } finally {
             GrugStateLock.unlock();
         }
+    }
+
+    /**
+     * Draws the frame pass of a block entity that declared its own render bounds, after asking its
+     * {@code render_bounds()} which volumes that pass covers.
+     *
+     * <p>The declaration is asked every frame rather than cached, because what a mark draws depends
+     * on its state: a mark whose box is unset declares the box, and one that is not powered
+     * declares no ray. A declaration runs as a pass of its own, so the script cannot mix declaring
+     * with drawing: {@code declare} is legal only in {@code render_bounds()}, and a draw is legal
+     * only in {@code render_frame()}.
+     *
+     * <p>The frame pass runs only when the union of the declared volumes is in view, which is what
+     * lets a mark behind the camera draw a box that surrounds it. A pass that declared nothing has
+     * no volume and is not run, so a block that has nothing to draw this frame costs a declaration
+     * instead of a frame pass, and draws nothing even with the block itself on screen.
+     *
+     * <p>This is the same work the loader does with {@link GrugRenderBounds#visible}, in one place
+     * so every loader decides the same way. A loader that culled the entity by its own native hook
+     * before calling this needs no second look here, but the test is cheap and keeps the answer in
+     * one place.
+     *
+     * @param boundsFnId the id of the {@code render_bounds} export, or {@link
+     *     Grug#INVALID_GRUG_EXPORT_FN_ID} when the script has none, which declares nothing
+     * @param blockX the block's world position, which moves the declared union into the world
+     * @param view the frame's planes and eye, or {@link GrugRenderBounds.View#EVERYTHING} for a
+     *     host with no camera
+     * @return the stacks, models, liquids and boxes the frame pass drew, or an empty geometry when
+     *     the pass declared no volume in view and was not run
+     */
+    @GrugGenerated(
+            "running render_bounds() and then render_frame() needs a live grug entity; the union"
+                    + " and the visibility decision it turns on are GrugRenderPassTest and"
+                    + " GrugRenderBoundsTest, and the cull itself is the game test")
+    public static GrugFrameGeometry drawFrame(
+            long entityHandle,
+            long boundsFnId,
+            long frameRenderFnId,
+            double partialTick,
+            double cameraYaw,
+            double blockX,
+            double blockY,
+            double blockZ,
+            GrugRenderBounds.View view) {
+        GrugStateLock.lock();
+        try {
+            GrugRenderBounds.Box union =
+                    runBoundsPass(entityHandle, boundsFnId, blockX, blockY, blockZ);
+            if (union == null || !GrugRenderBounds.visible(view, union)) {
+                return new GrugFrameGeometry(Collections.emptyList());
+            }
+            GrugRenderPass.openFrame(partialTick, cameraYaw);
+            GrugFrameGeometry geometry;
+            try {
+                if (entityHandle != 0) {
+                    callExport(
+                            entityHandle,
+                            frameRenderFnId,
+                            GrugEntityType.RenderContext,
+                            GrugRenderPass.context());
+                }
+            } finally {
+                geometry = GrugRenderPass.closeFrame();
+            }
+            return geometry;
+        } finally {
+            GrugStateLock.unlock();
+        }
+    }
+
+    /**
+     * The union of the volumes {@code entityHandle}'s {@code render_bounds()} declared, in world
+     * space, or null when it declared none.
+     *
+     * <p>This is what a loader that can ask the game to cull a block entity by a larger box does:
+     * 1.20.6 answers its {@code getRenderBoundingBox()} from this, so the game visits the entity
+     * while any part of the declared volume is in view. It runs a bounds pass of its own, so it is
+     * asked at most once per frame per block entity by such a loader, and never by one that tests
+     * the union through {@link #drawFrame}'s view instead.
+     */
+    public static GrugRenderBounds.Box renderBounds(
+            long entityHandle, long boundsFnId, double blockX, double blockY, double blockZ) {
+        GrugStateLock.lock();
+        try {
+            return runBoundsPass(entityHandle, boundsFnId, blockX, blockY, blockZ);
+        } finally {
+            GrugStateLock.unlock();
+        }
+    }
+
+    /** Runs a bounds pass and moves its union into the world, under the state lock. */
+    @GrugGenerated(
+            "asking render_bounds() for its declaration needs a live grug entity; a JVM test"
+                    + " reaches only the no-entity arm through renderBounds")
+    private static GrugRenderBounds.Box runBoundsPass(
+            long entityHandle, long boundsFnId, double blockX, double blockY, double blockZ) {
+        GrugRenderPass.openBounds();
+        GrugRenderBounds.Box union;
+        try {
+            if (entityHandle != 0) {
+                callExport(
+                        entityHandle,
+                        boundsFnId,
+                        GrugEntityType.RenderBoundsContext,
+                        GrugRenderPass.boundsContext());
+            }
+        } finally {
+            union = GrugRenderPass.closeBounds();
+        }
+        return union == null ? null : union.moved(blockX, blockY, blockZ);
     }
 
     /**
@@ -107,7 +222,12 @@ public final class GrugBlockGeometry {
                 // native side a null entity pointer.
                 ranRender = false;
                 if (entityHandle != 0) {
-                    ranRender = callExport(entityHandle, renderFnId, GrugRenderPass.context());
+                    ranRender =
+                            callExport(
+                                    entityHandle,
+                                    renderFnId,
+                                    GrugEntityType.RenderContext,
+                                    GrugRenderPass.context());
                 }
             } finally {
                 geometry = GrugRenderPass.close();
@@ -151,15 +271,14 @@ public final class GrugBlockGeometry {
                     + " invalid while mod_api.json declares render and render_frame: exercising"
                     + " either needs a live grug entity")
     private static boolean callExport(
-            long entityHandle, long exportFnId, GrugRenderPass.Context context) {
+            long entityHandle, long exportFnId, GrugEntityType contextType, Object context) {
         if (exportFnId == Grug.INVALID_GRUG_EXPORT_FN_ID) {
             return false;
         }
 
         GrugEntities.withFreshOwner(
                 () -> {
-                    long contextHandle =
-                            GrugEntities.addEntity(GrugEntityType.RenderContext, context);
+                    long contextHandle = GrugEntities.addEntity(contextType, context);
                     try {
                         Grug.callExportFn(entityHandle, exportFnId, contextHandle);
                     } finally {

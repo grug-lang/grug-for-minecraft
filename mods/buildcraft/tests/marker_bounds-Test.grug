@@ -1,0 +1,135 @@
+# The Land Mark's red box and blue rays are culled on their own extent, not on the mark that draws
+# them (#2453). The reference makes each laser an EntityBlock whose size spans it, so a camera inside
+# a marked area still sees the box while the origin mark that draws it stands behind the camera.
+# This fixture is a three-axis group around the player: the origin mark is five blocks west, one
+# behind and one below the eye, so it is out of view and the camera is inside the area it marks, and
+# the three vectors reach past the eye on every axis. The crop looks level along +z, so the box's far
+# top and bottom edges cross it as two red lines while no mark is in the frame: the origin, the x and
+# the y marks stand behind the camera, and the z mark is far enough west to fall left of the crop.
+# Under the old culling the origin mark was the only one that drew the box, so a camera inside the
+# area saw no box at all, and this golden is that defect's proof.
+ox: number = 0
+oy: number = 0
+oz: number = 0
+
+# The origin mark, whose saved table the frame pass draws the box from.
+origin_marker: Option[BlockEntity] = Option.new()
+
+# Where the run is: 0 waiting for the click to link the group, 1 once it exists.
+step: number = 0
+waited: number = 0
+
+# How many runner ticks in a row the world has answered settled. See the hold in tick().
+settled_ticks: number = 0
+
+# Whether the wall has been meshed again from the settled light yet.
+remeshed: bool = false
+
+export init(ctx: TestInitContext) {
+    # The room and the group's light settle on conditions of their own; this only bounds the run.
+    ctx.set_max_ticks(2400)
+}
+
+export tick(ctx: TestTickContext) {
+    if me.is_reference() {
+        # The reference's own EntityBlocks are the behaviour this pins, so its run has no fixture to
+        # build here: its marker only stands on a full cube and the crop would need a wall per mark.
+        return
+    }
+    if ctx.current_tick() == 0 {
+        _setup(ctx)
+        ctx.not_done()
+        return
+    }
+
+    if step == 0 {
+        if not origin_marker.has() or ctx.client_saved_number(origin_marker.unwrap(), "linked") == 0 {
+            waited = waited + 1
+            ctx.assert(waited < 100, "A right click on the origin mark should link the markers on its three axes.")
+            ctx.not_done()
+            return
+        }
+        step = 1
+        ctx.not_done()
+        return
+    }
+
+    if not ctx.world_settled() {
+        # The marks emit light and the room's wall has to be drawn from it. See coverage_render and
+        # #257 for why one settled answer is not enough.
+        settled_ticks = 0
+        ctx.not_done()
+        return
+    }
+    if settled_ticks < 5 {
+        settled_ticks = settled_ticks + 1
+        ctx.not_done()
+        return
+    }
+    if not remeshed {
+        _force_remesh(ctx)
+        remeshed = true
+        ctx.not_done()
+        return
+    }
+    if not ctx.world_settled() {
+        # Waiting for the wall's mesh to be made again from the settled light. See #259 and #804.
+        ctx.not_done()
+        return
+    }
+
+    ctx.assert(ctx.client_saved_number(origin_marker.unwrap(), "x_max") == ox + 8, "The group should span the x mark.")
+    ctx.assert(ctx.client_saved_number(origin_marker.unwrap(), "y_max") == oy + 4, "The group should span the y mark.")
+    ctx.assert(ctx.client_saved_number(origin_marker.unwrap(), "z_max") == oz + 7, "The group should span the z mark.")
+    ctx.screenshot().equals(r"screenshots/marker_bounds", 400, 120, 880, 600)
+}
+
+local _setup(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+
+    # The default room is far too small to hold the marked area, so ask for one that does.
+    ctx.set_box_radius(12)
+
+    origin: Vec3 = ctx.get_origin()
+    ox = Math.floor(origin.x())
+    oy = Math.floor(origin.y() - 2.88) - 1
+    oz = Math.floor(origin.z())
+
+    # The origin mark stands five west, one south and one below the eye, so a camera inside the
+    # marked area has it behind: only the box's far face is on screen. The vectors put the east,
+    # north and south faces past the eye, so the camera is inside the area. A stone block under every
+    # mark is what the reference's landing check needs, and it keeps the group's light off the floor.
+    _support(level, ox - 5, oy, oz - 1)
+    _support(level, ox + 8, oy, oz - 1)
+    _support(level, ox - 5, oy + 4, oz - 1)
+    _support(level, ox - 5, oy, oz + 7)
+
+    _place_marker(level, ox - 5, oy, oz - 1)
+    _place_marker(level, ox + 8, oy, oz - 1)
+    _place_marker(level, ox - 5, oy + 4, oz - 1)
+    _place_marker(level, ox - 5, oy, oz + 7)
+
+    origin_opt: Option[BlockEntity] = level.get_block_entity(ox - 5, oy, oz - 1)
+    ctx.assert(origin_opt.has(), "The origin mark should have a block entity.")
+    origin_marker.set(origin_opt.unwrap())
+
+    ctx.use_block(level, ox - 5, oy, oz - 1)
+}
+
+local _place_marker(level: Level, x: number, y: number, z: number) {
+    level.place_block(x, y, z, "grug:marker")
+}
+
+local _support(level: Level, x: number, y: number, z: number) {
+    level.place_block(x, y - 1, z, "minecraft:stone")
+}
+
+# Meshes the room's wall again from the settled light by changing one block and putting it back. The
+# swapped block is the south wall's west end, left of the crop and above it, and dirt and stone are
+# both opaque and unlit, so the swap changes no light and no compared pixel.
+local _force_remesh(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    level.place_block(ox - 12, oy + 3, oz + 12, "minecraft:dirt")
+    level.place_block(ox - 12, oy + 3, oz + 12, "minecraft:stone")
+    ctx.assert(level.get_block(ox - 12, oy + 3, oz + 12) == "minecraft:stone", "The remesh swap should have put the wall block back.")
+}

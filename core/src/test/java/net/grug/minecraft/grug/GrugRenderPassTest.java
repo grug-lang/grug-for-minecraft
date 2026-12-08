@@ -25,7 +25,9 @@ class GrugRenderPassTest {
     void closeAnyPassLeftOpen() {
         // The nested-open test throws on purpose, which leaves the flag set. Leaving it set would
         // fail every later test in this class for a reason that has nothing to do with them.
-        if (GrugRenderPass.isFrame()) {
+        if (GrugRenderPass.isBounds()) {
+            GrugRenderPass.closeBounds();
+        } else if (GrugRenderPass.isFrame()) {
             GrugRenderPass.closeFrame();
         } else if (GrugRenderPass.isOpen()) {
             GrugRenderPass.close();
@@ -846,5 +848,148 @@ class GrugRenderPassTest {
                 GrugRenderPass.recordFrameModel(mods.toFile(), writeModel("{}"), 0, 0, 0, 0, 0, 0)
                         .contains("no elements"));
         assertTrue(GrugRenderPass.closeFrame().draws().isEmpty());
+    }
+
+    // --- The bounds pass ---
+
+    @Test
+    void aBoundsPassIsOpenAndIsNeitherAChunkPassNorAFramePass() {
+        GrugRenderPass.openBounds();
+
+        assertTrue(GrugRenderPass.isOpen());
+        assertTrue(GrugRenderPass.isBounds());
+        assertFalse(GrugRenderPass.isFrame());
+        assertTrue(GrugRenderPass.boundsContext() != null, "The pass has a context to declare in.");
+    }
+
+    @Test
+    void aBoundsPassDeclaresOneUnionOfItsBoxes() {
+        GrugRenderPass.openBounds();
+
+        assertEquals(null, GrugRenderPass.declareBounds(0, 0, 0, 1, 1, 1));
+        assertEquals(null, GrugRenderPass.declareBounds(-2, 0.5, 3, 0, 2, 4));
+
+        GrugRenderBounds.Box union = GrugRenderPass.closeBounds();
+        assertTrue(union != null, "The union covers the declared boxes.");
+        assertEquals(-2.0, union.x1);
+        assertEquals(0.0, union.y1);
+        assertEquals(0.0, union.z1);
+        assertEquals(1.0, union.x2);
+        assertEquals(2.0, union.y2);
+        assertEquals(4.0, union.z2);
+    }
+
+    @Test
+    void aBoundsPassThatDeclaresNothingHasNoUnion() {
+        GrugRenderPass.openBounds();
+
+        assertEquals(null, GrugRenderPass.closeBounds());
+    }
+
+    @Test
+    void aBoundsPassStartsEmptyRatherThanInheritingWhatALeftOneDeclared() {
+        GrugRenderPass.openBounds();
+        GrugRenderPass.declareBounds(0, 0, 0, 100, 100, 100);
+        GrugRenderPass.closeBounds();
+
+        GrugRenderPass.openBounds();
+        assertEquals(null, GrugRenderPass.closeBounds());
+    }
+
+    @Test
+    void declaringOutsideABoundsPassIsRefusedWithTheReasonTheCallerReports() {
+        for (String where : new String[] {"no pass", "a chunk pass", "a frame pass"}) {
+            if (where.equals("a chunk pass")) {
+                GrugRenderPass.open();
+            } else if (where.equals("a frame pass")) {
+                GrugRenderPass.openFrame(0.0, 0.0);
+            }
+
+            assertTrue(
+                    GrugRenderPass.declareBounds(0, 0, 0, 1, 1, 1)
+                            .contains("while a block entity's render_bounds() is running"),
+                    where);
+
+            if (where.equals("a chunk pass")) {
+                GrugRenderPass.close();
+            } else if (where.equals("a frame pass")) {
+                GrugRenderPass.closeFrame();
+            }
+        }
+    }
+
+    @Test
+    void aDeclaredVolumeTheWrongWayRoundNamesThePairAndIsNotDeclared() {
+        GrugRenderPass.openBounds();
+
+        assertTrue(
+                GrugRenderPass.declareBounds(1, 0, 0, 0, 1, 1).contains("x1 has to be at most x2"));
+        assertTrue(
+                GrugRenderPass.declareBounds(0, 1, 0, 1, 0, 1).contains("y1 has to be at most y2"));
+        assertTrue(
+                GrugRenderPass.declareBounds(0, 0, 1, 1, 1, 0).contains("z1 has to be at most z2"));
+        assertEquals(null, GrugRenderPass.closeBounds(), "A refused box declares no volume.");
+    }
+
+    @Test
+    void aDeclaredVolumeWithANonFiniteCornerIsRefused() {
+        GrugRenderPass.openBounds();
+
+        assertTrue(
+                GrugRenderPass.declareBounds(Double.NaN, 0, 0, 1, 1, 1)
+                        .contains("corners have to be finite"));
+        assertTrue(
+                GrugRenderPass.declareBounds(0, Double.POSITIVE_INFINITY, 0, 1, 1, 1)
+                        .contains("corners have to be finite"));
+        assertEquals(null, GrugRenderPass.closeBounds());
+    }
+
+    @Test
+    void aRefusedDeclareLeavesTheOnesBeforeIt() {
+        GrugRenderPass.openBounds();
+        GrugRenderPass.declareBounds(0, 0, 0, 1, 1, 1);
+        GrugRenderPass.declareBounds(1, 0, 0, 0, 1, 1);
+
+        GrugRenderBounds.Box union = GrugRenderPass.closeBounds();
+        assertTrue(union != null, "The accepted box still declared its volume.");
+        assertEquals(0.0, union.x1);
+        assertEquals(1.0, union.x2);
+    }
+
+    @Test
+    void aBoundsPassForgetsItsContextWhenItCloses() {
+        GrugRenderPass.openBounds();
+        GrugRenderPass.closeBounds();
+
+        assertFalse(GrugRenderPass.isOpen());
+        assertFalse(GrugRenderPass.isBounds());
+        assertEquals(null, GrugRenderPass.boundsContext());
+    }
+
+    @Test
+    void closingABoundsPassAsAChunkPassBreaksAnInvariant() {
+        GrugRenderPass.openBounds();
+
+        RuntimeException error = assertThrows(RuntimeException.class, GrugRenderPass::close);
+        assertTrue(error.getMessage().contains("bounds pass"), error.getMessage());
+        assertTrue(GrugRenderPass.isBounds(), "The failed close leaves the pass as it was.");
+    }
+
+    @Test
+    void closingABoundsPassAsAFramePassBreaksAnInvariant() {
+        GrugRenderPass.openBounds();
+
+        RuntimeException error = assertThrows(RuntimeException.class, GrugRenderPass::closeFrame);
+        assertTrue(error.getMessage().contains("bounds pass"), error.getMessage());
+        assertTrue(GrugRenderPass.isBounds(), "The failed close leaves the pass as it was.");
+    }
+
+    @Test
+    void closingAnotherPassAsABoundsPassBreaksAnInvariant() {
+        GrugRenderPass.open();
+
+        RuntimeException error = assertThrows(RuntimeException.class, GrugRenderPass::closeBounds);
+        assertTrue(error.getMessage().contains("bounds pass"), error.getMessage());
+        assertFalse(GrugRenderPass.isBounds());
     }
 }

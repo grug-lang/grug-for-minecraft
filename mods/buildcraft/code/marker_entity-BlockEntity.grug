@@ -38,6 +38,31 @@ export render_frame(ctx: RenderFrameContext) {
     }
 }
 
+# Declares the volumes render_frame() draws, so the frame pass is culled on them rather than on this
+# mark's own block (#2453). The reference makes each laser an EntityBlock whose size spans the laser,
+# so each one is drawn while any part of its own extent is in view: a camera inside a marked area
+# still sees the box while the origin mark that draws it stands behind the camera. The declarations
+# mirror the two draws: the box comes from the origin mark under the same condition createLasers
+# runs there, and each unset axis gets the extent of both its rays under the same power condition
+# switchSignals draws them. Nothing is declared otherwise, so an unpowered mark whose own block is
+# in view, or one outside a group, draws nothing and runs no frame pass.
+export render_bounds(ctx: RenderBoundsContext) {
+    level: Level = me.level()
+    pos: BlockPos = me.block_pos()
+    center: Vec3 = pos.center()
+    bx: number = Math.floor(center.x())
+    by: number = Math.floor(center.y())
+    bz: number = Math.floor(center.z())
+    linked: number = me.get_saved_number("linked")
+
+    if linked != 0 and me.get_saved_number("axis") == 3 and me.get_saved_number("origin_x") == bx and me.get_saved_number("origin_y") == by and me.get_saved_number("origin_z") == bz {
+        _declare_red_box(ctx, bx, by, bz)
+    }
+    if level.has_neighbor_signal(bx, by, bz) {
+        _declare_signals(ctx, linked)
+    }
+}
+
 # A publish that could not read a place leaves it in the source's "pending" list, because the
 # reference's shared Origin reaches a member whatever its chunk is doing. This tick retries each
 # one and hands it the table the moment the place can be read again, so a member whose chunk was
@@ -66,6 +91,39 @@ export tick() {
             me.remove_saved_list_record("pending", index)
         }
         index = index - 1
+    }
+}
+
+# TileMarker.createLasers' twelve edges, declared as the one volume they fill. The reference makes
+# each edge its own EntityBlock, but the union of the twelve is the box the group spans, grown by the
+# half block the edges are centred on and the tenth they are thick; a union larger than the edges
+# only costs a frame pass, which is what the engine's own rule accepts. A group with no extent on
+# any axis draws no edge, so it declares nothing.
+local _declare_red_box(ctx: RenderBoundsContext, bx: number, by: number, bz: number) {
+    x_min: number = me.get_saved_number("x_min") - bx
+    x_max: number = me.get_saved_number("x_max") - bx
+    y_min: number = me.get_saved_number("y_min") - by
+    y_max: number = me.get_saved_number("y_max") - by
+    z_min: number = me.get_saved_number("z_min") - bz
+    z_max: number = me.get_saved_number("z_max") - bz
+
+    if x_min != x_max or y_min != y_max or z_min != z_max {
+        ctx.declare(x_min + 0.45, y_min + 0.45, z_min + 0.45, x_max + 0.55, y_max + 0.55, z_max + 0.55)
+    }
+}
+
+# TileMarker.switchSignals' rays. Each axis whose vector is unset draws two rays from this mark to
+# maxSize - 1 blocks either way, which is one box 63 blocks long each way on that axis; the two
+# directions share one declaration, since their union is the same box.
+local _declare_signals(ctx: RenderBoundsContext, linked: number) {
+    if linked == 0 or me.get_saved_number("v0set") == 0 {
+        ctx.declare(-62.5, 0.45, 0.45, 63.5, 0.55, 0.55)
+    }
+    if linked == 0 or me.get_saved_number("v1set") == 0 {
+        ctx.declare(0.45, -62.5, 0.45, 0.55, 63.5, 0.55)
+    }
+    if linked == 0 or me.get_saved_number("v2set") == 0 {
+        ctx.declare(0.45, 0.45, -62.5, 0.55, 0.55, 63.5)
     }
 }
 
