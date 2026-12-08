@@ -1,0 +1,504 @@
+package net.grug.minecraft.forge1710;
+
+import cpw.mods.fml.common.FMLCommonHandler;
+import cpw.mods.fml.common.eventhandler.SubscribeEvent;
+import cpw.mods.fml.common.gameevent.TickEvent;
+
+import net.grug.minecraft.core.GrugCore;
+import net.grug.minecraft.core.GrugRunWindow;
+import net.grug.minecraft.core.GrugTestRunner;
+import net.grug.minecraft.core.ModLoaderAdapter;
+import net.grug.minecraft.grug.Grug;
+import net.grug.minecraft.grug.GrugModTreeDefect;
+import net.grug.minecraft.grug.GrugModsWatcher;
+import net.grug.minecraft.grug.GrugReference;
+import net.grug.minecraft.grug.GrugScreenshots;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiDownloadTerrain;
+import net.minecraft.client.gui.GuiIngameMenu;
+import net.minecraft.client.gui.GuiMainMenu;
+import net.minecraft.client.renderer.RenderGlobal;
+import net.minecraft.client.settings.KeyBinding;
+import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.util.ChatComponentText;
+
+import org.lwjgl.input.Keyboard;
+import org.lwjgl.input.Mouse;
+import org.lwjgl.opengl.Display;
+import org.lwjgl.opengl.DisplayMode;
+import org.lwjgl.opengl.GL11;
+
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
+
+/**
+ * The 1.7.10 client's per-frame work, split by the cadence each part needs.
+ *
+ * <p>1.7.10 has no Mixin, so this is an FML event subscriber rather than an injected method. FML
+ * posts {@link TickEvent.ClientTickEvent} from {@code onPreClientTick} and {@code onPostClientTick}
+ * around {@code Minecraft.runTick}, and {@link TickEvent.RenderTickEvent} around {@code
+ * EntityRenderer.updateCameraAndRender} inside the same frame, which is exactly the two cadences
+ * the other loaders drive their runs from: the runner ticks once per client tick, and the frame
+ * hook samples the frame that was just drawn.
+ *
+ * <p>It exists as its own class so the runner logic stays out of the entry point, matching how the
+ * other loaders keep their tick logic in {@code net.grug.*}. Only the 1.7.10-specific glue is here:
+ * the window, GL, cursor and particle bookkeeping a run takes over now drives {@link GrugRunWindow}
+ * in core, which core's tests measure directly.
+ *
+ * <p>Everything that names a client-only class lives in this class, {@link Forge1710ClientAdapter}
+ * and {@link GrugEmptyScreen1710}, so {@link Forge1710Adapter} and {@link GrugServerRun1710} stay
+ * loadable on a dedicated server, whose jar carries no {@code net.minecraft.client} package.
+ */
+public final class GrugClientHooks1710 {
+
+    /**
+     * How long to wait for the client to receive the world before failing the run. A placement into
+     * a chunk that has not arrived is silently replaced later, so the wait is what keeps a setup
+     * from building into a placeholder chunk; the deadline is what keeps a world that never loads
+     * from hanging.
+     */
+    private static final long WORLD_READY_TIMEOUT_MILLIS = 60000L;
+
+    /** The game's "Minimal" particle setting, which spawns no ordinary particle at all. */
+    private static final int MINIMAL_PARTICLES = 2;
+
+    /**
+     * R starts a test run and M forces the screenshot resolution by hand, matching the other five
+     * loaders. 1.7.10 registers these by constructing KeyBindings, which the game's own input loop
+     * feeds: a key press sits in the binding until {@code isPressed()} reads it, so a press is not
+     * lost across a tick, and the tick that does read it is the one that acts. Neither key is bound
+     * by the game, so each press reaches this binding and nothing else.
+     */
+    private static final KeyBinding RUN_TESTS_KEY =
+            new KeyBinding("key.grug.run_tests", Keyboard.KEY_R, "key.categories.grug");
+
+    private static final KeyBinding FORCE_RESOLUTION_KEY =
+            new KeyBinding("key.grug.force_test_resolution", Keyboard.KEY_M, "key.categories.grug");
+
+    /**
+     * The 1.7.10 half of the shared run state machine: LWJGL's Display, GL dither and the mouse.
+     * The save/force/restore transitions themselves live in {@link GrugRunWindow}, which is where
+     * they are measured.
+     */
+    private static final GrugRunWindow.Display DISPLAY =
+            new GrugRunWindow.Display() {
+                @Override
+                public int width() {
+                    return Display.getWidth();
+                }
+
+                @Override
+                public int height() {
+                    return Display.getHeight();
+                }
+
+                @Override
+                public void setSize(int width, int height) {
+                    applyDisplayMode(width, height);
+                }
+
+                @Override
+                public boolean ditherOn() {
+                    return GL11.glIsEnabled(GL11.GL_DITHER);
+                }
+
+                @Override
+                public void setDither(boolean on) {
+                    if (on) {
+                        GL11.glEnable(GL11.GL_DITHER);
+                    } else {
+                        GL11.glDisable(GL11.GL_DITHER);
+                    }
+                }
+
+                @Override
+                public double[] cursorPos() {
+                    // The game reads y from the bottom of the window; a point here is measured
+                    // from its top-left, like the other loaders', so a test names the same pixel
+                    // everywhere.
+                    return new double[] {Mouse.getX(), Display.getHeight() - 1 - Mouse.getY()};
+                }
+
+                @Override
+                public void setCursor(double x, double y) {
+                    Mouse.setCursorPosition((int) x, Display.getHeight() - 1 - (int) y);
+                }
+            };
+
+    /** The two keybindings, consumed as the shared state machine polls them. */
+    private static final GrugRunWindow.Keys KEYS =
+            new GrugRunWindow.Keys() {
+                @Override
+                public boolean runPressed() {
+                    return RUN_TESTS_KEY.isPressed();
+                }
+
+                @Override
+                public boolean forceResolutionPressed() {
+                    return FORCE_RESOLUTION_KEY.isPressed();
+                }
+            };
+
+    /**
+     * The shared state machine for the run's window, dither, particles and cursor, driven by the
+     * glue above. An instance, so a second handler could ever hold its own copy.
+     */
+    private final GrugRunWindow window = new GrugRunWindow(DISPLAY);
+
+    private boolean titleLogged = false;
+    private boolean worldRequested = false;
+    private boolean ciTestsRan = false;
+
+    private long ciWorldWaitStartMillis = 0;
+
+    private GrugTestRunner testRunner = null;
+    private boolean testRunnerFromCI = false;
+
+    /** The particle setting a run found, put back when the run ends. -1 while no run owns one. */
+    private int savedParticleSetting = -1;
+
+    /** Last cursor position printed to chat, or Integer.MIN_VALUE when nothing has been printed. */
+    private int lastCursorX = Integer.MIN_VALUE;
+
+    private int lastCursorY = Integer.MIN_VALUE;
+
+    private GrugClientHooks1710() {}
+
+    /** Registers the hooks with FML, from the layer's start. */
+    public static void install() {
+        FMLCommonHandler.instance().bus().register(new GrugClientHooks1710());
+    }
+
+    /**
+     * The adapter a client uses.
+     *
+     * <p>It is handed back through a method whose signature is the shared interface, so the
+     * dedicated server's verification of the caller's branch resolves no client class: the server's
+     * jar has no {@code net.minecraft.client} package, and only the client branch of {@code
+     * GrugModLoader} ever executes this call.
+     */
+    public static ModLoaderAdapter adapter() {
+        return new Forge1710ClientAdapter();
+    }
+
+    /**
+     * What FML posts once per client tick, twice per tick.
+     *
+     * <p>The hold runs at the start, before the world ticks the player, so the pose the runner owns
+     * is the one the tick starts from; everything else runs at the end, once the world has moved.
+     */
+    @SubscribeEvent
+    public void onClientTick(TickEvent.ClientTickEvent event) {
+        Minecraft minecraft = Minecraft.getMinecraft();
+        if (event.phase == TickEvent.Phase.START) {
+            Forge1710ClientAdapter.holdPlayerForTest(minecraft.thePlayer);
+            return;
+        }
+        gameTick(minecraft);
+    }
+
+    /**
+     * What FML posts once per frame, twice per frame.
+     *
+     * <p>1.7.10 has no way to skip a frame's draw: {@code skipRenderWorld} guards the whole render
+     * tick and is only ever written false, so every frame draws and the settle bookkeeping samples
+     * every one of them. The start is where the work that has to happen before a frame is drawn
+     * goes; the end is where the frame hook samples it. See {@code
+     * ModLoaderAdapter.onFrameRendered}.
+     */
+    @SubscribeEvent
+    public void onRenderTick(TickEvent.RenderTickEvent event) {
+        if (event.phase == TickEvent.Phase.START) {
+            renderTick(Minecraft.getMinecraft());
+            return;
+        }
+        GrugCore.getAdapter().onFrameRendered();
+    }
+
+    /** Whether this client was started by a CI run. */
+    private static boolean ciRun() {
+        return "true".equals(System.getenv("GRUG_CI"));
+    }
+
+    /** The client tick, which is where the test runner is driven. */
+    private void gameTick(Minecraft minecraft) {
+        // The title screen is a GUI and has no world yet, so the game tick does nothing there; this
+        // is what notices the title screen and kicks off the CI world load.
+        if (ciRun() && !worldRequested && minecraft.currentScreen instanceof GuiMainMenu) {
+            if (!titleLogged) {
+                System.out.println("[GRUG CI] BOOT TO TITLE SCREEN SUCCESSFUL");
+                titleLogged = true;
+            }
+            worldRequested = true;
+            // The loader stages the save as World1, so this enters it rather than generating a
+            // world: handed no settings, the game builds them from the save's level.dat, which is
+            // what starts the tests in the room they were written for.
+            minecraft.launchIntegratedServer("World1", "World1", null);
+        }
+
+        if (ciRun() && worldRequested && !ciTestsRan && minecraft.thePlayer != null) {
+            // The runner starts as soon as the player exists, which can be before the client has
+            // received the chunks the tests build in. Wait for them; a world that never arrives
+            // fails the run instead of starting tests against placeholder chunks. The terrain
+            // screen is the last part of the join: the client has a player before the server sends
+            // the position that closes it, and until then the loading screen draws its own
+            // background over the world the first test would capture. Its wait counts toward the
+            // deadline, so a join that never finishes fails here rather than hanging the leg.
+            if (ciWorldWaitStartMillis == 0) {
+                ciWorldWaitStartMillis = System.currentTimeMillis();
+            }
+            boolean joined = !(minecraft.currentScreen instanceof GuiDownloadTerrain);
+            if (joined && GrugCore.getAdapter().isWorldReady(minecraft.thePlayer)) {
+                System.out.println(
+                        "[GRUG CI] CI mode active & player loaded after "
+                                + (System.currentTimeMillis() - ciWorldWaitStartMillis)
+                                + " ms. Firing tests!");
+                ciTestsRan = true;
+                if (window.beginRun()) {
+                    minimiseParticlesForRun(minecraft);
+                    testRunner = new GrugTestRunner();
+                    testRunnerFromCI = true;
+                }
+            } else if (System.currentTimeMillis() - ciWorldWaitStartMillis
+                    >= WORLD_READY_TIMEOUT_MILLIS) {
+                System.out.println("[GRUG CI] FAIL world readiness");
+                System.out.println(
+                        "[GRUG CI] The client did not receive the world within "
+                                + (WORLD_READY_TIMEOUT_MILLIS / 1000)
+                                + " seconds, so the tests were not started.");
+                ciTestsRan = true;
+                // Ends the game's own loop, so the leg reports the failure now rather than sitting
+                // in a title screen until the run's cap kills it.
+                minecraft.shutdown();
+            }
+        }
+
+        // One Test.tick() call per client tick, so ticks separate a test's invocations. A world
+        // reload between passes leaves the world without a player for a moment, and a tick with no
+        // player is not a test's tick: the runner holds its own boundary until the world is back.
+        if (testRunner != null) {
+            if (minecraft.thePlayer != null) {
+                testRunner.tick(minecraft.thePlayer);
+            } else {
+                // A requested world reload has no player until the new world is ready, so there is
+                // no test tick to give the runner; it still checks the reload's deadline, so a
+                // world that never comes back fails the run instead of waiting for the job's
+                // timeout.
+                testRunner.checkLevelReloadDeadline();
+            }
+            if (testRunner.isFinished()) {
+                boolean fromCI = testRunnerFromCI;
+                testRunner = null;
+                testRunnerFromCI = false;
+                window.endRun();
+                restoreParticlesAfterRun(minecraft);
+                if (fromCI) {
+                    // Ends the game's own loop. The process then leaves through Minecraft.run's
+                    // own shutdown, which is the one caller FML's security manager lets call
+                    // System.exit; a mod's direct exit is trapped and ignored.
+                    minecraft.shutdown();
+                }
+            }
+        }
+
+        // Only once a world is loaded: the runner needs a player to tick, and the resolution toggle
+        // resizes a window that has nothing to screenshot yet. The polls consume the presses they
+        // report, so this has to run every tick a press is meant to count.
+        if (minecraft.thePlayer != null && window.tick(KEYS)) {
+            minimiseParticlesForRun(minecraft);
+            testRunner = new GrugTestRunner();
+            testRunnerFromCI = false;
+        }
+
+        updateCursorReadout(minecraft);
+
+        // The hot reload poll. A compiled file it reports is already reloaded by the engine, so the
+        // loader's half of the answer is immediate: this game has no client resources a mod file
+        // could stand behind, which is what lets a test wait for its own change to be noticed.
+        String[] updatedResources =
+                GrugModsWatcher.update(message -> System.out.println("[GRUG CI] " + message));
+        if (updatedResources.length > 0) {
+            GrugModsWatcher.noteLoaderReloadFinished(GrugModsWatcher.takePendingReloadPaths());
+        }
+    }
+
+    /**
+     * Rebuilds every chunk the next frame draws, whatever its distance, through the game's own
+     * force path.
+     *
+     * <p>{@code updateRenderers(player, true)} is the same pass the game runs each frame, with the
+     * distance check dropped: it compiles every chunk in the frustum, so a room a test builds past
+     * the game's own radius is in the frame that draws it rather than in a later one. The game's
+     * own pass then finds nothing left in view, so this moves the work earlier rather than adding
+     * it.
+     */
+    private static void forceChunkCompiles(Minecraft minecraft) {
+        EntityPlayer player = minecraft.thePlayer;
+        RenderGlobal renderGlobal = minecraft.renderGlobal;
+        if (player != null && renderGlobal != null) {
+            renderGlobal.updateRenderers(player, true);
+        }
+    }
+
+    /** The frame, for the work that has to happen before one is drawn. */
+    private void renderTick(Minecraft minecraft) {
+        // A frame a capture reads has to hold the room a test built, so every chunk in view is
+        // compiled before the frame draws rather than when the camera comes within the game's own
+        // radius.
+        if (testRunner != null) {
+            forceChunkCompiles(minecraft);
+        }
+
+        // A headless client is never the active window, so 1.7.10 opens its in-game menu half a
+        // second after the window goes inactive, and that menu pauses the world behind it. A run
+        // has to keep the world ticking, so the menu is swapped for the empty screen the tests
+        // close to. A CI run does the same for the moment the game has no screen at all, which is
+        // where the menu would otherwise appear, including the wait for the world to arrive: with
+        // the integrated server paused there, the chunks a test needs would never come.
+        if (testRunner != null || ciRun()) {
+            if (minecraft.theWorld != null
+                    && (minecraft.currentScreen == null
+                            || minecraft.currentScreen instanceof GuiIngameMenu)) {
+                minecraft.displayGuiScreen(new GrugEmptyScreen1710());
+            }
+        }
+
+        // A captured frame must not depend on where the invisible pointer happens to be: the
+        // inventory screen paints a 50% white highlight over the slot under the mouse and a tooltip
+        // follows it, so a screenshot would record whichever slot was last hovered. The pointer is
+        // not drawn into the framebuffer, so parking it in a corner only removes that incidental
+        // state. The game re-reads the pointer every frame, so the shared class has to be called
+        // every frame, not once when the run starts.
+        if (testRunner != null && !Mouse.isGrabbed()) {
+            window.parkCursor();
+        }
+    }
+
+    /**
+     * Turns the particles down to the game's minimal setting for the duration of a run.
+     *
+     * <p>Particles come from the world's random, so a capture with one in it is a different picture
+     * on every run. The saved setting is put back when the run ends.
+     */
+    private void minimiseParticlesForRun(Minecraft minecraft) {
+        if (savedParticleSetting >= 0) {
+            return;
+        }
+        savedParticleSetting = minecraft.gameSettings.particleSetting;
+        minecraft.gameSettings.particleSetting = MINIMAL_PARTICLES;
+        // The setting only stops new spawns, so drop what is alive.
+        if (minecraft.effectRenderer != null) {
+            minecraft.effectRenderer.clearEffects(minecraft.theWorld);
+        }
+    }
+
+    /** Puts the particle setting back, and only if a run changed it. */
+    private void restoreParticlesAfterRun(Minecraft minecraft) {
+        if (savedParticleSetting < 0) {
+            return;
+        }
+        minecraft.gameSettings.particleSetting = savedParticleSetting;
+        savedParticleSetting = -1;
+    }
+
+    /**
+     * Reads the mouse position in the same top-left-origin convention Screenshot.equals() takes, so
+     * a coordinate read off chat can be pasted straight into a crop rectangle. Called every tick
+     * while M holds the window at the test resolution, but only prints when the position changed,
+     * so a stationary mouse doesn't fill chat.
+     *
+     * <p>LWJGL's Mouse counts Y from the bottom of the window, like GL does, whereas the crop
+     * rectangle counts from the top, so the Y is flipped against the display height.
+     */
+    private void updateCursorReadout(Minecraft minecraft) {
+        if (!window.resolutionForced() || testRunner != null) {
+            // Forget the last position while inactive, so the readout reappears the moment M is
+            // switched back on even if the cursor hasn't moved since it was last on.
+            lastCursorX = Integer.MIN_VALUE;
+            lastCursorY = Integer.MIN_VALUE;
+            return;
+        }
+
+        // Only meaningful at the test resolution, with a free cursor. While the mouse is grabbed
+        // for camera control Mouse.getX/Y accumulate movement deltas rather than pointing at a
+        // pixel, so printing them would just fill chat with drift. A screen being open is what
+        // ungrabs it.
+        if (minecraft.displayWidth != GrugScreenshots.WIDTH
+                || minecraft.displayHeight != GrugScreenshots.HEIGHT
+                || Mouse.isGrabbed()) {
+            lastCursorX = Integer.MIN_VALUE;
+            lastCursorY = Integer.MIN_VALUE;
+            return;
+        }
+
+        int screenX = Mouse.getX();
+        int screenY = minecraft.displayHeight - Mouse.getY();
+
+        if (screenX == lastCursorX && screenY == lastCursorY) {
+            return;
+        }
+
+        lastCursorX = screenX;
+        lastCursorY = screenY;
+        // A CI run is not watched, and chat is drawn into every capture whose crop reaches it, so
+        // the log is all the line gets there.
+        if (!GrugReference.isCiChatSilenced()) {
+            minecraft
+                    .ingameGUI
+                    .getChatGUI()
+                    .printChatMessage(new ChatComponentText("Cursor: " + screenX + ", " + screenY));
+        }
+    }
+
+    /**
+     * {@code Minecraft}'s own window resize, which the game's name or the jar's SRG name carries.
+     */
+    private static final Method RESIZE = resizeMethod();
+
+    private static Method resizeMethod() {
+        for (Method method : Minecraft.class.getDeclaredMethods()) {
+            if (method.getParameterTypes().length == 2
+                    && method.getParameterTypes()[0] == int.class
+                    && method.getParameterTypes()[1] == int.class
+                    && (method.getName().equals("resize")
+                            || method.getName().equals("func_71370_a"))) {
+                method.setAccessible(true);
+                return method;
+            }
+        }
+        throw Grug.fatal("Minecraft has no resize(int, int)");
+    }
+
+    /**
+     * Switches the game window to the given size.
+     *
+     * <p>{@code Display.setDisplayMode} recreates the window and the GL context, and the new window
+     * starts with its resized flag clear, so the game's own {@code resetSize} never notices the
+     * change. The game's private {@code resize} is what sets the display size, re-lays the open
+     * screen out and rebuilds the framebuffer the frame is drawn into, so it is called here by
+     * reflection, under the name this class compiled against or the one the launched game carries.
+     */
+    private static void applyDisplayMode(int width, int height) {
+        try {
+            Display.setDisplayMode(new DisplayMode(width, height));
+        } catch (Exception e) {
+            // Bounded: the window is the size it was, and the failure is reported the way any other
+            // bounded defect is, which fails the run rather than leaving a screenshot taken at some
+            // other resolution than the tests asked for.
+            GrugModTreeDefect.report(
+                    "Failed to switch the window to " + width + "x" + height + ": " + e);
+            return;
+        }
+        Minecraft minecraft = Minecraft.getMinecraft();
+        if (minecraft == null) {
+            return;
+        }
+        try {
+            RESIZE.invoke(minecraft, width, height);
+        } catch (IllegalAccessException | InvocationTargetException e) {
+            throw Grug.fatal(
+                    "Minecraft's window could not be resized to " + width + "x" + height, e);
+        }
+    }
+}

@@ -79,6 +79,11 @@ dependencies {
     // Only compileJava reads these: they are the game's own classes, as the installed loader will
     // load them, and nothing of them is packaged into the loader's jar.
     compileOnly files(minecraftDevJar, forgeDevJar)
+    // The client's own window, GL and mouse APIs, which those two jars do not carry: LWJGL 2 and
+    // JInput are what the version json installs beside the game, and only compileJava reads them.
+    compileOnly 'org.lwjgl.lwjgl:lwjgl:2.9.1'
+    compileOnly 'org.lwjgl.lwjgl:lwjgl_util:2.9.1'
+    compileOnly 'net.java.jinput:jinput:2.0.5'
 
     // Forge's own list, which it installs beside Minecraft's: LaunchWrapper 1.11 loads the game,
     // ASM 5 reads its classes, and the rest is what FML 1.7.10 names.

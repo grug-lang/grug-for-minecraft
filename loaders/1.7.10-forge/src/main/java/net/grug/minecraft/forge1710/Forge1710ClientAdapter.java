@@ -1,0 +1,605 @@
+package net.grug.minecraft.forge1710;
+
+import net.grug.minecraft.core.GrugRenderSettle;
+import net.grug.minecraft.core.GrugTestCamera;
+import net.grug.minecraft.core.GrugTestOrigin;
+import net.grug.minecraft.core.GrugTestPlayerPin;
+import net.grug.minecraft.core.GrugTestPlayerSnap;
+import net.grug.minecraft.core.GrugTestScreens;
+import net.grug.minecraft.core.GrugWorldReady;
+import net.grug.minecraft.grug.Grug;
+import net.grug.minecraft.grug.GrugGenerated;
+import net.grug.minecraft.grug.GrugScreenshots;
+import net.grug.minecraft.grug.Vec3;
+import net.minecraft.block.Block;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.entity.EntityPlayerSP;
+import net.minecraft.client.gui.GuiScreen;
+import net.minecraft.client.gui.ScaledResolution;
+import net.minecraft.client.gui.inventory.GuiInventory;
+import net.minecraft.client.renderer.RenderGlobal;
+import net.minecraft.client.renderer.WorldRenderer;
+import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.item.Item;
+import net.minecraft.item.ItemStack;
+import net.minecraft.util.ResourceLocation;
+import net.minecraft.util.Timer;
+import net.minecraft.world.World;
+
+import org.lwjgl.opengl.GL11;
+
+import java.awt.image.BufferedImage;
+import java.lang.reflect.Field;
+import java.nio.ByteBuffer;
+import java.util.List;
+
+/**
+ * The 1.7.10 Forge adapter of a running client: everything that names a client-only class.
+ *
+ * <p>The rest of the adapter lives in {@link Forge1710Adapter}, which a dedicated server loads too;
+ * a dedicated server's jar carries no client package, so nothing in that class may name one. The
+ * split is the shape 1.2.5 already uses, and it is what lets the client leg run the suite while the
+ * dedicated leg keeps starting the server (#2438, #3039).
+ *
+ * <p>This loader's client drives the runner against its own world on the client thread, as 1.2.5's
+ * does. 1.7.10's integrated server does not receive the room a test builds, so nothing here waits
+ * on a server-side copy of an edit.
+ */
+public class Forge1710ClientAdapter extends Forge1710Adapter {
+
+    // --- Level and player ---
+
+    @Override
+    public Object getLevel() {
+        return minecraft().theWorld;
+    }
+
+    @Override
+    public Object testPlayer() {
+        return minecraft().thePlayer;
+    }
+
+    /**
+     * This generation keeps the player's {@code posY} at the eye and computes the feet from the
+     * collision box, so the eye a capture is drawn from is the raw position.
+     */
+    @Override
+    public Vec3 testPlayerEye(Object playerObj) {
+        EntityPlayer player = (EntityPlayer) playerObj;
+        return new Vec3(player.posX, player.posY, player.posZ);
+    }
+
+    @Override
+    public Vec3 playerPosition(Object playerObj) {
+        EntityPlayer player = (EntityPlayer) playerObj;
+        return new Vec3(player.posX, player.boundingBox.minY, player.posZ);
+    }
+
+    @Override
+    public Vec3 getTestOrigin() {
+        Object player = testPlayer();
+        return player == null ? null : GrugTestOrigin.of(testPlayerEye(player));
+    }
+
+    @Override
+    public boolean isWorldReady(Object playerObj) {
+        Minecraft mc = minecraft();
+        World world = mc.theWorld;
+        EntityPlayer player = (EntityPlayer) (playerObj != null ? playerObj : mc.thePlayer);
+        if (world == null || player == null) {
+            return false;
+        }
+        return GrugWorldReady.isReady(
+                (x, y, z) -> isAir(world, x, y, z),
+                player.posX,
+                player.boundingBox.minY,
+                player.posZ);
+    }
+
+    // --- Held item and inventory ---
+
+    @Override
+    public Object getHeldItem(Object playerObj) {
+        ItemStack stack = ((EntityPlayer) playerObj).inventory.getCurrentItem();
+        return stack != null ? stack.getItem() : null;
+    }
+
+    @Override
+    public void setHeldItem(Object playerObj, Object itemObj) {
+        net.minecraft.entity.player.InventoryPlayer inventory =
+                ((EntityPlayer) playerObj).inventory;
+        inventory.setInventorySlotContents(
+                inventory.currentItem, itemObj == null ? null : new ItemStack((Item) itemObj));
+    }
+
+    @Override
+    public void setHeldItemCount(Object playerObj, int count) {
+        ItemStack stack = ((EntityPlayer) playerObj).inventory.getCurrentItem();
+        if (stack != null) {
+            stack.stackSize = count;
+        }
+    }
+
+    @Override
+    public double getHeldCount(Object playerObj) {
+        ItemStack stack = ((EntityPlayer) playerObj).inventory.getCurrentItem();
+        return stack == null ? 0.0 : stack.stackSize;
+    }
+
+    @Override
+    public void clearInventoryOf(Object playerObj) {
+        net.minecraft.entity.player.InventoryPlayer inventory =
+                ((EntityPlayer) playerObj).inventory;
+        for (int slot = 0; slot < inventory.getSizeInventory(); slot++) {
+            inventory.setInventorySlotContents(slot, null);
+        }
+        inventory.currentItem = 0;
+    }
+
+    @Override
+    public void healOf(Object playerObj) {
+        EntityPlayer player = (EntityPlayer) playerObj;
+        // heal adds and clamps at the maximum, so asking for the maximum fills it.
+        player.heal(player.getMaxHealth());
+    }
+
+    @Override
+    public Object getItemFromRegistry(Object resourceLocationObj) {
+        String name = ((ResourceLocation) resourceLocationObj).toString();
+        String local = BLOCKS.localName(name);
+        String wanted = local.contains(":") ? local : "minecraft:" + local;
+        Object item = Item.itemRegistry.getObject(wanted);
+        if (item != null) {
+            return item;
+        }
+        Block block = Block.getBlockFromName(wanted);
+        return block == null ? null : Item.getItemFromBlock(block);
+    }
+
+    // --- Screens ---
+
+    @Override
+    public void openInventory(Object playerObj) {
+        EntityPlayer player = (EntityPlayer) playerObj;
+        if (player == null) {
+            return;
+        }
+        // The player's own inventory is window 0, so the container a click belongs to is the
+        // player's own rather than whatever this client had open before (#1094).
+        player.openContainer = player.inventoryContainer;
+        minecraft().displayGuiScreen(new GuiInventory(player));
+    }
+
+    @Override
+    public void closeOpenScreenForTest() {
+        EntityPlayer player = minecraft().thePlayer;
+        if (player != null) {
+            player.openContainer = player.inventoryContainer;
+        }
+        // Not null: a headless client is never the active window, so 1.7.10's focus check would put
+        // its in-game menu up over the next frame and pause the world behind it. See
+        // GrugEmptyScreen1710.
+        minecraft().displayGuiScreen(new GrugEmptyScreen1710());
+    }
+
+    @Override
+    public boolean isScreenOpenForTest() {
+        return GrugTestScreens.isOpen(minecraft().currentScreen, GrugEmptyScreen1710.class);
+    }
+
+    @Override
+    public long screenIdentityForTest() {
+        return isScreenOpenForTest() ? GrugTestScreens.identityOf(minecraft().currentScreen) : 0;
+    }
+
+    @Override
+    public void setGuiScale(int scale) {
+        Minecraft mc = minecraft();
+        mc.gameSettings.guiScale = scale;
+        GuiScreen screen = mc.currentScreen;
+        if (!GrugTestScreens.isOpen(screen, GrugEmptyScreen1710.class)) {
+            return;
+        }
+        ScaledResolution scaled = new ScaledResolution(mc, mc.displayWidth, mc.displayHeight);
+        screen.setWorldAndResolution(mc, scaled.getScaledWidth(), scaled.getScaledHeight());
+    }
+
+    @Override
+    public void clearChatForTest() {
+        minecraft().ingameGUI.getChatGUI().clearChatMessages();
+    }
+
+    // --- Clock ---
+
+    @Override
+    public double maxGameSpeed() {
+        return CLIENT_TICKS_PER_FRAME;
+    }
+
+    @Override
+    public boolean setGameSpeed(double speed) {
+        ((Timer) readTimer(minecraft())).timerSpeed = (float) speed;
+        return true;
+    }
+
+    private static final Field TIMER = timerField();
+
+    private static Field timerField() {
+        for (Field field : Minecraft.class.getDeclaredFields()) {
+            if (field.getType() == Timer.class) {
+                field.setAccessible(true);
+                return field;
+            }
+        }
+        throw Grug.fatal("Minecraft has no Timer field");
+    }
+
+    @GrugGenerated(
+            "reflection: the field is found by type and made accessible, so its catch cannot fire")
+    private static Object readTimer(Minecraft minecraft) {
+        try {
+            return TIMER.get(minecraft);
+        } catch (IllegalAccessException e) {
+            throw Grug.fatal("Minecraft's Timer field cannot be read", e);
+        }
+    }
+
+    // --- Settling and frames ---
+
+    @Override
+    public boolean isWorldSettled() {
+        Minecraft mc = minecraft();
+        World world = mc.theWorld;
+        if (world == null) {
+            return false;
+        }
+        return renderSettle.settledNow(
+                handMovedNow(mc),
+                blockSync.settled((x, y, z) -> getBlock(world, x, y, z)),
+                screenIdentityForTest());
+    }
+
+    @Override
+    public void onFrameRendered() {
+        Minecraft mc = minecraft();
+        World world = mc.theWorld;
+        boolean blocksPending =
+                world != null && blockSync.onFrame((x, y, z) -> getBlock(world, x, y, z));
+        renderSettle.onFrame(
+                GrugTestCamera.frameBusy(
+                        frameHadPendingWork(mc), testPlayerSnapped, mc.thePlayer, CAMERA_VIEW),
+                blocksPending,
+                screenIdentityForTest());
+    }
+
+    private static final GrugTestCamera.View CAMERA_VIEW =
+            new GrugTestCamera.View() {
+                @Override
+                public float yaw(Object player) {
+                    return ((EntityPlayer) player).rotationYaw;
+                }
+
+                @Override
+                public float pitch(Object player) {
+                    return ((EntityPlayer) player).rotationPitch;
+                }
+
+                @Override
+                public float previousYaw(Object player) {
+                    return ((EntityPlayer) player).prevRotationYaw;
+                }
+
+                @Override
+                public float previousPitch(Object player) {
+                    return ((EntityPlayer) player).prevRotationPitch;
+                }
+
+                @Override
+                public float armYaw(Object player) {
+                    return ((EntityPlayerSP) player).renderArmYaw;
+                }
+
+                @Override
+                public float armPitch(Object player) {
+                    return ((EntityPlayerSP) player).renderArmPitch;
+                }
+
+                @Override
+                public float previousArmYaw(Object player) {
+                    return ((EntityPlayerSP) player).prevRenderArmYaw;
+                }
+
+                @Override
+                public float previousArmPitch(Object player) {
+                    return ((EntityPlayerSP) player).prevRenderArmPitch;
+                }
+
+                @Override
+                public void level(Object player) {
+                    EntityPlayerSP target = (EntityPlayerSP) player;
+                    target.rotationYaw = 0.0F;
+                    target.rotationPitch = 0.0F;
+                    target.prevRotationYaw = 0.0F;
+                    target.prevRotationPitch = 0.0F;
+                    target.renderArmYaw = 0.0F;
+                    target.renderArmPitch = 0.0F;
+                    target.prevRenderArmYaw = 0.0F;
+                    target.prevRenderArmPitch = 0.0F;
+                }
+            };
+
+    private boolean frameHadPendingWork(Minecraft mc) {
+        EntityPlayer player = mc.thePlayer;
+        return GrugRenderSettle.frameHadPendingWork(
+                        mc.displayWidth,
+                        mc.displayHeight,
+                        mc.renderGlobal,
+                        player,
+                        chunkPending(mc))
+                || handMoved(mc, player);
+    }
+
+    @GrugGenerated(
+            "the no-renderer and no-player arms: a settle wait runs in a world with a player")
+    private boolean handMovedNow(Minecraft mc) {
+        EntityPlayer player = mc.thePlayer;
+        if (mc.renderGlobal == null || player == null) {
+            return true;
+        }
+        return handMoved(mc, player);
+    }
+
+    private boolean handMoved(Minecraft mc, EntityPlayer player) {
+        return GrugRenderSettle.handMoved(
+                GrugHandAccess1710.equippedProgress(mc.entityRenderer.itemRenderer),
+                GrugHandAccess1710.prevEquippedProgress(mc.entityRenderer.itemRenderer),
+                0.0F,
+                0.0F,
+                player.getSwingProgress(1.0F),
+                player.getSwingProgress(0.0F));
+    }
+
+    private boolean chunkPending(Minecraft mc) {
+        EntityPlayer player = mc.thePlayer;
+        if (player == null || mc.renderGlobal == null) {
+            return false;
+        }
+        for (Object entry : pendingRenderers(mc.renderGlobal)) {
+            WorldRenderer chunk = (WorldRenderer) entry;
+            if (GrugRenderSettle.chunkPending(
+                    chunk.isInFrustum, chunk.distanceToEntitySquared(player))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    @GrugGenerated(
+            "reflection: the field is looked up once and made accessible, so its catch cannot fire")
+    private static List<?> pendingRenderers(RenderGlobal renderGlobal) {
+        return (List<?>) readRenderers(renderGlobal);
+    }
+
+    @GrugGenerated("reflection: the field is accessible, so its catch cannot fire")
+    private static Object readRenderers(RenderGlobal renderGlobal) {
+        try {
+            return RENDERERS_TO_UPDATE.get(renderGlobal);
+        } catch (IllegalAccessException e) {
+            throw Grug.fatal("Could not read RenderGlobal.worldRenderersToUpdate", e);
+        }
+    }
+
+    /**
+     * {@code RenderGlobal}'s pending chunk rebuilds. Its MCP name exists only while this class is
+     * compiled, because the launched game carries the SRG name the loader jar is reobfuscated to,
+     * so the lookup is by the SRG name at runtime.
+     */
+    private static final Field RENDERERS_TO_UPDATE = renderersToUpdateField();
+
+    private static Field renderersToUpdateField() {
+        Field field = fieldOrNull(RenderGlobal.class, "worldRenderersToUpdate");
+        if (field == null) {
+            field = fieldOrNull(RenderGlobal.class, "field_72767_j");
+        }
+        if (field == null) {
+            throw Grug.fatal("RenderGlobal has no worldRenderersToUpdate field");
+        }
+        field.setAccessible(true);
+        return field;
+    }
+
+    private static Field fieldOrNull(Class<?> owner, String name) {
+        try {
+            return owner.getDeclaredField(name);
+        } catch (NoSuchFieldException missing) {
+            return null;
+        }
+    }
+
+    // --- Player snap and hold ---
+
+    boolean testPlayerSnapped = false;
+    private double savedX, savedY, savedZ;
+    private float savedYaw, savedPitch;
+
+    @Override
+    public void snapPlayerForTestOnClient() {
+        EntityPlayer player = minecraft().thePlayer;
+        if (player == null) {
+            throw Grug.fatal(
+                    "The test runner: there is no local player to snap to their block centre.");
+        }
+        savedX = player.posX;
+        savedY = player.posY;
+        savedZ = player.posZ;
+        savedYaw = player.rotationYaw;
+        savedPitch = player.rotationPitch;
+        testPlayerSnapped = true;
+        player.setPositionAndRotation(
+                GrugTestPlayerSnap.blockCentre(savedX),
+                savedY,
+                GrugTestPlayerSnap.blockCentre(savedZ),
+                0.0F,
+                0.0F);
+        GrugTestPlayerPin.hold(
+                GrugTestPlayerSnap.blockCentre(savedX),
+                GrugTestOrigin.feetOfEye(savedY),
+                GrugTestPlayerSnap.blockCentre(savedZ));
+    }
+
+    @Override
+    public void restorePlayerAfterTest() {
+        if (!testPlayerSnapped) {
+            return;
+        }
+        testPlayerSnapped = false;
+        GrugTestPlayerPin.release();
+        EntityPlayer player = minecraft().thePlayer;
+        if (player != null) {
+            player.setPositionAndRotation(savedX, savedY, savedZ, savedYaw, savedPitch);
+        }
+    }
+
+    /**
+     * Holds the player at the pose the snap wrote, once per client tick at its head. This version's
+     * {@code posY} is the eye, so the feet the pose names are lifted by the game's eye height
+     * before they are written.
+     */
+    @GrugGenerated(
+            "the no-player arm: a tick that runs before the world has a player is not reached in"
+                    + " this loader's counted runs")
+    public static void holdPlayerForTest(EntityPlayer player) {
+        GrugTestPlayerPin.Pose pose = GrugTestPlayerPin.poseFor(player != null);
+        if (pose == null) {
+            return;
+        }
+        player.setPosition(pose.x, GrugTestOrigin.clientEye(pose.y), pose.z);
+        player.prevPosX = pose.x;
+        player.prevPosZ = pose.z;
+        player.lastTickPosX = pose.x;
+        player.lastTickPosZ = pose.z;
+        player.motionX = 0.0;
+        player.motionY = 0.0;
+        player.motionZ = 0.0;
+    }
+
+    // --- Captures ---
+
+    @Override
+    public BufferedImage captureScreenshot(double x1, double y1, double x2, double y2) {
+        Minecraft mc = minecraft();
+        String bad = checkCoordinate("x1", x1, GrugScreenshots.WIDTH);
+        if (bad == null) bad = checkCoordinate("y1", y1, GrugScreenshots.HEIGHT);
+        if (bad == null) bad = checkCoordinate("x2", x2, GrugScreenshots.WIDTH);
+        if (bad == null) bad = checkCoordinate("y2", y2, GrugScreenshots.HEIGHT);
+        if (bad == null
+                && (mc.displayWidth != GrugScreenshots.WIDTH
+                        || mc.displayHeight != GrugScreenshots.HEIGHT)) {
+            bad =
+                    "the window is "
+                            + mc.displayWidth
+                            + "x"
+                            + mc.displayHeight
+                            + ", but screenshot tests are captured at "
+                            + GrugScreenshots.WIDTH
+                            + "x"
+                            + GrugScreenshots.HEIGHT;
+        }
+        if (bad != null) {
+            Grug.hostFunctionErrorHappened(Grug.statePtr, "Screenshot.capture: " + bad);
+            return null;
+        }
+        int left = (int) x1;
+        int top = (int) y1;
+        int right = (int) x2;
+        int bottom = (int) y2;
+        if (right <= left || bottom <= top) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr,
+                    "Screenshot.capture: the rectangle is empty, since ("
+                            + right
+                            + ","
+                            + bottom
+                            + ") is not below and right of ("
+                            + left
+                            + ","
+                            + top
+                            + ")");
+            return null;
+        }
+        try {
+            return captureRectangle(left, top, right, bottom, mc.displayHeight);
+        } catch (RuntimeException e) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr, "Screenshot.capture: the pixel readback failed: " + e);
+            return null;
+        }
+    }
+
+    private static String checkCoordinate(String name, double value, int limit) {
+        if (value < 0 || value > limit) {
+            return name
+                    + " is "
+                    + (int) value
+                    + ", which is outside the "
+                    + GrugScreenshots.WIDTH
+                    + "x"
+                    + GrugScreenshots.HEIGHT
+                    + " frame (0 to "
+                    + limit
+                    + ")";
+        }
+        return null;
+    }
+
+    /**
+     * Reads back a rectangle of the frame currently on screen. This runs from the client tick,
+     * after the previous frame was drawn and before the next one, so the frame of interest is the
+     * most recent one, which LWJGL 2 leaves in the back buffer.
+     */
+    private static BufferedImage captureRectangle(
+            int x1, int y1, int x2, int y2, int windowHeight) {
+        int width = x2 - x1;
+        int height = y2 - y1;
+        int glY = windowHeight - y2;
+        ByteBuffer pixels = ByteBuffer.allocateDirect(width * height * 4);
+        GL11.glReadPixels(x1, glY, width, height, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, pixels);
+        int glError = GL11.glGetError();
+        if (glError != GL11.GL_NO_ERROR) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr,
+                    "Screenshot.capture: glReadPixels failed with GL error 0x"
+                            + Integer.toHexString(glError)
+                            + ", so the capture cannot be trusted.");
+            return null;
+        }
+        return buildImage(pixels, width, height);
+    }
+
+    /** Builds the image from a readback, top row first. */
+    private static BufferedImage buildImage(ByteBuffer pixels, int width, int height) {
+        BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
+        for (int row = 0; row < height; row++) {
+            for (int column = 0; column < width; column++) {
+                int index = (row * width + column) * 4;
+                int r = pixels.get(index) & 0xFF;
+                int g = pixels.get(index + 1) & 0xFF;
+                int b = pixels.get(index + 2) & 0xFF;
+                image.setRGB(column, height - 1 - row, (r << 16) | (g << 8) | b);
+            }
+        }
+        return image;
+    }
+
+    // --- Capabilities this slice does not wire yet ---
+
+    @Override
+    public boolean placedSupportedForTest() {
+        // The placement hook lands with the first port whose test reads a block's placed export.
+        return false;
+    }
+
+    private static Minecraft minecraft() {
+        return Minecraft.getMinecraft();
+    }
+}

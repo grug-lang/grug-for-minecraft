@@ -1,5 +1,7 @@
 package net.grug.minecraft.forge1710;
 
+import net.grug.minecraft.core.GrugBlockSync;
+import net.grug.minecraft.core.GrugRenderSettle;
 import net.grug.minecraft.core.GrugSide;
 import net.grug.minecraft.core.GrugTestBox;
 import net.grug.minecraft.core.GrugTestOrigin;
@@ -15,6 +17,7 @@ import net.minecraft.block.Block;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLiving;
 import net.minecraft.entity.item.EntityItem;
+import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.util.AxisAlignedBB;
 import net.minecraft.util.ResourceLocation;
@@ -33,29 +36,40 @@ import java.io.File;
  * render or accept a client yet and a guess at the game-facing behaviour would be untested. Each
  * one lands with the port or the test that reads it.
  */
-public final class Forge1710Adapter implements ModLoaderAdapter {
+public class Forge1710Adapter implements ModLoaderAdapter {
     private static final String LOADER_NAME = "1.7.10-forge";
 
+    /**
+     * The client's frames, and whether the last one had work in it. A dedicated server draws no
+     * frame, so nothing ever samples it there.
+     */
+    final GrugRenderSettle renderSettle = new GrugRenderSettle();
+
+    /**
+     * The client's copy of the blocks a test has placed, for the frame hook to sample. A dedicated
+     * server records the edits but never draws a frame that would clear them.
+     */
+    final GrugBlockSync blockSync = new GrugBlockSync();
+
     /** The block names this loader's column of the canonical table holds. */
-    private static final GrugVanillaBlocks.Loader BLOCKS = GrugVanillaBlocks.forLoader(LOADER_NAME);
+    static final GrugVanillaBlocks.Loader BLOCKS = GrugVanillaBlocks.forLoader(LOADER_NAME);
 
     /**
      * Where a server-only run builds and stands: the test save's own player, as feet. The save's
      * player is at 37.5, 71.62, 24.5 as an eye, which is the feet 70.0, and the 1.2.5 leg builds
-     * around the same point (#1213). The suite runs without a client here, so no player object
-     * exists to read it from.
+     * around the same point (#1213). A client reads the same point from its own player.
      */
-    private static final double START_X = 37.5;
+    static final double START_X = 37.5;
 
-    private static final double START_FEET_Y = 70.0;
-    private static final double START_Z = 24.5;
+    static final double START_FEET_Y = 70.0;
+    static final double START_Z = 24.5;
 
-    private static int floor(double value) {
+    static int floor(double value) {
         return (int) Math.floor(value);
     }
 
     /** The overworld, or null before the server has loaded it. */
-    private static World overworld() {
+    static World overworld() {
         MinecraftServer server = MinecraftServer.getServer();
         if (server == null || server.worldServers == null || server.worldServers.length == 0) {
             return null;
@@ -68,13 +82,13 @@ public final class Forge1710Adapter implements ModLoaderAdapter {
      * canonical table answers what this loader spells the block under, and a name it does not cover
      * keeps the namespace a mod wrote, so a mod's own block resolves too.
      */
-    private static Block resolveBlock(String blockName) {
+    static Block resolveBlock(String blockName) {
         String local = BLOCKS.localName(blockName);
         return Block.getBlockFromName(local.contains(":") ? local : "minecraft:" + local);
     }
 
     /** The name the block at a position is known by, as a mod reads it back. */
-    private static String blockNameAt(World world, int x, int y, int z) {
+    static String blockNameAt(World world, int x, int y, int z) {
         Block block = world.getBlock(x, y, z);
         String registryName = Block.blockRegistry.getNameForObject(block);
         if (registryName == null) {
@@ -87,7 +101,7 @@ public final class Forge1710Adapter implements ModLoaderAdapter {
     }
 
     /** Removes an entity the way {@code World.updateEntities} removes a dead one. */
-    private static void removeEntity(World world, Entity entity) {
+    static void removeEntity(World world, Entity entity) {
         entity.setDead();
         if (entity.addedToChunk) {
             world.getChunkFromChunkCoords(entity.chunkCoordX, entity.chunkCoordZ)
@@ -386,7 +400,14 @@ public final class Forge1710Adapter implements ModLoaderAdapter {
         }
         // Flag 3 is the game's own notify-and-send write, as setBlockWithNotify was before this
         // version: it runs the block's added and neighbour hooks and relights the cell.
-        ((World) levelObj).setBlock(floor(x), floor(y), floor(z), block, 0, 3);
+        World world = (World) levelObj;
+        int bx = floor(x);
+        int by = floor(y);
+        int bz = floor(z);
+        world.setBlock(bx, by, bz, block, 0, 3);
+        // The client's copy is what a settle poll compares a frame against, so a placement records
+        // the block the client now owes (#804).
+        blockSync.owe(bx, by, bz, blockNameAt(world, bx, by, bz));
     }
 
     @Override
@@ -671,7 +692,9 @@ public final class Forge1710Adapter implements ModLoaderAdapter {
 
     /** A dedicated server draws no frame, so nothing was drawn to forget. */
     @Override
-    public void forgetSettledFrames() {}
+    public void forgetSettledFrames() {
+        renderSettle.reset();
+    }
 
     @Override
     public boolean registersModRecipes() {
@@ -768,11 +791,32 @@ public final class Forge1710Adapter implements ModLoaderAdapter {
 
     @Override
     public void buildTestBox(int radius) {
+        // posY is the eye reference on a client and the feet on a dedicated server, so the feet
+        // come from the collision box, as they do for isWorldReady. A server has no player to ask
+        // and builds around the fixed start the save's own player stands at.
+        EntityPlayer player = (EntityPlayer) testPlayer();
+        if (player != null) {
+            GrugTestBox.build(
+                    this,
+                    getLevel(),
+                    player.posX,
+                    player.boundingBox.minY,
+                    player.posZ,
+                    radius,
+                    false);
+            return;
+        }
         GrugTestBox.build(this, getLevel(), START_X, START_FEET_Y, START_Z, radius, false);
     }
 
     @Override
     public void sweepTestItems() {
+        EntityPlayer player = (EntityPlayer) testPlayer();
+        if (player != null) {
+            GrugTestBox.sweepItems(
+                    this, getLevel(), player.posX, player.boundingBox.minY, player.posZ);
+            return;
+        }
         GrugTestBox.sweepItems(this, getLevel(), START_X, START_FEET_Y, START_Z);
     }
 
