@@ -275,6 +275,12 @@ EXCLUDED_CLASSES = {
     # calls and the registrations only a client makes. Same reason as mod_Grug.
     "GrugClientMod",
     "GrugClientSetup",
+    # The 1.7.10 dedicated server's run driver (#2438). FML's deobfuscation tweaker rewrites every
+    # class it loads from the mod jar, so the server records its exec data against bytes no file in
+    # the tree holds and the staged reobfuscated copy can never match them. The decisions it makes
+    # around a run are core's GrugServerTick.servesRun and GrugServerRunArms, tested without a game;
+    # the tick subscription and the shutdown that remain are wiring, like GrugModLoader above.
+    "GrugServerRun1710",
     # The reflection helper behind the overlay's screen geometry: the second field name, and the
     # catches around both lookups, are paths only a development run or a broken build takes, so the
     # class is excluded like the overlay's own screen glue rather than annotated line by line.

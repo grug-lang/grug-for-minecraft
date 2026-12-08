@@ -2,15 +2,50 @@ package net.grug.minecraft.core;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /** The decisions of a dedicated server's run loop, as pure functions. */
 class GrugServerRunArmsTest {
+    @Test
+    void finishedLineNamesTheVerdict() {
+        assertEquals(
+                "[GRUG CI] The server run finished: passed.", GrugServerRunArms.finishedLine(true));
+        assertEquals(
+                "[GRUG CI] The server run finished: failed.",
+                GrugServerRunArms.finishedLine(false));
+    }
+
+    @Test
+    void startWhenReadyTakesAllFourWorldAndRunnerCombinations() {
+        // A runner that exists is kept whether the world is ready, and the world is not asked.
+        AtomicBoolean asked = new AtomicBoolean();
+        assertEquals(
+                "running",
+                GrugServerRunArms.startWhenReady(
+                        "running",
+                        () -> {
+                            asked.set(true);
+                            return true;
+                        },
+                        () -> "started"));
+        assertEquals(
+                "running",
+                GrugServerRunArms.startWhenReady("running", () -> false, () -> "started"));
+        assertFalse(asked.get(), "a started run asked the world");
+
+        // No runner yet: a ready world starts one, and a world not ready waits for the next tick.
+        assertEquals(
+                "started", GrugServerRunArms.startWhenReady(null, () -> true, () -> "started"));
+        assertNull(GrugServerRunArms.startWhenReady(null, () -> false, () -> "started"));
+    }
+
     @Test
     void eitherHoldsWhenOneDoes() {
         assertTrue(GrugServerRunArms.either(true, false));
@@ -27,6 +62,16 @@ class GrugServerRunArmsTest {
         GrugServerRunArms.withPresent("server", s -> (String) null, acted::add);
 
         assertEquals(List.of("server!"), acted);
+    }
+
+    @Test
+    void whenPresentActsOnlyWhenTheValueIsThere() {
+        List<String> acted = new ArrayList<>();
+
+        GrugServerRunArms.whenPresent("value", acted::add);
+        GrugServerRunArms.whenPresent((String) null, acted::add);
+
+        assertEquals(List.of("value"), acted);
     }
 
     @Test
