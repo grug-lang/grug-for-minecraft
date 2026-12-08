@@ -22,6 +22,14 @@ with the same `-f` inputs:
 
     .github/scripts/dispatch-build.py jei-panel -f mods=jei
 
+After a dispatch it runs, the wrapper waits for that dispatch's run to appear in the run list and
+names it, because the list lags a few seconds to a few minutes after `gh workflow run` returns. A
+caller that dispatches again inside that window sees no run, sends a second dispatch, and cancels
+the first: on 2026-12-07 three dispatches of one branch inside four minutes cancelled 229.6 runner
+minutes and produced no verdict. A dispatch whose run the list still does not show after five
+minutes is reported as in flight and unlisted, not as failed, so the branch is left alone until the
+run appears and finishes.
+
 The exit code says which outcome it was: 0 when the dispatch ran and `gh` succeeded, 2 when a run
 refused it (the message names the run and how to watch it), and 1 for a usage error, an unreadable
 run list or a `gh` that failed. A failed `gh workflow run` passes its own exit code through, since
@@ -34,6 +42,7 @@ import argparse
 import json
 import subprocess
 import sys
+import time
 
 # The statuses a run reports before it starts or while it runs. A run in one of these has not
 # produced a verdict yet, so the dispatch that would cancel it waits.
@@ -51,6 +60,11 @@ MAIN_REFS = ("main", "refs/heads/main")
 # request runs.
 RUN_LIMIT = "20"
 RUN_COLUMNS = "databaseId,status,event,headSha,createdAt"
+
+# How long a dispatch waits for its own run to be listed. The list lags minutes, and a caller that
+# gives up inside that window is the caller that dispatches a second time and cancels the first.
+LAUNCH_POLLS = 20
+LAUNCH_POLL_SECONDS = 15.0
 
 
 class Parser(argparse.ArgumentParser):
@@ -128,6 +142,31 @@ def read_runs(ref: str) -> tuple[list[dict] | None, str]:
         return None, f"gh answered the newest Build runs of '{ref}' with no run list ({e})"
 
 
+def wait_for_run(
+    ref: str,
+    known: set,
+    polls: int = LAUNCH_POLLS,
+    pause: float = LAUNCH_POLL_SECONDS,
+    list_runs=read_runs,
+    sleep=time.sleep,
+) -> dict | None:
+    """The run this dispatch started, or None when the list still shows none after the last poll.
+
+    ``known`` is every run id the list held before the dispatch, so a run id outside it is the one
+    the dispatch started. A list that cannot be read is retried rather than reported: the dispatch
+    already happened, and the question is only whether its run is visible yet.
+    """
+    known = set(known)
+    for poll in range(polls):
+        runs, _ = list_runs(ref)
+        for candidate in runs or ():
+            if candidate.get("databaseId") not in known:
+                return candidate
+        if poll + 1 < polls:
+            sleep(pause)
+    return None
+
+
 def main(argv: list[str]) -> int:
     parser = Parser(
         description=(__doc__ or "").split("\n\n")[0],
@@ -172,7 +211,26 @@ def main(argv: list[str]) -> int:
                 " dispatch is safe"
             )
 
-    return subprocess.run(dispatch_argv(args.ref, args.gh_args)).returncode
+    known = {r.get("databaseId") for r in runs}
+    code = subprocess.run(dispatch_argv(args.ref, args.gh_args)).returncode
+    if code != 0:
+        return code
+
+    started = wait_for_run(args.ref, known)
+    if started:
+        print(
+            f"dispatch-build: started run {started.get('databaseId')} of '{args.ref}'; watch it with"
+            f" .github/scripts/watch-run.sh {started.get('databaseId')} and dispatch this ref again"
+            " only after its verdict"
+        )
+    else:
+        print(
+            f"dispatch-build: '{args.ref}' now has a run in flight that GitHub has not listed after"
+            " five minutes, so treat it as running and do not dispatch this ref again until it"
+            " appears and finishes",
+            file=sys.stderr,
+        )
+    return 0
 
 
 if __name__ == "__main__":
