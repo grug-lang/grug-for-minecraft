@@ -2354,8 +2354,37 @@
 						}
 					]
 				},
+				"add_item_view": {
+					"description": "Adds the scrolled grid that shows an item list, which is the view a terminal shows of its grid's contents. `list` names one of the mod's store lists whose records carry an `item`, a `damage` and a `count`, such as the `inventory/<grid>` list the server root publishes, and the view lays its records out from `x` and `y` in GUI pixels, `columns` cells wide and as many rows as `GUI.set_terminal_size` fitted the panel. The host draws each visible record as a slot draws its stack, draws the scrollbar the reference draws just right of the grid, and turns the wheel over the grid by whole rows: one notch moves `max(1, rows / 6)` rows, and the first row and the last page are the ends. A negative `y` counts from the panel's bottom edge. `columns` is a whole number from 1 to 9, a GUI holds at most 8 item views, and a view needs a panel whose height `set_terminal_size` fitted, so `open` refuses a view on a GUI sized with `set_size`.",
+					"parameters": [
+						{
+							"name": "list",
+							"type": {
+								"name": "string"
+							}
+						},
+						{
+							"name": "x",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "y",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "columns",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
 				"add_player_inventory": {
-					"description": "Automatically lays out the player's main inventory and hotbar.",
+					"description": "Automatically lays out the player's main inventory and hotbar. `main_y` and `hotbar_y` are the top rows, in GUI pixels, and a negative one counts from the panel's bottom edge, which is how a terminal whose height the window decides puts them under its item list.",
 					"parameters": [
 						{
 							"name": "main_x",
@@ -2454,7 +2483,7 @@
 					]
 				},
 				"add_text": {
-					"description": "Adds text to the GUI.",
+					"description": "Adds text to the GUI. A negative `y` counts from the panel's bottom edge, which is how a terminal whose height the window decides puts its title or its inventory label above its item list.",
 					"parameters": [
 						{
 							"name": "text",
@@ -2510,6 +2539,35 @@
 						},
 						{
 							"name": "height",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
+				"set_terminal_size": {
+					"description": "Sets the panel's size the way a terminal does, from the space the window leaves instead of a fixed height. The width is the reference's own, and the height follows the rows of item views the panel has room for: `rows` is `(window_height - base_height - reserved_space) / 18`, clamped to at least 3 and to at most `max_rows`, and the height is `base_height + rows * 18 + reserved_space`. `base_height` is everything above the first row, `reserved_space` everything below the last one (a crafting grid's area, say), and the window height is the GUI-scaled one the screen opens at, so a bigger window shows more rows. `max_rows` is a whole number from 3 to 64, so a panel fits at least one row on any window. A GUI that never calls this or `set_size` opens at 176 by 166, like a vanilla container screen.",
+					"parameters": [
+						{
+							"name": "width",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "base_height",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "reserved_space",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "max_rows",
 							"type": {
 								"name": "number"
 							}
@@ -6513,8 +6571,59 @@
 						"name": "number"
 					}
 				},
+				"gui_item_view_count": {
+					"description": "Test only: the count an open GUI's item view draws at one of its visible cells, or 0 when that cell falls past the list's records or no such cell is open. `view` and `cell` count as `gui_item_view_item` counts them. A record holds the item, its damage and its count, so two rows of the same item are told apart by this count. Only legal on the context tick() was passed, while that call is running: a context saved for later is refused.",
+					"return_type": {
+						"name": "number"
+					},
+					"parameters": [
+						{
+							"name": "view",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "cell",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
+				"gui_item_view_item": {
+					"description": "Test only: the Item an open GUI's item view shows at one of its visible cells, as the view scrolled it, or an empty Option when that cell falls past the list's records or no such cell is open. `view` counts the open GUI's item views from 0, and `cell` counts the visible grid in the view's own order: left to right along a row, then down to the next row. A test uses it to prove a terminal's view holds the store list it named and that the wheel paged it, since it can read the list's records itself. Only legal on the context tick() was passed, while that call is running: a context saved for later is refused.",
+					"return_type": {
+						"name": "Option",
+						"generics": [
+							{
+								"name": "Item"
+							}
+						]
+					},
+					"parameters": [
+						{
+							"name": "view",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "cell",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
 				"gui_left": {
 					"description": "Test only: the x position of the open container screen's GUI, the same measure an overlay's click and render contexts get. A test with no container screen open answers 0. On a dedicated server it is forwarded to the joined client (#1094), so the measurement is that client's screen. Only legal on the context tick() was passed, while that call is running: a context saved for later is refused.",
+					"return_type": {
+						"name": "number"
+					}
+				},
+				"gui_terminal_rows": {
+					"description": "Test only: the number of item-view rows the open GUI's panel was fitted to, which `GUI.set_terminal_size` decided from the window the screen opened at. It answers 0 when no container screen is open and for a panel sized with `GUI.set_size`, which fits no rows. A test asserts the reference's own row count at the window it runs in, and the height that followed from it. Only legal on the context tick() was passed, while that call is running: a context saved for later is refused.",
 					"return_type": {
 						"name": "number"
 					}
@@ -6894,6 +7003,12 @@
 				},
 				"rows_asked": {
 					"description": "Test only: how many rows the open screen's screen_list_row export has been asked since that screen's open time began, and 0 for a screen whose frame has asked none. A row is asked by the screen's frame pass, between two ticks of the test, so an export that answers within the rules leaves list_row_error empty, and that answer also holds for a frame that asked no row because those rows belong to the last frame that did. A test reads this count before the click that changes a tab and again after the frame drew, and a count that grew is the positive proof that the frame asked a row, which an empty list_row_error alone is not. The count starts again at 0 when a screen opens. See #1760. Only legal on the context tick() was passed, while that call is running: a context saved for later is refused.",
+					"return_type": {
+						"name": "number"
+					}
+				},
+				"screen_height": {
+					"description": "Test only: the height of the open screen in scaled pixels, so a test of a panel whose height the window decides can work out the reference's row count instead of assuming a window size. A test with no screen open answers 0. On a dedicated server it is forwarded to the joined client (#1094), so the measurement is that client's window. Only legal on the context tick() was passed, while that call is running: a context saved for later is refused.",
 					"return_type": {
 						"name": "number"
 					}

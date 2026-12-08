@@ -4,10 +4,10 @@
 # layout asserts is that the reference texture, its title and the player's slots reach a screen at
 # all, and that the screen is the reference's own width and height: the machine screens declare
 # theirs through GUI.set_size, and a screen that never does stays at 176 by 166. The machine slots
-# each screen binds are proved by gui_machine_slot-Test and gui_slot_bounds-Test. The terminal, the
-# crafting terminal and the pattern terminal are left out because they lay their item list out as a
-# scrolled view over a part inventory the host does not have, so their right click declines. The
-# security terminal's screen is wave four and needs a player list, so its block opens nothing yet.
+# each screen binds are proved by gui_machine_slot-Test and gui_slot_bounds-Test. A terminal's panel
+# fits its item rows to the window, so this test asserts the rows and the height they give, and
+# terminal_part_view-Test proves the view and the wheel. The security terminal's screen is wave four
+# and needs a player list, so its block opens nothing yet.
 step: number = 0
 screens: number = 0
 
@@ -67,14 +67,25 @@ export tick(ctx: TestTickContext) {
         _open_part(ctx, level, player, x + 8, y, z + 12, 211, 251)
         _open_part(ctx, level, player, x + 10, y, z + 12, 195, 222)
         _open_part(ctx, level, player, x + 12, y, z + 12, 211, 211)
-        # A terminal has no screen yet: its item list needs a part inventory, so its click declines
-        # and leaves the screen closed.
+        # A terminal fits its panel to the window, so its height is the rows the window leaves plus
+        # its reserved space. Its item view is proved by terminal_part_view-Test.
         ctx.set_held_item(player, item(resource_location("grug:me_terminal")))
         ctx.use_block_face(level, x + 14, y, z + 12, 1)
         ctx.clear_held_item(player)
         ctx.use_block_face(level, x + 14, y, z + 12, 1)
-        ctx.assert(not ctx.screen_open(), "A terminal's click should decline while its item list has no part inventory.")
-        ctx.assert(screens == 26, "Every block and part screen the port builds should have opened.")
+        ctx.assert(ctx.screen_open(), "A terminal's right click should open its screen.")
+        rows: number = Math.floor((ctx.screen_height() - 115) / 18.0)
+        if rows > 6 {
+            rows = 6
+        }
+        if rows < 3 {
+            rows = 3
+        }
+        ctx.assert(ctx.gui_terminal_rows() == rows, "A terminal should fit the reference's row count to the window.")
+        ctx.assert(ctx.gui_width() == 185 and ctx.gui_height() == 115 + rows * 18, "A terminal's panel should be the rows of its view plus 115.")
+        screens = screens + 1
+        ctx.close_screen()
+        ctx.assert(screens == 27, "Every block and part screen the port builds should have opened.")
         return
     }
     ctx.not_done()

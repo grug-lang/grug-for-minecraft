@@ -7012,9 +7012,28 @@ REGISTER("TestTickContext", "reload_count", TTC_reload_count);
 // the screen still fails, and a pass that opened a screen is STUBBED.
 #define GUI_MAX_ENTRIES 64  // GrugGuiLayoutCodec.MAX_ENTRIES
 #define GUI_MAX_SLOTS 128  // a machine screen such as the cell workbench binds more slots than grids
-struct gui { size_t ngrids; int32_t grid_start[GUI_MAX_ENTRIES], grid_x[GUI_MAX_ENTRIES], grid_y[GUI_MAX_ENTRIES]; size_t nresults, nslots, nbars, ntexts; int32_t slot_index[GUI_MAX_SLOTS], slot_x[GUI_MAX_SLOTS], slot_y[GUI_MAX_SLOTS]; int32_t width, height; };
+#define GUI_MAX_VIEWS 8  // a terminal has one item view, and the cap bounds the layout's work
+#define WIDTH_PX 1280
+#define HEIGHT_PX 720
+#define WINDOW_W 427
+#define WINDOW_H 240
+// The GUI scale the fake window answers its size at, which the CI runner's window, 1280 by 720,
+// gives 427 by 240 at scale 3. TestTickContext.set_gui_scale changes it, as the game's own option
+// does, so a test that sets one reads the size that follows.
+static int gui_scale = 3;
+static int scaled_window_edge(int raw) { return (raw + gui_scale - 1) / gui_scale; }
+struct gui { size_t ngrids; int32_t grid_start[GUI_MAX_ENTRIES], grid_x[GUI_MAX_ENTRIES], grid_y[GUI_MAX_ENTRIES]; size_t nresults, nslots, nbars, ntexts; int32_t slot_index[GUI_MAX_SLOTS], slot_x[GUI_MAX_SLOTS], slot_y[GUI_MAX_SLOTS]; int32_t width, height; size_t nviews; const char* view_list[GUI_MAX_VIEWS]; int32_t view_x[GUI_MAX_VIEWS], view_y[GUI_MAX_VIEWS], view_cols[GUI_MAX_VIEWS]; bool fit; int32_t fit_base, fit_reserved, fit_max_rows, fit_rows; };
 static struct gui* guis;
 static size_t nguis, capguis;
+// Where the open screen's item views are scrolled, in whole rows from the list's first row. One
+// screen is open at a time, and opening a GUI starts each view at the first row.
+static int view_scroll[GUI_MAX_VIEWS];
+// The store list an item view named, or NULL when it holds a number or was never written. The
+// running test's mod owns the list, the same store GUI.open's layout belongs to.
+static struct store_row* gui_view_row(const struct gui* gu, size_t view) {
+    struct store_row* row = find_store_row(store_for(cur_test_mod), gu->view_list[view]);
+    return row && row->is_list ? row : NULL;
+}
 // The open screen: the kind of screen it is, the GUI it was built from (an index into guis) and the
 // block entity handle its slots read (a mod GUI's crafting grid or a vanilla chest). carried is the
 // mouse cursor's stack, which only exists while a screen is open. A mod-owned screen is not this
@@ -7319,6 +7338,21 @@ static union grug_value GUI_add_crafting_result(ARGS) {
     return none();
 }
 REGISTER("GUI", "add_crafting_result", GUI_add_crafting_result);
+static union grug_value GUI_add_item_view(ARGS) {
+    UNUSED;
+    struct gui* gu = gui_of(a[0]._id, "GUI.add_item_view");
+    if (!gu) return none();  // SMOKETEST_EXCL_BRANCH@2026-12-08T21:55Z: grug type-checks a GUI and the host frees none within a test, so gui_of never answers NULL here
+    if (gu->nviews >= GUI_MAX_VIEWS) return fail("GUI.add_item_view: A GUI holds at most %d item views, so this one is not added.", GUI_MAX_VIEWS);  // SMOKETEST_EXCL_BRANCH@2026-12-08T21:55Z: a terminal adds one view, so no committed test reaches 8
+    double cols = a[4]._number;
+    if (!is_whole(cols) || cols < 1 || cols > 9) return fail("GUI.add_item_view: The column count has to be a whole number from 1 to 9, and was %g.", cols);  // SMOKETEST_EXCL_BRANCH@2026-12-08T21:55Z: every committed terminal passes the reference's 9 columns, so no test takes this refusal
+    gu->view_list[gu->nviews] = keep(xstrdup(a[1]._string));
+    gu->view_x[gu->nviews] = java_int(a[2]._number);
+    gu->view_y[gu->nviews] = java_int(a[3]._number);
+    gu->view_cols[gu->nviews] = (int32_t)cols;
+    gu->nviews++;
+    return none();
+}
+REGISTER("GUI", "add_item_view", GUI_add_item_view);
 static union grug_value GUI_add_player_inventory(ARGS) {
     UNUSED;
     gui_of(a[0]._id, "GUI.add_player_inventory");
@@ -7372,11 +7406,24 @@ static union grug_value GUI_open(ARGS) {
             if (slot < 0 || slot >= (long)b->nslots)
                 return fail("GUI.open: The GUI uses slot %ld, but the block entity only has %zu inventory slots.", slot, b->nslots);
         }
-for (size_t i = 0; i < gu->nslots; i++) {
+    for (size_t i = 0; i < gu->nslots; i++) {
         long slot = gu->slot_index[i];
         if (slot < 0 || slot >= (long)b->nslots)
             return fail("GUI.open: The GUI uses slot %ld, but the block entity only has %zu inventory slots.", slot, b->nslots);
     }
+    // A terminal fits its item rows to the window the screen opens on, which is the reference's own
+    // initGui: floor((height - fixed - reserved) / 18) rows, at least 3 and at most max_rows.
+    if (gu->fit) {
+        int window_h = scaled_window_edge(HEIGHT_PX);
+        int rows = (window_h - gu->fit_base - gu->fit_reserved) / 18;
+        if (rows > gu->fit_max_rows) rows = gu->fit_max_rows;
+        if (rows < 3) rows = 3;
+        gu->fit_rows = rows;
+        gu->height = gu->fit_base + rows * 18 + gu->fit_reserved;
+    }
+    if (gu->nviews > 0 && gu->fit_rows <= 0)
+        return fail("GUI.open: An item view needs a panel whose rows GUI.set_terminal_size fitted, and this GUI has none.");  // SMOKETEST_EXCL_BRANCH@2026-12-08T21:55Z: every committed item view names a terminal, which sets the fit, so no test takes this refusal
+    for (size_t i = 0; i < gu->nviews; i++) view_scroll[i] = 0;
     screen_is_open = true;
     screen_kind = SCREEN_GUI;
     screen_gui = (size_t)(gu - guis);
@@ -7395,9 +7442,28 @@ static union grug_value GUI_set_size(ARGS) {
     if (!is_whole(h) || h < 1 || h > 4096) return fail("GUI.set_size: The height has to be a whole number from 1 to 4096, and was %g.", h);  // SMOKETEST_EXCL_BRANCH@2026-12-08T20:18Z: every committed caller passes the reference's own panel height, so no test takes this refusal
     gu->width = (int32_t)w;
     gu->height = (int32_t)h;
+    gu->fit = false;
+    gu->fit_rows = 0;
     return none();
 }
 REGISTER("GUI", "set_size", GUI_set_size);
+static union grug_value GUI_set_terminal_size(ARGS) {
+    UNUSED;
+    struct gui* gu = gui_of(a[0]._id, "GUI.set_terminal_size");
+    if (!gu) return none();  // SMOKETEST_EXCL_BRANCH@2026-12-08T21:55Z: grug type-checks a GUI and the host frees none within a test, so gui_of never answers NULL here
+    double w = a[1]._number, base = a[2]._number, reserved = a[3]._number, max_rows = a[4]._number;
+    if (!is_whole(w) || w < 1 || w > 4096) return fail("GUI.set_terminal_size: The width has to be a whole number from 1 to 4096, and was %g.", w);  // SMOKETEST_EXCL_BRANCH@2026-12-08T21:55Z: every committed terminal passes the reference's own width, so no test takes this refusal
+    if (!is_whole(base) || base < 0 || base > 4096) return fail("GUI.set_terminal_size: The base height has to be a whole number from 0 to 4096, and was %g.", base);  // SMOKETEST_EXCL_BRANCH@2026-12-08T21:55Z: every committed terminal passes the reference's 115, so no test takes this refusal
+    if (!is_whole(reserved) || reserved < 0 || reserved > 4096) return fail("GUI.set_terminal_size: The reserved space has to be a whole number from 0 to 4096, and was %g.", reserved);  // SMOKETEST_EXCL_BRANCH@2026-12-08T21:55Z: every committed terminal passes the reference's own reserved space, so no test takes this refusal
+    if (!is_whole(max_rows) || max_rows < 3 || max_rows > 64) return fail("GUI.set_terminal_size: The row cap has to be a whole number from 3 to 64, and was %g.", max_rows);  // SMOKETEST_EXCL_BRANCH@2026-12-08T21:55Z: every committed terminal passes the reference's 6 rows, so no test takes this refusal
+    gu->width = (int32_t)w;
+    gu->fit = true;
+    gu->fit_base = (int32_t)base;
+    gu->fit_reserved = (int32_t)reserved;
+    gu->fit_max_rows = (int32_t)max_rows;
+    return none();
+}
+REGISTER("GUI", "set_terminal_size", GUI_set_terminal_size);
 // A screen is open after GUI.open until close_screen, and screen_open-Test asserts it closed after close_screen.
 static union grug_value TTC_screen_open(ARGS) { UNUSED; return boolean(screen_is_open || mod_screen_open()); }
 REGISTER("TestTickContext", "screen_open", TTC_screen_open);
@@ -7415,21 +7481,12 @@ REGISTER("TestTickContext", "screen_open", TTC_screen_open);
 #define PANEL_H 166
 #define CHEST_ROWS 3
 #define CHEST_PANEL_H (114 + CHEST_ROWS * 18)
-#define WIDTH_PX 1280
-#define HEIGHT_PX 720
-#define WINDOW_W 427
-#define WINDOW_H 240
-// The GUI scale the fake window answers its size at, which the CI runner's window, 1280 by 720,
-// gives 427 by 240 at scale 3. TestTickContext.set_gui_scale changes it, as the game's own option
-// does, so a test that sets one reads the size that follows.
-static int gui_scale = 3;
-static int scaled_window_edge(int raw) { return (raw + gui_scale - 1) / gui_scale; }
 // A screen a mod owns is the client's own screen while it is open, so it answers the screen's
 // geometry, its press, key and wheel passes and its frame, and the section that owns it is below.
 // make_overlays binds the screens a script's member scope creates to the entity that script makes.
 static int panel_width(void) { return screen_kind == SCREEN_GUI ? (int)guis[screen_gui].width : PANEL_W; }
 static int panel_height(void) { return screen_kind == SCREEN_CHEST ? CHEST_PANEL_H : screen_kind == SCREEN_GUI ? (int)guis[screen_gui].height : PANEL_H; }
-static double gui_geometry(int which) {  // 0 left, 1 top, 2 width, 3 height, 4 window width
+static double gui_geometry(int which) {  // 0 left, 1 top, 2 width, 3 height, 4 window width, 5 window height
     if (mod_screen_open()) return mod_screen_geometry(which);
     if (!screen_is_open) return 0;
     switch (which) {
@@ -7437,6 +7494,7 @@ static double gui_geometry(int which) {  // 0 left, 1 top, 2 width, 3 height, 4 
     case 1: return (scaled_window_edge(HEIGHT_PX) - panel_height()) / 2;
     case 2: return panel_width();
     case 3: return panel_height();
+    case 5: return scaled_window_edge(HEIGHT_PX);
     default: return scaled_window_edge(WIDTH_PX);
     }
 }
@@ -7456,8 +7514,60 @@ static union grug_value TTC_gui_width(ARGS) { UNUSED; return num(gui_geometry(2)
 REGISTER("TestTickContext", "gui_width", TTC_gui_width);
 static union grug_value TTC_gui_height(ARGS) { UNUSED; return num(gui_geometry(3)); }
 REGISTER("TestTickContext", "gui_height", TTC_gui_height);
+// The rows GUI.set_terminal_size fitted the open panel to; a panel sized with set_size fits none.
+static union grug_value TTC_gui_terminal_rows(ARGS) {
+    UNUSED;
+    if (!screen_is_open || screen_kind != SCREEN_GUI) return num(0);  // SMOKETEST_EXCL_BRANCH@2026-12-08T21:55Z: every committed read happens with a terminal's GUI open, so no test takes the no-GUI arm
+    return num((double)guis[screen_gui].fit_rows);
+}
+REGISTER("TestTickContext", "gui_terminal_rows", TTC_gui_terminal_rows);
+// The Item an item view shows at a visible cell: how a test sees that a terminal's view holds the
+// store's rows and that the wheel paged them. `view` counts the open GUI's views from 0, and `cell`
+// counts the visible grid in the view's own row-major order.
+static union grug_value TTC_gui_item_view_item(ARGS) {
+    UNUSED;
+    uint64_t o = new_obj(K_OPTION);
+    if (!screen_is_open || screen_kind != SCREEN_GUI) return id(o);  // SMOKETEST_EXCL_BRANCH@2026-12-08T21:55Z: every committed read happens with a terminal's GUI open, so no test takes the no-GUI arm
+    struct gui* gu = &guis[screen_gui];
+    double view = a[1]._number, cell = a[2]._number;
+    if (!is_whole(view) || view < 0 || view >= (double)gu->nviews) return id(o);  // SMOKETEST_EXCL_BRANCH@2026-12-08T21:55Z: each committed read names view 0 of a terminal that has one, so no test takes this arm
+    if (!is_whole(cell) || cell < 0 || cell >= (double)gu->view_cols[(size_t)view] * gu->fit_rows) return id(o);  // SMOKETEST_EXCL_BRANCH@2026-12-08T21:55Z: each committed read names a cell of the view's grid, so no test takes this arm
+    struct store_row* row = gui_view_row(gu, (size_t)view);
+    long index = (long)view_scroll[(size_t)view] * gu->view_cols[(size_t)view] + (long)cell;
+    if (!row || index >= (long)row->nrecords) return id(o);  // SMOKETEST_EXCL_BRANCH@2026-12-08T21:55Z: the committed terminal's list holds more rows than the test reads, so the past-the-end arm is untaken
+    struct store_record* r = &row->records[index];
+    for (size_t i = 0; i < r->nitems; i++)
+        if (!strcmp(r->items[i].key, "item")) {
+            objs[o - 1].has = true;
+            objs[o - 1].val = id(r->items[i].value);
+            return id(o);
+        }
+    return id(o);  // SMOKETEST_EXCL_BRANCH@2026-12-08T21:55Z: every row the server root publishes carries an item, so no committed read reaches a row without one
+}
+REGISTER("TestTickContext", "gui_item_view_item", TTC_gui_item_view_item);
+// The count an item view shows at a visible cell, or 0 when the cell falls past the list's records.
+// A record's count is what the host draws on its slot, so this is how a test tells two rows of the
+// same item apart after a wheel paged the view.
+static union grug_value TTC_gui_item_view_count(ARGS) {
+    UNUSED;
+    if (!screen_is_open || screen_kind != SCREEN_GUI) return num(0);  // SMOKETEST_EXCL_BRANCH@2026-12-08T22:20Z: every committed read happens with a terminal's GUI open, so no test takes the no-GUI arm
+    struct gui* gu = &guis[screen_gui];
+    double view = a[1]._number, cell = a[2]._number;
+    if (!is_whole(view) || view < 0 || view >= (double)gu->nviews) return num(0);  // SMOKETEST_EXCL_BRANCH@2026-12-08T22:20Z: each committed read names view 0 of a terminal that has one, so no test takes this arm
+    if (!is_whole(cell) || cell < 0 || cell >= (double)gu->view_cols[(size_t)view] * gu->fit_rows) return num(0);  // SMOKETEST_EXCL_BRANCH@2026-12-08T22:20Z: each committed read names a cell of the view's grid, so no test takes this arm
+    struct store_row* row = gui_view_row(gu, (size_t)view);
+    long index = (long)view_scroll[(size_t)view] * gu->view_cols[(size_t)view] + (long)cell;
+    if (!row || index >= (long)row->nrecords) return num(0);  // SMOKETEST_EXCL_BRANCH@2026-12-08T22:20Z: the committed terminal's list holds more rows than the test reads, so the past-the-end arm is untaken
+    struct store_record* r = &row->records[index];
+    for (size_t i = 0; i < r->nnums; i++)
+        if (!strcmp(r->nums[i].key, "count")) return num(r->nums[i].value);
+    return num(0);  // SMOKETEST_EXCL_BRANCH@2026-12-08T22:20Z: every row the server root publishes carries a count, so no committed read reaches a row without one
+}
+REGISTER("TestTickContext", "gui_item_view_count", TTC_gui_item_view_count);
 static union grug_value TTC_screen_width(ARGS) { UNUSED; return num(gui_geometry(4)); }
 REGISTER("TestTickContext", "screen_width", TTC_screen_width);
+static union grug_value TTC_screen_height(ARGS) { UNUSED; return num(gui_geometry(5)); }
+REGISTER("TestTickContext", "screen_height", TTC_screen_height);
 
 // The mouse cursor's stack. set_carried_item puts one of the item on it and does nothing with no screen open,
 // clear_carried_item empties it, and get_carried_item answers it or an empty Option.
@@ -9068,6 +9178,30 @@ static union grug_value TTC_scroll_screen(ARGS) {
         if (!mod_screen_open()) return fail("TestTickContext.scroll_screen: There is no screen open to scroll.");  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: every committed wheel has a mod screen open when no container screen is, so the no-screen refusal is untaken
     }
     if (mod_screen_open()) return boolean(mod_screen_scroll(a[1]._number, a[2]._number, a[3]._number));
+    // A terminal's item view is part of the screen: the wheel over its grid pages the list, as
+    // GuiMEMonitorable's scrollbar does with the reference's own page size, and an overlay over it
+    // never sees the movement.
+    if (screen_kind == SCREEN_GUI) {
+        struct gui* gu = &guis[screen_gui];
+        double mx = a[1]._number - gui_geometry(0), my = a[2]._number - gui_geometry(1);
+        for (size_t i = 0; i < gu->nviews; i++) {
+            int top = gu->view_y[i];
+            if (!(mx >= gu->view_x[i] && mx < gu->view_x[i] + gu->view_cols[i] * 18)) continue;
+            if (!(my >= top && my < top + gu->fit_rows * 18)) continue;
+            struct store_row* row = gui_view_row(gu, i);
+            long records = row ? (long)row->nrecords : 0;
+            long pages = (records + gu->view_cols[i] - 1) / gu->view_cols[i];
+            long max_scroll = pages - gu->fit_rows;
+            if (max_scroll < 0) max_scroll = 0;
+            int page = gu->fit_rows / 6;
+            if (page < 1) page = 1;
+            int moved = a[3]._number > 0 ? view_scroll[i] - page : view_scroll[i] + page;
+            if (moved < 0) moved = 0;
+            if (moved > max_scroll) moved = (int)max_scroll;
+            view_scroll[i] = moved;
+            return boolean(false);
+        }
+    }
     overlay_scroll_x = a[1]._number;
     overlay_scroll_y = a[2]._number;
     overlay_scroll_delta = a[3]._number;
@@ -9505,13 +9639,14 @@ static void mod_screen_rebuild(void) {
     if (!open_owned_screen) return;  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: TestTickContext.rebuild_screen refuses unless a mod screen is open, and it is the only caller
     run_screen_init(open_owned_screen);
 }
-static double mod_screen_geometry(int which) {  // 0 left, 1 top, 2 width, 3 height, 4 window width
+static double mod_screen_geometry(int which) {  // 0 left, 1 top, 2 width, 3 height, 4 window width, 5 window height
     if (!mod_screen_open()) return 0;  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: gui_geometry asks for the mod screen's rectangle only while mod_screen_open(), so the early return cannot be taken
     switch (which) {
     case 0: return 0;
     case 1: return 0;
     case 2: return WINDOW_W;
     case 3: return WINDOW_H;
+    case 5: return WINDOW_H;
     default: return WINDOW_W;
     }
 }

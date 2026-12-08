@@ -201,12 +201,14 @@ File.open(root: resource) File
 ## GUI
 .add_crafting_grid(start_slot: number, x: number, y: number)
 .add_crafting_result(x: number, y: number)
+.add_item_view(list: string, x: number, y: number, columns: number)
 .add_player_inventory(main_x: number, main_y: number, hotbar_x: number, hotbar_y: number)
 .add_progress_bar(saved_number: string, x: number, y: number, width: number, height: number, u: number, v: number)
 .add_slot(slot: number, x: number, y: number)
 .add_text(text: string, x: number, y: number, color: Color)
 .open(player: Player, block_entity: BlockEntity)
 .set_size(width: number, height: number)
+.set_terminal_size(width: number, base_height: number, reserved_space: number, max_rows: number)
 
 ## ItemEntity
 .count() number
@@ -509,7 +511,10 @@ String.trim(text: string) string
 .get_spawn_squares(radius: number) SpawnSquares
 .get_store() Store
 .gui_height() number
+.gui_item_view_count(view: number, cell: number) number
+.gui_item_view_item(view: number, cell: number) Option[Item]
 .gui_left() number
+.gui_terminal_rows() number
 .gui_top() number
 .gui_width() number
 .healed_health() number
@@ -540,6 +545,7 @@ String.trim(text: string) string
 .reset_host_call_counts()
 .round_trip_nbt(block_entity: BlockEntity)
 .rows_asked() number
+.screen_height() number
 .screen_open() bool
 .screen_width() number
 .screenshot() Screenshot

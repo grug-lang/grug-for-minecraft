@@ -85,12 +85,11 @@ export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, 
 }
 
 # The screen of the part on the clicked side, if that part has one the host can build. A cable, a
-# monitor or a panel has no screen, and the terminal, the crafting terminal and the pattern terminal
-# lay their item list out as a scrolled view over a part inventory the host does not have yet, so
-# those decline and the click falls through. Every other screen gets its reference texture, its
-# reference panel size, its title at (8, 6) and the player's inventory at the reference's own
-# offsets. A bus, a plane and the level emitter keep their config in fake slots the reference never
-# binds to an inventory, so only the machine screens of the blocks bind real slots.
+# monitor or a panel has no screen. A terminal opens the reference's panel, whose rows of item view
+# the window decides and whose list is the grid's published inventory. Every other screen gets its
+# reference texture, its reference panel size, its title at (8, 6) and the player's inventory at the
+# reference's own offsets. A bus, a plane and the level emitter keep their config in fake slots the
+# reference never binds to an inventory, so only the machine screens of the blocks bind real slots.
 local _open_part(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, player: Player) {
     entity_opt: Option[BlockEntity] = world.get_block_entity(x, y, z)
     if not entity_opt.has() {
@@ -127,6 +126,53 @@ local _open_part(ctx: BlockUseContext, world: Level, x: number, y: number, z: nu
         layout12: GUI = gui(r"assets/grug/textures/gui/storagebus.png")
         _part_frame(layout12, "Formation Plane", 211, 251)
         layout12.open(player, entity)
+    } else if type == 5 or type == 18 or type == 19 {
+        # A terminal shows the item monitor of its grid, which the part published with the grid id
+        # and which the server root aggregates each tick into "inventory/<grid>", so the screen's
+        # item view names that list. The rows come from the list at open, and the host draws and
+        # scrolls them. The crafting and pattern terminals' own grids and pattern slots belong to
+        # the part's saved inventory rather than the block entity's, so those areas are the
+        # phase-two gap recorded in the port notes; this lands the view and the reference's panel.
+        store: Store = entity.get_store()
+        node: number = entity.get_saved_number("node_slot") - 1
+        grid: string = ""
+        if node >= 0 {
+            key: string = String.concat("terminal/", String.from_number(node))
+            key = String.concat(key, "/")
+            key = String.concat(key, String.from_number(side))
+            if store.list_size(key) > 0 {
+                grid = store.get_list_text(key, 0, "grid")
+            }
+        }
+        items: string = String.concat("inventory/", grid)
+        ink: Color = Color.rgb(64, 64, 64)
+        if type == 5 {
+            layout5: GUI = gui(r"assets/grug/textures/gui/terminal.png")
+            layout5.set_terminal_size(185, 115, 0, 6)
+            layout5.add_text("Terminal", 8, 6, ink)
+            layout5.add_text("Inventory", 8, -93, ink)
+            layout5.add_player_inventory(8, -83, 8, -25)
+            layout5.add_item_view(items, 9, 18, 9)
+            layout5.open(player, entity)
+        } else if type == 18 {
+            layout18: GUI = gui(r"assets/grug/textures/gui/crafting.png")
+            layout18.set_terminal_size(185, 115, 73, 6)
+            layout18.add_text("Crafting Terminal", 8, 6, ink)
+            layout18.add_text("Crafting Terminal", 8, -168, ink)
+            layout18.add_text("Inventory", 8, -93, ink)
+            layout18.add_player_inventory(8, -83, 8, -25)
+            layout18.add_item_view(items, 9, 18, 9)
+            layout18.open(player, entity)
+        } else {
+            layout19: GUI = gui(r"assets/grug/textures/gui/pattern.png")
+            layout19.set_terminal_size(185, 115, 81, 6)
+            layout19.add_text("Pattern Terminal", 8, 6, ink)
+            layout19.add_text("Pattern Terminal", 8, -175, ink)
+            layout19.add_text("Inventory", 8, -93, ink)
+            layout19.add_player_inventory(8, -83, 8, -25)
+            layout19.add_item_view(items, 9, 18, 9)
+            layout19.open(player, entity)
+        }
     } else if type == 20 {
         layout20: GUI = gui(r"assets/grug/textures/gui/interfaceterminal.png")
         _part_frame(layout20, "Interface Terminal", 195, 222)
