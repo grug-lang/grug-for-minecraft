@@ -48,12 +48,14 @@ public final class GrugBlocks {
     /** First id searched for an item. */
     public static final int START_ITEM_ID = 400;
 
-    public static final Map<String, Integer> BLOCK_SPRITES = new HashMap<>();
-    public static final Map<String, Integer> ITEM_SPRITES = new HashMap<>();
-    // Blocks with a resolved model: sprite id -> texture resource path
-    public static final Map<Integer, String> BLOCK_SPRITE_PATHS = new HashMap<>();
-    // Items with a resolved model texture: sprite id -> texture resource path
-    public static final Map<Integer, String> ITEM_SPRITE_PATHS = new HashMap<>();
+    // Allocate sprite slots on grug's own sheets, which are uploaded beside terrain.png and
+    // gui/items.png so the game's atlases are never written (#3035).
+    public static final Map<String, GrugSpriteSlots.Slot> BLOCK_SPRITES = new HashMap<>();
+    public static final Map<String, GrugSpriteSlots.Slot> ITEM_SPRITES = new HashMap<>();
+    // Blocks with a resolved model: slot -> texture resource path
+    public static final Map<GrugSpriteSlots.Slot, String> BLOCK_SPRITE_PATHS = new HashMap<>();
+    // Items with a resolved model texture: slot -> texture resource path
+    public static final Map<GrugSpriteSlots.Slot, String> ITEM_SPRITE_PATHS = new HashMap<>();
     // One slot per distinct texture and one fallback per kind, so a large pack fits the grid
     // (#3033). Two blocks that name the same texture, or two items that draw the same icon, cost
     // one slot, and every block or item with no texture of its own costs the one fallback.
@@ -122,21 +124,25 @@ public final class GrugBlocks {
             String[] faceTextures = blockFaces.get(cleanName);
             if (faceTextures != null) {
                 int[] faceSprites = new int[faceTextures.length];
+                int[] faceSheets = new int[faceTextures.length];
                 for (int face = 0; face < faceTextures.length; face++) {
-                    int sprite = BLOCK_SPRITE_SLOTS.slotFor(faceTextures[face]);
+                    GrugSpriteSlots.Slot sprite = BLOCK_SPRITE_SLOTS.slotFor(faceTextures[face]);
                     BLOCK_SPRITE_PATHS.put(
                             sprite, GrugBlockModels.toTexturePath(faceTextures[face]));
-                    faceSprites[face] = sprite;
+                    faceSprites[face] = sprite.index();
+                    faceSheets[face] = sprite.sheet();
                 }
                 block.faceSprites = faceSprites;
+                block.faceSheets = faceSheets;
                 block.sprite = faceSprites[2];
             } else {
                 List<String> spriteKeys =
                         GrugSpriteSharing.blockSpriteKeys(
                                 cleanName, null, ownTextureBlocks.contains(cleanName));
-                int blockSprite = BLOCK_SPRITE_SLOTS.slotFor(spriteKeys.get(0));
+                GrugSpriteSlots.Slot blockSprite = BLOCK_SPRITE_SLOTS.slotFor(spriteKeys.get(0));
                 BLOCK_SPRITES.put(cleanName, blockSprite);
-                block.sprite = blockSprite;
+                block.sprite = blockSprite.index();
+                block.spriteSheet = blockSprite.sheet();
             }
 
             BlockRegistry.register(blockId, NamespacedIdentifiers.from("grug", cleanName), block);
@@ -185,13 +191,14 @@ public final class GrugBlocks {
 
             // Texture Registration
             GrugSpriteSharing.ItemSprite itemSprite = itemSprites.get(cleanName);
-            int itemSpriteSlot = ITEM_SPRITE_SLOTS.slotFor(itemSprite.key());
+            GrugSpriteSlots.Slot itemSpriteSlot = ITEM_SPRITE_SLOTS.slotFor(itemSprite.key());
             if (itemSprite.path() != null) {
                 ITEM_SPRITE_PATHS.put(itemSpriteSlot, itemSprite.path());
             } else {
                 ITEM_SPRITES.put(cleanName, itemSpriteSlot);
             }
-            item.setSprite(itemSpriteSlot);
+            item.setSprite(itemSpriteSlot.index());
+            item.sheet = itemSpriteSlot.sheet();
         }
     }
 

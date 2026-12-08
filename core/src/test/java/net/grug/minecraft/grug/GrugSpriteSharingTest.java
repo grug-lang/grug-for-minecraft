@@ -194,7 +194,7 @@ class GrugSpriteSharingTest {
 
         GrugSpriteSharing.Slots blockSlots =
                 new GrugSpriteSharing.Slots(new GrugSpriteSlots.Allocator(160));
-        Set<Integer> handedOut = new HashSet<>();
+        Set<GrugSpriteSlots.Slot> handedOut = new HashSet<>();
         for (String key : blockNeeds.keySet()) handedOut.add(blockSlots.slotFor(key));
         assertEquals(blockNeeds.size(), handedOut.size());
         assertEquals(
@@ -217,7 +217,7 @@ class GrugSpriteSharingTest {
         GrugSpriteSharing.Slots itemSlots =
                 new GrugSpriteSharing.Slots(GrugSpriteSlots.Allocator.items(160));
         assertEquals(itemSlots.slotFor("grug:item/gear"), itemSlots.slotFor("grug:item/gear"));
-        Set<Integer> itemSlotsUsed = new HashSet<>();
+        Set<GrugSpriteSlots.Slot> itemSlotsUsed = new HashSet<>();
         for (String key : itemNeeds.keySet()) itemSlotsUsed.add(itemSlots.slotFor(key));
         assertEquals(itemNeeds.size(), itemSlotsUsed.size());
         assertNotEquals(
