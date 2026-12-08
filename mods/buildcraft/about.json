@@ -138,6 +138,11 @@
 					"what": "The Land Mark has no recipe, where the reference crafts it from lapis lazuli (dye damage 4) and the lit redstone torch (pb.aQ, Block.field_430_aR, torchRedstoneActive id 76).",
 					"why": "The recipe layer cannot express an item damage, and the four pre-1.13 loaders need damage 4 to name lapis. 1.20.6 has separate lapis_lazuli and redstone_torch items, but the port reproduces the reference on every loader, so no invented or one-loader recipe is shipped.",
 					"tracking_issue": 2083
+				},
+				{
+					"what": "The Land Mark's red box and blue signal rays are drawn in the marker's `render_frame`, which the game asks for only while that block entity is in view, so an area wider than the screen loses the whole box once the mark standing at the origin is culled and each ray disappears once its own mark is, and nothing is drawn at all while the camera is inside a large marked area. The reference draws each laser as an `EntityBlock` whose bounds span it, so a laser stays drawn while any part of it is on screen.",
+					"why": "`mod_api.json`'s `render_frame` is asked for a block that is in view, and there is no call that draws while any part of a declared volume is visible and no way to declare render bounds larger than one block, so the frame pass cannot outlive its own block entity's culling. Drawing from the mark nearest the camera is not the fix, because both marks are behind the camera when a player stands inside the area the box encloses.",
+					"tracking_issue": 2453
 				}
 			]
 		}
