@@ -218,6 +218,25 @@ public class GrugMenu extends AbstractContainerMenu {
             buf.writeInt(def.v());
         }
 
+        buf.writeInt(builder.liquidGauges.size());
+        for (GrugGuiBuilder.LiquidGaugeDef def : builder.liquidGauges) {
+            buf.writeUtf(def.savedNumber());
+            buf.writeUtf(def.savedLiquid());
+            buf.writeInt(def.x());
+            buf.writeInt(def.y());
+            buf.writeInt(def.height());
+        }
+
+        buf.writeInt(builder.images.size());
+        for (GrugGuiBuilder.ImageDef def : builder.images) {
+            buf.writeInt(def.x());
+            buf.writeInt(def.y());
+            buf.writeInt(def.u());
+            buf.writeInt(def.v());
+            buf.writeInt(def.width());
+            buf.writeInt(def.height());
+        }
+
         buf.writeInt(builder.texts.size());
         for (GrugGuiBuilder.TextDef def : builder.texts) {
             buf.writeUtf(def.text(), GrugGuiLayoutCodec.MAX_TEXT);
@@ -258,6 +277,29 @@ public class GrugMenu extends AbstractContainerMenu {
             b.progressBars.add(
                     new GrugGuiBuilder.ProgressBarDef(
                             buf.readUtf(GrugGuiLayoutCodec.MAX_TEXT),
+                            buf.readInt(),
+                            buf.readInt(),
+                            buf.readInt(),
+                            buf.readInt(),
+                            buf.readInt(),
+                            buf.readInt()));
+        }
+
+        int gauges = buf.readInt();
+        for (int i = 0; i < gauges; i++) {
+            b.liquidGauges.add(
+                    new GrugGuiBuilder.LiquidGaugeDef(
+                            buf.readUtf(),
+                            buf.readUtf(),
+                            buf.readInt(),
+                            buf.readInt(),
+                            buf.readInt()));
+        }
+
+        int images = buf.readInt();
+        for (int i = 0; i < images; i++) {
+            b.images.add(
+                    new GrugGuiBuilder.ImageDef(
                             buf.readInt(),
                             buf.readInt(),
                             buf.readInt(),
