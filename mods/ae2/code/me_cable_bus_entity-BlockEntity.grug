@@ -877,7 +877,7 @@ local _tick_buses(store: Store, slot: number) {
             _monitor(store, slot, side, grid, type)
         } else if type >= 15 and type <= 17 {
             _panel(store, slot, side, type)
-        } else if type == 18 or type == 19 or type == 20 {
+        } else if type == 5 or type == 18 or type == 19 or type == 20 {
             _terminal(store, slot, side, grid, type)
         } else if type == 21 {
             _interface(store, slot, side, grid)

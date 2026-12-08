@@ -1,0 +1,167 @@
+# The item view of the ported terminals (#2439), from Applied Energistics 2 rv3-beta-6. A terminal
+# is its GUI, and GuiMEMonitorable lays the grid's item monitor out as a scrolled grid whose rows the
+# window decides: floor((height - 115 - reservedSpace) / 18), at least 3 and at most 6, so the panel
+# is 115 + rows * 18 + reservedSpace tall. The terminal reserves no space, the crafting terminal 73
+# and the pattern terminal 81. This test proves that a screen opened from each part fits its panel to
+# the window, that its view shows the grid's published "inventory/<grid>" list, and that one wheel
+# notch pages the reference's max(1, rows / 6) rows and clamps at the ends.
+step: number = 0
+node: number = 0
+grid: string = ""
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    store: Store = ctx.get_store()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+
+    if step == 0 {
+        # A controller powers the grid. One cable bus carries a storage cell's drive above it and the
+        # three terminal parts on its south, west and east sides.
+        level.place_block(x, y, z, "grug:me_controller")
+        level.place_block(x + 1, y, z, "grug:me_cable_bus")
+        ctx.set_held_item(player, item(resource_location("grug:me_cable_glass_fluix")))
+        ctx.use_block(level, x + 1, y, z)
+        level.place_block(x + 1, y + 1, z, "grug:me_drive")
+        drive: BlockEntity = level.get_block_entity(x + 1, y + 1, z).unwrap()
+        drive.set_item_in_slot(0, item(resource_location("grug:me_storage_cell_1k")), 1)
+        _fill(drive, 0)
+        _part(ctx, player, level, x + 1, y, z, 3, "grug:me_terminal")
+        _part(ctx, player, level, x + 1, y, z, 4, "grug:me_crafting_terminal")
+        _part(ctx, player, level, x + 1, y, z, 5, "grug:me_pattern_terminal")
+        ctx.clear_held_item(player)
+        step = 1
+        ctx.not_done()
+        return
+    }
+
+    if step == 1 {
+        node = _slot(store, level, x + 1, y, z)
+        if store.get_list_number("nodes", node, "active") == 0 {
+            ctx.not_done()
+            return
+        }
+        grid = store.get_list_text("nodes", node, "grid")
+        items: string = String.concat("inventory/", grid)
+        if store.list_size(items) < 60 {
+            ctx.not_done()
+            return
+        }
+        if store.list_size(_key("terminal", node, 3)) == 0 or store.list_size(_key("terminal", node, 4)) == 0 or store.list_size(_key("terminal", node, 5)) == 0 {
+            ctx.not_done()
+            return
+        }
+        ctx.assert(store.get_list_number(_key("terminal", node, 3), 0, "kind") == 5, "The south part should be a terminal.")
+        ctx.assert(store.get_list_number(_key("terminal", node, 4), 0, "kind") == 18, "The west part should be a crafting terminal.")
+        ctx.assert(store.get_list_number(_key("terminal", node, 5), 0, "kind") == 19, "The east part should be a pattern terminal.")
+        step = 2
+        ctx.not_done()
+        return
+    }
+
+    if step == 2 {
+        # The term: no reserved space, six rows at the CI window, and the wheel pages one row.
+        ctx.use_block_face(level, x + 1, y, z, 3)
+        ctx.assert(ctx.screen_open(), "A terminal's right click should open its screen.")
+        _check_size(ctx, 0)
+        ctx.assert(ctx.gui_item_view_count(0, 0) == 1, "The view should show the first row's count.")
+        _check_first(ctx)
+        mx: number = ctx.gui_left() + 13
+        my: number = ctx.gui_top() + 22
+        ctx.scroll_screen(mx, my, -1)
+        ctx.assert(ctx.gui_item_view_count(0, 0) == 10, "One wheel notch down should page one row.")
+        ctx.assert(ctx.gui_item_view_count(0, 1) == 11, "The page should move the whole grid's rows.")
+        ctx.scroll_screen(mx, my, -1)
+        ctx.assert(ctx.gui_item_view_count(0, 0) == 10, "The view should clamp at its last page.")
+        ctx.scroll_screen(mx, my, 1)
+        ctx.assert(ctx.gui_item_view_count(0, 0) == 1, "A notch up should go back to the first row.")
+        ctx.close_screen()
+        step = 3
+        ctx.not_done()
+        return
+    }
+
+    if step == 3 {
+        ctx.use_block_face(level, x + 1, y, z, 4)
+        ctx.assert(ctx.screen_open(), "A crafting terminal's right click should open its screen.")
+        _check_size(ctx, 73)
+        _check_first(ctx)
+        ctx.close_screen()
+        step = 4
+        ctx.not_done()
+        return
+    }
+
+    if step == 4 {
+        ctx.use_block_face(level, x + 1, y, z, 5)
+        ctx.assert(ctx.screen_open(), "A pattern terminal's right click should open its screen.")
+        _check_size(ctx, 81)
+        _check_first(ctx)
+        ctx.close_screen()
+        return
+    }
+    ctx.not_done()
+}
+
+# The reference's own fit, from the window the screen opened at: rows between 3 and 6, and a panel
+# of 115 + rows * 18 + reservedSpace, which is GuiMEMonitorable.initGui's magicNumber of 115.
+local _check_size(ctx: TestTickContext, reserved: number) {
+    rows: number = Math.floor((ctx.screen_height() - 115 - reserved) / 18.0)
+    if rows > 6 {
+        rows = 6
+    }
+    if rows < 3 {
+        rows = 3
+    }
+    ctx.assert(ctx.gui_terminal_rows() == rows, "A terminal should fit the reference's own row count to the window.")
+    ctx.assert(ctx.gui_width() == 185, "A terminal should be 185 pixels wide.")
+    ctx.assert(ctx.gui_height() == 115 + rows * 18 + reserved, "A terminal's panel should be the rows plus its reserved space.")
+}
+
+local _check_first(ctx: TestTickContext) {
+    item_opt: Option[Item] = ctx.gui_item_view_item(0, 0)
+    ctx.assert(item_opt.has(), "The terminal's view should show the grid's first row.")
+    ctx.assert(equals(item_opt.unwrap(), item(resource_location("minecraft:stone"))), "The view's first row should be the cell's stone.")
+}
+
+# Fills the cell with sixty records of stone, one per damage value and counted 1 to 60, so the wheel
+# has more rows than the six the panel shows and each row's count tells it from the others.
+local _fill(entity: BlockEntity, slot: number) {
+    bag: Store = entity.get_item_stack_in_slot(slot).unwrap().get_data()
+    bag.remove("rows")
+    index: number = 0
+    while index < 60 {
+        row: number = bag.list_append("rows")
+        bag.set_list_item("rows", row, "item", item(resource_location("minecraft:stone")))
+        bag.set_list_number("rows", row, "damage", index)
+        bag.set_list_number("rows", row, "count", index + 1)
+        index = index + 1
+    }
+}
+
+local _part(ctx: TestTickContext, player: Player, level: Level, x: number, y: number, z: number, side: number, name: string) {
+    ctx.set_held_item(player, item(resource_location(name)))
+    ctx.use_block_face(level, x, y, z, side)
+}
+
+local _slot(store: Store, level: Level, x: number, y: number, z: number) number {
+    dim: string = level.dimension()
+    key: string = String.concat("node/", dim)
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    return store.get_number(key) - 1
+}
+
+local _key(prefix: string, n: number, side: number) string {
+    key: string = String.concat(prefix, "/")
+    key = String.concat(key, String.from_number(n))
+    key = String.concat(key, "/")
+    return String.concat(key, String.from_number(side))
+}
