@@ -96,6 +96,14 @@ make -C "$here" CC="$cc" CFLAGS="$cflags" SELFTEST="$build/selftest" "$build/sel
 echo "== line and branch coverage of smoketest.c, from the mods/coverage/ tests =="
 make -C "$here" CC=gcc OUT="$build/cov" CFLAGS="-O0 -g -Wall -Wextra -Wpedantic -Werror -std=gnu11" SAN="--coverage" >/dev/null || exit 1
 run "$build/cov" coverage
+# A second run with SMOKETEST_CALL_COUNTS set covers the host call count report's own arm (#2487)
+# and shows the block a variant harness parses; the counts accumulate into the same gcda, so the
+# coverage gate sees both runs.
+export SMOKETEST_CALL_COUNTS=1
+run "$build/cov" call-counts
+echo "the call count block, as a harness parses it:"
+grep '^CALLS' "$build/call-counts.log" | head -5
+unset SMOKETEST_CALL_COUNTS
 (cd "$build" && gcov --branch-probabilities --json-format --stdout cov-smoketest.gcda >gcov.json 2>/dev/null)
 cov_args=()
 [ "${SMOKETEST_ASSERT_COVERAGE:-true}" != false ] && cov_args=(--assert)
