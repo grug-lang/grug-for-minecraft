@@ -1026,6 +1026,62 @@ class CoverageMapToolTest {
     }
 
     @Test
+    void reconstructSkipsABootOnlyLoaderThatRanNoTests(@TempDir Path tmp) throws Exception {
+        // A boot-only loader's job uploads exec data, so its name reaches the reconstruct step even
+        // though the loader runs no test: its map record holds the boot segment alone and no
+        // per-test entry. A carry-over that named a test there used to fail the coverage job with
+        // "the map has no recorded coverage of <test> on 1.7.10-forge" (#2477).
+        byte[] classBytes = sampleClass();
+        long id = CoverageMapTool.classId(classBytes);
+        int probeCount = probeCountOf(SAMPLE, classBytes);
+        Path coreClasses = classesDir(tmp, classBytes);
+        Path classes = quietLoaderClasses(tmp, "loader/classes");
+        Path execA = tmp.resolve("exec-a");
+        writeExec(execA, "000-coverage.tests.a-Test.grug.exec", SAMPLE, id, probes(probeCount, 0));
+        Path execBootOnly = tmp.resolve("exec-boot-only");
+        writeExec(execBootOnly, "000-boot.exec", SAMPLE, id, probes(probeCount, 0));
+
+        Path map = tmp.resolve("map.json");
+        assertEquals(
+                0,
+                CoverageMapTool.run(
+                        buildArgs(
+                                coreClasses,
+                                map,
+                                "test-loader",
+                                classes.toString(),
+                                execA.toString(),
+                                "1.7.10-forge",
+                                classes.toString(),
+                                execBootOnly.toString())));
+
+        Path out = tmp.resolve("carry-over");
+        Path tests = tmp.resolve("tests.txt");
+        Files.writeString(tests, "coverage/tests/a-Test.grug\n");
+        assertEquals(
+                0,
+                CoverageMapTool.run(
+                        reconstructArgs(
+                                map,
+                                coreClasses,
+                                tests,
+                                out,
+                                "test-loader",
+                                classes.toString(),
+                                "1.7.10-forge",
+                                classes.toString())));
+
+        // The loader that ran the test keeps its carried coverage, and nothing is written for the
+        // boot-only loader, so the combine step has no exec of it to count.
+        assertTrue(
+                Files.isRegularFile(
+                        out.resolve("test-loader").resolve("coverage.tests.a-Test.grug.exec")));
+        assertFalse(
+                Files.exists(out.resolve("1.7.10-forge")),
+                "a loader that ran no tests gets no carried-over exec");
+    }
+
+    @Test
     void twoLoadersWithDifferentClassesKeepTheirOwnIds(@TempDir Path tmp) throws Exception {
         // Two loaders compile one class name with different code, which is why the map is per
         // loader: each loader's carried exec must hold its own class's id, or that loader's

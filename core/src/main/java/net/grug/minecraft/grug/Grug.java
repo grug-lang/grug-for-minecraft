@@ -61,7 +61,7 @@ public final class Grug {
             endGrugCall(outerDepth);
         }
         // Outside the lock, so the shutdown it can start never waits on it.
-        GrugBootOnly.finish();
+        GrugBootOnly.finish(files);
         return files;
     }
 

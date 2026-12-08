@@ -2,6 +2,7 @@ package net.grug.minecraft.grug;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
 
@@ -18,10 +19,49 @@ class GrugBootOnlyTest {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         List<Integer> exits = new ArrayList<>();
 
-        GrugBootOnly.finish(name -> "1", new PrintStream(out), exits::add);
+        GrugBootOnly.finish(new FileInfo[0], name -> "1", new PrintStream(out), exits::add);
 
         assertEquals("[GRUG CI] GRUG LOADED" + System.lineSeparator(), out.toString());
         assertEquals(List.of(0), exits);
+    }
+
+    @Test
+    void aBootOnlyRunReportsAFileThatFailedToCompile() {
+        // A boot-only run never reaches the loader's own classify call, so the check has to
+        // happen inside finish: a file with INVALID_GRUG_FILE_ID must reach the run's
+        // [GRUG CI] FAIL line, which run-loader.sh fails on, and not only the MESSAGE it reads as
+        // a pass (#2477).
+        FileInfo failed =
+                new FileInfo(
+                        "mymod/code/foo-Block.grug",
+                        "",
+                        "",
+                        "Block",
+                        "foo-Block",
+                        Grug.INVALID_GRUG_FILE_ID,
+                        "boom");
+        ByteArrayOutputStream printed = new ByteArrayOutputStream();
+        PrintStream original = System.out;
+        System.setOut(new PrintStream(printed));
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        List<Integer> exits = new ArrayList<>();
+        try {
+            GrugBootOnly.finish(
+                    new FileInfo[] {failed}, name -> "1", new PrintStream(out), exits::add);
+        } finally {
+            System.setOut(original);
+        }
+
+        assertTrue(
+                printed.toString()
+                        .contains(
+                                "[GRUG CI] FAIL Failed to compile mymod/code/foo-Block.grug:\n"
+                                        + "boom"),
+                "the failed file is reported: " + printed);
+        assertEquals(List.of(0), exits);
+        synchronized (GrugErrors.runtimeErrorQueue) {
+            GrugErrors.runtimeErrorQueue.clear();
+        }
     }
 
     @Test
@@ -29,7 +69,7 @@ class GrugBootOnlyTest {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         List<Integer> exits = new ArrayList<>();
 
-        GrugBootOnly.finish(name -> null, new PrintStream(out), exits::add);
+        GrugBootOnly.finish(new FileInfo[0], name -> null, new PrintStream(out), exits::add);
 
         assertEquals("", out.toString());
         assertEquals(List.of(), exits);
@@ -42,7 +82,7 @@ class GrugBootOnlyTest {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         List<Integer> exits = new ArrayList<>();
 
-        GrugBootOnly.finish(name -> "", new PrintStream(out), exits::add);
+        GrugBootOnly.finish(new FileInfo[0], name -> "", new PrintStream(out), exits::add);
 
         assertEquals("", out.toString());
         assertEquals(List.of(), exits);
@@ -57,6 +97,7 @@ class GrugBootOnlyTest {
         List<Integer> exits = new ArrayList<>();
 
         GrugBootOnly.finish(
+                new FileInfo[0],
                 name -> "1",
                 new PrintStream(out),
                 status -> {
@@ -72,6 +113,6 @@ class GrugBootOnlyTest {
     void theRealEnvironmentOfATestRunAsksForNothing() {
         // Ending this JVM would end the test run, so this only holds while the variable is unset.
         assertNull(System.getenv("GRUG_CI_BOOT_ONLY"));
-        GrugBootOnly.finish();
+        GrugBootOnly.finish(new FileInfo[0]);
     }
 }
