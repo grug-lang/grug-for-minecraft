@@ -2,6 +2,7 @@ package net.grug.minecraft.grug;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.AfterEach;
@@ -130,6 +131,20 @@ class GrugBlockGeometryTest {
         assertFalse(
                 GrugRenderPass.isOpen(),
                 "A frame pass left open would make the next block's pass fail its invariant.");
+    }
+
+    @Test
+    void aBoundsPassWithNoBlockEntityDeclaresNothingAndCloses() {
+        // The half of the guard a JVM test can reach: with no block entity there is no
+        // render_bounds() to ask, so nothing is declared and the pass closes as cleanly as a frame
+        // pass does.
+        assertNull(
+                GrugBlockGeometry.renderBounds(0, Grug.INVALID_GRUG_EXPORT_FN_ID, 1.0, 2.0, 3.0),
+                "A block entity that was never created declares nothing.");
+
+        assertFalse(
+                GrugRenderPass.isOpen(),
+                "A bounds pass left open would make the next block's pass fail its invariant.");
     }
 
     @Test

@@ -158,6 +158,7 @@ enum kind {
     K_BLOCKDROP,
     K_RENDER_CTX,
     K_FRAME_CTX,
+    K_BOUNDS_CTX,
 };
 // What a Screenshot's capture recorded, as GrugScreenshot holds it: the rectangle it read, a token
 // of the whole drawn state the frame had, and the record of what the frame pass was asked to draw,
@@ -2672,6 +2673,7 @@ struct be {
     // The chunk mesh a custom render builds, cached as the hash of what its render() drew, and the
     // frame hook the entity has.
     bool custom_render, has_render, has_render_frame;
+    bool frame_render_bounds;  // the block declared set_frame_render_bounds, so render_bounds decides
     bool chunk_dirty;         // a rebuild is owed: the entity is new or its script asked for one
     long built_world_rev;     // the world revision the cached draws were built from
     uint64_t chunk_hash;      // what the cached chunk draws hashed to
@@ -2777,6 +2779,13 @@ static void call_contained(void* entity, uint64_t fn, const union grug_value* ar
 static double world_pass_serial;  // 0 while no pass is open
 static double world_pass_count;   // the serial the last opened pass took, which never repeats
 static double frame_pass_serial;  // 0 while no render_frame pass is open
+static double bounds_pass_serial;  // 0 while no render_bounds pass is open
+// The union of the volumes the open render_bounds() pass declared, in block-local coordinates, and
+// whether it declared any. The host has no camera, so a pass that declared a volume draws and one
+// that declared none does not, which is the game's rule without its frustum.
+static bool frame_bounds_declared;
+static double frame_bounds_x1, frame_bounds_y1, frame_bounds_z1;
+static double frame_bounds_x2, frame_bounds_y2, frame_bounds_z2;
 static bool world_depth_test;     // what the open world pass asked its geometry to be drawn with
 static double overlay_key_code;
 static bool overlay_ctrl;
@@ -2948,12 +2957,12 @@ static void clear_bes(void) {
 // The host stores hardness, resistance and light as a float (HostFunctions.BlockInitContext_set_*),
 // and every loader computes the light level from that float, so the model keeps the same width: a
 // double 0.33333333 times 15 truncates to 4 where the game's float times 15 gives 5 (#2130).
-struct blockdef { const char* name; long be_file; long slots; bool shape; bool drops_nothing; bool custom_render; bool opaque_cube; bool display_tick; float resistance; float light; };
+struct blockdef { const char* name; long be_file; long slots; bool shape; bool drops_nothing; bool custom_render; bool opaque_cube; bool display_tick; bool frame_render_bounds; float resistance; float light; };
 static struct blockdef* blockdefs;
 static size_t nblockdefs;
 // Block.init's own results. Block.init can place another undefined block, whose init nests inside
 // this one, so find_blockdef saves and restores it and keeps no pointer into `blockdefs`.
-struct binit { long be_file; long slots; const char* mod; bool shape; bool drops_nothing; bool custom_render; bool opaque_cube; bool display_tick; float hardness; bool has_resistance; float resistance; float light; };
+struct binit { long be_file; long slots; const char* mod; bool shape; bool drops_nothing; bool custom_render; bool opaque_cube; bool display_tick; bool frame_render_bounds; float hardness; bool has_resistance; float resistance; float light; };
 static struct binit cur_binit;
 // A block that draws its own geometry is solid but see-through unless it declared set_opaque_cube;
 // a block with a model blocks light as its full cube does. The declarations are recorded here, so
@@ -3063,6 +3072,21 @@ REGISTER("BlockInitContext", "set_flat_lighting", BIC_declare);
 static union grug_value BIC_set_custom_render(ARGS) { UNUSED; cur_binit.custom_render = true; return none(); }
 REGISTER("BlockInitContext", "set_frame_render", BIC_set_custom_render);
 REGISTER("BlockInitContext", "set_custom_render", BIC_set_custom_render);
+// set_frame_render_bounds declares that the block entity's render_bounds() decides when the frame
+// pass runs (#2453). It needs a block that draws its own geometry first, which is the same rule the
+// game reports as a mod-tree defect; no committed block breaks it, so a test cannot take the report
+// arm here.
+static union grug_value BIC_set_frame_render_bounds(ARGS) {
+    UNUSED;
+    if (!cur_binit.custom_render) {  // SMOKETEST_EXCL_BRANCH@2026-12-08T03:50Z: a block that declares it without set_custom_render or set_frame_render reports a mod-tree defect, which fails its run, so no committed test reaches this arm
+        // SMOKETEST_EXCL_START@2026-12-08T03:50Z: the report arm above, which no committed block takes
+        return fail("BlockInitContext.set_frame_render_bounds: it needs set_custom_render() or set_frame_render() called before it.");
+        // SMOKETEST_EXCL_STOP@2026-12-08T03:50Z
+    }
+    cur_binit.frame_render_bounds = true;
+    return none();
+}
+REGISTER("BlockInitContext", "set_frame_render_bounds", BIC_set_frame_render_bounds);
 // The cube a custom-rendered block draws is opaque only when this was declared, so the placement
 // records it; the opposite, a block that only draws its own geometry, stays see-through (#2080).
 static union grug_value BIC_set_opaque_cube(ARGS) { UNUSED; cur_binit.opaque_cube = true; return none(); }
@@ -3073,14 +3097,17 @@ enum { BLOCK_UNRESOLVED = -2, BLOCK_NO_ENTITY = -1 };  // anything else is the B
 // that no Block script declares is unresolved (expect_place_block_unknown-Test); a name of another
 // namespace has no table here and is taken as given.
 static uint64_t be_render_fn = UINT64_MAX;
+static uint64_t be_bounds_fn = UINT64_MAX;
 static uint64_t be_frame_fn = UINT64_MAX;
 static long resolved_slots;  // the inventory size of the block resolve_block last answered
 static bool resolved_custom_render;  // whether that block draws its own chunk geometry
+static bool resolved_frame_bounds;  // whether that block's frame pass declares its own volume
 static long resolve_block(const char* name) {
     resolved_slots = 0;
     resolved_custom_render = false;
+    resolved_frame_bounds = false;
     if (strncmp(name, "grug:", 5)) return BLOCK_NO_ENTITY;
-    for (size_t i = 0; i < nblockdefs; i++) if (!strcmp(blockdefs[i].name, name)) { resolved_slots = blockdefs[i].slots; resolved_custom_render = blockdefs[i].custom_render; return blockdefs[i].be_file; }
+    for (size_t i = 0; i < nblockdefs; i++) if (!strcmp(blockdefs[i].name, name)) { resolved_slots = blockdefs[i].slots; resolved_custom_render = blockdefs[i].custom_render; resolved_frame_bounds = blockdefs[i].frame_render_bounds; return blockdefs[i].be_file; }
     for (size_t i = 0; i < G.f.len; i++) {
         struct grug_file_info* fi = &G.f.ptr[i];
         if (fi->file_id == UINT64_MAX  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: every file the tree holds has an id, so none is UINT64_MAX
@@ -3094,6 +3121,7 @@ static long resolve_block(const char* name) {
         blockdefs[idx].custom_render = false;
         blockdefs[idx].opaque_cube = false;
         blockdefs[idx].display_tick = false;
+        blockdefs[idx].frame_render_bounds = false;
         // Block.init has no entity to hold: create, run, drop.
         void* ent = grug_create_entity(g_state, fi->file_id);
         struct binit outer = cur_binit;
@@ -3104,6 +3132,7 @@ static long resolve_block(const char* name) {
         cur_binit.custom_render = false;
         cur_binit.opaque_cube = false;
         cur_binit.display_tick = false;
+        cur_binit.frame_render_bounds = false;
         cur_binit.hardness = 0.0;
         cur_binit.has_resistance = false;
         cur_binit.resistance = 0.0;
@@ -3117,6 +3146,7 @@ static long resolve_block(const char* name) {
         bool custom_render = cur_binit.custom_render;
         bool opaque_cube = cur_binit.opaque_cube;
         bool display_tick = cur_binit.display_tick;
+        bool frame_render_bounds = cur_binit.frame_render_bounds;
         float hardness = cur_binit.hardness;
         bool has_resistance = cur_binit.has_resistance;
         float resistance = cur_binit.resistance;
@@ -3129,12 +3159,14 @@ static long resolve_block(const char* name) {
         blockdefs[idx].custom_render = custom_render;
         blockdefs[idx].opaque_cube = opaque_cube;
         blockdefs[idx].display_tick = display_tick;
+        blockdefs[idx].frame_render_bounds = frame_render_bounds;
         blockdefs[idx].light = light;
         // Every version's hardness setter makes the blast resistance at least the hardness, so a
         // block that never declared one reports its hardness; the loaders then apply the declaration.
         blockdefs[idx].resistance = has_resistance ? resistance : hardness;
         resolved_slots = slots;
         resolved_custom_render = custom_render;
+        resolved_frame_bounds = frame_render_bounds;
         grug_deinit_entity(g_state, ent);
         return result;
     }
@@ -3210,13 +3242,14 @@ static bool file_has_export(long file, const char* name) {
     buf[n] = 0;
     return strstr(buf, needle) != NULL;
 }
-static void make_be(long x, long y, long z, long file, long slots, bool custom_render) {
+static void make_be(long x, long y, long z, long file, long slots, bool custom_render, bool frame_render_bounds) {
     if (nbes == capbes) { capbes = capbes ? capbes * 2 : 32; bes = xrealloc(bes, capbes * sizeof *bes); }
     size_t idx = nbes++;  // an index, not a pointer: the member scope below can place blocks
     memset(&bes[idx], 0, sizeof bes[idx]);
     bes[idx].live = true; bes[idx].x = x; bes[idx].y = y; bes[idx].z = z;
     give_slots(&bes[idx], slots);
     bes[idx].custom_render = custom_render;
+    bes[idx].frame_render_bounds = frame_render_bounds;
     bes[idx].has_render = file_has_export(file, "render");
     bes[idx].has_render_frame = file_has_export(file, "render_frame");
     bes[idx].chunk_dirty = true;  // the mesh of a new block entity is built on its first frame
@@ -3241,7 +3274,7 @@ static void on_block_placed(long x, long y, long z, const char* name) {
     if (old) free_be(old);
     long file = resolve_block(name);
     long slots = resolved_slots;
-    if (file >= 0) make_be(x, y, z, file, slots, resolved_custom_render);
+    if (file >= 0) make_be(x, y, z, file, slots, resolved_custom_render, resolved_frame_bounds);
     // At this point resolve_block answered BLOCK_NO_ENTITY: every caller refuses a name that
     // resolves to BLOCK_UNRESOLVED before it gets here, so the grug name below is a block whose
     // Block declares no BlockEntity script, and a non-grug name is one of the vanilla block
@@ -4201,6 +4234,40 @@ static union grug_value BE_get_liquid_capacity(ARGS) {
     return num(r.x);
 }
 REGISTER("BlockEntity", "get_liquid_capacity", BE_get_liquid_capacity);
+
+// RenderBoundsContext.declare: one box of the volume a block entity's render_bounds() says its frame
+// pass covers (#2453). Every box joins one union, and the host has no camera so any declared union
+// counts as in view. The corners are checked the same way as a draw's: every one finite, and the
+// first of each pair no greater than the second. A refused box is reported and declared nothing,
+// which leaves the union as it was, so a second good box after a bad one still draws.
+static union grug_value RBC_declare(ARGS) {
+    UNUSED;
+    if (!pass_ctx(a, K_BOUNDS_CTX, "RenderBoundsContext.declare", "render_bounds")) return none();
+    for (int i = 1; i <= 6; i++)
+        if (!isfinite(a[i]._number))
+            return fail("RenderBoundsContext.declare: The volume was not declared. Its corners have to be finite numbers, and one was not.");
+    if (a[1]._number > a[4]._number) return fail("RenderBoundsContext.declare: The volume was not declared. x1 has to be at most x2, and %g is past %g.", a[1]._number, a[4]._number);
+    if (a[2]._number > a[5]._number) return fail("RenderBoundsContext.declare: The volume was not declared. y1 has to be at most y2, and %g is past %g.", a[2]._number, a[5]._number);
+    if (a[3]._number > a[6]._number) return fail("RenderBoundsContext.declare: The volume was not declared. z1 has to be at most z2, and %g is past %g.", a[3]._number, a[6]._number);
+    if (!frame_bounds_declared) {
+        frame_bounds_declared = true;
+        frame_bounds_x1 = a[1]._number;
+        frame_bounds_y1 = a[2]._number;
+        frame_bounds_z1 = a[3]._number;
+        frame_bounds_x2 = a[4]._number;
+        frame_bounds_y2 = a[5]._number;
+        frame_bounds_z2 = a[6]._number;
+    } else {
+        frame_bounds_x1 = fmin(frame_bounds_x1, a[1]._number);
+        frame_bounds_y1 = fmin(frame_bounds_y1, a[2]._number);
+        frame_bounds_z1 = fmin(frame_bounds_z1, a[3]._number);
+        frame_bounds_x2 = fmax(frame_bounds_x2, a[4]._number);
+        frame_bounds_y2 = fmax(frame_bounds_y2, a[5]._number);
+        frame_bounds_z2 = fmax(frame_bounds_z2, a[6]._number);
+    }
+    return none();
+}
+REGISTER("RenderBoundsContext", "declare", RBC_declare);
 
 // RenderFrameContext.draw_liquid: a liquid's own still texture on a box, recorded for the frame the
 // way the tank's column is. The name has to be a liquid the game knows and the box's corners have to
@@ -5872,8 +5939,11 @@ static struct obj* pass_ctx(const union grug_value a[], enum kind kind, const ch
     struct obj* o = get_obj(a[0]._id, kind);
     if (!o) { fail("%s: The context is not one this host made.", method); return NULL; }  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: grug type-checks the context argument, so no committed test can pass an object of another kind
     // A frame pass has its own serial: a render_frame export can place a block and so run a chunk
-    // pass inside the frame's own, and the two must not accept each other's saved contexts.
-    double serial = kind == K_FRAME_CTX ? frame_pass_serial : world_pass_serial;
+    // pass inside the frame's own, and the two must not accept each other's saved contexts. A
+    // bounds pass has one too, for the same reason.
+    double serial = kind == K_FRAME_CTX ? frame_pass_serial
+                  : kind == K_BOUNDS_CTX ? bounds_pass_serial
+                  : world_pass_serial;
     // A context whose pass has ended is refused, as is one a different pass handed out. A test
     // takes each arm where the host contains the export's error: an overlay screen's render, click,
     // key or scroll, and a block entity's render or render_frame. A world, HUD, world_key or binding
@@ -6901,6 +6971,21 @@ static void build_chunk(size_t idx) {
     }
 }
 
+// Runs one block entity's render_bounds() pass and answers whether it declared a volume. A pass
+// declares what its render_frame() would draw, and the host has no camera, so any declared volume
+// counts as in view and the frame pass runs; declaring nothing skips it, as an off-screen union
+// does in the game. The entity can place a block, so no `struct be*` is held across the call.
+static bool run_bounds(size_t idx) {
+    frame_bounds_declared = false;
+    bounds_pass_serial = ++world_pass_count;
+    uint64_t ctx = new_obj(K_BOUNDS_CTX);
+    objs[ctx - 1].x = bounds_pass_serial;
+    union grug_value arg = id(ctx);
+    call_contained(bes[idx].entity, be_bounds_fn, &arg, 1);
+    bounds_pass_serial = 0;
+    return frame_bounds_declared;
+}
+
 // The chunk meshes and then the frame hooks of every live block entity, which is the frame's own
 // pass after the test's tick. Each render_frame gets a fresh context of its own, with a fixed camera
 // yaw and partial tick so a frame is a pure function of the block entity's state, and an error it
@@ -6916,6 +7001,10 @@ static void frame_pass(void) {
     for (size_t i = 0; i < nbes; i++) {
         struct be* b = &bes[i];
         if (!b->live || !b->entity || !b->has_render_frame) continue;
+        if (b->frame_render_bounds && !run_bounds(i)) continue;
+        // The bounds pass can place a block, which moves `bes` or replaces this entity.
+        b = &bes[i];
+        if (!b->live || !b->entity) continue;  // SMOKETEST_EXCL_BRANCH@2026-12-08T03:50Z: a render_bounds() export that replaces its own block entity is the only caller that can clear this slot, and no committed mod does
         void* entity = b->entity;
         frame_box_cubes = 0;
         frame_pass_serial = ++world_pass_count;
@@ -10241,6 +10330,7 @@ int main(int argc, char** argv) {
     G.be_tick = grug_get_on_fn_id(g_state, "BlockEntity", "tick");
     be_render_fn = grug_get_on_fn_id(g_state, "BlockEntity", "render");
     be_frame_fn = grug_get_on_fn_id(g_state, "BlockEntity", "render_frame");
+    be_bounds_fn = grug_get_on_fn_id(g_state, "BlockEntity", "render_bounds");
     be_inserted_fn = grug_get_on_fn_id(g_state, "BlockEntity", "item_inserted");
     be_extracted_fn = grug_get_on_fn_id(g_state, "BlockEntity", "item_extracted");
     be_output_taken_fn = grug_get_on_fn_id(g_state, "BlockEntity", "output_taken");

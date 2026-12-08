@@ -1,0 +1,122 @@
+# The declared render bounds decide whether a block entity's frame pass runs (#2453). The
+# coverage_bounds block's render_bounds declares what "bounds" names, and render_frame draws a box:
+# a valid declaration runs the frame, and declaring nothing skips it, so the capture comes back to
+# the one before. The arms are the block's own volume, a union of two boxes, an inverted pair on each
+# axis, a corner that is not finite, and a good box followed by a refused one, which keeps the good
+# one. The box is drawn where coverage_frame_box draws its own, right in front of the camera, so the
+# two captures differ by far more than the 3 percent the assertion asks for. The coverage_bounds
+# block entity declares a render_bounds export, so every loader has to answer the declaration before
+# its frame pass; on the smoketest any declared volume is in view.
+frame_block: Option[BlockEntity] = Option.new()
+before: Option[Screenshot] = Option.new()
+
+# The phase the run is on, the mode it saved for that phase, and whether that mode should draw. The
+# sequence is 1, 0, 3, 4, 5, 6, 7, 2: a declared box draws, nothing declared draws nothing, each
+# refused corner draws nothing, the good box before a refused one still draws, and the two-box union
+# draws.
+phase: number = 0
+mode: number = 0
+expect_change: bool = false
+
+# The runner tick the mode was saved on, and how many captures have already shown the wrong answer.
+saved_tick: number = 0
+attempts: number = 0
+
+export init(ctx: TestInitContext) {
+    # Eight phases 30 ticks apart, with a retry budget for each, beside the setup and settle.
+    ctx.set_max_ticks(2400)
+}
+
+export tick(ctx: TestTickContext) {
+    if ctx.current_tick() == 0 {
+        _setup(ctx)
+        ctx.not_done()
+    } else if not ctx.world_settled() {
+        ctx.not_done()
+    } else if phase == 0 {
+        before.set(ctx.screenshot().capture(400, 120, 880, 600))
+        phase = 1
+        mode = 1
+        expect_change = true
+        _save_and_wait(ctx)
+        ctx.not_done()
+    } else if ctx.current_tick() < saved_tick + 30 {
+        ctx.not_done()
+    } else {
+        after: Screenshot = ctx.screenshot().capture(400, 120, 880, 600)
+        changed: bool = after.change_from(before.unwrap()) >= 3
+        if changed != expect_change {
+            attempts = attempts + 1
+            ctx.assert(attempts < 8, "The frame did not match the volume the block entity declared.")
+            saved_tick = ctx.current_tick()
+            ctx.not_done()
+        } else {
+            ctx.assert(frame_block.unwrap().get_saved_number("bounds") == mode, "The mode should still be saved.")
+            attempts = 0
+            next: number = phase + 1
+            if next == 2 {
+                mode = 0
+                expect_change = false
+            } else if next == 3 {
+                mode = 3
+                expect_change = false
+            } else if next == 4 {
+                mode = 4
+                expect_change = false
+            } else if next == 5 {
+                mode = 5
+                expect_change = false
+            } else if next == 6 {
+                mode = 6
+                expect_change = false
+            } else if next == 7 {
+                mode = 7
+                expect_change = true
+            } else if next == 8 {
+                mode = 2
+                expect_change = true
+            } else {
+                return
+            }
+            phase = next
+            _save_and_wait(ctx)
+            ctx.not_done()
+        }
+    }
+}
+
+# Saves the phase's mode and restarts the wait. The coverage block entity's render_bounds runs every
+# frame, so the next pass after the number reaches the client is the one that declares it.
+local _save_and_wait(ctx: TestTickContext) {
+    frame_block.unwrap().set_saved_number("bounds", mode)
+    saved_tick = ctx.current_tick()
+    attempts = 0
+}
+
+local _setup(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    ctx.set_box_radius(6)
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y()
+    z: number = origin.z()
+
+    level.place_block(x, y - 1.88, z + 3, "grug:coverage_bounds")
+
+    # The wall behind the block, thirteen across and thirteen high, the size the other frame tests
+    # use. It covers the crop completely and the crop keeps clear of its edges, so a block of shift
+    # between a dedicated server's room and the joined client's camera exposes no sky.
+    wy: number = y - 9
+    while wy < y + 4 {
+        wx: number = x - 6
+        while wx < x + 7 {
+            level.place_block(wx, wy, z + 5, "minecraft:stone")
+            wx = wx + 1
+        }
+        wy = wy + 1
+    }
+
+    be_opt: Option[BlockEntity] = level.get_block_entity(x, y - 1.88, z + 3)
+    ctx.assert(be_opt.has(), "The frame-rendered block should have a block entity.")
+    frame_block.set(be_opt.unwrap())
+}

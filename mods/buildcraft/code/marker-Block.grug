@@ -51,6 +51,10 @@ export init(ctx: BlockInitContext) {
     ctx.set_material("decoration")
     ctx.set_block_entity(e"marker_entity")
     ctx.set_custom_render()
+    # The frame pass draws the box around the whole marked area and rays 63 blocks long, so it is
+    # culled on that volume rather than on the mark's own block, as the reference culls each of its
+    # laser EntityBlocks on the laser's extent (#2453).
+    ctx.set_frame_render_bounds()
     ctx.set_flat_lighting()
     ctx.set_shape()
 }

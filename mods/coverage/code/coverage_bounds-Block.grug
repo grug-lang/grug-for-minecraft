@@ -1,0 +1,13 @@
+# A block whose frame pass declares the volume it covers before drawing, so the engine runs it while
+# any part of that volume is in view rather than only while the block that draws it is (#2453). The
+# saved "bounds" number chooses what render_bounds declares, which the coverage_bounds test walks:
+# nothing, the block's own volume, a union of two boxes, an inverted pair on each axis, a corner that
+# is not finite, and a good box followed by a refused one. A valid declaration draws a box, so a
+# capture tells a frame pass that ran from one the empty union skipped.
+export init(ctx: BlockInitContext) {
+    ctx.set_hardness(1)
+    ctx.set_material("stone")
+    ctx.set_block_entity(e"coverage_bounds_entity")
+    ctx.set_frame_render()
+    ctx.set_frame_render_bounds()
+}

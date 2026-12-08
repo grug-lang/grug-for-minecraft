@@ -1,0 +1,60 @@
+# The render_bounds() probes (#2453): what render_bounds declares decides whether the frame pass
+# runs at all, and the frame itself only draws a box so a capture can tell the two apart.
+
+# The bounds context kept from the pass before, and the step of the saved-context probe (#2380,
+# #2379). A test saves "stale_bounds_ctx" and the next pass declares through the kept context, which
+# by then belongs to an earlier pass, so the call is refused. Only the smoketest refuses a saved
+# context rather than reporting a mod-tree defect through requireContext, so only the smoketest runs
+# coverage_bounds_ctx_stale.
+kept_bounds_ctx: Option[RenderBoundsContext] = Option.new()
+stale_step: number = 0
+
+export render_frame(ctx: RenderFrameContext) {
+    ctx.draw_box(r"assets/grug/textures/block/coverage_block.png", -0.5, 0.0, -0.5, 1.5, 1.5, 1.5)
+}
+
+export render_bounds(ctx: RenderBoundsContext) {
+    if me.get_saved_number("stale_bounds_ctx") > 0 and stale_step < 1 and kept_bounds_ctx.has() {
+        # The before marker is written, and the after marker only when the call returned: the
+        # declaration is refused because this context was kept by an earlier pass, and the export
+        # stops at the call. The step is taken before the call so a refused pass still moves the
+        # probe on.
+        step: number = stale_step
+        stale_step = stale_step + 1
+        _stale_write("bounds_ctx/before.txt", String.from_number(step))
+        kept_bounds_ctx.unwrap().declare(0.0, 0.0, 0.0, 1.0, 1.0, 1.0)
+        _stale_write("bounds_ctx/after.txt", String.from_number(step))
+    }
+    kept_bounds_ctx.set(ctx)
+
+    # The declaration the test asks for. Every arm either declares a volume the frame pass then
+    # draws its box inside, or declares nothing because the host refused the corner, which skips the
+    # frame pass and leaves the capture as it was.
+    bounds: number = me.get_saved_number("bounds")
+    if bounds == 1 {
+        ctx.declare(0.0, 0.0, 0.0, 1.0, 1.0, 1.0)
+    } else if bounds == 2 {
+        ctx.declare(0.0, 0.0, 0.0, 1.0, 1.0, 1.0)
+        ctx.declare(-2.0, -1.0, -2.0, 3.0, 2.0, 3.0)
+    } else if bounds == 3 {
+        ctx.declare(1.0, 0.0, 0.0, 0.0, 1.0, 1.0)
+    } else if bounds == 4 {
+        ctx.declare(0.0, 1.0, 0.0, 1.0, 0.0, 1.0)
+    } else if bounds == 5 {
+        ctx.declare(0.0, 0.0, 1.0, 1.0, 1.0, 0.0)
+    } else if bounds == 6 {
+        ctx.declare(Math.cosh(1000), 0.0, 0.0, 1.0, 1.0, 1.0)
+    } else if bounds == 7 {
+        # The first box joins the union and the inverted second one is refused, so the frame pass
+        # still runs on the first: a refusal must not throw away what was already declared.
+        ctx.declare(0.0, 0.0, 0.0, 1.0, 1.0, 1.0)
+        ctx.declare(1.0, 0.0, 0.0, 0.0, 1.0, 1.0)
+    }
+}
+
+# Writes one of the saved-context probe's markers. A write is an fsync, so only the probe's two
+# writes per run use it.
+local _stale_write(path: string, text: string) {
+    files: File = File.open(r"files")
+    files.write_text(path, text)
+}

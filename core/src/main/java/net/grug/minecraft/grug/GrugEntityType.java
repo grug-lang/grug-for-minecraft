@@ -45,7 +45,8 @@ public enum GrugEntityType {
     ListRowResponse,
     Random,
     // Appended rather than sorted in, because an entity id embeds this ordinal (#2031).
-    BlockDrop;
+    BlockDrop,
+    RenderBoundsContext;
 
     private static final GrugEntityType[] values = GrugEntityType.values();
 
