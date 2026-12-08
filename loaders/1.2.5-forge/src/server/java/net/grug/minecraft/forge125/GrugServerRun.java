@@ -535,17 +535,16 @@ public final class GrugServerRun implements ITickHandler {
         HELD.moveTo(seat);
         player.fallDistance = 0;
         player.motionY = 0;
-        if (seat < feet) {
-            // The teleport takes the entity position, and a server player's collision box bottom
-            // sits a fixed distance below it, so the move is applied as that same difference
-            // rather than as a feet height.
-            player.playerNetServerHandler.teleportTo(
-                    player.posX,
-                    player.posY + (seat - feet),
-                    player.posZ,
-                    player.rotationYaw,
-                    player.rotationPitch);
-        }
+        // The teleport takes the entity position, and a server player's collision box bottom sits
+        // a fixed distance below it, so the move is applied as that same difference rather than as
+        // a feet height. It is sent even when the seat is the arrival, where it is a resync, so no
+        // branch here waits for a travel whose floor is above its arrival.
+        player.playerNetServerHandler.teleportTo(
+                player.posX,
+                player.posY + (seat - feet),
+                player.posZ,
+                player.rotationYaw,
+                player.rotationPitch);
         System.out.println(
                 "[GRUG CI] Seated the hold on the test player's feet at "
                         + seat
