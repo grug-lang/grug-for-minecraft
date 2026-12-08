@@ -10,29 +10,71 @@ name: Sweep caches
 # The second step prunes main's own older generations (#1805): a key that carries a hash of its
 # inputs writes a new entry beside the old one, and restore-keys hands a run the newest, so an older
 # generation of a family on main is dead weight too. The rule is in
-# .github/scripts/prune-caches.py: the newest two entries of each main family stay and the older
-# ones go. The measurement behind it is in #1805: 147 cache restores across 31 jobs of two days of
-# Build runs were all exact hits or restore-keys fallbacks, and none asked for a missing entry.
+# .github/scripts/prune-caches.py: the newest entry of each main family stays and the older ones go.
+# The measurement behind it is in #2457: of 2,369 restores on main across 28 Build runs, none was an
+# exact hit on an older generation and none fell back into one, a 95 % upper bound of 0.13 %, so the
+# second generation bought nothing and keeping one frees 789.6 MB more than keeping two did.
 #
-# Both triggers read this file from the default branch or from the branch a dispatch names, and no
-# code of a pull request is checked out by the schedule. A dispatch defaults to a dry run, so
-# trying the sweep deletes nothing until `-f dry_run=false` says so.
+# The sweep also has to keep its six-hourly interval, and its only trigger used to be a six-hourly
+# cron that GitHub fired about every twelve hours (#2457): that is how a second generation of main's
+# keys survived to fill a 10.7 GB store under a 10 GB cap. Every 15 minutes and at every Build
+# completion the workflow now asks the question instead (.github/scripts/sweep-due.py): main's
+# newest workflow_dispatch run of this workflow is read, and when it is at least six hours old the
+# check dispatches this workflow with `dry_run=false`, which is the run that deletes. The age counts
+# the dispatch runs only, because the checks are the schedule and Build-completion runs and one
+# lands every few minutes, so counting them would make every sweep look fresh and none due. A manual
+# run of this workflow on main counts as a sweep like any other, a dry run included, the known limit
+# main-dispatch.yml has for a partial dispatch of build.yml; it costs at most one interval. The
+# newest sweep is read once more just before the dispatch, so two overlapping checks cannot start
+# two sweeps. A run list that cannot be read fails the check rather than dispatching blindly.
+#
+# The cron stays as the fallback for when GitHub's schedule is late, and it asks the same question;
+# the schedule is every 15 minutes because the check is a few API reads and one short job.
+#
+# Every trigger reads this file from the default branch or from the branch a dispatch names, and no
+# code of a pull request is checked out by the schedule. A dispatch defaults to a dry run, so trying
+# the sweep deletes nothing until `-f dry_run=false` says so; the check sends that flag when it
+# starts the run. `check` makes a manual run ask the due question instead of sweeping, which is how
+# the check is exercised on a throwaway branch before the rule lands on the default branch, and
+# `interval_minutes` shortens the six hours so that run reaches the due path without waiting.
 on:
   schedule:
-    - cron: "17 */6 * * *"
+    # Every 15 minutes, offset from the other schedules; the six-hour age decides the sweep.
+    - cron: '4,19,34,49 * * * *'
+  workflow_run:
+    # Any Build run, on any branch: the branch plays no part in the question, which reads only
+    # main's newest sweep, and a pull request's run is the most frequent completion here. A
+    # conclusion cannot be tested in this filter and does not matter either, since the rule
+    # ignores it.
+    workflows: [Build]
+    types: [completed]
   workflow_dispatch:
     inputs:
       dry_run:
-        description: "Only list what would be deleted"
+        description: 'Only list what would be deleted'
         type: boolean
         default: true
+      check:
+        description: 'Ask the due question and dispatch the sweep instead of sweeping in this run'
+        type: boolean
+        default: false
+      interval_minutes:
+        description: 'Override the six-hour interval in minutes for a check; empty uses 360'
+        type: string
 
 permissions:
   contents: read
-  # Deleting a cache entry is a write to the actions cache API.
+  # Deleting a cache entry is a write to the actions cache API, and a due check dispatches this
+  # workflow.
   actions: write
   # The sweep lists the open pull requests.
   pull-requests: read
+
+concurrency:
+  # One run at a time, and a run in flight is never cancelled: two overlapping checks could both
+  # read the same old sweep and dispatch two of them, and a cancelled sweep gives no verdict.
+  group: sweep-caches
+  cancel-in-progress: false
 
 jobs:
   sweep:
@@ -44,18 +86,38 @@ jobs:
         with:
           persist-credentials: false
 
-      # The log is the record: the counts, one line per dead ref with its entries and bytes, then the
-      # total. A failed deletion fails the job, which is how a sweep that stopped working is noticed.
+      # The log is the record of why the sweep was or was not started, and a manual run prints that
+      # it is the sweep itself. The script exits 1 when the run list could not be read or the
+      # dispatch was refused, so a check that stopped working is a red run rather than a silent gap
+      # in the six-hourly rule.
+      - name: Dispatch the sweep when it is due
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          CHECK: ${{ (github.event_name != 'workflow_dispatch' || inputs.check) && '--check' || '' }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && '--dry-run' || '' }}
+          INTERVAL_MINUTES: ${{ github.event_name == 'workflow_dispatch' && inputs.interval_minutes || '' }}
+        run: |
+          set -euo pipefail
+          args="$CHECK $DRY_RUN"
+          if [ -n "$INTERVAL_MINUTES" ]; then
+            args="$args --interval-minutes $INTERVAL_MINUTES"
+          fi
+          python3 .github/scripts/sweep-due.py $args
+
+      # Only a run of this workflow on a dispatch deletes, unless that dispatch asked for a check;
+      # a schedule or Build-completion run is the cheap question that may start one.
       - name: Delete the dead cache refs
+        if: github.event_name == 'workflow_dispatch' && inputs.check != true
         env:
           GITHUB_TOKEN: ${{ github.token }}
           DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && '--dry-run' || '' }}
         run: python3 .github/scripts/sweep-caches.py $DRY_RUN
 
-      # main keeps the newest two generations of every key family (#1805). Its older generations are
-      # what the 10 GB store filled up with, and no run can restore one: restore-keys hands back the
-      # newest. A failed deletion fails the job, as the sweep's does.
+      # main keeps the newest generation of every key family (#1805, #2457). Its older generations
+      # are what the 10 GB store filled up with, and no run can restore one: restore-keys hands
+      # back the newest. A failed deletion fails the job, as the sweep's does.
       - name: Prune main's older cache generations
+        if: github.event_name == 'workflow_dispatch' && inputs.check != true
         env:
           GITHUB_TOKEN: ${{ github.token }}
           DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && '--dry-run' || '' }}
