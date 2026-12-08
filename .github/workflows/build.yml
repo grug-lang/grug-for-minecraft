@@ -1522,10 +1522,10 @@ jobs:
           # this, and run-multiplayer.sh prints which mode the leg is in.
           GRUG_UPDATE_GOLDENS: ${{ inputs.update-goldens && '1' || '' }}
           GRUG_CI_STARTER_LEAVES: ${{ inputs.starter-leaves && matrix.loader == '1.20.6-forge' && '1' || '' }}
-          # 1.7.10-forge has only its layer's start so far: its adapter answers the server calls one
-          # test reaches and has no client path, so the leg runs that test with no joined client
-          # (#2438). The selection grows with the adapter. The boot proof of the mods compile stays
-          # in the loader job, which is still boot-only.
+          # 1.7.10-forge's multiplayer leg runs the one test that needs no client calls,
+          # level_get_time, with no joined client (#2438). Its client half is proved by the build
+          # job's client leg, which runs the GUI and capture test instead (#3039). The selection
+          # grows with the adapter.
           GRUG_CI_TESTS: ${{ matrix.loader == '1.7.10-forge' && 'coverage/tests/level_get_time-Test.grug' || '' }}
           GRUG_CI_SERVER_ONLY: ${{ matrix.loader == '1.7.10-forge' && '1' || '' }}
 
