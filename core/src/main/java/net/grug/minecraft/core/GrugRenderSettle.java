@@ -445,6 +445,11 @@ public final class GrugRenderSettle {
      * read a settled answer left over from before its own setup, and capture the frame before its
      * fixture was drawn.
      */
+    /** Temporary diagnostic: the frame counters a settle answer reads, for #3046. */
+    public synchronized String diagCounters() {
+        return "frames=" + frames + " lastBusy=" + lastBusyFrame + " frameScreen=" + frameScreen;
+    }
+
     public synchronized void reset() {
         frames = 0;
         lastBusyFrame = 0;

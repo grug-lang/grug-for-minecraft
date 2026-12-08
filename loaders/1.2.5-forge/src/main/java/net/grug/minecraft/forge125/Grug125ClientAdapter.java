@@ -537,11 +537,48 @@ public class Grug125ClientAdapter extends Grug125Adapter {
         // drawing, and the frame hook counts the frame that still had one; asking for it here reset
         // the two-idle-frame count on every poll while the world's own simulation kept a chunk
         // dirty, which is #2203's wait that never ended. See #804, #961 and #2203.
-        return renderSettle.settledNow(
-                handMovedNow(ModLoader.getMinecraftInstance()),
-                blockSync.settled((x, y, z) -> getBlock(simulated, x, y, z)),
-                screenIdentityForTest());
+        Minecraft minecraft = ModLoader.getMinecraftInstance();
+        boolean hand = handMovedNow(minecraft);
+        boolean blocks = blockSync.settled((x, y, z) -> getBlock(simulated, x, y, z));
+        long screen = screenIdentityForTest();
+        boolean settled = renderSettle.settledNow(hand, blocks, screen);
+        if (!settled && System.nanoTime() - diagLastPrintNanos > 500_000_000L) {
+            diagLastPrintNanos = System.nanoTime();
+            int pending = 0;
+            int visible = 0;
+            for (Object entry : pendingRenderers(minecraft)) {
+                pending++;
+                if (((WorldRenderer) entry).isInFrustum) {
+                    visible++;
+                }
+            }
+            EntityPlayer player = minecraft.thePlayer;
+            System.out.println(
+                    "[GRUG DIAG] settle false hand="
+                            + hand
+                            + " blocks="
+                            + blocks
+                            + " screen="
+                            + screen
+                            + " "
+                            + renderSettle.diagCounters()
+                            + " pending="
+                            + pending
+                            + " visible="
+                            + visible
+                            + " world="
+                            + (minecraft.theWorld == null
+                                    ? "null"
+                                    : minecraft.theWorld.worldProvider.worldType)
+                            + " playerY="
+                            + (player == null ? "null" : "" + player.posY)
+                            + " playerX="
+                            + (player == null ? "null" : "" + player.posX));
+        }
+        return settled;
     }
+
+    private long diagLastPrintNanos;
 
     /**
      * The joined client's own world is a copy the server's placements reach in packets, so the
