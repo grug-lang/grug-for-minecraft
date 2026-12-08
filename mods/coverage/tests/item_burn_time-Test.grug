@@ -13,6 +13,7 @@ export tick(ctx: TestTickContext) {
         cobblestone: Item = item(resource_location("minecraft:cobblestone"))
 
         ctx.assert(item_burn_time(coal, 0) == 1600, "Coal should burn for 1600 ticks.")
+        ctx.assert(item_burn_time(coal, 1) == 1600, "Coal's damage should not change its fuel value, because the furnace's map is keyed by item.")
         ctx.assert(item_burn_time(lava_bucket, 0) == 20000, "A lava bucket should burn for 20000 ticks.")
         ctx.assert(item_burn_time(bucket, 0) == 0, "An empty bucket should not burn.")
         ctx.assert(item_burn_time(diamond, 0) == 0, "A diamond should not burn.")
