@@ -272,7 +272,13 @@ public class GrugFrameRenderer extends BlockEntityRenderer {
             GL11.glColor3f(brightness, brightness, brightness);
             GL11.glTranslatef(0.0F, (float) lift, 0.0F);
             GL11.glScalef((float) scale, (float) scale, (float) scale);
-            textures.bind(textures.load(block != null ? TERRAIN_ATLAS : ITEMS_ATLAS));
+            // A grug icon lives on a sheet of its own, so the frame binds that sheet rather than
+            // the atlas the sprite's index would otherwise be read from (#3035).
+            int sheet = GrugSheets.itemSheet(stack.id);
+            textures.bind(
+                    sheet != 0
+                            ? sheet
+                            : textures.load(block != null ? TERRAIN_ATLAS : ITEMS_ATLAS));
 
             // The sprite index is a slot in a 16-column grid. A texture pack may scale every
             // sprite, so the tile size comes from the bound atlas rather than being 16 pixels:

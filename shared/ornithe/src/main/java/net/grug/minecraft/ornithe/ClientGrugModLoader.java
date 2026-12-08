@@ -10,10 +10,9 @@ import net.grug.minecraft.grug.GrugSpriteSlots;
 import net.grug.minecraft.ornithe.block.GrugBlocks;
 import net.grug.minecraft.ornithe.client.GrugModelRenderer;
 import net.grug.minecraft.ornithe.client.GrugOverlayHost;
-import net.grug.minecraft.ornithe.client.GrugStaticTexture;
+import net.grug.minecraft.ornithe.client.GrugSheets;
 import net.grug.minecraft.ornithe.resource.GrugResourcePackProvider;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.render.texture.TextureManager;
 import net.minecraft.crafting.GrugRecipeHelper;
 import net.ornithemc.osl.lifecycle.api.client.MinecraftClientEvents;
 import net.ornithemc.osl.lifecycle.api.client.MinecraftInstance;
@@ -21,29 +20,9 @@ import net.ornithemc.osl.resource.loader.api.client.ClientResourceLoaderEvents;
 import net.ornithemc.osl.resource.loader.api.resource.manager.ResourceManager;
 
 import java.io.InputStream;
-import java.util.HashMap;
 import java.util.Map;
 
 public class ClientGrugModLoader implements ClientModInitializer {
-
-    /** The atlas a sprite belongs to: 0 is terrain.png and 1 is gui/items.png. */
-    private static final int TERRAIN = 0;
-
-    private static final int ITEMS = 1;
-
-    /**
-     * The grug sprite already living in each slot of each atlas, so a reload refreshes the pixels
-     * of the sprite it already has rather than adding another one.
-     *
-     * <p>Keyed by sprite index rather than by the file the texture came from, because that index is
-     * the block's identity: two blocks can name the same texture and each gets its own index, so a
-     * reload that looked its slot up by path would refresh one of them and leave the other stale.
-     * The two atlases are separate maps because their indices come from separate counters that both
-     * start at the same number.
-     */
-    private static final Map<Integer, GrugStaticTexture> TERRAIN_SPRITES = new HashMap<>();
-
-    private static final Map<Integer, GrugStaticTexture> ITEM_SPRITES = new HashMap<>();
 
     @Override
     public void onInitializeClient() {
@@ -86,31 +65,58 @@ public class ClientGrugModLoader implements ClientModInitializer {
                 (manager, ctx) -> {
                     Minecraft mc = MinecraftInstance.get();
                     if (mc != null && mc.textureManager != null) {
-                        // Upload Block Textures to terrain.png
+                        // Grug owns its sprite sheets, laid out like the game's atlases but
+                        // uploaded beside them, so a grug sprite never paints a vanilla block
+                        // (#3035). Every sprite is put again on each reload, because a hot reload
+                        // of one texture has to reach the sheet it was already built into.
+                        GrugSheets.beginReload();
+
+                        // A slot whose texture no mod ships still needs its sheet to exist, so the
+                        // face draws a blank tile there rather than sampling whatever the terrain
+                        // atlas happens to hold at that index (#3035).
+                        for (GrugSpriteSlots.Slot slot : GrugBlocks.BLOCK_SPRITES.values()) {
+                            GrugSheets.blocks().reserve(slot.sheet());
+                        }
+                        for (GrugSpriteSlots.Slot slot : GrugBlocks.BLOCK_SPRITE_PATHS.keySet()) {
+                            GrugSheets.blocks().reserve(slot.sheet());
+                        }
+                        for (GrugSpriteSlots.Slot slot : GrugBlocks.ITEM_SPRITES.values()) {
+                            GrugSheets.items().reserve(slot.sheet());
+                        }
+                        for (GrugSpriteSlots.Slot slot : GrugBlocks.ITEM_SPRITE_PATHS.keySet()) {
+                            GrugSheets.items().reserve(slot.sheet());
+                        }
+
+                        // Block Textures, from the flat assets/grug/textures/block tree
                         for (Map.Entry<String, GrugSpriteSlots.Slot> entry :
                                 GrugBlocks.BLOCK_SPRITES.entrySet()) {
                             String name = entry.getKey();
-                            int spriteId = entry.getValue().index();
-                            InputStream is = findTexture(manager, "block", name);
-                            if (is != null) {
-                                upload(mc.textureManager, TERRAIN, spriteId, is);
+                            GrugSpriteSlots.Slot slot = entry.getValue();
+                            try (InputStream is = findTexture(manager, "block", name)) {
+                                if (is != null) {
+                                    GrugSheets.blocks().put(slot, is);
+                                }
+                            } catch (java.io.IOException e) {
+                                throw Grug.fatal("Failed to read the block texture " + name, e);
                             }
                         }
 
-                        // Upload per-face Block Textures (from model JSON) to terrain.png
+                        // Per-face Block Textures (from model JSON)
                         for (Map.Entry<GrugSpriteSlots.Slot, String> entry :
                                 GrugBlocks.BLOCK_SPRITE_PATHS.entrySet()) {
-                            int spriteId = entry.getKey().index();
+                            GrugSpriteSlots.Slot slot = entry.getKey();
                             String path = entry.getValue();
                             try (InputStream is = manager.getResource(path)) {
-                                upload(mc.textureManager, TERRAIN, spriteId, is);
+                                if (is != null) {
+                                    GrugSheets.blocks().put(slot, is);
+                                }
                             } catch (java.io.FileNotFoundException missing) {
                                 // The model named this texture, so a mod shipped the reference and
-                                // not the file. Leaving the slot as the atlas had it would render
-                                // whatever a vanilla block happened to leave there.
+                                // not the file. Leaving the sheet's slot blank draws nothing there,
+                                // where writing the game's atlas painted a vanilla block.
                                 GrugModTreeDefect.report(
                                         "Block sprite "
-                                                + spriteId
+                                                + slot
                                                 + " has no texture: no mod ships "
                                                 + path
                                                 + ".");
@@ -119,25 +125,28 @@ public class ClientGrugModLoader implements ClientModInitializer {
                             }
                         }
 
-                        // Upload Item Textures to gui/items.png
+                        // Item Textures, from the flat assets/grug/textures/item tree
                         for (Map.Entry<String, GrugSpriteSlots.Slot> entry :
                                 GrugBlocks.ITEM_SPRITES.entrySet()) {
                             String name = entry.getKey();
-                            int spriteId = entry.getValue().index();
-                            InputStream is = findTexture(manager, "item", name);
-                            if (is != null) {
-                                upload(mc.textureManager, ITEMS, spriteId, is);
+                            GrugSpriteSlots.Slot slot = entry.getValue();
+                            try (InputStream is = findTexture(manager, "item", name)) {
+                                if (is != null) {
+                                    GrugSheets.items().put(slot, is);
+                                }
+                            } catch (java.io.IOException e) {
+                                throw Grug.fatal("Failed to read the item texture " + name, e);
                             }
                         }
 
-                        // Upload per-model Item Textures (from model JSON) to gui/items.png
+                        // Per-model Item Textures (from model JSON)
                         for (Map.Entry<GrugSpriteSlots.Slot, String> entry :
                                 GrugBlocks.ITEM_SPRITE_PATHS.entrySet()) {
-                            int spriteId = entry.getKey().index();
+                            GrugSpriteSlots.Slot slot = entry.getKey();
                             String path = entry.getValue();
                             String problem =
                                     "Item sprite "
-                                            + spriteId
+                                            + slot
                                             + " has no texture: no mod ships "
                                             + path
                                             + ".";
@@ -145,7 +154,7 @@ public class ClientGrugModLoader implements ClientModInitializer {
                                 if (is == null) {
                                     GrugModTreeDefect.report(problem);
                                 } else {
-                                    upload(mc.textureManager, ITEMS, spriteId, is);
+                                    GrugSheets.items().put(slot, is);
                                 }
                             } catch (java.io.FileNotFoundException missing) {
                                 GrugModTreeDefect.report(problem);
@@ -154,29 +163,14 @@ public class ClientGrugModLoader implements ClientModInitializer {
                             }
                         }
 
+                        // Upload every sheet outside any display list, so a chunk list that
+                        // already refers to a sheet's texture id draws the new pixels.
+                        GrugSheets.upload(mc.textureManager);
+
                         // The textures draw_model faces bind themselves, outside the atlases.
                         GrugModelRenderer.reload();
                     }
                 });
-    }
-
-    /**
-     * Puts {@code is}'s pixels into {@code spriteId}'s slot of {@code atlas}, registering the
-     * sprite with the texture manager the first time it is seen.
-     *
-     * <p>No OpenGL happens here. The texture manager re-uploads every dynamic texture it holds on
-     * every tick, so the pixels land in the atlas on the next tick, which also means a slot that
-     * fails to read keeps rendering the texture that was in it rather than going blank.
-     */
-    private static void upload(TextureManager textures, int atlas, int spriteId, InputStream is) {
-        Map<Integer, GrugStaticTexture> sprites = atlas == TERRAIN ? TERRAIN_SPRITES : ITEM_SPRITES;
-        GrugStaticTexture sprite = sprites.get(spriteId);
-        if (sprite == null) {
-            sprite = new GrugStaticTexture(spriteId, atlas);
-            sprites.put(spriteId, sprite);
-            textures.addDynamicTexture(sprite);
-        }
-        sprite.read(is);
     }
 
     /**
