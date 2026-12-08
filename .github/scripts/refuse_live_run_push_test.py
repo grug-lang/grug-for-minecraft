@@ -135,8 +135,13 @@ class RefspecLinesTest(unittest.TestCase):
         stdin = mock.Mock()
         stdin.isatty.return_value = True
         with mock.patch.object(guard.sys, "stdin", stdin):
-            self.assertEqual(guard.refspec_lines(), [])
+            self.assertIsNone(guard.refspec_lines())
         stdin.read.assert_not_called()
+
+    def test_an_empty_pipe_is_a_push_that_writes_nothing(self):
+        stdin = io.StringIO("")
+        with mock.patch.object(guard.sys, "stdin", stdin):
+            self.assertEqual(guard.refspec_lines(), [])
 
     def test_a_missing_stdin_reads_as_empty(self):
         with mock.patch.object(guard.sys, "stdin", None):
@@ -196,7 +201,7 @@ class MainTest(unittest.TestCase):
         """Runs main() with the git and gh calls patched; returns (exit code, stderr)."""
         stderr = io.StringIO()
         with contextlib.redirect_stderr(stderr):
-            with mock.patch.object(guard, "refspec_lines", return_value=[]):
+            with mock.patch.object(guard, "refspec_lines", return_value=None):
                 with mock.patch.object(guard, "current_branch", return_value=branch):
                     if error is not None:
                         gh = mock.patch.object(guard, "branch_runs", side_effect=error)
@@ -299,10 +304,22 @@ class MainTest(unittest.TestCase):
     def test_a_detached_head_allows_without_asking_gh(self):
         stderr = io.StringIO()
         with contextlib.redirect_stderr(stderr):
-            with mock.patch.object(guard, "current_branch", return_value=""):
-                with mock.patch.object(guard, "branch_runs") as runs:
-                    self.assertEqual(guard.main(), 0)
+            with mock.patch.object(guard, "refspec_lines", return_value=None):
+                with mock.patch.object(guard, "current_branch", return_value=""):
+                    with mock.patch.object(guard, "branch_runs") as runs:
+                        self.assertEqual(guard.main(), 0)
         runs.assert_not_called()
+        self.assertEqual(stderr.getvalue(), "")
+
+    def test_a_push_that_writes_nothing_allows_without_asking_gh(self):
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr):
+            with mock.patch.object(guard, "refspec_lines", return_value=[]):
+                with mock.patch.object(guard, "current_branch", return_value="main") as branch:
+                    with mock.patch.object(guard, "branch_runs") as runs:
+                        self.assertEqual(guard.main(), 0)
+        runs.assert_not_called()
+        branch.assert_not_called()
         self.assertEqual(stderr.getvalue(), "")
 
     def test_gh_failure_allows_with_a_warning(self):
@@ -314,15 +331,16 @@ class MainTest(unittest.TestCase):
 
     def test_a_real_gh_failure_warns_and_allows(self):
         with contextlib.redirect_stderr(io.StringIO()) as stderr:
-            with mock.patch.object(guard, "current_branch", return_value="branch"):
-                with mock.patch.object(
-                    guard.subprocess,
-                    "run",
-                    return_value=types.SimpleNamespace(
-                        returncode=1, stdout="", stderr="error connecting to api.github.com"
-                    ),
-                ):
-                    self.assertEqual(guard.main(), 0)
+            with mock.patch.object(guard, "refspec_lines", return_value=None):
+                with mock.patch.object(guard, "current_branch", return_value="branch"):
+                    with mock.patch.object(
+                        guard.subprocess,
+                        "run",
+                        return_value=types.SimpleNamespace(
+                            returncode=1, stdout="", stderr="error connecting to api.github.com"
+                        ),
+                    ):
+                        self.assertEqual(guard.main(), 0)
         self.assertIn("allowing the push", stderr.getvalue())
 
 

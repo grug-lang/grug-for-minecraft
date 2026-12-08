@@ -19,8 +19,9 @@ in the shared directory, and pointing hooksPath elsewhere silently disables them
 The branch is the remote branch each refspec names, not the checked-out one: a push from a checkout
 of `main` can write another branch, and checking `main`'s runs would miss a live run on the branch it
 writes and let the push supersede it. A ref that is not a branch, a tag, or a delete (a local sha of
-zeros) writes no branch and is allowed, and a push that names no refspec at all falls back to the
-checked-out branch, so running the hook by hand still checks something.
+zeros) writes no branch and is allowed. An empty pipe means the push sends nothing, which git also
+does for an already-up-to-date branch, so it is allowed too; only a terminal, which a hand run gets,
+falls back to the checked-out branch, so running the hook by hand still checks something.
 
 A push is allowed when the branch is detached, when it has no Build run, when the only live runs
 belong to another workflow (Pre-commit is seconds long and is not what the concurrency cancels),
@@ -143,14 +144,18 @@ def branch_runs(branch: str) -> list:
         raise GuardUnavailable(f"gh run list did not answer with JSON: {error}") from error
 
 
-def refspec_lines() -> list:
-    """The refspec lines pre-push wrote on stdin, or [] when there is no pipe to read.
+def refspec_lines():
+    """The refspec lines pre-push wrote on stdin, or None when there is no pipe to read.
 
-    A hook gets a pipe; a hand run gets a terminal, and reading that would wait for input. A closed
-    stdin reads as empty, which falls back to the checked-out branch like a hand run.
+    A hook gets a pipe even when it has nothing to send, and git runs it that way for an
+    already-up-to-date push, so an empty pipe means this push writes nothing and is allowed rather
+    than falling back. A hand run gets a terminal, and reading that would wait for input, so a tty
+    returns None and the caller falls back to the checked-out branch.
     """
     try:
-        if sys.stdin is None or sys.stdin.isatty():
+        if sys.stdin is not None and sys.stdin.isatty():
+            return None
+        if sys.stdin is None:
             return []
         return sys.stdin.read().splitlines()
     except (OSError, ValueError):
@@ -159,11 +164,11 @@ def refspec_lines() -> list:
 
 def main() -> int:
     lines = refspec_lines()
-    if lines:
-        branches = pushed_branches(lines)
-    else:
+    if lines is None:
         branch = current_branch()
         branches = [branch] if branch else []
+    else:
+        branches = pushed_branches(lines)
     for branch in branches:
         try:
             runs = branch_runs(branch)
