@@ -12,7 +12,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 SCRIPT = HERE / "smoke-selection.py"
 
-# main_selection_test.py already holds the five loaders as the repository builds them.
+# main_selection_test.py already holds the repository's five suite loaders as it builds them.
 SPEC = importlib.util.spec_from_file_location(
     "main_selection_test", HERE / "main_selection_test.py"
 )

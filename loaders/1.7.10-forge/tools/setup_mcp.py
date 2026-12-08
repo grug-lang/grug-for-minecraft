@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Prepare the 1.7.10 development jars this loader compiles against (#2438).
 
-    tools/setup_mcp.py --out build/mcp --minecraft 1.7.10 --forge 10.13.4.1448 --mcp 12-1.7.10
+    tools/setup_mcp.py --out mcp1710 --minecraft 1.7.10 --forge 10.13.4.1448 --mcp 12-1.7.10
 
 1.7.10 predates the ForgeGradle that runs on modern Gradle, so the loader uses the same route as
 the 1.2.5 loader: talk to MCP directly and keep every version pinned.

@@ -482,8 +482,8 @@ with `NoClassDefFoundError` (#1246).
 - A full run of all five takes about 42 minutes of game time on a CI runner, four minutes on Alpha
   and 19 on 1.20.6, because the suite is 808 tests and only a minute or two per loader is boot and
   build. On a 15GB machine run at most two at a time, and end a local batch with
-  `./gradlew --stop`. The five client runs, the dedicated legs and the installs are what a full CI
-  dispatch does in about 35 minutes of wall time over 52 jobs. `GrugTestRunner` prints what every
+  `./gradlew --stop`. The six client runs, the dedicated legs and the installs are what a full CI
+  dispatch does in about 35 minutes of wall time over 56 jobs. `GrugTestRunner` prints what every
   test took, slowest first, at the end of a run.
 - Accepted goldens come from GitHub's runners, never a local run: a world capture differs slightly.
   A failing job uploads its capture (`gh run download <run-id> --name loader-<loader>-screenshots`,
@@ -703,7 +703,7 @@ CI exercises the client and server split on every loader. The `multiplayer` job
 suite from its tick, and a client joins it through quick play, so a regression in the split fails
 the build. A client-only call is forwarded to the joined client of the player who started the
 run, `GUI.open` included. Every loader has such a leg (`.github/scripts/dedicated-needed.py`
-lists all five), which is what #36 closed on. The per-loader table that stood here, with 1.20.6
+lists all six), which is what #36 closed on. The per-loader table that stood here, with 1.20.6
 and the GUI calls marked unsupported, had gone stale, so it is gone: which loader does what is
 stated in the issue that changes it.
 

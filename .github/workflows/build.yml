@@ -521,7 +521,7 @@ jobs:
           # read runs every loader's leg, like every doubt.
           needed=$(python3 .github/scripts/dedicated-needed.py --event "$EVENT" --ref "$REF" "$BASE" HEAD) || needed=true
           loaders=$(python3 .github/scripts/dedicated-needed.py --event "$EVENT" --ref "$REF" --loaders "$BASE" HEAD) \
-            || loaders='["1.2.5-forge","1.20.6-forge","a1.1.2_01-ornithe","b1.7.3-ornithe","b1.7.3-stationapi"]'
+            || loaders='["1.2.5-forge","1.20.6-forge","1.7.10-forge","a1.1.2_01-ornithe","b1.7.3-ornithe","b1.7.3-stationapi"]'
           if [ "$EVENT" = pull_request ] || [ "$EVENT" = push ]; then
             # The carried server exec data is analysed against the head's class bytes, and JaCoCo
             # drops a class whose id no longer matches, so a loader whose code changed after its
@@ -539,7 +539,7 @@ jobs:
               fi
             done <<< "$commits"
             loaders=$(python3 .github/scripts/server-exec-needed.py --repo . --already "$loaders" "${bases[@]}" HEAD) \
-              || loaders='["1.2.5-forge","1.20.6-forge","a1.1.2_01-ornithe","b1.7.3-ornithe","b1.7.3-stationapi"]'
+              || loaders='["1.2.5-forge","1.20.6-forge","1.7.10-forge","a1.1.2_01-ornithe","b1.7.3-ornithe","b1.7.3-stationapi"]'
             [ "$loaders" = '[]' ] || needed=true
           else
             echo "Not consulting the carried-over server exec data: a $EVENT run carries none."
@@ -557,7 +557,7 @@ jobs:
 
   # grug-rs builds once per run and the loader jobs link the very same libgruggers.a. It depends on
   # nothing in this repository except the revision core/build.gradle.kts pins, so before this job each
-  # of the five loader jobs (and the core job) repeated a git fetch and a cargo build on identical
+  # of the six loader jobs (and the core job) repeated a git fetch and a cargo build on identical
   # inputs. An artifact from this run cannot be a stale one: it is produced by this workflow, on the
   # same runner image, from the revision this commit pins.
   grug-rs:
@@ -2048,7 +2048,7 @@ jobs:
       # leg's entry alone (#699).
       #
       # Not the workflow (#783), as in the action: build.yml names the job and the matrix, and the
-      # files above decide what the entry holds. Hashing it rekeyed all five Windows legs on every
+      # files above decide what the entry holds. Hashing it rekeyed all six Windows legs on every
       # edit of the workflow, and each leg restores its previous entry through the prefix and then
       # writes the new one, so an edit that changed nothing cost about 350 MB of new entries (#699).
       #
@@ -2077,6 +2077,17 @@ jobs:
           path: ~/.gradle/caches/modules-2
           key: ${{ steps.gradle-key.outputs.key }}
           restore-keys: grug-gradle-${{ runner.os }}-${{ matrix.dir }}-
+
+      # This job writes the Windows entry, because no job on Windows otherwise can: the Linux build
+      # job writes the Linux one through setup-loader-build, and the installed job only reads this
+      # one. The snapshot is about 43 MB, so the Windows entry is one more small entry rather than
+      # the snapshot stored twice (#2457, #2445).
+      - name: Cache the 1.7.10 MCP snapshot (1.7.10-forge only)
+        if: matrix.dir == '1.7.10-forge'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: loaders/1.7.10-forge/mcp1710
+          key: grug-mcp1710-v1-${{ runner.os }}-${{ hashFiles('loaders/1.7.10-forge/build.gradle', 'loaders/1.7.10-forge/tools/setup_mcp.py') }}
 
       - name: Set up the MSVC toolchain
         uses: ilammy/msvc-dev-cmd@a102174a2b586eec2ea151a69e6fd14404a8ce7c # v1.13.0
@@ -2209,6 +2220,41 @@ jobs:
         if: matrix.dir == '1.2.5-forge' || matrix.dir == '1.7.10-forge'
         shell: bash
         run: echo "JAVA_HOME=${{ steps.java21.outputs.path }}" >> "$GITHUB_ENV"
+
+      # 1.2.5's and 1.7.10's installed launches run their own Gradle task, as the Linux installed
+      # job's do, so they need the same caches that job restores from the build job: the wrapper
+      # distribution, the dependencies and the MCP snapshot. Without them the install fetched the
+      # whole toolchain and remapped it inside its own 600 s limit, which is the cold launch #2438
+      # records for the Linux leg.
+      - name: Restore the Gradle distributions (loaders that launch through Gradle)
+        if: matrix.dir == '1.2.5-forge' || matrix.dir == '1.7.10-forge'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.gradle/wrapper
+          key: grug-gradle-dists-${{ runner.os }}-${{ hashFiles('gradle/wrapper/gradle-wrapper.properties', 'loaders/*/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: grug-gradle-dists-${{ runner.os }}-
+
+      - name: Restore the Gradle dependencies (loaders that launch through Gradle)
+        if: matrix.dir == '1.2.5-forge' || matrix.dir == '1.7.10-forge'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.gradle/caches/modules-2
+          key: grug-gradle-${{ runner.os }}-${{ matrix.dir }}-${{ hashFiles('.github/actions/setup-loader-build/action.yml', 'gradle.properties', 'settings.gradle.kts', 'gradle/jacoco-loader.gradle', format('loaders/{0}/gradle.properties', matrix.dir), format('loaders/{0}/gradle/wrapper/gradle-wrapper.properties', matrix.dir), format('loaders/{0}/settings.gradle', matrix.dir), format('loaders/{0}/settings.gradle.kts', matrix.dir), format('loaders/{0}/build.gradle', matrix.dir), format('loaders/{0}/build.gradle.kts', matrix.dir)) }}
+          restore-keys: grug-gradle-${{ runner.os }}-${{ matrix.dir }}-
+
+      - name: Restore the 1.2.5 MCP snapshot (1.2.5-forge only)
+        if: matrix.dir == '1.2.5-forge'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: loaders/1.2.5-forge/mcp125
+          key: grug-mcp125-v2-${{ runner.os }}-${{ hashFiles('loaders/1.2.5-forge/build.gradle') }}
+
+      - name: Restore the 1.7.10 MCP snapshot (1.7.10-forge only)
+        if: matrix.dir == '1.7.10-forge'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: loaders/1.7.10-forge/mcp1710
+          key: grug-mcp1710-v1-${{ runner.os }}-${{ hashFiles('loaders/1.7.10-forge/build.gradle', 'loaders/1.7.10-forge/tools/setup_mcp.py') }}
 
       - name: Download the universal jar
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
@@ -2493,6 +2539,13 @@ jobs:
         with:
           path: loaders/1.2.5-forge/mcp125
           key: grug-mcp125-v2-${{ runner.os }}-${{ hashFiles('loaders/1.2.5-forge/build.gradle') }}
+
+      - name: Restore the 1.7.10 MCP snapshot (1.7.10-forge only)
+        if: matrix.dir == '1.7.10-forge'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: loaders/1.7.10-forge/mcp1710
+          key: grug-mcp1710-v1-${{ runner.os }}-${{ hashFiles('loaders/1.7.10-forge/build.gradle', 'loaders/1.7.10-forge/tools/setup_mcp.py') }}
 
       # The same display stack as the build job, for the same reasons.
       # The runner image ships an apt index and already carries most of these, so only what it lacks

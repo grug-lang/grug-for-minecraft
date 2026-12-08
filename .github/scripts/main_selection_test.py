@@ -22,8 +22,10 @@ REPO_SPEC = importlib.util.spec_from_file_location(
 repo_module = importlib.util.module_from_spec(REPO_SPEC)
 REPO_SPEC.loader.exec_module(repo_module)
 
-# The repository's five loaders, each built the way it is, because the family a loader belongs to and
-# the code two of them share are read from their own build files rather than listed here.
+# The five loaders that run a suite, each built the way it is, because the family a loader belongs
+# to and the code two of them share are read from their own build files rather than listed here.
+# 1.7.10-forge is left out because its boot is the only thing a run reaches, so no test selection
+# can name it (#2438).
 ORNITHE = """plugins { id 'fabric-loom' }
 sourceSets {
     main {
