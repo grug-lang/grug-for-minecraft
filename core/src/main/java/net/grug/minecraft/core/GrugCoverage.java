@@ -159,10 +159,20 @@ public final class GrugCoverage implements GrugTestRunner.CoverageRecorder {
      * unit test, has nothing to record, so it says nothing.
      */
     public static void recordBootIfConfigured() {
-        if (System.getProperty(DIRECTORY_PROPERTY) == null) {
+        recordBootIfConfigured(ClassLoader.getSystemClassLoader());
+    }
+
+    /**
+     * Visible for tests: resolves the agent through {@code loader} rather than the system class
+     * loader, so a test can record a boot with a stub agent without cutting the data the unit test
+     * run itself has gathered.
+     */
+    static void recordBootIfConfigured(ClassLoader loader) {
+        String directory = System.getProperty(DIRECTORY_PROPERTY);
+        if (directory == null) {
             return;
         }
-        fromEnvironment().bootFinished();
+        new GrugCoverage(loader, directory).bootFinished();
     }
 
     /**

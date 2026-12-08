@@ -84,6 +84,19 @@ class GrugForgeLayersTest {
     }
 
     @Test
+    void aTableThatNamesNoMixinsReadsAsNoConfig() {
+        // A layer with no Mixin support leaves the key out, as the shipped 1.7.10 row does, and a
+        // table that spells the same thing as an explicit null has to read the same way (#2438).
+        GrugForgeLayers.Resources table =
+                name ->
+                        new ByteArrayInputStream(
+                                ("{\"legacy\": {\"minecraft\": \"1.7.10\","
+                                                + " \"entrypoint\": \"e\", \"mixins\": null}}")
+                                        .getBytes());
+        assertNull(GrugForgeLayers.read(table, "t.json").get(0).mixins);
+    }
+
+    @Test
     void readsTheGameForgeReports() {
         FakeFmlLoader.minecraft = "1.21.1";
         FakeFmlLoader.dist = FakeFmlLoader.Dist.DEDICATED_SERVER;
