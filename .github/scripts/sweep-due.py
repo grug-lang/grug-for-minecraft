@@ -20,8 +20,10 @@ fifteen minutes until one succeeds, which is the retry #2457 wants rather than t
 green check over a red sweep. A successful manual run on ``main`` is a dispatch run like any other,
 a dry run included, so it holds the next sweep off for the interval, the known limit
 ``main-dispatch.py`` has for a partial dispatch of ``build.yml``; it costs at most one interval. The
-listing is read once more just before the dispatch is sent, so a sweep another tick created in
-between cannot make this check add a second one.
+listing is read once more just before the dispatch is sent, and the decision is taken from that
+listing: a newest run that has not completed is a sweep already on its way and one that completed
+successfully in between is young, so both hold this check back, while a newest failure or
+cancellation still dispatches, because retrying it is the point.
 
 A check run (any event but ``workflow_dispatch``, or a manual run with ``--check``) dispatches this
 workflow on ``main`` with ``dry_run=false`` when the rule says due, and prints the decision instead
@@ -232,24 +234,34 @@ def main(argv: list[str] | None = None) -> int:
     if args.dry_run:
         print("sweep-due: dry run, so this check dispatched nothing")
         return 0
-    # Another tick, or a manual run, can start the sweep this check measured between its read and
-    # this line, and an age that is no longer the newest would double it. The listing is read once
-    # more and its newest run, whatever its state, must still be the one the first read saw, so a
-    # sweep that is only running yet also blocks a second one.
+    # Another tick, or a manual run, can act between the read above and this dispatch, so the
+    # listing is read once more and the decision is taken from it rather than from the age the first
+    # read measured. A newest run that has not completed is a sweep already on its way, and one that
+    # completed successfully in between is young, so both hold this check back; a newest run that
+    # failed or was cancelled still dispatches, because retrying it is the point.
     try:
-        latest_now = newest(sweep_runs(args.api_base, args.repo_slug, token))
+        sweeps_now = sweep_runs(args.api_base, args.repo_slug, token)
     except Exception as e:  # noqa: BLE001 - an unreadable run list must not dispatch blindly
         print(
-            f"sweep-due: stopped: could not re-read the newest sweep: {type(e).__name__}:"
+            f"sweep-due: stopped: could not re-read the sweep run list: {type(e).__name__}:"
             f" {e}; dispatched nothing",
             file=sys.stderr,
         )
         return 1
-    if (newest(sweeps) or {}).get("id") != (latest_now or {}).get("id"):
+    latest_now = newest(sweeps_now)
+    if latest_now is not None and latest_now.get("status") != "completed":
         print(
-            "sweep-due: dispatched nothing: a sweep appeared while this check read the run lists,"
-            " so the age it measured is not the newest one"
+            f"sweep-due: dispatched nothing: main's newest sweep is"
+            f" {latest_now.get('status')}, so a sweep is already on its way"
         )
+        return 0
+    due_now, reason_now = should_sweep(
+        datetime.datetime.now(datetime.timezone.utc),
+        sweeps_now,
+        interval,
+    )
+    if not due_now:
+        print(f"sweep-due: dispatched nothing: {reason_now}")
         return 0
     try:
         dispatch(args.api_base, args.repo_slug, token)

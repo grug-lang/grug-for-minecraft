@@ -183,16 +183,50 @@ class SweepDueTest(unittest.TestCase):
         self.assertEqual(self.dispatched(), [])
         self.assertIn("younger than the 6 h 0 min interval", out)
 
-    def test_a_sweep_created_during_the_check_is_not_doubled(self):
-        # Another tick, or a manual run, can start a sweep between this check's two reads, and an
-        # age that is no longer the newest would dispatch a second one.
+    def test_a_sweep_completed_during_the_check_is_not_doubled(self):
+        # Another tick, or a manual run, can start and finish a sweep between this check's two
+        # reads, and the age the first read measured is then no longer the newest one.
         old = run(10, datetime.timedelta(hours=7))
         self.server.routes["sweeps"] = [old]
-        self.server.sequence = [[old], [run(12, datetime.timedelta(minutes=1))]]
+        self.server.sequence = [[old], [old, run(12, datetime.timedelta(minutes=1))]]
         code, out, err = self.run_script()
         self.assertEqual(code, 0, err)
         self.assertEqual(self.dispatched(), [])
-        self.assertIn("appeared while this check read the run lists", out)
+        self.assertIn("dispatched nothing: main's newest successful sweep is 1 min old", out)
+
+    def test_a_running_sweep_already_holds_the_next_one_off(self):
+        # The sweep was queued before this check read the list, so it is the newest run in both
+        # readings; the id comparison the guard used to make matched it with itself and dispatched
+        # a second sweep, which then ran after the first (#2457).
+        old = run(10, datetime.timedelta(hours=7))
+        running = run(11, datetime.timedelta(minutes=1), status="in_progress", conclusion=None)
+        self.server.routes["sweeps"] = [old, running]
+        code, out, err = self.run_script()
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.dispatched(), [])
+        self.assertIn("newest sweep is in_progress, so a sweep is already on its way", out)
+
+    def test_a_queued_sweep_already_holds_the_next_one_off(self):
+        old = run(10, datetime.timedelta(hours=7))
+        queued = run(11, datetime.timedelta(minutes=1), status="queued", conclusion=None)
+        self.server.routes["sweeps"] = [old, queued]
+        code, out, err = self.run_script()
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.dispatched(), [])
+        self.assertIn("newest sweep is queued, so a sweep is already on its way", out)
+
+    def test_a_failure_during_the_check_still_dispatches(self):
+        # A newest run that completed with a failure made no sweep, so it must not stop this check:
+        # the retry every fifteen minutes is what fix one is for.
+        old = run(10, datetime.timedelta(hours=7))
+        self.server.routes["sweeps"] = [old]
+        self.server.sequence = [
+            [old],
+            [old, run(11, datetime.timedelta(minutes=1), conclusion="failure")],
+        ]
+        code, out, err = self.run_script()
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.dispatched(), [{"ref": "main", "inputs": {"dry_run": "false"}}])
 
     # The edges around those cases.
 

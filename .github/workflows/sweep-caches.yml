@@ -25,8 +25,11 @@ name: Sweep caches
 # lands every few minutes, so counting them would make every sweep look fresh and none due. A manual
 # run of this workflow on main counts as a sweep like any other, a dry run included, the known limit
 # main-dispatch.yml has for a partial dispatch of build.yml; it costs at most one interval. The
-# newest sweep is read once more just before the dispatch, so two overlapping checks cannot start
-# two sweeps. A run list that cannot be read fails the check rather than dispatching blindly.
+# newest sweep is read once more just before the dispatch, and the decision is taken from that
+# second listing, so overlapping checks cannot start two sweeps: a sweep already queued or running,
+# or one that finished successfully in between, holds the check back, while a newer failure or
+# cancellation still dispatches, because retrying it every fifteen minutes is the point. A run list
+# that cannot be read fails the check rather than dispatching blindly.
 #
 # The cron stays as the fallback for when GitHub's schedule is late, and it asks the same question;
 # the schedule is every 15 minutes because the check is a few API reads and one short job.
