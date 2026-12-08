@@ -102,6 +102,36 @@ class GrugSpriteSlotsTest {
     }
 
     @Test
+    void aSyntheticPackOfMoreTexturesThanOneSheetHoldsRegistersOnTwoSheets() {
+        // What a loader does for a pack: ask the sharing wrapper for one slot per distinct texture
+        // after the registration gate has said the pack fits. 87 distinct block textures are 87
+        // slots, and the last one is the first of the second sheet rather than a refusal (#3035).
+        GrugSpriteSlots.Allocator allocator = new GrugSpriteSlots.Allocator(160);
+        GrugSpriteSharing.Slots slots = new GrugSpriteSharing.Slots(allocator);
+
+        Map<String, List<String>> needs = new LinkedHashMap<>();
+        for (int texture = 0; texture < 87; texture++) {
+            needs.put("grug:coverage/block/texture" + texture, List.of("coverage"));
+        }
+        assertTrue(allocator.hasRoomForSprites(needs.size(), "block sprite", needs));
+        assertTrue(GrugIdShortage.all().isEmpty());
+
+        for (int texture = 0; texture < 86; texture++) {
+            assertEquals(
+                    0,
+                    slots.slotFor("grug:coverage/block/texture" + texture).sheet(),
+                    "texture " + texture);
+        }
+        GrugSpriteSlots.Slot spilled = slots.slotFor("grug:coverage/block/texture86");
+        assertEquals(1, spilled.sheet(), "the 87th texture is drawn from the second sheet");
+        assertEquals(160, spilled.index());
+
+        // A second block naming the same texture takes the slot that texture already has.
+        assertEquals(spilled, slots.slotFor("grug:coverage/block/texture86"));
+        assertEquals(1, slots.slotFor("grug:coverage/block/texture86").sheet());
+    }
+
+    @Test
     void theAllocatorRefusesOnlyWhenEverySheetUpToTheCapIsFull() {
         GrugSpriteSlots.Allocator allocator = new GrugSpriteSlots.Allocator(160);
         GrugSpriteSlots.Slot last = null;
