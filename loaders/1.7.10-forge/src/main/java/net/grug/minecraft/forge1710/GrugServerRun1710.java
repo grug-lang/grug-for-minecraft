@@ -5,8 +5,10 @@ import cpw.mods.fml.common.gameevent.TickEvent;
 
 import net.grug.minecraft.core.GrugCore;
 import net.grug.minecraft.core.GrugRunOrigin;
+import net.grug.minecraft.core.GrugServerTick;
 import net.grug.minecraft.core.GrugTestRunner;
 import net.grug.minecraft.core.ModLoaderAdapter;
+import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.grug.GrugModsWatcher;
 import net.minecraft.server.MinecraftServer;
 
@@ -25,9 +27,9 @@ import net.minecraft.server.MinecraftServer;
  * ticking. Ending the server's own loop is what stops the process here, the same way FML stops a
  * server that was told to restart.
  *
- * <p>Only a CI run starts anything: a player's server has no {@code GRUG_CI}, and the handler then
- * does nothing at all. A client's integrated server is left alone too, because the adapter behind
- * this run is the dedicated one and the client's own path lands with its own wiring.
+ * <p>Only a CI run installs the handler: {@code GrugModLoader} registers it only when {@code
+ * GRUG_CI} is set, so a player's server never starts anything. A client's integrated server posts
+ * the same tick event, and the run ignores it there because the client has its own path.
  */
 public final class GrugServerRun1710 {
 
@@ -42,14 +44,13 @@ public final class GrugServerRun1710 {
 
     @SubscribeEvent
     public void onServerTick(TickEvent.ServerTickEvent event) {
-        if (event.phase != TickEvent.Phase.END) {
-            return;
-        }
-        if (!"true".equals(System.getenv("GRUG_CI"))) {
-            return;
-        }
         ModLoaderAdapter adapter = GrugCore.getAdapter();
-        if (!adapter.getSide().isDedicatedServer()) {
+        // FML posts every tick twice, and the world has already moved by the end one. The event
+        // also fires on a client's integrated server, where the client's own path runs the tests,
+        // so only a dedicated server drives this run. Both sides of that rule are core's tested
+        // GrugServerTick.servesRun.
+        if (!GrugServerTick.servesRun(
+                event.phase == TickEvent.Phase.END, adapter.getSide().isDedicatedServer())) {
             return;
         }
         // The runner is built from the watcher's file map, which is empty until the engine is
@@ -58,14 +59,7 @@ public final class GrugServerRun1710 {
         // map is whole before the runner is built; later polls are what a test's hot reload needs.
         String[] updatedResources =
                 GrugModsWatcher.update(message -> System.out.println("[GRUG CI] " + message));
-        if (updatedResources.length > 0) {
-            // A server has no resources to reload, so a changed resource counts as reloaded at
-            // once, which is what lets a test wait for its own change to be noticed.
-            GrugModsWatcher.noteLoaderReloadFinished(GrugModsWatcher.takePendingReloadPaths());
-        }
-        if (runner != null && runner.isFinished()) {
-            return;
-        }
+        noteServerReload(updatedResources);
         if (runner == null) {
             // The world arrives a few ticks after FML constructs the layer. Starting before its
             // chunks are there would build the room in placeholder chunks, and the save's own
@@ -93,6 +87,22 @@ public final class GrugServerRun1710 {
             System.out.flush();
             // Ends the server's own loop; the process then leaves through its normal shutdown.
             MinecraftServer.getServer().initiateShutdown();
+        }
+    }
+
+    /**
+     * Marks the mod files a poll reported as changed, which on a server is immediate: it has no
+     * resources to reload, so a changed file counts as reloaded at once, which is what lets a test
+     * wait for its own change to be noticed.
+     */
+    @GrugGenerated(
+            "a test changes a mod file through set_mod_file_state, which asks the joined client,"
+                    + " and this leg runs with no client, so no test here can make the poll report"
+                    + " a change; the note itself is GrugModsWatcher's, covered on the legs that"
+                    + " join a client")
+    private static void noteServerReload(String[] updatedResources) {
+        if (updatedResources.length > 0) {
+            GrugModsWatcher.noteLoaderReloadFinished(GrugModsWatcher.takePendingReloadPaths());
         }
     }
 }
