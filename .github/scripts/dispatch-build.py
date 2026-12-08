@@ -11,6 +11,15 @@ push or dispatch run is still queued or in progress therefore kills that run, an
 verdict: on 2026-11-30 an accept dispatch killed a progressing accept 41 minutes in, and its
 re-dispatch cost 172 runner minutes for the one accept.
 
+A branch dispatch also runs the light tier unless the caller says otherwise. The ref's `build.yml` is
+read, and when it sets no job `if: false`, and the call is neither an accept dispatch nor marked
+`--full`, the dispatch would run the whole pipeline for a question that usually names one loader or
+one mod, so it is refused. Twelve such dispatches on 2026-12-08 cost 3,057.4 runner minutes, 10.8%
+of the day, and seven were branch runs answering a question about one loader or one mod, where a
+narrowed arm costs 3 to 9 minutes. A branch verification dispatch, whose verdict is the pipeline
+itself, passes `--full` before the ref. An unreadable `build.yml` allows the dispatch and says why,
+since a `gh` failure must not block a proof.
+
 So the branch's runs are read first, the newest `push` or `workflow_dispatch` run is the one a
 dispatch would cancel, and while that run has not finished the dispatch is refused. A finished run
 blocks nothing, whatever its conclusion: a red or cancelled run is a verdict, and dispatching again
@@ -35,9 +44,9 @@ and unlisted, with why the last read failed when it did, not as failed, so the b
 until the run appears and finishes.
 
 The exit code says which outcome it was: 0 when the dispatch ran and `gh` succeeded, 2 when a run
-refused it (the message names the run and how to watch it), and 1 for a usage error, an unreadable
-run list or a `gh` that failed. A failed `gh workflow run` passes its own exit code through, since
-that is the dispatch's failure and not this wrapper's.
+or the light-tier rule refused it (the message names the run and how to watch it, or the light tier),
+and 1 for a usage error, an unreadable run list or a `gh` that failed. A failed `gh workflow run`
+passes its own exit code through, since that is the dispatch's failure and not this wrapper's.
 """
 
 from __future__ import annotations
@@ -73,6 +82,13 @@ RUN_COLUMNS = "databaseId,status,event,headSha,createdAt"
 # gives up inside that window is the caller that dispatches a second time and cancels the first.
 LAUNCH_POLLS = 20
 LAUNCH_POLL_SECONDS = 15.0
+
+# The `gh workflow run` inputs that mark a dispatch as one allowed the full pipeline: an accept
+# dispatch, which skips what a golden cannot come from, and which is not a measurement.
+FULL_PIPELINE_INPUTS = ("accept", "update-goldens")
+
+# The path whose text decides whether a ref runs the light tier.
+BUILD_YML = ".github/workflows/build.yml"
 
 
 class Parser(argparse.ArgumentParser):
@@ -133,6 +149,78 @@ def refusal(run: dict) -> str:
     )
 
 
+def fields(gh_args: list[str]) -> dict[str, str]:
+    """The `-f` inputs a caller passed, keyed by name, since `=`, `-f name=` and `--field=` all occur."""
+    found: dict[str, str] = {}
+    index = 0
+    while index < len(gh_args):
+        arg = gh_args[index]
+        pair = None
+        if arg in ("-f", "--field", "--raw-field") and index + 1 < len(gh_args):
+            pair = gh_args[index + 1]
+            index += 2
+        elif arg.startswith("-f") and len(arg) > 2:
+            pair = arg[2:]
+            index += 1
+        elif arg.startswith("--field=") or arg.startswith("--raw-field="):
+            pair = arg.split("=", 1)[1]
+            index += 1
+        else:
+            index += 1
+            continue
+        name, _, value = pair.partition("=")
+        found[name] = value
+    return found
+
+
+def accepts_goldens(gh_args: list[str]) -> bool:
+    """Whether the dispatch is an accept dispatch, which may run the full pipeline."""
+    inputs = fields(gh_args)
+    for name in FULL_PIPELINE_INPUTS:
+        if inputs.get(name, "").lower() == "true":
+            return True
+    return False
+
+
+def disables_jobs(build_yml: str) -> bool:
+    """Whether the ref's build.yml narrows the matrix by setting a job `if: false`."""
+    return "if: false" in build_yml
+
+
+def light_tier_refusal(ref: str) -> str:
+    """What to say about a branch dispatch that would run the full pipeline."""
+    return (
+        f"dispatch-build: '{ref}' would run the full pipeline, because its build.yml sets no job"
+        " `if: false` and the dispatch is neither an accept dispatch (`-f accept=true` with"
+        " `-f update-goldens=true`) nor marked `--full`. Twelve such dispatches on 2026-12-08"
+        " cost 3,057.4 runner minutes, 10.8% of the day, and seven were branch runs answering a"
+        " question about one loader or one mod, where a narrowed arm costs 3 to 9 minutes. Set the"
+        " light tier on the branch (see AGENTS.md), or pass `--full` before the ref only for a"
+        " branch verification dispatch, whose verdict is the pipeline itself."
+    )
+
+
+def read_build_yml(ref: str) -> tuple[str | None, str]:
+    """The ref's build.yml text, or None and the reason it could not be read."""
+    argv = [
+        "gh",
+        "api",
+        "-H",
+        "Accept: application/vnd.github.raw",
+        f"repos/{{owner}}/{{repo}}/contents/{BUILD_YML}?ref={ref}",
+    ]
+    try:
+        read = subprocess.run(argv, capture_output=True, text=True)
+    except OSError as e:
+        return None, f"could not ask gh for the ref's {BUILD_YML} ({e})"
+    if read.returncode != 0:
+        return None, (
+            f"could not read the ref's {BUILD_YML}"
+            f" ({' '.join(read.stderr.split()) or f'gh exited {read.returncode}'})"
+        )
+    return read.stdout, ""
+
+
 def read_runs(ref: str) -> tuple[list[dict] | None, str]:
     """The ref's newest runs, or None and the reason the list could not be read."""
     try:
@@ -190,9 +278,21 @@ def wait_for_run(
 def main(argv: list[str]) -> int:
     parser = Parser(
         description=(__doc__ or "").split("\n\n")[0],
-        epilog="Arguments after <ref> are passed to `gh workflow run build.yml`.",
+        epilog=(
+            "Arguments after <ref> are passed to `gh workflow run build.yml`; `--full` goes before"
+            " <ref>, and a branch dispatch without it is refused unless its build.yml sets a job"
+            " `if: false` or it is an accept dispatch."
+        ),
     )
     parser.add_argument("ref", help="the branch the dispatch runs, and whose runs are checked")
+    parser.add_argument(
+        "--full",
+        action="store_true",
+        help=(
+            "run the full pipeline on a branch, which only a branch verification dispatch does;"
+            " every other branch dispatch runs the light tier its build.yml sets"
+        ),
+    )
     parser.add_argument(
         "gh_args",
         nargs=argparse.REMAINDER,
@@ -212,6 +312,18 @@ def main(argv: list[str]) -> int:
     if run:
         print(refusal(run), file=sys.stderr)
         return 2
+
+    if args.ref not in MAIN_REFS and not args.full and not accepts_goldens(args.gh_args):
+        build_yml, problem = read_build_yml(args.ref)
+        if build_yml is None:
+            print(
+                f"dispatch-build: {problem}, so this dispatch is allowed whatever its size;"
+                " narrow it or pass --full if it is the full pipeline",
+                file=sys.stderr,
+            )
+        elif not disables_jobs(build_yml):
+            print(light_tier_refusal(args.ref), file=sys.stderr)
+            return 2
 
     if args.ref in MAIN_REFS:
         print(
