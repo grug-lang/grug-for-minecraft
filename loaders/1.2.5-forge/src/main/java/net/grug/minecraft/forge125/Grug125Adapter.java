@@ -17,6 +17,7 @@ import net.grug.minecraft.core.GrugSavedDataSync;
 import net.grug.minecraft.core.GrugSendBuffer;
 import net.grug.minecraft.core.GrugSide;
 import net.grug.minecraft.core.GrugTestBox;
+import net.grug.minecraft.core.GrugTestOrigin;
 import net.grug.minecraft.core.GrugTestPlayerPin;
 import net.grug.minecraft.core.GrugTestPlayerSnap;
 import net.grug.minecraft.core.GrugWorldReady;
@@ -2547,16 +2548,20 @@ public abstract class Grug125Adapter implements ModLoaderAdapter {
                 0.0F,
                 0.0F);
         GrugTestPlayerPin.hold(
-                GrugTestPlayerSnap.blockCentre(savedX), GrugTestPlayerSnap.blockCentre(savedZ));
+                GrugTestPlayerSnap.blockCentre(savedX),
+                GrugTestOrigin.feetOfEye(savedY),
+                GrugTestPlayerSnap.blockCentre(savedZ));
     }
 
     /**
-     * Puts the player back on the x and z the snap, or the last {@code set_player_position}, gave
+     * Puts the player back on the pose the snap, or the last {@code set_player_position}, gave
      * them, once per client tick at its head. Whatever moved them since, a crowd of mobs pushing or
-     * hitting them, would otherwise move the camera a capture is drawn from (#1580). The horizontal
-     * velocity goes too, because the game moves the player by the velocity the previous tick ended
-     * with. The height is left to gravity: holding it at the snap's height changed the buildcraft
-     * goldens.
+     * hitting them, would otherwise move the camera a capture is drawn from (#1580). The velocity
+     * goes too, because the game moves the player by the velocity the previous tick ended with.
+     *
+     * <p>The height is the feet the pose names: the height the snap found, or the feet a test's
+     * move carried. This version's {@code posY} is the eye, so the feet are lifted by the game's
+     * eye height before they are written (#2415).
      */
     @GrugGenerated(
             "the no-player arm: a tick that runs before the world has a player is not reached in"
@@ -2566,12 +2571,13 @@ public abstract class Grug125Adapter implements ModLoaderAdapter {
         if (pose == null) {
             return;
         }
-        player.setPosition(pose.x, player.posY, pose.z);
+        player.setPosition(pose.x, GrugTestOrigin.clientEye(pose.y), pose.z);
         player.prevPosX = pose.x;
         player.prevPosZ = pose.z;
         player.lastTickPosX = pose.x;
         player.lastTickPosZ = pose.z;
         player.motionX = 0.0;
+        player.motionY = 0.0;
         player.motionZ = 0.0;
     }
 
