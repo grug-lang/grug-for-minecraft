@@ -13,14 +13,16 @@
 # item sweep does not know about tells the two sweeps apart (#2128). The outside mob proves the item
 # sweep still takes what the area's sweep did not, wherever it stands.
 
-# The counts are read against a baseline taken after the world's own hostile mobs are cleared, and
-# each spawn has to add exactly the one mob it creates. A hostile mob of the world's own that the
-# clear does not take then does not fail the test as long as the baseline holds it: the rebuild has
-# to bring the count back to the baseline, which needs both mobs this test spawned removed and lets
-# the sweep take an extra one as well (#2399). The drop check reads only the sixteen-block box the
-# build clears, because the twenty-block sphere it used to read reached the column of the mob
-# outside the area, so an item something else left there was counted as a drop of one of these two
-# mobs (#2399).
+# The three rounds of remove_entities leave the world's hostile count at exactly 0, which the test
+# asserts, so every hostile counted after that point is one of this test's own. That is what makes
+# the counts prove the mobs' removal: with a world hostile left standing, the sweep could take it
+# while the world mob survived, and the count would then return to a baseline that still held the
+# other one (#3045). There is no handle or position query for a mob, so the category count is the
+# strongest check the API offers, and it is exact only with an empty baseline. Each spawn has to
+# add exactly the one mob it creates, and the rebuild has to bring the count back to 0. The drop
+# check reads only the sixteen-block box the build clears, because the twenty-block sphere it used
+# to read reached the column of the mob outside the area, so an item something else left there was
+# counted as a drop of one of these two mobs (#2399).
 export tick(ctx: TestTickContext) {
     if ctx.current_tick() == 0 {
         level: Level = ctx.get_client_level()
@@ -52,9 +54,13 @@ export tick(ctx: TestTickContext) {
         px: number = Math.floor(origin.x())
         pz: number = Math.floor(origin.z())
         base: number = level.count_mobs("hostile")
+        message: string = "The world should hold no hostile mob after three removal rounds: it held "
+        message = String.concat(message, String.from_number(base))
+        message = String.concat(message, ".")
+        ctx.assert(base == 0, message)
         ctx.spawn_world_mob(level, mob_id, px + 3.5, origin.y(), pz + 0.5)
         inside: number = level.count_mobs("hostile")
-        message: string = "The mob spawned inside the area should exist before the room is rebuilt: the world held "
+        message = "The mob spawned inside the area should exist before the room is rebuilt: the world held "
         message = String.concat(message, String.from_number(base))
         message = String.concat(message, " hostile mobs before the spawn and ")
         message = String.concat(message, String.from_number(inside))
@@ -75,12 +81,12 @@ export tick(ctx: TestTickContext) {
         # Only that sweep can take the mob spawn_world_mob added.
         ctx.set_box_radius(4)
         after: number = level.count_mobs("hostile")
-        message = "The rebuild should leave no mob of the two behind: the world held "
+        message = "The rebuild should leave no hostile mob behind, since the world held none before the spawns: it held "
         message = String.concat(message, String.from_number(base))
         message = String.concat(message, " hostile mobs before the spawns and ")
         message = String.concat(message, String.from_number(after))
         message = String.concat(message, " after the rebuild.")
-        ctx.assert(after <= base, message)
+        ctx.assert(after == base, message)
 
         # The box the build clears, which the sweep reads with the same sixteen blocks: a drop of
         # either mob lands in it, while an item further out, such as one beside the column of the
@@ -119,6 +125,10 @@ export tick(ctx: TestTickContext) {
         # path too, or it outlives the sweep. It is spawned with spawn_world_mob again, so only the
         # area's sweep can take it here as well.
         room_base: number = level.count_mobs("hostile")
+        message = "The world should still hold no hostile mob before the whole room's mob is spawned: it held "
+        message = String.concat(message, String.from_number(room_base))
+        message = String.concat(message, ".")
+        ctx.assert(room_base == 0, message)
         ctx.spawn_world_mob(level, mob_id, px + 3.5, origin.y(), pz + 0.5)
         room_spawned: number = level.count_mobs("hostile")
         message = "The mob spawned in the whole room should exist before its rebuild: the world held "
@@ -129,12 +139,12 @@ export tick(ctx: TestTickContext) {
         ctx.assert(room_spawned == room_base + 1, message)
         ctx.set_box_radius(5)
         room_after: number = level.count_mobs("hostile")
-        message = "The build's sweep should also remove the mob from a room it found whole: the world held "
+        message = "The build's sweep should also remove the mob from a room it found whole, since the world held none before the spawn: the world held "
         message = String.concat(message, String.from_number(room_base))
         message = String.concat(message, " hostile mobs before the spawn and ")
         message = String.concat(message, String.from_number(room_after))
         message = String.concat(message, " after the rebuild.")
-        ctx.assert(room_after <= room_base, message)
+        ctx.assert(room_after == room_base, message)
 
         # The mobs stood in the area the build clears, so the sweeps above are expected to have taken
         # them all. Removing them again costs nothing and leaves nothing for the runner's own sweep
