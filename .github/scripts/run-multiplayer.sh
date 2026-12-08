@@ -617,12 +617,24 @@ build_deadline=$((SECONDS + ${GRUG_CI_BUILD_TIMEOUT:-600}))
 # loader job's.
 if [ -n "${GRUG_CI_BOOT_ONLY:-}" ]; then
   while ! grep -qF '[GRUG CI] GRUG LOADED' "$SERVER_LOG"; do
-    if ! kill -0 "$server_pid" 2>/dev/null; then
-      # The process is sampled before the log is read, as the suite's own loop does: a server that
-      # wrote the line and exited between the two reads passed.
+    # Sampled before the log is read, as the ready loop below and run-loader.sh since #597 do, so a
+    # server that wrote the line and exited between the two reads is seen on the next pass.
+    server_alive=true
+    kill -0 "$server_pid" 2>/dev/null || server_alive=false
+    # The same crash read the ready loop below makes, and for the same reason: a boot-only leg's
+    # Gradle launch outlives the game JVM it forked, so a server that crashed at startup left this
+    # loop waiting out the whole window for a line that could never come (#3075).
+    if line=$(grep -m1 -E "$crash_re" "$SERVER_LOG"); then
+      # The line can land between this pass's condition and this read, and a server that wrote it
+      # loaded grug: there is nothing a crash after that line can take from a boot-only leg.
       if grep -qF '[GRUG CI] GRUG LOADED' "$SERVER_LOG"; then
         break
       fi
+      echo "==> The dedicated server crashed before it loaded grug: ${line}" >&2
+      grep -n -m1 -B2 -A14 -E "$crash_re" "$SERVER_LOG" >&2 || true
+      exit 1
+    fi
+    if [ "$server_alive" = false ]; then
       # A leg that died fetching what it needs before grug loaded gets the same one retry the ready
       # loop below gives it, inside the same build window (#2479). A boot-only leg is still a Gradle
       # launch, so a transient download fails it where every other leg is allowed the retry.
