@@ -446,6 +446,7 @@ String.trim(text: string) string
 .click_screen(x: number, y: number, button: number) bool
 .client_block_entity_present(x: number, y: number, z: number) bool
 .client_day_time() number
+.client_packet_without_world() bool
 .client_saved_number(block_entity: BlockEntity, name: string) number
 .close_screen()
 .current_tick() number

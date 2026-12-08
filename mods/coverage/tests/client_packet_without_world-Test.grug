@@ -1,0 +1,25 @@
+# A StationAPI client that is kicked keeps draining the packets queued behind the kick: the kick's
+# onDisconnect clears Minecraft.world, and the next packet's handler read it and crashed the client
+# instead of showing the disconnected screen (#2386, fixed in #2389). The guard skips such a packet.
+# This is the only test that runs the guard inside a game. Its unit tests pin the decision, the
+# cancel and the injector metadata, but they cannot reach the game-instance lookup or the world read
+# inside the injected method, so a guard attached to the wrong handler, or one that reads a stale
+# world, would still be found only by an intermittent crash (#2422).
+# Only the StationAPI client has that handler, and a dedicated server has no client to ask, so both
+# answer false and skip. The guard belongs to the loader rather than to any port, which is why this
+# test lives with coverage's loader tests.
+export tick(ctx: TestTickContext) {
+    skipped: bool = ctx.client_packet_without_world()
+    if me.loader_name() != "b1.7.3-stationapi" {
+        ctx.assert(not skipped, "Only the StationAPI client has a StationAPI packet handler to guard.")
+        return
+    }
+    if me.on_dedicated_server() {
+        ctx.assert(not skipped, "A dedicated server has no client to apply a packet to.")
+        return
+    }
+    ctx.assert(skipped, "A StationAPI client packet applied after its world is gone should be skipped, not read the null world (#2389).")
+    # The call puts the world back before it returns, even on the failing path, so the run carries on
+    # with the level it started from.
+    ctx.get_client_level()
+}

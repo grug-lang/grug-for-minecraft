@@ -1335,6 +1335,23 @@ public interface ModLoaderAdapter {
     boolean clientBlockEntityPresent(double x, double y, double z);
 
     /**
+     * Test only: whether this client skips a StationAPI flattened block-change packet that is
+     * applied while its world is gone, which is the state a kick leaves behind when {@code
+     * Connection.tick} keeps draining the packets queued after it (#2389, #2422).
+     *
+     * <p>Only the StationAPI client overrides this, and it does what the crash path does: it takes
+     * the handler StationAPI registered for the packet, clears {@code Minecraft.world} for the
+     * call, applies the packet to that handler and puts the world back. The answer is true when the
+     * handler skipped it. False on a loader or a side with no such handler is a documented no-op
+     * rather than an err, so a test knows the guard is not in its process. A handler that reads the
+     * null world throws instead of answering, and the host reports that as the test's failure, so a
+     * broken guard cannot pass by answering true.
+     */
+    default boolean clientPacketWithoutWorld() {
+        return false;
+    }
+
+    /**
      * The sequence number of the last saved-data packet this client applied to the world it is in
      * now, 0 before any such packet, as a dimension travel's destination wait asks (#2306).
      *

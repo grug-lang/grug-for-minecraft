@@ -4384,6 +4384,11 @@ static union grug_value TTC_client_block_entity_present(ARGS) {
     return boolean(be_at(p[0], p[1], p[2]) != NULL);
 }
 REGISTER("TestTickContext", "client_block_entity_present", TTC_client_block_entity_present);
+// The toy host has no StationAPI client handler to apply a packet to, and every loader but the
+// StationAPI client answers false here too, which is the documented no-op a test skips on. The
+// guard the entry proves only exists in that client, so a pass here would claim nothing.
+static union grug_value TTC_client_packet_without_world(ARGS) { UNUSED; return boolean(false); }
+REGISTER("TestTickContext", "client_packet_without_world", TTC_client_packet_without_world);
 static struct list* find_list(struct be* b, const char* name) {
     for (size_t i = 0; i < b->nlists; i++) if (!strcmp(b->lists[i].name, name)) return &b->lists[i];
     return NULL;
