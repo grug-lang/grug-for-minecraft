@@ -1453,6 +1453,12 @@ public class StationApiAdapter extends GrugRecipeBookAdapter implements ModLoade
 
     @Override
     public int getItemBurnTime(Object itemObj, int damage) {
+        if (itemObj instanceof Block) {
+            // getItemFromRegistry consults the block table when the item registry has no entry,
+            // and a block is not an item on this version, so it is not a fuel either: the
+            // reference's fuel lookup is an item lookup.
+            return 0;
+        }
         // StationAPI's station-recipes mixin replaces the furnace's own fuel lookup with this
         // registry, which station-vanilla-fix fills with the game's fuels, so this is the furnace's
         // answer and not a table the port copies (#2429).
@@ -1461,6 +1467,11 @@ public class StationApiAdapter extends GrugRecipeBookAdapter implements ModLoade
 
     @Override
     public Object getItemContainerItem(Object itemObj) {
+        if (itemObj instanceof Block) {
+            // getItemFromRegistry consults the block table when the item registry has no entry,
+            // and a block is not an item on this version, so it leaves no item behind.
+            return null;
+        }
         return ((Item) itemObj).getCraftingReturnItem();
     }
 
