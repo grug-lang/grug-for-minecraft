@@ -1082,6 +1082,88 @@ class CoverageMapToolTest {
     }
 
     @Test
+    void buildSkipsALoaderWhoseGameRewritesTheClassesItLoads(@TempDir Path tmp) throws Exception {
+        // FML 1.7.10 rewrites every class of the mod jar as it loads, so the agent records ids of
+        // bytes no class file in the tree holds (#2438). The map cannot replay those hits against
+        // a later build, so a loader named as rewritten records no per-test coverage, and
+        // reconstruct skips it the way it skips a boot-only leg (#2477). Without the name, a
+        // mismatched id is still the "another build" failure every other loader's data must never
+        // pass.
+        byte[] classBytes = sampleClass();
+        long id = CoverageMapTool.classId(classBytes);
+        int probeCount = probeCountOf(SAMPLE, classBytes);
+        Path coreClasses = classesDir(tmp, classBytes);
+        Path plainClasses = quietLoaderClasses(tmp, "plain/classes");
+        Path rewrittenClasses = quietLoaderClasses(tmp, "rewritten/classes");
+        Path plainExecs = tmp.resolve("exec-plain");
+        Path rewrittenExecs = tmp.resolve("exec-rewritten");
+        writeExec(
+                plainExecs,
+                "001-coverage.tests.a-Test.grug.exec",
+                SAMPLE,
+                id,
+                probes(probeCount, 0));
+        writeExec(
+                rewrittenExecs,
+                "001-coverage.tests.a-Test.grug.exec",
+                SAMPLE,
+                id ^ 0x5a5aL,
+                probes(probeCount, 0));
+
+        Path map = tmp.resolve("map.json");
+        String[] strict =
+                buildArgs(
+                        coreClasses,
+                        map,
+                        "plain",
+                        plainClasses.toString(),
+                        plainExecs.toString(),
+                        "rewritten",
+                        rewrittenClasses.toString(),
+                        rewrittenExecs.toString());
+        assertEquals(
+                1, CoverageMapTool.run(strict), "a rewrite's id is refused unless it is named");
+
+        List<String> rewrittenArgs = new ArrayList<>(List.of(strict));
+        rewrittenArgs.add("--rewritten-loader");
+        rewrittenArgs.add("rewritten");
+        assertEquals(0, CoverageMapTool.run(rewrittenArgs.toArray(String[]::new)));
+
+        JsonObject tree = JsonParser.parseString(Files.readString(map)).getAsJsonObject();
+        assertTrue(
+                tree.getAsJsonObject("loaders")
+                        .getAsJsonObject("plain")
+                        .getAsJsonObject("tests")
+                        .has("coverage/tests/a-Test.grug"));
+        JsonObject rewritten = tree.getAsJsonObject("loaders").getAsJsonObject("rewritten");
+        assertTrue(
+                rewritten.getAsJsonObject("tests").isEmpty(),
+                "a loader the game rewrites records no per-test coverage: " + rewritten);
+
+        Path out = tmp.resolve("carry-over");
+        Path tests = tmp.resolve("tests.txt");
+        Files.writeString(tests, "coverage/tests/a-Test.grug\n");
+        assertEquals(
+                0,
+                CoverageMapTool.run(
+                        reconstructArgs(
+                                map,
+                                coreClasses,
+                                tests,
+                                out,
+                                "plain",
+                                plainClasses.toString(),
+                                "rewritten",
+                                rewrittenClasses.toString())));
+        assertTrue(
+                Files.isRegularFile(
+                        out.resolve("plain").resolve("coverage.tests.a-Test.grug.exec")));
+        assertFalse(
+                Files.exists(out.resolve("rewritten")),
+                "a loader the map could not record gets no carried-over exec");
+    }
+
+    @Test
     void twoLoadersWithDifferentClassesKeepTheirOwnIds(@TempDir Path tmp) throws Exception {
         // Two loaders compile one class name with different code, which is why the map is per
         // loader: each loader's carried exec must hold its own class's id, or that loader's
@@ -1375,6 +1457,24 @@ class CoverageMapToolTest {
         assertEquals(2, CoverageMapTool.run(new String[] {"build"}));
         assertEquals(2, CoverageMapTool.run(new String[] {"build", "--classes", "."}));
         assertEquals(2, CoverageMapTool.run(new String[] {"build", "--loader", "x"}));
+        // A loader named as rewritten must be one the run measured, or a typo would silently leave
+        // its exec data out of the map.
+        assertEquals(
+                2,
+                CoverageMapTool.run(
+                        new String[] {
+                            "build",
+                            "--classes",
+                            ".",
+                            "--out",
+                            "map.json",
+                            "--loader",
+                            "x",
+                            ".",
+                            ".",
+                            "--rewritten-loader",
+                            "y"
+                        }));
     }
 
     @Test

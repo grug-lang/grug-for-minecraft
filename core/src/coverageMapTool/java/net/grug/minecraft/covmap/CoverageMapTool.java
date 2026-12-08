@@ -235,6 +235,7 @@ public final class CoverageMapTool {
     static void build(String[] args) throws IOException, ToolError {
         Path coreClassesDir = null;
         List<LoaderRun> loaders = new ArrayList<>();
+        Set<String> rewrittenLoaders = new TreeSet<>();
         String commit = "";
         Path out = null;
         for (int i = 1; i < args.length; i++) {
@@ -242,6 +243,7 @@ public final class CoverageMapTool {
                 case "--classes" -> coreClassesDir = Path.of(args[++i]);
                 case "--commit" -> commit = args[++i];
                 case "--out" -> out = Path.of(args[++i]);
+                case "--rewritten-loader" -> rewrittenLoaders.add(args[++i]);
                 case "--loader" -> {
                     if (i + 3 >= args.length) {
                         throw new ToolError(
@@ -260,7 +262,21 @@ public final class CoverageMapTool {
             throw new ToolError(
                     2,
                     "usage: CoverageMapTool build --classes <core directory> --commit <sha>"
-                            + " --out <file> [--loader <name> <classes dir> <execs dir>]...");
+                            + " --out <file> [--loader <name> <classes dir> <execs dir>]..."
+                            + " [--rewritten-loader <name>]...");
+        }
+        Set<String> loaderNames = new TreeSet<>();
+        for (LoaderRun loader : loaders) {
+            loaderNames.add(loader.name());
+        }
+        for (String rewritten : rewrittenLoaders) {
+            if (!loaderNames.contains(rewritten)) {
+                throw new ToolError(
+                        2,
+                        "build: --rewritten-loader names "
+                                + rewritten
+                                + ", which no --loader names");
+            }
         }
 
         Map<String, byte[]> coreClasses = readClasses(coreClassesDir);
@@ -270,6 +286,28 @@ public final class CoverageMapTool {
         Map<String, Integer> coreProbeCounts = new TreeMap<>();
         Map<String, LoaderRecord> records = new TreeMap<>();
         for (LoaderRun loader : loaders) {
+            if (rewrittenLoaders.contains(loader.name())) {
+                // The game rewrites every class of this loader's jar as it loads: FML 1.7.10's
+                // deobfuscation tweaker renames the classes' members, so the agent records the
+                // rewritten bytes, and their ids match no class file this run compiled (#2438).
+                // The hits cannot be replayed against a later build, so the map records none of
+                // them; a loader with no per-test entry is the shape reconstruct already skips,
+                // the way it skips a boot-only leg (#2477).
+                System.out.println(
+                        "coverage-map-tool: not recording "
+                                + loader.name()
+                                + ", whose game rewrites the classes it loads, so the ids in its"
+                                + " exec data name no class file this run compiled");
+                records.put(
+                        loader.name(),
+                        new LoaderRecord(
+                                new TreeMap<>(),
+                                new TreeMap<>(),
+                                new TreeMap<>(),
+                                new TreeMap<>(),
+                                new TreeMap<>()));
+                continue;
+            }
             Map<String, byte[]> loaderClasses = readClasses(loader.classes());
             Map<String, byte[]> classes = new TreeMap<>(coreClasses);
             classes.putAll(loaderClasses);
