@@ -450,6 +450,7 @@ String.trim(text: string) string
 .client_saved_number(block_entity: BlockEntity, name: string) number
 .close_screen()
 .current_tick() number
+.declared_binding_key(mod: string, id: string) number
 .display_tick(level: Level, x: number, y: number, z: number, seed: number) number
 .elapsed_millis() number
 .expect_error(message: string)

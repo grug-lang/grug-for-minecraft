@@ -5677,6 +5677,26 @@
 						"name": "number"
 					}
 				},
+				"declared_binding_key": {
+					"description": "Test only: the upper case character code of the default key that the mod named `mod` declares in its about.json for the binding whose id is `id`, or 0 when the mods directory holds no mod of that name, the mod declares no binding with that id, or the binding declares no default_key and is therefore registered with the version's unbound key. The code is the same number press_world_key takes, so a test can pin that another mod's default is the key whose press must not reach it (#1987). The declaration is the one the host's own press path reads, so a changed default_key fails a test that pins its premise wherever it runs. Reading has no side effect. Only legal on the context tick() was passed, while that call is running: a context saved for later is refused.",
+					"parameters": [
+						{
+							"name": "mod",
+							"type": {
+								"name": "string"
+							}
+						},
+						{
+							"name": "id",
+							"type": {
+								"name": "string"
+							}
+						}
+					],
+					"return_type": {
+						"name": "number"
+					}
+				},
 				"display_tick": {
 					"description": "Test only: runs the display tick of the block at that position as the game does for a block it samples around the player, with a random generator seeded by `seed`, and answers how many particles it spawned. It goes through the block's own random display tick rather than a grug call, so it answers for any block the loader knows. The particles spawned are kept for TestTickContext.particle_position until the next call. Whether they are drawn depends on the player's particle setting, which the screenshot runs set to minimal, and on Alpha and Beta, which have no such setting, the CI runs drop them. Only legal on the context tick() was passed, while that call is running: a context saved for later is refused.",
 					"return_type": {

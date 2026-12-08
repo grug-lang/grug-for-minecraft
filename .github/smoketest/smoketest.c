@@ -912,6 +912,16 @@ static union grug_value TTC_not_done(ARGS) { UNUSED; not_done_called = true; ret
 REGISTER("TestTickContext", "not_done", TTC_not_done);
 static union grug_value TTC_current_tick(ARGS) { UNUSED; return num((double)cur_tick); }
 REGISTER("TestTickContext", "current_tick", TTC_current_tick);
+// The upper case character code of the default key a mod declares for one of its bindings, which is
+// the number press_world_key compares a press with. A mod or binding the table has no row for, and
+// a binding whose row holds no default, answer 0: no letter or digit has that code.
+static union grug_value TTC_declared_binding_key(ARGS) {
+    UNUSED;
+    const struct mod_key* key = find_mod_key(a[1]._string, a[2]._string);
+    if (!key || !key->def[0]) return num(0);
+    return num((double)(unsigned char)key->def[0]);
+}
+REGISTER("TestTickContext", "declared_binding_key", TTC_declared_binding_key);
 // Wall-clock milliseconds since the test started, which is real time here plus the pause each
 // TestTickContext.stall models without blocking. The real host's runner clock includes the stall
 // because the stall blocks its thread (#2053).
