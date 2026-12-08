@@ -5,8 +5,8 @@
 # three rows whose item view is the stack's own data rows, and its first row and count prove the bridge
 # from the item data into the mod store list. The card's encode is the reference's sneak toggle: the
 # profile is saved for this player when it names someone else, and cleared when it already names them.
-# The wireless terminal has no use export yet because its link key waits for the security terminal, so
-# this test does not open it.
+# The wireless terminal opens its screen only once a security terminal has encoded its link key, so
+# security_terminal_gui-Test proves that screen and this test does not open it.
 step: number = 0
 
 export tick(ctx: TestTickContext) {

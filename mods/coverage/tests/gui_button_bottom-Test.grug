@@ -5,8 +5,10 @@
 # the export, which counts itself in the block entity's saved number. The other presses miss both
 # buttons on purpose, at points the machine slots cover: each reaches one arm of the hit test (the
 # absolute y of the upper button, an x below both buttons, an x past both, a y above both) and then
-# an empty slot, which the host models without stubbing. Only the smoketest maps this press, so the
-# test asserts nothing on another loader.
+# an empty slot, which the host models without stubbing. The last slot is declared at a negative y,
+# -60, which GUI.add_slot measures from the bottom edge the way the button does, and it holds a stone
+# so the press at its resolved place proves the slot was hit rather than missed. Only the smoketest
+# maps this press, so the test asserts nothing on another loader.
 started: bool = false
 step: number = 0
 waited: number = 0
@@ -24,6 +26,9 @@ export tick(ctx: TestTickContext) {
         level: Level = ctx.get_client_level()
         origin: Vec3 = ctx.get_origin()
         level.place_block(origin.x(), origin.y(), origin.z(), "grug:coverage_button")
+        # The negative-y slot holds a stone so its press can be told from a miss by the empty slot.
+        block_entity: BlockEntity = level.get_block_entity(origin.x(), origin.y(), origin.z()).unwrap()
+        block_entity.set_item_in_slot(3, item(resource_location("minecraft:stone")), 1)
         ctx.use_block(level, origin.x(), origin.y(), origin.z())
         ctx.not_done()
         return
@@ -49,6 +54,8 @@ export tick(ctx: TestTickContext) {
         ctx.assert(not ctx.click_screen(ctx.gui_left() + 60, ctx.gui_top() + 84, 0), "A left press right of both buttons should reach the slot under it.")
         ctx.assert(not ctx.click_screen(ctx.gui_left() + 8, ctx.gui_top() + 84, 0), "A left press above the lower button should reach the slot under it.")
         ctx.assert(block_entity.get_saved_number("button_presses") == 1, "Only the press inside the counted button should reach the block's gui_button export.")
+        ctx.assert(not ctx.click_screen(ctx.gui_left() + 108, ctx.gui_top() + (ctx.gui_height() - 60) + 8, 0), "A left press on the slot at a negative y should reach the slot, not a button.")
+        ctx.assert(not block_entity.get_item_in_slot(3).has(), "The press should pick the stone up from the slot a negative y placed at the panel's bottom.")
         ctx.close_screen()
         step = 1
         return

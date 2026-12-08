@@ -1,0 +1,241 @@
+# The ME Security Terminal's screen and its link to the wireless terminal (#2439), from Applied
+# Energistics 2 rv3-beta-6. GuiSecurity is a GuiMEMonitorable that reserves 33 pixels below its item
+# view and widens the standard 185 to 241 for the encoder, so its panel is
+# 115 + rows * 18 + 33 tall and the item view shows the terminal's stored biometric cards. The config
+# card sits at (37, ySize - 116) and the five permission toggles beside it, which is why both use a
+# negative y: the slot and the buttons stay that far above the panel's bottom whatever row count the
+# window gives. A press on a toggle flips the config card's own bit, as ContainerSecurity.toggleSetting
+# does. The encoder copies a wireless terminal from slot 10 to slot 11 with the terminal's security
+# key, and the wireless terminal's own use resolves that key to the live terminal's grid and opens
+# GuiWirelessTerm, the same 115 + rows * 18 panel with no reserved space.
+step: number = 0
+node: number = 0
+key: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    store: Store = ctx.get_store()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+
+    if step == 0 {
+        # A controller powers the grid. One cable bus carries a drive above it and the security
+        # terminal on its east side, so the terminal's node joins the grid the drive's cell fills.
+        level.place_block(x, y, z, "grug:me_controller")
+        level.place_block(x + 1, y, z, "grug:me_cable_bus")
+        ctx.set_held_item(player, item(resource_location("grug:me_cable_glass_fluix")))
+        ctx.use_block(level, x + 1, y, z)
+        level.place_block(x + 1, y + 1, z, "grug:me_drive")
+        drive: BlockEntity = level.get_block_entity(x + 1, y + 1, z).unwrap()
+        drive.set_item_in_slot(0, item(resource_location("grug:me_storage_cell_1k")), 1)
+        _fill(drive, 0)
+        level.place_block(x + 2, y, z, "grug:me_security_terminal")
+        box: BlockEntity = level.get_block_entity(x + 2, y, z).unwrap()
+        _card(box, 0, "alice", 0, 0, 0, 0, 0)
+        _card(box, 1, "bob", 1, 0, 0, 0, 1)
+        _card(box, 2, "carol", 0, 0, 0, 1, 0)
+        step = 1
+        ctx.not_done()
+        return
+    }
+
+    if step == 1 {
+        node = _slot(store, level, x + 2, y, z)
+        if node < 0 {
+            ctx.not_done()
+            return
+        }
+        if store.get_list_number("nodes", node, "active") == 0 {
+            ctx.not_done()
+            return
+        }
+        key = store.get_list_number("nodes", node, "security_key")
+        cards: string = String.concat("security_cards/", String.from_number(node))
+        if key <= 0 or store.list_size(cards) != 2 {
+            ctx.not_done()
+            return
+        }
+        step = 2
+        ctx.not_done()
+        return
+    }
+
+    if step == 2 {
+        # The security screen: 241 wide, the reference's 33 reserved pixels, and the two stored cards
+        # in its item view.
+        box: BlockEntity = level.get_block_entity(x + 2, y, z).unwrap()
+        ctx.use_block(level, x + 2, y, z)
+        ctx.assert(ctx.screen_open(), "The security terminal's right click should open its screen.")
+        rows: number = _rows(ctx, 33)
+        ctx.assert(ctx.gui_width() == 241, "GuiSecurity widens the standard 185 to 241.")
+        ctx.assert(ctx.gui_terminal_rows() == rows, "The security terminal should fit the reference's row count to the window.")
+        ctx.assert(ctx.gui_height() == 115 + rows * 18 + 33, "The panel should be the rows plus 115 and the 33 reserved pixels.")
+        ctx.assert(ctx.gui_item_view_count(0, 0) == 1, "The item view should show the first stored card.")
+        first_opt: Option[Item] = ctx.gui_item_view_item(0, 0)
+        ctx.assert(first_opt.has(), "The security terminal's view should show a stored card.")
+        if first_opt.has() {
+            ctx.assert(equals(first_opt.unwrap(), item(resource_location("grug:me_biometric_card"))), "The view should show a biometric card.")
+        }
+        ctx.assert(ctx.gui_item_view_count(0, 1) == 1, "The item view should show the second stored card.")
+        ctx.close_screen()
+        ctx.assert(box.get_item_in_slot(0).has(), "Opening the screen should leave the config card in its slot.")
+        step = 3
+        ctx.not_done()
+        return
+    }
+
+    if step == 3 {
+        # The toggles edit the config card: INJECT on, EXTRACT on, INJECT off again. Each press
+        # reopens the screen, which is how the toggle labels follow the card's new bits.
+        box: BlockEntity = level.get_block_entity(x + 2, y, z).unwrap()
+        ctx.use_block(level, x + 2, y, z)
+        ctx.assert(ctx.screen_open(), "The security terminal's screen should be open for the toggles.")
+        _toggle(ctx, 56)
+        ctx.assert(ctx.screen_open(), "A toggle press should reopen the screen.")
+        ctx.assert(_bit(box, "INJECT") == 1, "The INJECT toggle should set the config card's INJECT bit.")
+        _toggle(ctx, 74)
+        ctx.assert(_bit(box, "EXTRACT") == 1, "The EXTRACT toggle should set the config card's EXTRACT bit.")
+        _toggle(ctx, 56)
+        ctx.assert(_bit(box, "INJECT") == 0, "A second press on INJECT should clear it again.")
+        ctx.assert(_bit(box, "EXTRACT") == 1, "Clearing INJECT should leave EXTRACT alone.")
+        ctx.close_screen()
+        step = 4
+        ctx.not_done()
+        return
+    }
+
+    if step == 4 {
+        # The encoder moves the whole wireless terminal to the output with the terminal's security
+        # key and empties the input, as ContainerSecurity.onChangeInventory copies the stack. The
+        # power the test writes first proves the move keeps the stack's own data.
+        box: BlockEntity = level.get_block_entity(x + 2, y, z).unwrap()
+        stack: ItemStack = item_stack(item(resource_location("grug:me_wireless_terminal")), 0.0, 1.0)
+        stack.get_data().set_number("internalCurrentPower", 1234.0)
+        box.set_item_stack_in_slot(10, stack)
+        ctx.assert(not box.get_item_in_slot(10).has(), "The encoder should empty its input.")
+        ctx.assert(box.get_item_stack_in_slot(11).has(), "The encoder should fill its output with the wireless terminal.")
+        if box.get_item_stack_in_slot(11).has() {
+            bag: Store = box.get_item_stack_in_slot(11).unwrap().get_data()
+            ctx.assert(bag.list_size("text") == 1, "The encoded terminal should carry one text row.")
+            ctx.assert(bag.get_list_text("text", 0, "encryptionKey") == String.from_number(key), "The encoded terminal should carry the terminal's security key.")
+            ctx.assert(bag.get_list_text("text", 0, "name") == "", "The encoded terminal's display name should be empty.")
+            ctx.assert(bag.get_number("internalCurrentPower") == 1234, "The encoded terminal should keep the stack's own data.")
+        }
+        step = 5
+        ctx.not_done()
+        return
+    }
+
+    if step == 5 {
+        # The wireless terminal with the key resolves the live terminal's grid and opens its screen,
+        # which shows the drive's inventory.
+        ctx.set_held_item(player, item(resource_location("grug:me_wireless_terminal")))
+        _write_key(ctx, player, key)
+        ctx.use_held_item(player)
+        ctx.assert(ctx.screen_open(), "A linked wireless terminal's right click should open its screen.")
+        rows: number = _rows(ctx, 0)
+        ctx.assert(ctx.gui_width() == 185, "GuiWirelessTerm is the standard 185 wide.")
+        ctx.assert(ctx.gui_terminal_rows() == rows, "The wireless terminal should fit the reference's row count to the window.")
+        ctx.assert(ctx.gui_height() == 115 + rows * 18, "The wireless panel should be the rows plus 115 with no reserved space.")
+        ctx.assert(ctx.gui_item_view_count(0, 0) == 1, "The wireless view should show the grid's first row.")
+        item_opt: Option[Item] = ctx.gui_item_view_item(0, 0)
+        ctx.assert(item_opt.has(), "The wireless view should show the grid's first item.")
+        if item_opt.has() {
+            ctx.assert(equals(item_opt.unwrap(), item(resource_location("minecraft:stone"))), "The wireless view's first row should be the drive cell's stone.")
+        }
+        ctx.close_screen()
+        step = 6
+        ctx.not_done()
+        return
+    }
+
+    if step == 6 {
+        # A key that names no live terminal opens nothing, which is the reference's
+        # StationCanNotBeLocated case without the chat message the API cannot send.
+        ctx.set_held_item(player, item(resource_location("grug:me_wireless_terminal")))
+        _write_key(ctx, player, 99999)
+        ctx.use_held_item(player)
+        ctx.assert(not ctx.screen_open(), "A wireless terminal with an unknown key should open nothing.")
+        return
+    }
+    ctx.not_done()
+}
+
+# The rows GuiMEMonitorable fits to the window: floor((height - 115 - reserved) / 18), at least 3 and
+# at most 6.
+local _rows(ctx: TestTickContext, reserved: number) number {
+    rows: number = Math.floor((ctx.screen_height() - 115 - reserved) / 18.0)
+    if rows > 6 {
+        rows = 6
+    }
+    if rows < 3 {
+        rows = 3
+    }
+    return rows
+}
+
+# A press on a toggle at x in the panel, 16 by 16, on the row a negative y puts at the bottom edge.
+local _toggle(ctx: TestTickContext, x: number) {
+    ctx.click_screen(ctx.gui_left() + x + 8, ctx.gui_top() + (ctx.gui_height() - 116) + 8, 0)
+}
+
+local _bit(box: BlockEntity, name: string) number {
+    return box.get_item_stack_in_slot(0).unwrap().get_data().get_number(name)
+}
+
+local _write_key(ctx: TestTickContext, player: Player, value: number) {
+    stack_opt: Option[ItemStack] = player.get_held_stack()
+    ctx.assert(stack_opt.has(), "The test should hold the wireless terminal.")
+    bag: Store = stack_opt.unwrap().get_data()
+    bag.remove("text")
+    row: number = bag.list_append("text")
+    bag.set_list_text("text", row, "encryptionKey", String.from_number(value))
+    bag.set_list_text("text", row, "name", "")
+}
+
+# Fills the cell with three records of stone, one per damage value and counted 1 to 3, so the
+# wireless view's first row and count tell the grid's own list from one the test wrote.
+local _fill(entity: BlockEntity, slot: number) {
+    bag: Store = entity.get_item_stack_in_slot(slot).unwrap().get_data()
+    bag.remove("rows")
+    index: number = 0
+    while index < 3 {
+        row: number = bag.list_append("rows")
+        bag.set_list_item("rows", row, "item", item(resource_location("minecraft:stone")))
+        bag.set_list_number("rows", row, "damage", index)
+        bag.set_list_number("rows", row, "count", index + 1)
+        index = index + 1
+    }
+}
+
+# A biometric card with a profile and the five permission flags, the shape security_terminal_permissions
+# writes.
+local _card(box: BlockEntity, slot: number, name: string, inject: number, extract: number, craft: number, build: number, security: number) {
+    box.set_item_in_slot(slot, item(resource_location("grug:me_biometric_card")), 1)
+    stack: ItemStack = box.get_item_stack_in_slot(slot).unwrap()
+    bag: Store = stack.get_data()
+    if bag.list_size("profile") == 0 {
+        bag.list_append("profile")
+    }
+    bag.set_list_text("profile", 0, "name", name)
+    bag.set_number("INJECT", inject)
+    bag.set_number("EXTRACT", extract)
+    bag.set_number("CRAFT", craft)
+    bag.set_number("BUILD", build)
+    bag.set_number("SECURITY", security)
+}
+
+local _slot(store: Store, level: Level, x: number, y: number, z: number) number {
+    dim: string = level.dimension()
+    node_key: string = String.concat("node/", dim)
+    node_key = String.concat(node_key, "/")
+    node_key = String.concat(node_key, String.from_number(x))
+    node_key = String.concat(node_key, "/")
+    node_key = String.concat(node_key, String.from_number(y))
+    node_key = String.concat(node_key, "/")
+    node_key = String.concat(node_key, String.from_number(z))
+    return store.get_number(node_key) - 1
+}
