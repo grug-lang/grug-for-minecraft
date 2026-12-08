@@ -1,0 +1,48 @@
+# TileQuartzGrowthAccelerator, from Applied Energistics 2 rv3-beta-6 (#2439). The accelerator has no
+# power buffer and an idle draw of 8, and isPowered is the grid's buffered public power state: false
+# until the grid has paid its idle cost for more than 30 ticks, and false again at once when the grid
+# cannot. The growth itself needs a crystal entity the host does not expose, so only the part the
+# block owns is tested here.
+step: number = 0
+ticks: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    store: Store = ctx.get_store()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_controller")
+        level.place_block(x, y, z + 1, "grug:me_energy_cell")
+        level.place_block(x + 1, y, z + 1, "grug:me_crystal_growth_accelerator")
+        cell: BlockEntity = level.get_block_entity(x, y, z + 1).unwrap()
+        cell.set_saved_number("internalCurrentPower", 5000.0)
+        step = 1
+        ctx.not_done()
+    } else if step == 1 {
+        accelerator: BlockEntity = level.get_block_entity(x + 1, y, z + 1).unwrap()
+        slot: number = accelerator.get_saved_number("node_slot") - 1
+        ctx.assert(store.get_number(String.concat("idle/", String.from_number(slot))) == 8.0, "The accelerator should draw 8 idle.")
+        ctx.assert(not accelerator.is_power_receiver(), "The accelerator should hold no power of its own.")
+        ticks = ticks + 1
+        ctx.assert(ticks < 200, "The grid should power up.")
+        if accelerator.get_saved_number("powered") == 0.0 {
+            ctx.not_done()
+            return
+        }
+        ctx.assert(accelerator.get_saved_number("powered") == 1.0, "A paid grid should power the accelerator.")
+        cell: BlockEntity = level.get_block_entity(x, y, z + 1).unwrap()
+        cell.set_saved_number("internalCurrentPower", 0.0)
+        step = 2
+        ctx.not_done()
+    } else if step == 2 {
+        step = 3
+        ctx.not_done()
+    } else {
+        accelerator: BlockEntity = level.get_block_entity(x + 1, y, z + 1).unwrap()
+        ctx.assert(accelerator.get_saved_number("powered") == 0.0, "A grid with no power should stop powering the accelerator at once.")
+    }
+}

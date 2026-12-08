@@ -1,0 +1,46 @@
+# TileCharger.Tick_TileCharger, from Applied Energistics 2 rv3-beta-6 (#2439). A charger keeps 1500 AE
+# in its own buffer and checks its one slot every 20 ticks. A certus quartz crystal becomes charged
+# quartz only when the buffer is over 1499 and Platform.getRandomFloat() lands above 0.8, and the
+# whole buffer is spent. A charger whose buffer never fills leaves the crystal alone, so this places
+# two chargers side by side and keeps only the first one topped up.
+step: number = 0
+ticks: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_charger")
+        level.place_block(x + 2, y, z, "grug:me_charger")
+        full: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+        empty: BlockEntity = level.get_block_entity(x + 2, y, z).unwrap()
+        full.set_item_in_slot(0, item(resource_location("grug:me_certus_quartz_crystal")), 1)
+        empty.set_item_in_slot(0, item(resource_location("grug:me_certus_quartz_crystal")), 1)
+        full.receive_energy(1500.0)
+        step = 1
+        ctx.not_done()
+        return
+    }
+
+    ticks = ticks + 1
+    full: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    empty: BlockEntity = level.get_block_entity(x + 2, y, z).unwrap()
+    charged: bool = equals(full.get_item_in_slot(0).unwrap(), item(resource_location("grug:me_charged_certus_quartz_crystal")))
+    if charged {
+        ctx.assert(equals(empty.get_item_in_slot(0).unwrap(), item(resource_location("grug:me_certus_quartz_crystal"))), "A charger with an empty buffer should leave the crystal alone.")
+        ctx.assert(full.get_energy_stored() < 1500.0, "Charging should spend the charger's whole buffer.")
+        ctx.assert(ticks > 20, "The charger should not charge before its 20-tick timer.")
+        return
+    }
+    # The grid is absent here, so the test is the charger's power supply and refills it every frame.
+    room: number = 1500.0 - full.get_energy_stored()
+    if room > 0.0 {
+        full.receive_energy(room)
+    }
+    ctx.assert(ticks < 1900, "A charged charger should turn certus quartz into charged quartz.")
+    ctx.not_done()
+}

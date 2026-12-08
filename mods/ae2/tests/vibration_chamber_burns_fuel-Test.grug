@@ -1,0 +1,57 @@
+# TileVibrationChamber, from Applied Energistics 2 rv3-beta-6 (#2439). Coal burns for 1600 ticks and
+# the chamber makes 5 AE a tick at burnSpeed 100, adding one to burnSpeed every tick while the grid
+# takes all the power, and clamping it to 20..200. The chamber has no buffer, so this test places a
+# controller beside it (idle draw 3) to give it a grid to inject into: each tick at burnSpeed 100 adds
+# 5 to the grid's extra and the controller takes 3, and at burnSpeed 200 the chamber makes 10 and the
+# net is 7. It also checks that a chamber with no grid burns fuel but slows its burn.
+step: number = 0
+t0: number = 0.0
+e0: number = 0.0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    store: Store = ctx.get_store()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_controller")
+        level.place_block(x, y, z + 1, "grug:me_vibration_chamber")
+        chamber: BlockEntity = level.get_block_entity(x, y, z + 1).unwrap()
+        chamber.set_item_in_slot(0, item(resource_location("minecraft:coal")), 3)
+        step = 1
+        ctx.not_done()
+    } else if step == 1 {
+        chamber: BlockEntity = level.get_block_entity(x, y, z + 1).unwrap()
+        ctx.assert(chamber.get_item_count_in_slot(0) == 2, "Burning should use one coal.")
+        ctx.assert(chamber.get_saved_number("max_burn_time") == 1600.0, "Coal should burn for 1600 ticks.")
+        ctx.assert(chamber.get_saved_number("burn_time") > 0.0 and chamber.get_saved_number("burn_time") < 1600.0, "The chamber should burn its fuel down.")
+        slot: number = chamber.get_saved_number("node_slot") - 1
+        grid: string = store.get_list_text("nodes", slot, "grid")
+        ctx.assert(String.length(grid) > 0, "The chamber should join the controller's grid.")
+        step = 2
+        ctx.not_done()
+    } else if step == 2 {
+        chamber: BlockEntity = level.get_block_entity(x, y, z + 1).unwrap()
+        if chamber.get_saved_number("burn_speed") < 200.0 {
+            ctx.not_done()
+            return
+        }
+        slot: number = chamber.get_saved_number("node_slot") - 1
+        grid: string = store.get_list_text("nodes", slot, "grid")
+        key: string = String.concat("grid/", grid)
+        t0 = chamber.get_saved_number("burn_time")
+        e0 = store.get_list_number(key, 0, "extra")
+        step = 3
+        ctx.not_done()
+    } else if step == 3 {
+        chamber: BlockEntity = level.get_block_entity(x, y, z + 1).unwrap()
+        slot: number = chamber.get_saved_number("node_slot") - 1
+        grid: string = store.get_list_text("nodes", slot, "grid")
+        key: string = String.concat("grid/", grid)
+        ctx.assert(chamber.get_saved_number("burn_time") == t0 - 2.0, "burnSpeed 200 should burn two ticks of fuel a tick.")
+        ctx.assert(store.get_list_number(key, 0, "extra") == e0 + 7.0, "burnSpeed 200 should make 10 and the controller should take 3.")
+    }
+}

@@ -219,6 +219,7 @@ File.open(root: resource) File
 .set_pickup_delay(ticks: number)
 
 ## ItemStack
+.get_burn_time() number
 .get_data() Store
 
 ## Level

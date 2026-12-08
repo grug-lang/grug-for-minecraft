@@ -1,0 +1,323 @@
+# The Inscriber (#2439), a TileInscriber. Its node needs no channel and carries eight, stores 1500 AE
+# of its own and draws nothing while idle; a processing tick costs 10. Slots 0 and 1 hold presses, the
+# slot the reference calls bottom, slot 2 holds the item being worked and slot 3 the output. Each slot
+# holds one item (getInventoryStackLimit is 1). The reference lets a press sit on either of the two
+# press slots and requires the other to be empty for an inscribe recipe, and needs both slots for a
+# press recipe; the task matcher below reproduces both arms. Display-name inscribing (the name press
+# and an item's display tag) needs item stack data the host has no entry for, so it is a deviation.
+# The node claims a slot in the store's node table on its first init, writes its facts to that record
+# and marks the graph dirty, so the root rebuilds the component the inscriber joined.
+export init(ctx: BlockEntityInitContext) {
+    ctx.set_power_receiver(1500.0)
+    _register()
+}
+
+# TileInscriber.tickingRequest. While smashing, the reference advances finalStep and at step 8 hands
+# the task's output to slot 3 and clears the consumed slots, and at step 16 ends the smash. Otherwise
+# it spends 10 AE and adds one to the processing time, and at 100 begins a smash if the task's output
+# still fits.
+export tick() {
+    store: Store = me.get_store()
+    slot: number = _node_ready(store)
+    if slot < 0 {
+        return
+    }
+    me.receive_energy(store.get_number(_fill_key(slot)))
+    store.set_number(_idle_key(slot), 0.0)
+    if me.get_saved_number("smash") != 0 {
+        _smash()
+    } else {
+        _work()
+    }
+    draw: number = 1500.0 - me.get_energy_stored()
+    if draw < 0.0 {
+        draw = 0.0
+    }
+    store.set_number(_draw_key(slot), draw)
+}
+
+local _smash() {
+    step: number = me.get_saved_number("final_step") + 1
+    if step == 8 {
+        kind: number = _task()
+        if kind != 0 and _can_add_output(kind) {
+            me.set_saved_number("processing_time", 0.0)
+            _add_output(kind)
+            if _is_press_recipe(kind) {
+                me.take_item_from_slot(0, 1)
+                me.take_item_from_slot(1, 1)
+            }
+            me.take_item_from_slot(2, 1)
+        }
+    } else if step == 16 {
+        step = 0
+        me.set_saved_number("smash", 0.0)
+    }
+    me.set_saved_number("final_step", step)
+}
+
+local _work() {
+    if me.get_energy_stored() < 10.0 {
+        return
+    }
+    me.extract_energy(10.0)
+    time: number = me.get_saved_number("processing_time")
+    if time == 0.0 {
+        time = 1.0
+    } else {
+        time = time + 1.0
+    }
+    if time > 100.0 {
+        time = 100.0
+        kind: number = _task()
+        if kind != 0 and _can_add_output(kind) {
+            me.set_saved_number("smash", 1.0)
+            me.set_saved_number("final_step", 0.0)
+        }
+    }
+    me.set_saved_number("processing_time", time)
+}
+
+# TileInscriber.getTask, one recipe at a time in the reference's registration order (the presses file
+# before the circuits file, as its index imports them). A slot holding a stack larger than one is no
+# task at all, exactly as the reference refuses it.
+local _task() number {
+    if me.get_item_count_in_slot(0) > 1 or me.get_item_count_in_slot(1) > 1 or me.get_item_count_in_slot(2) > 1 {
+        return 0
+    }
+    if _inscribe("minecraft:iron_block", "grug:me_logic_processor_press") {
+        return 1
+    }
+    if _inscribe("minecraft:iron_block", "grug:me_calculation_processor_press") {
+        return 2
+    }
+    if _inscribe("minecraft:iron_block", "grug:me_engineering_processor_press") {
+        return 3
+    }
+    if _inscribe("minecraft:iron_block", "grug:me_silicon_press") {
+        return 4
+    }
+    if _inscribe("minecraft:gold_ingot", "grug:me_logic_processor_press") {
+        return 5
+    }
+    if _inscribe("grug:me_pure_certus_quartz_crystal", "grug:me_calculation_processor_press") {
+        return 6
+    }
+    if _inscribe("minecraft:diamond", "grug:me_engineering_processor_press") {
+        return 7
+    }
+    if _inscribe("grug:me_silicon", "grug:me_silicon_press") {
+        return 8
+    }
+    if _press("minecraft:redstone", "grug:me_printed_logic_circuit", "grug:me_printed_silicon") {
+        return 9
+    }
+    if _press("minecraft:redstone", "grug:me_printed_calculation_circuit", "grug:me_printed_silicon") {
+        return 10
+    }
+    if _press("minecraft:redstone", "grug:me_printed_engineering_circuit", "grug:me_printed_silicon") {
+        return 11
+    }
+    return 0
+}
+
+# An inscribe recipe: one press in either press slot, the other empty, and the input in slot 2.
+local _inscribe(input_id: string, press_id: string) bool {
+    if not _slot_is(2, input_id) {
+        return false
+    }
+    if _slot_is(0, press_id) and _slot_empty(1) {
+        return true
+    }
+    if _slot_is(1, press_id) and _slot_empty(0) {
+        return true
+    }
+    return false
+}
+
+# A press recipe: both press slots filled and the input in slot 2, in either order.
+local _press(input_id: string, first_id: string, second_id: string) bool {
+    if not _slot_is(2, input_id) {
+        return false
+    }
+    if _slot_is(0, first_id) and _slot_is(1, second_id) {
+        return true
+    }
+    if _slot_is(0, second_id) and _slot_is(1, first_id) {
+        return true
+    }
+    return false
+}
+
+local _slot_is(slot: number, id: string) bool {
+    item_opt: Option[Item] = me.get_item_in_slot(slot)
+    if not item_opt.has() {
+        return false
+    }
+    return equals(item_opt.unwrap(), item(resource_location(id)))
+}
+
+local _slot_empty(slot: number) bool {
+    return me.get_item_count_in_slot(slot) == 0
+}
+
+local _is_press_recipe(kind: number) bool {
+    return kind >= 9.0
+}
+
+local _add_output(kind: number) {
+    out: Item = _output(kind)
+    if me.get_item_count_in_slot(3) == 0 {
+        me.set_item_in_slot(3, out, 1)
+    } else {
+        me.set_item_in_slot(3, out, me.get_item_count_in_slot(3) + 1)
+    }
+}
+
+local _can_add_output(kind: number) bool {
+    if me.get_item_count_in_slot(3) == 0 {
+        return true
+    }
+    if me.get_item_count_in_slot(3) >= 64 {
+        return false
+    }
+    return equals(me.get_item_in_slot(3).unwrap(), _output(kind))
+}
+
+# The presses file's four rows copy a press, so kinds 1 to 4 output the press item itself and kinds 5
+# to 11 the recipe's own product.
+local _output(kind: number) Item {
+    if kind == 1.0 {
+        return item(resource_location("grug:me_logic_processor_press"))
+    }
+    if kind == 2.0 {
+        return item(resource_location("grug:me_calculation_processor_press"))
+    }
+    if kind == 3.0 {
+        return item(resource_location("grug:me_engineering_processor_press"))
+    }
+    if kind == 4.0 {
+        return item(resource_location("grug:me_silicon_press"))
+    }
+    if kind == 5.0 {
+        return item(resource_location("grug:me_printed_logic_circuit"))
+    }
+    if kind == 6.0 {
+        return item(resource_location("grug:me_printed_calculation_circuit"))
+    }
+    if kind == 7.0 {
+        return item(resource_location("grug:me_printed_engineering_circuit"))
+    }
+    if kind == 8.0 {
+        return item(resource_location("grug:me_printed_silicon"))
+    }
+    if kind == 9.0 {
+        return item(resource_location("grug:me_logic_processor"))
+    }
+    if kind == 10.0 {
+        return item(resource_location("grug:me_calculation_processor"))
+    }
+    return item(resource_location("grug:me_engineering_processor"))
+}
+
+# The node's slot when the world still answers at its position, or -1 when it does not, with the
+# loaded flag and the beat the root reads. A node that comes back marks the graph dirty.
+local _node_ready(store: Store) number {
+    pos: BlockPos = me.block_pos()
+    centre: Vec3 = pos.center()
+    x: number = Math.floor(centre.x())
+    y: number = Math.floor(centre.y())
+    z: number = Math.floor(centre.z())
+    present: Option[BlockEntity] = me.level().get_block_entity(x, y, z)
+    if not present.has() {
+        return -1
+    }
+    slot: number = me.get_saved_number("node_slot") - 1
+    if slot < 0 {
+        return -1
+    }
+    if store.get_list_number("nodes", slot, "loaded") == 0 {
+        store.set_number("dirty", 1)
+    }
+    store.set_list_number("nodes", slot, "loaded", 1)
+    store.set_number(_beat_key(slot), store.get_number("tick_no") + 1)
+    return slot
+}
+
+local _beat_key(slot: number) string {
+    return String.concat("beat/", String.from_number(slot))
+}
+
+local _idle_key(slot: number) string {
+    return String.concat("idle/", String.from_number(slot))
+}
+
+local _draw_key(slot: number) string {
+    return String.concat("draw/", String.from_number(slot))
+}
+
+local _fill_key(slot: number) string {
+    return String.concat("fill/", String.from_number(slot))
+}
+
+local _register() {
+    store: Store = me.get_store()
+    pos: BlockPos = me.block_pos()
+    centre: Vec3 = pos.center()
+    x: number = Math.floor(centre.x())
+    y: number = Math.floor(centre.y())
+    z: number = Math.floor(centre.z())
+    dim: string = me.level().dimension()
+    slot_plus_one: number = me.get_saved_number("node_slot")
+    slot: number = slot_plus_one - 1
+    if slot_plus_one == 0 {
+        slot = _claim_slot(store)
+        me.set_saved_number("node_slot", slot + 1)
+    }
+    store.set_list_number("nodes", slot, "alive", 1)
+    store.set_list_number("nodes", slot, "x", x)
+    store.set_list_number("nodes", slot, "y", y)
+    store.set_list_number("nodes", slot, "z", z)
+    store.set_list_text("nodes", slot, "dim", dim)
+    store.set_list_number("nodes", slot, "controller", 0)
+    store.set_list_number("nodes", slot, "require", 0)
+    store.set_list_number("nodes", slot, "colour", 16)
+    store.set_list_number("nodes", slot, "max_channels", 8)
+    store.set_list_number("nodes", slot, "sides", 63)
+    store.set_list_number("nodes", slot, "channels", 0)
+    store.set_list_number("nodes", slot, "active", 0)
+    store.set_number(_at_key(dim, x, y, z), slot + 1)
+    store.set_number("dirty", 1)
+}
+
+local _claim_slot(store: Store) number {
+    index: number = 0
+    count: number = store.list_size("nodes")
+    while index < count {
+        if store.get_list_number("nodes", index, "alive") == 0 {
+            return index
+        }
+        index = index + 1
+    }
+    slot: number = store.get_number("next_node")
+    store.set_number("next_node", slot + 1)
+    _grow(store, slot)
+    return slot
+}
+
+local _grow(store: Store, slot: number) {
+    while store.list_size("nodes") <= slot {
+        store.list_append("nodes")
+    }
+}
+
+local _at_key(dim: string, x: number, y: number, z: number) string {
+    key: string = String.concat("node/", dim)
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    return key
+}

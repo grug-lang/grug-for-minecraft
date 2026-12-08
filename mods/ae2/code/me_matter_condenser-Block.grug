@@ -1,7 +1,10 @@
-# Matter Condenser (BlockCondenser): inert registration for wave one, so the recipes and the later
-# waves have a name to use. Its behaviour, GUI and renderer land in a later wave.
+# BlockCondenser (#2439): Material.iron with AEBaseBlock's default hardness 2.2, three slots (input,
+# output and storage component) and its block entity. The reference draws the output item and a
+# progress bar from RenderCondenser; those are a screen wave's, so this block keeps the default cube.
 export init(ctx: BlockInitContext) {
     ctx.set_material("iron")
     ctx.set_hardness(2.2)
+    ctx.set_block_entity(e"me_matter_condenser_entity")
+    # TileCondenser.getInternalInventory is 3: slot 0 input, slot 1 output, slot 2 storage component.
     ctx.set_inventory_size(3)
 }
