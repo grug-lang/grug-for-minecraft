@@ -155,9 +155,11 @@ public final class GrugGiveCalls {
      * covers.
      *
      * <p>An item's own name that ends in a place, such as {@code item.record#1}, is given a place
-     * of its own even when no other item answers that name: {@link #itemNamed} reads a trailing
-     * place as the occurrence it names, and the extra place keeps the literal item reachable
-     * instead of letting its name silently name a different item (#3053).
+     * of its own whatever the rest of the list holds: {@link #itemNamed} reads a trailing place as
+     * the occurrence it names, and the extra place keeps the literal item reachable instead of
+     * letting its name silently name a different item (#3053). The escape applies to an item the
+     * list does not hold as well, whose place is 0 because nothing was found before it, so an
+     * orphan's name still reads as a literal wherever a list does hold it.
      */
     static String giveName(ModLoaderAdapter adapter, Object item) {
         String name = adapter.itemName(item);
@@ -183,10 +185,7 @@ public final class GrugGiveCalls {
                 before++;
             }
         }
-        if (!found) {
-            return name;
-        }
-        if (total < 2 && placeOf(name) < 0) {
+        if (placeOf(name) < 0 && (!found || total < 2)) {
             return name;
         }
         return name + "#" + before;
@@ -268,7 +267,10 @@ public final class GrugGiveCalls {
      */
     static Object itemNamed(ModLoaderAdapter adapter, String itemName) {
         int count = adapter.itemCount();
-        List<String> names = new ArrayList<>(count);
+        // A loader with no item list answers -1, and a give against it names nothing. The capacity
+        // is clamped rather than the count, so the loop below still names no item and the caller
+        // reports the give it could not find, as the scan did before it read occurrences (#3053).
+        List<String> names = new ArrayList<>(Math.max(count, 0));
         for (int index = 0; index < count; index++) {
             Object candidate = adapter.itemByIndex(index);
             names.add(candidate == null ? null : adapter.itemName(candidate));

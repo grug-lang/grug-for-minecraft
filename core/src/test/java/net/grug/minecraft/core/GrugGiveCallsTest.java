@@ -42,6 +42,9 @@ class GrugGiveCallsTest {
 
         Object player = "the player";
 
+        /** A count to answer instead of the list's, for a loader whose item list is absent. */
+        Integer countOverride = null;
+
         /** Whether the player is an operator. */
         boolean operator = true;
 
@@ -65,7 +68,7 @@ class GrugGiveCallsTest {
                             (proxy, method, args) -> {
                                 switch (method.getName()) {
                                     case "itemCount":
-                                        return list.size();
+                                        return countOverride != null ? countOverride : list.size();
                                     case "itemByIndex":
                                         int index = (Integer) args[0];
                                         return index >= 0 && index < list.size()
@@ -368,6 +371,10 @@ class GrugGiveCallsTest {
         Object lone = items.add("item.record");
         Object orphan = items.add("minecraft:gravel");
         items.list.remove(orphan);
+        // An orphan whose own name ends in a place is escaped like any other, because a list that
+        // does hold it would read the bare name as an occurrence of the item before that place.
+        Object orphanPlace = items.add("item.record#1");
+        items.list.remove(orphanPlace);
         ModLoaderAdapter adapter = items.adapter();
 
         // A loader that cannot name the item sends nothing, an empty name is no name either, and
@@ -376,7 +383,48 @@ class GrugGiveCallsTest {
         assertNull(GrugGiveCalls.giveName(adapter, new Object()));
         assertEquals("", GrugGiveCalls.giveName(adapter, items.add("")));
         assertEquals("minecraft:gravel", GrugGiveCalls.giveName(adapter, orphan));
+        assertEquals("item.record#1#0", GrugGiveCalls.giveName(adapter, orphanPlace));
         assertEquals("item.record", GrugGiveCalls.giveName(adapter, lone));
+
+        // The escape is not a promise that a list without the item finds it: an item the server
+        // does not hold is still a give the server reports. It is the escape that keeps the name
+        // literal, so a list that does hold the item resolves it to the item itself.
+        assertNull(GrugGiveCalls.itemNamed(adapter, "item.record#1#0"));
+        List<String> holding = Arrays.asList("item.record#1");
+        assertEquals(0, GrugGiveCalls.itemIndexNamed(holding, "item.record#1#0"));
+    }
+
+    @Test
+    void aLoaderWithNoItemListNamesNoItemAndEscapesALiteralPlace() {
+        Items items = new Items();
+        Object stone = items.add("minecraft:stone");
+        Object literal = items.add("item.record#1");
+        items.countOverride = -1;
+        ModLoaderAdapter adapter = items.adapter();
+
+        // The default item count is -1 for a loader with no list to enumerate, so the scan names no
+        // item and a give against it is reported instead of the capacity throwing (#3053).
+        assertNull(GrugGiveCalls.itemNamed(adapter, "minecraft:stone"));
+        assertNull(GrugGiveCalls.itemNamed(adapter, "item.record#0"));
+        // The escape does not need the list either: a literal place still gets its own, so its name
+        // reads as a literal even against the list that could not enumerate it.
+        assertEquals("minecraft:stone", GrugGiveCalls.giveName(adapter, stone));
+        assertEquals("item.record#1#0", GrugGiveCalls.giveName(adapter, literal));
+    }
+
+    @Test
+    void twoItemsLiterallyNamedAPlaceAreToldApartByTheirOwnPlace() {
+        Items items = new Items();
+        Object first = items.add("item.record#1");
+        Object second = items.add("item.record#1");
+        ModLoaderAdapter adapter = items.adapter();
+
+        // The escape is an occurrence name too, so two items whose own name ends in a place get a
+        // place each and neither reads as the other or as the disc at that place.
+        assertEquals("item.record#1#0", GrugGiveCalls.giveName(adapter, first));
+        assertEquals("item.record#1#1", GrugGiveCalls.giveName(adapter, second));
+        assertTrue(first == GrugGiveCalls.itemNamed(adapter, "item.record#1#0"));
+        assertTrue(second == GrugGiveCalls.itemNamed(adapter, "item.record#1#1"));
     }
 
     @Test
