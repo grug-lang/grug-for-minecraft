@@ -1,0 +1,195 @@
+# The View Cell (#2489), ItemViewCell, and the terminal's five view-cell slots. A terminal part is
+# an IViewCellStorage, so GuiMEMonitorable widens the base monitor's 185-pixel panel by 33 and lays
+# five view-cell slots at 206, 8 + 18i. ItemViewCell.createFilter turns the cells into a
+# MergedPriorityList: a cell's config is a whitelist, an inverter card makes it a blacklist, and a
+# fuzzy card matches every damage of its items as FuzzyMode.IGNORE_ALL. This test proves the slots
+# sit where the reference draws them and that the view shows only what the cells allow.
+step: number = 0
+node: number = 0
+grid: string = ""
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    store: Store = ctx.get_store()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+    stone: Item = item(resource_location("minecraft:stone"))
+    wool: Item = item(resource_location("minecraft:wool"))
+    diamond: Item = item(resource_location("minecraft:diamond"))
+    view: Item = item(resource_location("grug:me_view_cell"))
+
+    if step == 0 {
+        # A controller powers the grid. One cable bus carries a drive above it and a terminal on its
+        # south side, and a cell workbench beside it configures the view cell.
+        level.place_block(x, y, z, "grug:me_controller")
+        level.place_block(x + 1, y, z, "grug:me_cable_bus")
+        ctx.set_held_item(player, item(resource_location("grug:me_cable_glass_fluix")))
+        ctx.use_block(level, x + 1, y, z)
+        level.place_block(x + 1, y + 1, z, "grug:me_drive")
+        drive: BlockEntity = level.get_block_entity(x + 1, y + 1, z).unwrap()
+        drive.set_item_in_slot(0, item(resource_location("grug:me_storage_cell_1k")), 1)
+        _fill(drive, 0)
+        level.place_block(x + 2, y, z, "grug:me_cell_workbench")
+        _part(ctx, player, level, x + 1, y, z, 3, "grug:me_terminal")
+        ctx.clear_held_item(player)
+        step = 1
+        ctx.not_done()
+        return
+    }
+
+    if step == 1 {
+        node = _slot(store, level, x + 1, y, z)
+        if store.get_list_number("nodes", node, "active") == 0 {
+            ctx.not_done()
+            return
+        }
+        grid = store.get_list_text("nodes", node, "grid")
+        if store.list_size(String.concat("inventory/", grid)) < 4 {
+            ctx.not_done()
+            return
+        }
+        if store.list_size(_key("terminal", node, 3)) == 0 {
+            ctx.not_done()
+            return
+        }
+        step = 2
+        ctx.not_done()
+        return
+    }
+
+    if step == 2 {
+        # With no view cell the terminal shows the grid's four rows, and its panel is the widened
+        # 218 pixels of an IViewCellStorage terminal. A whitelist cell then goes into the first slot,
+        # which the block entity publishes for the next tick's screen. A screen is not held open
+        # across a tick because every overlay draws on it then, and the JEI overlay asks the font's
+        # width, which the host does not model.
+        _open(ctx, level, x + 1, y, z)
+        ctx.assert(ctx.gui_width() == 218, "A terminal with view-cell slots should be the reference's 218 pixels wide.")
+        ctx.assert(_row(ctx, 0, stone, 5), "The view should show the cell's first stone row.")
+        ctx.assert(_row(ctx, 1, stone, 6), "The view should show the cell's second stone row.")
+        ctx.assert(_row(ctx, 2, wool, 7), "The view should show the cell's wool row.")
+        ctx.assert(_row(ctx, 3, diamond, 8), "The view should show the cell's diamond row.")
+        ctx.assert(not ctx.gui_item_view_item(0, 4).has(), "An unfiltered view should hold exactly the grid's four rows.")
+        ctx.close_screen()
+        bench: BlockEntity = level.get_block_entity(x + 2, y, z).unwrap()
+        bench.set_item_in_slot(0, view, 1)
+        bench.set_item_in_slot(1, stone, 1)
+        _put(level, x + 1, y, z, bench)
+        step = 3
+        ctx.not_done()
+        return
+    }
+
+    if step == 3 {
+        # The view holds only the stone row the cell names. The second slot sits at 206, 26, so
+        # carrying a cell and pressing there places it and leaves slot 0 filtering.
+        _open(ctx, level, x + 1, y, z)
+        ctx.assert(_row(ctx, 0, stone, 5), "A whitelist view cell should keep the stone row it names.")
+        ctx.assert(not ctx.gui_item_view_item(0, 1).has(), "A whitelist view cell should hide every other row.")
+        bus: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
+        ctx.set_carried_item(view)
+        ctx.assert(not ctx.click_screen(ctx.gui_left() + 214, ctx.gui_top() + 34, 0), "A press on a view-cell slot is a vanilla slot's, so no overlay should take it.")
+        ctx.assert(not ctx.get_carried_item().has(), "A press with a carried cell on an empty view-cell slot should place it.")
+        ctx.assert(bus.get_item_count_in_slot(1) == 1, "A press that placed the carried cell should fill the second view-cell slot.")
+        ctx.assert(bus.get_item_count_in_slot(0) == 1, "Placing a cell in the second slot should leave the first slot's cell alone.")
+        ctx.close_screen()
+        bench: BlockEntity = level.get_block_entity(x + 2, y, z).unwrap()
+        bench.set_item_in_slot(64, item(resource_location("grug:me_inverter_card")), 1)
+        _put(level, x + 1, y, z, bench)
+        step = 4
+        ctx.not_done()
+        return
+    }
+
+    if step == 4 {
+        # An inverter card turns the cell's list into a blacklist, so the named stone row leaves and
+        # the other three stay.
+        _open(ctx, level, x + 1, y, z)
+        ctx.assert(_row(ctx, 0, stone, 6), "An inverted view cell should drop the stone row it names and keep the next.")
+        ctx.assert(_row(ctx, 1, wool, 7), "An inverted view cell should keep the wool row.")
+        ctx.assert(_row(ctx, 2, diamond, 8), "An inverted view cell should keep the diamond row.")
+        ctx.assert(not ctx.gui_item_view_item(0, 3).has(), "An inverted view cell should leave three rows.")
+        ctx.close_screen()
+        bench: BlockEntity = level.get_block_entity(x + 2, y, z).unwrap()
+        bench.set_item_in_slot(1, wool, 1)
+        bench.set_item_in_slot(64, item(resource_location("grug:me_fuzzy_card")), 1)
+        _put(level, x + 1, y, z, bench)
+        step = 5
+        ctx.not_done()
+        return
+    }
+
+    if step == 5 {
+        # A fuzzy card ignores the damage, so a cell naming wool at damage 0 keeps the wool at damage
+        # 14, which is FuzzyMode.IGNORE_ALL.
+        _open(ctx, level, x + 1, y, z)
+        ctx.assert(_row(ctx, 0, wool, 7), "A fuzzy view cell should keep every damage of the wool it names.")
+        ctx.assert(not ctx.gui_item_view_item(0, 1).has(), "A fuzzy view cell should hide every other item.")
+        ctx.close_screen()
+        return
+    }
+    ctx.not_done()
+}
+
+# Fills the cell with four records whose counts tell them apart: stone at damage 0 and 1, wool at
+# damage 14 and a diamond.
+local _fill(entity: BlockEntity, slot: number) {
+    bag: Store = entity.get_item_stack_in_slot(slot).unwrap().get_data()
+    bag.remove("rows")
+    _row_in(bag, "minecraft:stone", 0, 5)
+    _row_in(bag, "minecraft:stone", 1, 6)
+    _row_in(bag, "minecraft:wool", 14, 7)
+    _row_in(bag, "minecraft:diamond", 0, 8)
+}
+
+local _row_in(bag: Store, name: string, damage: number, count: number) {
+    at: number = bag.list_append("rows")
+    bag.set_list_item("rows", at, "item", item(resource_location(name)))
+    bag.set_list_number("rows", at, "damage", damage)
+    bag.set_list_number("rows", at, "count", count)
+}
+
+# Moves the workbench's configured view cell into the cable bus's first view-cell slot.
+local _put(level: Level, x: number, y: number, z: number, bench: BlockEntity) {
+    stack: ItemStack = bench.get_item_stack_in_slot(0).unwrap()
+    bus: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    bus.set_item_stack_in_slot(0, stack)
+}
+
+local _open(ctx: TestTickContext, level: Level, x: number, y: number, z: number) {
+    ctx.use_block_face(level, x, y, z, 3)
+    ctx.assert(ctx.screen_open(), "A terminal's right click should open its screen.")
+}
+
+# Whether the view's row at index holds this item at this count.
+local _row(ctx: TestTickContext, index: number, item: Item, count: number) bool {
+    item_opt: Option[Item] = ctx.gui_item_view_item(0, index)
+    return item_opt.has() and equals(item_opt.unwrap(), item) and ctx.gui_item_view_count(0, index) == count
+}
+
+local _part(ctx: TestTickContext, player: Player, level: Level, x: number, y: number, z: number, side: number, name: string) {
+    ctx.set_held_item(player, item(resource_location(name)))
+    ctx.use_block_face(level, x, y, z, side)
+}
+
+local _slot(store: Store, level: Level, x: number, y: number, z: number) number {
+    dim: string = level.dimension()
+    key: string = String.concat("node/", dim)
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    return store.get_number(key) - 1
+}
+
+local _key(prefix: string, n: number, side: number) string {
+    key: string = String.concat(prefix, "/")
+    key = String.concat(key, String.from_number(n))
+    key = String.concat(key, "/")
+    return String.concat(key, String.from_number(side))
+}
