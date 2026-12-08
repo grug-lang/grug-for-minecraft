@@ -7,6 +7,7 @@ import net.grug.minecraft.core.GrugCore;
 import net.grug.minecraft.core.GrugRunOrigin;
 import net.grug.minecraft.core.GrugTestRunner;
 import net.grug.minecraft.core.ModLoaderAdapter;
+import net.grug.minecraft.grug.GrugModsWatcher;
 import net.minecraft.server.MinecraftServer;
 
 /**
@@ -50,6 +51,17 @@ public final class GrugServerRun1710 {
         ModLoaderAdapter adapter = GrugCore.getAdapter();
         if (!adapter.getSide().isDedicatedServer()) {
             return;
+        }
+        // The runner is built from the watcher's file map, which is empty until the engine is
+        // asked what it has loaded: on a client that poll happens every tick, and a server has no
+        // such hook, so this run asks itself. The first poll reports every compiled file, so the
+        // map is whole before the runner is built; later polls are what a test's hot reload needs.
+        String[] updatedResources =
+                GrugModsWatcher.update(message -> System.out.println("[GRUG CI] " + message));
+        if (updatedResources.length > 0) {
+            // A server has no resources to reload, so a changed resource counts as reloaded at
+            // once, which is what lets a test wait for its own change to be noticed.
+            GrugModsWatcher.noteLoaderReloadFinished(GrugModsWatcher.takePendingReloadPaths());
         }
         if (runner != null && runner.isFinished()) {
             return;
