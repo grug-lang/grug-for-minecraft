@@ -1,0 +1,38 @@
+# Certus Quartz Ore and Charged Certus Quartz Ore, from Applied Energistics 2 rv3-beta-6 (#2439).
+# OreQuartz.quantityDropped is 1 + rand.nextInt(2), and OreQuartz.getDroppedItem answers a crystal
+# rather than the ore block. The host cannot express the reference's harvest level, fortune or silk
+# touch, so the drop happens on every break and only its item and count are pinned here. The sky
+# stone block in block_drops-Test is the control that still drops itself.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y()) + 20
+    z: number = Math.floor(origin.z())
+
+    level.place_block(x, y, z, "grug:me_certus_quartz_ore")
+    level.place_block(x + 3, y, z, "grug:me_charged_certus_quartz_ore")
+
+    plain_ore: Item = item(resource_location("grug:me_certus_quartz_ore"))
+    charged_ore: Item = item(resource_location("grug:me_charged_certus_quartz_ore"))
+    crystal: Item = item(resource_location("grug:me_certus_quartz_crystal"))
+    charged: Item = item(resource_location("grug:me_charged_certus_quartz_crystal"))
+
+    ctx.assert(level.count_item_entities(x, y, z, 2) == 0, "An ore should drop nothing before it is broken.")
+
+    ctx.break_block(level, x, y, z)
+    ctx.break_block(level, x + 3, y, z)
+
+    ctx.assert(level.count_item_entities_of(x, y, z, 2, plain_ore) == 0, "Certus ore should not drop itself.")
+    ctx.assert(level.count_item_entities_of(x, y, z, 2, charged) == 0, "Certus ore should not drop a charged crystal.")
+    ctx.assert(level.count_item_entities_of(x, y, z, 2, crystal) == 1, "Certus ore should drop one crystal stack.")
+    plain_stack: ItemEntity = level.find_item_entity(x, y, z, 2).unwrap()
+    ctx.assert(plain_stack.count() >= 1 and plain_stack.count() <= 2, "Certus ore should drop one or two crystals.")
+    ctx.assert(plain_stack.damage() == 0, "Certus ore's crystal should be undamaged.")
+
+    ctx.assert(level.count_item_entities_of(x + 3, y, z, 2, charged_ore) == 0, "Charged ore should not drop itself.")
+    ctx.assert(level.count_item_entities_of(x + 3, y, z, 2, crystal) == 0, "Charged ore should not drop a plain crystal.")
+    ctx.assert(level.count_item_entities_of(x + 3, y, z, 2, charged) == 1, "Charged ore should drop one charged crystal stack.")
+    charged_stack: ItemEntity = level.find_item_entity(x + 3, y, z, 2).unwrap()
+    ctx.assert(charged_stack.count() >= 1 and charged_stack.count() <= 2, "Charged ore should drop one or two crystals.")
+}
