@@ -138,6 +138,21 @@
 					"what": "The quarry's box stripes draw the reference's twelve edges at the same coordinates, but the live 1.2.5 capture differs from the reference mod's in 10 of 211,600 pixels, all one-pixel coverage differences at two stripe silhouette edges and a concave corner, so no golden is committed for the stripes and the drawing has no capture test.",
 					"why": "The reference leaves its laser entity's position as a double, casts the camera-relative position to float and adds 0.5 in the GL matrix, drawing the cube's -0.5 offset separately, while the frame pass casts the whole block-local vertex to float once and adds it to the translated position. That is one float ulp, about 0.0003 pixels, which flips a pixel whose centre sits within an ulp of an edge, and the smallest tolerance that would accept the capture is 17 percent, which allows 43 levels of change on every other pixel.",
 					"tracking_issue": 2470
+				},
+				{
+					"what": "A wooden item pipe draws an arm against every side of the steam engine, where the reference's `BlockEngine.isPipeConnected` refuses the side the engine's orientation faces, and the pipe can pull the engine's fuel out of its slot through that side.",
+					"why": "The port has no per-block, per-side pipe connection veto: a pipe connects to any neighbour with an inventory, and an engine is a one-slot inventory, so the arm and the extraction follow from the steam engine declaring the slot its fuel comes from. #1745 tracks the veto itself.",
+					"tracking_issue": 1745
+				},
+				{
+					"what": "A steam engine's stroke hands its receptor 100 energy, or all the engine has below that, where the reference hands it the smaller of its 100 and the receptor's own maximum: a wooden item pipe takes 64 and the rest is lost, so here it is given 100 and drops 36.",
+					"why": "`Engine.extractEnergy` reads the receptor's `minEnergyReceived` and `maxEnergyReceived`, and no host function gives a neighbouring block entity's provider numbers to the engine, so the engine uses its own cap of 100. #1567 tracks the missing receptor numbers.",
+					"tracking_issue": 1567
+				},
+				{
+					"what": "A blaze rod burns in the steam engine for 2400 on 1.2.5, where the reference leaves it in the slot: EngineStone's table has no blaze rod and its fallback, `CoreProxy.addFuel`, asks only the mods' registered fuels (`ModLoader.addAllFuel`). On every other loader the port answers that version's furnace fuel table, which the reference could not have known.",
+					"why": "The port's `item_burn_time` is one general host entry answering the running version's furnace fuel time, rather than a copy of the reference's item table: the reference's own table is the furnace's for wood, sticks, coal, a lava bucket and saplings, and the one item the 1.2.5 furnace adds over it is the blaze rod, 2400. Emulating the reference's narrower fallback would mean copying one version's item table into every loader, which the other ports' fuel needs would share.",
+					"tracking_issue": 2429
 				}
 			]
 		}

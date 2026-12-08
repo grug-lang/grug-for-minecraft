@@ -332,10 +332,12 @@ local _switch_orientation() {
     }
 }
 
-# TileEngine.isPoweredTile: an IPowerReceptor, which here is a wooden pipe or another engine.
+# TileEngine.isPoweredTile: an IPowerReceptor whose provider is a PneumaticPowerProvider, which in
+# this port is the wooden item pipe, the wooden power pipe and every engine. The stone and golden
+# power pipes have no provider in the reference either, so they are not receptors for this.
 local _is_powered_tile(nx: number, ny: number, nz: number) bool {
     block: string = level.get_block(nx, ny, nz)
-    return block == "grug:wooden_pipe" or block == "grug:redstone_engine"
+    return block == "grug:wooden_pipe" or block == "grug:wooden_power_pipe" or block == "grug:redstone_engine" or block == "grug:steam_engine"
 }
 
 local _neighbor_x(side: number) number {
