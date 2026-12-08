@@ -2488,10 +2488,13 @@ jobs:
       actions: write
     runs-on: ubuntu-24.04
     # Both script limits can run in full now that the install has its own: up to 600 s of install
-    # (GRUG_CI_INSTALL_TIMEOUT) and then the game's 2100 s on 1.20.6-forge and 1200 s on the other
-    # five, plus the job's setup, so the 45 minutes those two take leave 5 minutes of slack in this
-    # wall.
-    timeout-minutes: 50
+    # (GRUG_CI_INSTALL_TIMEOUT) and then the game's 2700 s on 1.20.6-forge and 1200 s on the other
+    # five, plus the job's setup, so the 55 minutes those two take leave 5 minutes of slack in this
+    # wall. The 1.20.6 cap rose from 2100 s in #3076: push run 48127584005 executed 1,023 of 1,037
+    # executions when 2100 s ran out, 14 tests from the end and nothing failed, while the client leg
+    # of the same run passed the same mods in 1,614 s, so the installed game is the slower of the
+    # two and needs about 2,160 s.
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -2631,11 +2634,12 @@ jobs:
           GRUG_CI_BOOT_ONLY: ${{ matrix.dir == '1.7.10-forge' && '1' || '' }}
           # The game's own limit. The launcher's install has its own, GRUG_CI_INSTALL_TIMEOUT (600 s
           # by default), so a slow download there cannot spend this time (#725). This run executes
-          # the same suite as the development client job, so it takes the same cap: 2100 s on
-          # 1.20.6-forge, which is the measured 1330 s of that suite plus the headroom #2286 records,
-          # and 1200 s on the other five. An install at its 600 s cap and a suite at 2100 s still
-          # leave 5 minutes of the 50 minute wall for setup and upload.
-          GRUG_CI_RUN_TIMEOUT: ${{ matrix.dir == '1.20.6-forge' && '2100' || '1200' }}
+          # the same suite as the development client job, so it takes the same cap, 2700 s, which
+          # the client leg took in #3041: push run 48127584005 cut this leg at 2100 s with 1,023 of
+          # 1,037 executions done and nothing failed, so it needs about 2,160 s on a loaded runner
+          # (#3076). The other five loaders keep 1200 s. An install at its 600 s cap and a suite at
+          # 2700 s still leave 5 minutes of the 60 minute wall for setup and upload.
+          GRUG_CI_RUN_TIMEOUT: ${{ matrix.dir == '1.20.6-forge' && '2700' || '1200' }}
           # An update-goldens dispatch accepts each unmatched capture in this run too, so it does
           # not fail on the golden it is generating (#1490).
           GRUG_UPDATE_GOLDENS: ${{ inputs.update-goldens && '1' || '' }}
