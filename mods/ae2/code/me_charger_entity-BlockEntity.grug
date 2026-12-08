@@ -16,8 +16,9 @@ export init(ctx: BlockEntityInitContext) {
 # ticks it charges the item in its one slot: a certus quartz crystal becomes charged quartz once the
 # buffer is over 1499 and Platform.getRandomFloat() lands above 0.8, and the whole 1500 is spent.
 # AE item charging (an item that stores AE in its stack data) has no host entry, so it is a deviation
-# rather than rounded away. The charger pulls at most 150 a tick in the reference, which the buffer
-# and the 1000 AE/tick the grid can refill make invisible to the machine's own behaviour.
+# rather than rounded away. The reference pulls one step of min(150, 1500 - stored) while the buffer
+# is below 1499, not its whole remaining room, so a drained charger takes 150 AE a tick from the grid
+# (TileCharger.java:126-131).
 export tick() {
     store: Store = me.get_store()
     slot: number = _node_ready(store)
@@ -36,9 +37,12 @@ export tick() {
         _charge()
     }
     me.set_saved_number("tick_timer", timer)
-    draw: number = 1500.0 - me.get_energy_stored()
-    if draw < 0.0 {
-        draw = 0.0
+    draw: number = 0.0
+    if me.get_energy_stored() < 1499.0 {
+        draw = 1500.0 - me.get_energy_stored()
+        if draw > 150.0 {
+            draw = 150.0
+        }
     }
     store.set_number(_draw_key(slot), draw)
 }

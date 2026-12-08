@@ -1,10 +1,14 @@
 # The Inscriber (#2439), a TileInscriber. Its node needs no channel and carries eight, stores 1500 AE
-# of its own and draws nothing while idle; a processing tick costs 10. Slots 0 and 1 hold presses, the
-# slot the reference calls bottom, slot 2 holds the item being worked and slot 3 the output. Each slot
-# holds one item (getInventoryStackLimit is 1). The reference lets a press sit on either of the two
-# press slots and requires the other to be empty for an inscribe recipe, and needs both slots for a
-# press recipe; the task matcher below reproduces both arms. Display-name inscribing (the name press
-# and an item's display tag) needs item stack data the host has no entry for, so it is a deviation.
+# of its own and draws nothing while idle; a processing tick costs 10 AE for each speed factor, and
+# a speed factor is one plus the installed speed cards (TileInscriber.tickingRequest). The reference
+# has three upgrade slots; the port has no per-slot upgrade inventory, so the installed card count is
+# a saved number, the same shape the assembler's speed takes, and the slots themselves are phase-two
+# container work. Slots 0 and 1 hold presses, the slot the reference calls bottom, slot 2 holds the
+# item being worked and slot 3 the output. Each slot holds one item (getInventoryStackLimit is 1).
+# The reference lets a press sit on either of the two press slots and requires the other to be empty
+# for an inscribe recipe, and needs both slots for a press recipe; the task matcher below reproduces
+# both arms. Display-name inscribing (the name press and an item's display tag) needs item stack data
+# the host has no entry for, so it is a deviation.
 # The node claims a slot in the store's node table on its first init, writes its facts to that record
 # and marks the graph dirty, so the root rebuilds the component the inscriber joined.
 export init(ctx: BlockEntityInitContext) {
@@ -14,8 +18,8 @@ export init(ctx: BlockEntityInitContext) {
 
 # TileInscriber.tickingRequest. While smashing, the reference advances finalStep and at step 8 hands
 # the task's output to slot 3 and clears the consumed slots, and at step 16 ends the smash. Otherwise
-# it spends 10 AE and adds one to the processing time, and at 100 begins a smash if the task's output
-# still fits.
+# it spends 10 AE for each speed factor and adds the factor to the processing time, and at 100 begins
+# a smash if the task's output still fits.
 export tick() {
     store: Store = me.get_store()
     slot: number = _node_ready(store)
@@ -57,15 +61,17 @@ local _smash() {
 }
 
 local _work() {
-    if me.get_energy_stored() < 10.0 {
+    factor: number = _speed_factor()
+    power: number = 10.0 * factor
+    if me.get_energy_stored() < power {
         return
     }
-    me.extract_energy(10.0)
+    me.extract_energy(power)
     time: number = me.get_saved_number("processing_time")
     if time == 0.0 {
-        time = 1.0
+        time = factor
     } else {
-        time = time + 1.0
+        time = time + factor
     }
     if time > 100.0 {
         time = 100.0
@@ -76,6 +82,19 @@ local _work() {
         }
     }
     me.set_saved_number("processing_time", time)
+}
+
+# TileInscriber.tickingRequest's speedFactor, 1 plus the installed speed upgrades, capped at the
+# reference's three upgrade slots. The count is a saved number until the upgrade container lands.
+local _speed_factor() number {
+    cards: number = me.get_saved_number("speed_upgrades")
+    if cards < 0.0 {
+        return 1.0
+    }
+    if cards > 3.0 {
+        return 4.0
+    }
+    return 1.0 + cards
 }
 
 # TileInscriber.getTask, one recipe at a time in the reference's registration order (the presses file
