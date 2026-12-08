@@ -23,10 +23,11 @@ import java.util.List;
  * Covers the arms that answer a call a dedicated server cannot serve: {@code
  * ModLoaderAdapter.refuseWithoutAClient} refusing a call that needs a client, {@code
  * TestTickContext.set_mouse_position} refusing to park the cursor a capture would show, and {@code
- * TestTickContext.get_client_level}, {@code TestTickContext.get_player} and {@code
- * TestTickContext.get_origin} reporting that the server has no level, no player and no test origin
- * yet. Those arms used to carry a {@code @GrugGenerated} exclusion, because only a dedicated server
- * reaches them and no CI run launched one until #163. See #169 and #188.
+ * TestTickContext.get_client_level}, {@code TestTickContext.get_player}, {@code
+ * TestTickContext.get_player_dimension} and {@code TestTickContext.get_origin} reporting that the
+ * server has no level, no player and no test origin yet. Those arms used to carry a
+ * {@code @GrugGenerated} exclusion, because only a dedicated server reaches them and no CI run
+ * launched one until #163. See #169 and #188.
  *
  * <p>It also covers the block selection a dedicated server has no box for: with no client joined to
  * forward it to, the call is the same refusal with the same message as before the forwarding
@@ -35,9 +36,10 @@ import java.util.List;
  *
  * <p>No game and no loader is needed: the side, the empty world and the report all reach a stand-in
  * adapter installed on {@code GrugCore.adapter}, the same reflection seam the other core tests use,
- * so these arms are counted in the core test job's own exec data. The three non-null paths stay out
- * of this class: every loader's game run takes them, and core's report unions those legs with this
- * job's.
+ * so these arms are counted in the core test job's own exec data. The non-null paths of the level,
+ * player and origin stay out of this class: every loader's game run takes them, and core's report
+ * unions those legs with this job's. The player's dimension is the one non-null answer a stand-in
+ * gives here, because the real adapters read it from a game the unit test has none of.
  */
 class HostFunctionsOnADedicatedServerWithNothingJoinedTest {
 
@@ -168,6 +170,32 @@ class HostFunctionsOnADedicatedServerWithNothingJoinedTest {
     }
 
     @Test
+    void thereIsNoPlayerToAskForADimensionYetAndTheReportSaysWhichSideAndFunction()
+            throws Exception {
+        installAnEmptyDedicatedServer();
+
+        assertEquals(
+                "", HostFunctions.TestTickContext_get_player_dimension(GrugTestContexts.tick()));
+
+        assertEquals(
+                List.of(
+                        "TestTickContext.get_player_dimension: There is no test player to ask on a"
+                                + " dedicated server yet."),
+                reported);
+    }
+
+    @Test
+    void aTestPlayerWithALevelAnswersThatDimensionsKey() throws Exception {
+        installAnAdapter(GrugSide.DEDICATED_SERVER, new Object(), "the_nether");
+
+        assertEquals(
+                "the_nether",
+                HostFunctions.TestTickContext_get_player_dimension(GrugTestContexts.tick()));
+
+        assertEquals(List.of(), reported);
+    }
+
+    @Test
     void thereIsNoOriginToMeasureYetAndTheReportSaysWhichSideAndFunction() throws Exception {
         installAnEmptyDedicatedServer();
 
@@ -185,13 +213,24 @@ class HostFunctionsOnADedicatedServerWithNothingJoinedTest {
     }
 
     /**
-     * Installs a stand-in adapter that says which side it is on, has no level, no test player and
-     * no origin, and keeps every report it is given. Any other call fails the test by name, so an
-     * arm that reached past those answers is reported rather than silently answered null.
+     * Installs a stand-in adapter that says which side it is on, has the given test player and
+     * answers the given dimension for it, has no level and no origin, and keeps every report it is
+     * given. Any other call fails the test by name, so an arm that reached past those answers is
+     * reported rather than silently answered null.
      */
     private void installAnAdapter(GrugSide side) throws Exception {
+        installAnAdapter(side, null, null);
+    }
+
+    private void installAnAdapter(GrugSide side, Object player, String dimension) throws Exception {
         InvocationHandler handler =
                 (proxy, method, args) -> {
+                    // The answer the host delegates to, named before the default-method check: the
+                    // same name is a default on the interface, and this stand-in has no level to
+                    // read a dimension from.
+                    if (method.getName().equals("testPlayerDimension")) {
+                        return dimension;
+                    }
                     // The refusal is the interface's default method, so calling it has to run the
                     // interface's own code rather than a stub of it.
                     if (method.isDefault()) {
@@ -204,9 +243,10 @@ class HostFunctionsOnADedicatedServerWithNothingJoinedTest {
                             reported.add((String) args[0]);
                             return null;
                         case "getLevel":
-                        case "testPlayer":
                         case "getTestOrigin":
                             return null;
+                        case "testPlayer":
+                            return player;
                         case "blockSelectionContains":
                             // 1.2.5's server answers a block selection by refusing it, because
                             // its block class has no selection box, and then answers false; with

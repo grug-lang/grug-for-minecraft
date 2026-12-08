@@ -214,6 +214,15 @@ public class ServerForgeAdapter extends ForgeAdapter {
     }
 
     /**
+     * The server player's own level, which the joined client's dimension follows after a travel.
+     * The world {@link #getLevel()} answers is world 0 whatever dimension the player is in.
+     */
+    @Override
+    public String testPlayerDimension() {
+        return levelDimension(((ServerPlayer) testPlayer()).level());
+    }
+
+    /**
      * Moves this server's copy of the test player to the feet position when the server has that
      * chunk, through the teleport the run's floor hold uses, so the joined client's camera follows
      * (#1040). False when there is no player, no world or the chunk is not loaded, which the caller
