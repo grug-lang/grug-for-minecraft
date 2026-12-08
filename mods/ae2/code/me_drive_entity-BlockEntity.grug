@@ -11,6 +11,15 @@ export init(ctx: BlockEntityInitContext) {
     _register()
 }
 
+# RenderDrive draws the block's six faces and then one empty cell icon in each of the ten slots,
+# because every slot's cell status is 0 while the port has no cell item to put in one. The model
+# carries the cube and the ten icons, and it is turned by the angles placed saved: its front is
+# south and its top is up, as the reference draws an unplace one, and the turn carries them to the
+# face and the top the player placed it with.
+export render(ctx: RenderContext) {
+    ctx.draw_model(r"assets/grug/models/block/me_drive.json", me.get_saved_number("rotation_x"), me.get_saved_number("rotation_y"), me.get_saved_number("rotation_z"), 0.0, 0.0, 0.0)
+}
+
 local _register() {
     store: Store = me.get_store()
     pos: BlockPos = me.block_pos()

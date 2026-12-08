@@ -8,7 +8,30 @@
 # that joins or leaves marks the graph dirty itself. The reference creates a node on the server only;
 # the loader milestone (#2438) decides how a client's block entity is kept out.
 export init(ctx: BlockEntityInitContext) {
+    _ready()
     _register()
+}
+
+# RenderMEChest draws the block's six faces, the cell icon on the front and the painted 10 by 10
+# square on the top. The model carries all three, and it is turned by the angles placed saved, so
+# the icon and the square land on the face and the top the player placed it with. A painted chest
+# is drawn untinted, because the host exposes no per-vertex colour: the data test's paintedColor is
+# saved and round-tripped, but painting it is a gap recorded in #2439.
+export render(ctx: RenderContext) {
+    ctx.draw_model(r"assets/grug/models/block/me_chest.json", me.get_saved_number("rotation_x"), me.get_saved_number("rotation_y"), me.get_saved_number("rotation_z"), 0.0, 0.0, 0.0)
+}
+
+# TileChest's state: getCellCount is 1, and its priority and paintedColor are saved. A chest that
+# has never been written takes the reference's defaults once, and the marker keeps a later chunk
+# load from overwriting what a player set.
+local _ready() {
+    if me.get_saved_number("chest_ready") != 0 {
+        return
+    }
+    me.set_saved_number("cell_count", 1)
+    me.set_saved_number("priority", 0)
+    me.set_saved_number("paintedColor", 16)
+    me.set_saved_number("chest_ready", 1)
 }
 
 local _register() {

@@ -38,7 +38,10 @@
 # The boot countdown is set from 20 + max(0, nodes / 100 - 20) on every rebuild and then
 # decremented in that same tick, as PathGridCache.onUpdateTick does, so a rebuilt grid of three
 # nodes reads 19 after its first tick. A conflict sets 20 and reads 19 the same way.
-# Phase one has no loader (#2438): these blocks render as full cubes until phase four draws them.
+# The drive, the chest, the controller and the three energy cells are full cubes, and each draws its
+# own faces from its block entity's render so its saved state (the controller's lights, the cells'
+# fill level) chooses the texture. The four cables draw their arms and cores the same way. Phase one
+# has no loader (#2438) to show that geometry yet.
 
 # No init: the first node's init marks the graph dirty, and the tables the tick needs are the store
 # the host already holds, so there is nothing to set up once.

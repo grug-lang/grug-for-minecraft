@@ -1,10 +1,16 @@
-# BlockChest (#2439): Material.iron with AEBaseBlock's default hardness 2.2, and its block entity,
-# which is the grid node. The reference draws the chest's single cell LED from a renderer; phase four
-# draws this block's geometry, and until then it is drawn as a full cube.
+# BlockChest (#2439): Material.iron with AEBaseBlock's default hardness 2.2, two slots of which only
+# the second holds a cell, and its block entity, which is the grid node. The reference draws the
+# chest's cell icon and its painted top from RenderMEChest, which the block entity's render export
+# draws here.
 export init(ctx: BlockInitContext) {
     ctx.set_material("metal")
     ctx.set_hardness(2.2)
     ctx.set_block_entity(e"me_chest_entity")
+    # TileChest's inventory holds the cell in slot 1 and slot 0 is unused, so getSizeInventory is 2.
+    ctx.set_inventory_size(2)
+    ctx.set_custom_render()
+    # BlockChest is a full cube (AEBaseBlock.isFullSize), so it blocks light and hides its neighbours.
+    ctx.set_opaque_cube()
 }
 
 # A broken node leaves the network at once rather than at the next scan. The game breaks the block
@@ -31,6 +37,40 @@ export on_break(world: Level, x: number, y: number, z: number) {
     store.set_number("dirty", 1)
 }
 
+# AEBaseItemBlock.placeBlockAt: the front faces the way the player looks, and looking steeply up or
+# down lays the front on the ceiling or the floor. The yaw is cut into four 90 degree buckets with
+# floor(yaw * 4 / 360 + 2.5) and 3 of the result. The angles are saved as the rotation draw_model
+# takes, so the renderer reads three numbers instead of repeating this mapping, and they are saved on
+# the block entity so a reload keeps them.
+export placed(world: Level, x: number, y: number, z: number, placer: Player) {
+    rotation: number = _mod4(Math.floor(placer.yaw() * 4.0 / 360.0 + 2.5))
+    forward: number = 3
+    if rotation == 1 {
+        forward = 4
+    } else if rotation == 2 {
+        forward = 2
+    } else if rotation == 3 {
+        forward = 5
+    }
+    up: number = 1
+    if placer.pitch() > 65 {
+        up = _opposite(forward)
+        forward = 1
+    } else if placer.pitch() < -65 {
+        up = _opposite(forward)
+        forward = 0
+    }
+    entity_opt: Option[BlockEntity] = world.get_block_entity(x, y, z)
+    if not entity_opt.has() {
+        return
+    }
+    entity: BlockEntity = entity_opt.unwrap()
+    entity.set_saved_number("rotation_x", _rotation_x(forward, up))
+    entity.set_saved_number("rotation_y", _rotation_y(forward, up))
+    entity.set_saved_number("rotation_z", _rotation_z(forward, up))
+    entity.redraw()
+}
+
 local _at_key(dim: string, x: number, y: number, z: number) string {
     key: string = String.concat("node/", dim)
     key = String.concat(key, "/")
@@ -40,4 +80,71 @@ local _at_key(dim: string, x: number, y: number, z: number) string {
     key = String.concat(key, "/")
     key = String.concat(key, String.from_number(z))
     return key
+}
+
+# Math.floor(yaw * 4 / 360 + 2.5) and 3, without a bitwise and, which grug has none of: the
+# remainder is taken into 0 to 3 and a negative answer is lifted by a whole turn.
+local _mod4(value: number) number {
+    remainder: number = value - Math.floor(value / 4.0) * 4.0
+    return remainder
+}
+
+# ForgeDirection's opposite, for the direction numbering down 0, up 1, north 2, south 3, west 4,
+# east 5.
+local _opposite(direction: number) number {
+    if direction == 0 or direction == 2 or direction == 4 {
+        return direction + 1
+    }
+    return direction - 1
+}
+
+# The rotation draw_model takes for a front and an up, from the twelve pairs a placement produces.
+# The block model is written with its front on south and its top on up, so the turn carries local
+# south to the front and local up to the up.
+local _rotation_x(forward: number, up: number) number {
+    if forward == 1 or forward == 0 {
+        return 90
+    }
+    return 0
+}
+
+local _rotation_y(forward: number, up: number) number {
+    if forward == 1 or forward == 0 {
+        if forward == 0 {
+            return 180
+        }
+        return 0
+    }
+    if forward == 4 {
+        return 90
+    } else if forward == 2 {
+        return 180
+    } else if forward == 5 {
+        return 270
+    }
+    return 0
+}
+
+local _rotation_z(forward: number, up: number) number {
+    if forward == 1 {
+        if up == 5 {
+            return 90
+        } else if up == 3 {
+            return 180
+        } else if up == 4 {
+            return 270
+        }
+        return 0
+    }
+    if forward == 0 {
+        if up == 4 {
+            return 90
+        } else if up == 3 {
+            return 180
+        } else if up == 5 {
+            return 270
+        }
+        return 0
+    }
+    return 0
 }
