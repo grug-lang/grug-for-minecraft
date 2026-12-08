@@ -27,6 +27,8 @@ export on_neighbor_change() {
 }
 
 # A formed CPU is a channel node with no idle draw, so its tick only beats and publishes zero idle.
+# The tile at the box's low corner also runs the cluster's job loop, because one tile of the box must
+# own it: every tile tick would start the same job several times.
 export tick() {
     store: Store = me.get_store()
     slot: number = _node_ready(store)
@@ -34,6 +36,19 @@ export tick() {
         return
     }
     store.set_number(_idle_key(slot), 0.0)
+    if me.get_saved_number("formed") == 1 {
+        pos: BlockPos = me.block_pos()
+        centre: Vec3 = pos.center()
+        x: number = Math.floor(centre.x())
+        y: number = Math.floor(centre.y())
+        z: number = Math.floor(centre.z())
+        if x == me.get_saved_number("box_min_x") and y == me.get_saved_number("box_min_y") and z == me.get_saved_number("box_min_z") {
+            _schedule(store, slot)
+        }
+        if me.level().get_block(x, y, z) == "grug:me_crafting_monitor" {
+            _monitor(store)
+        }
+    }
 }
 
 # MBCalculator.calculateMultiblock: grow the box along each axis from this tile while the next
@@ -181,6 +196,15 @@ local _form(store: Store, minx: number, maxx: number, miny: number, maxy: number
     key: string = _cpu_key(me.level().dimension(), minx, miny, minz)
     if store.list_size(key) == 0 {
         store.list_append(key)
+        store.set_list_number(key, 0, "busy", 0)
+        store.set_list_number(key, 0, "job_live", 0)
+        store.set_list_number(key, 0, "job_count", 0)
+        store.set_list_number(key, 0, "job_crafts", 0)
+        store.set_list_number(key, 0, "job_started", 0)
+    } else if store.get_list_number(key, 0, "bytes") != bytes or store.get_list_number(key, 0, "coprocessors") != coprocessors {
+        # The reference destroys and re-creates the cluster when the box changes, which cancels its
+        # job. A re-form of the same box keeps the job, so a neighbour change alone does not lose it.
+        _cancel_job(store, key)
     }
     store.set_list_number(key, 0, "formed", 1)
     store.set_list_number(key, 0, "bytes", bytes)
@@ -268,7 +292,9 @@ local _clear(store: Store) {
             }
             px = px + 1
         }
-        store.remove(_cpu_key(me.level().dimension(), minx, miny, minz))
+        gone: string = _cpu_key(me.level().dimension(), minx, miny, minz)
+        _cancel_job(store, gone)
+        store.remove(gone)
     }
     if me.get_saved_number("formed") != 0 {
         me.set_saved_number("formed", 0)
@@ -423,4 +449,526 @@ local _at_key(dim: string, x: number, y: number, z: number) string {
     key = String.concat(key, "/")
     key = String.concat(key, String.from_number(z))
     return key
+}
+
+# CraftingCPUCluster's job loop. A CPU is idle or busy with one job, as submitJob leaves it. The job
+# is a request the crafting grid posted for an item, and the CPU turns it into the recipe the recipe
+# index names for that output, because the reference reads the recipe from an encoded pattern and
+# the host has no pattern item model yet; the molecular assembler substitutes a vanilla recipe the
+# same way. The cluster charges the byte total the reference's CraftingJob would (8 per item type
+# plus one per craft), extracts each craft's inputs through the network item service, inserts the
+# output back and counts the delivered output against the request. The co-processor count plus one
+# bounds the crafts started in a tick over the reference's three-tick window, and a craft pays its
+# input count in grid power, which arrives as the core node's fill.
+local _schedule(store: Store, slot: number) {
+    key: string = _box_key()
+    if store.list_size(key) == 0 {
+        return
+    }
+    credit: number = me.get_saved_number("cpu_credit")
+    fill: number = store.get_number(_fill_key(slot))
+    if fill > 0 {
+        credit = credit + fill
+        store.set_number(_fill_key(slot), 0.0)
+    }
+    _finish_ops(store, key)
+    if store.get_list_number(key, 0, "busy") == 0 {
+        _claim(store, key, slot)
+    }
+    if store.get_list_number(key, 0, "busy") != 0 {
+        credit = _run(store, key, credit)
+    }
+    me.set_saved_number("cpu_credit", credit)
+    _publish_draw(store, key, slot, credit)
+}
+
+# Uses the answers to last tick's requests. A craft whose inputs were only partly extracted puts
+# them back and waits, which is the reference putting its crafting grid back when a pattern cannot
+# be built. A delivered output counts against the request; the rest goes back as a new insert.
+local _finish_ops(store: Store, key: string) {
+    ops: string = _ops_key(key)
+    index: number = 0
+    while index < store.list_size(ops) {
+        tag: number = store.get_list_number(ops, index, "tag")
+        if store.get_list_number(ops, index, "stage") == 0 {
+            reqs: string = _req_key(key, tag)
+            ready: bool = true
+            enough: bool = true
+            i: number = 0
+            while i < store.list_size(reqs) {
+                request: number = store.get_list_number(reqs, i, "tag")
+                if store.get_number(_res_key("res_done", request)) == 0 {
+                    ready = false
+                    break
+                }
+                if store.get_number(_res_key("res_ext", request)) < store.get_list_number(reqs, i, "count") {
+                    enough = false
+                }
+                i = i + 1
+            }
+            if not ready {
+                index = index + 1
+                continue
+            }
+            if enough {
+                output: number = _next_tag(store)
+                item_opt: Option[Item] = store.get_list_item(key, 0, "job_item")
+                if item_opt.has() {
+                    _post_insert(store, store.get_list_text(key, 0, "job_grid"), item_opt.unwrap(), store.get_list_number(key, 0, "job_damage"), store.get_list_number(ops, index, "pending"), output)
+                }
+                store.set_list_number(ops, index, "stage", 1)
+                store.set_list_number(ops, index, "out_tag", output)
+                index = index + 1
+            } else {
+                _put_back(store, store.get_list_text(key, 0, "job_grid"), reqs)
+                store.remove(reqs)
+                store.list_remove(ops, index)
+            }
+        } else {
+            output: number = store.get_list_number(ops, index, "out_tag")
+            if store.get_number(_res_key("res_done", output)) == 0 {
+                index = index + 1
+                continue
+            }
+            inserted: number = store.get_number(_res_key("res_ins", output))
+            left: number = store.get_list_number(ops, index, "pending") - inserted
+            if left < 0 {
+                left = 0
+            }
+            remaining: number = store.get_list_number(key, 0, "job_count") - inserted
+            if remaining < 0 {
+                remaining = 0
+            }
+            store.set_list_number(key, 0, "job_count", remaining)
+            store.set_list_number(key, 0, "job_done", store.get_list_number(key, 0, "job_done") + inserted)
+            if left > 0 {
+                retry: number = _next_tag(store)
+                item_opt: Option[Item] = store.get_list_item(key, 0, "job_item")
+                if item_opt.has() {
+                    _post_insert(store, store.get_list_text(key, 0, "job_grid"), item_opt.unwrap(), store.get_list_number(key, 0, "job_damage"), left, retry)
+                }
+                store.set_list_number(ops, index, "out_tag", retry)
+                store.set_list_number(ops, index, "pending", left)
+                index = index + 1
+            } else {
+                store.list_remove(ops, index)
+            }
+        }
+    }
+    if store.get_list_number(key, 0, "busy") != 0 and store.get_list_number(key, 0, "job_count") <= 0 {
+        _cancel_job(store, key)
+    }
+}
+
+# CraftingGridCache.getCraftingCPU: the CPU takes the grid's first open request when it is active
+# and its storage holds the job's byte total. A request no recipe can make is dropped, because no
+# CPU will ever take it; one whose byte total is too large stays for a bigger CPU.
+local _claim(store: Store, key: string, slot: number) {
+    grid: string = store.get_list_text("nodes", slot, "grid")
+    if grid == "" or store.get_list_number("nodes", slot, "active") == 0 {
+        return
+    }
+    index: number = 0
+    while index < store.list_size("craft_request") {
+        if store.get_list_text("craft_request", index, "grid") == grid {
+            item_opt: Option[Item] = store.get_list_item("craft_request", index, "item")
+            count: number = store.get_list_number("craft_request", index, "count")
+            damage: number = store.get_list_number("craft_request", index, "damage")
+            if item_opt.has() and count > 0 {
+                if _begin(store, key, grid, item_opt.unwrap(), damage, count) {
+                    store.list_remove("craft_request", index)
+                    return
+                }
+                if store.list_size("craft_result") > 0 and store.get_list_number("craft_result", 0, "status") == 0 {
+                    store.list_remove("craft_request", index)
+                    return
+                }
+            }
+        }
+        index = index + 1
+    }
+}
+
+# CraftingCPUCluster.submitJob: no job while busy, and the recipe's byte total must fit the box's
+# storage. The inputs are the recipe's cells, one item each, and the output its result slot.
+local _begin(store: Store, key: string, grid: string, item: Item, damage: number, count: number) bool {
+    category: number = _crafting_category()
+    if category < 0 {
+        _result(store, item, damage, 0)
+        return false
+    }
+    recipe: number = recipe_index_for(category, item, 0, false)
+    if recipe < 0 {
+        _result(store, item, damage, 0)
+        return false
+    }
+    out: number = recipe_slot_amount(category, recipe, 9)
+    if out <= 0 {
+        _result(store, item, damage, 0)
+        return false
+    }
+    crafts: number = Math.ceil(count / out)
+    if store.get_list_number(key, 0, "bytes") < 8 + 8 * _input_types(category, recipe) + crafts {
+        _result(store, item, damage, 2)
+        return false
+    }
+    _cancel_job(store, key)
+    _fill_inputs(store, key, category, recipe, grid)
+    store.set_list_number(key, 0, "busy", 1)
+    store.set_list_number(key, 0, "job_live", 1)
+    store.set_list_number(key, 0, "job_count", count)
+    store.set_list_number(key, 0, "job_crafts", crafts)
+    store.set_list_number(key, 0, "job_started", 0)
+    store.set_list_number(key, 0, "job_done", 0)
+    store.set_list_number(key, 0, "job_out", out)
+    store.set_list_item(key, 0, "job_item", item)
+    store.set_list_number(key, 0, "job_damage", damage)
+    store.set_list_text(key, 0, "job_grid", grid)
+    store.set_list_number(key, 0, "used_0", 0)
+    store.set_list_number(key, 0, "used_1", 0)
+    store.set_list_number(key, 0, "used_2", 0)
+    _result(store, item, damage, 1)
+    return true
+}
+
+# Starts what the operation budget and the power credit allow. The reference extracts a craft's
+# whole input count in AE when it pushes a pattern, and starts no more than the co-processors plus
+# one operations a tick, less what the last two ticks used.
+local _run(store: Store, key: string, credit: number) number {
+    grid: string = store.get_list_text(key, 0, "job_grid")
+    budget: number = _budget(store, key)
+    cost: number = _cost(store, key)
+    started: number = 0
+    while started < budget {
+        if store.get_list_number(key, 0, "job_started") >= store.get_list_number(key, 0, "job_crafts") {
+            break
+        }
+        if not _has_inputs(store, key, grid) {
+            break
+        }
+        if credit < cost {
+            break
+        }
+        _start_op(store, key)
+        credit = credit - cost
+        started = started + 1
+    }
+    store.set_list_number(key, 0, "used_2", store.get_list_number(key, 0, "used_1"))
+    store.set_list_number(key, 0, "used_1", store.get_list_number(key, 0, "used_0"))
+    store.set_list_number(key, 0, "used_0", started)
+    return credit
+}
+
+# Queues one craft: an extract request per input item, and the op row that joins them.
+local _start_op(store: Store, key: string) {
+    grid: string = store.get_list_text(key, 0, "job_grid")
+    tag: number = _next_tag(store)
+    ops: string = _ops_key(key)
+    at: number = store.list_append(ops)
+    store.set_list_number(ops, at, "tag", tag)
+    store.set_list_number(ops, at, "stage", 0)
+    store.set_list_number(ops, at, "pending", store.get_list_number(key, 0, "job_out"))
+    reqs: string = _req_key(key, tag)
+    store.remove(reqs)
+    inputs: string = _inputs_key(key)
+    index: number = 0
+    while index < store.list_size(inputs) {
+        item_opt: Option[Item] = store.get_list_item(inputs, index, "item")
+        if item_opt.has() {
+            damage: number = store.get_list_number(inputs, index, "damage")
+            count: number = store.get_list_number(inputs, index, "count")
+            request: number = _next_tag(store)
+            _post_extract(store, grid, item_opt.unwrap(), damage, count, request)
+            row: number = store.list_append(reqs)
+            store.set_list_number(reqs, row, "tag", request)
+            store.set_list_item(reqs, row, "item", item_opt.unwrap())
+            store.set_list_number(reqs, row, "damage", damage)
+            store.set_list_number(reqs, row, "count", count)
+        }
+        index = index + 1
+    }
+    store.set_list_number(key, 0, "job_started", store.get_list_number(key, 0, "job_started") + 1)
+}
+
+# Whether the network's item inventory holds every input, past what the crafts already in flight
+# will take, so a start never asks for stock that another op has claimed.
+local _has_inputs(store: Store, key: string, grid: string) bool {
+    if grid == "" {
+        return false
+    }
+    in_flight: number = store.list_size(_ops_key(key))
+    inputs: string = _inputs_key(key)
+    index: number = 0
+    while index < store.list_size(inputs) {
+        item_opt: Option[Item] = store.get_list_item(inputs, index, "item")
+        need: number = store.get_list_number(inputs, index, "count")
+        if item_opt.has() and need > 0 {
+            damage: number = store.get_list_number(inputs, index, "damage")
+            if _inventory(store, grid, item_opt.unwrap(), damage) - in_flight * need < need {
+                return false
+            }
+        }
+        index = index + 1
+    }
+    return true
+}
+
+local _inventory(store: Store, grid: string, item: Item, damage: number) number {
+    key: string = String.concat("inventory/", grid)
+    total: number = 0
+    index: number = 0
+    count: number = store.list_size(key)
+    while index < count {
+        item_opt: Option[Item] = store.get_list_item(key, index, "item")
+        if item_opt.has() and equals(item_opt.unwrap(), item) and store.get_list_number(key, index, "damage") == damage {
+            total = total + store.get_list_number(key, index, "count")
+        }
+        index = index + 1
+    }
+    return total
+}
+
+local _put_back(store: Store, grid: string, reqs: string) {
+    index: number = 0
+    while index < store.list_size(reqs) {
+        request: number = store.get_list_number(reqs, index, "tag")
+        got: number = store.get_number(_res_key("res_ext", request))
+        if got > 0 {
+            item_opt: Option[Item] = store.get_list_item(reqs, index, "item")
+            if item_opt.has() {
+                damage: number = store.get_list_number(reqs, index, "damage")
+                _post_insert(store, grid, item_opt.unwrap(), damage, got, _next_tag(store))
+            }
+        }
+        index = index + 1
+    }
+}
+
+local _publish_draw(store: Store, key: string, slot: number, credit: number) {
+    draw: number = 0.0
+    if store.get_list_number(key, 0, "busy") != 0 {
+        left: number = store.get_list_number(key, 0, "job_crafts") - store.get_list_number(key, 0, "job_started")
+        if left > 0 {
+            want: number = Math.min(left, _budget(store, key) + 1) * _cost(store, key)
+            draw = want - credit
+            if draw < 0 {
+                draw = 0.0
+            }
+        }
+    }
+    store.set_number(_draw_key(slot), draw)
+}
+
+# TileCraftingMonitorTile.setJob: the monitor shows the job's output and how much of it is still
+# owed, synced to the client only when either changes.
+local _monitor(store: Store) {
+    key: string = _box_key()
+    live: number = me.get_saved_number("monitor_live")
+    if store.list_size(key) == 0 or store.get_list_number(key, 0, "busy") == 0 {
+        if live != 0 {
+            me.set_saved_number("monitor_live", 0)
+            me.set_saved_number("monitor_count", 0)
+            if me.get_saved_list_size("monitor_job") > 0 {
+                me.remove_saved_list_record("monitor_job", 0)
+            }
+        }
+        return
+    }
+    count: number = store.get_list_number(key, 0, "job_count")
+    item_opt: Option[Item] = store.get_list_item(key, 0, "job_item")
+    if not item_opt.has() {
+        return
+    }
+    if me.get_saved_list_size("monitor_job") > 0 {
+        shown: Option[Item] = me.get_saved_list_item("monitor_job", 0)
+        if shown.has() and equals(shown.unwrap(), item_opt.unwrap()) and me.get_saved_number("monitor_count") == count {
+            return
+        }
+    }
+    me.set_saved_number("monitor_live", 1)
+    me.set_saved_number("monitor_count", count)
+    if me.get_saved_list_size("monitor_job") == 0 {
+        me.append_saved_list_record("monitor_job")
+    }
+    me.set_saved_list_item("monitor_job", 0, item_opt.unwrap())
+    me.set_saved_list_number("monitor_job", 0, "count", count)
+}
+
+local _cancel_job(store: Store, key: string) {
+    ops: string = _ops_key(key)
+    index: number = 0
+    while index < store.list_size(ops) {
+        store.remove(_req_key(key, store.get_list_number(ops, index, "tag")))
+        index = index + 1
+    }
+    store.remove(ops)
+    store.remove(_inputs_key(key))
+    store.set_list_number(key, 0, "busy", 0)
+    store.set_list_number(key, 0, "job_live", 0)
+    store.set_list_number(key, 0, "job_started", 0)
+    store.set_list_number(key, 0, "job_crafts", 0)
+    store.set_list_number(key, 0, "job_count", 0)
+}
+
+local _budget(store: Store, key: string) number {
+    used: number = store.get_list_number(key, 0, "used_0") + store.get_list_number(key, 0, "used_1") + store.get_list_number(key, 0, "used_2")
+    budget: number = store.get_list_number(key, 0, "coprocessors") + 1 - used
+    if budget < 0 {
+        return 0
+    }
+    return budget
+}
+
+local _cost(store: Store, key: string) number {
+    inputs: string = _inputs_key(key)
+    total: number = 0
+    index: number = 0
+    while index < store.list_size(inputs) {
+        total = total + store.get_list_number(inputs, index, "count")
+        index = index + 1
+    }
+    return total
+}
+
+local _crafting_category() number {
+    index: number = 0
+    count: number = recipe_category_count()
+    while index < count {
+        if recipe_category_kind(index) == "crafting" {
+            return index
+        }
+        index = index + 1
+    }
+    return -1
+}
+
+local _input_types(category: number, recipe: number) number {
+    types: number = 0
+    slot: number = 0
+    while slot < 9 {
+        if recipe_slot_item_count(category, recipe, slot) > 0 {
+            types = types + 1
+        }
+        slot = slot + 1
+    }
+    return types
+}
+
+# The job's condensed input list: one row per item, mirrored from the recipe's cells. A cell with
+# alternatives takes the first one the network holds, which is how the port reads a pattern's
+# fixed item out of the recipe index.
+local _fill_inputs(store: Store, key: string, category: number, recipe: number, grid: string) {
+    inputs: string = _inputs_key(key)
+    store.remove(inputs)
+    slot: number = 0
+    while slot < 9 {
+        alternatives: number = recipe_slot_item_count(category, recipe, slot)
+        if alternatives > 0 {
+            pick: number = _pick(store, grid, category, recipe, slot, alternatives)
+            item: Item = recipe_slot_item(category, recipe, slot, pick)
+            amount: number = recipe_slot_amount(category, recipe, slot)
+            if amount <= 0 {
+                amount = 1
+            }
+            _input_add(store, inputs, item, 0, amount)
+        }
+        slot = slot + 1
+    }
+}
+
+local _pick(store: Store, grid: string, category: number, recipe: number, slot: number, alternatives: number) number {
+    index: number = 0
+    while index < alternatives {
+        item: Item = recipe_slot_item(category, recipe, slot, index)
+        if _inventory(store, grid, item, 0) > 0 {
+            return index
+        }
+        index = index + 1
+    }
+    return 0
+}
+
+local _input_add(store: Store, key: string, item: Item, damage: number, count: number) {
+    index: number = 0
+    while index < store.list_size(key) {
+        item_opt: Option[Item] = store.get_list_item(key, index, "item")
+        if item_opt.has() and equals(item_opt.unwrap(), item) and store.get_list_number(key, index, "damage") == damage {
+            store.set_list_number(key, index, "count", store.get_list_number(key, index, "count") + count)
+            return
+        }
+        index = index + 1
+    }
+    at: number = store.list_append(key)
+    store.set_list_item(key, at, "item", item)
+    store.set_list_number(key, at, "damage", damage)
+    store.set_list_number(key, at, "count", count)
+}
+
+local _result(store: Store, item: Item, damage: number, status: number) {
+    store.remove("craft_result")
+    at: number = store.list_append("craft_result")
+    store.set_list_item("craft_result", at, "item", item)
+    store.set_list_number("craft_result", at, "damage", damage)
+    store.set_list_number("craft_result", at, "status", status)
+}
+
+local _post_extract(store: Store, grid: string, item: Item, damage: number, count: number, tag: number) {
+    at: number = store.list_append("request")
+    store.set_list_text("request", at, "grid", grid)
+    store.set_list_item("request", at, "item", item)
+    store.set_list_number("request", at, "damage", damage)
+    store.set_list_number("request", at, "count", count)
+    store.set_list_number("request", at, "extract", 1)
+    store.set_list_number("request", at, "tag", tag)
+}
+
+local _post_insert(store: Store, grid: string, item: Item, damage: number, count: number, tag: number) {
+    at: number = store.list_append("request")
+    store.set_list_text("request", at, "grid", grid)
+    store.set_list_item("request", at, "item", item)
+    store.set_list_number("request", at, "damage", damage)
+    store.set_list_number("request", at, "count", count)
+    store.set_list_number("request", at, "extract", 0)
+    store.set_list_number("request", at, "tag", tag)
+}
+
+local _next_tag(store: Store) number {
+    tag: number = store.get_number("next_tag") + 1
+    store.set_number("next_tag", tag)
+    return tag
+}
+
+local _box_key() string {
+    dim: string = me.level().dimension()
+    x: number = me.get_saved_number("box_min_x")
+    y: number = me.get_saved_number("box_min_y")
+    z: number = me.get_saved_number("box_min_z")
+    return _cpu_key(dim, x, y, z)
+}
+
+local _inputs_key(key: string) string {
+    return String.concat("cpu_in/", key)
+}
+
+local _ops_key(key: string) string {
+    return String.concat("cpu_ops/", key)
+}
+
+local _req_key(key: string, tag: number) string {
+    prefix: string = String.concat("cpu_req/", key)
+    prefix = String.concat(prefix, "/")
+    return String.concat(prefix, String.from_number(tag))
+}
+
+local _res_key(prefix: string, tag: number) string {
+    key: string = String.concat(prefix, "/")
+    return String.concat(key, String.from_number(tag))
+}
+
+local _draw_key(slot: number) string {
+    return String.concat("draw/", String.from_number(slot))
+}
+
+local _fill_key(slot: number) string {
+    return String.concat("fill/", String.from_number(slot))
 }

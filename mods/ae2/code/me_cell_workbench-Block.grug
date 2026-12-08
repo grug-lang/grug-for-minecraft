@@ -1,7 +1,23 @@
-# Cell Workbench (BlockCellWorkbench): inert registration for wave one, so the recipes and the later
-# waves have a name to use. Its behaviour, GUI and renderer land in a later wave.
+# Cell Workbench (#2439), BlockCellWorkbench: Material.iron with the reference's default hardness
+# 2.2. Its block entity synchronises the cell's partition with the workbench's config slots; the
+# block itself only carries the inventory and the placement.
 export init(ctx: BlockInitContext) {
     ctx.set_material("iron")
     ctx.set_hardness(2.2)
-    ctx.set_inventory_size(64)
+    ctx.set_block_entity(e"me_cell_workbench_entity")
+    # Slot 0 is the cell, 1 to 63 the config and 64 to 65 the cell's upgrade slots.
+    ctx.set_inventory_size(66)
+}
+
+# BlockCellWorkbench.onActivated opens GUI_CELL_WORKBENCH: a 176 by 251 screen titled
+# "Cell Workbench" with the player's inventory at 8, 169. Its cell, config and upgrade slots are
+# phase two, because the host's GUI builder has no machine slot entry.
+export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, player: Player) {
+    layout: GUI = gui(r"assets/grug/textures/gui/cellworkbench.png")
+    ink: Color = Color.rgb(64, 64, 64)
+    layout.add_text("Cell Workbench", 8, 6, ink)
+    layout.add_text("Inventory", 8, 158, ink)
+    layout.add_player_inventory(8, 169, 8, 227)
+    entity: BlockEntity = world.get_block_entity(x, y, z).unwrap()
+    layout.open(player, entity)
 }

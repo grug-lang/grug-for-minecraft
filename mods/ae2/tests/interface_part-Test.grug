@@ -1,10 +1,13 @@
 # PartInterface (#2439), from Applied Energistics 2 rv3-beta-6. Its DualityInterface keeps nine slots
-# inside the network's item storage and stocks each configured slot to the count its GUI sets,
-# pulling from the network, then pushes its slots into the machine the part faces. The reference's
-# patterns, crafting card and priority need the crafting CPU and an item-data model the host does not
-# have yet and are recorded as deviations.
+# inside the network's item storage and stocks each configured slot to the count its GUI sets, pulling
+# from the network. The stock is the interface's own inventory, which a neighbour pulls from: the
+# reference pushes only crafted pattern results (waitingToSend), never its stock, so a chest beside
+# the part stays empty. The network sees the stock through InterfaceInventory and can extract it. The
+# reference's patterns, crafting card and priority need the crafting CPU and an item-data model the
+# host does not have yet and are recorded as deviations.
 step: number = 0
 node: number = 0
+grid: string = ""
 
 export tick(ctx: TestTickContext) {
     level: Level = ctx.get_client_level()
@@ -38,17 +41,68 @@ export tick(ctx: TestTickContext) {
         ctx.not_done()
     } else if step == 1 {
         node = _slot(store, level, x + 1, y, z)
-        if store.get_list_number("nodes", node, "active") == 0 {
+        if store.get_list_number("nodes", node, "active") == 0 or _stored(store, node, 3) < 8 {
             ctx.not_done()
         } else {
+            grid = store.get_list_text("nodes", node, "grid")
+            ctx.assert(_stored(store, node, 3) == 8, "The interface should stock eight planks in its own slots.")
+            ctx.assert(_chest(ctx, level, x, y, z) == 0, "The interface should not push its stock into the chest.")
+            ctx.assert(_inventory(store, grid, "minecraft:oak_planks") == 8, "The network should see the interface's stock.")
+            _request(store, grid, "minecraft:oak_planks", 3, 1, 1)
             step = 2
             ctx.not_done()
         }
-    } else if _chest(ctx, level, x, y, z) < 8 {
-        ctx.not_done()
     } else {
-        ctx.assert(_chest(ctx, level, x, y, z) == 8, "The interface should have stocked and pushed eight planks into the chest.")
+        if store.get_list_number("request_result", 0, "extracted") != 3 {
+            ctx.not_done()
+        } else {
+            ctx.assert(_stored(store, node, 3) == 5, "Extracting three planks should leave five in the interface.")
+            ctx.assert(_chest(ctx, level, x, y, z) == 0, "An extraction should not move the stock into the chest.")
+        }
     }
+}
+
+local _stored(store: Store, slot: number, side: number) number {
+    key: string = String.concat("iface_slots/", String.from_number(slot))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(side))
+    total: number = 0
+    index: number = 0
+    count: number = store.list_size(key)
+    while index < count {
+        item_opt: Option[Item] = store.get_list_item(key, index, "item")
+        if item_opt.has() and equals(item_opt.unwrap(), item(resource_location("minecraft:oak_planks"))) {
+            total = total + store.get_list_number(key, index, "count")
+        }
+        index = index + 1
+    }
+    return total
+}
+
+local _inventory(store: Store, id: string, name: string) number {
+    key: string = String.concat("inventory/", id)
+    target: Item = item(resource_location(name))
+    total: number = 0
+    index: number = 0
+    count: number = store.list_size(key)
+    while index < count {
+        item_opt: Option[Item] = store.get_list_item(key, index, "item")
+        if item_opt.has() and equals(item_opt.unwrap(), target) {
+            total = total + store.get_list_number(key, index, "count")
+        }
+        index = index + 1
+    }
+    return total
+}
+
+local _request(store: Store, id: string, name: string, count: number, extract: number, tag: number) {
+    at: number = store.list_append("request")
+    store.set_list_text("request", at, "grid", id)
+    store.set_list_item("request", at, "item", item(resource_location(name)))
+    store.set_list_number("request", at, "damage", 0)
+    store.set_list_number("request", at, "count", count)
+    store.set_list_number("request", at, "extract", extract)
+    store.set_list_number("request", at, "tag", tag)
 }
 
 local _chest(ctx: TestTickContext, level: Level, x: number, y: number, z: number) number {

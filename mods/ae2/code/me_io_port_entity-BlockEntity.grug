@@ -1,0 +1,572 @@
+# The node an ME IO Port (#2439) registers with the ME network. TileIOPort is an AENetworkInvTile
+# with GridFlags.REQUIRE_CHANNEL, so the node needs a channel and carries eight; it stores no power
+# and draws nothing while idle. The reference connects it on every side and gives it the SMART cable
+# connection, which the port keeps. The node claims a slot in the store's node table on its first
+# init, writes its facts to that record and marks the graph dirty, so the root rebuilds the component
+# the port joined.
+# The port keeps the model below.
+# The port moves a cell's contents between the cell and the network: the default OperationMode.EMPTY
+# empties the input cell into the network, and OperationMode.FILL fills it from the network. It
+# processes the first non-empty input slot each tick, so one cell at a time, and moves up to 256
+# items times 2, 4 or 8 for one to three speed cards. When the cell matches the FullnessMode (empty
+# for EMPTY, full for FULL, always for HALF) the 256-item pass is over and the cell is moved from
+# its input slot to the first free output slot. The network side goes through the root's item service
+# (the request rows the buses use), because only main-Server.grug holds the grid's handlers: a batch
+# of requests posted for one tick's budget is answered on the next tick, and the port applies the
+# answers to the cell's own item data. That is one tick of latency and the reference's steady rate.
+# The port keeps the reference's cell byte arithmetic so a FILL pass asks the network only for what
+# the cell has room for, and an EMPTY pass subtracts only what the network took, which is the
+# reference putting the refused part back.
+# The three upgrade slots are the reference's speed and redstone cards; the port has no per-slot
+# upgrade inventory, so the two counts and the redstone mode are saved numbers the GUI writes in
+# phase two, the same shape the inscriber's speed takes.
+export init(ctx: BlockEntityInitContext) {
+    if me.get_saved_number("io_init") == 0 {
+        me.set_saved_number("io_init", 1.0)
+        # OperationMode.EMPTY is the reference's default, and FullnessMode.EMPTY with it.
+        me.set_saved_number("io_operation", 1.0)
+        me.set_saved_number("io_fullness", 0.0)
+        me.set_saved_number("io_speed", 0.0)
+        me.set_saved_number("io_redstone", 0.0)
+        me.set_saved_number("io_rs_mode", 0.0)
+    }
+    ctx.set_insertable_slots(0, 5)
+    ctx.set_extractable_slots(6, 11)
+    _register()
+}
+
+# TileIOPort.tickingRequest. The reference sleeps when no input cell waits and is IDLE when the node
+# is inactive; the port ticks and returns at once in both cases. It works one input cell per tick.
+export tick() {
+    store: Store = me.get_store()
+    slot: number = _node_ready(store)
+    if slot < 0 {
+        return
+    }
+    if store.get_list_number("nodes", slot, "active") == 0 {
+        return
+    }
+    if not _enabled() {
+        return
+    }
+    items: number = 256.0 * _speed_factor()
+    _apply(store, items)
+    _post(store, slot, items)
+}
+
+# Whether an answered batch is waiting for the network. A batch is one record per item type the
+# port asked about, posted together and answered together by the root's service pass.
+local _apply(store: Store, items: number) {
+    moved: number = 0.0
+    pending: bool = false
+    while me.get_saved_list_size("io_pending") > 0 {
+        record: number = 0
+        tag: number = me.get_saved_list_number("io_pending", record, "tag")
+        if store.get_number(_res_key("res_done", tag)) == 0 {
+            pending = true
+            break
+        }
+        slot: number = me.get_saved_list_number("io_pending", record, "slot")
+        mode: number = me.get_saved_list_number("io_pending", record, "mode")
+        item_opt: Option[Item] = me.get_saved_list_item("io_pending", record)
+        damage: number = me.get_saved_list_number("io_pending", record, "damage")
+        took: number = 0.0
+        if item_opt.has() {
+            stack_opt: Option[ItemStack] = me.get_item_stack_in_slot(slot)
+            if stack_opt.has() {
+                bag: Store = stack_opt.unwrap().get_data()
+                if mode == 0 {
+                    took = store.get_number(_res_key("res_ins", tag))
+                    _cell_remove(bag, item_opt.unwrap(), damage, took)
+                } else {
+                    took = store.get_number(_res_key("res_ext", tag))
+                    _cell_add(bag, item_opt.unwrap(), damage, took)
+                }
+            }
+        }
+        moved = moved + took
+        me.remove_saved_list_record("io_pending", record)
+    }
+    if pending {
+        return
+    }
+    # The reference moves the cell on once the pass left budget unused and the cell matches the
+    # fullness mode. A cell with no request of its own (an empty cell to empty, or one already done
+    # for its mode) counts as having left the whole budget unused.
+    if items - moved <= 0 {
+        return
+    }
+    first: number = _first_input()
+    if first >= 0 and _should_move(first) {
+        _move_slot(first)
+    }
+}
+
+# The first input slot holding an item, 0 to 5, or -1.
+local _first_input() number {
+    slot: number = 0
+    while slot < 6 {
+        if me.get_item_in_slot(slot).has() {
+            return slot
+        }
+        slot = slot + 1
+    }
+    return -1
+}
+
+# Posts the request batch for one tick's budget. A non-cell in the input is not a cell to transfer,
+# so it is passed straight to the output, as the reference's getInv returning null does.
+local _post(store: Store, node: number, items: number) {
+    if me.get_saved_list_size("io_pending") > 0 {
+        return
+    }
+    slot: number = _first_input()
+    if slot < 0 {
+        return
+    }
+    cell_opt: Option[Item] = me.get_item_in_slot(slot)
+    if not cell_opt.has() {
+        return
+    }
+    kb: number = _cell_kb(cell_opt.unwrap())
+    if kb <= 0 {
+        _move_slot(slot)
+        return
+    }
+    stack_opt: Option[ItemStack] = me.get_item_stack_in_slot(slot)
+    if not stack_opt.has() {
+        return
+    }
+    grid: string = store.get_list_text("nodes", node, "grid")
+    if me.get_saved_number("io_operation") == 0 {
+        _post_fill(store, grid, slot, stack_opt.unwrap().get_data(), kb, items)
+    } else {
+        _post_empty(store, grid, slot, stack_opt.unwrap().get_data(), items)
+    }
+}
+
+# EMPTY: the cell's own rows are the source. One request per item type, with the tick's budget split
+# across the types in the cell's order, which is the reference's transferContents walking its list.
+local _post_empty(store: Store, grid: string, slot: number, bag: Store, items: number) {
+    budget: number = items
+    index: number = 0
+    count: number = bag.list_size("rows")
+    while index < count and budget > 0 {
+        item_opt: Option[Item] = bag.get_list_item("rows", index, "item")
+        stored: number = bag.get_list_number("rows", index, "count")
+        if item_opt.has() and stored > 0 {
+            ask: number = stored
+            if ask > budget {
+                ask = budget
+            }
+            _post_request(store, grid, slot, 0, item_opt.unwrap(), bag.get_list_number("rows", index, "damage"), ask)
+            budget = budget - ask
+        }
+        index = index + 1
+    }
+}
+
+# FILL: the grid's published item inventory is the source. One extract request per item type, only
+# as much as the cell has room for, so the network keeps what the cell cannot take.
+local _post_fill(store: Store, grid: string, slot: number, bag: Store, kb: number, items: number) {
+    budget: number = items
+    types: number = _cell_types(bag)
+    held: number = _cell_items(bag)
+    key: string = String.concat("inventory/", grid)
+    index: number = 0
+    count: number = store.list_size(key)
+    while index < count and budget > 0 {
+        item_opt: Option[Item] = store.get_list_item(key, index, "item")
+        stored: number = store.get_list_number(key, index, "count")
+        if item_opt.has() and stored > 0 {
+            damage: number = store.get_list_number(key, index, "damage")
+            found: bool = _cell_find(bag, item_opt.unwrap(), damage)
+            ask: number = Math.min(stored, _room_of(types, held, kb, found))
+            if ask > budget {
+                ask = budget
+            }
+            if ask > 0 {
+                _post_request(store, grid, slot, 1, item_opt.unwrap(), damage, ask)
+                budget = budget - ask
+                held = held + ask
+                if not found {
+                    types = types + 1
+                }
+            }
+        }
+        index = index + 1
+    }
+}
+
+local _post_request(store: Store, grid: string, slot: number, mode: number, item: Item, damage: number, count: number) {
+    tag: number = store.get_number("next_tag") + 1
+    store.set_number("next_tag", tag)
+    at: number = store.list_append("request")
+    store.set_list_text("request", at, "grid", grid)
+    store.set_list_item("request", at, "item", item)
+    store.set_list_number("request", at, "damage", damage)
+    store.set_list_number("request", at, "count", count)
+    store.set_list_number("request", at, "extract", mode)
+    store.set_list_number("request", at, "tag", tag)
+    record: number = me.append_saved_list_record("io_pending")
+    me.set_saved_list_number("io_pending", record, "slot", slot)
+    me.set_saved_list_number("io_pending", record, "tag", tag)
+    me.set_saved_list_number("io_pending", record, "mode", mode)
+    me.set_saved_list_item("io_pending", record, item)
+    me.set_saved_list_number("io_pending", record, "damage", damage)
+}
+
+# TileIOPort.isEnabled: with no redstone card the port always works; with one, HIGH_SIGNAL works
+# while powered and every other mode while unpowered, which is the reference's else arm.
+local _enabled() bool {
+    if me.get_saved_number("io_redstone") <= 0 {
+        return true
+    }
+    powered: bool = _powered()
+    if me.get_saved_number("io_rs_mode") == 2 {
+        return powered
+    }
+    return not powered
+}
+
+local _powered() bool {
+    pos: BlockPos = me.block_pos()
+    centre: Vec3 = pos.center()
+    x: number = Math.floor(centre.x())
+    y: number = Math.floor(centre.y())
+    z: number = Math.floor(centre.z())
+    return me.level().has_neighbor_signal(x, y, z)
+}
+
+# 256 items times 2, 4 or 8 for the reference's one to three speed cards.
+local _speed_factor() number {
+    speed: number = me.get_saved_number("io_speed")
+    if speed >= 3 {
+        return 8.0
+    }
+    if speed == 2 {
+        return 4.0
+    }
+    if speed == 1 {
+        return 2.0
+    }
+    return 1.0
+}
+
+# TileIOPort.shouldMove: HALF always moves the cell on, EMPTY moves an empty cell, and FULL moves a
+# cell that cannot take one more of its first item.
+local _should_move(slot: number) bool {
+    fullness: number = me.get_saved_number("io_fullness")
+    if fullness == 1 {
+        return true
+    }
+    stack_opt: Option[ItemStack] = me.get_item_stack_in_slot(slot)
+    if not stack_opt.has() {
+        return false
+    }
+    bag: Store = stack_opt.unwrap().get_data()
+    item_opt: Option[Item] = me.get_item_in_slot(slot)
+    if not item_opt.has() {
+        return false
+    }
+    kb: number = _cell_kb(item_opt.unwrap())
+    if fullness == 0 {
+        return _cell_empty(bag)
+    }
+    index: number = 0
+    count: number = bag.list_size("rows")
+    while index < count {
+        first_opt: Option[Item] = bag.get_list_item("rows", index, "item")
+        if first_opt.has() and bag.get_list_number("rows", index, "count") > 0 {
+            return _room(bag, kb, first_opt.unwrap(), bag.get_list_number("rows", index, "damage")) <= 0
+        }
+        index = index + 1
+    }
+    return false
+}
+
+# TileIOPort.moveSlot: the cell takes the first free output slot, and the input is cleared when it
+# fits. A full output row keeps the cell in the input, as addItems returning a stack does.
+local _move_slot(slot: number) bool {
+    stack_opt: Option[ItemStack] = me.get_item_stack_in_slot(slot)
+    if not stack_opt.has() {
+        return false
+    }
+    out: number = 6
+    while out < 12 {
+        if not me.get_item_in_slot(out).has() {
+            me.set_item_stack_in_slot(out, stack_opt.unwrap())
+            me.set_item_in_slot(slot, item(resource_location("minecraft:air")), 0)
+            return true
+        }
+        out = out + 1
+    }
+    return false
+}
+
+local _cell_empty(bag: Store) bool {
+    index: number = 0
+    count: number = bag.list_size("rows")
+    while index < count {
+        if bag.get_list_number("rows", index, "count") > 0 {
+            return false
+        }
+        index = index + 1
+    }
+    return true
+}
+
+# Whether this item is one of the storage cells, by its identity rather than its name, which a
+# script cannot read. The reference tells them apart by damage, so a grug port with one item per
+# size matches the item itself.
+local _cell_kb(item: Item) number {
+    if equals(item, item(resource_location("grug:me_storage_cell_1k"))) {
+        return 1
+    }
+    if equals(item, item(resource_location("grug:me_storage_cell_4k"))) {
+        return 4
+    }
+    if equals(item, item(resource_location("grug:me_storage_cell_16k"))) {
+        return 16
+    }
+    if equals(item, item(resource_location("grug:me_storage_cell_64k"))) {
+        return 64
+    }
+    return 0
+}
+
+local _room(bag: Store, kb: number, item: Item, damage: number) number {
+    found: bool = _cell_find(bag, item, damage)
+    return _room_of(_cell_types(bag), _cell_items(bag), kb, found)
+}
+
+# The same room from the cell's already counted types and items, so a batch of FILL requests for new
+# types is asked against the state the earlier requests in the batch will leave.
+local _room_of(types: number, items: number, kb: number, found: bool) number {
+    if kb <= 0 {
+        return 0
+    }
+    bpt: number = _per_type(kb)
+    total: number = kb * 1024
+    unused: number = _unused(items)
+    used: number = types * bpt + Math.floor((items + unused) / 8)
+    free: number = total - used
+    if free < 0 {
+        free = 0
+    }
+    if found {
+        return free * 8 + unused
+    }
+    type_room: number = Math.floor(free / bpt)
+    if 63 - types < type_room {
+        type_room = 63 - types
+    }
+    room: number = free * 8 + unused - bpt * 8
+    if type_room <= 0 or room <= 0 {
+        return 0
+    }
+    return room
+}
+
+# getBytesPerType for a cell of that many kilobytes.
+local _per_type(kb: number) number {
+    if kb >= 64 {
+        return 512
+    }
+    if kb >= 16 {
+        return 128
+    }
+    if kb >= 4 {
+        return 32
+    }
+    return 8
+}
+
+# The reference's getUnusedItemCount: the part of the last byte the item count does not fill.
+local _unused(count: number) number {
+    rest: number = count - Math.floor(count / 8) * 8
+    if rest == 0 {
+        return 0
+    }
+    return 8 - rest
+}
+
+# CellInventory.injectItems' room for one item: what the whole free space holds for a type the cell
+# already stores, and one type byte less for a new one, with a new type also needing a free type
+# slot. This is main-Server's _insert_cell arithmetic on the cell's own rows.
+local _cell_types(bag: Store) number {
+    types: number = 0
+    index: number = 0
+    count: number = bag.list_size("rows")
+    while index < count {
+        if bag.get_list_number("rows", index, "count") > 0 {
+            types = types + 1
+        }
+        index = index + 1
+    }
+    return types
+}
+
+local _cell_items(bag: Store) number {
+    items: number = 0
+    index: number = 0
+    count: number = bag.list_size("rows")
+    while index < count {
+        stored: number = bag.get_list_number("rows", index, "count")
+        if stored > 0 {
+            items = items + stored
+        }
+        index = index + 1
+    }
+    return items
+}
+
+local _cell_find(bag: Store, item: Item, damage: number) bool {
+    index: number = 0
+    count: number = bag.list_size("rows")
+    while index < count {
+        item_opt: Option[Item] = bag.get_list_item("rows", index, "item")
+        if bag.get_list_number("rows", index, "count") > 0 and item_opt.has() and equals(item_opt.unwrap(), item) and bag.get_list_number("rows", index, "damage") == damage {
+            return true
+        }
+        index = index + 1
+    }
+    return false
+}
+
+local _cell_remove(bag: Store, item: Item, damage: number, count: number) {
+    if count <= 0 {
+        return
+    }
+    index: number = 0
+    rows: number = bag.list_size("rows")
+    while index < rows {
+        item_opt: Option[Item] = bag.get_list_item("rows", index, "item")
+        if item_opt.has() and equals(item_opt.unwrap(), item) and bag.get_list_number("rows", index, "damage") == damage {
+            stored: number = bag.get_list_number("rows", index, "count")
+            take: number = Math.min(stored, count)
+            if stored - take > 0 {
+                bag.set_list_number("rows", index, "count", stored - take)
+            } else {
+                bag.list_remove("rows", index)
+            }
+            return
+        }
+        index = index + 1
+    }
+}
+
+local _cell_add(bag: Store, item: Item, damage: number, count: number) {
+    if count <= 0 {
+        return
+    }
+    index: number = 0
+    rows: number = bag.list_size("rows")
+    while index < rows {
+        item_opt: Option[Item] = bag.get_list_item("rows", index, "item")
+        if item_opt.has() and equals(item_opt.unwrap(), item) and bag.get_list_number("rows", index, "damage") == damage {
+            bag.set_list_number("rows", index, "count", bag.get_list_number("rows", index, "count") + count)
+            return
+        }
+        index = index + 1
+    }
+    at: number = bag.list_append("rows")
+    bag.set_list_item("rows", at, "item", item)
+    bag.set_list_number("rows", at, "damage", damage)
+    bag.set_list_number("rows", at, "count", count)
+}
+
+local _register() {
+    store: Store = me.get_store()
+    pos: BlockPos = me.block_pos()
+    centre: Vec3 = pos.center()
+    x: number = Math.floor(centre.x())
+    y: number = Math.floor(centre.y())
+    z: number = Math.floor(centre.z())
+    dim: string = me.level().dimension()
+    slot_plus_one: number = me.get_saved_number("node_slot")
+    slot: number = slot_plus_one - 1
+    if slot_plus_one == 0 {
+        slot = _claim_slot(store)
+        me.set_saved_number("node_slot", slot + 1)
+    }
+    store.set_list_number("nodes", slot, "alive", 1)
+    store.set_list_number("nodes", slot, "x", x)
+    store.set_list_number("nodes", slot, "y", y)
+    store.set_list_number("nodes", slot, "z", z)
+    store.set_list_text("nodes", slot, "dim", dim)
+    store.set_list_number("nodes", slot, "controller", 0)
+    store.set_list_number("nodes", slot, "require", 1)
+    store.set_list_number("nodes", slot, "colour", 16)
+    store.set_list_number("nodes", slot, "max_channels", 8)
+    store.set_list_number("nodes", slot, "sides", 63)
+    store.set_list_number("nodes", slot, "channels", 0)
+    store.set_list_number("nodes", slot, "active", 0)
+    store.set_list_number("nodes", slot, "cell_slots", 0)
+    store.set_list_number("nodes", slot, "cell_offset", 0)
+    store.set_number(_at_key(dim, x, y, z), slot + 1)
+    store.set_number("dirty", 1)
+}
+
+local _node_ready(store: Store) number {
+    pos: BlockPos = me.block_pos()
+    centre: Vec3 = pos.center()
+    x: number = Math.floor(centre.x())
+    y: number = Math.floor(centre.y())
+    z: number = Math.floor(centre.z())
+    present: Option[BlockEntity] = me.level().get_block_entity(x, y, z)
+    if not present.has() {
+        return -1
+    }
+    slot: number = me.get_saved_number("node_slot") - 1
+    if slot < 0 {
+        return -1
+    }
+    if store.get_list_number("nodes", slot, "loaded") == 0 {
+        store.set_number("dirty", 1)
+    }
+    store.set_list_number("nodes", slot, "loaded", 1)
+    store.set_number(_beat_key(slot), store.get_number("tick_no") + 1)
+    return slot
+}
+
+local _claim_slot(store: Store) number {
+    index: number = 0
+    count: number = store.list_size("nodes")
+    while index < count {
+        if store.get_list_number("nodes", index, "alive") == 0 {
+            return index
+        }
+        index = index + 1
+    }
+    slot: number = store.get_number("next_node")
+    store.set_number("next_node", slot + 1)
+    _grow(store, slot)
+    return slot
+}
+
+local _grow(store: Store, slot: number) {
+    while store.list_size("nodes") <= slot {
+        store.list_append("nodes")
+    }
+}
+
+local _res_key(prefix: string, tag: number) string {
+    key: string = String.concat(prefix, "/")
+    return String.concat(key, String.from_number(tag))
+}
+
+local _beat_key(slot: number) string {
+    key: string = String.concat("beat/", String.from_number(slot))
+    return key
+}
+
+local _at_key(dim: string, x: number, y: number, z: number) string {
+    key: string = String.concat("node/", dim)
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    return String.concat(key, String.from_number(z))
+}

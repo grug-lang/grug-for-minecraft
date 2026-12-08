@@ -33,6 +33,32 @@ export on_break(world: Level, x: number, y: number, z: number) {
     store.set_number("dirty", 1)
 }
 
+# BlockCraftingUnit.onActivated opens GUI_CRAFTING_CPU on a formed, active CPU: a 238 by 184
+# screen titled "Crafting Status" with no player inventory, because the screen shows the job a CPU is
+# running rather than slots a player fills. The host's GUI builder draws a fixed 176 by 166 panel and
+# no job text, so the size and the job list are phase two; this layout carries the reference's title
+# position and the panel the phase-two host work has to reach.
+export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, player: Player) {
+    entity_opt: Option[BlockEntity] = world.get_block_entity(x, y, z)
+    if not entity_opt.has() {
+        ctx.decline_use()
+        return
+    }
+    entity: BlockEntity = entity_opt.unwrap()
+    if entity.get_saved_number("formed") != 1 {
+        ctx.decline_use()
+        return
+    }
+    slot: number = entity.get_saved_number("node_slot") - 1
+    if slot >= 0 and entity.get_store().get_list_number("nodes", slot, "active") == 0 {
+        ctx.decline_use()
+        return
+    }
+    layout: GUI = gui(r"assets/grug/textures/gui/craftingcpu.png")
+    layout.add_text("Crafting Status", 8, 7, Color.rgb(64, 64, 64))
+    layout.open(player, entity)
+}
+
 local _at_key(dim: string, x: number, y: number, z: number) string {
     key: string = String.concat("node/", dim)
     key = String.concat(key, "/")

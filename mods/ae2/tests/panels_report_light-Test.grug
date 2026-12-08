@@ -1,0 +1,111 @@
+# PartPanel, PartSemiDarkPanel and PartDarkPanel, from Applied Energistics 2 rv3-beta-6 (#2439).
+# A panel is a report part that passes requireChannel false, so it needs no channel and draws one
+# sixteenth of a unit. Its face is a light source: AbstractPartReporting.getLightLevel lights it at
+# 15 while the network is powered and at 0 while it is not, where a monitor, which is no light
+# source, lights at 9. The three panels differ only in the brightness of the colour they draw, the
+# bright panel's white variant, the dark panel's medium variant and the semi-dark panel's average, so
+# each publishes its kind, its light level and a brightness variant. A node with a terminal on it
+# needs a channel, which two controllers that cannot reach each other take away: the grid is a
+# conflict and every part on it goes dark.
+step: number = 0
+off: number = 0
+on: number = 0
+wait: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    store: Store = ctx.get_store()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+
+    if step == 0 {
+        # The bus that stays powered: one controller, a Fluix cable and the three panels, with a
+        # terminal on its south side so the node needs the channel the controller gives it.
+        level.place_block(x, y, z + 4, "grug:me_controller")
+        level.place_block(x + 1, y, z + 4, "grug:me_cable_bus")
+        ctx.set_held_item(player, item(resource_location("grug:me_cable_glass_fluix")))
+        ctx.use_block(level, x + 1, y, z + 4)
+        _part(ctx, player, level, x + 1, y, z + 4, 0, "grug:me_bright_illuminated_panel")
+        _part(ctx, player, level, x + 1, y, z + 4, 1, "grug:me_illuminated_panel")
+        _part(ctx, player, level, x + 1, y, z + 4, 2, "grug:me_dark_illuminated_panel")
+        _part(ctx, player, level, x + 1, y, z + 4, 3, "grug:me_terminal")
+        # The bus that goes dark: one controller for now, and the same three panels and a terminal.
+        level.place_block(x, y, z, "grug:me_controller")
+        level.place_block(x + 1, y, z, "grug:me_cable_bus")
+        ctx.set_held_item(player, item(resource_location("grug:me_cable_glass_fluix")))
+        ctx.use_block(level, x + 1, y, z)
+        _part(ctx, player, level, x + 1, y, z, 0, "grug:me_bright_illuminated_panel")
+        _part(ctx, player, level, x + 1, y, z, 1, "grug:me_illuminated_panel")
+        _part(ctx, player, level, x + 1, y, z, 2, "grug:me_dark_illuminated_panel")
+        _part(ctx, player, level, x + 1, y, z, 3, "grug:me_terminal")
+        step = 1
+        ctx.not_done()
+    } else if step == 1 {
+        on = _slot(store, level, x + 1, y, z + 4)
+        off = _slot(store, level, x + 1, y, z)
+        if store.get_list_number("nodes", on, "active") == 0 or store.get_number(_key("panel_light", on, 2)) == 0 or store.get_number(_key("panel_light", off, 2)) == 0 {
+            ctx.not_done()
+        } else {
+            ctx.assert(store.get_list_number("nodes", on, "require") == 1, "The terminal alone should need one channel.")
+            ctx.assert(store.get_number(_idle_key(on)) == 0.6875, "A terminal draws half a unit and three panels a sixteenth each.")
+            _panel(ctx, store, on, 0, 15, 0)
+            _panel(ctx, store, on, 1, 16, 1)
+            _panel(ctx, store, on, 2, 17, 2)
+            ctx.assert(store.get_number(_key("panel_light", off, 2)) == 15, "A powered panel should light at 15.")
+            # A second controller beside the same cable cannot reach the first, so the grid is a
+            # conflict and gives its nodes no channel.
+            level.place_block(x + 2, y, z, "grug:me_controller")
+            ctx.notify_neighbors(level, x + 2, y, z)
+            ctx.notify_neighbors(level, x, y, z)
+            step = 2
+            ctx.not_done()
+        }
+    } else if step == 2 {
+        if store.get_number(_key("panel_light", off, 2)) != 0 and wait < 40 {
+            wait = wait + 1
+            ctx.not_done()
+        } else {
+            ctx.assert(wait < 40, "A conflicted grid should go dark in time.")
+            ctx.assert(store.get_number(_key("panel_light", off, 0)) == 0, "A panel on a conflicted grid should go dark.")
+            ctx.assert(store.get_number(_key("panel_kind", off, 2)) == 17, "A dark panel should keep its kind while it is dark.")
+            ctx.assert(store.get_number(_key("panel_light", on, 2)) == 15, "The other grid's panels should stay lit.")
+        }
+    }
+}
+
+local _part(ctx: TestTickContext, player: Player, level: Level, x: number, y: number, z: number, side: number, name: string) {
+    ctx.set_held_item(player, item(resource_location(name)))
+    ctx.use_block_face(level, x, y, z, side)
+}
+
+local _panel(ctx: TestTickContext, store: Store, node: number, side: number, kind: number, brightness: number) {
+    ctx.assert(store.get_number(_key("panel_kind", node, side)) == kind, "A panel should publish its kind.")
+    ctx.assert(store.get_number(_key("panel_light", node, side)) == 15, "A powered panel should light at 15.")
+    ctx.assert(store.get_number(_key("panel_brightness", node, side)) == brightness, "A panel should publish its brightness variant.")
+}
+
+local _key(prefix: string, node: number, side: number) string {
+    key: string = String.concat(prefix, "/")
+    key = String.concat(key, String.from_number(node))
+    key = String.concat(key, "/")
+    return String.concat(key, String.from_number(side))
+}
+
+local _slot(store: Store, level: Level, x: number, y: number, z: number) number {
+    dim: string = level.dimension()
+    key: string = String.concat("node/", dim)
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    return store.get_number(key) - 1
+}
+
+local _idle_key(slot: number) string {
+    return String.concat("idle/", String.from_number(slot))
+}

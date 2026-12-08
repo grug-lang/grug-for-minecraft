@@ -36,6 +36,19 @@ export on_break(world: Level, x: number, y: number, z: number) {
     store.set_number("dirty", 1)
 }
 
+# BlockInscriber.onActivated opens GUI_INSCRIBER: a 176 by 176 screen titled "Inscriber" with
+# the player's inventory at 8, 94. The four input slots, the output slot and the press bars are phase
+# two, because the host's GUI builder has no machine slot entry.
+export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, player: Player) {
+    layout: GUI = gui(r"assets/grug/textures/gui/inscriber.png")
+    ink: Color = Color.rgb(64, 64, 64)
+    layout.add_text("Inscriber", 8, 6, ink)
+    layout.add_text("Inventory", 8, 83, ink)
+    layout.add_player_inventory(8, 94, 8, 152)
+    entity: BlockEntity = world.get_block_entity(x, y, z).unwrap()
+    layout.open(player, entity)
+}
+
 local _at_key(dim: string, x: number, y: number, z: number) string {
     key: string = String.concat("node/", dim)
     key = String.concat(key, "/")

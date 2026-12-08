@@ -11,3 +11,16 @@ export init(ctx: BlockInitContext) {
     # TileMolecularAssembler.getInternalInventory is 9 + 2.
     ctx.set_inventory_size(11)
 }
+
+# BlockMolecularAssembler.onActivated opens GUI_MAC: a 176 by 197 screen titled "Molecular
+# Assembler" with the player's inventory at 8, 115. The three input slots and the progress bar are
+# phase two, the slots because the host's GUI builder has no machine slot entry.
+export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, player: Player) {
+    layout: GUI = gui(r"assets/grug/textures/gui/mac.png")
+    ink: Color = Color.rgb(64, 64, 64)
+    layout.add_text("Molecular Assembler", 8, 6, ink)
+    layout.add_text("Inventory", 8, 104, ink)
+    layout.add_player_inventory(8, 115, 8, 173)
+    entity: BlockEntity = world.get_block_entity(x, y, z).unwrap()
+    layout.open(player, entity)
+}
