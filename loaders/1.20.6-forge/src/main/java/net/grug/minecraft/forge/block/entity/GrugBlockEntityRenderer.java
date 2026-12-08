@@ -15,6 +15,7 @@ import net.grug.minecraft.grug.GrugItemDraw;
 import net.grug.minecraft.grug.GrugLiquidDraw;
 import net.grug.minecraft.grug.GrugModTreeDefect;
 import net.grug.minecraft.grug.GrugModelDraw;
+import net.grug.minecraft.grug.GrugRenderBounds;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.BiomeColors;
 import net.minecraft.client.renderer.LevelRenderer;
@@ -67,6 +68,20 @@ import java.util.Set;
         "draws during the game's frame, so it is coupled to the renderer rather than to grug")
 public class GrugBlockEntityRenderer implements BlockEntityRenderer<GrugBlockEntity> {
 
+    /**
+     * Whether the game draws this block entity outside its own section's visibility, which a block
+     * that declared {@code set_frame_render_bounds} asks for: the volume its {@code
+     * render_bounds()} declares may be in view while the block that draws it is not (#2453). The
+     * game adds such a block entity to its global list, which it tests against {@link
+     * GrugBlockEntity#getRenderBoundingBox()} on every frame instead of skipping a section that is
+     * out of view.
+     */
+    @Override
+    public boolean shouldRenderOffScreen(GrugBlockEntity blockEntity) {
+        return blockEntity.getBlockState().getBlock() instanceof GrugBlock grugBlock
+                && grugBlock.drawsFrameRenderBounds();
+    }
+
     @Override
     public void render(
             GrugBlockEntity blockEntity,
@@ -84,12 +99,31 @@ public class GrugBlockEntityRenderer implements BlockEntityRenderer<GrugBlockEnt
         // The camera is already interpolated for this frame, so its yaw is the direction the
         // player looks in without the partial tick being applied again here.
         float yaw = Minecraft.getInstance().gameRenderer.getMainCamera().getYRot();
-        GrugFrameGeometry geometry =
-                GrugBlockGeometry.drawFrame(
-                        blockEntity.getGrugEntityHandle(),
-                        blockEntity.getFrameRenderFnId(),
-                        partialTick,
-                        yaw);
+        GrugFrameGeometry geometry;
+        if (grugBlock.drawsFrameRenderBounds()) {
+            // The game culled this pass on the declared volume already, through
+            // getRenderBoundingBox(), so the view here only enforces that a declaration of nothing
+            // draws nothing: a union that is empty never runs the frame pass.
+            BlockPos pos = blockEntity.getBlockPos();
+            geometry =
+                    GrugBlockGeometry.drawFrame(
+                            blockEntity.getGrugEntityHandle(),
+                            blockEntity.getBoundsFnId(),
+                            blockEntity.getFrameRenderFnId(),
+                            partialTick,
+                            yaw,
+                            pos.getX(),
+                            pos.getY(),
+                            pos.getZ(),
+                            GrugRenderBounds.View.EVERYTHING);
+        } else {
+            geometry =
+                    GrugBlockGeometry.drawFrame(
+                            blockEntity.getGrugEntityHandle(),
+                            blockEntity.getFrameRenderFnId(),
+                            partialTick,
+                            yaw);
+        }
         if (geometry.draws().isEmpty()) return;
 
         for (GrugFrameDraw draw : geometry.draws()) {

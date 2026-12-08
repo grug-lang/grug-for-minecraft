@@ -102,6 +102,15 @@ public class GrugBlock extends Block implements EntityBlock {
     }
 
     /**
+     * Whether the block leaves the culling of its frame pass to the volumes its block entity's
+     * render_bounds() declares, declared by set_frame_render_bounds, rather than to the block's own
+     * position.
+     */
+    public boolean drawsFrameRenderBounds() {
+        return blockData().frameRenderBounds;
+    }
+
+    /**
      * Whether the custom geometry is drawn flat, declared by set_flat_lighting: no shade per side
      * and no smooth lighting.
      */
