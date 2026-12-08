@@ -30,11 +30,10 @@
 # pixel section for the measurements.
 
 # StationAPI is the loader this move does not reach: its box faces are drawn from its own stitched
-# atlas, where GrugSpritePadding gives the frame's sprite a border of its own edge, so the face's
-# edge sample is the sprite's own transparent edge and the wall shows through. Its capture stays
-# byte-identical to the b1 golden this change replaces, keeps (33,33,33) at (385,259), and differs
-# from b1's new (47,24,1) by that one texel. Its golden is its own capture, not a stale b1 one, and
-# the sheet move reaches only the loaders whose box faces read grug's sheet (#919).
+# atlas, where GrugSpritePadding gives the frame's sprite a border of its own edge. That border
+# samples the frame's own texel at (385,259), (47,24,1), so StationAPI renders the frame exactly as
+# b1 does and the two share the stationapi-named golden. The sheet move itself reaches only the
+# loaders whose box faces read grug's sheet (#919).
 frame: Option[BlockEntity] = Option.new()
 
 # Whether the wall and the frame's section have been meshed again from the settled light yet.
