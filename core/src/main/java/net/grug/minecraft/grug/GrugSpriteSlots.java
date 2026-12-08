@@ -18,13 +18,10 @@ import java.util.Map;
  * uploaded beside it, and the game's atlases are never written. A block face or an item icon names
  * the sheet it lives on, and the renderer binds that sheet for the face or icon it draws.
  *
- * <p>Each sheet is 256 tiles of 16 by 16, so slots 160 to 255 are usable. The game repaints a few
- * slots of {@code terrain.png} every frame with an animated texture (water, lava and their flowing
- * frames), and those ten slots are skipped on every sheet so a grug sprite never has to be
- * re-uploaded to stay the animated tile: a block's texture on tile 205 would be painted over by
- * water on the game's own sheet, and a sheet laid out the same way keeps that arithmetic simple. A
- * block sheet therefore holds 86 sprites and an item sheet 96, because nothing animates the item
- * grid.
+ * <p>Each sheet is 256 tiles of 16 by 16, so slots 160 to 255 are usable, 96 per sheet. The game
+ * repaints some slots of {@code terrain.png} every frame with an animated texture, but it does that
+ * through the game's own atlas and never through a grug sheet, so no slot has to be skipped here
+ * and a sheet holds 96 sprites whatever the game animates.
  *
  * <p>When a sheet is full the allocator spills to the next one, so a pack with more distinct
  * textures than one sheet holds still registers rather than failing (#3035). A cap keeps the
@@ -43,45 +40,15 @@ public final class GrugSpriteSlots {
     /**
      * How many sheets a kind may spill onto before the allocator refuses.
      *
-     * <p>Eight sheets hold 688 block sprites or 768 item icons, far more than any pack this
-     * repository ships, so a pack that reaches the cap is genuinely over-large and the recorded
-     * shortage is the right answer (#1858). The cap also keeps a bug that allocates in a loop from
-     * creating sheets forever.
+     * <p>Eight sheets hold 768 sprites of either kind, far more than any pack this repository
+     * ships, so a pack that reaches the cap is genuinely over-large and the recorded shortage is
+     * the right answer (#1858). The cap also keeps a bug that allocates in a loop from creating
+     * sheets forever.
      */
     public static final int MAX_SHEETS = 8;
 
     @GrugGenerated("utility class: never instantiated")
     private GrugSpriteSlots() {}
-
-    /** Whether the game animates this terrain.png slot, which a grug sprite must not use. */
-    public static boolean isAnimated(int slot) {
-        // The flowing frames are replicated over a 2x2 block of tiles: 206 covers 206, 207, 222
-        // and 223, and 238 covers 238, 239, 254 and 255.
-        switch (slot) {
-            case 205:
-            case 206:
-            case 207:
-            case 222:
-            case 223:
-            case 237:
-            case 238:
-            case 239:
-            case 254:
-            case 255:
-                return true;
-            default:
-                return false;
-        }
-    }
-
-    /** The first slot at or after {@code slot} that the game does not animate. */
-    public static int firstUsable(int slot) {
-        int result = slot;
-        while (isAnimated(result)) {
-            result++;
-        }
-        return result;
-    }
 
     /** One slot of one grug sheet: the sheet a renderer binds, and the tile index within it. */
     public static final class Slot {
@@ -122,46 +89,37 @@ public final class GrugSpriteSlots {
     }
 
     /**
-     * Hands out one (sheet, index) pair after another, skipping the slots the game repaints in
-     * place and spilling to the next sheet when one is full, so a loader keeps no counter of its
-     * own to get wrong.
+     * Hands out one (sheet, index) pair after another and spills to the next sheet when one is
+     * full, so a loader keeps no counter of its own to get wrong.
      */
     public static final class Allocator {
         private final String kind;
         private final int first;
-        private final boolean skipsAnimated;
         private int sheet;
         private int cursor;
 
-        /** An allocator for a block sheet, which skips the slots the game animates. */
+        /** An allocator for a block sheet. */
         public Allocator(int first) {
-            this("block sheet", first, true);
+            this("block sheet", first);
         }
 
-        private Allocator(String kind, int first, boolean skipsAnimated) {
+        private Allocator(String kind, int first) {
             this.kind = kind;
             this.first = first;
-            this.skipsAnimated = skipsAnimated;
             this.sheet = 0;
             this.cursor = first;
         }
 
-        /**
-         * An allocator for an item sheet, whose slots the game never repaints, so every one of them
-         * is usable.
-         */
+        /** An allocator for an item sheet. */
         public static Allocator items(int first) {
-            return new Allocator("item sheet", first, false);
+            return new Allocator("item sheet", first);
         }
 
         /** The next usable slot, or a refusal once every sheet up to the cap is full. */
         public Slot next() {
             while (sheet < MAX_SHEETS) {
-                while (cursor <= LAST_SLOT) {
-                    int index = cursor++;
-                    if (!skipsAnimated || !isAnimated(index)) {
-                        return new Slot(sheet, index);
-                    }
+                if (cursor <= LAST_SLOT) {
+                    return new Slot(sheet, cursor++);
                 }
                 sheet++;
                 cursor = first;
@@ -173,9 +131,7 @@ public final class GrugSpriteSlots {
                             + kind
                             + "s for a grug sprite: every slot from "
                             + first
-                            + " on is taken"
-                            + (skipsAnimated ? " or animated by the game" : "")
-                            + ".");
+                            + " on is taken.");
         }
 
         /** How many usable slots the allocator has not handed out yet, on every sheet left. */
@@ -189,11 +145,7 @@ public final class GrugSpriteSlots {
 
         /** How many usable slots one sheet holds from {@code from} to its last slot. */
         private int slotsFrom(int from) {
-            int slots = 0;
-            for (int index = from; index <= LAST_SLOT; index++) {
-                if (!skipsAnimated || !isAnimated(index)) slots++;
-            }
-            return slots;
+            return from > LAST_SLOT ? 0 : LAST_SLOT - from + 1;
         }
 
         /**

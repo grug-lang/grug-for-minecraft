@@ -16,6 +16,18 @@
 # five the face is 22.4 pixels across, so no border lands on a pixel border. The camera's distance
 # to the wall behind is unchanged, and the shared wooden_pipe_three_arms crop still holds the whole
 # plus with room to spare, so the crop was not re-derived.
+
+# Moving the sprite onto grug's own sheet moved one texel at the top edge of the horizontal arm, one
+# pixel above the row the same wooden face already covers in both captures: a1 changed (359,259)
+# from (37,37,37) to (56,28,2), and b1 (385,259) from (33,33,33) to (47,24,1). frame.png holds only
+# transparency and (255,128,8), so the new pixel is the frame's own texel under that face's light
+# (0.220 on a1, 0.184 on b1), while the old grey is not a frame colour at all: it is the vanilla tile
+# the shared terrain.png held just outside the sprite's slot, which the face's top edge sampled, and
+# which the old write did not replace. On grug's own sheet that neighbour is an unused, transparent
+# tile, so the fragment is discarded and the arm's own face behind it shows. The old pixel was the
+# vanilla tile, the new one is the frame, and no vanilla block is painted (#3035, the same atlas edge
+# GrugSpritePadding pads on StationAPI where a 16 by 16 grid cannot, #919). See the pull request's
+# pixel section for the measurements.
 frame: Option[BlockEntity] = Option.new()
 
 # Whether the wall and the frame's section have been meshed again from the settled light yet.
