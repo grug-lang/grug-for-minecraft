@@ -428,6 +428,15 @@ public class Grug125ServerAdapter extends Grug125Adapter {
     }
 
     /**
+     * How much health this run has put back on the test player, which {@code
+     * TestTickContext.healed_health} reports so a test can prove a travel cost the player nothing.
+     */
+    @Override
+    public int healedHealthForTest() {
+        return GrugServerRun.healedHealth();
+    }
+
+    /**
      * Whether the server's operator list holds the player, which is the game's own check. A
      * dedicated server has no singleplayer owner, so the list is the whole answer (#1331).
      */

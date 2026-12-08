@@ -1,0 +1,95 @@
+# Repeats a real dimension travel many times and asserts that no arrival cost the test player
+# health (#2516). The 1.2.5 dedicated leg once ended a whole run after a travel with "FAIL the test
+# player is gone (health 0, dead false)", and the same run had already healed 14 health, so an
+# arrival's fall can hurt the player badly enough to kill them. One travel is a race between the
+# joined client's respawn moves and the server's hold, so this test travels often inside one test:
+# a travel that hurts the player is caught here, with the number it cost, instead of in the middle
+# of an unrelated test.
+# TestTickContext.healed_health is how the damage is visible at all. The 1.2.5 runner heals the
+# player before every test tick, so reading the player's health from a test can only ever see a
+# full player; what it must not do is heal anything. A loader whose runner does not heal between
+# ticks answers 0 there, so this test only travels on the 1.2.5 dedicated leg and passes at once on
+# every other leg.
+# Each travel gets its own arrival window, because world_settled is remembered for the world
+# revision it answered at and a travel changes neither that revision nor the screen, so asking it
+# again can answer from the memo before the joined client has loaded the destination. The burst is
+# what the window waits for: in the failing run a move over the ten-block limit was read about
+# three seconds after the travel, when the client had loaded the destination and reported where it
+# had spawned there, and the run's only measured burst arrived 2.9 s after the last travel of a
+# control run, just past a two-second window. A window shorter than that does not hold the test in
+# the arrival the burst lands in, and the travel after it interrupts the client's load; 3.5 s holds
+# every arrival past its burst. The 8 s portal countdown set_dimension waits out is not needed
+# here: each travel re-primes the cooldown, so the arrival portal cannot pull the player back
+# inside a window this long.
+# 32 travels in 16 round trips: the published failure took 14 health over four travels, so a
+# twenty-fifth of that rate would still show here with near certainty, and a green result is
+# evidence that this branch's travels cost nothing. The last travel ends in the overworld, where
+# the next test's room is built.
+
+# The step this test is on: 0 reads the runner's count, 1 travels, 2 waits out the arrival.
+step: number = 0
+# How many travels have arrived, and how many this test makes.
+travelled: number = 0
+travels: number = 32
+# The dimension the next travel goes to, the runner's healed health at the last arrival, and the
+# wall clock past which the arrival's move burst has had its chance.
+next_dimension: string = "the_nether"
+healed: number = 0
+arrival_until: number = 0
+
+export init(ctx: TestInitContext) {
+    # Many travels, each with a dimension load, an arrival window and a settle wait before the next
+    # one, so the default 200 ticks is far too tight; every wait ends on its own condition, and a
+    # budget that is never reached costs nothing.
+    if me.on_dedicated_server() and me.loader_name() == "1.2.5-forge" {
+        ctx.set_max_ticks(40000)
+    }
+}
+
+export tick(ctx: TestTickContext) {
+    if step == 0 {
+        # The count every arrival is compared with. Read on every loader so the entry answers here
+        # too, whether or not this leg travels.
+        healed = ctx.healed_health()
+        if not (me.on_dedicated_server() and me.loader_name() == "1.2.5-forge") {
+            return
+        }
+        step = 1
+        ctx.not_done()
+        return
+    }
+
+    if step == 1 {
+        ctx.assert(ctx.set_dimension(next_dimension), "The travel answers true.")
+        if next_dimension == "the_nether" {
+            next_dimension = "overworld"
+        } else {
+            next_dimension = "the_nether"
+        }
+        arrival_until = ctx.elapsed_millis() + 3500
+        step = 2
+        ctx.not_done()
+        return
+    }
+
+    if step == 2 {
+        # The arrival's own respawn and teleport are still in flight when the travel answers, so
+        # neither the world nor the health can be read until the joined client has settled on the
+        # destination and sent the moves that follow it.
+        if not ctx.world_settled() or ctx.elapsed_millis() < arrival_until {
+            ctx.not_done()
+            return
+        }
+        now: number = ctx.healed_health()
+        ctx.assert(now == healed, String.concat("A travel cost health: ", String.from_number(now - healed)))
+        healed = now
+        travelled = travelled + 1
+        if travelled >= travels {
+            # The last travel returned to the overworld, where the next test's room is built.
+            return
+        }
+        step = 1
+        ctx.not_done()
+        return
+    }
+}
