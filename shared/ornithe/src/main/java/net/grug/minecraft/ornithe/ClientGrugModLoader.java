@@ -6,6 +6,7 @@ import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugIdShortage;
 import net.grug.minecraft.grug.GrugModTreeDefect;
 import net.grug.minecraft.grug.GrugSpriteSharing;
+import net.grug.minecraft.grug.GrugSpriteSlots;
 import net.grug.minecraft.ornithe.block.GrugBlocks;
 import net.grug.minecraft.ornithe.client.GrugModelRenderer;
 import net.grug.minecraft.ornithe.client.GrugOverlayHost;
@@ -86,10 +87,10 @@ public class ClientGrugModLoader implements ClientModInitializer {
                     Minecraft mc = MinecraftInstance.get();
                     if (mc != null && mc.textureManager != null) {
                         // Upload Block Textures to terrain.png
-                        for (Map.Entry<String, Integer> entry :
+                        for (Map.Entry<String, GrugSpriteSlots.Slot> entry :
                                 GrugBlocks.BLOCK_SPRITES.entrySet()) {
                             String name = entry.getKey();
-                            int spriteId = entry.getValue();
+                            int spriteId = entry.getValue().index();
                             InputStream is = findTexture(manager, "block", name);
                             if (is != null) {
                                 upload(mc.textureManager, TERRAIN, spriteId, is);
@@ -97,9 +98,9 @@ public class ClientGrugModLoader implements ClientModInitializer {
                         }
 
                         // Upload per-face Block Textures (from model JSON) to terrain.png
-                        for (Map.Entry<Integer, String> entry :
+                        for (Map.Entry<GrugSpriteSlots.Slot, String> entry :
                                 GrugBlocks.BLOCK_SPRITE_PATHS.entrySet()) {
-                            int spriteId = entry.getKey();
+                            int spriteId = entry.getKey().index();
                             String path = entry.getValue();
                             try (InputStream is = manager.getResource(path)) {
                                 upload(mc.textureManager, TERRAIN, spriteId, is);
@@ -119,10 +120,10 @@ public class ClientGrugModLoader implements ClientModInitializer {
                         }
 
                         // Upload Item Textures to gui/items.png
-                        for (Map.Entry<String, Integer> entry :
+                        for (Map.Entry<String, GrugSpriteSlots.Slot> entry :
                                 GrugBlocks.ITEM_SPRITES.entrySet()) {
                             String name = entry.getKey();
-                            int spriteId = entry.getValue();
+                            int spriteId = entry.getValue().index();
                             InputStream is = findTexture(manager, "item", name);
                             if (is != null) {
                                 upload(mc.textureManager, ITEMS, spriteId, is);
@@ -130,9 +131,9 @@ public class ClientGrugModLoader implements ClientModInitializer {
                         }
 
                         // Upload per-model Item Textures (from model JSON) to gui/items.png
-                        for (Map.Entry<Integer, String> entry :
+                        for (Map.Entry<GrugSpriteSlots.Slot, String> entry :
                                 GrugBlocks.ITEM_SPRITE_PATHS.entrySet()) {
-                            int spriteId = entry.getKey();
+                            int spriteId = entry.getKey().index();
                             String path = entry.getValue();
                             String problem =
                                     "Item sprite "

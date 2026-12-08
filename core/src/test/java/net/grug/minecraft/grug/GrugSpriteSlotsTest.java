@@ -53,37 +53,68 @@ class GrugSpriteSlotsTest {
     @Test
     void theAllocatorNeverHandsOutAnAnimatedSlotAndNeverRepeats() {
         GrugSpriteSlots.Allocator allocator = new GrugSpriteSlots.Allocator(160);
-        java.util.Set<Integer> seen = new java.util.HashSet<>();
+        java.util.Set<GrugSpriteSlots.Slot> seen = new java.util.HashSet<>();
         int previous = 159;
         for (int block = 0; block < 72; block++) {
-            int slot = allocator.next();
-            assertFalse(GrugSpriteSlots.isAnimated(slot), "block " + block + " got " + slot);
-            assertTrue(slot > previous, "block " + block + " got " + slot);
+            GrugSpriteSlots.Slot slot = allocator.next();
+            assertEquals(0, slot.sheet(), "block " + block + " left the first sheet");
+            assertFalse(
+                    GrugSpriteSlots.isAnimated(slot.index()),
+                    "block " + block + " got " + slot.index());
+            assertTrue(slot.index() > previous, "block " + block + " got " + slot.index());
             assertTrue(seen.add(slot), "block " + block + " repeated " + slot);
-            previous = slot;
+            previous = slot.index();
         }
         // 72 slots from 160 end at 236 once the animated 205, 206, 207, 222 and 223 are skipped.
         assertEquals(236, previous);
     }
 
     @Test
-    void theAllocatorEndsAtTheGridsLastUsableSlotAndRefusesOnTheNextCall() {
+    void aPackWithMoreTexturesThanOneSheetHoldsSpillsToTheSecondInsteadOfFailing() {
         // The 16 by 16 grid has 256 slots, and the ten the game animates leave 86 usable ones
-        // from 160. The last of them is 253, because 254 and 255 are the lava frame's tiles.
+        // from 160. The 87th distinct texture goes to the first slot of the second sheet.
         GrugSpriteSlots.Allocator allocator = new GrugSpriteSlots.Allocator(160);
-        assertEquals(86, allocator.remaining());
-        int slot = -1;
-        for (int block = 0; block < 86; block++) {
-            slot = allocator.next();
-            assertFalse(GrugSpriteSlots.isAnimated(slot), "block " + block + " got " + slot);
-            assertTrue(slot <= GrugSpriteSlots.LAST_SLOT, "block " + block + " got " + slot);
+        assertEquals(86 * GrugSpriteSlots.MAX_SHEETS, allocator.remaining());
+
+        GrugSpriteSlots.Slot lastOfFirst = null;
+        for (int texture = 0; texture < 86; texture++) {
+            GrugSpriteSlots.Slot slot = allocator.next();
+            assertEquals(0, slot.sheet(), "texture " + texture);
+            lastOfFirst = slot;
         }
-        assertEquals(253, slot, "The last usable slot of the atlas");
+        assertEquals(253, lastOfFirst.index(), "the last usable slot of the first sheet");
+
+        GrugSpriteSlots.Slot spilled = allocator.next();
+        assertEquals(1, spilled.sheet(), "the 87th texture leaves the first sheet");
+        assertEquals(160, spilled.index(), "the second sheet starts where the first did");
+
+        Map<String, String> mods = new LinkedHashMap<>();
+        Map<String, List<String>> needs = new LinkedHashMap<>();
+        for (int texture = 0; texture < 87; texture++) {
+            String key = "grug:block/texture" + texture;
+            mods.put(key, "coverage");
+            needs.put(key, List.of("coverage"));
+        }
+
+        GrugSpriteSlots.Allocator counted = new GrugSpriteSlots.Allocator(160);
+        assertTrue(counted.hasRoomForSprites(needs.size(), "block sprite", needs));
+        assertTrue(GrugIdShortage.all().isEmpty(), "87 textures must not record a shortage");
+    }
+
+    @Test
+    void theAllocatorRefusesOnlyWhenEverySheetUpToTheCapIsFull() {
+        GrugSpriteSlots.Allocator allocator = new GrugSpriteSlots.Allocator(160);
+        GrugSpriteSlots.Slot last = null;
+        for (int sprite = 0; sprite < 86 * GrugSpriteSlots.MAX_SHEETS; sprite++) {
+            last = allocator.next();
+        }
+        assertEquals(GrugSpriteSlots.MAX_SHEETS - 1, last.sheet(), "the last sheet of the cap");
+        assertEquals(253, last.index(), "the last usable slot of a sheet");
         assertEquals(0, allocator.remaining());
 
         IllegalStateException full = assertThrows(IllegalStateException.class, allocator::next);
-        assertTrue(full.getMessage().contains("terrain.png"), full.getMessage());
-        assertTrue(full.getMessage().contains("16 by 16"), full.getMessage());
+        assertTrue(full.getMessage().contains("grug block sheets"), full.getMessage());
+        assertTrue(full.getMessage().contains("160"), full.getMessage());
     }
 
     @Test
@@ -111,45 +142,54 @@ class GrugSpriteSlotsTest {
     }
 
     @Test
-    void oneSlotOverRecordsTheShortageAndWhatEachModNeeds() {
+    void oneSlotOverTheLastSheetRecordsTheShortageAndWhatEachModNeeds() {
         GrugSpriteSlots.Allocator items = GrugSpriteSlots.Allocator.items(160);
         Map<String, String> needs = new LinkedHashMap<>();
-        for (int item = 0; item < 40; item++) needs.put("a" + item, "a");
-        for (int item = 0; item < 40; item++) needs.put("b" + item, "b");
+        for (int item = 0; item < 300; item++) needs.put("a" + item, "a");
+        for (int item = 0; item < 300; item++) needs.put("b" + item, "b");
+        for (int item = 0; item < 168; item++) needs.put("c" + item, "c");
+        // 300 + 300 + 168 is 768, the eight item sheets the cap allows, and one more is 769.
         needs.put("shared", "a");
-        needs.put("shared", "b"); // the second put replaces the first mod, as registration does
-        for (int item = 0; item < 16; item++) needs.put("c" + item, "c");
-        // 40 + 40 + the one shared entry + 16 is 97, one more than the items grid's 96 slots.
-        assertEquals(97, needs.size());
+        assertEquals(769, needs.size());
 
         assertFalse(items.hasRoomFor(needs.size(), "item sprite", needs));
 
         assertEquals(1, GrugIdShortage.all().size());
         GrugIdShortage shortage = GrugIdShortage.all().get(0);
         assertEquals("item sprite", shortage.kind());
-        assertEquals(97, shortage.needed());
-        assertEquals(96, shortage.free());
+        assertEquals(769, shortage.needed());
+        assertEquals(96 * GrugSpriteSlots.MAX_SHEETS, shortage.free());
         assertEquals(1, shortage.missing());
-        assertEquals(40, shortage.needs("a"));
-        assertEquals(41, shortage.needs("b")); // 40, and the shared entry's slot counts once
-        assertEquals(16, shortage.needs("c"));
+        assertEquals(301, shortage.needs("a")); // 300, and the shared entry's slot counts once
+        assertEquals(300, shortage.needs("b"));
+        assertEquals(168, shortage.needs("c"));
     }
 
     @Test
-    void theItemAllocatorStopsAtTheLastSlotOfItsOwnGrid() {
-        // gui/items.png is a 16 by 16 grid too, and the game repaints none of the slots grug
-        // starts after, so every one from 160 to 255 is usable.
-        GrugSpriteSlots.Allocator allocator = GrugSpriteSlots.Allocator.items(160);
-        assertEquals(96, allocator.remaining());
-        int slot = -1;
-        for (int item = 0; item < 96; item++) {
-            slot = allocator.next();
-            assertEquals(160 + item, slot, "item " + item);
-        }
-        assertEquals(GrugSpriteSlots.LAST_SLOT, slot);
-        assertEquals(0, allocator.remaining());
+    void aSlotNamesItsSheetAndIndexAndComparesByBoth() {
+        GrugSpriteSlots.Slot slot = new GrugSpriteSlots.Allocator(160).next();
 
-        IllegalStateException full = assertThrows(IllegalStateException.class, allocator::next);
-        assertTrue(full.getMessage().contains("gui/items.png"), full.getMessage());
+        assertEquals("sheet 0 slot 160", slot.toString());
+        assertEquals(new GrugSpriteSlots.Slot(0, 160), slot);
+        assertEquals(new GrugSpriteSlots.Slot(0, 160).hashCode(), slot.hashCode());
+        assertFalse(slot.equals(new GrugSpriteSlots.Slot(1, 160)), "another sheet is another slot");
+        assertFalse(slot.equals(new GrugSpriteSlots.Slot(0, 161)), "another tile is another slot");
+        assertFalse(slot.equals("sheet 0 slot 160"), "a slot is not its own name");
+    }
+
+    @Test
+    void theItemAllocatorSpillsToASecondSheetAndKeepsItsOwnGrid() {
+        // gui/items.png is a 16 by 16 grid too, and the game repaints none of the slots grug
+        // starts after, so every one from 160 to 255 is usable on each sheet.
+        GrugSpriteSlots.Allocator allocator = GrugSpriteSlots.Allocator.items(160);
+        assertEquals(96 * GrugSpriteSlots.MAX_SHEETS, allocator.remaining());
+        for (int item = 0; item < 96; item++) {
+            GrugSpriteSlots.Slot slot = allocator.next();
+            assertEquals(0, slot.sheet(), "item " + item);
+            assertEquals(160 + item, slot.index(), "item " + item);
+        }
+        GrugSpriteSlots.Slot spilled = allocator.next();
+        assertEquals(1, spilled.sheet(), "the 97th icon leaves the first sheet");
+        assertEquals(160, spilled.index());
     }
 }

@@ -34,6 +34,16 @@ class GrugModsScreenModelTest {
         return new GrugModsScreenModel(manager, pageSize);
     }
 
+    /**
+     * An allocator with {@code free} usable slots left: grug's sheets hold eight of the game's
+     * grids since #3035, so a shortage test spends the slots the pack does not need first.
+     */
+    private static GrugSpriteSlots.Allocator drained(
+            GrugSpriteSlots.Allocator allocator, int free) {
+        while (allocator.remaining() > free) allocator.next();
+        return allocator;
+    }
+
     @Test
     void listsAPageOfButtons() throws IOException {
         assertEquals(List.of("a: ON", "b: OFF", "c: ON"), model(3).labels());
@@ -503,7 +513,7 @@ class GrugModsScreenModelTest {
         GrugIdShortage.clear();
         try {
             assertFalse(
-                    GrugSpriteSlots.Allocator.items(160)
+                    drained(GrugSpriteSlots.Allocator.items(160), 96)
                             .hasRoomFor(97, "item sprite", needs("a", 96, "b", 1)));
 
             GrugModsScreenModel model = model(3);
@@ -553,7 +563,7 @@ class GrugModsScreenModelTest {
                     GrugSpriteSharing.itemSpriteNeeds(mods, sprites);
             assertEquals(97, needs.size());
             assertFalse(
-                    GrugSpriteSlots.Allocator.items(160)
+                    drained(GrugSpriteSlots.Allocator.items(160), 96)
                             .hasRoomForSprites(needs.size(), "item sprite", needs));
 
             GrugModsScreenModel model = model(3);
@@ -616,7 +626,7 @@ class GrugModsScreenModelTest {
                             mods, faces, java.util.Collections.emptySet());
             assertEquals(90, needs.size());
             assertFalse(
-                    new GrugSpriteSlots.Allocator(160)
+                    drained(new GrugSpriteSlots.Allocator(160), 86)
                             .hasRoomForSprites(needs.size(), "block sprite", needs));
 
             GrugModsScreenModel model = model(3);

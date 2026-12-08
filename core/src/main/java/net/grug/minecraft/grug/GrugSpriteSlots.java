@@ -7,28 +7,48 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Which terrain.png slots a loader may hand to a grug block on Alpha and Beta.
+ * Which sprite slot of which grug sheet a loader may hand to a grug block or item on Alpha and
+ * Beta.
  *
- * <p>The game repaints a few slots of terrain.png every frame with an animated texture, so a grug
- * sprite uploaded into one is overwritten at once: the block then renders water or lava where its
- * own texture should be. Handing slots out one after another from 160 reached those slots as soon
- * as enough blocks sorted before a block, so adding any block moved a later block's texture onto
- * the water's. The slots are the animated textures' own: water is tile 205 (row 12, column 13) and
- * its flowing frame 206, and lava is tile 237 (row 14, column 13) with its flowing frame 238. A
- * flowing frame is replicated over a 2x2 block of tiles (the game's {@code replicate} is 2), so it
- * also owns 207, 222 and 223, and the lava's owns 239, 254 and 255: a block's texture on 207 was
- * still painted over by the flowing water.
+ * <p>Alpha and Beta draw every block from one 16 by 16 atlas, {@code terrain.png}, and every item
+ * from {@code gui/items.png}, and neither game can add a texture to an atlas after it is stitched.
+ * The slots grug used to write from 160 are not free: tile 160 is lapis ore and tile 176 is
+ * sandstone's top face, so a pack painted vanilla blocks with its own sprites wherever it landed
+ * (#3035). Grug therefore owns sheets of its own, laid out exactly like {@code terrain.png} and
+ * uploaded beside it, and the game's atlases are never written. A block face or an item icon names
+ * the sheet it lives on, and the renderer binds that sheet for the face or icon it draws.
  *
- * <p>Both atlases a loader writes are 16 by 16 tiles, so a slot past {@link #LAST_SLOT} is outside
- * the image the game uploads, and handing one out writes a sprite that is never drawn. An allocator
- * refuses once it has no slot left, rather than answering a number the atlas cannot hold, and a
- * loader counts what a pack needs first so an over-large pack reaches its title screen with a
- * recorded shortage instead of that refusal (#1858).
+ * <p>Each sheet is 256 tiles of 16 by 16, so slots 160 to 255 are usable. The game repaints a few
+ * slots of {@code terrain.png} every frame with an animated texture (water, lava and their flowing
+ * frames), and those ten slots are skipped on every sheet so a grug sprite never has to be
+ * re-uploaded to stay the animated tile: a block's texture on tile 205 would be painted over by
+ * water on the game's own sheet, and a sheet laid out the same way keeps that arithmetic simple. A
+ * block sheet therefore holds 86 sprites and an item sheet 96, because nothing animates the item
+ * grid.
+ *
+ * <p>When a sheet is full the allocator spills to the next one, so a pack with more distinct
+ * textures than one sheet holds still registers rather than failing (#3035). A cap keeps the
+ * graceful refusal #1858 records for a pack that is genuinely too large, and a loader counts what a
+ * pack needs first so an over-large pack reaches its title screen with a recorded shortage instead
+ * of a refusal halfway through registration.
  */
 public final class GrugSpriteSlots {
 
-    /** The last slot of the 16 by 16 atlas that terrain.png and gui/items.png both are. */
+    /** The last slot of the 16 by 16 grid a grug sheet is laid out as. */
     public static final int LAST_SLOT = 255;
+
+    /** The first slot a grug sheet hands out, above the vanilla tiles grug never writes. */
+    public static final int FIRST_SLOT = 160;
+
+    /**
+     * How many sheets a kind may spill onto before the allocator refuses.
+     *
+     * <p>Eight sheets hold 688 block sprites or 768 item icons, far more than any pack this
+     * repository ships, so a pack that reaches the cap is genuinely over-large and the recorded
+     * shortage is the right answer (#1858). The cap also keeps a bug that allocates in a loop from
+     * creating sheets forever.
+     */
+    public static final int MAX_SHEETS = 8;
 
     @GrugGenerated("utility class: never instantiated")
     private GrugSpriteSlots() {}
@@ -63,73 +83,128 @@ public final class GrugSpriteSlots {
         return result;
     }
 
-    /**
-     * Hands out atlas slots one after another from a first slot, skipping the slots the game
-     * repaints in place, so a loader keeps no counter of its own to get wrong.
-     */
-    public static final class Allocator {
-        private final String atlas;
-        private final int first;
-        private final boolean skipsAnimated;
-        private int cursor;
+    /** One slot of one grug sheet: the sheet a renderer binds, and the tile index within it. */
+    public static final class Slot {
+        private final int sheet;
+        private final int index;
 
-        /** An allocator for terrain.png, which skips the slots the game animates. */
-        public Allocator(int first) {
-            this("terrain.png", first, true);
+        Slot(int sheet, int index) {
+            this.sheet = sheet;
+            this.index = index;
         }
 
-        private Allocator(String atlas, int first, boolean skipsAnimated) {
-            this.atlas = atlas;
+        /** Which grug sheet the sprite lives on, counted from 0. */
+        public int sheet() {
+            return sheet;
+        }
+
+        /** The tile index within the sheet, which the renderer's atlas arithmetic reads. */
+        public int index() {
+            return index;
+        }
+
+        @Override
+        public boolean equals(Object other) {
+            if (!(other instanceof Slot)) return false;
+            Slot slot = (Slot) other;
+            return sheet == slot.sheet && index == slot.index;
+        }
+
+        @Override
+        public int hashCode() {
+            return sheet * 256 + index;
+        }
+
+        @Override
+        public String toString() {
+            return "sheet " + sheet + " slot " + index;
+        }
+    }
+
+    /**
+     * Hands out one (sheet, index) pair after another, skipping the slots the game repaints in
+     * place and spilling to the next sheet when one is full, so a loader keeps no counter of its
+     * own to get wrong.
+     */
+    public static final class Allocator {
+        private final String kind;
+        private final int first;
+        private final boolean skipsAnimated;
+        private int sheet;
+        private int cursor;
+
+        /** An allocator for a block sheet, which skips the slots the game animates. */
+        public Allocator(int first) {
+            this("block sheet", first, true);
+        }
+
+        private Allocator(String kind, int first, boolean skipsAnimated) {
+            this.kind = kind;
             this.first = first;
             this.skipsAnimated = skipsAnimated;
+            this.sheet = 0;
             this.cursor = first;
         }
 
         /**
-         * An allocator for gui/items.png, whose slots in the range grug hands out the game never
-         * repaints, so every one of them is usable.
+         * An allocator for an item sheet, whose slots the game never repaints, so every one of them
+         * is usable.
          */
         public static Allocator items(int first) {
-            return new Allocator("gui/items.png", first, false);
+            return new Allocator("item sheet", first, false);
         }
 
-        /** The next usable slot, or a refusal once the atlas has none left. */
-        public int next() {
-            while (cursor <= LAST_SLOT) {
-                int slot = cursor;
-                cursor++;
-                if (!skipsAnimated || !isAnimated(slot)) {
-                    return slot;
+        /** The next usable slot, or a refusal once every sheet up to the cap is full. */
+        public Slot next() {
+            while (sheet < MAX_SHEETS) {
+                while (cursor <= LAST_SLOT) {
+                    int index = cursor++;
+                    if (!skipsAnimated || !isAnimated(index)) {
+                        return new Slot(sheet, index);
+                    }
                 }
+                sheet++;
+                cursor = first;
             }
             throw Grug.fatal(
-                    "No slot is left in "
-                            + atlas
-                            + " for a grug sprite: the atlas is 16 by 16, and every slot from "
+                    "No slot is left on any of the "
+                            + MAX_SHEETS
+                            + " grug "
+                            + kind
+                            + "s for a grug sprite: every slot from "
                             + first
                             + " on is taken"
                             + (skipsAnimated ? " or animated by the game" : "")
                             + ".");
         }
 
-        /** How many usable slots the allocator has not handed out yet. */
+        /** How many usable slots the allocator has not handed out yet, on every sheet left. */
         public int remaining() {
-            int remaining = 0;
-            for (int slot = cursor; slot <= LAST_SLOT; slot++) {
-                if (!skipsAnimated || !isAnimated(slot)) remaining++;
+            int remaining = slotsFrom(cursor);
+            for (int later = sheet + 1; later < MAX_SHEETS; later++) {
+                remaining += slotsFrom(first);
             }
             return remaining;
         }
 
+        /** How many usable slots one sheet holds from {@code from} to its last slot. */
+        private int slotsFrom(int from) {
+            int slots = 0;
+            for (int index = from; index <= LAST_SLOT; index++) {
+                if (!skipsAnimated || !isAnimated(index)) slots++;
+            }
+            return slots;
+        }
+
         /**
-         * Whether the mods' sprites fit in the slots left. When they do not, the shortage is
-         * recorded for the mod manager's screen (see {@link GrugIdShortage}) and the loader writes
-         * no sprite of this kind.
+         * Whether the mods' sprites fit in the slots left on every sheet. When they do not, the
+         * shortage is recorded for the mod manager's screen (see {@link GrugIdShortage}) and the
+         * loader writes no sprite of this kind.
          *
          * <p>Run before the first slot is taken, so the screen shows what all the mods need rather
-         * than where the atlas happened to run out, and so no block is registered with no sprite to
-         * draw. {@link #next()} keeps refusing a caller that ignores this and allocates anyway. A
-         * key two mods share is one slot but is recorded for both, so the screen does not free it
+         * than where the sheets happened to run out, and so no block is registered with no sprite
+         * to draw. {@link #next()} keeps refusing a caller that ignores this and allocates anyway.
+         * A key two mods share is one slot but is recorded for both, so the screen does not free it
          * while either mod still needs it (#1921).
          *
          * @param needed how many slots the mods need together
