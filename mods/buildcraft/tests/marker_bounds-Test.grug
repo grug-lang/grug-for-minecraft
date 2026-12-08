@@ -27,6 +27,14 @@ settled_ticks: number = 0
 # Whether the wall has been meshed again from the settled light yet.
 remeshed: bool = false
 
+# The run of captures that pins the frame before the golden is taken, as marker_item_hand's does.
+settle_a: Option[Screenshot] = Option.new()
+settle_b: Option[Screenshot] = Option.new()
+settle_run: number = 0
+settle_exact: number = 0
+settle_tries: number = 0
+settle_flip: bool = false
+
 export init(ctx: TestInitContext) {
     # The room and the group's light settle on conditions of their own; this only bounds the run.
     ctx.set_max_ticks(2400)
@@ -91,6 +99,14 @@ export tick(ctx: TestTickContext) {
     ctx.assert(ctx.client_saved_number(origin_marker.unwrap(), "x_max") == ox + 8, "The group should span the x mark.")
     ctx.assert(ctx.client_saved_number(origin_marker.unwrap(), "y_max") == oy + 4, "The group should span the y mark.")
     ctx.assert(ctx.client_saved_number(origin_marker.unwrap(), "z_max") == oz + 7, "The group should span the z mark.")
+    # The 1.20.6 capture moved by one pixel at (429,477) at this branch's head, which a wall whose mesh is
+    # still catching up can do to a single frame, so the frame is pinned the way marker_item_hand pins its
+    # own (#2199): forty captures in a row must agree, the last three exactly, and the golden compares the
+    # frame after that run.
+    if not _settled(ctx, 400, 120, 880, 600) {
+        ctx.not_done()
+        return
+    }
     ctx.screenshot().equals(r"screenshots/marker_bounds", 400, 120, 880, 600)
 }
 
@@ -165,6 +181,57 @@ local _wall_lit(ctx: TestTickContext) bool {
         return false
     }
     return ctx.light_applied(ox + 3, oy + 4, oz + 9)
+}
+
+# True once forty captures of the golden's own crop in a row agree, the last three of them exactly. The
+# floor run is what notices a wall still moving: a mesh that catches up late changes a frame by more
+# than the floor ignores, so the run restarts after it. The exact run is what the golden compares, so a
+# frame that only agrees under the floor can be one the golden rejects. The two entities are reused for
+# the whole wait because a fresh ctx.screenshot() per attempt is a rooted image per attempt. A frame
+# that still moves after 400 attempts fails the test and names itself rather than consuming its ticks.
+local _settled(ctx: TestTickContext, x1: number, y1: number, x2: number, y2: number) bool {
+    settle_tries = settle_tries + 1
+    if settle_tries > 400 {
+        ctx.assert(false, "The capture's frame was still moving after 400 captures, so it cannot be pinned.")
+        return false
+    }
+    if not settle_a.has() {
+        settle_a.set(ctx.screenshot().capture(x1, y1, x2, y2))
+        settle_b.set(ctx.screenshot().capture(x1, y1, x2, y2))
+        settle_run = 0
+        settle_exact = 0
+        settle_flip = false
+        return false
+    }
+    # Each attempt captures into the older of the pair and compares it with the other, then the next
+    # attempt takes the other, so each attempt is still one capture of a newly drawn frame.
+    if settle_flip {
+        settle_b.set(settle_b.unwrap().capture(x1, y1, x2, y2))
+        if settle_b.unwrap().change_from(settle_a.unwrap()) > 0 {
+            settle_run = 0
+        } else {
+            settle_run = settle_run + 1
+        }
+        if settle_b.unwrap().same_as(settle_a.unwrap()) {
+            settle_exact = settle_exact + 1
+        } else {
+            settle_exact = 0
+        }
+    } else {
+        settle_a.set(settle_a.unwrap().capture(x1, y1, x2, y2))
+        if settle_a.unwrap().change_from(settle_b.unwrap()) > 0 {
+            settle_run = 0
+        } else {
+            settle_run = settle_run + 1
+        }
+        if settle_a.unwrap().same_as(settle_b.unwrap()) {
+            settle_exact = settle_exact + 1
+        } else {
+            settle_exact = 0
+        }
+    }
+    settle_flip = not settle_flip
+    return settle_run >= 39 and settle_exact >= 2
 }
 
 # Meshes the crop's section again from the settled light by changing a block state and putting it
