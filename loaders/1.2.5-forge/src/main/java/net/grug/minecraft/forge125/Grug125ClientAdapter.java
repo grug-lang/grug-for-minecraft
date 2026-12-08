@@ -14,6 +14,7 @@ import net.grug.minecraft.core.GrugTestScreens;
 import net.grug.minecraft.core.GrugUseBlockFace;
 import net.grug.minecraft.forge125.block.GrugBlocks;
 import net.grug.minecraft.forge125.block.GrugBoxRenderer;
+import net.grug.minecraft.forge125.block.entity.GrugSavedDataPacket;
 import net.grug.minecraft.forge125.client.GlBridge;
 import net.grug.minecraft.forge125.client.GrugClientHooks;
 import net.grug.minecraft.forge125.client.GrugEmptyScreen;
@@ -307,6 +308,23 @@ public class Grug125ClientAdapter extends Grug125Adapter {
     @Override
     public Object getLevel() {
         return ModLoader.getMinecraftInstance().theWorld;
+    }
+
+    /**
+     * The highest sequence this client applied to its own copy of the world it is in, which a
+     * travel's wait reads to know the destination's resent saved data arrived (#3101). A respawn
+     * replaces the client's world, and the record is per world, so the level it left answers
+     * nothing for the new one.
+     */
+    @GrugGenerated(
+            "joined client: only the client joined to a dedicated server answers a travel's"
+                + " saved-data wait, and that client runs without coverage instrumentation, so no"
+                + " CI run counts this method; a client with no world answers 0 as well, which no"
+                + " run can force")
+    @Override
+    public long savedDataApplied() {
+        Object level = getLevel();
+        return level instanceof World ? GrugSavedDataPacket.applied((World) level) : 0L;
     }
 
     /**
