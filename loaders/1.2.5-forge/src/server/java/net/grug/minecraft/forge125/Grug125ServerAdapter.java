@@ -45,11 +45,13 @@ import net.minecraft.src.EnumSkyBlock;
 import net.minecraft.src.IInventory;
 import net.minecraft.src.Item;
 import net.minecraft.src.ItemStack;
+import net.minecraft.src.Packet;
 import net.minecraft.src.Packet4UpdateTime;
 import net.minecraft.src.Packet51MapChunk;
 import net.minecraft.src.StringTranslate;
 import net.minecraft.src.TileEntity;
 import net.minecraft.src.World;
+import net.minecraft.src.WorldServer;
 
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
@@ -324,8 +326,17 @@ public class Grug125ServerAdapter extends Grug125Adapter {
      * Only this test travel arms it. See {@code PatchServer}.
      */
     @Override
-    @GrugGenerated("the no-player arm: a run that switches a player has one joined")
     public boolean setDimensionForTest(String dimension) {
+        return travelToDimensionForTest(dimension, "TestTickContext.set_dimension");
+    }
+
+    @Override
+    public boolean setDimensionForTest(String dimension, String caller) {
+        return travelToDimensionForTest(dimension, caller);
+    }
+
+    @GrugGenerated("the no-player arm: a run that switches a player has one joined")
+    private boolean travelToDimensionForTest(String dimension, String caller) {
         GrugLevelKey.Parsed parsed = GrugLevelKey.parse(dimension);
         if (parsed == null
                 || !parsed.numbered()
@@ -350,7 +361,139 @@ public class Grug125ServerAdapter extends Grug125Adapter {
                 .configManager
                 .sendPlayerToOtherDimension(player, parsed.number());
         GrugServerRun.retargetHoldAfterTravel(player);
-        return player.dimension == parsed.number();
+        if (player.dimension != parsed.number()) {
+            return false;
+        }
+        return awaitClientDestination(player, caller);
+    }
+
+    /**
+     * How many chunks from the player's own the next test's room can reach, the same bound 1.20.6
+     * uses: the widest room the host builds has a radius of 30 plus its wall ring, and a player can
+     * stand anywhere in their chunk, so the farthest block is two chunks away (#948, #3046).
+     */
+    private static final int ROOM_REACH_CHUNKS = 2;
+
+    /** How long a travel waits for the joined client: the destination's blocks at the player. */
+    private static final long DESTINATION_TIMEOUT_NANOS = 20_000_000_000L;
+
+    /**
+     * Sends the joined client the initializing chunk packet the travel has queued for every chunk
+     * the next test's room can reach, and waits until its copy holds the destination's blocks at
+     * the player's column (#3046).
+     *
+     * <p>A dimension change adds every chunk of the new view to the connection's pending set
+     * ({@code EntityPlayerMP.loadedChunks}), and the game drains only one of them per client move
+     * packet, about every twenty ticks for a player who stands still ({@code
+     * EntityPlayerMP.onUpdateEntity}). While a coordinate is in that set, {@code PlayerInstance}
+     * drops every block change for its chunk, because the initializing packet it is owed will carry
+     * the chunk: so the next test's room build, which runs in the same tick as the travel, has its
+     * changes dropped for the chunks around the player, and the client reads a room that is empty
+     * or older than the server's until a later drain or settle repairs it. This is the same defect
+     * 1.20.6's {@code sendRoomChunks} fixes by draining the chunks before the next build (#2302).
+     *
+     * <p>The send is the drain the game would make, for the chunks the room can reach ({@link
+     * #ROOM_REACH_CHUNKS}): a queued chunk is taken out of the pending set first and then sent as
+     * the initializing packet the game sends, with its tile entities' packets, so the changes the
+     * build makes are no longer dropped and the packet cannot land after them. The wait then asks
+     * the client, through the same settle ask a test uses, until its own copy holds this server's
+     * blocks at the player's column. A server with no starter has no client to wait for.
+     *
+     * <p>The wait holds the server tick, so its deadline is the only bound: a client that never
+     * holds the destination's blocks is reported under {@code caller}'s name and the travel fails,
+     * rather than skips the arm as a host without the dimension.
+     */
+    @GrugGenerated(
+            "the timeout arm: a healthy client holds the destination's blocks within a few frames")
+    private boolean awaitClientDestination(EntityPlayerMP player, String caller) {
+        if (!GrugControlServer125.server().hasStarter()) {
+            return true;
+        }
+        WorldServer destination = (WorldServer) player.worldObj;
+        int x = (int) Math.floor(player.posX);
+        int z = (int) Math.floor(player.posZ);
+        int feet = (int) Math.floor(player.boundingBox.minY);
+        int chunkX = x >> 4;
+        int chunkZ = z >> 4;
+        sendRoomChunks(player, destination, chunkX, chunkZ);
+        GrugBlockRegion region = new GrugBlockRegion();
+        region.note(x, feet - 1, z);
+        region.note(x, feet, z);
+        region.note(x, feet + 1, z);
+        String ask =
+                region.ask(
+                        (bx, by, bz) -> destination.getBlockId(bx, by, bz),
+                        destination.getChunkProvider()::chunkExists);
+        // The chunk went out before this revision, so an answer settled at it is one about the
+        // client's own copy of the destination's chunk (#2302, #1161).
+        GrugWorldRevision.bump();
+        long deadline = System.nanoTime() + DESTINATION_TIMEOUT_NANOS;
+        while (System.nanoTime() < deadline) {
+            GrugSettleState state =
+                    GrugForge125Arms.forwarded(
+                            () -> GrugControlServer125.server().worldSettledState(ask),
+                            caller,
+                            Grug125ServerAdapter::forwardFailed,
+                            null);
+            if (state == null) {
+                // The refusal is reported and the client is not answering, so another ask would
+                // only spend a second timeout on it.
+                return false;
+            }
+            if (state.settled()) {
+                return true;
+            }
+        }
+        Grug.hostFunctionErrorHappened(
+                Grug.statePtr,
+                caller
+                        + ": the joined client did not hold the destination's blocks within 20"
+                        + " seconds");
+        return false;
+    }
+
+    /**
+     * Sends the joined client the map-chunk packet the travel owes it for every queued chunk within
+     * {@link #ROOM_REACH_CHUNKS} of the player's own, and takes each out of the pending set first
+     * so the next room's changes are not dropped (#3046).
+     *
+     * <p>The removal comes first, as it does in the game's own drain: a change the room makes after
+     * it is not one the game still believes the initializing packet will carry. Only a queued chunk
+     * is sent, because one that is not queued is already the client's copy, and only a loaded,
+     * listening, terrain-populated chunk is, because that is the one the game's drain would send;
+     * the others are left for it.
+     */
+    @GrugGenerated(
+            "only a travel with a queued chunk reaches it, and which of the view's chunks are still"
+                    + " queued is the game's, not a value a test can set; the decision is core's"
+                    + " GrugForge125Arms.drainsChunk (#3046)")
+    private static void sendRoomChunks(
+            EntityPlayerMP player, WorldServer world, int centreX, int centreZ) {
+        for (int dx = -ROOM_REACH_CHUNKS; dx <= ROOM_REACH_CHUNKS; dx++) {
+            for (int dz = -ROOM_REACH_CHUNKS; dz <= ROOM_REACH_CHUNKS; dz++) {
+                int cx = centreX + dx;
+                int cz = centreZ + dz;
+                ChunkCoordIntPair coord = new ChunkCoordIntPair(cx, cz);
+                boolean pending = player.loadedChunks.contains(coord);
+                if (!GrugForge125Arms.drainsChunk(pending, clientHasOrWillGet(world, cx, cz))) {
+                    continue;
+                }
+                Chunk chunk = world.getChunkFromChunkCoords(cx, cz);
+                if (chunk == null || !chunk.isTerrainPopulated) {
+                    continue;
+                }
+                player.loadedChunks.remove(coord);
+                player.playerNetServerHandler.sendPacket(new Packet51MapChunk(chunk, true, 0));
+                for (Object one :
+                        world.getTileEntityList(
+                                cx << 4, 0, cz << 4, (cx << 4) + 16, 256, (cz << 4) + 16)) {
+                    Packet packet = ((TileEntity) one).getDescriptionPacket();
+                    if (packet != null) {
+                        player.playerNetServerHandler.sendPacket(packet);
+                    }
+                }
+            }
+        }
     }
 
     /**

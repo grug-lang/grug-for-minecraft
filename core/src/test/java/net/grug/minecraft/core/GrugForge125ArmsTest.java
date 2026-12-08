@@ -249,6 +249,14 @@ class GrugForge125ArmsTest {
     }
 
     @Test
+    void aTravelDrainsOnlyAQueuedChunkTheClientWillGet() {
+        assertTrue(GrugForge125Arms.drainsChunk(true, true));
+        assertFalse(GrugForge125Arms.drainsChunk(false, true));
+        assertFalse(GrugForge125Arms.drainsChunk(true, false));
+        assertFalse(GrugForge125Arms.drainsChunk(false, false));
+    }
+
+    @Test
     void aCaptureReportsABadRectangleOrAFailedAsk() {
         java.util.List<String> failed = new java.util.ArrayList<>();
         assertNull(GrugForge125Arms.captured("bad", () -> "a", failed::add));
