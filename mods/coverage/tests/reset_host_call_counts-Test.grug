@@ -1,0 +1,12 @@
+# TestTickContext.reset_host_call_counts is test only: it zeroes the smoketest host's per-entry host
+# call counters, so the block SMOKETEST_CALL_COUNTS prints at exit covers only the calls made after
+# it (#2487). A scenario calls it once its setup is done, because the setup differs by design and
+# would otherwise dominate the tick the architecture variants measure. On a game host it does
+# nothing, because no game host counts calls; this test proves the entry is registered and legal on
+# the context tick() was passed, and run.sh's counted run is what proves the report arm.
+export tick(ctx: TestTickContext) {
+    if ctx.current_tick() == 0 {
+        ctx.reset_host_call_counts()
+        ctx.assert(true, "reset_host_call_counts is legal on a live tick context.")
+    }
+}

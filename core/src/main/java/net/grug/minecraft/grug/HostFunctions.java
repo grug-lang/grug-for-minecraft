@@ -909,6 +909,18 @@ public class HostFunctions {
         System.gc();
     }
 
+    /**
+     * Test only: resets the smoketest host's per-entry host call counts, so the block a run prints
+     * with {@code SMOKETEST_CALL_COUNTS} set covers only the calls made after this one (#2487).
+     *
+     * <p>A scenario calls it once its setup is done, because the setup (placing the machine,
+     * filling the chest, registering the nodes) differs by design and would otherwise dominate the
+     * tick the architecture variants measure. A game host counts no calls, so this does nothing.
+     */
+    public static void TestTickContext_reset_host_call_counts(long contextId) {
+        if (!requireTickContext("TestTickContext.reset_host_call_counts", contextId)) return;
+    }
+
     /** Test only: stages a number in a block entity's own NBT. See {@link GrugBlockEntityNbt}. */
     public static void TestTickContext_set_nbt_number(
             long contextId, long blockEntityId, String path, String type, double value) {

@@ -499,6 +499,7 @@ String.trim(text: string) string
 .reload_count(relative_path: string) number
 .remove_entities(level: Level, kind: string)
 .reported_number(name: string) number
+.reset_host_call_counts()
 .round_trip_nbt(block_entity: BlockEntity)
 .rows_asked() number
 .screen_open() bool

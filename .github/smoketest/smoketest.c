@@ -6225,6 +6225,19 @@ static union grug_value TTC_force_gc(ARGS) {
 }
 REGISTER("TestTickContext", "force_gc", TTC_force_gc);
 
+// Test only: resets the per-entry host call counts, so the block SMOKETEST_CALL_COUNTS prints at
+// exit covers only the calls made after this one (#2487). A scenario calls it once its setup is
+// done, because the setup (placing the machine, filling the chest, registering the nodes) differs
+// by design and would otherwise dominate the tick it measures. A game host counts no calls, so
+// there it does nothing. The reset entry's own thunk increment is zeroed by this memset too, which
+// is correct: the reset itself is not part of any measured window.
+static union grug_value TTC_reset_host_call_counts(ARGS) {
+    UNUSED;
+    memset(host_call_counts, 0, sizeof host_call_counts);
+    return none();
+}
+REGISTER("TestTickContext", "reset_host_call_counts", TTC_reset_host_call_counts);
+
 // Mod file states (the hot_reload*-Test files, expect_set_mod_file_state_*-Test). The real call
 // rewrites the file on disk and the engine's watcher reports the change; the smoketest rewrites
 // nothing (a test must never disturb the repository's mods), so it records the state the file would
