@@ -1,6 +1,5 @@
 package net.grug.minecraft.grug;
 
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
@@ -62,42 +61,6 @@ public final class GrugSpriteSlots {
             result++;
         }
         return result;
-    }
-
-    /**
-     * The slots the blocks need, keyed the way {@link Allocator#hasRoomForSprites} counts them and
-     * valued by every mod that needs each: one entry per distinct face texture, because two blocks
-     * that name the same texture share a slot, and one entry per block whose faces do not resolve,
-     * because it falls back to a slot of its own.
-     *
-     * <p>A texture two mods share lists both, so the screen knows it is freed only when both are
-     * turned off (#1921).
-     *
-     * @param modByBlock the mod of each block, by the name registration keys it by
-     * @param facesByBlock the six face texture references of each block, or null for one whose
-     *     model did not resolve
-     */
-    public static Map<String, List<String>> blockSpriteNeeds(
-            Map<String, String> modByBlock, Map<String, String[]> facesByBlock) {
-        Map<String, List<String>> needs = new HashMap<>();
-        for (Map.Entry<String, String> block : modByBlock.entrySet()) {
-            String[] faces = facesByBlock.get(block.getKey());
-            if (faces == null) {
-                // A texture reference always carries a namespace, so it never meets this key.
-                addMod(needs, "block " + block.getKey(), block.getValue());
-                continue;
-            }
-            for (String face : faces) {
-                addMod(needs, face, block.getValue());
-            }
-        }
-        return needs;
-    }
-
-    /** Notes that the mod needs the slot for {@code key}, once however many faces name it. */
-    private static void addMod(Map<String, List<String>> needs, String key, String mod) {
-        List<String> mods = needs.computeIfAbsent(key, unused -> new ArrayList<>());
-        if (!mods.contains(mod)) mods.add(mod);
     }
 
     /**

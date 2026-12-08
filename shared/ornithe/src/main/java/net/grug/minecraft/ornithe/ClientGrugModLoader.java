@@ -5,6 +5,7 @@ import net.grug.minecraft.core.GrugMissingClientMod;
 import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugIdShortage;
 import net.grug.minecraft.grug.GrugModTreeDefect;
+import net.grug.minecraft.grug.GrugSpriteSharing;
 import net.grug.minecraft.ornithe.block.GrugBlocks;
 import net.grug.minecraft.ornithe.client.GrugModelRenderer;
 import net.grug.minecraft.ornithe.client.GrugOverlayHost;
@@ -128,6 +129,30 @@ public class ClientGrugModLoader implements ClientModInitializer {
                             }
                         }
 
+                        // Upload per-model Item Textures (from model JSON) to gui/items.png
+                        for (Map.Entry<Integer, String> entry :
+                                GrugBlocks.ITEM_SPRITE_PATHS.entrySet()) {
+                            int spriteId = entry.getKey();
+                            String path = entry.getValue();
+                            String problem =
+                                    "Item sprite "
+                                            + spriteId
+                                            + " has no texture: no mod ships "
+                                            + path
+                                            + ".";
+                            try (InputStream is = manager.getResource(path)) {
+                                if (is == null) {
+                                    GrugModTreeDefect.report(problem);
+                                } else {
+                                    upload(mc.textureManager, ITEMS, spriteId, is);
+                                }
+                            } catch (java.io.FileNotFoundException missing) {
+                                GrugModTreeDefect.report(problem);
+                            } catch (Exception e) {
+                                throw Grug.fatal("Failed to load the item texture " + path, e);
+                            }
+                        }
+
                         // The textures draw_model faces bind themselves, outside the atlases.
                         GrugModelRenderer.reload();
                     }
@@ -165,8 +190,7 @@ public class ClientGrugModLoader implements ClientModInitializer {
      * manager that cannot answer are different things.
      */
     private InputStream findTexture(ResourceManager manager, String type, String name) {
-        for (String suffix : new String[] {"", "_top", "_side", "_front"}) {
-            String path = "assets/grug/textures/" + type + "/" + name + suffix + ".png";
+        for (String path : GrugSpriteSharing.ownTexturePaths(type, name)) {
             try {
                 InputStream is = manager.getResource(path);
                 if (is != null) {
