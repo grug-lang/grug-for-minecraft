@@ -48,6 +48,18 @@ class GrugMixinPluginTest {
     }
 
     @Test
+    void handsOutNothingForALayerWithoutAMixinConfig() {
+        // The fixture's legacy-forge row leaves the mixins key out, as the shipped 1.7.10 row does.
+        // A pack that adds Mixin still loads this plugin on that game, and a null config name must
+        // read as no mixins rather than fail opening it (#2479).
+        assertEquals(
+                Collections.emptyList(), plugin("1.16.5", true, "net.grug.fake.mixin").getMixins());
+        assertEquals(
+                Collections.emptyList(),
+                plugin("1.16.5", false, "net.grug.fake.mixin").getMixins());
+    }
+
+    @Test
     void handsOutNothingForAnotherLayersConfig() {
         assertEquals(
                 Collections.emptyList(),

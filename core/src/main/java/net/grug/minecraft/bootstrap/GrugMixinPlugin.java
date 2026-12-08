@@ -78,6 +78,12 @@ public class GrugMixinPlugin implements IMixinConfigPlugin {
         if (layer == null) {
             return Collections.emptyList();
         }
+        if (layer.mixins == null) {
+            // A layer with no mixin config has no mixins: 1.7.10 Forge ships no Mixin, so its row
+            // leaves the key out, and a pack that adds Mixin still loads this plugin without a
+            // config to read (#2479).
+            return Collections.emptyList();
+        }
         JsonObject config = GrugForgeLayers.readJson(jar, layer.mixins);
         if (!config.get("package").getAsString().equals(mixinPackage)) {
             // This plugin belongs to another layer's config, which this game does not start.

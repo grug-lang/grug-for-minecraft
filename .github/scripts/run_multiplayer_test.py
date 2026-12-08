@@ -1892,6 +1892,126 @@ Execution failed for task ':downloadAssets'.
         self.assertNotIn("runServer", launches[0])
 
 
+# The standalone fixture's server for a boot-only leg: it prints the line grug writes once it has
+# compiled the mods and then stops, which is what the boot-only branch of run-multiplayer.sh waits
+# for. The failure switch is the same one the other fixtures use, so an attempt can be made to die.
+BOOT_ONLY_GRADLEW = """\
+#!/usr/bin/env bash
+case "$*" in
+  *runServer*)
+@SERVER_FAILURES@    printf '[GRUG CI] GRUG LOADED\\n'
+    exit 0
+    ;;
+esac
+exit 0
+""".replace("@SERVER_FAILURES@", SERVER_FAILURES)
+
+
+class BootOnlyServerRetryTest(unittest.TestCase):
+    """A boot-only leg gets the dedicated server's one retry too (#2479).
+
+    1.7.10-forge is boot-only until its adapter lands, and run-multiplayer.sh's boot-only branch
+    exited as soon as the server process was gone, so a transient download failed that leg where
+    every other leg gets the retry the script exists to give.
+    """
+
+    LOADER = StandaloneServerBuildRetryTest.LOADER
+
+    DOWNLOAD_FAILURE = StandaloneServerBuildRetryTest.DOWNLOAD_FAILURE
+    # The same failure on the retry, with a line of its own so a case can tell which attempt's log
+    # decided the leg.
+    SECOND_DOWNLOAD_FAILURE = """\
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':downloadAssets'.
+> Failed to get asset: minecraft/lang/pls.json on the second attempt
+"""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp)
+        scripts = self.tmp / ".github" / "scripts"
+        scripts.mkdir(parents=True)
+        stage_scripts(scripts, "run-multiplayer.sh", "pin-llvmpipe.sh", "retryable-failure.sh")
+
+        self.loader = self.tmp / "loaders" / self.LOADER
+        self.loader.mkdir(parents=True)
+        (self.loader / "test-save.txt").write_text("fake.zip\n")
+        # A standalone loader: root.gradle sends the script down the runServer path.
+        (self.loader / "root.gradle").write_text("")
+        self.set_executable(self.tmp / "gradlew", "#!/usr/bin/env bash\nexit 0\n")
+        self.set_executable(self.loader / "gradlew", BOOT_ONLY_GRADLEW)
+
+        saves = self.tmp / "test-saves"
+        saves.mkdir()
+        with zipfile.ZipFile(saves / "fake.zip", "w") as archive:
+            archive.writestr("world/level.dat", b"")
+
+        self.failures = self.tmp / "server-failures"
+        self.failures.mkdir()
+
+    def set_executable(self, path, content):
+        path.write_text(content)
+        path.chmod(0o755)
+
+    def run_script(self):
+        env = dict(os.environ)
+        env.update(
+            {
+                "DISPLAY": ":0",
+                "FAKE_SERVER_FAILURES": str(self.failures),
+                "GRUG_CI_BUILD_TIMEOUT": "30",
+                "GRUG_CI_BOOT_ONLY": "1",
+            }
+        )
+        env.pop("JAVA_HOME", None)
+        env.pop("GRUG_ORNITHE_SERVER_HASH", None)
+        return subprocess.run(
+            [str(self.tmp / ".github" / "scripts" / "run-multiplayer.sh"), self.LOADER],
+            cwd=self.tmp,
+            env=env,
+            capture_output=True,
+            text=True,
+            stdin=subprocess.DEVNULL,
+            timeout=120,
+        )
+
+    def server_attempts(self):
+        return int((self.failures / "count").read_text().strip())
+
+    def test_a_boot_only_download_failure_is_retried_and_the_leg_passes(self):
+        (self.failures / "1.log").write_text(self.DOWNLOAD_FAILURE)
+        result = self.run_script()
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(
+            "loaded grug. The tests were not run: this is a boot-only run.", result.stdout
+        )
+        self.assertIn("Retrying the server, attempt 2 of 2", result.stderr)
+        self.assertEqual(2, self.server_attempts())
+        # The failed attempt's log is kept beside the one that decided the leg.
+        self.assertIn(
+            "Failed to get asset: minecraft/lang/pls.json",
+            (self.loader / "run-server-ci.log.attempt-1").read_text(),
+        )
+        self.assertNotIn("Failed to get asset", (self.loader / "run-server-ci.log").read_text())
+
+    def test_a_boot_only_leg_that_dies_every_time_still_fails(self):
+        (self.failures / "1.log").write_text(self.DOWNLOAD_FAILURE)
+        (self.failures / "2.log").write_text(self.SECOND_DOWNLOAD_FAILURE)
+        result = self.run_script()
+
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("The dedicated server exited before grug loaded.", result.stderr)
+        self.assertEqual(2, self.server_attempts())
+        # The retry's own log decided the leg, and there is never a third attempt.
+        self.assertIn("on the second attempt", (self.loader / "run-server-ci.log").read_text())
+        self.assertFalse(
+            (self.loader / "run-server-ci.log.attempt-2").exists(), "the leg made a third attempt"
+        )
+
+
 class AttemptLogUploadTest(unittest.TestCase):
     """The logs a retry keeps reach the artifact, not only the job log (#1702).
 
