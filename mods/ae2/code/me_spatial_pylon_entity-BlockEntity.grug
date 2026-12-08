@@ -1,0 +1,502 @@
+# Spatial Pylon (#2439): the marker blocks of a Spatial Containment Structure, from Applied
+# Energistics 2 rv3-beta-6. TileSpatialPylon is an AENetworkMultiblock tile: REQUIRE_CHANNEL with an
+# idle draw of 0.5, and its proxy's valid sides are all six once the block is part of a cluster and
+# none before, which is why an unformed pylon connects to nothing. MBCalculator.calculateMultiblock
+# walks the six directions from the block until it leaves the pylons, and SpatialPylonCalculator
+# accepts the result only when exactly one axis has min < max, so a cluster is a straight line of at
+# least two pylon blocks.
+# The reference gives every pylon its own grid node and AENetworkProxyMultiblock shares one channel
+# among all the nodes of the cluster (PathSegment.visitConnection adds the other multiblock nodes to
+# semiOpen, and each then takes incrementChannelCount). The port's root has no multiblock channel
+# sharing, so the pylon at the min corner of the line is the only node that requires a channel and
+# the other pylons of the line require none. A cable that reaches any pylon of the line reaches the
+# line's component, because the formed pylons declare all six sides and so connect to each other,
+# and the whole strand then costs the one channel the reference charges it. A line whose min pylon
+# cannot get a channel is the cluster the reference would also leave out of the spatial cache, and
+# the IO port's cache check requires that min pylon to be active for the same reason.
+# The cluster's display byte is the reference's recalculateDisplay: the position bits 1 (min end), 2
+# (max end) and 3 (middle), the axis bits 4 (X), 8 (Y) and 12 (Z), the enabled bit 16 when the cache
+# says the region is valid and this line has its channel, and the powered bit 32 when the grid is
+# network-powered. A pylon in no cluster draws 0.
+# A line's geometry is the same for every pylon of it, so the scan that finds it writes the geometry
+# into every row of the line, not only into the scanning pylon's own row. That is what
+# MBCalculator's updateTiles does when it hands the new cluster to every tile of the box. A pylon's
+# block entity can only write its own saved numbers, so the line lives in the shared rows instead,
+# and a pylon that receives the game's neighbour change for a broken block rescans the whole side of
+# the break. Rows are found by position through the number key "pylon/<dim>/<x>/<y>/<z>", which
+# also lets a pylon that a spatial swap recreated take the row and the node its position already had
+# instead of leaving them behind.
+export init(ctx: BlockEntityInitContext) {
+    store: Store = me.get_store()
+    _claim_row(store)
+    _publish_key(store)
+    _scan(store)
+    _register_node(store)
+    _publish(store)
+}
+
+# TileSpatialPylon.onNeighborBlockChange runs the whole calculation again, because the line is
+# defined by the blocks beside it and not by the pylon's own state. A neighbour change that leaves
+# the line as it was writes the same rows and marks nothing dirty, so a wall built beside a pylon
+# does not rebuild the graph.
+export on_neighbor_change() {
+    store: Store = me.get_store()
+    _scan(store)
+    _register_node(store)
+    _publish(store)
+}
+
+# The pylon beats, pays its half unit of idle draw and refreshes the facts the renderer and the IO
+# port's cache read. The line itself is not rescanned here, because only a block change can move it.
+export tick() {
+    store: Store = me.get_store()
+    slot: number = _node_ready(store)
+    if slot < 0 {
+        return
+    }
+    store.set_number(_idle_key(slot), 0.5)
+    _refresh(store, slot)
+}
+
+# The straight line this block belongs to. Each axis is walked both ways while the block is another
+# pylon, so min and max are the line's ends and a bend in the line leaves two axes different, which
+# checkMultiblockScale refuses exactly as the reference does. The reference also refuses a line that
+# touches a pylon of another line along a face (MBCalculator.verifyUnownedRegion); the port does not
+# scan those six slabs, so two touching lines stay two clusters. The spatial cache still refuses the
+# region they would form, because its box is then only one block wide on an axis it needs to be two.
+# The scan writes min, max, axis, length and leader into every row of the line it found.
+local _scan(store: Store) {
+    level: Level = me.level()
+    pos: BlockPos = me.block_pos()
+    middle: Vec3 = pos.center()
+    x: number = Math.floor(middle.x())
+    y: number = Math.floor(middle.y())
+    z: number = Math.floor(middle.z())
+    min_x: number = x
+    max_x: number = x
+    min_y: number = y
+    max_y: number = y
+    min_z: number = z
+    max_z: number = z
+    while level.get_block(min_x - 1, y, z) == "grug:me_spatial_pylon" {
+        min_x = min_x - 1
+    }
+    while level.get_block(max_x + 1, y, z) == "grug:me_spatial_pylon" {
+        max_x = max_x + 1
+    }
+    while level.get_block(x, min_y - 1, z) == "grug:me_spatial_pylon" {
+        min_y = min_y - 1
+    }
+    while level.get_block(x, max_y + 1, z) == "grug:me_spatial_pylon" {
+        max_y = max_y + 1
+    }
+    while level.get_block(x, y, min_z - 1) == "grug:me_spatial_pylon" {
+        min_z = min_z - 1
+    }
+    while level.get_block(x, y, max_z + 1) == "grug:me_spatial_pylon" {
+        max_z = max_z + 1
+    }
+    axis: number = -1
+    length: number = 1
+    if min_x < max_x and min_y == max_y and min_z == max_z {
+        axis = 0
+        length = max_x - min_x + 1
+    } else if min_y < max_y and min_x == max_x and min_z == max_z {
+        axis = 1
+        length = max_y - min_y + 1
+    } else if min_z < max_z and min_x == max_x and min_y == max_y {
+        axis = 2
+        length = max_z - min_z + 1
+    }
+    dim: string = level.dimension()
+    if axis < 0 {
+        row: number = me.get_saved_number("pylon_slot") - 1
+        if row >= 0 {
+            _write_geometry(store, row, x, y, z, x, y, z, -1, 1, 0)
+        }
+        return
+    }
+    index: number = 0
+    while index < length {
+        bx: number = x
+        by: number = y
+        bz: number = z
+        if axis == 0 {
+            bx = min_x + index
+        } else if axis == 1 {
+            by = min_y + index
+        } else {
+            bz = min_z + index
+        }
+        row: number = store.get_number(_line_key(dim, bx, by, bz)) - 1
+        if row >= 0 {
+            leader: number = 0
+            if index == 0 {
+                leader = 1
+            }
+            _write_geometry(store, row, min_x, min_y, min_z, max_x, max_y, max_z, axis, length, leader)
+        }
+        index = index + 1
+    }
+}
+
+# The four corners, the axis, the length and the leader flag a row carries. A row that already holds
+# them is not written again, so a neighbour change that leaves the line as it was costs only reads.
+local _write_geometry(store: Store, row: number, min_x: number, min_y: number, min_z: number, max_x: number, max_y: number, max_z: number, axis: number, length: number, leader: number) {
+    if store.get_list_number("spatial_pylons", row, "axis") != axis {
+        store.set_list_number("spatial_pylons", row, "axis", axis)
+    }
+    if store.get_list_number("spatial_pylons", row, "len") != length {
+        store.set_list_number("spatial_pylons", row, "len", length)
+    }
+    if store.get_list_number("spatial_pylons", row, "leader") != leader {
+        store.set_list_number("spatial_pylons", row, "leader", leader)
+    }
+    if store.get_list_number("spatial_pylons", row, "min_x") != min_x {
+        store.set_list_number("spatial_pylons", row, "min_x", min_x)
+    }
+    if store.get_list_number("spatial_pylons", row, "min_y") != min_y {
+        store.set_list_number("spatial_pylons", row, "min_y", min_y)
+    }
+    if store.get_list_number("spatial_pylons", row, "min_z") != min_z {
+        store.set_list_number("spatial_pylons", row, "min_z", min_z)
+    }
+    if store.get_list_number("spatial_pylons", row, "max_x") != max_x {
+        store.set_list_number("spatial_pylons", row, "max_x", max_x)
+    }
+    if store.get_list_number("spatial_pylons", row, "max_y") != max_y {
+        store.set_list_number("spatial_pylons", row, "max_y", max_y)
+    }
+    if store.get_list_number("spatial_pylons", row, "max_z") != max_z {
+        store.set_list_number("spatial_pylons", row, "max_z", max_z)
+    }
+}
+
+# The node table record: the same fields every machine writes, with the two the multiblock decides,
+# its valid sides (all six only when the line is formed) and its channel requirement (one for the
+# min pylon, none for the rest). A change to either marks the graph dirty, because it moves the line
+# in or out of the network or changes what the network must reserve for it.
+local _register_node(store: Store) {
+    pos: BlockPos = me.block_pos()
+    centre: Vec3 = pos.center()
+    x: number = Math.floor(centre.x())
+    y: number = Math.floor(centre.y())
+    z: number = Math.floor(centre.z())
+    dim: string = me.level().dimension()
+    slot_plus_one: number = me.get_saved_number("node_slot")
+    slot: number = slot_plus_one - 1
+    if slot_plus_one == 0 {
+        slot = _claim_slot(store)
+        me.set_saved_number("node_slot", slot + 1)
+    }
+    row: number = me.get_saved_number("pylon_slot") - 1
+    formed: number = 0
+    leader: number = 0
+    if row >= 0 and store.get_list_number("spatial_pylons", row, "axis") >= 0 {
+        formed = 1
+        leader = store.get_list_number("spatial_pylons", row, "leader")
+    }
+    require: number = 1
+    if formed != 0 and leader == 0 {
+        require = 0
+    }
+    sides: number = 0
+    if formed != 0 {
+        sides = 63
+    }
+    old_require: number = store.get_list_number("nodes", slot, "require")
+    old_sides: number = store.get_list_number("nodes", slot, "sides")
+    old_alive: number = store.get_list_number("nodes", slot, "alive")
+    store.set_list_number("nodes", slot, "alive", 1)
+    store.set_list_number("nodes", slot, "x", x)
+    store.set_list_number("nodes", slot, "y", y)
+    store.set_list_number("nodes", slot, "z", z)
+    store.set_list_text("nodes", slot, "dim", dim)
+    store.set_list_number("nodes", slot, "controller", 0)
+    store.set_list_number("nodes", slot, "require", require)
+    store.set_list_number("nodes", slot, "colour", 16)
+    store.set_list_number("nodes", slot, "max_channels", 8)
+    store.set_list_number("nodes", slot, "sides", sides)
+    store.set_list_number("nodes", slot, "cell_slots", 0)
+    store.set_list_number("nodes", slot, "cell_offset", 0)
+    store.set_number(_node_key(dim, x, y, z), slot + 1)
+    if old_alive == 0 or old_require != require or old_sides != sides {
+        store.set_list_number("nodes", slot, "channels", 0)
+        store.set_list_number("nodes", slot, "active", 0)
+        store.set_number("dirty", 1)
+    }
+}
+
+# The row this pylon keeps in the global list. A pylon whose position already has a row takes it,
+# which is how a pylon the spatial swap recreated keeps the table bounded, and any other takes a row
+# a dead pylon left behind or a new one.
+local _claim_row(store: Store) {
+    if me.get_saved_number("pylon_slot") != 0 {
+        return
+    }
+    pos: BlockPos = me.block_pos()
+    centre: Vec3 = pos.center()
+    x: number = Math.floor(centre.x())
+    y: number = Math.floor(centre.y())
+    z: number = Math.floor(centre.z())
+    mine: number = store.get_number(_line_key(me.level().dimension(), x, y, z))
+    if mine > 0 {
+        row: number = mine - 1
+        if store.get_list_number("spatial_pylons", row, "x") == x and store.get_list_number("spatial_pylons", row, "y") == y and store.get_list_number("spatial_pylons", row, "z") == z {
+            me.set_saved_number("pylon_slot", mine)
+            return
+        }
+    }
+    index: number = 0
+    count: number = store.list_size("spatial_pylons")
+    while index < count {
+        if store.get_list_number("spatial_pylons", index, "alive") == 0 {
+            me.set_saved_number("pylon_slot", index + 1)
+            return
+        }
+        index = index + 1
+    }
+    row: number = store.get_number("next_pylon")
+    store.set_number("next_pylon", row + 1)
+    while store.list_size("spatial_pylons") <= row {
+        store.list_append("spatial_pylons")
+    }
+    me.set_saved_number("pylon_slot", row + 1)
+}
+
+# The row the renderer and the IO port's cache read. The position and the node are written once and
+# after that only when they change; the line geometry comes from _scan and the dynamic facts from
+# _refresh.
+local _publish(store: Store) {
+    row: number = me.get_saved_number("pylon_slot") - 1
+    if row < 0 {
+        return
+    }
+    pos: BlockPos = me.block_pos()
+    centre: Vec3 = pos.center()
+    x: number = Math.floor(centre.x())
+    y: number = Math.floor(centre.y())
+    z: number = Math.floor(centre.z())
+    dim: string = me.level().dimension()
+    if store.get_list_number("spatial_pylons", row, "alive") == 0 {
+        store.set_list_number("spatial_pylons", row, "alive", 1)
+    }
+    if store.get_list_number("spatial_pylons", row, "x") != x {
+        store.set_list_number("spatial_pylons", row, "x", x)
+    }
+    if store.get_list_number("spatial_pylons", row, "y") != y {
+        store.set_list_number("spatial_pylons", row, "y", y)
+    }
+    if store.get_list_number("spatial_pylons", row, "z") != z {
+        store.set_list_number("spatial_pylons", row, "z", z)
+    }
+    if store.get_list_text("spatial_pylons", row, "dim") != dim {
+        store.set_list_text("spatial_pylons", row, "dim", dim)
+    }
+    node: number = me.get_saved_number("node_slot") - 1
+    if store.get_list_number("spatial_pylons", row, "node") != node {
+        store.set_list_number("spatial_pylons", row, "node", node)
+    }
+    _refresh(store, node)
+}
+
+# The number key that finds the row of the pylon at a position, written by that pylon. It is what
+# lets a line scan write every row of the line and what lets a recreated pylon take its old row.
+local _publish_key(store: Store) {
+    pos: BlockPos = me.block_pos()
+    centre: Vec3 = pos.center()
+    x: number = Math.floor(centre.x())
+    y: number = Math.floor(centre.y())
+    z: number = Math.floor(centre.z())
+    store.set_number(_line_key(me.level().dimension(), x, y, z), me.get_saved_number("pylon_slot"))
+}
+
+# The facts that change without a block change: the grid the node is on, whether the line has its
+# channel, whether the IO port's cache finds the region valid, and whether the grid is powered. They
+# are compared before they are written, so a settled structure writes nothing here, and only a
+# changed display asks the client for a new render.
+local _refresh(store: Store, slot: number) {
+    row: number = me.get_saved_number("pylon_slot") - 1
+    if row < 0 or slot < 0 {
+        return
+    }
+    grid: string = store.get_list_text("nodes", slot, "grid")
+    active: number = store.get_list_number("nodes", slot, "active")
+    valid: number = 0
+    if String.length(grid) > 0 and store.has(_cache_key(grid)) {
+        valid = store.get_list_number(_cache_key(grid), 0, "valid")
+    }
+    powered: number = 0
+    if String.length(grid) > 0 and store.has(_grid_key(grid)) {
+        powered = store.get_list_number(_grid_key(grid), 0, "public_power")
+    }
+    strand: number = _strand_active(store, slot, active)
+    display: number = _display(store, row, valid, strand, powered)
+    if store.get_list_text("spatial_pylons", row, "grid") != grid {
+        store.set_list_text("spatial_pylons", row, "grid", grid)
+    }
+    if store.get_list_number("spatial_pylons", row, "active") != active {
+        store.set_list_number("spatial_pylons", row, "active", active)
+    }
+    if store.get_list_number("spatial_pylons", row, "strand") != strand {
+        store.set_list_number("spatial_pylons", row, "strand", strand)
+    }
+    if store.get_list_number("spatial_pylons", row, "valid") != valid {
+        store.set_list_number("spatial_pylons", row, "valid", valid)
+    }
+    if store.get_list_number("spatial_pylons", row, "display") != display {
+        store.set_list_number("spatial_pylons", row, "display", display)
+        me.redraw()
+    }
+}
+
+# The channel state of the line this block belongs to. A cable that reaches any pylon of the line
+# supplies the line, and AENetworkProxyMultiblock hands the one channel to every node of the cluster,
+# so the line is active exactly when its min pylon's node meets its channel requirement. A pylon that
+# is not the min one reads the min node's active flag through the position row, which is the same
+# single read GridNode.findGridHost makes; a min pylon whose node got no channel, and a line no cable
+# reaches, therefore draw no enabled bit even when another line of the grid made the cache valid.
+local _strand_active(store: Store, slot: number, active: number) number {
+    row: number = me.get_saved_number("pylon_slot") - 1
+    if row < 0 {
+        return 0
+    }
+    if store.get_list_number("spatial_pylons", row, "leader") != 0 {
+        return active
+    }
+    node_plus_one: number = store.get_number(_node_key(me.level().dimension(), store.get_list_number("spatial_pylons", row, "min_x"), store.get_list_number("spatial_pylons", row, "min_y"), store.get_list_number("spatial_pylons", row, "min_z")))
+    if node_plus_one <= 0 {
+        return 0
+    }
+    return store.get_list_number("nodes", node_plus_one - 1, "active")
+}
+
+# TileSpatialPylon.recalculateDisplay's byte. The position bits are 1 for the min end, 2 for the max
+# end and 3 for a middle block; the axis bits are 4, 8 and 12 for X, Y and Z. The enabled bit needs
+# both the cache's validity and the line's channel, because the reference asks the cluster's
+# isValid, which the cache sets, and the proxy's isActive, and the powered bit is the grid's
+# isNetworkPowered. The reference also raises the block's light to 8 while the enabled and powered
+# bits are both set, which the host has no dynamic light call for; the frame renderer of wave seven
+# draws the glow instead.
+local _display(store: Store, row: number, valid: number, strand: number, powered: number) number {
+    axis: number = store.get_list_number("spatial_pylons", row, "axis")
+    if axis < 0 {
+        return 0
+    }
+    x: number = store.get_list_number("spatial_pylons", row, "x")
+    y: number = store.get_list_number("spatial_pylons", row, "y")
+    z: number = store.get_list_number("spatial_pylons", row, "z")
+    bits: number = 3
+    if x == store.get_list_number("spatial_pylons", row, "min_x") and y == store.get_list_number("spatial_pylons", row, "min_y") and z == store.get_list_number("spatial_pylons", row, "min_z") {
+        bits = 1
+    } else if x == store.get_list_number("spatial_pylons", row, "max_x") and y == store.get_list_number("spatial_pylons", row, "max_y") and z == store.get_list_number("spatial_pylons", row, "max_z") {
+        bits = 2
+    }
+    if axis == 0 {
+        bits = bits + 4
+    } else if axis == 1 {
+        bits = bits + 8
+    } else {
+        bits = bits + 12
+    }
+    if valid != 0 and strand != 0 {
+        bits = bits + 16
+    }
+    if powered != 0 {
+        bits = bits + 32
+    }
+    return bits
+}
+
+# The node's slot when the world still answers at its position, with the loaded flag and the beat the
+# root reads. A node that comes back marks the graph dirty.
+local _node_ready(store: Store) number {
+    pos: BlockPos = me.block_pos()
+    centre: Vec3 = pos.center()
+    x: number = Math.floor(centre.x())
+    y: number = Math.floor(centre.y())
+    z: number = Math.floor(centre.z())
+    present: Option[BlockEntity] = me.level().get_block_entity(x, y, z)
+    if not present.has() {
+        return -1
+    }
+    slot: number = me.get_saved_number("node_slot") - 1
+    if slot < 0 {
+        return -1
+    }
+    if store.get_list_number("nodes", slot, "loaded") == 0 {
+        store.set_number("dirty", 1)
+    }
+    store.set_list_number("nodes", slot, "loaded", 1)
+    store.set_number(_beat_key(slot), store.get_number("tick_no") + 1)
+    return slot
+}
+
+# The node slot a pylon with none takes: the node its position already points at, which a swap
+# recreated it over, or the first dead record, or a new one at the end of the table. Reuse keeps the
+# table bounded over a save, and a dead record's position row is already gone, so no stale neighbour
+# answers it.
+local _claim_slot(store: Store) number {
+    pos: BlockPos = me.block_pos()
+    centre: Vec3 = pos.center()
+    x: number = Math.floor(centre.x())
+    y: number = Math.floor(centre.y())
+    z: number = Math.floor(centre.z())
+    mine: number = store.get_number(_node_key(me.level().dimension(), x, y, z))
+    if mine > 0 {
+        node: number = mine - 1
+        if store.get_list_number("nodes", node, "x") == x and store.get_list_number("nodes", node, "y") == y and store.get_list_number("nodes", node, "z") == z {
+            return node
+        }
+    }
+    index: number = 0
+    count: number = store.list_size("nodes")
+    while index < count {
+        if store.get_list_number("nodes", index, "alive") == 0 {
+            return index
+        }
+        index = index + 1
+    }
+    slot: number = store.get_number("next_node")
+    store.set_number("next_node", slot + 1)
+    while store.list_size("nodes") <= slot {
+        store.list_append("nodes")
+    }
+    return slot
+}
+
+local _beat_key(slot: number) string {
+    return String.concat("beat/", String.from_number(slot))
+}
+
+local _idle_key(slot: number) string {
+    return String.concat("idle/", String.from_number(slot))
+}
+
+local _grid_key(grid: string) string {
+    return String.concat("grid/", grid)
+}
+
+local _cache_key(grid: string) string {
+    return String.concat("spatial_cache/", grid)
+}
+
+local _line_key(dim: string, x: number, y: number, z: number) string {
+    key: string = String.concat("pylon/", dim)
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    return String.concat(key, String.from_number(z))
+}
+
+local _node_key(dim: string, x: number, y: number, z: number) string {
+    key: string = String.concat("node/", dim)
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    return String.concat(key, String.from_number(z))
+}

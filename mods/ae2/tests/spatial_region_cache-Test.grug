@@ -1,0 +1,177 @@
+# The Spatial Containment Structure's pylon lines and the grid's region cache (#2439), from Applied
+# Energistics 2 rv3-beta-6. A Spatial Pylon multiblock is a straight line of at least two pylon
+# blocks: SpatialPylonCalculator.checkMultiblockScale accepts exactly one differing axis and
+# verifyInternalStructure requires every block of the box to be a pylon. MBCalculator walks the six
+# directions from a block, so a line that touches another line at a corner is invalid, and a
+# structure therefore leaves its corners empty and bridges its lines with cable. SpatialPylonCache
+# unions the counted lines' boxes into the region, requires every side more than one block deep and
+# every line to lie at an end of the union on its two other axes, and derives its power as
+# floor(efficiency^0.25 * min + (1 - efficiency^0.25) * max) with min = x*y*z*1250 and max = min^1.35.
+# The three lines below bound a 3x3x3 box, which captures the 2x2x2 inside them, and their nine pylon
+# blocks against the ten the formula asks for are an efficiency of 0.9.
+step: number = 0
+grid: string = ""
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    store: Store = ctx.get_store()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+
+    if step == 0 {
+        ctx.set_box_radius(16)
+        _cage(ctx, level, x, y, z)
+        step = 1
+        ctx.not_done()
+    } else if step == 1 {
+        port: BlockEntity = level.get_block_entity(x - 1, y, z).unwrap()
+        grid = store.get_list_text("nodes", port.get_saved_number("node_slot") - 1, "grid")
+        if String.length(grid) == 0 {
+            ctx.not_done()
+        } else {
+            key: string = String.concat("spatial_cache/", grid)
+            if not store.has(key) {
+                ctx.not_done()
+            } else {
+                if store.get_list_number("spatial_pylons", _row(store, level, x + 1, y, z), "display") == 5 {
+                    # The pylon reads the cache in its own tick, so its display trails the port's
+                    # cache by the one frame in which the port recomputes it.
+                    ctx.not_done()
+                } else {
+                    _assert_lines(ctx, store, level, x, y, z)
+                    _assert_cache(ctx, store, level, x, y, z, grid)
+                    step = 2
+                    ctx.not_done()
+                }
+            }
+        }
+    } else if step == 2 {
+        # A lone pylon is no line, and a second one beside it is a line of two. The neighbour change
+        # the game sends when the second block is placed is what moves the first block's node from a
+        # channel to none, as TileSpatialPylon.onNeighborBlockChange runs the calculator again.
+        level.place_block(x + 8, y, z, "grug:me_spatial_pylon")
+        ctx.notify_neighbors(level, x + 8, y, z)
+        step = 3
+        ctx.not_done()
+    } else if step == 3 {
+        row: number = _row(store, level, x + 8, y, z)
+        ctx.assert(row >= 0, "A placed pylon should have a row.")
+        ctx.assert(store.get_list_number("spatial_pylons", row, "axis") == -1, "A lone pylon is no line.")
+        ctx.assert(store.get_list_number("spatial_pylons", row, "display") == 0, "A pylon in no line draws nothing.")
+        level.place_block(x + 9, y, z, "grug:me_spatial_pylon")
+        ctx.notify_neighbors(level, x + 8, y, z)
+        ctx.notify_neighbors(level, x + 9, y, z)
+        step = 4
+        ctx.not_done()
+    } else {
+        first: number = _row(store, level, x + 8, y, z)
+        second: number = _row(store, level, x + 9, y, z)
+        ctx.assert(store.get_list_number("spatial_pylons", first, "axis") == 0, "Two pylons in a row are an X line.")
+        ctx.assert(store.get_list_number("spatial_pylons", first, "len") == 2, "The line is two blocks long.")
+        ctx.assert(store.get_list_number("spatial_pylons", first, "leader") == 1, "The min end leads the line.")
+        ctx.assert(store.get_list_number("spatial_pylons", second, "leader") == 0, "The max end does not lead it.")
+        slot: number = _node(store, level, x + 8, y, z)
+        ctx.assert(store.get_list_number("nodes", slot, "require") == 1, "The leader needs the line's one channel.")
+        slot = _node(store, level, x + 9, y, z)
+        ctx.assert(store.get_list_number("nodes", slot, "require") == 0, "The rest of the line needs none.")
+        ctx.assert(store.get_list_number("nodes", slot, "sides") == 63, "A formed pylon connects on all six sides.")
+    }
+}
+
+# The three lines of the cage, the cable at its empty corner, and the IO port beside the cable.
+local _cage(ctx: TestTickContext, level: Level, x: number, y: number, z: number) {
+    level.place_block(x + 1, y, z, "grug:me_spatial_pylon")
+    level.place_block(x + 2, y, z, "grug:me_spatial_pylon")
+    level.place_block(x + 3, y, z, "grug:me_spatial_pylon")
+    level.place_block(x, y + 1, z, "grug:me_spatial_pylon")
+    level.place_block(x, y + 2, z, "grug:me_spatial_pylon")
+    level.place_block(x, y + 3, z, "grug:me_spatial_pylon")
+    level.place_block(x, y, z + 1, "grug:me_spatial_pylon")
+    level.place_block(x, y, z + 2, "grug:me_spatial_pylon")
+    level.place_block(x, y, z + 3, "grug:me_spatial_pylon")
+    level.place_block(x, y, z, "grug:me_cable_bus")
+    ctx.set_held_item(ctx.get_player(), item(resource_location("grug:me_cable_glass_white")))
+    ctx.use_block(level, x, y, z)
+    level.place_block(x - 1, y, z, "grug:me_spatial_io_port")
+    _notify(ctx, level, x, y, z)
+    _notify(ctx, level, x + 1, y, z)
+    _notify(ctx, level, x + 2, y, z)
+    _notify(ctx, level, x + 3, y, z)
+    _notify(ctx, level, x, y + 1, z)
+    _notify(ctx, level, x, y + 2, z)
+    _notify(ctx, level, x, y + 3, z)
+    _notify(ctx, level, x, y, z + 1)
+    _notify(ctx, level, x, y, z + 2)
+    _notify(ctx, level, x, y, z + 3)
+}
+
+local _notify(ctx: TestTickContext, level: Level, x: number, y: number, z: number) {
+    ctx.notify_neighbors(level, x, y, z)
+}
+
+local _assert_lines(ctx: TestTickContext, store: Store, level: Level, x: number, y: number, z: number) {
+    x_min: number = _row(store, level, x + 1, y, z)
+    x_mid: number = _row(store, level, x + 2, y, z)
+    x_max: number = _row(store, level, x + 3, y, z)
+    ctx.assert(x_min >= 0 and x_mid >= 0 and x_max >= 0, "The X line should have three rows.")
+    ctx.assert(store.get_list_number("spatial_pylons", x_min, "axis") == 0, "The X line runs along X.")
+    ctx.assert(store.get_list_number("spatial_pylons", x_mid, "axis") == 0, "Every block of the X line runs along X.")
+    ctx.assert(store.get_list_number("spatial_pylons", x_max, "axis") == 0, "The max end of the X line runs along X.")
+    ctx.assert(store.get_list_number("spatial_pylons", x_min, "len") == 3, "The X line is three blocks long.")
+    ctx.assert(store.get_list_number("spatial_pylons", x_min, "leader") == 1, "The min end of the X line leads it.")
+    ctx.assert(store.get_list_number("spatial_pylons", x_mid, "leader") == 0, "The middle of the X line leads nothing.")
+    ctx.assert(store.get_list_number("spatial_pylons", x_max, "leader") == 0, "The max end of the X line leads nothing.")
+    ctx.assert(store.get_list_number("spatial_pylons", x_min, "min_x") == x + 1, "The X line starts one block past the cage corner.")
+    ctx.assert(store.get_list_number("spatial_pylons", x_min, "max_x") == x + 3, "The X line ends at the far corner.")
+    ctx.assert(store.get_list_number("spatial_pylons", x_min, "display") == 21, "The X line's min end should show its end, axis and enabled bits.")
+    ctx.assert(store.get_list_number("spatial_pylons", x_mid, "display") == 23, "The X line's middle should show the middle, axis and enabled bits.")
+    ctx.assert(store.get_list_number("spatial_pylons", x_max, "display") == 22, "The X line's max end should show the far end, axis and enabled bits.")
+    y_min: number = _row(store, level, x, y + 1, z)
+    ctx.assert(store.get_list_number("spatial_pylons", y_min, "axis") == 1, "The Y line runs along Y.")
+    ctx.assert(store.get_list_number("spatial_pylons", y_min, "display") == 25, "The Y line's min end should show the Y axis.")
+    z_min: number = _row(store, level, x, y, z + 1)
+    ctx.assert(store.get_list_number("spatial_pylons", z_min, "axis") == 2, "The Z line runs along Z.")
+    ctx.assert(store.get_list_number("spatial_pylons", z_min, "display") == 29, "The Z line's min end should show the Z axis.")
+}
+
+local _assert_cache(ctx: TestTickContext, store: Store, level: Level, x: number, y: number, z: number, id: string) {
+    key: string = String.concat("spatial_cache/", id)
+    ctx.assert(store.get_list_number(key, 0, "has") == 1, "Three lines bound a region.")
+    ctx.assert(store.get_list_number(key, 0, "valid") == 1, "The region is a valid one.")
+    ctx.assert(store.get_list_number(key, 0, "min_x") == x, "The region starts at the cage corner.")
+    ctx.assert(store.get_list_number(key, 0, "max_x") == x + 3, "The region ends at the far corner.")
+    ctx.assert(store.get_list_number(key, 0, "min_y") == y and store.get_list_number(key, 0, "max_y") == y + 3, "The region is three blocks tall.")
+    ctx.assert(store.get_list_number(key, 0, "min_z") == z and store.get_list_number(key, 0, "max_z") == z + 3, "The region is three blocks deep.")
+    ctx.assert(store.get_list_number(key, 0, "clusters") == 3, "The three lines are three clusters.")
+    ctx.assert(store.get_list_number(key, 0, "pylons") == 9, "The clusters hold nine pylon blocks.")
+    ctx.assert(store.get_list_number(key, 0, "efficiency") == 0.9, "Nine blocks against ten asked for are 90 per cent.")
+    ctx.assert(store.get_list_number(key, 0, "required") == 66607, "The reference's power formula asks for 66607 AE.")
+    port: BlockEntity = level.get_block_entity(x - 1, y, z).unwrap()
+    slot: number = port.get_saved_number("node_slot") - 1
+    ctx.assert(store.get_list_number("nodes", slot, "require") == 1, "The IO port needs one channel.")
+    ctx.assert(store.get_list_number("nodes", slot, "active") == 1, "An ad-hoc grid of four channels powers the port.")
+}
+
+local _row(store: Store, level: Level, x: number, y: number, z: number) number {
+    key: string = String.concat("pylon/", level.dimension())
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    return store.get_number(key) - 1
+}
+
+local _node(store: Store, level: Level, x: number, y: number, z: number) number {
+    key: string = String.concat("node/", level.dimension())
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    return store.get_number(key) - 1
+}

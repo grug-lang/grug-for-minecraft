@@ -1,0 +1,469 @@
+# Spatial IO Port (#2439): TileSpatialIOPort, the block that moves a region between the world and a
+# spatial storage cell. It is a REQUIRE_CHANNEL node with no idle draw and two slots, the cell in
+# slot 0 and the used cell in slot 1. A redstone rising edge triggers one transition; the reference
+# gets the edge from BlockSpatialIOPort.onNeighborBlockChange and remembers it as YesNo.UNDECIDED
+# until the first reading, so a port placed beside a powered block triggers at once. The port reads
+# Level.has_neighbor_signal every tick instead of on the neighbour change, which spends one host
+# call a tick but also sees the edge on the first tick after a save, when no change is sent.
+# The region and its power cost are the grid's spatial cache (SpatialPylonCache), which this block
+# owns because it is the only block that reads it. The cache is recomputed from the spatial pylon
+# rows every tick: the reference recomputes it on a boot status change and keeps it between events,
+# but the port has no event to subscribe to and a stale cache would move the wrong box. The cache
+# row is per grid, so a grid of several IO ports pays it once per port and a pylon reads the same
+# row to decide its enabled bit.
+# The reference takes the whole required power out of the energy grid at the instant of the
+# transition and refuses when the grid cannot give it all (Math.abs(pr - req) < req * 0.001). The
+# port instead asks the grid for the power through the root's draw/fill rows and waits until it has
+# all of it, so the move happens a few ticks later on a grid that cannot pay at once. The root's
+# energy pass caps what it gives by the grid's stored power, so the buffer only ever holds power the
+# grid has already paid; refusing with a second look at the grid's stored power would charge the
+# move twice. That is a deviation from the reference's refusal, recorded in the wave-5 pull request.
+export init(ctx: BlockEntityInitContext) {
+    ctx.set_insertable_slots(0, 0)
+    ctx.set_extractable_slots(1, 1)
+    if me.get_saved_number("initialised") == 0 {
+        me.set_saved_number("last_redstone", -1.0)
+        me.set_saved_number("initialised", 1.0)
+    }
+    _register()
+}
+
+# TileSpatialIOPort has no tick of its own beyond the network's; the port's work is the redstone
+# edge, the cache and the transition. The fill the root handed it last tick is added to the power
+# buffer before anything is decided, as every machine here does.
+export tick() {
+    store: Store = me.get_store()
+    slot: number = _node_ready(store)
+    if slot < 0 {
+        return
+    }
+    store.set_number(_idle_key(slot), 0.0)
+    fill: number = store.get_number(_fill_key(slot))
+    if fill > 0.0 {
+        me.set_saved_number("buffer", me.get_saved_number("buffer") + fill)
+        store.set_number(_fill_key(slot), 0.0)
+    }
+    pos: BlockPos = me.block_pos()
+    centre: Vec3 = pos.center()
+    x: number = Math.floor(centre.x())
+    y: number = Math.floor(centre.y())
+    z: number = Math.floor(centre.z())
+    grid: string = store.get_list_text("nodes", slot, "grid")
+    signal: number = 0
+    if me.level().has_neighbor_signal(x, y, z) {
+        signal = 1
+    }
+    if signal != 0 and me.get_saved_number("last_redstone") != 1 {
+        me.set_saved_number("trigger", 1.0)
+    }
+    me.set_saved_number("last_redstone", signal)
+    if String.length(grid) > 0 {
+        _cache(store, slot, grid)
+    }
+    draw: number = 0.0
+    if me.get_saved_number("trigger") != 0 {
+        draw = _attempt(store, grid)
+    }
+    store.set_number(_draw_key(slot), draw)
+}
+
+# SpatialPylonCache.reset over the pylon rows of this grid. The reference collects the grid's pylon
+# machines whose node meets its channel requirement, takes each one's cluster and unions the
+# clusters' boxes. The port's rows carry the cluster (min, max, axis and the line's length), so a
+# cluster is counted once however many pylons it holds, and it is counted only when its min pylon
+# is active, which is the one node of the line that requires a channel. The union of the counted
+# clusters is the box the IO port would move, and the reference's validity rules are applied to it:
+# every side must be more than one block deep, and an X cluster must sit at one end of the box on
+# both of the other axes, which is what refuses a structure whose lines do not close a box.
+local _cache(store: Store, slot: number, grid: string) {
+    key: string = _cache_key(grid)
+    tick: number = store.get_number("tick_no")
+    if store.has(key) and store.get_list_number(key, 0, "tick") == tick {
+        return
+    }
+    dim: string = me.level().dimension()
+    store.remove("spatial_clusters")
+    index: number = 0
+    count: number = store.list_size("spatial_pylons")
+    while index < count {
+        if store.get_list_number("spatial_pylons", index, "alive") != 0 {
+            node: number = store.get_list_number("spatial_pylons", index, "node")
+            if store.get_list_number("nodes", node, "alive") != 0 and store.get_list_number("nodes", node, "loaded") != 0 {
+                if store.get_list_text("spatial_pylons", index, "dim") == dim and store.get_list_text("spatial_pylons", index, "grid") == grid {
+                    _collect(store, index)
+                }
+            }
+        }
+        index = index + 1
+    }
+    has: number = 0
+    valid: number = 0
+    min_x: number = 0.0
+    min_y: number = 0.0
+    min_z: number = 0.0
+    max_x: number = 0.0
+    max_y: number = 0.0
+    max_z: number = 0.0
+    pylons: number = 0
+    clusters: number = 0
+    required: number = 0.0
+    efficiency: number = 0.0
+    total: number = store.list_size("spatial_clusters")
+    index = 0
+    while index < total {
+        if store.get_list_number("spatial_clusters", index, "leader_active") != 0 {
+            if has == 0 {
+                min_x = store.get_list_number("spatial_clusters", index, "min_x")
+                min_y = store.get_list_number("spatial_clusters", index, "min_y")
+                min_z = store.get_list_number("spatial_clusters", index, "min_z")
+                max_x = store.get_list_number("spatial_clusters", index, "max_x")
+                max_y = store.get_list_number("spatial_clusters", index, "max_y")
+                max_z = store.get_list_number("spatial_clusters", index, "max_z")
+            } else {
+                min_x = Math.min(min_x, store.get_list_number("spatial_clusters", index, "min_x"))
+                min_y = Math.min(min_y, store.get_list_number("spatial_clusters", index, "min_y"))
+                min_z = Math.min(min_z, store.get_list_number("spatial_clusters", index, "min_z"))
+                max_x = Math.max(max_x, store.get_list_number("spatial_clusters", index, "max_x"))
+                max_y = Math.max(max_y, store.get_list_number("spatial_clusters", index, "max_y"))
+                max_z = Math.max(max_z, store.get_list_number("spatial_clusters", index, "max_z"))
+            }
+            has = 1
+            clusters = clusters + 1
+            pylons = pylons + store.get_list_number("spatial_clusters", index, "len")
+        }
+        index = index + 1
+    }
+    if has != 0 {
+        req_x: number = max_x - min_x
+        req_y: number = max_y - min_y
+        req_z: number = max_z - min_z
+        valid = 1
+        if req_x <= 1.0 or req_y <= 1.0 or req_z <= 1.0 {
+            valid = 0
+        }
+        index = 0
+        while index < total {
+            if store.get_list_number("spatial_clusters", index, "leader_active") != 0 {
+                if not _on_boundary(store, index, min_x, min_y, min_z, max_x, max_y, max_z) {
+                    valid = 0
+                }
+            }
+            index = index + 1
+        }
+        require_blocks: number = Math.max(6.0, Math.floor(((req_x * req_z + req_x * req_y + req_y * req_z) * 3.0) / 8.0))
+        efficiency = pylons / require_blocks
+        if efficiency > 1.0 {
+            efficiency = 1.0
+        }
+        min_power: number = req_x * req_y * req_z * 1250.0
+        max_power: number = Math.pow(min_power, 1.35)
+        affective: number = Math.pow(efficiency, 0.25)
+        required = Math.floor(affective * min_power + (1.0 - affective) * max_power)
+    }
+    store.remove(key)
+    store.list_append(key)
+    store.set_list_number(key, 0, "has", has)
+    store.set_list_number(key, 0, "valid", valid)
+    store.set_list_number(key, 0, "min_x", min_x)
+    store.set_list_number(key, 0, "min_y", min_y)
+    store.set_list_number(key, 0, "min_z", min_z)
+    store.set_list_number(key, 0, "max_x", max_x)
+    store.set_list_number(key, 0, "max_y", max_y)
+    store.set_list_number(key, 0, "max_z", max_z)
+    store.set_list_number(key, 0, "clusters", clusters)
+    store.set_list_number(key, 0, "pylons", pylons)
+    store.set_list_number(key, 0, "efficiency", efficiency)
+    store.set_list_number(key, 0, "required", required)
+    store.set_list_number(key, 0, "tick", tick)
+}
+
+# One pylon row of this grid: its cluster is added to the scratch list once, and the pylon at the
+# box's min corner records whether its node is active, which is the reference's
+# gm.meetsChannelRequirements for the strand.
+local _collect(store: Store, row: number) {
+    min_x: number = store.get_list_number("spatial_pylons", row, "min_x")
+    min_y: number = store.get_list_number("spatial_pylons", row, "min_y")
+    min_z: number = store.get_list_number("spatial_pylons", row, "min_z")
+    max_x: number = store.get_list_number("spatial_pylons", row, "max_x")
+    max_y: number = store.get_list_number("spatial_pylons", row, "max_y")
+    max_z: number = store.get_list_number("spatial_pylons", row, "max_z")
+    axis: number = store.get_list_number("spatial_pylons", row, "axis")
+    found: number = -1
+    index: number = 0
+    count: number = store.list_size("spatial_clusters")
+    while index < count {
+        if store.get_list_number("spatial_clusters", index, "min_x") == min_x and store.get_list_number("spatial_clusters", index, "min_y") == min_y and store.get_list_number("spatial_clusters", index, "min_z") == min_z and store.get_list_number("spatial_clusters", index, "max_x") == max_x and store.get_list_number("spatial_clusters", index, "max_y") == max_y and store.get_list_number("spatial_clusters", index, "max_z") == max_z and store.get_list_number("spatial_clusters", index, "axis") == axis {
+            found = index
+        }
+        index = index + 1
+    }
+    if found < 0 {
+        found = store.list_append("spatial_clusters")
+        store.set_list_number("spatial_clusters", found, "min_x", min_x)
+        store.set_list_number("spatial_clusters", found, "min_y", min_y)
+        store.set_list_number("spatial_clusters", found, "min_z", min_z)
+        store.set_list_number("spatial_clusters", found, "max_x", max_x)
+        store.set_list_number("spatial_clusters", found, "max_y", max_y)
+        store.set_list_number("spatial_clusters", found, "max_z", max_z)
+        store.set_list_number("spatial_clusters", found, "axis", axis)
+        store.set_list_number("spatial_clusters", found, "len", store.get_list_number("spatial_pylons", row, "len"))
+    }
+    if store.get_list_number("spatial_pylons", row, "x") == min_x and store.get_list_number("spatial_pylons", row, "y") == min_y and store.get_list_number("spatial_pylons", row, "z") == min_z {
+        leader: number = store.get_number(_at_key(store.get_list_text("spatial_pylons", row, "dim"), min_x, min_y, min_z))
+        leader_active: number = 0
+        if leader > 0 {
+            leader_active = store.get_list_number("nodes", leader - 1, "active")
+        }
+        store.set_list_number("spatial_clusters", found, "leader_active", leader_active)
+    }
+}
+
+# SpatialPylonCache's axis rules: an X cluster has to lie at one end of the union on both Y and Z,
+# and the Y and Z cases are the same rule on their partner axes. Its min and max on the two axes it
+# does not run along are equal, so the rule is that they equal the union's minimum or maximum.
+local _on_boundary(store: Store, index: number, min_x: number, min_y: number, min_z: number, max_x: number, max_y: number, max_z: number) bool {
+    c_min_x: number = store.get_list_number("spatial_clusters", index, "min_x")
+    c_min_y: number = store.get_list_number("spatial_clusters", index, "min_y")
+    c_min_z: number = store.get_list_number("spatial_clusters", index, "min_z")
+    c_max_x: number = store.get_list_number("spatial_clusters", index, "max_x")
+    c_max_y: number = store.get_list_number("spatial_clusters", index, "max_y")
+    c_max_z: number = store.get_list_number("spatial_clusters", index, "max_z")
+    axis: number = store.get_list_number("spatial_clusters", index, "axis")
+    first: bool = false
+    second: bool = false
+    if axis == 0 {
+        first = (max_y == c_min_y or min_y == c_max_y) or (max_z == c_min_z or min_z == c_max_z)
+        second = (max_y == c_max_y or min_y == c_min_y) or (max_z == c_max_z or min_z == c_min_z)
+    } else if axis == 1 {
+        first = (max_x == c_min_x or min_x == c_max_x) or (max_z == c_min_z or min_z == c_max_z)
+        second = (max_x == c_max_x or min_x == c_min_x) or (max_z == c_max_z or min_z == c_min_z)
+    } else {
+        first = (max_y == c_min_y or min_y == c_max_y) or (max_x == c_min_x or min_x == c_max_x)
+        second = (max_y == c_max_y or min_y == c_min_y) or (max_x == c_max_x or min_x == c_min_x)
+    }
+    return first and second
+}
+
+# TileSpatialIOPort.call: a cell in slot 0, slot 1 empty, a valid region, a box the cell is big
+# enough for and a stored size that is empty or the same, then StorageHelper.swapRegions with the
+# cell's own data as the storage dimension. The power is paid before the swap; a grid that cannot
+# pay it all this tick gets a draw for the rest and the trigger stays set, which is the port's
+# deviation from the reference's all-or-nothing check.
+local _attempt(store: Store, grid: string) number {
+    cache: string = _cache_key(grid)
+    if not store.has(cache) {
+        _refuse(store, grid)
+        return 0.0
+    }
+    if store.get_list_number(cache, 0, "has") == 0 or store.get_list_number(cache, 0, "valid") == 0 {
+        _refuse(store, grid)
+        return 0.0
+    }
+    size_x: number = store.get_list_number(cache, 0, "max_x") - store.get_list_number(cache, 0, "min_x") - 1.0
+    size_y: number = store.get_list_number(cache, 0, "max_y") - store.get_list_number(cache, 0, "min_y") - 1.0
+    size_z: number = store.get_list_number(cache, 0, "max_z") - store.get_list_number(cache, 0, "min_z") - 1.0
+    if size_x < 1.0 or size_y < 1.0 or size_z < 1.0 {
+        _refuse(store, grid)
+        return 0.0
+    }
+    if me.get_item_count_in_slot(1) > 0 {
+        _refuse(store, grid)
+        return 0.0
+    }
+    item_opt: Option[Item] = me.get_item_in_slot(0)
+    if not item_opt.has() {
+        _refuse(store, grid)
+        return 0.0
+    }
+    max_dim: number = _max_dim(item_opt.unwrap())
+    if max_dim <= 0.0 {
+        _refuse(store, grid)
+        return 0.0
+    }
+    if size_x > max_dim or size_y > max_dim or size_z > max_dim {
+        _refuse(store, grid)
+        return 0.0
+    }
+    stack_opt: Option[ItemStack] = me.get_item_stack_in_slot(0)
+    if not stack_opt.has() {
+        _refuse(store, grid)
+        return 0.0
+    }
+    stack: ItemStack = stack_opt.unwrap()
+    bag: Store = stack.get_data()
+    stored_x: number = bag.get_number("size_x")
+    stored_y: number = bag.get_number("size_y")
+    stored_z: number = bag.get_number("size_z")
+    if stored_x != 0.0 or stored_y != 0.0 or stored_z != 0.0 {
+        if stored_x != size_x or stored_y != size_y or stored_z != size_z {
+            _refuse(store, grid)
+            return 0.0
+        }
+    }
+    required: number = store.get_list_number(cache, 0, "required")
+    buffer: number = me.get_saved_number("buffer")
+    if buffer < required {
+        return required - buffer
+    }
+    ok: bool = me.level().swap_region(bag, size_x, size_y, size_z, store.get_list_number(cache, 0, "min_x") + 1.0, store.get_list_number(cache, 0, "min_y") + 1.0, store.get_list_number(cache, 0, "min_z") + 1.0)
+    if not ok {
+        _refuse(store, grid)
+        return 0.0
+    }
+    me.set_item_stack_in_slot(1, stack)
+    me.set_item_count_in_slot(0, 0)
+    me.set_saved_number("buffer", 0.0)
+    me.set_saved_number("trigger", 0.0)
+    return 0.0
+}
+
+# A transition that cannot happen leaves the trigger off until the next rising edge, as the
+# reference does, and hands back the power the port had banked so the grid keeps its books. A
+# refused attempt never takes power, so a buffer left from an abandoned attempt goes back to the
+# grid's own store.
+local _refuse(store: Store, grid: string) {
+    me.set_saved_number("trigger", 0.0)
+    amount: number = me.get_saved_number("buffer")
+    if amount > 0.0 and String.length(grid) > 0 {
+        key: string = _grid_key(grid)
+        if store.has(key) {
+            store.set_list_number(key, 0, "extra", store.get_list_number(key, 0, "extra") + amount)
+        }
+    }
+    me.set_saved_number("buffer", 0.0)
+}
+
+# ItemSpatialStorageCell.getMaxStoredDim: the three cells are 2, 16 and 128 cubed, and anything else
+# in slot 0 is not a spatial cell. The host cannot filter a slot by item, so the port checks the
+# item here rather than refusing the insertion (a recorded deviation).
+local _max_dim(cell: Item) number {
+    if equals(cell, item(resource_location("grug:me_2_cubed_spatial_storage_cell"))) {
+        return 2.0
+    }
+    if equals(cell, item(resource_location("grug:me_16_cubed_spatial_storage_cell"))) {
+        return 16.0
+    }
+    if equals(cell, item(resource_location("grug:me_128_cubed_spatial_storage_cell"))) {
+        return 128.0
+    }
+    return 0.0
+}
+
+# The node's slot when the world still answers at its position, with the loaded flag and the beat the
+# root reads. A node that comes back marks the graph dirty.
+local _node_ready(store: Store) number {
+    pos: BlockPos = me.block_pos()
+    centre: Vec3 = pos.center()
+    x: number = Math.floor(centre.x())
+    y: number = Math.floor(centre.y())
+    z: number = Math.floor(centre.z())
+    present: Option[BlockEntity] = me.level().get_block_entity(x, y, z)
+    if not present.has() {
+        return -1
+    }
+    slot: number = me.get_saved_number("node_slot") - 1
+    if slot < 0 {
+        return -1
+    }
+    if store.get_list_number("nodes", slot, "loaded") == 0 {
+        store.set_number("dirty", 1)
+    }
+    store.set_list_number("nodes", slot, "loaded", 1)
+    store.set_number(_beat_key(slot), store.get_number("tick_no") + 1)
+    return slot
+}
+
+local _register() {
+    store: Store = me.get_store()
+    pos: BlockPos = me.block_pos()
+    centre: Vec3 = pos.center()
+    x: number = Math.floor(centre.x())
+    y: number = Math.floor(centre.y())
+    z: number = Math.floor(centre.z())
+    dim: string = me.level().dimension()
+    slot_plus_one: number = me.get_saved_number("node_slot")
+    slot: number = slot_plus_one - 1
+    if slot_plus_one == 0 {
+        slot = _claim_slot(store)
+        me.set_saved_number("node_slot", slot + 1)
+    }
+    store.set_list_number("nodes", slot, "alive", 1)
+    store.set_list_number("nodes", slot, "x", x)
+    store.set_list_number("nodes", slot, "y", y)
+    store.set_list_number("nodes", slot, "z", z)
+    store.set_list_text("nodes", slot, "dim", dim)
+    store.set_list_number("nodes", slot, "controller", 0)
+    store.set_list_number("nodes", slot, "require", 1)
+    store.set_list_number("nodes", slot, "colour", 16)
+    store.set_list_number("nodes", slot, "max_channels", 8)
+    store.set_list_number("nodes", slot, "sides", 63)
+    store.set_list_number("nodes", slot, "channels", 0)
+    store.set_list_number("nodes", slot, "active", 0)
+    store.set_list_number("nodes", slot, "cell_slots", 0)
+    store.set_list_number("nodes", slot, "cell_offset", 0)
+    store.set_number(_at_key(dim, x, y, z), slot + 1)
+    store.set_number("dirty", 1)
+}
+
+local _claim_slot(store: Store) number {
+    pos: BlockPos = me.block_pos()
+    centre: Vec3 = pos.center()
+    x: number = Math.floor(centre.x())
+    y: number = Math.floor(centre.y())
+    z: number = Math.floor(centre.z())
+    mine: number = store.get_number(_at_key(me.level().dimension(), x, y, z))
+    if mine > 0 {
+        node: number = mine - 1
+        if store.get_list_number("nodes", node, "x") == x and store.get_list_number("nodes", node, "y") == y and store.get_list_number("nodes", node, "z") == z {
+            return node
+        }
+    }
+    index: number = 0
+    count: number = store.list_size("nodes")
+    while index < count {
+        if store.get_list_number("nodes", index, "alive") == 0 {
+            return index
+        }
+        index = index + 1
+    }
+    slot: number = store.get_number("next_node")
+    store.set_number("next_node", slot + 1)
+    while store.list_size("nodes") <= slot {
+        store.list_append("nodes")
+    }
+    return slot
+}
+
+local _beat_key(slot: number) string {
+    return String.concat("beat/", String.from_number(slot))
+}
+
+local _idle_key(slot: number) string {
+    return String.concat("idle/", String.from_number(slot))
+}
+
+local _draw_key(slot: number) string {
+    return String.concat("draw/", String.from_number(slot))
+}
+
+local _fill_key(slot: number) string {
+    return String.concat("fill/", String.from_number(slot))
+}
+
+local _grid_key(grid: string) string {
+    return String.concat("grid/", grid)
+}
+
+local _cache_key(grid: string) string {
+    return String.concat("spatial_cache/", grid)
+}
+
+local _at_key(dim: string, x: number, y: number, z: number) string {
+    key: string = String.concat("node/", dim)
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    return String.concat(key, String.from_number(z))
+}

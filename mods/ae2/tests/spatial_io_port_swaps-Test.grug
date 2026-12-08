@@ -1,0 +1,183 @@
+# The Spatial IO Port's transition (#2439), from Applied Energistics 2 rv3-beta-6. TileSpatialIOPort
+# moves the box inside a Spatial Containment Structure between the world and a spatial storage cell:
+# it takes the region the grid's SpatialPylonCache describes, swapped in through
+# Level.swap_region with the cell's item data standing in for the reference's storage dimension, and
+# it swaps the cell into slot 1 once the region is in it. A redstone rising edge starts one
+# transition, and the reference remembers the reading as YesNo.UNDECIDED until the first one, so a
+# port placed beside a powered block starts at once. The port waits for the power buffer instead of
+# refusing when the grid cannot pay the whole cost at the instant of the edge, which is a recorded
+# deviation: the test triggers with an empty buffer and watches the store stay put until the buffer
+# is filled. The interior region of the 3x3x3 cage below is the 2x2x2 box the lines bound, which is
+# exactly what a 2 cubed cell holds; a non-cell in slot 0 is refused, the host having no per-item
+# slot filter.
+step: number = 0
+grid: string = ""
+required: number = 0.0
+waits: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    store: Store = ctx.get_store()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+
+    if step == 0 {
+        ctx.set_box_radius(16)
+        _cage(ctx, level, x, y, z)
+        step = 1
+        ctx.not_done()
+    } else if step == 1 {
+        port: BlockEntity = level.get_block_entity(x - 1, y, z).unwrap()
+        grid = store.get_list_text("nodes", port.get_saved_number("node_slot") - 1, "grid")
+        if String.length(grid) == 0 {
+            ctx.not_done()
+        } else {
+            key: string = String.concat("spatial_cache/", grid)
+            if not store.has(key) {
+                ctx.not_done()
+            } else {
+                required = store.get_list_number(key, 0, "required")
+                ctx.assert(store.get_list_number(key, 0, "valid") == 1, "The cage should describe a valid region.")
+                ctx.assert(required == 66607, "The reference's power formula asks for 66607 AE.")
+                _stone(level, x, y, z)
+                port.set_item_in_slot(0, item(resource_location("grug:me_2_cubed_spatial_storage_cell")), 1)
+                level.place_block(x - 1, y - 1, z, "minecraft:redstone_torch")
+                step = 2
+                ctx.not_done()
+            }
+        }
+    } else if step == 2 {
+        # The buffer is empty and the trigger is set: the port must ask for the power and leave the
+        # world alone rather than swap or refuse.
+        port: BlockEntity = level.get_block_entity(x - 1, y, z).unwrap()
+        waits = waits + 1
+        if waits < 6 {
+            ctx.assert(port.get_saved_number("trigger") == 1, "The rising edge should hold the trigger while the port waits for power.")
+            ctx.assert(port.get_item_count_in_slot(0) == 1, "A waiting port should leave its cell in slot 0.")
+            ctx.assert(level.get_block(x + 1, y + 1, z + 1) == "minecraft:stone", "A waiting port should leave the region in the world.")
+            ctx.not_done()
+        } else {
+            port.set_saved_number("buffer", required)
+            step = 3
+            ctx.not_done()
+        }
+    } else if step == 3 {
+        port: BlockEntity = level.get_block_entity(x - 1, y, z).unwrap()
+        if port.get_item_count_in_slot(1) == 0 {
+            ctx.not_done()
+        } else {
+            ctx.assert(port.get_item_count_in_slot(0) == 0, "A moved cell should leave slot 0.")
+            ctx.assert(port.get_saved_number("trigger") == 0, "A finished move should clear the trigger.")
+            ctx.assert(port.get_saved_number("buffer") == 0, "A finished move should spend the buffer.")
+            ctx.assert(level.get_block(x + 1, y + 1, z + 1) == "minecraft:air", "The swapped region should leave air behind.")
+            ctx.assert(level.get_block(x + 2, y + 2, z + 2) == "minecraft:air", "The whole interior should move to the cell.")
+            bag: Store = port.get_item_stack_in_slot(1).unwrap().get_data()
+            ctx.assert(bag.get_number("size_x") == 2 and bag.get_number("size_y") == 2 and bag.get_number("size_z") == 2, "The cell should record the 2 by 2 by 2 region.")
+            ctx.assert(bag.list_size("blocks") == 8, "The cell should hold the eight blocks of the region.")
+            ctx.assert(bag.get_list_number("blocks", 0, "ox") == 0 and bag.get_list_number("blocks", 0, "oy") == 0 and bag.get_list_number("blocks", 0, "oz") == 0, "The first record is the region's min corner.")
+            ctx.assert(bag.get_list_text("blocks", 0, "block") == "minecraft:stone", "The cell should hold the stone the region held.")
+            port.set_item_stack_in_slot(0, port.get_item_stack_in_slot(1).unwrap())
+            port.set_item_count_in_slot(1, 0)
+            level.place_block(x - 1, y - 1, z, "minecraft:air")
+            step = 4
+            ctx.not_done()
+        }
+    } else if step == 4 {
+        # The torch's loss of signal was read last tick, so putting it back is a fresh rising edge.
+        port: BlockEntity = level.get_block_entity(x - 1, y, z).unwrap()
+        port.set_saved_number("buffer", required)
+        ctx.assert(port.get_item_stack_in_slot(0).unwrap().get_data().get_number("size_x") == 2, "Moving the cell keeps its region data.")
+        level.place_block(x - 1, y - 1, z, "minecraft:redstone_torch")
+        step = 5
+        ctx.not_done()
+    } else if step == 5 {
+        port: BlockEntity = level.get_block_entity(x - 1, y, z).unwrap()
+        if port.get_item_count_in_slot(1) == 0 {
+            ctx.not_done()
+        } else {
+            ctx.assert(level.get_block(x + 1, y + 1, z + 1) == "minecraft:stone", "The second swap should put the region back.")
+            ctx.assert(level.get_block(x + 2, y + 2, z + 2) == "minecraft:stone", "The whole interior should come back.")
+            bag: Store = port.get_item_stack_in_slot(1).unwrap().get_data()
+            ctx.assert(bag.get_number("size_x") == 2, "The cell keeps the size when the region leaves it.")
+            ctx.assert(bag.get_list_text("blocks", 0, "block") == "minecraft:air", "The cell now holds the air the region held.")
+            port.set_item_count_in_slot(1, 0)
+            port.set_item_in_slot(0, item(resource_location("minecraft:stick")), 1)
+            level.place_block(x - 1, y - 1, z, "minecraft:air")
+            waits = 0
+            step = 6
+            ctx.not_done()
+        }
+    } else if step == 6 {
+        port: BlockEntity = level.get_block_entity(x - 1, y, z).unwrap()
+        port.set_saved_number("buffer", required)
+        level.place_block(x - 1, y - 1, z, "minecraft:redstone_torch")
+        step = 7
+        ctx.not_done()
+    } else {
+        port: BlockEntity = level.get_block_entity(x - 1, y, z).unwrap()
+        waits = waits + 1
+        if waits < 5 {
+            ctx.not_done()
+        } else {
+            ctx.assert(port.get_item_count_in_slot(0) == 1, "A refused move leaves the item in slot 0.")
+            ctx.assert(port.get_item_count_in_slot(1) == 0, "A refused move puts nothing in slot 1.")
+            ctx.assert(port.get_saved_number("trigger") == 0, "A refused move clears the trigger until the next edge.")
+            ctx.assert(port.get_saved_number("buffer") == 0, "A refused move empties the buffer.")
+            ctx.assert(level.get_block(x + 1, y + 1, z + 1) == "minecraft:stone", "A refused move leaves the region alone.")
+            extra: number = store.get_list_number(String.concat("grid/", grid), 0, "extra")
+            ctx.assert(extra > 0.0, "A refused move hands its banked power back to the grid.")
+        }
+    }
+}
+
+# The three lines of the cage, the cable at its empty corner, the IO port beside the cable and the
+# neighbour changes that let every pylon join the grid, as spatial_region_cache-Test places them.
+local _cage(ctx: TestTickContext, level: Level, x: number, y: number, z: number) {
+    level.place_block(x + 1, y, z, "grug:me_spatial_pylon")
+    level.place_block(x + 2, y, z, "grug:me_spatial_pylon")
+    level.place_block(x + 3, y, z, "grug:me_spatial_pylon")
+    level.place_block(x, y + 1, z, "grug:me_spatial_pylon")
+    level.place_block(x, y + 2, z, "grug:me_spatial_pylon")
+    level.place_block(x, y + 3, z, "grug:me_spatial_pylon")
+    level.place_block(x, y, z + 1, "grug:me_spatial_pylon")
+    level.place_block(x, y, z + 2, "grug:me_spatial_pylon")
+    level.place_block(x, y, z + 3, "grug:me_spatial_pylon")
+    level.place_block(x, y, z, "grug:me_cable_bus")
+    ctx.set_held_item(ctx.get_player(), item(resource_location("grug:me_cable_glass_white")))
+    ctx.use_block(level, x, y, z)
+    level.place_block(x - 1, y, z, "grug:me_spatial_io_port")
+    _notify(ctx, level, x, y, z)
+    _notify(ctx, level, x + 1, y, z)
+    _notify(ctx, level, x + 2, y, z)
+    _notify(ctx, level, x + 3, y, z)
+    _notify(ctx, level, x, y + 1, z)
+    _notify(ctx, level, x, y + 2, z)
+    _notify(ctx, level, x, y + 3, z)
+    _notify(ctx, level, x, y, z + 1)
+    _notify(ctx, level, x, y, z + 2)
+    _notify(ctx, level, x, y, z + 3)
+}
+
+local _notify(ctx: TestTickContext, level: Level, x: number, y: number, z: number) {
+    ctx.notify_neighbors(level, x, y, z)
+}
+
+# The 2x2x2 box the three lines bound, which the swap moves. The pylons stand at 1 to 3 on each
+# axis, so the reference's min+1 to max-1 region is 1 to 2 on each axis.
+local _stone(level: Level, x: number, y: number, z: number) {
+    bx: number = 1
+    while bx <= 2 {
+        by: number = 1
+        while by <= 2 {
+            bz: number = 1
+            while bz <= 2 {
+                level.place_block(x + bx, y + by, z + bz, "minecraft:stone")
+                bz = bz + 1
+            }
+            by = by + 1
+        }
+        bx = bx + 1
+    }
+}

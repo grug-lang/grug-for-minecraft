@@ -1,1 +1,9 @@
-# 128³ Spatial Storage Cell: ItemSpatialStorageCell.128Cubed, an inert cell item; its contents need item data, which lands in a later wave.
+# 128³ Spatial Storage Cell: ItemSpatialStorageCell.128Cubed, one of the three cells a Spatial IO
+# Port swaps a region with. The cell holds a cuboid of at most 128 blocks on each side in its own item
+# data, which Level.swap_region writes and the IO port reads: the size as the whole numbers size_x,
+# size_y and size_z, all 0 while the cell has held no region, and the blocks as the list blocks with
+# one record per position, each holding the offsets ox, oy and oz and the block's name as the text
+# block. The reference keeps the region in a storage dimension and the size in the stack's NBT; the
+# port keeps both in the stack's data, so a cell lifted out of a port carries its region with it. The
+# item itself has no use in phase one, and the reference's tooltip that shows the stored size needs a
+# client tooltip hook this milestone does not have.
