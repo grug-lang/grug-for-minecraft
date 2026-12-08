@@ -163,5 +163,11 @@ class GrugRenderBoundsTest {
         assertTrue(box(0, 0, 0, Double.NaN, 1, 1).isEmpty());
         assertTrue(box(0, 0, 0, 1, Double.POSITIVE_INFINITY, 1).isEmpty());
         assertTrue(box(0, 0, 0, 1, 1, Double.NEGATIVE_INFINITY).isEmpty());
+        // A corner pair an infinity does order, as two equal infinities do, still fails the
+        // finiteness test: a case where the ordering does not fail first, so the finiteness of each
+        // pair is the check that answers.
+        assertTrue(box(Double.POSITIVE_INFINITY, 0, 0, Double.POSITIVE_INFINITY, 1, 1).isEmpty());
+        assertTrue(box(0, 0, 0, Double.POSITIVE_INFINITY, 1, 1).isEmpty());
+        assertTrue(box(0, 0, 0, 1, 1, Double.POSITIVE_INFINITY).isEmpty());
     }
 }
