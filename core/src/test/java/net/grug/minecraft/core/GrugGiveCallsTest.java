@@ -252,6 +252,9 @@ class GrugGiveCallsTest {
         Object first = items.add("item.record");
         Object second = items.add("item.record");
         Object third = items.add("item.record");
+        // A list can hold an empty slot, which names nothing: the count of a name goes past it
+        // rather than letting it stand in for one of the items that answer the name.
+        items.list.add(0, null);
         ModLoaderAdapter adapter = items.adapter();
 
         // 1.2.5 names its eleven music discs alike, so the name alone is not an identity: each
