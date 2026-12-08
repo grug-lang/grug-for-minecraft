@@ -138,6 +138,11 @@ fi
 # shellcheck source=retryable-failure.sh
 . "${SCRIPT_DIR}/retryable-failure.sh"
 
+# What counts as a crash of the game, shared with run-multiplayer.sh so a dedicated server's startup
+# crash is read with the same shapes this job's game is (#3075).
+# shellcheck source=game-crash-patterns.sh
+. "${SCRIPT_DIR}/game-crash-patterns.sh"
+
 # Runs a Gradle invocation whose output nothing else reads, and once more when it failed fetching
 # what the build needs rather than on the code. The log of the attempt that failed is kept beside the
 # one that decided the job, so a retry that passes still leaves the hiccup readable.
@@ -479,14 +484,11 @@ timeout_secs=$((timeout_secs + ${GRUG_CI_RUN_TIMEOUT_PER_EXTRA_REPEAT:-0} * (${G
 # (#725). The install has its own limit, the same 600s guard against a hang that a build-run's build
 # gets, while the game's own limit above is unchanged.
 install_timeout_secs="${GRUG_CI_INSTALL_TIMEOUT:-600}"
-# Fabric Loader runs the Alpha and Beta init entrypoints, and the block registration they trigger, on
-# the applet's AWT thread, so a mod that fails there leaves the game thread waiting rather than
-# crashing it. A broken grug invariant (Grug.fatal) is a crash wherever it is thrown.
-crash_re='Uncaught exception in thread "Minecraft main thread"|Exception in thread "Minecraft main thread"|Game crashed! Crash report saved to|Could not execute entrypoint stage|Broken grug invariant'
-# A Rust panic in grug-rs, which aborts the process rather than failing a test. Every Rust panic
-# location ends in .rs:<line>:<col>, so match that rather than the bare words. See
-# report-native-abort.sh for why that is worth its own status.
-ABORT_RE='panicked at .*\.rs:[0-9]+:[0-9]+'
+# The crash shapes and the abort pattern come from game-crash-patterns.sh, so this job and a
+# dedicated leg read the same lines (#3075). The abort keeps its own name because it is a status of
+# its own here.
+crash_re="$GAME_CRASH_RE"
+ABORT_RE="$NATIVE_ABORT_RE"
 
 # A reference run stages the real mod's jars beside the run, in GRUG_REFERENCE_MODS_DIR. The
 # 1.2.5-forge build copies them into its own run/mods, whose prepareRunDir owns that directory;

@@ -42,11 +42,12 @@ SECOND_LOADER = "1.20.6-forge"
 def stage_scripts(scripts: Path, *names: str) -> None:
     """Copies the real scripts a fake repository runs into its `.github/scripts`.
 
-    run-multiplayer.sh sources pin-llvmpipe.sh and retryable-failure.sh at start, so a fixture that
-    copies it stages those too. A missing one puts a "No such file or directory" line in every fake
-    run's stderr, which is the stream a failing assertion here prints, so it hid this file's own
-    cause once (#1715). Sourcing pin-llvmpipe.sh only prints the CPU and exports two Mesa variables
-    in the run-multiplayer.sh process the fixture starts, so it cannot touch the runner's own flags.
+    run-multiplayer.sh sources pin-llvmpipe.sh, retryable-failure.sh and game-crash-patterns.sh at
+    start, so a fixture that copies it stages those too. A missing one puts a "No such file or
+    directory" line in every fake run's stderr, which is the stream a failing assertion here prints,
+    so it hid this file's own cause once (#1715). Sourcing pin-llvmpipe.sh only prints the CPU and
+    exports two Mesa variables in the run-multiplayer.sh process the fixture starts, so it cannot
+    touch the runner's own flags.
     """
     for name in names:
         shutil.copy(SCRIPTS / name, scripts / name)
@@ -279,6 +280,7 @@ class RunMultiplayerTest(unittest.TestCase):
             "run-multiplayer.sh",
             "pin-llvmpipe.sh",
             "retryable-failure.sh",
+            "game-crash-patterns.sh",
             "universal_jar.py",
         )
 
@@ -499,6 +501,7 @@ class TwoClientLegFixture(unittest.TestCase):
             "run-multiplayer.sh",
             "pin-llvmpipe.sh",
             "retryable-failure.sh",
+            "game-crash-patterns.sh",
             "run-client-with-second.sh",
         )
 
@@ -1086,7 +1089,13 @@ class ServerUnlistedTest(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.tmp)
         scripts = self.tmp / ".github" / "scripts"
         scripts.mkdir(parents=True)
-        stage_scripts(scripts, "run-multiplayer.sh", "pin-llvmpipe.sh", "retryable-failure.sh")
+        stage_scripts(
+            scripts,
+            "run-multiplayer.sh",
+            "pin-llvmpipe.sh",
+            "retryable-failure.sh",
+            "game-crash-patterns.sh",
+        )
 
         self.set_executable(self.tmp / "gradlew", "#!/usr/bin/env bash\nexit 0\n")
         self.loader = self.prepare_loader(self.LOADER)
@@ -1289,6 +1298,8 @@ class ServerUnlistedTest(unittest.TestCase):
         # the fake server writes every line and exits during the hold, which is that window made
         # deterministic. The pass samples the server before it reads the log for that reason, as
         # run-loader.sh does since #597, so the line it could not see yet is read on the next pass.
+        # The readiness wait samples before it reads the log for the same reason: a server that
+        # reaches its ready line and exits during a read is still ready (#3075).
         ready = self.tmp / "server-ready"
         signal = self.tmp / "server-signal"
         shim = self.tmp / "shim"
@@ -1390,7 +1401,12 @@ Execution failed for task ':compileJava'.
         self.addCleanup(shutil.rmtree, self.tmp)
         scripts = self.tmp / ".github" / "scripts"
         scripts.mkdir(parents=True)
-        for name in ("run-multiplayer.sh", "pin-llvmpipe.sh", "retryable-failure.sh"):
+        for name in (
+            "run-multiplayer.sh",
+            "pin-llvmpipe.sh",
+            "retryable-failure.sh",
+            "game-crash-patterns.sh",
+        ):
             shutil.copy(SCRIPTS / name, scripts / name)
 
         self.loader = self.tmp / "loaders" / self.LOADER
@@ -1792,7 +1808,13 @@ Execution failed for task ':downloadAssets'.
         self.addCleanup(shutil.rmtree, self.tmp)
         scripts = self.tmp / ".github" / "scripts"
         scripts.mkdir(parents=True)
-        stage_scripts(scripts, "run-multiplayer.sh", "pin-llvmpipe.sh", "retryable-failure.sh")
+        stage_scripts(
+            scripts,
+            "run-multiplayer.sh",
+            "pin-llvmpipe.sh",
+            "retryable-failure.sh",
+            "game-crash-patterns.sh",
+        )
 
         self.loader = self.tmp / "loaders" / self.LOADER
         self.loader.mkdir(parents=True)
@@ -1933,7 +1955,13 @@ Execution failed for task ':downloadAssets'.
         self.addCleanup(shutil.rmtree, self.tmp)
         scripts = self.tmp / ".github" / "scripts"
         scripts.mkdir(parents=True)
-        stage_scripts(scripts, "run-multiplayer.sh", "pin-llvmpipe.sh", "retryable-failure.sh")
+        stage_scripts(
+            scripts,
+            "run-multiplayer.sh",
+            "pin-llvmpipe.sh",
+            "retryable-failure.sh",
+            "game-crash-patterns.sh",
+        )
 
         self.loader = self.tmp / "loaders" / self.LOADER
         self.loader.mkdir(parents=True)
@@ -2049,7 +2077,13 @@ class ServerOnlyTest(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.tmp)
         scripts = self.tmp / ".github" / "scripts"
         scripts.mkdir(parents=True)
-        stage_scripts(scripts, "run-multiplayer.sh", "pin-llvmpipe.sh", "retryable-failure.sh")
+        stage_scripts(
+            scripts,
+            "run-multiplayer.sh",
+            "pin-llvmpipe.sh",
+            "retryable-failure.sh",
+            "game-crash-patterns.sh",
+        )
 
         self.loader = self.tmp / "loaders" / self.LOADER
         self.loader.mkdir(parents=True)
@@ -2159,6 +2193,152 @@ class ServerOnlyTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("run on the dedicated server with no client.", result.stdout)
         self.assertNotIn("exited without reporting a verdict", result.stderr)
+
+
+# A server that crashes while it starts and leaves its Gradle launch running: the shape #3075 is
+# about, and the one the readiness wait's liveness test cannot see, because the wrapper outlives the
+# game JVM it forked. The crash line is the one #3069's 1.2.5-forge leg wrote at 18:27:28.
+CRASHING_SERVER_GRADLEW = """\
+#!/usr/bin/env bash
+case "$*" in
+  *runServer*)
+    printf 'Exception in thread "main" java.lang.NoSuchMethodError: Server_get_store\\n'
+    exec sleep 600
+    ;;
+esac
+exit 0
+"""
+
+# The same launch that ends instead of hanging: a build that never ran the game keeps the exit the
+# wait reports today, so the crash check cannot turn every early death into a crash.
+GONE_SERVER_GRADLEW = """\
+#!/usr/bin/env bash
+case "$*" in
+  *runServer*)
+    printf 'FAILURE: Build failed with an exception.\\n'
+    exit 1
+    ;;
+esac
+exit 0
+"""
+
+# A server that reaches its ready line and then crashes. The wait has to end ready, as it does today,
+# and leave the crash to the run loop that already reports one after the ready line.
+READY_THEN_CRASHING_SERVER_GRADLEW = """\
+#!/usr/bin/env bash
+case "$*" in
+  *runServer*)
+    printf 'Done (1.2s)! For help, type "help"\\n'
+    printf 'Exception in thread "main" java.lang.NoSuchMethodError: Server_get_store\\n'
+    exec sleep 600
+    ;;
+  *runClient*)
+    exec sleep 600
+    ;;
+esac
+exit 0
+"""
+
+
+class ReadinessCrashTest(unittest.TestCase):
+    """The readiness wait ends on a crash in the server log, not on its own timeout (#3075).
+
+    The wait watches the Gradle launch, and that stays up after the game JVM it forked dies, so a
+    server that crashed at startup was only visible in the log and the leg sat out the whole build
+    window. A standalone loader keeps the fixture to its own runServer, with no jar to install.
+    """
+
+    LOADER = StandaloneServerBuildRetryTest.LOADER
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp)
+        scripts = self.tmp / ".github" / "scripts"
+        scripts.mkdir(parents=True)
+        stage_scripts(
+            scripts,
+            "run-multiplayer.sh",
+            "pin-llvmpipe.sh",
+            "retryable-failure.sh",
+            "game-crash-patterns.sh",
+        )
+
+        self.loader = self.tmp / "loaders" / self.LOADER
+        self.loader.mkdir(parents=True)
+        (self.loader / "test-save.txt").write_text("fake.zip\n")
+        # A standalone loader: root.gradle sends the script down the runServer path.
+        (self.loader / "root.gradle").write_text("")
+        self.set_executable(self.tmp / "gradlew", "#!/usr/bin/env bash\nexit 0\n")
+
+        saves = self.tmp / "test-saves"
+        saves.mkdir()
+        with zipfile.ZipFile(saves / "fake.zip", "w") as archive:
+            archive.writestr("world/level.dat", b"")
+
+    def set_executable(self, path, content):
+        path.write_text(content)
+        path.chmod(0o755)
+
+    def run_script(self, gradlew, run_timeout=1):
+        self.set_executable(self.loader / "gradlew", gradlew)
+        env = dict(os.environ)
+        env.update(
+            {
+                "DISPLAY": ":0",
+                "GRUG_CI_BUILD_TIMEOUT": "30",
+                "GRUG_CI_RUN_TIMEOUT": str(run_timeout),
+            }
+        )
+        env.pop("JAVA_HOME", None)
+        env.pop("GRUG_ORNITHE_SERVER_HASH", None)
+        started = time.monotonic()
+        result = subprocess.run(
+            [str(self.tmp / ".github" / "scripts" / "run-multiplayer.sh"), self.LOADER],
+            cwd=self.tmp,
+            env=env,
+            capture_output=True,
+            text=True,
+            stdin=subprocess.DEVNULL,
+            timeout=60,
+        )
+        return result, time.monotonic() - started
+
+    def test_a_crash_with_the_launch_alive_ends_the_wait_at_once(self):
+        # The server writes the crash of #3069 and stays up as its Gradle wrapper, so nothing but the
+        # log says the leg is over. The pre-fix loop slept out the 30s window and printed "not ready".
+        result, elapsed = self.run_script(CRASHING_SERVER_GRADLEW)
+
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn(
+            '==> The dedicated server crashed before it was ready: Exception in thread "main"'
+            " java.lang.NoSuchMethodError: Server_get_store",
+            result.stderr,
+        )
+        # The crash's own text reaches the job log, not only the line that names it.
+        self.assertIn("NoSuchMethodError: Server_get_store", result.stderr)
+        self.assertNotIn("was not ready after", result.stderr)
+        self.assertLess(elapsed, 10, f"the wait did not end on the crash: {elapsed:.1f}s")
+
+    def test_a_launch_that_ends_without_a_crash_still_reports_the_exit(self):
+        result, _ = self.run_script(GONE_SERVER_GRADLEW)
+
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("The dedicated server process exited before it was ready.", result.stderr)
+        self.assertNotIn("crashed before it was ready", result.stderr)
+
+    def test_a_ready_line_still_ends_the_wait_before_a_crash_after_it(self):
+        # The ready line is read first, so a crash that lands after it cannot hold the client back;
+        # the run loop reports that crash, which it already did before this fix.
+        result, elapsed = self.run_script(READY_THEN_CRASHING_SERVER_GRADLEW)
+
+        self.assertIn("The dedicated server is ready.", result.stdout)
+        self.assertIn(
+            'The dedicated server crashed: Exception in thread "main"'
+            " java.lang.NoSuchMethodError: Server_get_store",
+            result.stderr,
+        )
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertLess(elapsed, 10, f"the wait did not take the ready line: {elapsed:.1f}s")
 
 
 class AttemptLogUploadTest(unittest.TestCase):

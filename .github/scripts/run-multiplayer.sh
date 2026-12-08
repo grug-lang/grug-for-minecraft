@@ -65,6 +65,10 @@ fi
 # (#1702).
 # shellcheck source=retryable-failure.sh
 . "${SCRIPT_DIR}/retryable-failure.sh"
+# What counts as a crash of the game, shared with run-loader.sh so a dedicated server's startup crash
+# is read with the same shapes that job's game is (#3075).
+# shellcheck source=game-crash-patterns.sh
+. "${SCRIPT_DIR}/game-crash-patterns.sh"
 SERVER_DIR="${REPO_ROOT}/${LOADER_DIR}/run-server"
 # The installed Ornithe server, which is the server's toolchain and not its world (#1244). The script
 # below wipes run-server and extracts a pristine save into it before every launch, so the install
@@ -90,8 +94,10 @@ fi
 STANDALONE=false
 [ -f "${LOADER_DIR}/root.gradle" ] && STANDALONE=true
 
-# The same crash lines run-loader.sh watches, and a Rust abort, which kills the process.
-crash_re='Uncaught exception in thread "Server thread"|Exception in thread "main"|Uncaught exception in thread "Minecraft main thread"|Exception in thread "Minecraft main thread"|Game crashed! Crash report saved to|Broken grug invariant|Failed to start the minecraft server|panicked at .*\.rs:[0-9]+:[0-9]+'
+# The same crash lines run-loader.sh watches, plus the server's own thread and a server that fails to
+# start, and a Rust abort, which kills the process. The shapes are shared from game-crash-patterns.sh
+# so the two scripts cannot drift apart (#3075).
+crash_re="${GAME_CRASH_RE}|${SERVER_CRASH_RE}|${NATIVE_ABORT_RE}"
 
 # A client whose Gradle already started the game's own task is never repeated, as run-loader.sh's
 # run phase holds: the whole log of a run phase is the game's, so a line in it that looks like a
@@ -637,7 +643,29 @@ if [ -n "${GRUG_CI_BOOT_ONLY:-}" ]; then
   exit 0
 fi
 while ! grep -qE "$READY_RE" "$SERVER_LOG"; do
-  if ! kill -0 "$server_pid" 2>/dev/null; then
+  # Sampled before the log is read, never after, as the run loop below and run-loader.sh since #597
+  # do: a server that wrote its ready line and exited between this pass's condition and this sample
+  # has already written everything it ever will, so the reads below see it and the next pass ends the
+  # wait ready. A server still alive here is judged again on the next pass.
+  server_alive=true
+  kill -0 "$server_pid" 2>/dev/null || server_alive=false
+  # A server that crashed while it started writes the crash into its log and leaves the Gradle launch
+  # that forked it still alive, so the liveness test below never fires on that shape: the 1.2.5-forge
+  # leg of #3069 threw `java.lang.NoSuchMethodError: Server_get_store` at 18:27:28 and printed "not
+  # ready" 588 s later (#3075). Read the log for a crash before anything else, as the run loop below
+  # already does after the ready line, and fail with the crash rather than with a timeout. A crash is
+  # never the download failure the liveness test's retry exists for, so this check comes before it.
+  if line=$(grep -m1 -E "$crash_re" "$SERVER_LOG"); then
+    # The ready line can land between this pass's condition and this read, and a server that wrote it
+    # is ready: the run loop below judges a crash that follows the line, as it already did.
+    if grep -qE "$READY_RE" "$SERVER_LOG"; then
+      break
+    fi
+    echo "==> The dedicated server crashed before it was ready: ${line}" >&2
+    grep -n -m1 -B2 -A14 -E "$crash_re" "$SERVER_LOG" >&2 || true
+    exit 1
+  fi
+  if [ "$server_alive" = false ]; then
     # The retry spends what is left of the first attempt's window rather than asking for a second
     # one, as run-loader.sh's retry does: two full windows at the default would own 1200 s of a job
     # that also runs the suite, and a late first attempt would get the leg cancelled with no verdict
