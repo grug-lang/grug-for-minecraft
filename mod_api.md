@@ -45,6 +45,7 @@ export tick()
 .get_item_count_in_slot(slot: number) number
 .get_item_damage_in_slot(slot: number) number
 .get_item_in_slot(slot: number) Option[Item]
+.get_item_stack_in_slot(slot: number) Option[ItemStack]
 .get_liquid() Option[string]
 .get_liquid_amount() number
 .get_liquid_capacity() number
@@ -209,6 +210,9 @@ File.open(root: resource) File
 .entity() Entity
 .pickup_delay() number
 .set_pickup_delay(ticks: number)
+
+## ItemStack
+.get_data() Store
 
 ## Level
 .count_item_entities(x: number, y: number, z: number, radius: number) number
@@ -428,6 +432,7 @@ Screen.new() Screen
 .z(index: number) number
 
 ## Store
+.get_list_item(key: string, index: number, field: string) Option[Item]
 .get_list_number(key: string, index: number, field: string) number
 .get_list_text(key: string, index: number, field: string) string
 .get_number(key: string) number
@@ -436,6 +441,7 @@ Screen.new() Screen
 .list_remove(key: string, index: number)
 .list_size(key: string) number
 .remove(key: string)
+.set_list_item(key: string, index: number, field: string, item: Item)
 .set_list_number(key: string, index: number, field: string, value: number)
 .set_list_text(key: string, index: number, field: string, text: string)
 .set_number(key: string, value: number)

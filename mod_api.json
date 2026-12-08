@@ -780,6 +780,25 @@
 						}
 					]
 				},
+				"get_item_stack_in_slot": {
+					"description": "Gets the ItemStack in an inventory slot, which is the item, its damage, its count and the data it carries together, so this is how a script reaches data on an item a slot holds. None when the slot holds no stack: a slot that was never written or whose stack has a count of 0 counts as empty, as get_item_in_slot does. The stack names the slot's own stack, so its data is the slot's data and a write through ItemStack.get_data changes what the slot holds, for as long as the stack stays in that slot. Reported when the block entity has no such slot.",
+					"return_type": {
+						"name": "Option",
+						"generics": [
+							{
+								"name": "ItemStack"
+							}
+						]
+					},
+					"parameters": [
+						{
+							"name": "slot",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
 				"get_liquid": {
 					"description": "The liquid this block entity holds, as the still liquid's canonical name, such as minecraft:water or buildcraft:oil, or none when it holds none. It is asked through the block entity's get_liquid export, and its answer_liquid name is normalised to the still liquid's, so a flowing name never reaches a script. A block entity whose script has no get_liquid export holds no liquid, which is how a pipe answers, and answering with an amount there is an err.",
 					"return_type": {
@@ -2493,6 +2512,17 @@
 							}
 						}
 					]
+				}
+			}
+		},
+		"ItemStack": {
+			"description": "An item stack: an item, its damage and its count, as a slot, a saved record or a dropped item holds them. Its methods reach the data the stack carries beside those three, which is where a storage cell keeps its contents, an encoded pattern keeps its recipe and any modded item keeps its tag. A stack the host made with item_stack holds its own data for as long as the script keeps the stack; a stack a slot answers through BlockEntity.get_item_stack_in_slot shares the data of the stack in that slot.",
+			"methods": {
+				"get_data": {
+					"description": "The data this stack carries, as a Store: the same numbered rows and lists of records get_store answers for a mod, so a cell's contents or an item's tag are written and read with the Store methods. The data belongs to the stack, not to the mod, and it moves only as far as the stack itself does, so a cell lifted out of a drive keeps what it held. An item with data is still keyed by its item and damage alone in the host's inventories, so two stacks that differ only in their data collide until the item key takes the data in, which #967 tracks.",
+					"return_type": {
+						"name": "Store"
+					}
 				}
 			}
 		},
@@ -5247,6 +5277,37 @@
 		"Store": {
 			"description": "A mod's own rows in the world save, reached from a context or entity of that mod with get_store(). A key is a name the mod chose and holds either one number or a list of records, and a record holds named numbers and named text. A key that was never written reads 0 as a number and has no records as a list, which is what a fresh save answers. A key keeps the kind it was written with: reading it as the other kind, or writing the other kind over it, is reported, so a mod that reuses a name by mistake is told instead of losing what it held, and remove frees the name for the other kind. The rows belong to the mod and are resolved from the calling file, so two mods that choose the same key names keep separate rows and no mod can read another's. This is shared state for a mod whose state has no single block to hang on, such as a network that many block entities belong to, and it outlives the blocks that wrote it.",
 			"methods": {
+				"get_list_item": {
+					"description": "The item stored under `field` in the record at `index`, or none when the record never stored one there, which is the default a fresh record answers. A record keeps items in their own namespace beside its numbers and text, so a number or text field of the same name is not read here. This is how a record names a stack the way a cell's contents row names which item a row counts: an item, and the count and damage kept in fields beside it. The index is checked as list_remove checks it: a fraction, a negative index, an index past a Java int and an index past the last record are reported.",
+					"return_type": {
+						"name": "Option",
+						"generics": [
+							{
+								"name": "Item"
+							}
+						]
+					},
+					"parameters": [
+						{
+							"name": "key",
+							"type": {
+								"name": "string"
+							}
+						},
+						{
+							"name": "index",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "field",
+							"type": {
+								"name": "string"
+							}
+						}
+					]
+				},
 				"get_list_number": {
 					"description": "The number stored under `field` in the record at `index`, or 0 when the record never stored that field, which is the default a fresh record answers. A record holds named numbers and named text in separate namespaces, so a text field of the same name is not read here. The index is checked as list_remove checks it: a fraction, a negative index, an index past a Java int and an index past the last record are reported.",
 					"return_type": {
@@ -5379,6 +5440,35 @@
 							"name": "key",
 							"type": {
 								"name": "string"
+							}
+						}
+					]
+				},
+				"set_list_item": {
+					"description": "Stores `item` under `field` in the record at `index`, replacing an item there and leaving a number or text field of the same name alone, because a record's items, numbers and text are separate namespaces. The index is checked as list_remove checks it: a fraction, a negative index, an index past a Java int and an index past the last record are reported.",
+					"parameters": [
+						{
+							"name": "key",
+							"type": {
+								"name": "string"
+							}
+						},
+						{
+							"name": "index",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "field",
+							"type": {
+								"name": "string"
+							}
+						},
+						{
+							"name": "item",
+							"type": {
+								"name": "Item"
 							}
 						}
 					]

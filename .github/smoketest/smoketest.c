@@ -3155,7 +3155,7 @@ struct kv { char* k; double v; };
 struct record { struct kv* n; size_t nn; uint64_t item; bool has_item; };
 struct text { char* k; char* v; };
 struct list { char* name; struct record* r; size_t nr; };
-struct slot { bool has; uint64_t item; double count, damage; };
+struct slot { bool has; uint64_t item; double count, damage; size_t data; };  // data + 1 names the stack's item data bag, 0 for a stack with none
 // The vanilla tiles whose slots the reference maps by side through ISidedInventory, as
 // GrugInsertSlots.VanillaTile names them. A block entity of any other kind takes the size arms.
 enum { TILE_PLAIN = 0, TILE_FURNACE, TILE_BREWING_STAND };
@@ -3989,6 +3989,9 @@ static union grug_value BE_set_item_in_slot(ARGS) {
     // stack rather than clearing, as setItem does in every version.
     // The 1.2.5 adapter writes `new ItemStack(item, count)`, so the stack starts undamaged.
     sl->has = true; sl->item = a[2]._id; sl->count = count; sl->damage = 0;
+    // A new stack is a different item from the one the slot held, so it brings its own data, which
+    // is none until something writes it (ItemStack.get_data).
+    sl->data = 0;
     // block_entity_me-Test: the block entity's item_inserted runs at once, once per write. Its amount is
     // the clamped count the game passes, which no committed test reads.
     if (b->entity) {
@@ -5276,9 +5279,11 @@ REGISTER("TestTickContext", "round_trip_nbt", TTC_round_trip_nbt);
 // grids is not a block's own state.
 struct store_num { char* key; double value; };
 struct store_text { char* key; char* value; };
+struct store_item { char* key; uint64_t value; };  // an item field: the Item's handle, not the name
 struct store_record {
     struct store_num* nums; size_t nnums;
     struct store_text* texts; size_t ntexts;
+    struct store_item* items; size_t nitems;
 };
 struct store_row {
     char* key;
@@ -5286,7 +5291,10 @@ struct store_row {
     double number;
     struct store_record* records; size_t nrecords;
 };
-struct store { char* mod; struct store_row* rows; size_t nrows; };
+// `is_item_data` marks a bag that belongs to an item stack (ItemStack.get_data) rather than to a
+// mod. `store_for` never hands one out, because a mod's get_store names the mod's own rows, and
+// `store_of` still finds it by index, which is what the stack's handle carries.
+struct store { char* mod; struct store_row* rows; size_t nrows; bool is_item_data; };
 static struct store* stores;
 static size_t nstores, capstores;
 
@@ -5295,6 +5303,8 @@ static void free_store_record(struct store_record* r) {
     free(r->nums);
     for (size_t i = 0; i < r->ntexts; i++) { free(r->texts[i].key); free(r->texts[i].value); }
     free(r->texts);
+    for (size_t i = 0; i < r->nitems; i++) free(r->items[i].key);
+    free(r->items);
     memset(r, 0, sizeof *r);
 }
 static void free_store_row(struct store_row* row) {
@@ -5320,7 +5330,7 @@ static void clear_stores(void) {
 // lookup finds the store an earlier call made and the growth arms past the first store are out of
 // a test's reach.
 static struct store* store_for(const char* mod) {
-    for (size_t i = 0; i < nstores; i++) if (!strcmp(stores[i].mod, mod)) return &stores[i];  // SMOKETEST_EXCL_BRANCH@2026-12-07T22:46Z: one test runs under one mod, so the loop always finds the store an earlier call made and never exits
+    for (size_t i = 0; i < nstores; i++) if (!stores[i].is_item_data && !strcmp(stores[i].mod, mod)) return &stores[i];  // SMOKETEST_EXCL_BRANCH@2026-12-07T22:46Z: one test runs under one mod, so the loop always finds the store an earlier call made and never exits
     if (nstores == capstores) {  // SMOKETEST_EXCL_BRANCH@2026-12-07T22:46Z: one store per test, so its capacity never has to grow twice
         capstores = capstores ? capstores * 2 : 8;  // SMOKETEST_EXCL_BRANCH@2026-12-07T22:46Z: the store array starts empty, so only its first allocation happens
         stores = xrealloc(stores, capstores * sizeof *stores);
@@ -5328,6 +5338,20 @@ static struct store* store_for(const char* mod) {
     struct store* s = &stores[nstores++];
     memset(s, 0, sizeof *s);
     s->mod = xstrdup(mod);
+    return s;
+}
+// The data bag of one item stack. It lives in the same table as the mods' stores so that store_of
+// reads either by index, and it is not a mod's store, so no get_store can name it. A bag outlives
+// the stack handle that made it for as long as the item sits in a slot, because the slot keeps the
+// bag's index, and it is freed with every store at the start of the next test.
+static struct store* new_item_data_store(void) {
+    if (nstores == capstores) {
+        capstores = capstores ? capstores * 2 : 8;  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:00Z: one store per test, so its capacity never has to grow twice
+        stores = xrealloc(stores, capstores * sizeof *stores);
+    }
+    struct store* s = &stores[nstores++];
+    memset(s, 0, sizeof *s);
+    s->is_item_data = true;
     return s;
 }
 // The table a Store handle names. A handle is only ever made by get_store, and grug type-checks a
@@ -5513,6 +5537,90 @@ static union grug_value ST_set_list_text(ARGS) {
     return none();
 }
 REGISTER("Store", "set_list_text", ST_set_list_text);
+
+// The item namespace of a record (get_list_item, set_list_item): a cell's contents row names which
+// item each row counts, beside the row's count, so the item has to be storable as a field. The
+// field holds the Item handle itself, and an absent field answers none rather than an empty Option
+// with a zero handle, which no Item has.
+static union grug_value ST_get_list_item(ARGS) {
+    UNUSED;
+    struct store* s = store_of(a[0]._id);
+    struct store_row* row;
+    struct store_record* r = store_record_at(s, a[1]._string, a[2]._number, &row);
+    uint64_t o = new_obj(K_OPTION);
+    if (!r) return id(o);
+    for (size_t i = 0; i < r->nitems; i++)
+        if (!strcmp(r->items[i].key, a[3]._string)) {
+            objs[o - 1].has = true;
+            objs[o - 1].val = id(r->items[i].value);
+            return id(o);
+        }
+    return id(o);
+}
+REGISTER("Store", "get_list_item", ST_get_list_item);
+static union grug_value ST_set_list_item(ARGS) {
+    UNUSED;
+    struct store* s = store_of(a[0]._id);
+    struct store_row* row;
+    struct store_record* r = store_record_at(s, a[1]._string, a[2]._number, &row);
+    if (!r) return none();
+    if (!get_obj(a[4]._id, K_ITEM)) return fail("Store.set_list_item: not an Item");  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:00Z: grug type-checks the parameter, so no committed test passes anything but an Item
+    for (size_t i = 0; i < r->nitems; i++) if (!strcmp(r->items[i].key, a[3]._string)) { r->items[i].value = a[4]._id; return none(); }
+    r->items = xrealloc(r->items, (r->nitems + 1) * sizeof *r->items);
+    r->items[r->nitems].key = xstrdup(a[3]._string);
+    r->items[r->nitems++].value = a[4]._id;
+    return none();
+}
+REGISTER("Store", "set_list_item", ST_set_list_item);
+
+// An item stack's data (ItemStack.get_data, BlockEntity.get_item_stack_in_slot). A stack handle
+// carries the index of its bag plus one in `seed`, because no other field of a stack object is free
+// and the bag has to live beyond the handle: a slot keeps the index, so a fresh handle to the same
+// slot opens the same bag, and a cell lifted out of a drive takes its contents with it because the
+// bag travels with the stack the host moves. A stack made by item_stack carries no bag until
+// something asks for one.
+static union grug_value stack_data_handle(uint64_t stack) {
+    struct obj* st = get_obj(stack, K_ITEM_STACK);
+    size_t index = (size_t)st->seed - 1;
+    if (st->seed == 0) {
+        struct store* s = new_item_data_store();
+        index = (size_t)(s - stores);
+        st->seed = (uint64_t)index + 1;
+    }
+    uint64_t o = new_obj(K_STORE);
+    objs[o - 1].x = (double)index;
+    return id(o);
+}
+static union grug_value ItemStack_get_data(ARGS) {
+    UNUSED;
+    return stack_data_handle(a[0]._id);
+}
+REGISTER("ItemStack", "get_data", ItemStack_get_data);
+// The stack a slot holds, as a live handle: its item, damage and count, and its data, which is the
+// slot's own data. A slot whose stack has a count of 0 is the empty slot every version's isEmpty
+// reports, so it answers none, as get_item_in_slot does; a slot the inventory does not have is
+// reported by get_item_in_slot's slot check, and this call answers none for it the same way.
+static union grug_value BE_get_item_stack_in_slot(ARGS) {
+    UNUSED;
+    struct be* b = be_of(a[0]._id);
+    if (!b) return fail("BlockEntity.get_item_stack_in_slot: not a live block entity");  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:00Z: grug never hands out a released block entity, so no committed test can pass one
+    struct slot* sl = slot_of(b, a[1]._number);
+    uint64_t o = new_obj(K_OPTION);
+    if (!sl || !sl->has || sl->count <= 0) return id(o);
+    if (sl->data == 0) {
+        struct store* bag = new_item_data_store();
+        sl->data = (size_t)(bag - stores) + 1;
+    }
+    uint64_t st = new_obj(K_ITEM_STACK);
+    objs[st - 1].val = id(sl->item);
+    objs[st - 1].x = sl->damage;
+    objs[st - 1].y = sl->count;
+    objs[st - 1].seed = (uint64_t)sl->data;
+    objs[o - 1].has = true;
+    objs[o - 1].val = id(st);
+    return id(o);
+}
+REGISTER("BlockEntity", "get_item_stack_in_slot", BE_get_item_stack_in_slot);
 
 // =============================================================================================
 // SECTION: Block use
