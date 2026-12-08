@@ -49,41 +49,48 @@ recreation = root_module("recreation")
 declared_loaders = recreation.declared_loaders
 
 
+def declaration(mods_dir: Path, loaders_dir: Path, mod: str) -> tuple[set | None, str | None]:
+    """The loaders a mod declares, or None when it runs on every loader, and one line saying why.
+
+    A declaration this cannot trust answers None, which runs the mod everywhere: no about.json, one
+    that does not parse, or a set naming something that is not a directory under ``loaders_dir``. A
+    stale or misspelled name would otherwise leave the mod out on every loader, and a job that ran
+    none of its tests would still pass. The line is the reason a declaration was set aside, or None
+    when the file is absent or declares nothing; the caller that drops the mod builds its own line.
+    """
+    about_path = mods_dir / mod / "about.json"
+    if not about_path.is_file():
+        return None, None
+    try:
+        declared = recreation.loaders_of(about_path)
+    except Exception as error:  # noqa: BLE001 - whatever is wrong with the file, the mod runs
+        return None, f"{about_path} does not parse ({error}), so {mod} runs on every loader"
+    if declared is None:
+        return None, None
+    unknown = sorted(name for name in declared if not (loaders_dir / name).is_dir())
+    if unknown:
+        return None, (
+            f"{mod} declares {', '.join(unknown)}, which is no directory under"
+            f" {loaders_dir.name}/, so {mod} runs on every loader"
+        )
+    return declared, None
+
+
 def check(
     mods_dir: Path, loaders_dir: Path, loader: str, mods: list[str]
 ) -> tuple[list[str], list[str]]:
     """The mods to run and one line per mod left out, in the order the mods were given.
 
-    A mod is kept when its declaration cannot answer: no about.json, one that does not parse, or a
-    set naming something that is not a directory under ``loaders_dir``. A stale or misspelled name
-    would otherwise leave the mod out on every loader, and a job that ran none of its tests would
-    still pass, so the answer to a declaration this cannot trust is to run the mod everywhere.
+    A mod is kept when its declaration cannot answer, as ``declaration`` says, so the direction is
+    to run the mod rather than drop it silently.
     """
     kept = []
     lines = []
     for mod in mods:
-        about_path = mods_dir / mod / "about.json"
-        if not about_path.is_file():
-            kept.append(mod)
-            continue
-        try:
-            declared = recreation.loaders_of(about_path)
-        except Exception as error:  # noqa: BLE001 - whatever is wrong with the file, the mod runs
-            lines.append(f"{about_path} does not parse ({error}), so {mod} runs on every loader")
-            kept.append(mod)
-            continue
-        if declared is None:
-            kept.append(mod)
-            continue
-        unknown = sorted(name for name in declared if not (loaders_dir / name).is_dir())
-        if unknown:
-            lines.append(
-                f"{mod} declares {', '.join(unknown)}, which is no directory under"
-                f" {loaders_dir.name}/, so {mod} runs on every loader"
-            )
-            kept.append(mod)
-            continue
-        if loader in declared:
+        declared, line = declaration(mods_dir, loaders_dir, mod)
+        if line is not None:
+            lines.append(line)
+        if declared is None or loader in declared:
             kept.append(mod)
             continue
         lines.append(

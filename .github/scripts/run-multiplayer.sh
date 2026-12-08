@@ -130,6 +130,36 @@ if [ -n "${GRUG_CI_STARTER_LEAVES:-}" ]; then
 fi
 starter_killed=false
 
+# A dispatch's GRUG_CI_MODS and the server-only leg's own GRUG_CI_TESTS meet in the runner with a
+# logical AND, and a test path belongs to one mod, so a selection that names another mod selects no
+# test and the runner prints `ALL 0 TESTS PASSED`, which this leg rejects. leg-selection.py decides
+# one of three answers (#3059): keep the leg's own test, drop it and run the selection, or run no
+# test because no selected mod declares this loader. The last is a boot-only run, so the server
+# still boots and records the boot segment the coverage gate counts, and the leg reports a boot
+# rather than zero tests. It is not a quiet pass: a leg that should have run a test but selected
+# none still fails. The starter-leaves arm sets its own test on 1.20.6-forge, a leg whose own
+# GRUG_CI_TESTS is otherwise empty and whose one test must run, so the decision is the server-only
+# leg's alone.
+if [ "${GRUG_CI_SERVER_ONLY:-}" = "1" ] && [ -n "${GRUG_CI_TESTS:-}" ]; then
+  leg_outcome=$(python3 "${REPO_ROOT}/.github/scripts/leg-selection.py" "$LOADER" \
+    --mods "${GRUG_CI_MODS:-}" --tests "$GRUG_CI_TESTS" --mods-dir "${REPO_ROOT}/mods")
+  case "$leg_outcome" in
+    own-test) ;;
+    mods-filter)
+      GRUG_CI_TESTS=""
+      ;;
+    skip)
+      GRUG_CI_BOOT_ONLY=1
+      export GRUG_CI_BOOT_ONLY
+      GRUG_CI_TESTS=""
+      ;;
+    *)
+      echo "==> ERROR: leg-selection.py printed '${leg_outcome}', which is no outcome." >&2
+      exit 2
+      ;;
+  esac
+fi
+
 export JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:-} -Djava.util.Arrays.useLegacyMergeSort=true"
 export RUST_BACKTRACE="${RUST_BACKTRACE:-full}"
 
