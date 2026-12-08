@@ -1,0 +1,15 @@
+# A wire with an explicitly written air block beside it: the host reads a neighbour that exists and
+# is air, which is no block that could power the wire, so the wire stays off. Covers the
+# neighbour-is-air arm of the wire scan in Level.has_neighbor_signal.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y() + 20
+    z: number = origin.z() + 4
+
+    level.place_block(x, y, z, "minecraft:stone")
+    level.place_block(x, y + 1, z, "minecraft:redstone_wire")
+    level.place_block(x + 1, y + 1, z, "minecraft:air")
+    ctx.assert(not level.has_neighbor_signal(x, y, z), "A wire beside only an explicit air block should not power the block under it.")
+}
