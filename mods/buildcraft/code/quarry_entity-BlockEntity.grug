@@ -1146,11 +1146,16 @@ local _save_head_prev() {
     me.set_saved_number("arm_head_z_prev", head_z)
 }
 
-# Utils.createLaser and createLaserBox, in createLaserBox's order: the four edges along x, then along
-# y, then along z. An edge keeps its length and is 0.1 across, and its near corner moves 0.5 along its
-# own axis and 0.45 on the other two, which is why it reaches half a block past the box's far corner.
-# The box's y minimum is saved with the box, because a Land Mark group can sit above or below the
-# quarry.
+# Utils.createLaser and createLaserBox, in createLaserBox's own order, which is also the order the
+# reference's client draws them in: its entity list keeps the order they were spawned in, and
+# RenderGlobal walks that list without sorting. The eight x and y edges therefore interleave, as
+# lasers[0] and [1], [2] and [3] and so on pair an edge along x with the edge along y at its near
+# corner. That order is not cosmetic: the two edges meeting at a corner put coplanar end caps over
+# each other, and whichever is drawn later wins the depth tie, so an order of its own picks a
+# different cap at each corner than the reference does. An edge keeps its length and is 0.1 across,
+# and its near corner moves 0.5 along its own axis and 0.45 on the other two, which is why it reaches
+# half a block past the box's far corner. The box's y minimum is saved with the box, because a Land
+# Mark group can sit above or below the quarry.
 local _draw_stripes(ctx: RenderFrameContext) {
     box_x: number = me.get_saved_number("box_x")
     box_y: number = me.get_saved_number("box_y")
@@ -1163,14 +1168,14 @@ local _draw_stripes(ctx: RenderFrameContext) {
     z_max: number = box_z + me.get_saved_number("box_size_z") - 1 - z
 
     ctx.draw_box(r"assets/grug/textures/block/quarry_stripes.png", x_min + 0.5, y_min + 0.45, z_min + 0.45, x_max + 0.5, y_min + 0.55, z_min + 0.55)
-    ctx.draw_box(r"assets/grug/textures/block/quarry_stripes.png", x_min + 0.5, y_max + 0.45, z_min + 0.45, x_max + 0.5, y_max + 0.55, z_min + 0.55)
-    ctx.draw_box(r"assets/grug/textures/block/quarry_stripes.png", x_min + 0.5, y_min + 0.45, z_max + 0.45, x_max + 0.5, y_min + 0.55, z_max + 0.55)
-    ctx.draw_box(r"assets/grug/textures/block/quarry_stripes.png", x_min + 0.5, y_max + 0.45, z_max + 0.45, x_max + 0.5, y_max + 0.55, z_max + 0.55)
-
     ctx.draw_box(r"assets/grug/textures/block/quarry_stripes.png", x_min + 0.45, y_min + 0.5, z_min + 0.45, x_min + 0.55, y_max + 0.5, z_min + 0.55)
+    ctx.draw_box(r"assets/grug/textures/block/quarry_stripes.png", x_min + 0.5, y_max + 0.45, z_min + 0.45, x_max + 0.5, y_max + 0.55, z_min + 0.55)
     ctx.draw_box(r"assets/grug/textures/block/quarry_stripes.png", x_max + 0.45, y_min + 0.5, z_min + 0.45, x_max + 0.55, y_max + 0.5, z_min + 0.55)
+
+    ctx.draw_box(r"assets/grug/textures/block/quarry_stripes.png", x_min + 0.5, y_min + 0.45, z_max + 0.45, x_max + 0.5, y_min + 0.55, z_max + 0.55)
     ctx.draw_box(r"assets/grug/textures/block/quarry_stripes.png", x_min + 0.45, y_min + 0.5, z_max + 0.45, x_min + 0.55, y_max + 0.5, z_max + 0.55)
     ctx.draw_box(r"assets/grug/textures/block/quarry_stripes.png", x_max + 0.45, y_min + 0.5, z_max + 0.45, x_max + 0.55, y_max + 0.5, z_max + 0.55)
+    ctx.draw_box(r"assets/grug/textures/block/quarry_stripes.png", x_min + 0.5, y_max + 0.45, z_max + 0.45, x_max + 0.5, y_max + 0.55, z_max + 0.55)
 
     ctx.draw_box(r"assets/grug/textures/block/quarry_stripes.png", x_min + 0.45, y_min + 0.45, z_min + 0.5, x_min + 0.55, y_min + 0.55, z_max + 0.5)
     ctx.draw_box(r"assets/grug/textures/block/quarry_stripes.png", x_max + 0.45, y_min + 0.45, z_min + 0.5, x_max + 0.55, y_min + 0.55, z_max + 0.5)
