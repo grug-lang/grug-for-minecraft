@@ -35,6 +35,7 @@ import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.Vec3;
 
 import java.util.HashSet;
 import java.util.Set;
@@ -80,6 +81,31 @@ public class GrugBlockEntityRenderer implements BlockEntityRenderer<GrugBlockEnt
     public boolean shouldRenderOffScreen(GrugBlockEntity blockEntity) {
         return blockEntity.getBlockState().getBlock() instanceof GrugBlock grugBlock
                 && grugBlock.drawsFrameRenderBounds();
+    }
+
+    /**
+     * Whether the game draws this block entity at all, which for a block that declared {@code
+     * set_frame_render_bounds} is the declared volume's question rather than the block's own
+     * distance from the camera.
+     *
+     * <p>The game's answer drops a block entity whose block centre is 64 blocks or more from the
+     * camera, a distance measured from the block's own single-block volume. A block that declared
+     * frame render bounds is culled on the union {@code render_bounds()} returned instead, through
+     * {@link GrugBlockEntity#getRenderBoundingBox()}, and that volume can be in view while the
+     * block that draws it stands far outside it: BuildCraft's land mark draws its laser volume from
+     * a mark behind the camera (#2453), and a machine's frame can reach a player who walked away.
+     * Applying the distance gate as well would drop a pass the game's frustum cull had just asked
+     * for, so it is bypassed only for a block that declared a volume (#3055). What the pass draws
+     * is still culled on that volume, and a declaration of nothing never runs it. A block that
+     * declared no bounds keeps the game's own answer.
+     */
+    @Override
+    public boolean shouldRender(GrugBlockEntity blockEntity, Vec3 cameraPos) {
+        BlockState state = blockEntity.getBlockState();
+        if (state.getBlock() instanceof GrugBlock grugBlock && grugBlock.drawsFrameRenderBounds()) {
+            return true;
+        }
+        return BlockEntityRenderer.super.shouldRender(blockEntity, cameraPos);
     }
 
     @Override
