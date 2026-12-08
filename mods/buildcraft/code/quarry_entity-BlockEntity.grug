@@ -340,7 +340,9 @@ local _set_default_box() {
 # Box.initialize: the box's corner and its three sizes. The blueprint builder and the arm still start
 # at the quarry's own y and only take the box's height, as the reference does with this.k and
 # bluePrintBuilder.bluePrint.sizeY, but the stripes draw from the box's own yMin, which a Land Mark
-# group can put above or below the quarry, so that corner is saved too.
+# group can put above or below the quarry, so that corner is saved too. box_format marks that this
+# release wrote the box's own y, because get_saved_number cannot tell an unwritten number from 0 and
+# a box at y 0 is legal, so a save without the marker is migrated in _load.
 local _set_box(box_x: number, box_y: number, box_z: number, size_x: number, size_y: number, size_z: number) {
     box_ready = true
     me.set_saved_number("box_x", box_x)
@@ -350,6 +352,7 @@ local _set_box(box_x: number, box_y: number, box_z: number, size_x: number, size
     me.set_saved_number("box_size_y", size_y)
     me.set_saved_number("box_size_z", size_z)
     me.set_saved_number("box_set", 1)
+    me.set_saved_number("box_format", 1)
     me.redraw()
 }
 
@@ -1096,6 +1099,13 @@ local _load() {
     size_y: number = me.get_saved_number("box_size_y")
     size_z: number = me.get_saved_number("box_size_z")
     if me.get_saved_number("box_set") != 0 {
+        # A save written before box_format has the box but not its own y, and without the y the
+        # stripes would draw from 0. A default box's yMin is the quarry's own y, and a Land Mark
+        # group's cannot be recovered from an old save, so the quarry's y is the closest fallback.
+        if me.get_saved_number("box_format") == 0 {
+            me.set_saved_number("box_y", y)
+            me.set_saved_number("box_format", 1)
+        }
         if size_x >= 3 and size_y >= 5 and size_z >= 3 {
             box_ready = true
         } else {
