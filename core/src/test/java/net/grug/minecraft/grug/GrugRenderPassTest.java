@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -32,6 +33,9 @@ class GrugRenderPassTest {
         } else if (GrugRenderPass.isOpen()) {
             GrugRenderPass.close();
         }
+        // A test that fails midway can leave a cull's answer kept, and the next test would take it
+        // as its own. No test keeps an answer for entity 0, so this drops whatever is left.
+        GrugRenderPass.hasKeptBounds(0);
     }
 
     @TempDir Path mods;
@@ -991,5 +995,129 @@ class GrugRenderPassTest {
         RuntimeException error = assertThrows(RuntimeException.class, GrugRenderPass::closeBounds);
         assertTrue(error.getMessage().contains("bounds pass"), error.getMessage());
         assertFalse(GrugRenderPass.isBounds());
+    }
+
+    // --- The declaration one frame shares between its cull and its pass ---
+
+    private static final long AN_ENTITY = 41;
+
+    private static final long ANOTHER_ENTITY = 42;
+
+    private static final GrugRenderBounds.Box A_DECLARED_BOX =
+            new GrugRenderBounds.Box(0.0, 0.0, 0.0, 1.0, 1.0, 1.0);
+
+    private static final GrugRenderBounds.Box ANOTHER_DECLARED_BOX =
+            new GrugRenderBounds.Box(-2.0, -1.0, -2.0, 3.0, 2.0, 3.0);
+
+    /** A stand-in for render_bounds(): answers with its union and counts how often it was asked. */
+    private static final class Declaration {
+        private final GrugRenderBounds.Box union;
+        private int asks = 0;
+
+        Declaration(GrugRenderBounds.Box union) {
+            this.union = union;
+        }
+
+        GrugRenderBounds.Box ask() {
+            asks++;
+            return union;
+        }
+
+        int asks() {
+            return asks;
+        }
+    }
+
+    @Test
+    void aPassWithNoCullBeforeItDeclaresForItself() {
+        // What every loader but 1.20.6 does: it culls the pass itself, so this frame kept no
+        // answer and the pass is the only thing that asks render_bounds().
+        assertFalse(GrugRenderPass.hasKeptBounds(AN_ENTITY));
+        Declaration declaration = new Declaration(A_DECLARED_BOX);
+
+        assertSame(A_DECLARED_BOX, declaration.ask());
+        assertEquals(1, declaration.asks(), "the pass asks the declaration exactly once");
+    }
+
+    @Test
+    void theCullAndThePassAfterItReadOneDeclaration() {
+        // 1.20.6 asks render_bounds() for the game's own cull and then runs the frame pass, which
+        // needs the same union. The cull's answer is kept, so the pass takes it rather than asking
+        // again, and a stateful declaration cannot answer the cull one way and the pass another.
+        Declaration declaration = new Declaration(A_DECLARED_BOX);
+        GrugRenderPass.keepBounds(AN_ENTITY, declaration.ask());
+
+        assertTrue(GrugRenderPass.hasKeptBounds(AN_ENTITY));
+        assertSame(A_DECLARED_BOX, GrugRenderPass.takeKeptBounds());
+        assertEquals(1, declaration.asks(), "one frame asks render_bounds() once, not twice");
+    }
+
+    @Test
+    void aCullWithoutAPassLeavesTheNextFramesCullToDeclareAgain() {
+        // The game culls an entity after its declaration and runs no pass for it, so frame one's
+        // answer is never taken. Frame two's cull declares again and replaces it, so no pass can
+        // draw inside the culled frame's volume.
+        Declaration frameOne = new Declaration(A_DECLARED_BOX);
+        GrugRenderPass.keepBounds(AN_ENTITY, frameOne.ask());
+        assertEquals(1, frameOne.asks());
+
+        Declaration frameTwo = new Declaration(ANOTHER_DECLARED_BOX);
+        GrugRenderPass.keepBounds(AN_ENTITY, frameTwo.ask());
+
+        assertSame(
+                ANOTHER_DECLARED_BOX,
+                GrugRenderPass.takeKeptBounds(),
+                "the pass reads frame two's answer, not the culled frame's");
+        assertEquals(1, frameTwo.asks(), "frame two's cull asked once and its pass reused it");
+    }
+
+    @Test
+    void aDeclarationOfNothingIsKeptSoThePassDoesNotAskAgain() {
+        // A block that declares nothing has no union, which is still an answer: the pass takes it
+        // and draws nothing rather than asking the declaration a second time.
+        Declaration declaration = new Declaration(null);
+        GrugRenderPass.keepBounds(AN_ENTITY, declaration.ask());
+
+        assertTrue(GrugRenderPass.hasKeptBounds(AN_ENTITY));
+        assertNull(GrugRenderPass.takeKeptBounds());
+        assertEquals(1, declaration.asks(), "a declaration of nothing is still the frame's answer");
+    }
+
+    @Test
+    void anAnswerKeptForAnotherEntityIsNeverDrawnInside() {
+        // The game asks one entity's cull immediately before rendering that entity, so a kept
+        // answer
+        // belongs to that entity alone. A pass for another entity finds none and declares its own,
+        // and the answer it passed over is dropped rather than handed to a later frame.
+        GrugRenderPass.keepBounds(AN_ENTITY, A_DECLARED_BOX);
+
+        assertFalse(GrugRenderPass.hasKeptBounds(ANOTHER_ENTITY));
+        assertFalse(GrugRenderPass.hasKeptBounds(AN_ENTITY), "the passed-over answer is gone");
+    }
+
+    @Test
+    void theKeptAnswerIsTakenRatherThanReadSoTheNextPassDeclares() {
+        GrugRenderPass.keepBounds(AN_ENTITY, A_DECLARED_BOX);
+        assertSame(A_DECLARED_BOX, GrugRenderPass.takeKeptBounds());
+
+        assertFalse(GrugRenderPass.hasKeptBounds(AN_ENTITY), "nothing is left over");
+        RuntimeException error =
+                assertThrows(RuntimeException.class, GrugRenderPass::takeKeptBounds);
+        assertTrue(error.getMessage().contains("kept"), error.getMessage());
+    }
+
+    @Test
+    void aChunkPassBetweenTheCullAndTheFrameDoesNotDropTheKeptAnswer() {
+        // 1.20.6 meshes chunks on worker threads, so a chunk pass can open and close between the
+        // render thread's cull and its frame pass. It is a different pass on a different thread and
+        // must leave this frame's answer alone.
+        Declaration declaration = new Declaration(A_DECLARED_BOX);
+        GrugRenderPass.keepBounds(AN_ENTITY, declaration.ask());
+
+        GrugRenderPass.open();
+        GrugRenderPass.close();
+
+        assertSame(A_DECLARED_BOX, GrugRenderPass.takeKeptBounds());
+        assertEquals(1, declaration.asks());
     }
 }

@@ -101,9 +101,11 @@ public class GrugBlockEntityRenderer implements BlockEntityRenderer<GrugBlockEnt
         float yaw = Minecraft.getInstance().gameRenderer.getMainCamera().getYRot();
         GrugFrameGeometry geometry;
         if (grugBlock.drawsFrameRenderBounds()) {
-            // The game culled this pass on the declared volume already, through
-            // getRenderBoundingBox(), so the view here only enforces that a declaration of nothing
-            // draws nothing: a union that is empty never runs the frame pass.
+            // The game culled this entity on the declared volume through getRenderBoundingBox(),
+            // whose declaration core kept for this pass, so render_bounds() is asked once this
+            // frame and the cull and the pass read the same answer. The view here only enforces
+            // that a declaration of nothing draws nothing: a union that is empty never runs the
+            // frame pass.
             BlockPos pos = blockEntity.getBlockPos();
             geometry =
                     GrugBlockGeometry.drawFrame(

@@ -91,6 +91,17 @@ public final class GrugRenderPass {
     private static double boundsY2 = 0.0;
     private static double boundsZ2 = 0.0;
 
+    // The union one block entity's render_bounds() declared this frame, kept between the game's own
+    // cull and the frame pass that follows it. One slot is enough because the game asks one block
+    // entity's bounding box immediately before it renders that entity, so at most one answer waits
+    // at a time. It is deliberately not part of the open pass's state: a chunk pass is built on a
+    // worker thread and would drop an answer the render thread is about to read. The entity's next
+    // cull replaces a stale answer from a frame whose pass was skipped, which is what keeps a kept
+    // answer from being read a frame late.
+    private static boolean keptBounds = false;
+    private static long keptBoundsHandle = 0;
+    private static GrugRenderBounds.Box keptBoundsUnion = null;
+
     /**
      * The most unit cubes one frame pass may draw in all.
      *
@@ -268,6 +279,63 @@ public final class GrugRenderPass {
         }
         finish();
         return union;
+    }
+
+    /**
+     * Keeps the union a block entity's {@code render_bounds()} declared, so the frame pass the game
+     * runs after its own cull reads the same answer instead of asking the declaration again.
+     *
+     * <p>Called by {@link GrugBlockGeometry#renderBounds}, which is what a loader whose game culls
+     * a block entity by the declared volume answers its bounding box from. A {@code null} union is
+     * kept too: a pass that follows a declaration of nothing must not ask again and be told
+     * something else.
+     *
+     * <p>Nothing here locks: the caller holds {@link GrugStateLock} for the declaration and for the
+     * pass, so the answer cannot move between them.
+     */
+    public static void keepBounds(long entityHandle, GrugRenderBounds.Box union) {
+        keptBounds = true;
+        keptBoundsHandle = entityHandle;
+        keptBoundsUnion = union;
+    }
+
+    /**
+     * Whether the frame pass about to run for {@code entityHandle} can reuse the answer this
+     * frame's cull kept, rather than asking {@code render_bounds()} again.
+     *
+     * <p>An answer kept for another entity is dropped here: the game asks one entity's cull
+     * immediately before rendering that entity, so a kept answer belongs to the frame pass that
+     * comes next, and a pass for a different entity declares its own.
+     */
+    public static boolean hasKeptBounds(long entityHandle) {
+        if (keptBounds && keptBoundsHandle == entityHandle) {
+            return true;
+        }
+        clearKeptBounds();
+        return false;
+    }
+
+    /**
+     * Takes the union {@link #keepBounds} kept for the frame pass about to run, and forgets it, so
+     * a later pass cannot draw inside a frame that has gone by.
+     *
+     * <p>Taking is separate from {@link #hasKeptBounds} so the caller can declare when nothing was
+     * kept without handing this class a callback: the caller is what asks {@code render_bounds()},
+     * and it does so only on the arm where no answer waits.
+     */
+    public static GrugRenderBounds.Box takeKeptBounds() {
+        if (!keptBounds) {
+            throw Grug.fatal("A kept render bounds answer was taken while none was kept.");
+        }
+        GrugRenderBounds.Box union = keptBoundsUnion;
+        clearKeptBounds();
+        return union;
+    }
+
+    private static void clearKeptBounds() {
+        keptBounds = false;
+        keptBoundsHandle = 0;
+        keptBoundsUnion = null;
     }
 
     /**
