@@ -7,10 +7,12 @@ import net.grug.minecraft.forge.block.GrugBakedModel;
 import net.grug.minecraft.forge.block.GrugBlock;
 import net.grug.minecraft.grug.ExportFns;
 import net.grug.minecraft.grug.Grug;
+import net.grug.minecraft.grug.GrugBlockGeometry;
 import net.grug.minecraft.grug.GrugEntities;
 import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.grug.GrugObject;
 import net.grug.minecraft.grug.GrugPower;
+import net.grug.minecraft.grug.GrugRenderBounds;
 import net.grug.minecraft.grug.GrugSavedLists;
 import net.grug.minecraft.grug.GrugSavedNumbers;
 import net.grug.minecraft.grug.GrugSavedStrings;
@@ -32,6 +34,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
 import net.minecraftforge.client.model.data.ModelData;
 
 import java.util.ArrayList;
@@ -59,6 +62,8 @@ public class GrugBlockEntity extends BlockEntity
     private boolean renderFnIdResolved = false;
     private long frameRenderFnId = Grug.INVALID_GRUG_EXPORT_FN_ID;
     private boolean frameRenderFnIdResolved = false;
+    private long boundsFnId = Grug.INVALID_GRUG_EXPORT_FN_ID;
+    private boolean boundsFnIdResolved = false;
     private boolean initStarted = false;
 
     /**
@@ -245,6 +250,48 @@ public class GrugBlockEntity extends BlockEntity
         return frameRenderFnId;
     }
 
+    /**
+     * The id of the {@code render_bounds} export, looked up once and remembered, because this is
+     * asked for every frame the block declares render bounds.
+     *
+     * <p>A block entity whose script has no {@code render_bounds} is asked anyway, and the engine
+     * declines the call without reporting, so it declares no volume and its frame pass draws
+     * nothing.
+     */
+    public long getBoundsFnId() {
+        if (!boundsFnIdResolved) {
+            boundsFnId = Grug.getExportFnId("BlockEntity", "render_bounds");
+            boundsFnIdResolved = true;
+        }
+        return boundsFnId;
+    }
+
+    /**
+     * The volume the game culls this block entity's frame pass on, when the block declared {@code
+     * set_frame_render_bounds}: the union its {@code render_bounds()} declares, in world space, so
+     * the pass is drawn while any part of that volume is in view rather than only while the block
+     * itself is (#2453). A declaration of nothing falls back to the block's own volume, and a block
+     * that did not opt in keeps the game's answer, whose collision shape this version uses.
+     */
+    @Override
+    @GrugGenerated("asks the script's render_bounds() every frame, which only a game has")
+    public AABB getRenderBoundingBox() {
+        BlockState state = getBlockState();
+        if (!(state.getBlock() instanceof GrugBlock grugBlock)
+                || !grugBlock.drawsFrameRenderBounds()) {
+            return super.getRenderBoundingBox();
+        }
+        GrugRenderBounds.Box box =
+                GrugBlockGeometry.renderBounds(
+                        getGrugEntityHandle(),
+                        getBoundsFnId(),
+                        worldPosition.getX(),
+                        worldPosition.getY(),
+                        worldPosition.getZ());
+        if (box == null) return new AABB(worldPosition);
+        return new AABB(box.x1, box.y1, box.z1, box.x2, box.y2, box.z2);
+    }
+
     @Override
     public void setRemoved() {
         super.setRemoved();
@@ -257,6 +304,7 @@ public class GrugBlockEntity extends BlockEntity
         // function again rather than answering from a cache the destroyed entity left behind.
         renderFnIdResolved = false;
         frameRenderFnIdResolved = false;
+        boundsFnIdResolved = false;
     }
 
     // --- Container Implementation ---
