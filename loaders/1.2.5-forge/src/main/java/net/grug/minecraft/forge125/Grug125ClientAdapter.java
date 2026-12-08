@@ -1405,7 +1405,7 @@ public class Grug125ClientAdapter extends Grug125Adapter {
     public void relightClientRoom(int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
         Minecraft mc = ModLoader.getMinecraftInstance();
         World world = mc.theWorld;
-        Grug125Adapter.relightSweep(world, minX, minY, minZ, maxX, maxY, maxZ);
+        Grug125Adapter.relightSweepFromBlocks(world, minX, minY, minZ, maxX, maxY, maxZ);
         // The sweep writes the light a face is drawn from, and this version's light store tells the
         // renderer nothing, so a section keeps the mesh it baked from the light the sweep replaced
         // and a capture would read that stale one. Marking the sections the sweep could have moved

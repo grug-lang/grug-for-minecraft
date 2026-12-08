@@ -77,6 +77,7 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.IntSupplier;
@@ -1198,7 +1199,24 @@ public abstract class Grug125Adapter implements ModLoaderAdapter {
      */
     static void relightSweep(
             World world, int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
-        GrugLightSweep.sweep(new WorldLight(world), minX, minY, minZ, maxX, maxY, maxZ);
+        GrugLightSweep.sweep(new WorldLight(world, true), minX, minY, minZ, maxX, maxY, maxZ);
+    }
+
+    /**
+     * The same sweep, reading sky exposure from the column's blocks instead of the chunk's height
+     * map.
+     *
+     * <p>A joined client's chunk can hold a height map that does not describe the room it now
+     * holds: a block change at the top layer of the chunk's highest section can leave the map one
+     * layer below the ceiling that was placed there, and then {@code canBlockSeeTheSky} reports the
+     * sealed room as open and the sweep writes sky light into it. The client-only run's own server
+     * computes the field from its own map, so the joined client has to match it from the blocks
+     * themselves. Only the joined client uses this; the server's map is the authoritative one and
+     * keeps the cheaper read. See #2453.
+     */
+    static void relightSweepFromBlocks(
+            World world, int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
+        GrugLightSweep.sweep(new WorldLight(world, false), minX, minY, minZ, maxX, maxY, maxZ);
     }
 
     /**
@@ -1216,10 +1234,29 @@ public abstract class Grug125Adapter implements ModLoaderAdapter {
      * clipped to the world's own height.
      */
     static final class WorldLight implements GrugLightSweep.Field {
+        /**
+         * One past the last layer this version's world can hold a block in. Above it the column is
+         * open, which is where the sweep's sky field starts at 15.
+         */
+        private static final int WORLD_TOP = 256;
+
         private final World world;
 
-        WorldLight(World world) {
+        /**
+         * Whether the chunk's height map may be read, which the server's is and a joined client's
+         * may not be. See {@link #relightSweepFromBlocks}.
+         */
+        private final boolean trustHeightMap;
+
+        /**
+         * The y each column's sky starts at when the blocks are read, computed once per sweep. The
+         * sweep asks every cell of a column and the blocks it reads do not change while it runs.
+         */
+        private final Map<Long, Integer> columnSkyStart = new HashMap<Long, Integer>();
+
+        WorldLight(World world, boolean trustHeightMap) {
             this.world = world;
+            this.trustHeightMap = trustHeightMap;
         }
 
         @Override
@@ -1242,7 +1279,34 @@ public abstract class Grug125Adapter implements ModLoaderAdapter {
 
         @Override
         public boolean seesSky(int x, int y, int z) {
-            return this.world.canBlockSeeTheSky(x, y, z);
+            if (this.trustHeightMap) {
+                return this.world.canBlockSeeTheSky(x, y, z);
+            }
+            // A cell sees the sky when no block at or above it is opaque, which is the field a
+            // height map holds. Reading the column is what keeps a joined client's sweep equal to
+            // the server's when its map is stale. See relightSweepFromBlocks.
+            return y >= this.columnSkyStart(x, z);
+        }
+
+        /**
+         * The y a column's sky starts at, which is one above its topmost opaque block, and the same
+         * answer {@code generateSkylightMap} writes into the height map.
+         */
+        private int columnSkyStart(int x, int z) {
+            Long key = Long.valueOf(((long) x << 32) | (z & 0xffffffffL));
+            Integer cached = this.columnSkyStart.get(key);
+            if (cached != null) {
+                return cached.intValue();
+            }
+            int start = WORLD_TOP;
+            for (int y = WORLD_TOP - 1; y >= 0; y--) {
+                if (Block.lightOpacity[this.world.getBlockId(x, y, z)] != 0) {
+                    start = y + 1;
+                    break;
+                }
+            }
+            this.columnSkyStart.put(key, Integer.valueOf(start));
+            return start;
         }
 
         @Override
