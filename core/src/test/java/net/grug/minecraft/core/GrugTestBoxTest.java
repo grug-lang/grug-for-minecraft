@@ -392,6 +392,7 @@ class GrugTestBoxTest {
 
     @Test
     void aLoaderWhoseClientHasItsOwnLightOwesTheRebuildEverySectionOfTheRoom() {
+        GrugLightSync.forgetRoom();
         // A loader whose client and world are one copy cannot disagree with itself, so its rebuild
         // owes no light.
         FakeWorld shared = new FakeWorld(true);
@@ -399,11 +400,16 @@ class GrugTestBoxTest {
         assertEquals(0, GrugLightSync.pendingRoomSections());
 
         // A loader whose client keeps its own copy of the server's light owes every section the
-        // rebuilt room's light can change, and stops owing them once the client holds them.
+        // rebuilt room's light can change, and stops owing them once the client has held them for
+        // the run of answers a later packet can land in.
         FakeWorld separate = new FakeWorld(true, true);
         separate.build(3);
         assertTrue(GrugLightSync.pendingRoomSections() > 0);
         assertTrue(GrugLightSync.roomSettled((x, y, z) -> null, (x, y, z) -> null));
+        assertTrue(GrugLightSync.pendingRoomSections() > 0);
+        for (int answer = 0; answer < GrugLightSync.STABLE_ANSWERS; answer++) {
+            assertTrue(GrugLightSync.roomSettled((x, y, z) -> null, (x, y, z) -> null));
+        }
         assertEquals(0, GrugLightSync.pendingRoomSections());
     }
 
