@@ -1,0 +1,426 @@
+# The crafting CPU's one block entity (#2439), shared by the crafting unit, the co-processing unit,
+# the four crafting storage sizes and the crafting monitor, because TileCraftingTile's subclasses
+# differ only in the storage bytes, the co-processor flag and the monitor flag they answer. The
+# reference forms a CPU from a full box of crafting tiles, at most 16 blocks on each axis, with at
+# least one storage tile and no crafting tile touching a face of the box from outside
+# (CraftingCPUCalculator through MBCalculator). A formed tile connects on every side and requires
+# one channel; an unformed one connects on none.
+# The formed flag is block metadata in the reference (BlockCraftingUnit.FLAG_FORMED). The port keeps
+# it as a saved number and asks for a redraw when it changes, because a wave-one block stores no
+# metadata. Each tile recomputes the box on its own neighbour change (the reference's
+# onNeighborBlockChange calls updateMultiBlock), and when the box is valid it writes the formed flag
+# and the box onto every tile in it, as updateTiles does, so one recompute forms the whole CPU. The
+# CPU's total bytes, co-processors and monitors go in a store row keyed by the box's low corner for
+# the job scheduler a later wave adds; the monitor shows no job yet.
+# The node claims a slot in the store's node table on its first init, writes its facts to that record
+# and marks the graph dirty, so the root rebuilds the component the tile joined. The slot is a saved
+# number on the block entity, so a chunk load rewrites the same record instead of taking a second
+# one.
+export init(ctx: BlockEntityInitContext) {
+    _register()
+    _refresh()
+}
+
+# BlockCraftingUnit.onNeighborBlockChange calls updateMultiBlock, which recalculates the whole box.
+export on_neighbor_change() {
+    _refresh()
+}
+
+# A formed CPU is a channel node with no idle draw, so its tick only beats and publishes zero idle.
+export tick() {
+    store: Store = me.get_store()
+    slot: number = _node_ready(store)
+    if slot < 0 {
+        return
+    }
+    store.set_number(_idle_key(slot), 0.0)
+}
+
+# MBCalculator.calculateMultiblock: grow the box along each axis from this tile while the next
+# position holds a crafting tile, then check the scale, the inside and the faces.
+local _refresh() {
+    store: Store = me.get_store()
+    pos: BlockPos = me.block_pos()
+    centre: Vec3 = pos.center()
+    x: number = Math.floor(centre.x())
+    y: number = Math.floor(centre.y())
+    z: number = Math.floor(centre.z())
+    minx: number = x
+    maxx: number = x
+    miny: number = y
+    maxy: number = y
+    minz: number = z
+    maxz: number = z
+    while _is_tile(minx - 1, y, z) {
+        minx = minx - 1
+    }
+    while _is_tile(minx, miny - 1, z) {
+        miny = miny - 1
+    }
+    while _is_tile(minx, miny, minz - 1) {
+        minz = minz - 1
+    }
+    while _is_tile(maxx + 1, y, z) {
+        maxx = maxx + 1
+    }
+    while _is_tile(maxx, maxy + 1, z) {
+        maxy = maxy + 1
+    }
+    while _is_tile(maxx, maxy, maxz + 1) {
+        maxz = maxz + 1
+    }
+    if _valid(minx, maxx, miny, maxy, minz, maxz) {
+        _form(store, minx, maxx, miny, maxy, minz, maxz)
+    } else {
+        _clear(store)
+    }
+}
+
+# CraftingCPUCalculator.checkMultiblockScale, verifyInternalStructure and verifyUnownedRegion: the
+# span is at most 16 on every axis, every position in the box is a crafting tile, one of them is a
+# storage tile, and no crafting tile touches a face from outside.
+local _valid(minx: number, maxx: number, miny: number, maxy: number, minz: number, maxz: number) bool {
+    if maxx - minx > 16.0 or maxy - miny > 16.0 or maxz - minz > 16.0 {
+        return false
+    }
+    storage: bool = false
+    px: number = minx
+    while px <= maxx {
+        py: number = miny
+        while py <= maxy {
+            pz: number = minz
+            while pz <= maxz {
+                block: string = me.level().get_block(px, py, pz)
+                if not _is_tile_name(block) {
+                    return false
+                }
+                if _storage_bytes(block) > 0 {
+                    storage = true
+                }
+                pz = pz + 1
+            }
+            py = py + 1
+        }
+        px = px + 1
+    }
+    if not storage {
+        return false
+    }
+    return not _outside_has_tile(minx, maxx, miny, maxy, minz, maxz)
+}
+
+local _outside_has_tile(minx: number, maxx: number, miny: number, maxy: number, minz: number, maxz: number) bool {
+    py: number = miny
+    while py <= maxy {
+        pz: number = minz
+        while pz <= maxz {
+            if _is_tile(minx - 1, py, pz) or _is_tile(maxx + 1, py, pz) {
+                return true
+            }
+            pz = pz + 1
+        }
+        py = py + 1
+    }
+    px: number = minx
+    while px <= maxx {
+        pz: number = minz
+        while pz <= maxz {
+            if _is_tile(px, miny - 1, pz) or _is_tile(px, maxy + 1, pz) {
+                return true
+            }
+            pz = pz + 1
+        }
+        px = px + 1
+    }
+    px = minx
+    while px <= maxx {
+        py = miny
+        while py <= maxy {
+            if _is_tile(px, py, minz - 1) or _is_tile(px, py, maxz + 1) {
+                return true
+            }
+            py = py + 1
+        }
+        px = px + 1
+    }
+    return false
+}
+
+# CraftingCPUCalculator.updateTiles and updateMeta: every tile of the box gets the formed flag, the
+# box it belongs to and the all-sides connection a formed tile has, and the box's totals are written
+# for the job scheduler.
+local _form(store: Store, minx: number, maxx: number, miny: number, maxy: number, minz: number, maxz: number) {
+    bytes: number = 0
+    coprocessors: number = 0
+    monitors: number = 0
+    px: number = minx
+    while px <= maxx {
+        py: number = miny
+        while py <= maxy {
+            pz: number = minz
+            while pz <= maxz {
+                block: string = me.level().get_block(px, py, pz)
+                bytes = bytes + _storage_bytes(block)
+                if block == "grug:me_crafting_coprocessor" {
+                    coprocessors = coprocessors + 1
+                }
+                if block == "grug:me_crafting_monitor" {
+                    monitors = monitors + 1
+                }
+                found: Option[BlockEntity] = me.level().get_block_entity(px, py, pz)
+                if found.has() {
+                    tile: BlockEntity = found.unwrap()
+                    _mark(tile, minx, maxx, miny, maxy, minz, maxz)
+                }
+                pz = pz + 1
+            }
+            py = py + 1
+        }
+        px = px + 1
+    }
+    key: string = _cpu_key(me.level().dimension(), minx, miny, minz)
+    if store.list_size(key) == 0 {
+        store.list_append(key)
+    }
+    store.set_list_number(key, 0, "formed", 1)
+    store.set_list_number(key, 0, "bytes", bytes)
+    store.set_list_number(key, 0, "coprocessors", coprocessors)
+    store.set_list_number(key, 0, "monitors", monitors)
+    store.set_list_number(key, 0, "min_x", minx)
+    store.set_list_number(key, 0, "max_x", maxx)
+    store.set_list_number(key, 0, "min_y", miny)
+    store.set_list_number(key, 0, "max_y", maxy)
+    store.set_list_number(key, 0, "min_z", minz)
+    store.set_list_number(key, 0, "max_z", maxz)
+}
+
+local _mark(tile: BlockEntity, minx: number, maxx: number, miny: number, maxy: number, minz: number, maxz: number) {
+    # A tile that joins a box with a different low corner leaves the old box's totals behind, so the
+    # old row goes with the old box.
+    if tile.get_saved_number("has_box") == 1 and tile.get_saved_number("formed") == 1 {
+        old_x: number = tile.get_saved_number("box_min_x")
+        old_y: number = tile.get_saved_number("box_min_y")
+        old_z: number = tile.get_saved_number("box_min_z")
+        if old_x != minx or old_y != miny or old_z != minz {
+            tile.get_store().remove(_cpu_key(tile.level().dimension(), old_x, old_y, old_z))
+        }
+    }
+    if tile.get_saved_number("formed") != 1 {
+        tile.set_saved_number("formed", 1)
+        tile.redraw()
+    }
+    # Every saved number set marks the block entity changed, which sends its data to a client and
+    # keeps the chunk from unloading, so a value the tile already holds is not written again.
+    if tile.get_saved_number("has_box") != 1 {
+        tile.set_saved_number("has_box", 1)
+    }
+    if tile.get_saved_number("box_min_x") != minx {
+        tile.set_saved_number("box_min_x", minx)
+    }
+    if tile.get_saved_number("box_max_x") != maxx {
+        tile.set_saved_number("box_max_x", maxx)
+    }
+    if tile.get_saved_number("box_min_y") != miny {
+        tile.set_saved_number("box_min_y", miny)
+    }
+    if tile.get_saved_number("box_max_y") != maxy {
+        tile.set_saved_number("box_max_y", maxy)
+    }
+    if tile.get_saved_number("box_min_z") != minz {
+        tile.set_saved_number("box_min_z", minz)
+    }
+    if tile.get_saved_number("box_max_z") != maxz {
+        tile.set_saved_number("box_max_z", maxz)
+    }
+    _set_sides(tile, 63)
+}
+
+# MBCalculator.disconnect: a tile that no longer forms clears the box it was last part of, so a tile
+# far from the block that broke is cleared too.
+local _clear(store: Store) {
+    has: number = me.get_saved_number("has_box")
+    if has != 0 {
+        minx: number = me.get_saved_number("box_min_x")
+        maxx: number = me.get_saved_number("box_max_x")
+        miny: number = me.get_saved_number("box_min_y")
+        maxy: number = me.get_saved_number("box_max_y")
+        minz: number = me.get_saved_number("box_min_z")
+        maxz: number = me.get_saved_number("box_max_z")
+        px: number = minx
+        while px <= maxx {
+            py: number = miny
+            while py <= maxy {
+                pz: number = minz
+                while pz <= maxz {
+                    found: Option[BlockEntity] = me.level().get_block_entity(px, py, pz)
+                    if found.has() {
+                        tile: BlockEntity = found.unwrap()
+                        if tile.get_saved_number("formed") != 0 {
+                            tile.set_saved_number("formed", 0)
+                            tile.redraw()
+                        }
+                        tile.set_saved_number("has_box", 0)
+                        _set_sides(tile, 0)
+                    }
+                    pz = pz + 1
+                }
+                py = py + 1
+            }
+            px = px + 1
+        }
+        store.remove(_cpu_key(me.level().dimension(), minx, miny, minz))
+    }
+    if me.get_saved_number("formed") != 0 {
+        me.set_saved_number("formed", 0)
+        me.redraw()
+    }
+    me.set_saved_number("has_box", 0)
+    _set_sides(me, 0)
+}
+
+local _set_sides(tile: BlockEntity, sides: number) {
+    slot_plus_one: number = tile.get_saved_number("node_slot")
+    if slot_plus_one == 0 {
+        return
+    }
+    store: Store = tile.get_store()
+    slot: number = slot_plus_one - 1
+    if store.get_list_number("nodes", slot, "sides") != sides {
+        store.set_list_number("nodes", slot, "sides", sides)
+        store.set_number("dirty", 1)
+    }
+}
+
+local _is_tile(x: number, y: number, z: number) bool {
+    return _is_tile_name(me.level().get_block(x, y, z))
+}
+
+# TileCraftingTile.isValidTile: every one of the seven crafting blocks is a TileCraftingTile, so the
+# unit, the co-processor, the four storage sizes and the monitor can all stand in a CPU.
+local _is_tile_name(block: string) bool {
+    return block == "grug:me_crafting_unit" or block == "grug:me_crafting_coprocessor" or block == "grug:me_crafting_storage_1k" or block == "grug:me_crafting_storage_4k" or block == "grug:me_crafting_storage_16k" or block == "grug:me_crafting_storage_64k" or block == "grug:me_crafting_monitor"
+}
+
+# TileCraftingStorageTile.getStorageBytes: 1k, 4k, 16k and 64k kilobytes, and nothing for the tiles
+# that are not storage.
+local _storage_bytes(block: string) number {
+    if block == "grug:me_crafting_storage_1k" {
+        return 1024.0
+    }
+    if block == "grug:me_crafting_storage_4k" {
+        return 4096.0
+    }
+    if block == "grug:me_crafting_storage_16k" {
+        return 16384.0
+    }
+    if block == "grug:me_crafting_storage_64k" {
+        return 65536.0
+    }
+    return 0.0
+}
+
+local _cpu_key(dim: string, x: number, y: number, z: number) string {
+    key: string = String.concat("cpu/", dim)
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    return key
+}
+
+# The node's slot when the world still answers at its position, or -1 when it does not, with the
+# loaded flag and the beat the root reads. A node that comes back marks the graph dirty.
+local _node_ready(store: Store) number {
+    pos: BlockPos = me.block_pos()
+    centre: Vec3 = pos.center()
+    x: number = Math.floor(centre.x())
+    y: number = Math.floor(centre.y())
+    z: number = Math.floor(centre.z())
+    present: Option[BlockEntity] = me.level().get_block_entity(x, y, z)
+    if not present.has() {
+        return -1
+    }
+    slot: number = me.get_saved_number("node_slot") - 1
+    if slot < 0 {
+        return -1
+    }
+    if store.get_list_number("nodes", slot, "loaded") == 0 {
+        store.set_number("dirty", 1)
+    }
+    store.set_list_number("nodes", slot, "loaded", 1)
+    store.set_number(_beat_key(slot), store.get_number("tick_no") + 1)
+    return slot
+}
+
+local _beat_key(slot: number) string {
+    return String.concat("beat/", String.from_number(slot))
+}
+
+local _idle_key(slot: number) string {
+    return String.concat("idle/", String.from_number(slot))
+}
+
+local _register() {
+    store: Store = me.get_store()
+    pos: BlockPos = me.block_pos()
+    centre: Vec3 = pos.center()
+    x: number = Math.floor(centre.x())
+    y: number = Math.floor(centre.y())
+    z: number = Math.floor(centre.z())
+    dim: string = me.level().dimension()
+    slot_plus_one: number = me.get_saved_number("node_slot")
+    slot: number = slot_plus_one - 1
+    if slot_plus_one == 0 {
+        slot = _claim_slot(store)
+        me.set_saved_number("node_slot", slot + 1)
+    }
+    store.set_list_number("nodes", slot, "alive", 1)
+    store.set_list_number("nodes", slot, "x", x)
+    store.set_list_number("nodes", slot, "y", y)
+    store.set_list_number("nodes", slot, "z", z)
+    store.set_list_text("nodes", slot, "dim", dim)
+    store.set_list_number("nodes", slot, "controller", 0)
+    # TileCraftingTile's proxy flags are MULTIBLOCK and REQUIRE_CHANNEL: one channel.
+    store.set_list_number("nodes", slot, "require", 1)
+    store.set_list_number("nodes", slot, "colour", 16)
+    store.set_list_number("nodes", slot, "max_channels", 8)
+    store.set_list_number("nodes", slot, "sides", 0)
+    store.set_list_number("nodes", slot, "channels", 0)
+    store.set_list_number("nodes", slot, "active", 0)
+    store.set_number(_at_key(dim, x, y, z), slot + 1)
+    store.set_number("dirty", 1)
+}
+
+local _claim_slot(store: Store) number {
+    index: number = 0
+    count: number = store.list_size("nodes")
+    while index < count {
+        if store.get_list_number("nodes", index, "alive") == 0 {
+            return index
+        }
+        index = index + 1
+    }
+    slot: number = store.get_number("next_node")
+    store.set_number("next_node", slot + 1)
+    _grow(store, slot)
+    return slot
+}
+
+local _grow(store: Store, slot: number) {
+    while store.list_size("nodes") <= slot {
+        store.list_append("nodes")
+    }
+}
+
+local _at_key(dim: string, x: number, y: number, z: number) string {
+    key: string = String.concat("node/", dim)
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    return key
+}

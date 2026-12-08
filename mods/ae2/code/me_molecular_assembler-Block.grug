@@ -1,7 +1,11 @@
-# Molecular Assembler (BlockMolecularAssembler): inert registration for wave one, so the recipes and the later
-# waves have a name to use. Its behaviour, GUI and renderer land in a later wave.
+# Molecular Assembler (BlockMolecularAssembler) (#2439): Material.iron with AEBaseBlock's default
+# hardness 2.2, eleven slots (0 to 8 crafting grid, 9 output, 10 the pattern gate) and its block
+# entity, which is the grid node. The reference draws the moving arm and the held item from
+# RenderBlockAssembler; the renderer is a later wave, so this block keeps the default cube.
 export init(ctx: BlockInitContext) {
     ctx.set_material("iron")
     ctx.set_hardness(2.2)
+    ctx.set_block_entity(e"me_molecular_assembler_entity")
+    # TileMolecularAssembler.getInternalInventory is 9 + 2.
     ctx.set_inventory_size(11)
 }

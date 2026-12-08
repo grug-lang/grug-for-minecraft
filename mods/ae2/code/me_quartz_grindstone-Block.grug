@@ -1,7 +1,11 @@
-# Quartz Grindstone (BlockGrinder): inert registration for wave one, so the recipes and the later
-# waves have a name to use. Its behaviour, GUI and renderer land in a later wave.
+# Quartz Grindstone (BlockGrinder) (#2439): Material.rock with the reference's hardness 3.2, seven
+# slots (0 to 2 input, 3 to 5 output, 6 in-process) and its block entity, which turns when a crank
+# beside it does. The reference's RenderBlockGrinder draws the turning stone and the crank's item;
+# the renderer is a later wave, so this block keeps the default cube.
 export init(ctx: BlockInitContext) {
     ctx.set_material("stone")
     ctx.set_hardness(3.2)
+    ctx.set_block_entity(e"me_quartz_grindstone_entity")
+    # TileGrinder.getInternalInventory is 7.
     ctx.set_inventory_size(7)
 }

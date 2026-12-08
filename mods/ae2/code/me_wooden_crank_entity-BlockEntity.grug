@@ -1,0 +1,87 @@
+# The Wooden Crank (#2439), a TileCrank. Each use starts an 18-tick rotation (power), and every 18
+# ticks of that rotation the crank calls applyTurn on the grinder it faces (Tick_TileCrank). The
+# reference faces the grinder through the crank's up direction and takes the opposite of it; wave
+# one stores no orientation, so the port turns the first grinder among the six neighbours and
+# records the missing orientation rule as a deviation. A crank that finds no grinder turns nothing.
+# The use itself is ItemBlock.onItemUse in the reference and the host has no item-use entry yet, so
+# a phase-one test starts a rotation by writing the saved state the reference's power() writes.
+# The crank cannot call the grinder's block entity, so it adds one to a store row keyed by the
+# grinder's position and the grinder consumes the difference on its next tick.
+export tick() {
+    rotation: number = me.get_saved_number("rotation")
+    if rotation <= 0 {
+        return
+    }
+    me.set_saved_number("rotation", rotation - 1)
+    charge: number = me.get_saved_number("charge") + 1
+    if charge >= 18 {
+        charge = charge - 18
+        _apply_turn()
+    }
+    me.set_saved_number("charge", charge)
+}
+
+# Tick_TileCrank's full rotation: getGrinder is the grinder beside the crank, and the turn is the
+# half-second of the animation. The store row is the one the grinder reads in _turn_key.
+local _apply_turn() {
+    pos: BlockPos = me.block_pos()
+    centre: Vec3 = pos.center()
+    x: number = Math.floor(centre.x())
+    y: number = Math.floor(centre.y())
+    z: number = Math.floor(centre.z())
+    dim: string = me.level().dimension()
+    side: number = 0
+    while side < 6 {
+        nx: number = x + _side_x(side)
+        ny: number = y + _side_y(side)
+        nz: number = z + _side_z(side)
+        if me.level().get_block(nx, ny, nz) == "grug:me_quartz_grindstone" {
+            key: string = _turn_key(dim, nx, ny, nz)
+            store: Store = me.get_store()
+            store.set_number(key, store.get_number(key) + 1)
+            return
+        }
+        side = side + 1
+    }
+}
+
+local _side_x(side: number) number {
+    if side == 4.0 {
+        return -1.0
+    }
+    if side == 5.0 {
+        return 1.0
+    }
+    return 0.0
+}
+
+local _side_y(side: number) number {
+    if side == 0.0 {
+        return -1.0
+    }
+    if side == 1.0 {
+        return 1.0
+    }
+    return 0.0
+}
+
+local _side_z(side: number) number {
+    if side == 2.0 {
+        return -1.0
+    }
+    if side == 3.0 {
+        return 1.0
+    }
+    return 0.0
+}
+
+local _turn_key(dim: string, x: number, y: number, z: number) string {
+    key: string = String.concat("grind/", dim)
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    return key
+}
