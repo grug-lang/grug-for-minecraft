@@ -1,7 +1,9 @@
 package net.grug.minecraft.core;
 
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -25,8 +27,32 @@ import java.util.Set;
  * settle answer describes a queue, and a packet the client has not read is in no queue on either
  * side; a section whose light the world has and the client has not compares unequal until the
  * client has applied it, whatever the queues say.
+ *
+ * <p>The debt is not forgotten on the first answer that matches, because the light a rebuild sends
+ * can arrive in more than one batch: the engine can publish a second one after the client has
+ * caught up with the first, or a packet can still be on its way, and a debt cleared on that first
+ * match would leave the room's light uncompared for every answer after it until the next rebuild.
+ * The owed sections therefore stay compared until the client's light has been equal to the world's
+ * and unchanged for {@link #STABLE_ANSWERS} answers in a row, and an answer in which a section
+ * changed starts that run again. See #3061.
  */
 public final class GrugLightSync {
+    /**
+     * How many settle answers in a row every owed section must hold the world's light without the
+     * client's bytes changing before the debt is forgotten.
+     *
+     * <p>One answer is not the end of a rebuild's light: the light engine can publish a second
+     * batch after the client has caught up with the first, and on 1.20.6 a section's packet is
+     * applied on the client tick after the engine sends it, so a second batch or a late packet
+     * lands a few answers after the match. A capture's own wait reads five answers in a row before
+     * it captures (see {@code coverage_far_wall-Test.grug}), and all five of them have to compare
+     * light, so the run has to be longer than five; eight leaves three answers for a packet that is
+     * a few ticks behind. It is still short enough that the debt is forgotten before the next
+     * test's rebuild, so the compared set stays one room's sections instead of growing with the
+     * run. See #3061.
+     */
+    static final int STABLE_ANSWERS = 8;
+
     /** One section's block light as 2048 bytes, or null when the level has none stored. */
     @FunctionalInterface
     public interface SectionLight {
@@ -39,6 +65,17 @@ public final class GrugLightSync {
      * compared per tick is cheaper than the bookkeeping that would skip an unchanged rebuild.
      */
     private final Set<Long> owed = new LinkedHashSet<>();
+
+    /**
+     * The client's light for every owed section at the previous answer, so that an answer can tell
+     * a section that changed again from one that held still. Only owed sections are kept and the
+     * map is dropped with the debt, so a long run never accumulates a room's bytes per test, and a
+     * section that keeps changing does not grow it beyond the boxes owed now.
+     */
+    private Map<Long, byte[]> clientBefore = new HashMap<>();
+
+    /** Consecutive answers in which every owed section matched and the client did not change. */
+    private int stableAnswers;
 
     /**
      * Records that the client has to hold the world's block light for every section the box covers
@@ -90,6 +127,8 @@ public final class GrugLightSync {
     /** Forgets the debt, for a travel that leaves the world the room is in. */
     public synchronized void forgetAll() {
         owed.clear();
+        clientBefore.clear();
+        stableAnswers = 0;
     }
 
     /** How many sections the client is still owed, for a diagnostic line. */
@@ -103,8 +142,7 @@ public final class GrugLightSync {
     }
 
     /**
-     * Whether the client holds the world's block light for every owed section, forgetting the debt
-     * once it does.
+     * Whether the client holds the world's block light for every owed section.
      *
      * <p>Called on the server thread while it is free to tick, which is the test's own settle wait.
      * The world's side is read from the simulated world and the client's from the client's copy,
@@ -114,30 +152,62 @@ public final class GrugLightSync {
      * passing early. A section either side has no layer for is one at block light 0, which is why a
      * missing layer and an all-zero one are the same light.
      *
-     * <p>Forgetting the debt is what makes the answer cheap once it has passed: the sections are
-     * only compared while a rebuild's light is still arriving.
+     * <p>A match does not forget the debt on its own: the rebuild's light can arrive in a second
+     * batch after this one, or a packet that copies the first can still be in flight, so the
+     * sections stay owed and compared until every one of them has been equal to the world's light
+     * and unchanged for {@link #STABLE_ANSWERS} answers in a row. An answer in which a section
+     * differs, or in which the client's bytes moved since the previous answer, starts that run
+     * again and answers false only in the differing case: a client that holds the world's light now
+     * is settled now, and it is the forgetting that waits. A section owed since the previous answer
+     * has no bytes to compare with, so its first answer starts the run rather than repeating it.
+     *
+     * <p>Forgetting the debt is what makes the answer cheap once the light has settled: the
+     * sections are compared while a rebuild's light is arriving and for the few answers after it,
+     * not for the rest of the run. Each answer keeps one copy of the client's bytes per owed
+     * section, and only the sections owed now, so the comparison costs one room's bytes and not one
+     * per rebuild the run has made.
      */
     public synchronized boolean settled(SectionLight simulated, SectionLight client) {
         if (owed.isEmpty()) {
             return true;
         }
-        long[] sections = new long[owed.size()];
-        int at = 0;
+        Map<Long, byte[]> now = new HashMap<>(owed.size() * 2);
+        boolean matched = true;
+        boolean unchanged = true;
         for (Long section : owed) {
-            sections[at++] = section;
-        }
-        for (long section : sections) {
             int sectionX = unpackX(section);
             int sectionY = unpackY(section);
             int sectionZ = unpackZ(section);
-            if (!lightsMatch(
-                    simulated.layerAt(sectionX, sectionY, sectionZ),
-                    client.layerAt(sectionX, sectionY, sectionZ))) {
-                return false;
+            byte[] world = simulated.layerAt(sectionX, sectionY, sectionZ);
+            byte[] copy = client.layerAt(sectionX, sectionY, sectionZ);
+            if (!lightsMatch(world, copy)) {
+                matched = false;
             }
+            boolean owedBefore = clientBefore.containsKey(section);
+            byte[] before = clientBefore.get(section);
+            byte[] kept;
+            if (owedBefore && lightsMatch(before, copy)) {
+                // The same light as the previous answer: keep the copy this class owns, so an
+                // answer that changes nothing allocates no section bytes at all.
+                kept = before;
+            } else {
+                unchanged = false;
+                kept = copy == null ? null : copy.clone();
+            }
+            now.put(section, kept);
         }
-        owed.clear();
-        return true;
+        clientBefore = now;
+        if (matched && unchanged) {
+            stableAnswers++;
+        } else {
+            stableAnswers = 0;
+        }
+        if (stableAnswers >= STABLE_ANSWERS) {
+            owed.clear();
+            clientBefore = new HashMap<>();
+            stableAnswers = 0;
+        }
+        return matched;
     }
 
     /**
