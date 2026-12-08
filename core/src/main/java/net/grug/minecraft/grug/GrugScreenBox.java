@@ -9,7 +9,7 @@ package net.grug.minecraft.grug;
  * The corners are screen pixels from the window's top-left, the first of each pair no greater than
  * the second, like a box.
  */
-public final class GrugScreenBox {
+public final class GrugScreenBox implements GrugOverlayElement {
     private final double x1;
     private final double y1;
     private final double x2;

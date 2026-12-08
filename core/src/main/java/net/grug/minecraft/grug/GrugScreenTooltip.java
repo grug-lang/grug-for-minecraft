@@ -16,7 +16,7 @@ import java.util.List;
  * tooltip in one call: the loader draws one panel around every line, as the game's own tooltip
  * does.
  */
-public final class GrugScreenTooltip {
+public final class GrugScreenTooltip implements GrugOverlayElement {
     private final String text;
     private final double x;
     private final double y;

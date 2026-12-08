@@ -10,7 +10,7 @@ package net.grug.minecraft.grug;
  * is the loader's, because it is the game's own inventory drawing; what is decided here is only
  * where it goes and how many it holds.
  */
-public final class GrugScreenItemDraw {
+public final class GrugScreenItemDraw implements GrugOverlayElement {
     private final Object item;
     private final int count;
     private final double x;

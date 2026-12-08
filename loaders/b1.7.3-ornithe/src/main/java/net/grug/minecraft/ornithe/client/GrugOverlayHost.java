@@ -6,6 +6,7 @@ import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.grug.GrugLegacyText;
 import net.grug.minecraft.grug.GrugOverlay;
+import net.grug.minecraft.grug.GrugOverlayElement;
 import net.grug.minecraft.grug.GrugOverlayGeometry;
 import net.grug.minecraft.grug.GrugOverlayScripts;
 import net.grug.minecraft.grug.GrugOwnedScreens;
@@ -136,42 +137,75 @@ public final class GrugOverlayHost {
     }
 
     /**
-     * Draws what one render pass recorded: the flat fills, textures, item icons, texts, highlight
-     * boxes and tooltips, in the order it drew them. An overlay's pass on a container screen and a
-     * mod-owned screen's {@code screen_render} both land here, so the two draws look the same and a
-     * tooltip stays over everything else.
+     * Draws what one render pass recorded, one element at a time in the order the script recorded
+     * them, so a fill recorded after a texture lands over it and the recipe screen's dim stays
+     * under the panel it recorded first. An overlay's pass on a container screen and a mod-owned
+     * screen's {@code screen_render} both land here, so the two draws look the same.
      */
     public static void drawGeometry(
             Screen screen, Minecraft minecraft, GrugOverlayGeometry geometry) {
         GrugFillInvoker fill = (GrugFillInvoker) screen;
-        for (GrugScreenFill rect : geometry.fills()) {
-            fill.grug$fill(
-                    (int) rect.x1(),
-                    (int) rect.y1(),
-                    (int) rect.x2(),
-                    (int) rect.y2(),
-                    rect.argb());
+        // One element at a time, in the order the script recorded them, so a fill recorded after a
+        // texture lands over it and the recipe screen's dim stays under the panel it recorded
+        // first. Every kind pins the state it needs and puts the frame's own back, so the element
+        // before it cannot decide how this one draws.
+        for (GrugOverlayElement element : geometry.elements()) {
+            if (element instanceof GrugScreenFill) {
+                GrugScreenFill rect = (GrugScreenFill) element;
+                fill.grug$fill(
+                        (int) rect.x1(),
+                        (int) rect.y1(),
+                        (int) rect.x2(),
+                        (int) rect.y2(),
+                        rect.argb());
+            } else if (element instanceof GrugScreenTexture) {
+                drawTexture(minecraft, (GrugScreenTexture) element);
+            } else if (element instanceof GrugScreenItemDraw) {
+                drawItem(minecraft, (GrugScreenItemDraw) element);
+            } else if (element instanceof GrugScreenText) {
+                drawText(minecraft, (GrugScreenText) element);
+            } else if (element instanceof GrugScreenBox) {
+                GrugScreenBox box = (GrugScreenBox) element;
+                fill.grug$fill(
+                        (int) box.x1(), (int) box.y1(), (int) box.x2(), (int) box.y2(), 0x80FFFFFF);
+            }
         }
-        drawTextures(minecraft, geometry.textures());
+        // The tooltips go after every element, in the order they were recorded, because the
+        // reference's own tooltip draws above all of them.
+        for (GrugScreenTooltip tooltip : geometry.tooltips()) {
+            drawTooltip(minecraft, fill, tooltip);
+        }
+    }
+
+    /**
+     * Draws one recorded item icon, with the lighting and the state the icon needs.
+     *
+     * <p>The item draw scales its model by ten and shades it with the game's fixed-function lights,
+     * so a normalizing capability the frame left on renders each icon's left face about 1.9 times
+     * brighter. The game's slime renderer turns GL_NORMALIZE on and never turns it off again, so a
+     * slime rendered earlier in the session decides it. That is what made the JEI item list capture
+     * flake (#1137). Pin both capabilities off for the icon and put back what the frame had, so
+     * this draw is the same whatever ran before.
+     *
+     * <p>The depth test is pinned off for the same reason: the item draw scales its model by ten
+     * and shifts it three units into the screen, so a block icon's far half sits behind the plane
+     * the panel's fills and textures wrote depth for. With the depth test on, as the frame leaves
+     * it, the far edge of each block's top face is clipped against that plane, and which pixel it
+     * loses changes between the frames a capture can read, so the recipe screen's settle never
+     * stopped (#1737). The other loaders' item draws pin it off too.
+     *
+     * <p>The frame's state goes back in a finally, so a draw that throws cannot leave either
+     * capability, the depth test or the lighting off for the rest of the session (#1144). The
+     * lighting is turned on inside the try that turns it off, so a throw from turning it on is put
+     * back the same way.
+     */
+    private static void drawItem(Minecraft minecraft, GrugScreenItemDraw item) {
+        if (item.count() == 0) return;
+        Item drawn = drawnItem(item.item());
+        if (drawn == null) return;
         if (renderItem == null) {
             renderItem = new ItemRenderer();
         }
-        // The item draw scales its model by ten and shades it with the game's fixed-function
-        // lights, so a normalizing capability the frame left on renders each icon's left face
-        // about 1.9 times brighter. The game's slime renderer turns GL_NORMALIZE on and never
-        // turns it off again, so a slime rendered earlier in the session decides it. That is
-        // what made the JEI item list capture flake (#1137). Pin both capabilities off for the
-        // icons and put back what the frame had, so this draw is the same whatever ran before.
-        // The depth test is pinned off for the same reason: the item draw scales its model by ten
-        // and shifts it three units into the screen, so a block icon's far half sits behind the
-        // plane the panel's fills and textures wrote depth for. With the depth test on, as the
-        // frame leaves it, the far edge of each block's top face is clipped against that plane,
-        // and which pixel it loses changes between the frames a capture can read, so the recipe
-        // screen's settle never stopped (#1737). The other loaders' item draws pin it off too.
-        // The frame's state goes back in a finally, so a draw that throws cannot leave either
-        // capability, the depth test or the lighting off for the rest of the session (#1144). The
-        // lighting is turned on inside the try that turns it off, so a throw from turning it on is
-        // put back the same way.
         boolean normalized = GL11.glIsEnabled(GL11.GL_NORMALIZE);
         boolean rescaled = GL11.glIsEnabled(GL12.GL_RESCALE_NORMAL);
         boolean depthTest = GL11.glIsEnabled(GL11.GL_DEPTH_TEST);
@@ -183,24 +217,19 @@ public final class GrugOverlayHost {
                 // Inside the try whose finally turns it off, so a throw from turning it on is
                 // put back too rather than leaving the GUI lighting off for the session.
                 Lighting.turnOn();
-                for (GrugScreenItemDraw item : geometry.items()) {
-                    if (item.count() == 0) continue;
-                    Item drawn = drawnItem(item.item());
-                    if (drawn == null) continue;
-                    ItemStack stack = new ItemStack(drawn, item.count());
-                    renderItem.renderGuiItemWithEnchantmentGlint(
-                            minecraft.textRenderer,
-                            minecraft.textureManager,
-                            stack,
-                            (int) item.x(),
-                            (int) item.y());
-                    renderItem.renderGuiItemDecoration(
-                            minecraft.textRenderer,
-                            minecraft.textureManager,
-                            stack,
-                            (int) item.x(),
-                            (int) item.y());
-                }
+                ItemStack stack = new ItemStack(drawn, item.count());
+                renderItem.renderGuiItemWithEnchantmentGlint(
+                        minecraft.textRenderer,
+                        minecraft.textureManager,
+                        stack,
+                        (int) item.x(),
+                        (int) item.y());
+                renderItem.renderGuiItemDecoration(
+                        minecraft.textRenderer,
+                        minecraft.textureManager,
+                        stack,
+                        (int) item.x(),
+                        (int) item.y());
             } finally {
                 Lighting.turnOff();
             }
@@ -209,12 +238,6 @@ public final class GrugOverlayHost {
             if (rescaled) GL11.glEnable(GL12.GL_RESCALE_NORMAL);
             if (depthTest) GL11.glEnable(GL11.GL_DEPTH_TEST);
         }
-        drawTexts(minecraft, geometry.texts());
-        for (GrugScreenBox box : geometry.boxes()) {
-            fill.grug$fill(
-                    (int) box.x1(), (int) box.y1(), (int) box.x2(), (int) box.y2(), 0x80FFFFFF);
-        }
-        drawTooltips(minecraft, fill, geometry.tooltips());
     }
 
     /**
@@ -234,17 +257,15 @@ public final class GrugOverlayHost {
     }
 
     /**
-     * Draws the mod's own PNGs the pass recorded, before the icons, so a slot's backdrop lies under
-     * the item it holds.
+     * Draws one of the mod's own PNGs the pass recorded.
      *
      * <p>These versions have no blit that takes a fraction of a pixel, and a nine-slice's arrow
      * sits on half a pixel (GuiIconButton centres a 9 by 9 arrow on a 20 by 20 button), so each
      * quad is drawn directly with its own coordinates. The image is uploaded once per path and kept
      * for the session. The frame's lighting, depth test, blending and colour go back afterwards,
-     * because the icons and texts are drawn after this in the same frame.
+     * because the element recorded after this one may need them.
      */
-    private static void drawTextures(Minecraft minecraft, List<GrugScreenTexture> textures) {
-        if (textures.isEmpty()) return;
+    private static void drawTexture(Minecraft minecraft, GrugScreenTexture texture) {
         GL11.glPushAttrib(GL11.GL_ENABLE_BIT | GL11.GL_COLOR_BUFFER_BIT | GL11.GL_CURRENT_BIT);
         try {
             GL11.glDisable(GL11.GL_LIGHTING);
@@ -253,27 +274,25 @@ public final class GrugOverlayHost {
             GL11.glEnable(GL11.GL_BLEND);
             GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
             GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
-            for (GrugScreenTexture texture : textures) {
-                int textureId = textureId(texture.path());
-                if (textureId < 0) continue;
-                GL11.glBindTexture(GL11.GL_TEXTURE_2D, textureId);
-                GL11.glBegin(GL11.GL_QUADS);
-                for (GrugTextureQuad quad : texture.quads()) {
-                    double x1 = quad.x();
-                    double y1 = quad.y();
-                    double x2 = quad.x() + quad.width();
-                    double y2 = quad.y() + quad.height();
-                    GL11.glTexCoord2d(quad.u0(), quad.v1());
-                    GL11.glVertex2d(x1, y2);
-                    GL11.glTexCoord2d(quad.u1(), quad.v1());
-                    GL11.glVertex2d(x2, y2);
-                    GL11.glTexCoord2d(quad.u1(), quad.v0());
-                    GL11.glVertex2d(x2, y1);
-                    GL11.glTexCoord2d(quad.u0(), quad.v0());
-                    GL11.glVertex2d(x1, y1);
-                }
-                GL11.glEnd();
+            int textureId = textureId(texture.path());
+            if (textureId < 0) return;
+            GL11.glBindTexture(GL11.GL_TEXTURE_2D, textureId);
+            GL11.glBegin(GL11.GL_QUADS);
+            for (GrugTextureQuad quad : texture.quads()) {
+                double x1 = quad.x();
+                double y1 = quad.y();
+                double x2 = quad.x() + quad.width();
+                double y2 = quad.y() + quad.height();
+                GL11.glTexCoord2d(quad.u0(), quad.v1());
+                GL11.glVertex2d(x1, y2);
+                GL11.glTexCoord2d(quad.u1(), quad.v1());
+                GL11.glVertex2d(x2, y2);
+                GL11.glTexCoord2d(quad.u1(), quad.v0());
+                GL11.glVertex2d(x2, y1);
+                GL11.glTexCoord2d(quad.u0(), quad.v0());
+                GL11.glVertex2d(x1, y1);
             }
+            GL11.glEnd();
         } finally {
             GL11.glPopAttrib();
         }
@@ -328,12 +347,11 @@ public final class GrugOverlayHost {
     private static final Map<String, Integer> textureIds = new HashMap<>();
 
     /**
-     * Draws an overlay's texts with the game's own font and shadow, over its icons. The font draw
-     * needs textures, blending and no lighting, which the frame's last element may have left
-     * otherwise, so the state it pins is put back.
+     * Draws one recorded text with the game's own font and shadow. The font draw needs textures,
+     * blending and no lighting, which the frame's last element may have left otherwise, so the
+     * state it pins is put back.
      */
-    private static void drawTexts(Minecraft minecraft, List<GrugScreenText> texts) {
-        if (texts.isEmpty()) return;
+    private static void drawText(Minecraft minecraft, GrugScreenText text) {
         GL11.glPushAttrib(GL11.GL_ENABLE_BIT | GL11.GL_COLOR_BUFFER_BIT | GL11.GL_CURRENT_BIT);
         try {
             GL11.glDisable(GL11.GL_LIGHTING);
@@ -342,33 +360,30 @@ public final class GrugOverlayHost {
             GL11.glEnable(GL11.GL_BLEND);
             GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
             GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
-            for (GrugScreenText text : texts) {
-                // A style code this version's font has no meaning for is dropped here rather
-                // drawn as the white an unknown code maps to; see GrugLegacyText.
-                minecraft.textRenderer.drawWithShadow(
-                        GrugLegacyText.supported(text.text(), GrugLegacyText.COLOURS_AND_RESET),
-                        (int) text.x(),
-                        (int) text.y(),
-                        0xFF000000 | text.rgb());
-            }
+            // A style code this version's font has no meaning for is dropped here rather drawn as
+            // the white an unknown code maps to; see GrugLegacyText.
+            minecraft.textRenderer.drawWithShadow(
+                    GrugLegacyText.supported(text.text(), GrugLegacyText.COLOURS_AND_RESET),
+                    (int) text.x(),
+                    (int) text.y(),
+                    0xFF000000 | text.rgb());
         } finally {
             GL11.glPopAttrib();
         }
     }
 
     /**
-     * Draws an overlay's tooltips the way this version's own item tooltip is drawn: a flat
-     * translucent panel three pixels around the text, and the line with a shadow at the anchor
+     * Draws one recorded tooltip the way this version's own item tooltip is drawn: a flat
+     * translucent panel three pixels around the text, and the lines with a shadow at the anchor
      * moved 12 pixels right and 12 up, which is {@code InventoryMenuScreen.render}'s own tooltip.
      * Alpha has no item tooltip at all, so its loader uses this same panel.
      *
      * <p>The panel and the text need the state the game's tooltip has, textures and blending on and
-     * lighting and the depth test off, so the panel is not hidden by the item under it. The state
-     * the frame had goes back afterwards.
+     * lighting and the depth test off, so the panel is not hidden by the element under it. The
+     * state the frame had goes back afterwards.
      */
-    private static void drawTooltips(
-            Minecraft minecraft, GrugFillInvoker fill, List<GrugScreenTooltip> tooltips) {
-        if (tooltips.isEmpty()) return;
+    private static void drawTooltip(
+            Minecraft minecraft, GrugFillInvoker fill, GrugScreenTooltip tooltip) {
         GL11.glPushAttrib(GL11.GL_ENABLE_BIT | GL11.GL_COLOR_BUFFER_BIT | GL11.GL_CURRENT_BIT);
         try {
             GL11.glDisable(GL11.GL_LIGHTING);
@@ -377,35 +392,33 @@ public final class GrugOverlayHost {
             GL11.glEnable(GL11.GL_BLEND);
             GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
             GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
-            for (GrugScreenTooltip tooltip : tooltips) {
-                int x = (int) tooltip.x() + 12;
-                int y = (int) tooltip.y() - 12;
-                List<String> lines = tooltip.lines();
-                int width = 0;
-                for (String line : lines) {
-                    width = Math.max(width, minecraft.textRenderer.getWidth(line));
-                }
-                int height = 8;
-                if (lines.size() > 1) {
-                    height += 2 + (lines.size() - 1) * 10;
-                }
-                // 0xC0000000, the game's own tooltip panel colour.
-                fill.grug$fillGradient(
-                        x - 3, y - 3, x + width + 3, y + height + 3, -1073741824, -1073741824);
-                int lineY = y;
-                for (int index = 0; index < lines.size(); index++) {
-                    // The mod line is blue and italic; this font has colours but no italic, so
-                    // the italic code is dropped and the blue before it stays.
-                    minecraft.textRenderer.drawWithShadow(
-                            GrugLegacyText.supported(
-                                    lines.get(index), GrugLegacyText.COLOURS_AND_RESET),
-                            x,
-                            lineY,
-                            -1);
-                    // The game's tooltip puts two pixels after the first line and ten per line
-                    // after.
-                    lineY += index == 0 ? 12 : 10;
-                }
+            int x = (int) tooltip.x() + 12;
+            int y = (int) tooltip.y() - 12;
+            List<String> lines = tooltip.lines();
+            int width = 0;
+            for (String line : lines) {
+                width = Math.max(width, minecraft.textRenderer.getWidth(line));
+            }
+            int height = 8;
+            if (lines.size() > 1) {
+                height += 2 + (lines.size() - 1) * 10;
+            }
+            // 0xC0000000, the game's own tooltip panel colour.
+            fill.grug$fillGradient(
+                    x - 3, y - 3, x + width + 3, y + height + 3, -1073741824, -1073741824);
+            int lineY = y;
+            for (int index = 0; index < lines.size(); index++) {
+                // The mod line is blue and italic; this font has colours but no italic, so
+                // the italic code is dropped and the blue before it stays.
+                minecraft.textRenderer.drawWithShadow(
+                        GrugLegacyText.supported(
+                                lines.get(index), GrugLegacyText.COLOURS_AND_RESET),
+                        x,
+                        lineY,
+                        -1);
+                // The game's tooltip puts two pixels after the first line and ten per line
+                // after.
+                lineY += index == 0 ? 12 : 10;
             }
         } finally {
             GL11.glPopAttrib();

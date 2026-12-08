@@ -8,6 +8,7 @@ import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.grug.GrugLegacyText;
 import net.grug.minecraft.grug.GrugMetadata;
 import net.grug.minecraft.grug.GrugOverlay;
+import net.grug.minecraft.grug.GrugOverlayElement;
 import net.grug.minecraft.grug.GrugOverlayGeometry;
 import net.grug.minecraft.grug.GrugOverlayScripts;
 import net.grug.minecraft.grug.GrugOwnedScreens;
@@ -196,25 +197,48 @@ public final class GrugOverlayHost {
      * everything else.
      */
     public static void drawGeometry(Minecraft minecraft, GrugOverlayGeometry geometry) {
-        for (GrugScreenFill rect : geometry.fills()) {
-            Gui.drawRect(
-                    (int) rect.x1(),
-                    (int) rect.y1(),
-                    (int) rect.x2(),
-                    (int) rect.y2(),
-                    rect.argb());
+        for (GrugOverlayElement element : geometry.elements()) {
+            if (element instanceof GrugScreenFill) {
+                GrugScreenFill rect = (GrugScreenFill) element;
+                Gui.drawRect(
+                        (int) rect.x1(),
+                        (int) rect.y1(),
+                        (int) rect.x2(),
+                        (int) rect.y2(),
+                        rect.argb());
+            } else if (element instanceof GrugScreenTexture) {
+                drawTexture(minecraft, (GrugScreenTexture) element);
+            } else if (element instanceof GrugScreenItemDraw) {
+                drawItem(minecraft, (GrugScreenItemDraw) element);
+            } else if (element instanceof GrugScreenText) {
+                drawText(minecraft, (GrugScreenText) element);
+            } else if (element instanceof GrugScreenBox) {
+                GrugScreenBox box = (GrugScreenBox) element;
+                Gui.drawRect(
+                        (int) box.x1(), (int) box.y1(), (int) box.x2(), (int) box.y2(), HIGHLIGHT);
+            }
         }
-        drawTextures(minecraft, geometry.textures());
-        // The item draw scales its model by ten and shades it with the game's fixed-function
-        // lights, so a normalizing capability the frame left on renders each icon's left face
-        // about 1.9 times brighter. The game's slime renderer turns GL_NORMALIZE on and never
-        // turns it off again, so a slime rendered earlier in the session decides it. That is
-        // what made the JEI item list capture flake (#1137). Pin both capabilities off for the
-        // icons and put back what the frame had, so this draw is the same whatever ran before.
-        // The frame's state goes back in a finally, so a draw that throws cannot leave either
-        // capability, or the lighting, off for the rest of the session (#1144). The lighting is
-        // turned on inside the try that turns it off, so a throw from turning it on is put back
-        // the same way.
+        // The tooltips go after every element, in the order they were recorded, because the
+        // reference's own tooltip draws above all of them.
+        drawTooltips(minecraft, geometry.tooltips());
+    }
+
+    /**
+     * Draws one recorded item icon, with the lighting and the state the icon needs.
+     *
+     * <p>The item draw scales its model by ten and shades it with the game's fixed-function lights,
+     * so a normalizing capability the frame left on renders each icon's left face about 1.9 times
+     * brighter. The game's slime renderer turns GL_NORMALIZE on and never turns it off again, so a
+     * slime rendered earlier in the session decides it. That is what made the JEI item list capture
+     * flake (#1137). Pin both capabilities off for the icon and put back what the frame had, so
+     * this draw is the same whatever ran before.
+     *
+     * <p>The frame's state goes back in a finally, so a draw that throws cannot leave either
+     * capability, or the lighting, off for the rest of the session (#1144). The lighting is turned
+     * on inside the try that turns it off, so a throw from turning it on is put back the same way.
+     */
+    private static void drawItem(Minecraft minecraft, GrugScreenItemDraw item) {
+        if (item.count() == 0) return;
         boolean normalized = GL11.glIsEnabled(GL11.GL_NORMALIZE);
         boolean rescaled = GL11.glIsEnabled(GL12.GL_RESCALE_NORMAL);
         GL11.glDisable(GL11.GL_NORMALIZE);
@@ -232,22 +256,19 @@ public final class GrugOverlayHost {
                 }
                 renderItem.zLevel = 200.0F;
                 try {
-                    for (GrugScreenItemDraw item : geometry.items()) {
-                        if (item.count() == 0) continue;
-                        ItemStack stack = new ItemStack((Item) item.item(), item.count());
-                        renderItem.renderItemIntoGUI(
-                                minecraft.fontRenderer,
-                                minecraft.renderEngine,
-                                stack,
-                                (int) item.x(),
-                                (int) item.y());
-                        renderItem.renderItemOverlayIntoGUI(
-                                minecraft.fontRenderer,
-                                minecraft.renderEngine,
-                                stack,
-                                (int) item.x(),
-                                (int) item.y());
-                    }
+                    ItemStack stack = new ItemStack((Item) item.item(), item.count());
+                    renderItem.renderItemIntoGUI(
+                            minecraft.fontRenderer,
+                            minecraft.renderEngine,
+                            stack,
+                            (int) item.x(),
+                            (int) item.y());
+                    renderItem.renderItemOverlayIntoGUI(
+                            minecraft.fontRenderer,
+                            minecraft.renderEngine,
+                            stack,
+                            (int) item.x(),
+                            (int) item.y());
                 } finally {
                     renderItem.zLevel = 0.0F;
                 }
@@ -258,25 +279,18 @@ public final class GrugOverlayHost {
             if (normalized) GL11.glEnable(GL11.GL_NORMALIZE);
             if (rescaled) GL11.glEnable(GL12.GL_RESCALE_NORMAL);
         }
-        drawTexts(minecraft, geometry.texts());
-        for (GrugScreenBox box : geometry.boxes()) {
-            Gui.drawRect((int) box.x1(), (int) box.y1(), (int) box.x2(), (int) box.y2(), HIGHLIGHT);
-        }
-        drawTooltips(minecraft, geometry.tooltips());
     }
 
     /**
-     * Draws the mod's own PNGs the pass recorded, before the icons, so a slot's backdrop lies under
-     * the item it holds.
+     * Draws one of the mod's own PNGs the pass recorded.
      *
      * <p>This version has no texture atlas for a mod's file and no blit that takes a fraction of a
      * pixel, so the image is uploaded once per file with {@code allocateAndSetupTexture}, as a mod
      * screen's own background is, and each quad is built with the Tessellator. The frame's
-     * lighting, depth test, blending and colour go back afterwards, because the icons and texts are
-     * drawn after this in the same frame.
+     * lighting, depth test, blending and colour go back afterwards, because the element recorded
+     * after this one may need them.
      */
-    private static void drawTextures(Minecraft minecraft, List<GrugScreenTexture> textures) {
-        if (textures.isEmpty()) return;
+    private static void drawTexture(Minecraft minecraft, GrugScreenTexture texture) {
         GL11.glPushAttrib(GL11.GL_ENABLE_BIT | GL11.GL_COLOR_BUFFER_BIT | GL11.GL_CURRENT_BIT);
         try {
             GL11.glDisable(GL11.GL_LIGHTING);
@@ -285,24 +299,22 @@ public final class GrugOverlayHost {
             GL11.glEnable(GL11.GL_BLEND);
             GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
             GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
-            for (GrugScreenTexture texture : textures) {
-                int textureId = textureId(texture.path());
-                if (textureId < 0) continue;
-                minecraft.renderEngine.bindTexture(textureId);
-                Tessellator tessellator = Tessellator.instance;
-                tessellator.startDrawingQuads();
-                for (GrugTextureQuad quad : texture.quads()) {
-                    double x1 = quad.x();
-                    double y1 = quad.y();
-                    double x2 = quad.x() + quad.width();
-                    double y2 = quad.y() + quad.height();
-                    tessellator.addVertexWithUV(x1, y2, 0.0, quad.u0(), quad.v1());
-                    tessellator.addVertexWithUV(x2, y2, 0.0, quad.u1(), quad.v1());
-                    tessellator.addVertexWithUV(x2, y1, 0.0, quad.u1(), quad.v0());
-                    tessellator.addVertexWithUV(x1, y1, 0.0, quad.u0(), quad.v0());
-                }
-                tessellator.draw();
+            int textureId = textureId(texture.path());
+            if (textureId < 0) return;
+            minecraft.renderEngine.bindTexture(textureId);
+            Tessellator tessellator = Tessellator.instance;
+            tessellator.startDrawingQuads();
+            for (GrugTextureQuad quad : texture.quads()) {
+                double x1 = quad.x();
+                double y1 = quad.y();
+                double x2 = quad.x() + quad.width();
+                double y2 = quad.y() + quad.height();
+                tessellator.addVertexWithUV(x1, y2, 0.0, quad.u0(), quad.v1());
+                tessellator.addVertexWithUV(x2, y2, 0.0, quad.u1(), quad.v1());
+                tessellator.addVertexWithUV(x2, y1, 0.0, quad.u1(), quad.v0());
+                tessellator.addVertexWithUV(x1, y1, 0.0, quad.u0(), quad.v0());
             }
+            tessellator.draw();
         } finally {
             GL11.glPopAttrib();
         }
@@ -466,12 +478,11 @@ public final class GrugOverlayHost {
     }
 
     /**
-     * Draws an overlay's texts with the game's own font and shadow, over its icons. The font draw
-     * needs textures, blending and no lighting, which the frame's last element may have left
-     * otherwise, so the state it pins is put back.
+     * Draws one recorded text with the game's own font and shadow. The font draw needs textures,
+     * blending and no lighting, which the frame's last element may have left otherwise, so the
+     * state it pins is put back.
      */
-    private static void drawTexts(Minecraft minecraft, List<GrugScreenText> texts) {
-        if (texts.isEmpty()) return;
+    private static void drawText(Minecraft minecraft, GrugScreenText text) {
         GL11.glPushAttrib(GL11.GL_ENABLE_BIT | GL11.GL_COLOR_BUFFER_BIT | GL11.GL_CURRENT_BIT);
         try {
             GL11.glDisable(GL11.GL_LIGHTING);
@@ -480,13 +491,11 @@ public final class GrugOverlayHost {
             GL11.glEnable(GL11.GL_BLEND);
             GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
             GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
-            for (GrugScreenText text : texts) {
-                minecraft.fontRenderer.drawStringWithShadow(
-                        GrugLegacyText.supported(text.text(), GrugLegacyText.COLOURS_AND_STYLES),
-                        (int) text.x(),
-                        (int) text.y(),
-                        0xFF000000 | text.rgb());
-            }
+            minecraft.fontRenderer.drawStringWithShadow(
+                    GrugLegacyText.supported(text.text(), GrugLegacyText.COLOURS_AND_STYLES),
+                    (int) text.x(),
+                    (int) text.y(),
+                    0xFF000000 | text.rgb());
         } finally {
             GL11.glPopAttrib();
         }

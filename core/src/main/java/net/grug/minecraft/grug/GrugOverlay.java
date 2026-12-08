@@ -46,8 +46,12 @@ public final class GrugOverlay {
         private Context() {}
     }
 
-    private static final List<GrugScreenFill> FILLS = new ArrayList<>();
-    private static final List<GrugScreenTexture> TEXTURES = new ArrayList<>();
+    /**
+     * Everything the open render pass has recorded, in the order the script drew it: the order the
+     * loader draws it in, so a fill recorded after a texture lands over it. Keeping the six kinds
+     * in one list is what makes the overlay immediate-mode, as the reference is.
+     */
+    private static final List<GrugOverlayElement> ELEMENTS = new ArrayList<>();
 
     /**
      * The texture quads the open render pass has recorded so far, which is what bounds one frame's
@@ -55,11 +59,6 @@ public final class GrugOverlay {
      * script that drew large slices in a loop would otherwise allocate without limit (#2096).
      */
     private static long textureQuads = 0;
-
-    private static final List<GrugScreenItemDraw> ITEMS = new ArrayList<>();
-    private static final List<GrugScreenBox> BOXES = new ArrayList<>();
-    private static final List<GrugScreenText> TEXTS = new ArrayList<>();
-    private static final List<GrugScreenTooltip> TOOLTIPS = new ArrayList<>();
 
     private static boolean open = false;
     private static boolean render = false;
@@ -697,12 +696,7 @@ public final class GrugOverlay {
         if (open) {
             throw Grug.fatal("An overlay pass is already open.");
         }
-        FILLS.clear();
-        TEXTURES.clear();
-        ITEMS.clear();
-        BOXES.clear();
-        TEXTS.clear();
-        TOOLTIPS.clear();
+        ELEMENTS.clear();
         textureQuads = 0;
         render = !isClick;
         taken = false;
@@ -729,7 +723,7 @@ public final class GrugOverlay {
         if (!isRender()) {
             return false;
         }
-        FILLS.add(new GrugScreenFill(x1, y1, x2, y2, argb));
+        ELEMENTS.add(new GrugScreenFill(x1, y1, x2, y2, argb));
         return true;
     }
 
@@ -742,7 +736,7 @@ public final class GrugOverlay {
         if (!isRender()) {
             return false;
         }
-        TEXTURES.add(texture);
+        ELEMENTS.add(texture);
         return true;
     }
 
@@ -771,7 +765,7 @@ public final class GrugOverlay {
         if (!isRender()) {
             return false;
         }
-        ITEMS.add(new GrugScreenItemDraw(item, count, x, y));
+        ELEMENTS.add(new GrugScreenItemDraw(item, count, x, y));
         return true;
     }
 
@@ -792,7 +786,7 @@ public final class GrugOverlay {
         if (x1 > x2 || y1 > y2) {
             return false;
         }
-        BOXES.add(new GrugScreenBox(x1, y1, x2, y2));
+        ELEMENTS.add(new GrugScreenBox(x1, y1, x2, y2));
         return true;
     }
 
@@ -805,7 +799,7 @@ public final class GrugOverlay {
         if (!isRender()) {
             return false;
         }
-        TEXTS.add(new GrugScreenText(text, x, y, rgb));
+        ELEMENTS.add(new GrugScreenText(text, x, y, rgb));
         return true;
     }
 
@@ -818,7 +812,7 @@ public final class GrugOverlay {
         if (!isRender()) {
             return false;
         }
-        TOOLTIPS.add(new GrugScreenTooltip(text, x, y));
+        ELEMENTS.add(new GrugScreenTooltip(text, x, y));
         return true;
     }
 
@@ -840,14 +834,7 @@ public final class GrugOverlay {
             throw Grug.fatal(
                     "An overlay pass was closed as a render pass while it was not a render pass.");
         }
-        GrugOverlayGeometry geometry =
-                new GrugOverlayGeometry(
-                        new ArrayList<>(FILLS),
-                        new ArrayList<>(TEXTURES),
-                        new ArrayList<>(ITEMS),
-                        new ArrayList<>(BOXES),
-                        new ArrayList<>(TEXTS),
-                        new ArrayList<>(TOOLTIPS));
+        GrugOverlayGeometry geometry = new GrugOverlayGeometry(new ArrayList<>(ELEMENTS));
         finish();
         return geometry;
     }
@@ -902,11 +889,7 @@ public final class GrugOverlay {
         character = 0.0;
         ctrl = false;
         repeat = false;
-        TEXTURES.clear();
-        ITEMS.clear();
-        BOXES.clear();
-        TEXTS.clear();
-        TOOLTIPS.clear();
+        ELEMENTS.clear();
         textureQuads = 0;
         open = false;
         render = false;

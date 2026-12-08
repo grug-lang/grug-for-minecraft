@@ -63,9 +63,19 @@
 					"tracking_issue": 872
 				},
 				{
-					"what": "The list is paged with the back and next buttons, which are drawn as the reference's nine-slice button, the highlighted one while the pointer is over it, with the reference's arrow centred on it. The arrow is drawn at the image's own brightness where the reference dims it to 0xE0E0E0 (white while hovered), and it is drawn whole, 9 by 9 pixels, where the reference trims its top and bottom rows and draws a 9 by 7 arrow, so one pixel at the arrow's bottom tip is drawn here that the reference drops.",
-					"why": "The overlay's draw_texture takes no colour, so the arrow cannot be dimmed or lit; the trim is a sprite cut, not a part of a texture a nine-slice or a plain draw can express.",
+					"what": "The list is paged with the back and next buttons, which are drawn as the reference's nine-slice button, the highlighted one while the pointer is over it, with the reference's arrow centred on it. The arrow is drawn at the image's own brightness where the reference tints it: 0xE0E0E0 while enabled, white while hovered and 0xA0A0A0 while disabled (GuiIconButtonSmall.renderWidget sets -2039584, -1 and -6250336). The recipe screen's four header arrows, its previous and next category and its previous and next page, are the same gap with the same tints, and so are the two tab page navigation arrows. Every one of those arrows is drawn whole, 9 by 9 pixels, where the reference trims its top and bottom rows and draws a 9 by 7 arrow, so one pixel at the arrow's bottom tip is drawn here that the reference drops.",
+					"why": "The overlay's draw_texture takes no colour, so an arrow cannot be dimmed or lit, and the nine-slice and plain draws share that limit. The trim is a sprite cut, not a part of a texture a nine-slice or a plain draw can express.",
 					"tracking_issue": 870
+				},
+				{
+					"what": "The recipe category labels are drawn with the game's font shadow, where the reference draws the cooking experience and time, the fuel smelt count, the brewing steps and the composting chance without one. The anvil category's own text is the exception: the reference draws that one with its shadow, as the port does.",
+					"why": "The overlay's draw_text always draws the shadow and the host has no call for a line without it, so the port cannot draw the reference's shadowless label.",
+					"tracking_issue": 2484
+				},
+				{
+					"what": "The cooking and campfire categories' flame and arrow and the brewing category's bubbles and arrow are drawn whole and still, where the reference animates them: the flame over 300 ticks from the top, the cooking arrow left to right over the recipe's cook time, the brewing bubbles bottom up with the reference's own lengths and its arrow top down over 400 ticks. The brewing blaze heat is static in both.",
+					"why": "The host has no animated texture draw and no tick time in an overlay pass, so a grug script cannot advance the frame the reference's timers choose.",
+					"tracking_issue": 2485
 				},
 				{
 					"what": "The ingredient grid and the bookmark list are drawn over the reference's slot background, its 18 by 18 slot texture nine-sliced over the grid grown by 2 pixels on each side. The reference draws that background only while its DrawBackground setting is on, which is off by default, so a reference with its own defaults draws no slot background at all and its grid keeps the layout (a 6 pixel inset, and one pixel more on each side with the background on) that the port uses.",

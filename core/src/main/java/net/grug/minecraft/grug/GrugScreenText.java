@@ -4,7 +4,7 @@ package net.grug.minecraft.grug;
  * One text an overlay's render() recorded for the loader to draw on the screen, in the game's own
  * font with its shadow, at a screen pixel.
  */
-public final class GrugScreenText {
+public final class GrugScreenText implements GrugOverlayElement {
     private final String text;
     private final double x;
     private final double y;

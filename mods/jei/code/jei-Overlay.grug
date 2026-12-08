@@ -1937,7 +1937,9 @@ local _truncate_title(ctx: OverlayRenderContext, text: string) string {
 }
 
 # One of the four header buttons, the reference's GuiIconButtonSmall: a 13 pixel nine-slice whose
-# arrow is not tinted here, because a texture cannot be tinted (a recorded deviation).
+# arrow is not tinted here, because draw_texture takes no colour. The reference tints its arrow
+# 0xE0E0E0 while enabled, white while hovered and 0xA0A0A0 while disabled, and trims it to 9 by 7
+# (about.json's deviation, #870).
 local _draw_header_button(ctx: OverlayRenderContext, x: number, y: number, next: bool, active: bool, hovered: bool) {
     if not active {
         ctx.draw_nine_slice(r"assets/grug/textures/gui/button_disabled.png", x, y, recipe_button, recipe_button, 6, 6, 6, 6)
@@ -1954,10 +1956,9 @@ local _draw_header_button(ctx: OverlayRenderContext, x: number, y: number, next:
 }
 
 # One recipe: its nine-slice border, the category's own background, its static art, the shapeless
-# icon, and its slots' backgrounds and items. The reference draws the border immediately before
-# the category, so a later recipe's border can never cover an earlier recipe's items there; this
-# port's renderer groups draws by kind, so every border and background goes down before every item
-# (a recorded deviation).
+# icon, and its slots' backgrounds and items. The elements go down in exactly this order, as the
+# reference's immediate drawing does, so a slot's item lies over its background and a later
+# recipe's border lands over an earlier recipe's items.
 local _draw_recipe(ctx: OverlayRenderContext, kind: string, category: number, recipe: number, x: number, y: number, width: number, height: number) {
     ctx.draw_nine_slice(r"assets/grug/textures/gui/single_recipe_background.png", x - 4, y - 4, width + 8, height + 8, 16, 16, 16, 16)
     _category_crop(ctx, kind, x, y)
@@ -1988,8 +1989,9 @@ local _draw_recipe(ctx: OverlayRenderContext, kind: string, category: number, re
 
 # A category's static art and texts, the reference's category draw methods. The flame, the cooking
 # arrow and the brewing bubbles and arrow are drawn whole and still here, where the reference
-# animates them (a recorded deviation), and every text is drawn with a shadow, which the reference's
-# category texts do not use (a recorded deviation).
+# animates them (about.json's deviation, #2485), and every text is drawn with a shadow, which the
+# cooking, fuel, brewing and composting texts do not use in the reference (about.json's deviation,
+# #2484).
 local _draw_category_art(ctx: OverlayRenderContext, kind: string, category: number, recipe: number, x: number, y: number, width: number) {
     grey: Color = Color.rgb(128, 128, 128)
     if kind == "cooking" {
@@ -2225,7 +2227,8 @@ local _draw_tab_nav(ctx: OverlayRenderContext, gui_left: number, gui_top: number
 }
 
 # One tab page navigation button: a 20 by 20 nine-slice with the whole 9 by 9 arrow centred in it,
-# where the reference trims the arrow's top and bottom rows (a recorded deviation).
+# where the reference trims the arrow's top and bottom rows and tints it (about.json's deviation,
+# #870).
 local _draw_tab_nav_button(ctx: OverlayRenderContext, x: number, y: number, previous: bool, hovered: bool) {
     if hovered {
         ctx.draw_nine_slice(r"assets/grug/textures/gui/button_highlight.png", x, y, 20, 20, 6, 6, 6, 6)
@@ -2473,6 +2476,11 @@ local _slot_y(kind: string, index: number) number {
             return 19
         }
         return Math.floor(index / 3) * 18 + 1
+    }
+    if kind == "stonecutting" {
+        # StoneCuttingRecipeCategory puts both slots at y=9, not at the cooking category's 1 and
+        # 19, so the input and the result sit level.
+        return 9
     }
     if kind == "cooking" {
         if index == 0 {

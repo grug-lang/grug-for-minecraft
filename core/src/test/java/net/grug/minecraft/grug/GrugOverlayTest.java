@@ -93,12 +93,64 @@ class GrugOverlayTest {
 
         GrugOverlayGeometry geometry = GrugOverlay.closeRender();
 
-        // Every loader draws textures() first, under the item icons and texts, so a texture
-        // recorded after an item still lands under it.
+        // The typed accessor answers only the textures, in the order they were recorded, while the
+        // element list keeps the item between them, which is the order the loader draws.
         assertEquals(2, geometry.textures().size());
         assertSame(backdrop, geometry.textures().get(0));
         assertSame(arrow, geometry.textures().get(1));
         assertEquals(1, geometry.items().size());
+        assertEquals(3, geometry.elements().size());
+        assertSame(backdrop, geometry.elements().get(0));
+        assertTrue(geometry.elements().get(1) instanceof GrugScreenItemDraw);
+        assertSame(arrow, geometry.elements().get(2));
+    }
+
+    @Test
+    void aFillRecordedAfterATextureIsDrawnAfterIt() {
+        GrugOverlay.openRender(426, 240, 125, 37, 176, 166, 300, 20);
+
+        GrugScreenTexture panel =
+                GrugScreenTexture.plain("assets/grug/textures/gui/panel.png", 10, 10, 80, 40);
+        assertTrue(GrugOverlay.recordTexture(panel));
+        assertTrue(GrugOverlay.recordFill(10, 10, 90, 20, 0x30000000));
+
+        GrugOverlayGeometry geometry = GrugOverlay.closeRender();
+
+        // The strip belongs over the panel, the way the reference's immediate drawing would leave
+        // it, so the element list keeps the texture first and the fill after it.
+        assertEquals(2, geometry.elements().size());
+        assertSame(panel, geometry.elements().get(0));
+        assertTrue(geometry.elements().get(1) instanceof GrugScreenFill);
+        assertEquals(1, geometry.fills().size());
+        assertEquals(1, geometry.textures().size());
+    }
+
+    @Test
+    void theDimRecordedFirstLiesUnderEverything() {
+        GrugOverlay.openRender(426, 240, 125, 37, 176, 166, 300, 20);
+
+        assertTrue(GrugOverlay.recordFill(0, 0, 426, 240, 0xC8101010));
+        assertTrue(
+                GrugOverlay.recordTexture(
+                        GrugScreenTexture.plain(
+                                "assets/grug/textures/gui/panel.png", 10, 10, 80, 40)));
+        assertTrue(GrugOverlay.recordItem(new Object(), 1, 12, 12));
+        assertTrue(GrugOverlay.recordText("title", 20, 4, 0xFFFFFFFF));
+        assertTrue(GrugOverlay.recordBox(10, 10, 28, 28));
+        assertTrue(GrugOverlay.recordTooltip("an item", 300, 20));
+
+        GrugOverlayGeometry geometry = GrugOverlay.closeRender();
+
+        // A recipe screen records its dim before the panel, so the dim stays under every later
+        // element however many kinds follow it.
+        assertEquals(6, geometry.elements().size());
+        assertTrue(geometry.elements().get(0) instanceof GrugScreenFill);
+        assertTrue(geometry.elements().get(1) instanceof GrugScreenTexture);
+        assertTrue(geometry.elements().get(2) instanceof GrugScreenItemDraw);
+        assertTrue(geometry.elements().get(3) instanceof GrugScreenText);
+        assertTrue(geometry.elements().get(4) instanceof GrugScreenBox);
+        assertTrue(geometry.elements().get(5) instanceof GrugScreenTooltip);
+        assertEquals(0xC8101010, geometry.fills().get(0).argb());
     }
 
     @Test
