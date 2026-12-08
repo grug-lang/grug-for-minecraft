@@ -906,6 +906,11 @@ public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAd
 
     @Override
     public int getItemBurnTime(Object itemObj, int damage) {
+        if (itemObj instanceof Block) {
+            // getItemFromRegistry answers the block itself when no item carries its name, and a
+            // block is not an item here, so it is not a fuel either.
+            return 0;
+        }
         return FurnaceFuel.of(new ItemStack((Item) itemObj, 1, damage));
     }
 
