@@ -1,0 +1,25 @@
+{
+    "type": "minecraft:crafting_shaped",
+    "pattern": [
+        "abb",
+        "cdc"
+    ],
+    "key": {
+        "a": {
+            "item": "grug:me_calculation_processor"
+        },
+        "b": {
+            "item": "minecraft:iron_ingot"
+        },
+        "c": {
+            "item": "minecraft:gold_ingot"
+        },
+        "d": {
+            "item": "minecraft:redstone"
+        }
+    },
+    "result": {
+        "id": "grug:me_memory_card",
+        "count": 1
+    }
+}

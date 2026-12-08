@@ -1,0 +1,14 @@
+# ME Quantum Link Chamber (BlockQuantumLinkChamber): inert registration for wave one, so the recipes and the later
+# waves have a name to use. Its behaviour, GUI and renderer land in a later wave.
+export init(ctx: BlockInitContext) {
+    ctx.set_material("glass")
+    ctx.set_hardness(2.2)
+    ctx.set_inventory_size(1)
+    ctx.set_shape()
+}
+
+# BlockQuantumLinkChamber: the boxes the reference's own class declares, made block-local.
+export shape(ctx: ShapeContext, world: Level, x: number, y: number, z: number) {
+    ctx.add_collision_box(0.125, 0.125, 0.125, 0.875, 0.875, 0.875)
+    ctx.add_selection_box(0.125, 0.125, 0.125, 0.875, 0.875, 0.875)
+}

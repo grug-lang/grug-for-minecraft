@@ -1,0 +1,29 @@
+# The slot counts the wave-one blocks declare, from Applied Energistics 2 rv3-beta-6 (#2439):
+# BlockSkyChest's 36 slots in both its metadata forms, BlockGrinder's seven (the reference's
+# TileGrinder answers getSizeInventory 7), BlockDrive's ten (TileDrive's getSizeInventory), and
+# BlockMatterCondenser's three. A slot count is the one piece of a later wave's inventory that can
+# already be declared, and a wrong one would make every later storage test fight the host.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y()) + 20
+    z: number = Math.floor(origin.z())
+
+    level.place_block(x, y, z, "grug:me_sky_stone_chest")
+    level.place_block(x + 2, y, z, "grug:me_sky_stone_block_chest")
+    level.place_block(x + 4, y, z, "grug:me_quartz_grindstone")
+    level.place_block(x + 6, y, z, "grug:me_drive")
+    level.place_block(x + 8, y, z, "grug:me_matter_condenser")
+
+    chest: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    ctx.assert(chest.get_inventory_size() == 36, "A sky chest should hold 36 slots.")
+    block_chest: BlockEntity = level.get_block_entity(x + 2, y, z).unwrap()
+    ctx.assert(block_chest.get_inventory_size() == 36, "A sky stone block chest should hold 36 slots.")
+    grinder: BlockEntity = level.get_block_entity(x + 4, y, z).unwrap()
+    ctx.assert(grinder.get_inventory_size() == 7, "The quartz grindstone should hold seven slots.")
+    drive: BlockEntity = level.get_block_entity(x + 6, y, z).unwrap()
+    ctx.assert(drive.get_inventory_size() == 10, "An ME drive should hold ten slots.")
+    condenser: BlockEntity = level.get_block_entity(x + 8, y, z).unwrap()
+    ctx.assert(condenser.get_inventory_size() == 3, "The matter condenser should hold three slots.")
+}

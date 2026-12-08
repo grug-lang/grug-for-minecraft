@@ -1,0 +1,21 @@
+{
+    "type": "minecraft:crafting_shapeless",
+    "ingredients": [
+        {
+            "item": "grug:me_bright_illuminated_panel"
+        },
+        {
+            "item": "grug:me_formation_core"
+        },
+        {
+            "item": "grug:me_annihilation_core"
+        },
+        {
+            "item": "grug:me_logic_processor"
+        }
+    ],
+    "result": {
+        "id": "grug:me_terminal",
+        "count": 1
+    }
+}

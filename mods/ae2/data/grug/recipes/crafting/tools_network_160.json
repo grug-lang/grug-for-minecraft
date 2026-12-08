@@ -1,0 +1,21 @@
+{
+    "type": "minecraft:crafting_shapeless",
+    "ingredients": [
+        {
+            "item": "grug:me_certus_quartz_wrench"
+        },
+        {
+            "item": "grug:me_bright_illuminated_panel"
+        },
+        {
+            "item": "grug:me_calculation_processor"
+        },
+        {
+            "item": "minecraft:chest"
+        }
+    ],
+    "result": {
+        "id": "grug:me_network_tool",
+        "count": 1
+    }
+}

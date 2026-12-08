@@ -1,0 +1,22 @@
+{
+    "type": "minecraft:crafting_shaped",
+    "pattern": [
+        " a ",
+        "bcb"
+    ],
+    "key": {
+        "a": {
+            "item": "grug:me_annihilation_core"
+        },
+        "b": {
+            "item": "minecraft:iron_ingot"
+        },
+        "c": {
+            "item": "minecraft:sticky_piston"
+        }
+    },
+    "result": {
+        "id": "grug:me_import_bus",
+        "count": 1
+    }
+}

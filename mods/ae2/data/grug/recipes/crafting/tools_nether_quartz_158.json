@@ -1,0 +1,23 @@
+{
+    "type": "minecraft:crafting_shaped",
+    "pattern": [
+        "  a",
+        "ba ",
+        "cc "
+    ],
+    "key": {
+        "a": {
+            "item": "minecraft:stick"
+        },
+        "b": {
+            "item": "minecraft:iron_ingot"
+        },
+        "c": {
+            "item": "minecraft:quartz"
+        }
+    },
+    "result": {
+        "id": "grug:me_nether_quartz_cutting_knife",
+        "count": 1
+    }
+}

@@ -1,0 +1,13 @@
+# Charged Quartz Fixture (BlockQuartzTorch): inert registration for wave one, so the recipes and the later
+# waves have a name to use. Its behaviour, GUI and renderer land in a later wave.
+export init(ctx: BlockInitContext) {
+    ctx.set_material("decoration")
+    ctx.set_hardness(2.2)
+    ctx.set_light(0.9375)
+    ctx.set_shape()
+}
+
+# BlockQuartzTorch: the boxes the reference's own class declares, made block-local.
+export shape(ctx: ShapeContext, world: Level, x: number, y: number, z: number) {
+    ctx.add_selection_box(0.3, 0.0, 0.3, 0.7, 0.4, 0.7)
+}

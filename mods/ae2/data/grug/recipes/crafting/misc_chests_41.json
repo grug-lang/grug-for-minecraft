@@ -1,0 +1,17 @@
+{
+    "type": "minecraft:crafting_shaped",
+    "pattern": [
+        "aaa",
+        "a a",
+        "aaa"
+    ],
+    "key": {
+        "a": {
+            "item": "grug:me_sky_stone_block"
+        }
+    },
+    "result": {
+        "id": "grug:me_sky_stone_block_chest",
+        "count": 1
+    }
+}

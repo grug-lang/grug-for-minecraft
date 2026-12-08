@@ -1,0 +1,12 @@
+{
+    "type": "minecraft:crafting_shapeless",
+    "ingredients": [
+        {
+            "item": "grug:me_sky_stone_small_brick"
+        }
+    ],
+    "result": {
+        "id": "grug:me_sky_stone_block",
+        "count": 1
+    }
+}

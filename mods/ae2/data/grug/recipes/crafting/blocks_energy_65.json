@@ -1,0 +1,23 @@
+{
+    "type": "minecraft:crafting_shaped",
+    "pattern": [
+        "aba",
+        "bcb",
+        "aba"
+    ],
+    "key": {
+        "a": {
+            "item": "grug:me_certus_quartz_crystal"
+        },
+        "b": {
+            "item": "grug:me_fluix_dust"
+        },
+        "c": {
+            "item": "grug:me_quartz_glass"
+        }
+    },
+    "result": {
+        "id": "grug:me_energy_cell",
+        "count": 1
+    }
+}
