@@ -5,6 +5,7 @@ import com.google.gson.JsonParser;
 
 import net.grug.minecraft.core.GrugClientTestCalls;
 import net.grug.minecraft.core.GrugControlServer;
+import net.grug.minecraft.core.GrugControlWire;
 import net.grug.minecraft.core.GrugCore;
 import net.grug.minecraft.core.GrugForcedNormalization;
 import net.grug.minecraft.core.GrugFrameRequest;
@@ -2628,17 +2629,18 @@ public class HostFunctions {
      * the grug call that asked for the text, and leaves the connection alone.
      */
     private static boolean layoutTextFits(String method, String text) {
-        return layoutTextFits(method, text, "text");
+        return layoutTextFits(method, text, "text", GrugGuiLayoutCodec.MAX_TEXT);
     }
 
     /**
-     * Whether a text of {@code what}'s length fits a GUI layout, or answers false after reporting
-     * the call that would have added it. One length bound covers every string a layout carries, so
-     * a caller names the field the message is about.
+     * Whether a text of {@code what}'s length fits {@code bound} bytes, or answers false after
+     * reporting the call that would have added it. A saved-number name is not bounded by the
+     * layout's text bound but by the store's key bound, because that name is the key the bar reads
+     * every frame and the store refuses a longer one.
      */
-    private static boolean layoutTextFits(String method, String text, String what) {
+    private static boolean layoutTextFits(String method, String text, String what, int bound) {
         int bytes = GrugGuiLayoutCodec.textBytes(text);
-        if (bytes <= GrugGuiLayoutCodec.MAX_TEXT) {
+        if (bytes <= bound) {
             return true;
         }
         Grug.hostFunctionErrorHappened(
@@ -2647,7 +2649,7 @@ public class HostFunctions {
                         + ": A GUI's "
                         + what
                         + " is at most "
-                        + GrugGuiLayoutCodec.MAX_TEXT
+                        + bound
                         + " bytes long, so this one of "
                         + bytes
                         + " bytes is not added.");
@@ -2725,7 +2727,11 @@ public class HostFunctions {
                             "GUI.add_progress_bar", builder.progressBars.size(), "progress bars")) {
                         return;
                     }
-                    if (!layoutTextFits("GUI.add_progress_bar", savedNumber, "saved number name")) {
+                    if (!layoutTextFits(
+                            "GUI.add_progress_bar",
+                            savedNumber,
+                            "saved number name",
+                            GrugControlWire.MAX_NAME)) {
                         return;
                     }
                     builder.progressBars.add(

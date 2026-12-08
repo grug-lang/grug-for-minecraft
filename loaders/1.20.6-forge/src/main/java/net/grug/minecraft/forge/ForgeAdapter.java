@@ -1054,12 +1054,15 @@ public abstract class ForgeAdapter extends GrugRecipeBookAdapter implements ModL
     @Override
     public int getItemBurnTime(Object itemObj, int damage) {
         // The stack's damage is no part of the furnace's fuel map here, but it is set so the answer
-        // is the game's for the same stack a player would put in the slot.
+        // is the game's for the same stack a player would put in the slot. The recipe type is the
+        // furnace's own, because that is the question this entry answers: a null would reach a
+        // mod's FurnaceFuelBurnTimeEvent handler as null, and an item that overrides its burn time
+        // per recipe type would answer for null.
         ItemStack stack = new ItemStack((Item) itemObj, 1);
         if (damage != 0) {
             stack.setDamageValue(damage);
         }
-        return ForgeHooks.getBurnTime(stack, null);
+        return ForgeHooks.getBurnTime(stack, RecipeType.SMELTING);
     }
 
     @Override
