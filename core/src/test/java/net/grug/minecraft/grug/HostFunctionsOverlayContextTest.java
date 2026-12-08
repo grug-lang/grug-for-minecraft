@@ -53,6 +53,9 @@ class HostFunctionsOverlayContextTest {
      */
     private long testScreenIdentity;
 
+    /** How many times the fake adapter's screen was closed, which a press may ask for. */
+    private int closedScreens;
+
     /**
      * Installs a fake adapter for the two overlay reads, which go through it because a dedicated
      * server asks the joined client instead of answering for itself (#1099). Every default method
@@ -75,6 +78,10 @@ class HostFunctionsOverlayContextTest {
                             }
                             if (method.getName().equals("carriedItem")) {
                                 return carriedItem;
+                            }
+                            if (method.getName().equals("closeOpenScreenForTest")) {
+                                closedScreens++;
+                                return null;
                             }
                             if (method.getName().equals("getGrugModsDirectory")) {
                                 return modsDirectory;
@@ -119,6 +126,7 @@ class HostFunctionsOverlayContextTest {
         }
         GrugEntities.entityData.clear();
         drain();
+        closedScreens = 0;
     }
 
     private static List<String> drain() {
@@ -784,6 +792,22 @@ class HostFunctionsOverlayContextTest {
 
         assertTrue(drain().isEmpty(), "A legal take reports nothing.");
         assertTrue(GrugOverlay.closeClick(), "The press was taken.");
+    }
+
+    /**
+     * A press that closes its own screen without taking it, which is the fixture #1217 proves on
+     * the client: a press whose screen is gone must not be released on the next one. Only 1.20.6
+     * fires that synthetic release, so the game run reaches this arm on that loader alone (#3090).
+     */
+    @Test
+    void aClickContextClosesTheScreenWithoutTakingThePress() {
+        openClick();
+        long context = clickContext();
+
+        HostFunctions.OverlayClickContext_close_screen(context);
+
+        assertTrue(drain().isEmpty(), "A legal close reports nothing.");
+        assertEquals(1, closedScreens, "The adapter was asked to close the screen once.");
     }
 
     @Test
