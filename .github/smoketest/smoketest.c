@@ -6693,7 +6693,7 @@ static union grug_value GUI_add_progress_bar(ARGS) {
     struct gui* gu = gui_of(a[0]._id, "GUI.add_progress_bar");
     if (!gu) return none();  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: grug type-checks a GUI and the host frees none within a test, so gui_of never answers NULL here
     if (gui_full(gu->nbars, "GUI.add_progress_bar", "progress bars")) return none();
-    if (strlen(a[1]._string) > (1u << 20)) return fail("GUI.add_progress_bar: A GUI's saved number name is at most 1048576 bytes long, so this one of %zu bytes is not added.", strlen(a[1]._string));  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: a call adding a megabyte of name would take this, and no committed test does
+    if (strlen(a[1]._string) > 256) return fail("GUI.add_progress_bar: A GUI's saved number name is at most 256 bytes long, so this one of %zu bytes is not added.", strlen(a[1]._string));
     gu->nbars++;
     return none();
 }

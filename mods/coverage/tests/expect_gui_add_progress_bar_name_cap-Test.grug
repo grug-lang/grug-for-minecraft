@@ -1,0 +1,13 @@
+# A bar's saved-number name is the key the store reads the bar's number under on every frame, so it
+# is bounded by the store's key bound of 256 bytes (`GrugControlWire.MAX_NAME`), and not by the
+# layout's text bound of 1 MiB that `GUI.add_text` uses. The call adding a bar must refuse a name the
+# store would refuse, because a layout the client refuses costs it the connection the layout was sent
+# over. The smoketest refuses the same 257-byte name with the same words the game does, so a port
+# cannot green-light a layout here that every loader rejects. The other side of the bound is
+# gui_add_progress_bar_name_max-Test.grug, since an expected error ends its test. See #1216.
+export tick(ctx: TestTickContext) {
+    layout: GUI = gui(r"assets/grug/textures/gui/crafting.png")
+
+    ctx.expect_error("GUI.add_progress_bar: A GUI's saved number name is at most 256 bytes")
+    layout.add_progress_bar("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", 0, 0, 1, 1, 0, 0)
+}
