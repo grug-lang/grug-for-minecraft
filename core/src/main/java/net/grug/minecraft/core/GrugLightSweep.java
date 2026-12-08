@@ -33,8 +33,12 @@ public final class GrugLightSweep {
     /**
      * How far past the box a change inside it can move light, which is one light level per block,
      * plus the one layer beyond that which holds the value both fields already agree on.
+     *
+     * <p>A caller that draws the swept light has to mesh that whole box again and not only the one
+     * it named, because a cell outside the named box can still move and the face that reads it is
+     * drawn from it.
      */
-    private static final int REACH = MAX_LEVEL + 1;
+    public static final int REACH = MAX_LEVEL + 1;
 
     private GrugLightSweep() {}
 
