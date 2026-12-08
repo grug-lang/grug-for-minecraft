@@ -28,6 +28,13 @@
 # vanilla tile, the new one is the frame, and no vanilla block is painted (#3035, the same atlas edge
 # GrugSpritePadding pads on StationAPI where a 16 by 16 grid cannot, #919). See the pull request's
 # pixel section for the measurements.
+
+# StationAPI is the loader this move does not reach: its box faces are drawn from its own stitched
+# atlas, where GrugSpritePadding gives the frame's sprite a border of its own edge, so the face's
+# edge sample is the sprite's own transparent edge and the wall shows through. Its capture stays
+# byte-identical to the b1 golden this change replaces, keeps (33,33,33) at (385,259), and differs
+# from b1's new (47,24,1) by that one texel. Its golden is its own capture, not a stale b1 one, and
+# the sheet move reaches only the loaders whose box faces read grug's sheet (#919).
 frame: Option[BlockEntity] = Option.new()
 
 # Whether the wall and the frame's section have been meshed again from the settled light yet.
