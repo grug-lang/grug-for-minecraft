@@ -560,6 +560,20 @@ public class Grug125ClientAdapter extends Grug125Adapter {
                             + blocks
                             + " screen="
                             + screen
+                            + " pollThread="
+                            + Thread.currentThread().getName()
+                            + " pollClass="
+                            + (minecraft.currentScreen == null
+                                    ? "null"
+                                    : minecraft.currentScreen.getClass().getName())
+                            + " frameClass="
+                            + diagFrameClass
+                            + " timeInPortal="
+                            + (player == null ? "null" : "" + player.timeInPortal)
+                            + " timeUntilPortal="
+                            + (player == null ? "null" : "" + player.timeUntilPortal)
+                            + " dimension="
+                            + (player == null ? "null" : "" + player.dimension)
                             + " "
                             + renderSettle.diagCounters()
                             + " pending="
@@ -615,7 +629,13 @@ public class Grug125ClientAdapter extends Grug125Adapter {
                         CAMERA_VIEW),
                 blocksPending,
                 screenIdentityForTest());
+        diagFrameClass =
+                minecraft.currentScreen == null
+                        ? "null"
+                        : minecraft.currentScreen.getClass().getName();
     }
+
+    private String diagFrameClass = "none";
 
     /**
      * This generation's view of the local player: its yaw and pitch, and the pair a frame
