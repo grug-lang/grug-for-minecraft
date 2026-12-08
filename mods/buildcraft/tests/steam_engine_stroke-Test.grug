@@ -32,23 +32,27 @@ export tick(ctx: TestTickContext) {
     ctx.assert(pipe.unwrap().get_energy_stored() == 0, "An engine with no energy should hand the pipe nothing.")
     ctx.assert(engine.unwrap().get_saved_number("progress") == 0, "An engine with no energy should not move its piston.")
 
+    # Every fixture stays inside the cleared area's radius of 16, in a 3 by 3 grid six blocks apart.
+    # A fixture further out would sit in ground an earlier test left, and steam_engine_burn leaves an
+    # engine holding a coal at x+18; a stroke test that reused that ground would start with fuel in
+    # the slot and burn it.
     _stroke(ctx, level, x + 6, y, z, 200, true)
     _stroke(ctx, level, x + 12, y, z, 2700, true)
-    _stroke(ctx, level, x + 18, y, z, 5200, true)
-    _stroke(ctx, level, x + 24, y, z, 7700, true)
+    _stroke(ctx, level, x, y, z + 6, 5200, true)
+    _stroke(ctx, level, x + 6, y, z + 6, 7700, true)
 
     # A stroke whose energy is below 100 hands over all of it, and leaves nothing for a second.
-    _stroke(ctx, level, x + 30, y, z, 50, false)
+    _stroke(ctx, level, x + 12, y, z + 6, 50, false)
 
     # Without a redstone signal the engine never starts a stroke.
-    _place_unpowered(ctx, level, x + 36, y, z)
+    _place_unpowered(ctx, level, x, y, z + 12)
     engine.unwrap().set_saved_number("energy", 100)
     ctx.tick_block_entity(engine.unwrap(), 120)
     ctx.assert(pipe.unwrap().get_energy_stored() == 0, "An engine with no redstone signal should hand the pipe nothing.")
     ctx.assert(engine.unwrap().get_saved_number("progress") == 0, "An engine with no redstone signal should not move its piston.")
 
     # A powered engine with energy but no power pipe in front of it never starts a stroke either.
-    _place_bare(ctx, level, x + 42, y, z)
+    _place_bare(ctx, level, x + 6, y, z + 12)
     engine.unwrap().set_saved_number("energy", 100)
     ctx.tick_block_entity(engine.unwrap(), 120)
     ctx.assert(engine.unwrap().get_saved_number("progress") == 0, "An engine facing no receptor should not move its piston.")
