@@ -1,0 +1,71 @@
+# The static boxes the wave-one blocks declare, from Applied Energistics 2 rv3-beta-6 (#2439):
+# BlockTinyTNT's three-quarter box on the floor, BlockSkyChest's inset chest (both its metadata
+# forms share the box), BlockQuantumRing's and BlockQuantumLinkChamber's two-pixel inset, the two
+# quartz fixtures' floor-standing selection box with no collision, BlockPaint's full selection box
+# with no collision (the reference returns null from getCollisionBoundingBoxFromPool), and
+# BlockMatrixFrame, which declares nothing and so keeps the full cube. The boxes a block would have
+# to turn with its metadata, such as the stairs, slabs and torches, are not here: grug shapes cannot
+# depend on orientation yet.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y()) + 20
+    z: number = Math.floor(origin.z())
+
+    level.place_block(x, y, z, "grug:me_tiny_tnt")
+    level.place_block(x + 2, y, z, "grug:me_sky_stone_chest")
+    level.place_block(x + 4, y, z, "grug:me_sky_stone_block_chest")
+    level.place_block(x + 6, y, z, "grug:me_quantum_ring")
+    level.place_block(x + 8, y, z, "grug:me_quantum_link_chamber")
+    level.place_block(x + 10, y, z, "grug:me_charged_quartz_fixture")
+    level.place_block(x + 12, y, z, "grug:me_light_detecting_fixture")
+    level.place_block(x, y, z + 2, "grug:me_paint")
+    level.place_block(x + 2, y, z + 2, "grug:me_matrix_frame")
+
+    # Tiny TNT is a three-quarter box that stands on the floor.
+    ctx.assert(_solid(ctx, level, x, y, z, 0.5, 0.25, 0.5), "Tiny TNT should collide at its middle.")
+    ctx.assert(not _solid(ctx, level, x, y, z, 0.5, 0.75, 0.5), "Tiny TNT's collision should stop at half height.")
+    ctx.assert(not _solid(ctx, level, x, y, z, 0.1, 0.25, 0.5), "Tiny TNT's collision should stop short of its west edge.")
+    ctx.assert(ctx.block_selection(level, x, y, z, 0.5, 0.25, 0.5), "Tiny TNT should be selected at its middle.")
+    ctx.assert(not ctx.block_selection(level, x, y, z, 0.5, 0.75, 0.5), "Tiny TNT's selection should stop at half height.")
+
+    # A sky chest is a chest inset by a twentieth, and its selection box is one hundredth more.
+    ctx.assert(_solid(ctx, level, x + 2, y, z, 0.5, 0.5, 0.5), "A sky chest should collide at its middle.")
+    ctx.assert(not _solid(ctx, level, x + 2, y, z, 0.02, 0.5, 0.5), "A sky chest's collision should start above its west edge.")
+    ctx.assert(ctx.block_selection(level, x + 2, y, z, 0.5, 0.5, 0.5), "A sky chest should be selected at its middle.")
+    ctx.assert(not ctx.block_selection(level, x + 2, y, z, 0.05, 0.5, 0.5), "A sky chest's selection should start past its collision box.")
+
+    # The sky chest's second, block-sized form has the same boxes.
+    ctx.assert(_solid(ctx, level, x + 4, y, z, 0.5, 0.5, 0.5), "A sky stone block chest should collide at its middle.")
+    ctx.assert(not _solid(ctx, level, x + 4, y, z, 0.02, 0.5, 0.5), "A sky stone block chest's collision should start above its west edge.")
+    ctx.assert(ctx.block_selection(level, x + 4, y, z, 0.5, 0.5, 0.5), "A sky stone block chest should be selected at its middle.")
+    ctx.assert(not ctx.block_selection(level, x + 4, y, z, 0.05, 0.5, 0.5), "A sky stone block chest's selection should start past its collision box.")
+
+    # The quantum ring and the link chamber are inset by two pixels on every axis.
+    ctx.assert(_solid(ctx, level, x + 6, y, z, 0.5, 0.5, 0.5), "The quantum ring should collide at its middle.")
+    ctx.assert(not _solid(ctx, level, x + 6, y, z, 0.1, 0.5, 0.5), "The quantum ring's collision should be inset.")
+    ctx.assert(_solid(ctx, level, x + 8, y, z, 0.5, 0.5, 0.5), "The quantum link chamber should collide at its middle.")
+    ctx.assert(not _solid(ctx, level, x + 8, y, z, 0.1, 0.5, 0.5), "The quantum link chamber's collision should be inset.")
+
+    # The fixtures are selected on a floor-standing box and never collide.
+    ctx.assert(ctx.block_selection(level, x + 10, y, z, 0.5, 0.2, 0.5), "The charged fixture should be selected on its floor box.")
+    ctx.assert(not ctx.block_selection(level, x + 10, y, z, 0.5, 0.6, 0.5), "The charged fixture's selection should stop below half height.")
+    ctx.assert(not ctx.block_selection(level, x + 10, y, z, 0.1, 0.2, 0.5), "The charged fixture's selection should be inset on x.")
+    ctx.assert(not _solid(ctx, level, x + 10, y, z, 0.5, 0.2, 0.5), "The charged fixture should not collide.")
+    ctx.assert(ctx.block_selection(level, x + 12, y, z, 0.5, 0.2, 0.5), "The light detector should be selected on its floor box.")
+    ctx.assert(not _solid(ctx, level, x + 12, y, z, 0.5, 0.2, 0.5), "The light detector should not collide.")
+
+    # Paint is selected through the whole cube and collides with nothing.
+    ctx.assert(ctx.block_selection(level, x, y, z + 2, 0.5, 0.9, 0.5), "Paint should be selected through its whole cube.")
+    ctx.assert(not _solid(ctx, level, x, y, z + 2, 0.5, 0.5, 0.5), "Paint should not collide.")
+
+    # The matrix frame declares no box at all, which is the full cube.
+    ctx.assert(_solid(ctx, level, x + 2, y, z + 2, 0.5, 0.5, 0.5), "The matrix frame should keep the full cube.")
+}
+
+# Whether the block at the position holds the point, as block_collision answers for the tiny box
+# around it. A collision box is a box, not a point, so the probe is one hundredth of a block wide.
+local _solid(ctx: TestTickContext, level: Level, x: number, y: number, z: number, px: number, py: number, pz: number) bool {
+    return ctx.block_collision(level, x, y, z, px - 0.01, py - 0.01, pz - 0.01, px + 0.01, py + 0.01, pz + 0.01)
+}

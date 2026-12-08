@@ -1,0 +1,12 @@
+{
+    "type": "minecraft:crafting_shapeless",
+    "ingredients": [
+        {
+            "item": "grug:me_interface_part"
+        }
+    ],
+    "result": {
+        "id": "grug:me_interface",
+        "count": 1
+    }
+}

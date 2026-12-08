@@ -1,0 +1,17 @@
+{
+    "type": "minecraft:crafting_shaped",
+    "pattern": [
+        "a  ",
+        "aa ",
+        "aaa"
+    ],
+    "key": {
+        "a": {
+            "item": "grug:me_sky_stone_small_brick"
+        }
+    },
+    "result": {
+        "id": "grug:me_sky_stone_small_brick_stairs",
+        "count": 4
+    }
+}

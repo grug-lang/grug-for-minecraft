@@ -1,0 +1,23 @@
+{
+    "type": "minecraft:crafting_shaped",
+    "pattern": [
+        "a",
+        "b",
+        "c"
+    ],
+    "key": {
+        "a": {
+            "item": "grug:me_wireless_receiver"
+        },
+        "b": {
+            "item": "grug:me_terminal"
+        },
+        "c": {
+            "item": "grug:me_dense_energy_cell"
+        }
+    },
+    "result": {
+        "id": "grug:me_wireless_terminal",
+        "count": 1
+    }
+}

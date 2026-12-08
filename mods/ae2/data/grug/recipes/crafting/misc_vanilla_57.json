@@ -1,0 +1,17 @@
+{
+    "type": "minecraft:crafting_shaped",
+    "pattern": [
+        "aaa",
+        "aaa",
+        "aaa"
+    ],
+    "key": {
+        "a": {
+            "item": "grug:me_iron_nugget"
+        }
+    },
+    "result": {
+        "id": "minecraft:iron_ingot",
+        "count": 1
+    }
+}

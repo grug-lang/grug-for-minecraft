@@ -1,0 +1,15 @@
+{
+    "type": "minecraft:crafting_shapeless",
+    "ingredients": [
+        {
+            "item": "grug:me_4k_me_storage_component"
+        },
+        {
+            "item": "grug:me_me_storage_housing"
+        }
+    ],
+    "result": {
+        "id": "grug:me_storage_cell_4k",
+        "count": 1
+    }
+}

@@ -1,0 +1,19 @@
+{
+    "type": "minecraft:crafting_shaped",
+    "pattern": [
+        "ab",
+        "ba"
+    ],
+    "key": {
+        "a": {
+            "item": "grug:me_certus_quartz_dust"
+        },
+        "b": {
+            "item": "minecraft:gunpowder"
+        }
+    },
+    "result": {
+        "id": "grug:me_tiny_tnt",
+        "count": 1
+    }
+}

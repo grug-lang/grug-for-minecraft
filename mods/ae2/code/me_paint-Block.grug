@@ -1,0 +1,13 @@
+# Paint (BlockPaint): inert registration for wave one, so the recipes and the later
+# waves have a name to use. Its behaviour, GUI and renderer land in a later wave.
+export init(ctx: BlockInitContext) {
+    ctx.set_material("water")
+    ctx.set_hardness(2.2)
+    ctx.set_drops_nothing()
+    ctx.set_shape()
+}
+
+# BlockPaint: the boxes the reference's own class declares, made block-local.
+export shape(ctx: ShapeContext, world: Level, x: number, y: number, z: number) {
+    ctx.add_selection_box(0.0, 0.0, 0.0, 1.0, 1.0, 1.0)
+}

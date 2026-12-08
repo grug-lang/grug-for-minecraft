@@ -1,0 +1,6 @@
+# Crystal Growth Accelerator (BlockQuartzGrowthAccelerator): inert registration for wave one, so the recipes and the later
+# waves have a name to use. Its behaviour, GUI and renderer land in a later wave.
+export init(ctx: BlockInitContext) {
+    ctx.set_material("stone")
+    ctx.set_hardness(2.2)
+}

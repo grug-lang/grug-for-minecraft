@@ -1,0 +1,26 @@
+{
+    "type": "minecraft:crafting_shaped",
+    "pattern": [
+        "aba",
+        "cdc",
+        "aca"
+    ],
+    "key": {
+        "a": {
+            "item": "minecraft:redstone"
+        },
+        "b": {
+            "item": "grug:me_calculation_processor"
+        },
+        "c": {
+            "item": "grug:me_1k_me_storage_component"
+        },
+        "d": {
+            "item": "grug:me_quartz_glass"
+        }
+    },
+    "result": {
+        "id": "grug:me_4k_me_storage_component",
+        "count": 1
+    }
+}

@@ -1,0 +1,23 @@
+{
+    "type": "minecraft:crafting_shaped",
+    "pattern": [
+        "aba",
+        "bcb",
+        "aba"
+    ],
+    "key": {
+        "a": {
+            "item": "minecraft:iron_ingot"
+        },
+        "b": {
+            "item": "minecraft:glass"
+        },
+        "c": {
+            "item": "grug:me_fluix_dust"
+        }
+    },
+    "result": {
+        "id": "grug:me_matter_condenser",
+        "count": 1
+    }
+}

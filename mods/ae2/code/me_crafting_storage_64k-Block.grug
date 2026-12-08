@@ -1,0 +1,6 @@
+# 64k Crafting Storage (BlockCraftingStorage damage 3): inert registration for wave one, so the recipes and the later
+# waves have a name to use. Its behaviour, GUI and renderer land in a later wave.
+export init(ctx: BlockInitContext) {
+    ctx.set_material("iron")
+    ctx.set_hardness(2.2)
+}

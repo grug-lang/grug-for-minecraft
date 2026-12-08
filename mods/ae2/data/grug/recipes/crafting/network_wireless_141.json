@@ -1,0 +1,25 @@
+{
+    "type": "minecraft:crafting_shaped",
+    "pattern": [
+        "abc",
+        "ddd"
+    ],
+    "key": {
+        "a": {
+            "item": "grug:me_fluix_dust"
+        },
+        "b": {
+            "item": "grug:me_certus_quartz_crystal"
+        },
+        "c": {
+            "item": "grug:me_ender_dust"
+        },
+        "d": {
+            "item": "minecraft:iron_ingot"
+        }
+    },
+    "result": {
+        "id": "grug:me_wireless_booster",
+        "count": 2
+    }
+}
