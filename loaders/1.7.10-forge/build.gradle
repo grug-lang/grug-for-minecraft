@@ -205,6 +205,10 @@ tasks.register('layerJar') {
 // client jar and Forge universal on the classpath, the one jar FML reads in mods/, and core's
 // release jar (gson inside it, relocated) beside the layer in that jar. Packaging core's plain jar
 // instead would make this loader's run depend on a gson newer than the 2.2.4 the game ships.
+// Core is evaluated first so the reference below also resolves under --configure-on-demand, which
+// the installed launch asks for: it keeps the root build from configuring every loader (and fetching
+// 1.20.6's toolchain) in a job that has only this loader's caches (#2438).
+evaluationDependsOn(':core')
 def coreReleaseJar = project(':core').tasks.named('shadowJar').flatMap { it.archiveFile }
 def devModJarFile = new File(buildDirFile, "libs/grug-${project.projectDir.name}-mod.jar")
 def nativesDir = new File(buildDirFile, 'natives')

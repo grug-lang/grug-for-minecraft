@@ -177,10 +177,12 @@ EOF
     # The same shape as 1.2.5: FML 1.7.10 runs the obfuscated client with the Forge universal jar
     # beside it rather than in a development workspace, and no launcher here installs
     # 10.13.4.1448. The loader is part of the root build, so its task is asked for by path. The
-    # universal jar is already in the game directory's mods/.
+    # universal jar is already in the game directory's mods/. --configure-on-demand keeps the root
+    # build from configuring the other loaders: this job restores only this loader's caches, and a
+    # cold 1.20.6-forge configuration spent 16 minutes of the game's own limit on a runner (#2438).
     echo "[GRUG CI] GAME LAUNCHING"
     cd "$REPO_ROOT"
-    exec ./gradlew :loaders:1.7.10-forge:runProduction \
+    exec ./gradlew :loaders:1.7.10-forge:runProduction --configure-on-demand \
       -Pgrug.productionGameDir="$GAME_DIR" --stacktrace --no-daemon
     ;;
 
