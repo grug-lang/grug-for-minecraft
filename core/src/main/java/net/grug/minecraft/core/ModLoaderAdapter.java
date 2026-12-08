@@ -732,6 +732,17 @@ public interface ModLoaderAdapter {
     }
 
     /**
+     * Test only: turns the player to look the way {@code yaw} and {@code pitch} say, in degrees and
+     * with the signs {@code Player.yaw} and {@code Player.pitch} answer, so a test can place a
+     * block and check the orientation the reference derives from the player's view. The runner puts
+     * the view back when the test ends.
+     */
+    @GrugGenerated("no turn: a loader that has not added it keeps this default")
+    default void setPlayerRotationForTest(double yaw, double pitch) {
+        throw Grug.fatal("TestTickContext.set_player_rotation is not supported on this loader");
+    }
+
+    /**
      * Test only: moves the test player into the dimension {@code dimension} names, which is the key
      * {@link #levelDimension} answers, and answers whether the player is in it afterwards (#2158).
      *
@@ -1674,6 +1685,25 @@ public interface ModLoaderAdapter {
     @GrugGenerated("no player position: a loader that has not added it keeps this default")
     default Vec3 playerPosition(Object player) {
         throw Grug.fatal("Player.position is not supported on this loader");
+    }
+
+    /**
+     * The yaw of {@code player} as {@code Player.yaw} answers it: the direction the player faces
+     * around the vertical axis, in degrees, in the game's own convention. Every loader keeps this
+     * number itself, so each reads its own field or getting method rather than deriving one.
+     */
+    @GrugGenerated("no player yaw: a loader that has not added it keeps this default")
+    default double playerYaw(Object player) {
+        throw Grug.fatal("Player.yaw is not supported on this loader");
+    }
+
+    /**
+     * The pitch of {@code player} as {@code Player.pitch} answers it: how far up or down the player
+     * looks, in degrees, positive looking down as every version of the game keeps it.
+     */
+    @GrugGenerated("no player pitch: a loader that has not added it keeps this default")
+    default double playerPitch(Object player) {
+        throw Grug.fatal("Player.pitch is not supported on this loader");
     }
 
     /**
