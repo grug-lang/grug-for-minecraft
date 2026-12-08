@@ -69,6 +69,38 @@ class CountTests(unittest.TestCase):
             (0, 1, 1),
         )
 
+    def test_two_entries_that_swap_places_are_not_an_add_and_a_remove(self):
+        # The first and last entry trade places around two unchanged ones. No entry joins or leaves
+        # the file, so the counts must show no add or remove: SequenceMatcher reads the two moved
+        # lines as replacements, and that is what the counts report.
+        self.assertEqual(
+            mod_api_changelog.count_changes(
+                ["export a()", "export b()", "export c()", "export d()"],
+                ["export d()", "export b()", "export c()", "export a()"],
+            ),
+            (0, 0, 2),
+        )
+
+    def test_a_long_file_counts_exactly_with_autojunk_off(self):
+        # Python's default autojunk treats a line repeated in more than 1% of a file this long as
+        # junk, and a real mod_api.md repeats entries (`.screen_width() number` six times), so the
+        # matcher runs with autojunk=False. This 250-entry fixture repeats one real entry 249 times
+        # around one unique line, whose change the default matcher misreports as 125 modified.
+        repeated = ".screen_width() number"
+        before = [repeated] * 125 + ["export changed_one()"] + [repeated] * 124
+        after = [repeated] * 125 + ["export changed_two()"] + [repeated] * 124
+        previous = mod_api_changelog.entry_lines(doc(*before))
+        current = mod_api_changelog.entry_lines(doc(*after))
+
+        self.assertEqual(len(previous), 250)
+        self.assertEqual(len(current), 250)
+        counts = mod_api_changelog.count_changes(previous, current)
+        self.assertEqual(counts, (0, 0, 1))
+        self.assertEqual(
+            mod_api_changelog.summary(*counts),
+            "mod_api.md: 0 added, 0 removed, 1 modified",
+        )
+
     def test_summary_names_the_three_counts(self):
         self.assertEqual(
             mod_api_changelog.summary(2, 1, 1), "mod_api.md: 2 added, 1 removed, 1 modified"
