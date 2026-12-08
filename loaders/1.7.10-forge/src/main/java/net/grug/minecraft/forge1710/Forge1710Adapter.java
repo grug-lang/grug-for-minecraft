@@ -1,11 +1,22 @@
 package net.grug.minecraft.forge1710;
 
 import net.grug.minecraft.core.GrugSide;
+import net.grug.minecraft.core.GrugTestBox;
+import net.grug.minecraft.core.GrugTestOrigin;
+import net.grug.minecraft.core.GrugWorldReady;
 import net.grug.minecraft.core.ModLoaderAdapter;
 import net.grug.minecraft.grug.BlockPos;
+import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugBlockEntityNbt;
 import net.grug.minecraft.grug.GrugModsDirectory;
+import net.grug.minecraft.grug.GrugVanillaBlocks;
 import net.grug.minecraft.grug.Vec3;
+import net.minecraft.block.Block;
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.EntityLiving;
+import net.minecraft.entity.item.EntityItem;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.util.AxisAlignedBB;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.world.World;
 
@@ -16,16 +27,73 @@ import java.io.File;
  * The 1.7.10 Forge adapter, a skeleton that compiles against the MCP names of 1.7.10 and Forge
  * 10.13.4.1448 (#2438).
  *
- * <p>The calls below are the ones that need no test player, renderer or packet channel, so they are
- * implemented; every other call throws, because the loader does not run yet and a guess at the
- * game-facing behaviour would be untested. Each one lands with the port or the test that reads it,
- * the same way this layer's remaining wiring lands with its development run.
+ * <p>The calls a dedicated server's suite needs to start, tick one test and build its room are
+ * implemented: the level, the fixed start the room is built around, the block reads and writes, the
+ * entity sweeps and the server-side defaults. Every other call throws, because the loader does not
+ * render or accept a client yet and a guess at the game-facing behaviour would be untested. Each
+ * one lands with the port or the test that reads it.
  */
 public final class Forge1710Adapter implements ModLoaderAdapter {
     private static final String LOADER_NAME = "1.7.10-forge";
 
+    /** The block names this loader's column of the canonical table holds. */
+    private static final GrugVanillaBlocks.Loader BLOCKS = GrugVanillaBlocks.forLoader(LOADER_NAME);
+
+    /**
+     * Where a server-only run builds and stands: the test save's own player, as feet. The save's
+     * player is at 37.5, 71.62, 24.5 as an eye, which is the feet 70.0, and the 1.2.5 leg builds
+     * around the same point (#1213). The suite runs without a client here, so no player object
+     * exists to read it from.
+     */
+    private static final double START_X = 37.5;
+
+    private static final double START_FEET_Y = 70.0;
+    private static final double START_Z = 24.5;
+
     private static int floor(double value) {
         return (int) Math.floor(value);
+    }
+
+    /** The overworld, or null before the server has loaded it. */
+    private static World overworld() {
+        MinecraftServer server = MinecraftServer.getServer();
+        if (server == null || server.worldServers == null || server.worldServers.length == 0) {
+            return null;
+        }
+        return server.worldServers[0];
+    }
+
+    /**
+     * The block a canonical name asks for, or null for a name the registry does not hold. The
+     * canonical table answers what this loader spells the block under, and a name it does not cover
+     * keeps the namespace a mod wrote, so a mod's own block resolves too.
+     */
+    private static Block resolveBlock(String blockName) {
+        String local = BLOCKS.localName(blockName);
+        return Block.getBlockFromName(local.contains(":") ? local : "minecraft:" + local);
+    }
+
+    /** The name the block at a position is known by, as a mod reads it back. */
+    private static String blockNameAt(World world, int x, int y, int z) {
+        Block block = world.getBlock(x, y, z);
+        String registryName = Block.blockRegistry.getNameForObject(block);
+        if (registryName == null) {
+            return "minecraft:air";
+        }
+        if (!registryName.startsWith("minecraft:")) {
+            return registryName;
+        }
+        return BLOCKS.canonicalName(registryName.substring("minecraft:".length()));
+    }
+
+    /** Removes an entity the way {@code World.updateEntities} removes a dead one. */
+    private static void removeEntity(World world, Entity entity) {
+        entity.setDead();
+        if (entity.addedToChunk) {
+            world.getChunkFromChunkCoords(entity.chunkCoordX, entity.chunkCoordZ)
+                    .removeEntity(entity);
+        }
+        world.loadedEntityList.remove(entity);
     }
 
     @Override
@@ -307,9 +375,18 @@ public final class Forge1710Adapter implements ModLoaderAdapter {
     }
 
     @Override
-    public void placeBlock(Object a0, double a1, double a2, double a3, String a4) {
-        throw new UnsupportedOperationException(
-                "the 1.7.10 adapter is a skeleton: placeBlock lands with the code that needs it");
+    public void placeBlock(Object levelObj, double x, double y, double z, String blockName) {
+        Block block = resolveBlock(blockName);
+        if (block == null) {
+            // A name that resolves nowhere is a defect in the mod, not a block to skip: the host
+            // function error is the report, the same as on every other loader.
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr, "place_block: Could not resolve block " + blockName);
+            return;
+        }
+        // Flag 3 is the game's own notify-and-send write, as setBlockWithNotify was before this
+        // version: it runs the block's added and neighbour hooks and relights the cell.
+        ((World) levelObj).setBlock(floor(x), floor(y), floor(z), block, 0, 3);
     }
 
     @Override
@@ -342,14 +419,26 @@ public final class Forge1710Adapter implements ModLoaderAdapter {
         return ((World) levelObj).isBlockIndirectlyGettingPowered(floor(x), floor(y), floor(z));
     }
 
+    /**
+     * The counter that keeps counting up. 1.7.10 has two: {@code getWorldTime} is the day time the
+     * sky follows, which stands still while the daylight cycle is off and wraps every 24000 ticks,
+     * while {@code getTotalWorldTime} is the clock a test measuring a duration reads. The interface
+     * asks for the second one, as 1.20.6's {@code getGameTime} answers there.
+     */
     @Override
     public long getWorldTime(Object levelObj) {
-        return ((World) levelObj).getWorldTime();
+        return ((World) levelObj).getTotalWorldTime();
     }
 
+    /**
+     * Sets both of this version's clocks, so the read above holds at once and the sky moves to the
+     * time asked for on the next tick.
+     */
     @Override
     public void setWorldTime(Object levelObj, long time) {
-        ((World) levelObj).setWorldTime(time);
+        World world = (World) levelObj;
+        world.getWorldInfo().incrementTotalWorldTime(time - world.getTotalWorldTime());
+        world.setWorldTime(time);
     }
 
     @Override
@@ -368,9 +457,18 @@ public final class Forge1710Adapter implements ModLoaderAdapter {
     }
 
     @Override
-    public String getBlock(Object a0, double a1, double a2, double a3) {
-        throw new UnsupportedOperationException(
-                "the 1.7.10 adapter is a skeleton: getBlock lands with the code that needs it");
+    public String getBlock(Object levelObj, double x, double y, double z) {
+        return blockNameAt((World) levelObj, floor(x), floor(y), floor(z));
+    }
+
+    @Override
+    public boolean isBlock(Object levelObj, double x, double y, double z, String blockName) {
+        String local = BLOCKS.localName(blockName);
+        String wanted = local.contains(":") ? local : "minecraft:" + local;
+        String held =
+                Block.blockRegistry.getNameForObject(
+                        ((World) levelObj).getBlock(floor(x), floor(y), floor(z)));
+        return wanted.equals(held);
     }
 
     @Override
@@ -418,18 +516,27 @@ public final class Forge1710Adapter implements ModLoaderAdapter {
 
     @Override
     public void clearItemEntities(
-            Object a0, double a1, double a2, double a3, double a4, double a5, double a6) {
-        throw new UnsupportedOperationException(
-                "the 1.7.10 adapter is a skeleton: clearItemEntities lands with the code that needs"
-                        + " it");
+            Object levelObj, double x1, double y1, double z1, double x2, double y2, double z2) {
+        World world = (World) levelObj;
+        // The game's own box query, so the filtering is its comparisons rather than ours.
+        for (Object entity :
+                world.getEntitiesWithinAABB(
+                        EntityItem.class, AxisAlignedBB.getBoundingBox(x1, y1, z1, x2, y2, z2))) {
+            removeEntity(world, (EntityItem) entity);
+        }
     }
 
     @Override
     public void clearMobEntities(
-            Object a0, double a1, double a2, double a3, double a4, double a5, double a6) {
-        throw new UnsupportedOperationException(
-                "the 1.7.10 adapter is a skeleton: clearMobEntities lands with the code that needs"
-                        + " it");
+            Object levelObj, double x1, double y1, double z1, double x2, double y2, double z2) {
+        World world = (World) levelObj;
+        // 1.7.10's player is an EntityLivingBase itself rather than an EntityLiving, so the living
+        // entities the box query walks are mobs only and the test player is never in the list.
+        for (Object entity :
+                world.getEntitiesWithinAABB(
+                        EntityLiving.class, AxisAlignedBB.getBoundingBox(x1, y1, z1, x2, y2, z2))) {
+            removeEntity(world, (EntityLiving) entity);
+        }
     }
 
     @Override
@@ -512,49 +619,59 @@ public final class Forge1710Adapter implements ModLoaderAdapter {
 
     @Override
     public Object getLevel() {
-        throw new UnsupportedOperationException(
-                "the 1.7.10 adapter is a skeleton: getLevel lands with the code that needs it");
+        return overworld();
     }
 
+    /**
+     * None: nobody has joined the server this suite runs on. The runner starts the run without a
+     * client here, and the fixed start below is what its room and origin are measured from.
+     */
     @Override
     public Object testPlayer() {
-        throw new UnsupportedOperationException(
-                "the 1.7.10 adapter is a skeleton: testPlayer lands with the code that needs it");
+        return null;
+    }
+
+    /**
+     * The eye the fixed start's feet stand at, for the origin a test reads. A server with no client
+     * has no player to ask, and the room is built around the same point, so the two agree.
+     */
+    @Override
+    public Vec3 getTestOrigin() {
+        return GrugTestOrigin.of(GrugTestOrigin.eyeOfFeet(START_X, START_FEET_Y, START_Z));
     }
 
     @Override
-    public Vec3 testPlayerEye(Object a0) {
+    public Vec3 testPlayerEye(Object playerObj) {
         throw new UnsupportedOperationException(
-                "the 1.7.10 adapter is a skeleton: testPlayerEye lands with the code that needs"
-                        + " it");
-    }
-
-    @Override
-    public boolean isWorldReady(Object a0) {
-        throw new UnsupportedOperationException(
-                "the 1.7.10 adapter is a skeleton: isWorldReady lands with the code that needs it");
-    }
-
-    @Override
-    public boolean isWorldSettled() {
-        throw new UnsupportedOperationException(
-                "the 1.7.10 adapter is a skeleton: isWorldSettled lands with the code that needs"
-                        + " it");
-    }
-
-    @Override
-    public void onFrameRendered() {
-        throw new UnsupportedOperationException(
-                "the 1.7.10 adapter is a skeleton: onFrameRendered lands with the code that needs"
-                        + " it");
-    }
-
-    @Override
-    public void forgetSettledFrames() {
-        throw new UnsupportedOperationException(
-                "the 1.7.10 adapter is a skeleton: forgetSettledFrames lands with the code that"
+                "the 1.7.10 adapter has no player yet: testPlayerEye lands with the code that"
                         + " needs it");
     }
+
+    /**
+     * Whether the start's neighbourhood has arrived: the probe is the same one every loader asks,
+     * and the fixed start is where the save's own player stands.
+     */
+    @Override
+    public boolean isWorldReady(Object playerObj) {
+        World world = overworld();
+        return world != null
+                && GrugWorldReady.isReady(
+                        (x, y, z) -> isAir(world, x, y, z), START_X, START_FEET_Y, START_Z);
+    }
+
+    /** A dedicated server draws no frame, so there is none to settle. */
+    @Override
+    public boolean isWorldSettled() {
+        return true;
+    }
+
+    /** A dedicated server draws no frame, so no frame is counted. */
+    @Override
+    public void onFrameRendered() {}
+
+    /** A dedicated server draws no frame, so nothing was drawn to forget. */
+    @Override
+    public void forgetSettledFrames() {}
 
     @Override
     public boolean registersModRecipes() {
@@ -616,25 +733,18 @@ public final class Forge1710Adapter implements ModLoaderAdapter {
                         + " it");
     }
 
+    /** No player has moved, so there is nothing to put back. */
     @Override
-    public void restorePlayerAfterTest() {
-        throw new UnsupportedOperationException(
-                "the 1.7.10 adapter is a skeleton: restorePlayerAfterTest lands with the code that"
-                        + " needs it");
-    }
+    public void restorePlayerAfterTest() {}
 
+    /** A dedicated server has no screen of its own to close. */
     @Override
-    public void closeOpenScreenForTest() {
-        throw new UnsupportedOperationException(
-                "the 1.7.10 adapter is a skeleton: closeOpenScreenForTest lands with the code that"
-                        + " needs it");
-    }
+    public void closeOpenScreenForTest() {}
 
+    /** A dedicated server has no screen of its own to be open. */
     @Override
     public boolean isScreenOpenForTest() {
-        throw new UnsupportedOperationException(
-                "the 1.7.10 adapter is a skeleton: isScreenOpenForTest lands with the code that"
-                        + " needs it");
+        return false;
     }
 
     @Override
@@ -657,16 +767,13 @@ public final class Forge1710Adapter implements ModLoaderAdapter {
     }
 
     @Override
-    public void buildTestBox(int a0) {
-        throw new UnsupportedOperationException(
-                "the 1.7.10 adapter is a skeleton: buildTestBox lands with the code that needs it");
+    public void buildTestBox(int radius) {
+        GrugTestBox.build(this, getLevel(), START_X, START_FEET_Y, START_Z, radius, false);
     }
 
     @Override
     public void sweepTestItems() {
-        throw new UnsupportedOperationException(
-                "the 1.7.10 adapter is a skeleton: sweepTestItems lands with the code that needs"
-                        + " it");
+        GrugTestBox.sweepItems(this, getLevel(), START_X, START_FEET_Y, START_Z);
     }
 
     @Override
