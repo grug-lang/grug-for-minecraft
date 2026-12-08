@@ -1,12 +1,15 @@
 package net.grug.minecraft.core;
 
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.ObjDoubleConsumer;
+import java.util.function.Supplier;
 
 /**
- * The decisions a dedicated server's run loop makes around a player, a held height and a failure,
- * as functions of values the loader reads, so a unit test reaches every arm without a game (#1608).
+ * The decisions a dedicated server's run loop makes around its start, a player, a held height and a
+ * failure, as functions of values the loader reads, so a unit test reaches every arm without a game
+ * (#1608).
  *
  * <p>A healthy run settles each of these the same way every time (the server is there, the player
  * is on the height the run holds, nothing throws), so a branch written in the loader has one side
@@ -15,9 +18,39 @@ import java.util.function.ObjDoubleConsumer;
 public final class GrugServerRunArms {
     private GrugServerRunArms() {}
 
+    /**
+     * The line a finished run prints, so the arm that names a failure is core's tested one and not
+     * a branch of the loader whose own green leg never takes the other side.
+     */
+    public static String finishedLine(boolean passed) {
+        return "[GRUG CI] The server run finished: " + (passed ? "passed" : "failed") + ".";
+    }
+
+    /**
+     * {@code existing} when the run has started, else a new runner once the world is ready, else
+     * null so the next tick waits. The world is asked only while there is no runner, because a
+     * started run never reads it again.
+     *
+     * <p>A dedicated server has its spawn area ready before the tick loop, so a run's own leg
+     * always starts on its first tick and the wait side is never entered; the decision lives here
+     * where its unit test takes all four combinations, and a server whose world does arrive late
+     * still waits for it (#2438).
+     */
+    public static <R> R startWhenReady(R existing, BooleanSupplier worldReady, Supplier<R> start) {
+        if (existing != null) {
+            return existing;
+        }
+        return worldReady.getAsBoolean() ? start.get() : null;
+    }
+
     /** Whether either holds. */
     public static boolean either(boolean first, boolean second) {
         return first || second;
+    }
+
+    /** {@code action} on {@code value} when it is there. */
+    public static <T> void whenPresent(T value, Consumer<T> action) {
+        withPresent(value, v -> v, action);
     }
 
     /**

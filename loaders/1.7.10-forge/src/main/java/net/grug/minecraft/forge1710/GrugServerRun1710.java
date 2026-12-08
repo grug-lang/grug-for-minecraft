@@ -5,6 +5,7 @@ import cpw.mods.fml.common.gameevent.TickEvent;
 
 import net.grug.minecraft.core.GrugCore;
 import net.grug.minecraft.core.GrugRunOrigin;
+import net.grug.minecraft.core.GrugServerRunArms;
 import net.grug.minecraft.core.GrugServerTick;
 import net.grug.minecraft.core.GrugTestRunner;
 import net.grug.minecraft.core.ModLoaderAdapter;
@@ -63,27 +64,34 @@ public final class GrugServerRun1710 {
         if (runner == null) {
             // The world arrives a few ticks after FML constructs the layer. Starting before its
             // chunks are there would build the room in placeholder chunks, and the save's own
-            // terrain is what the readiness probe reads.
-            if (!adapter.isWorldReady(null)) {
-                return;
-            }
-            runner = new GrugTestRunner();
-            System.out.println(
-                    "[GRUG CI] CI mode active, running the tests on the dedicated server.");
+            // terrain is what the readiness probe reads. Core's tested startWhenReady holds the
+            // decision, so a server whose world arrives late waits and this loader carries no
+            // branch whose wait side its own leg never enters.
+            runner =
+                    GrugServerRunArms.startWhenReady(
+                            runner, () -> adapter.isWorldReady(null), GrugTestRunner::new);
+            GrugServerRunArms.whenPresent(
+                    runner,
+                    started ->
+                            System.out.println(
+                                    "[GRUG CI] CI mode active, running the tests on the"
+                                            + " dedicated server."));
         }
-        runner.tick(null);
+        GrugServerRunArms.whenPresent(runner, GrugServerRun1710::tickRunner);
+    }
+
+    /** One tick of a run that exists, and the report and shutdown of a finished one. */
+    private static void tickRunner(GrugTestRunner started) {
+        started.tick(null);
         // Says where the run built its rooms, once per JVM, as every loader's server run does.
-        GrugRunOrigin.reportOnce(adapter.getTestOrigin());
+        GrugRunOrigin.reportOnce(GrugCore.getAdapter().getTestOrigin());
         // The room build and the test's first call land on different server ticks, so this tick
         // ends here rather than running the first call in the same tick as the build.
-        if (runner.roomBuiltThisTick()) {
+        if (started.roomBuiltThisTick()) {
             return;
         }
-        if (runner.isFinished()) {
-            System.out.println(
-                    "[GRUG CI] The server run finished: "
-                            + (runner.isPassed() ? "passed" : "failed")
-                            + ".");
+        if (started.isFinished()) {
+            System.out.println(GrugServerRunArms.finishedLine(started.isPassed()));
             System.out.flush();
             // Ends the server's own loop; the process then leaves through its normal shutdown.
             MinecraftServer.getServer().initiateShutdown();
