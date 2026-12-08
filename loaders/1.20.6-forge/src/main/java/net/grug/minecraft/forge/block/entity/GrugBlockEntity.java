@@ -272,6 +272,11 @@ public class GrugBlockEntity extends BlockEntity
      * the pass is drawn while any part of that volume is in view rather than only while the block
      * itself is (#2453). A declaration of nothing falls back to the block's own volume, and a block
      * that did not opt in keeps the game's answer, whose collision shape this version uses.
+     *
+     * <p>The game asks this immediately before it renders the entity and skips the render when it
+     * culls, so the answer is kept for that frame pass: {@code render_bounds()} is asked once per
+     * frame here rather than twice, and a declaration that changes the state it reads cannot answer
+     * the cull one way and the pass another.
      */
     @Override
     @GrugGenerated("asks the script's render_bounds() every frame, which only a game has")

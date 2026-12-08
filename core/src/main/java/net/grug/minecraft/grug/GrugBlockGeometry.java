@@ -75,11 +75,13 @@ public final class GrugBlockGeometry {
      * Draws the frame pass of a block entity that declared its own render bounds, after asking its
      * {@code render_bounds()} which volumes that pass covers.
      *
-     * <p>The declaration is asked every frame rather than cached, because what a mark draws depends
-     * on its state: a mark whose box is unset declares the box, and one that is not powered
-     * declares no ray. A declaration runs as a pass of its own, so the script cannot mix declaring
-     * with drawing: {@code declare} is legal only in {@code render_bounds()}, and a draw is legal
-     * only in {@code render_frame()}.
+     * <p>The declaration is asked once per frame rather than cached across frames, because what a
+     * mark draws depends on its state: a mark whose box is unset declares the box, and one that is
+     * not powered declares no ray. A loader whose game culls the block entity by that declaration
+     * has already asked it, and this reuses that answer, so the cull and the pass cannot disagree
+     * about a declaration that changes the state it reads. A declaration runs as a pass of its own,
+     * so the script cannot mix declaring with drawing: {@code declare} is legal only in {@code
+     * render_bounds()}, and a draw is legal only in {@code render_frame()}.
      *
      * <p>The frame pass runs only when the union of the declared volumes is in view, which is what
      * lets a mark behind the camera draw a box that surrounds it. A pass that declared nothing has
@@ -88,8 +90,9 @@ public final class GrugBlockGeometry {
      *
      * <p>This is the same work the loader does with {@link GrugRenderBounds#visible}, in one place
      * so every loader decides the same way. A loader that culled the entity by its own native hook
-     * before calling this needs no second look here, but the test is cheap and keeps the answer in
-     * one place.
+     * before calling this has already asked the declaration, and the answer it kept is the one this
+     * pass uses; a loader that did not ask it declares here instead, so every loader asks exactly
+     * once per frame.
      *
      * @param boundsFnId the id of the {@code render_bounds} export, or {@link
      *     Grug#INVALID_GRUG_EXPORT_FN_ID} when the script has none, which declares nothing
@@ -115,8 +118,12 @@ public final class GrugBlockGeometry {
             GrugRenderBounds.View view) {
         GrugStateLock.lock();
         try {
-            GrugRenderBounds.Box union =
-                    runBoundsPass(entityHandle, boundsFnId, blockX, blockY, blockZ);
+            GrugRenderBounds.Box union;
+            if (GrugRenderPass.hasKeptBounds(entityHandle)) {
+                union = GrugRenderPass.takeKeptBounds();
+            } else {
+                union = runBoundsPass(entityHandle, boundsFnId, blockX, blockY, blockZ);
+            }
             if (union == null || !GrugRenderBounds.visible(view, union)) {
                 return new GrugFrameGeometry(Collections.emptyList());
             }
@@ -145,16 +152,18 @@ public final class GrugBlockGeometry {
      *
      * <p>This is what a loader that can ask the game to cull a block entity by a larger box does:
      * 1.20.6 answers its {@code getRenderBoundingBox()} from this, so the game visits the entity
-     * while any part of the declared volume is in view. Such a loader runs the declaration once for
-     * its own cull and then again inside {@link #drawFrame}, which asks it to learn whether the
-     * pass declares anything at all; a loader that tests the union through {@code drawFrame}'s view
-     * instead runs it once.
+     * while any part of the declared volume is in view. The answer is kept for the frame pass the
+     * game runs right after its cull, so one frame asks the declaration once and both the cull and
+     * the pass read that answer.
      */
     public static GrugRenderBounds.Box renderBounds(
             long entityHandle, long boundsFnId, double blockX, double blockY, double blockZ) {
         GrugStateLock.lock();
         try {
-            return runBoundsPass(entityHandle, boundsFnId, blockX, blockY, blockZ);
+            GrugRenderBounds.Box union =
+                    runBoundsPass(entityHandle, boundsFnId, blockX, blockY, blockZ);
+            GrugRenderPass.keepBounds(entityHandle, union);
+            return union;
         } finally {
             GrugStateLock.unlock();
         }
