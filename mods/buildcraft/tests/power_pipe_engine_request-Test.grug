@@ -1,0 +1,25 @@
+# Covers that a power pipe asks an engine for no energy, whichever engine it is. BuildCraft 2.2.14's
+# TileEngine.powerRequest answers 0 for every engine (TileEngine.java:301), so a pipe beside a steam
+# engine never gives it the energy another side handed over: with the old list, only the redstone
+# engine was named and a steam engine asked the pipe for 25. The port reads the neighbour's block
+# name, which ends in "_engine", because no host function gives a machine's own power request
+# (#1567), so the next engine asks 0 without a pipe being edited.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y()) + 20
+    z: number = Math.floor(origin.z())
+
+    level.place_block(x, y, z, "grug:stone_power_pipe")
+    level.place_block(x, y - 1, z, "grug:steam_engine")
+
+    pipe: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    steam: BlockEntity = level.get_block_entity(x, y - 1, z).unwrap()
+    ctx.assert(steam.is_power_receiver(), "The steam engine should be a power receptor.")
+
+    # The first tick asks every machine the pipe connects to for its power. A request of 0 is not
+    # recorded, so the side toward the engine asks nothing, where the old list left 25 there.
+    ctx.tick_block_entity(pipe, 1)
+    ctx.assert(pipe.get_saved_list_number("power", 0, "next_query") == 0, "A steam engine should ask the pipe for no energy.")
+}

@@ -333,10 +333,9 @@ local _update_transport() {
     }
 
     # IPowerReceptor.powerRequest on every machine this pipe touches. The request is 25 for
-    # every receptor but the engine, which answers 0 and is named out; that is the power
-    # request deviation in about.json (#1567), since TileMachine answers 25 only while its
-    # machine is active. A wooden power pipe is a receptor too, but it is a pipe, which the
-    # reference skips here.
+    # every receptor but an engine, which answers 0; that is the power request deviation in
+    # about.json (#1567), since TileMachine answers 25 only while its machine is active. A
+    # wooden power pipe is a receptor too, but it is a pipe, which the reference skips here.
     side = 0
     while side < 6 {
         if _is_connected(side) and _pipe_kind(_neighbor_x(side), _neighbor_y(side), _neighbor_z(side)) == 0 {
@@ -484,14 +483,23 @@ local _resistance(kind: number) number {
 }
 
 # IPowerReceptor.powerRequest. The reference's TileQuarry answers TileMachine's maxEnergyReceived,
-# 25, only while isActive() is true, and the redstone engine's TileEngine answers 0. This returns
-# 25 for every other non-pipe neighbour whether or not it is asking, which is the power request
-# deviation in about.json (#1567): no host function lets the pipe ask a machine's own request.
+# 25, only while isActive() is true, and every engine's TileEngine answers 0. This returns 25 for
+# every other non-pipe neighbour whether or not it is asking, which is the power request deviation
+# in about.json (#1567): no host function lets the pipe ask a machine's own request.
 local _power_request(side: number) number {
-    if level.get_block(_neighbor_x(side), _neighbor_y(side), _neighbor_z(side)) == "grug:redstone_engine" {
+    name: string = level.get_block(_neighbor_x(side), _neighbor_y(side), _neighbor_z(side))
+    if _is_engine(name) {
         return 0
     }
     return 25
+}
+
+# Whether a block is an engine, whichever one: every engine's block name ends in "_engine", so this
+# answers for the next engine too rather than naming the two that exist today, and
+# TileEngine.powerRequest is 0 for all of them.
+local _is_engine(name: string) bool {
+    at: number = String.index_of(name, "_engine")
+    return at >= 0 and at + 7 == String.length(name)
 }
 
 # The same connection test as the block's _is_connected: a power pipe this one's logic accepts,

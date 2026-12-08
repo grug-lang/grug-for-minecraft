@@ -283,11 +283,7 @@ local _piston_speed(energy: number) number {
 # The block in front of the engine, when it is a power receiver. TileEngine.isPoweredTile.
 local _faces_receptor() bool {
     side: number = _facing()
-    receptor: Option[BlockEntity] = level.get_block_entity(_neighbor_x(side), _neighbor_y(side), _neighbor_z(side))
-    if not receptor.has() {
-        return false
-    }
-    return receptor.unwrap().is_power_receiver()
+    return _is_powered_tile(_neighbor_x(side), _neighbor_y(side), _neighbor_z(side))
 }
 
 # PowerProvider.receiveEnergy on the receptor in front of the engine. Only called after
@@ -332,12 +328,18 @@ local _switch_orientation() {
     }
 }
 
-# TileEngine.isPoweredTile: an IPowerReceptor whose provider is a PneumaticPowerProvider, which in
-# this port is the wooden item pipe, the wooden power pipe and every engine. The stone and golden
-# power pipes have no provider in the reference either, so they are not receptors for this.
+# TileEngine.isPoweredTile: an IPowerReceptor whose provider is a PneumaticPowerProvider. In this
+# port that is a block entity that declared itself a power receiver, which the reference gives a
+# pneumatic provider to the wooden item and power pipes, both engines, the quarry, the pump and the
+# mining well. A stone or golden power pipe, a chest or a vanilla block declares none and answers
+# false, as the reference's provider check refuses it. The host has one power framework, so a
+# declared receiver is the reference's pneumatic provider and not a broader answer.
 local _is_powered_tile(nx: number, ny: number, nz: number) bool {
-    block: string = level.get_block(nx, ny, nz)
-    return block == "grug:wooden_pipe" or block == "grug:wooden_power_pipe" or block == "grug:redstone_engine" or block == "grug:steam_engine"
+    neighbor_opt: Option[BlockEntity] = level.get_block_entity(nx, ny, nz)
+    if not neighbor_opt.has() {
+        return false
+    }
+    return neighbor_opt.unwrap().is_power_receiver()
 }
 
 local _neighbor_x(side: number) number {

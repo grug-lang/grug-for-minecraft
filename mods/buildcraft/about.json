@@ -140,8 +140,8 @@
 					"tracking_issue": 2470
 				},
 				{
-					"what": "A wooden item pipe draws an arm against every side of the steam engine, where the reference's `BlockEngine.isPipeConnected` refuses the side the engine's orientation faces, and the pipe can pull the engine's fuel out of its slot through that side.",
-					"why": "The port has no per-block, per-side pipe connection veto: a pipe connects to any neighbour with an inventory, and an engine is a one-slot inventory, so the arm and the extraction follow from the steam engine declaring the slot its fuel comes from. #1745 tracks the veto itself.",
+					"what": "A wooden item pipe and the wooden, stone and golden power pipes draw an arm against every side of the steam engine, where the reference's `BlockEngine.isPipeConnected` refuses the side the engine's orientation faces, and the item pipe can pull the engine's fuel out of its slot through that side.",
+					"why": "The port has no per-block, per-side pipe connection veto: a pipe connects to any neighbour with an inventory or a declared power receiver, and an engine is both, so the arm and the extraction follow from the steam engine declaring the slot its fuel comes from. #1745 tracks the veto itself.",
 					"tracking_issue": 1745
 				},
 				{
