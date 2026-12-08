@@ -5898,6 +5898,12 @@
 						"name": "number"
 					}
 				},
+				"healed_health": {
+					"description": "Test only: how much health this run has put back on the test player since it started. A runner that heals the player between ticks counts every point it restores, so a test proves an action cost the player nothing by reading the number before and after it; a loader whose runner does not heal between ticks answers 0. Only legal on the context tick() was passed, while that call is running: a context saved for later is refused.",
+					"return_type": {
+						"name": "number"
+					}
+				},
 				"high_block_round_trip": {
 					"description": "Test only: proves a block id above 255 survives the game's own chunk save and load. The loader's block-id search takes an id with every id in its low range taken by stand-ins, a block registers and is placed with it, and the chunk the tests run in is saved and read straight back through the game's own chunk loader. The answer is the id the loaded chunk holds, which the test checks is above 255, or -1 on a loader whose block ids never reach there: it has no such id to round trip, and -1 is a no-op rather than an err. See #518. Only legal on the context tick() was passed, while that call is running: a context saved for later is refused.",
 					"return_type": {

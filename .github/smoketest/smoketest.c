@@ -930,6 +930,10 @@ static union grug_value TTC_elapsed_millis(ARGS) {
     return num(test_elapsed_ms + monotonic_ms() - test_started_ms);
 }
 REGISTER("TestTickContext", "elapsed_millis", TTC_elapsed_millis);
+// How much health the run has put back on the test player since it started. This host never heals
+// between ticks, so it answers 0, exactly as a loader whose runner does not heal does.
+static union grug_value TTC_healed_health(ARGS) { UNUSED; return num(0); }
+REGISTER("TestTickContext", "healed_health", TTC_healed_health);
 static union grug_value TTC_expect_error(ARGS) {
     UNUSED;
     // The real runner matches with contains(), so an empty message would accept every error; here

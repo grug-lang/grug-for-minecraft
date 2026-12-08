@@ -96,6 +96,12 @@ public final class GrugServerRun implements ITickHandler {
     private static final GrugHeldFeet HELD = new GrugHeldFeet();
 
     private static int healedHealth = 0;
+
+    /** How much health the run has put back on the test player, for the tests that read it. */
+    static int healedHealth() {
+        return healedHealth;
+    }
+
     private static EntityPlayerMP testPlayer = null;
     private static final double HOLD_TOLERANCE = 0.25;
 

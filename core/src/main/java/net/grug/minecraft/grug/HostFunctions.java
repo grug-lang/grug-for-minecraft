@@ -1791,6 +1791,16 @@ public class HostFunctions {
         return GrugTestState.elapsedTestMilliseconds();
     }
 
+    /**
+     * Test only: how much health this run has put back on the test player since it started, which
+     * is how a test proves an action cost the player nothing. A loader whose runner does not heal
+     * between ticks answers 0; see {@link ModLoaderAdapter#healedHealthForTest}.
+     */
+    public static double TestTickContext_healed_health(long contextId) {
+        if (!requireTickContext("TestTickContext.healed_health", contextId)) return 0.0;
+        return GrugCore.getAdapter().healedHealthForTest();
+    }
+
     public static void TestTickContext_not_done(long contextId) {
         if (!requireTickContext("TestTickContext.not_done", contextId)) return;
         GrugTestState.testNotDone = true;
