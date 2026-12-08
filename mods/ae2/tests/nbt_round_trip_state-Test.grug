@@ -1,0 +1,32 @@
+# TileEnergyCell, TileDrive and TileChest NBT, from Applied Energistics 2 rv3-beta-6 (#2439): the cell
+# writes internalCurrentPower, the drive writes priority, and the chest writes priority and
+# paintedColor. Each is a saved number here, which the host writes into the block entity's saved
+# data, so a save and load keeps every one of them.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+
+    level.place_block(x, y, z, "grug:me_energy_cell")
+    level.place_block(x + 2, y, z, "grug:me_drive")
+    level.place_block(x + 4, y, z, "grug:me_chest")
+    cell: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    drive: BlockEntity = level.get_block_entity(x + 2, y, z).unwrap()
+    chest: BlockEntity = level.get_block_entity(x + 4, y, z).unwrap()
+
+    cell.set_saved_number("internalCurrentPower", 123456.0)
+    drive.set_saved_number("priority", 4)
+    chest.set_saved_number("priority", 5)
+    chest.set_saved_number("paintedColor", 3)
+
+    ctx.round_trip_nbt(cell)
+    ctx.round_trip_nbt(drive)
+    ctx.round_trip_nbt(chest)
+
+    ctx.assert(cell.get_saved_number("internalCurrentPower") == 123456.0, "A cell's stored AE should survive a save and load.")
+    ctx.assert(drive.get_saved_number("priority") == 4, "A drive's priority should survive a save and load.")
+    ctx.assert(chest.get_saved_number("priority") == 5, "A chest's priority should survive a save and load.")
+    ctx.assert(chest.get_saved_number("paintedColor") == 3, "A chest's painted colour should survive a save and load.")
+}

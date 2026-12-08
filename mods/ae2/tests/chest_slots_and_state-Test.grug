@@ -1,0 +1,26 @@
+# TileChest, from Applied Energistics 2 rv3-beta-6 (#2439): getSizeInventory is 2, only slot 1 holds
+# a cell (isItemValidForSlot answers true only there), and getCellCount is the constant 1. Its NBT
+# carries "priority" and "paintedColor", which the host persists as saved numbers, so both survive
+# the save and load the round trip performs. The port has no AE2 storage cell item yet, so a vanilla
+# item stands in for the cell.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+
+    level.place_block(x, y, z, "grug:me_chest")
+    chest: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    ctx.assert(chest.get_inventory_size() == 2, "A chest should hold two slots, one of them for the cell.")
+
+    cell: Item = item(resource_location("minecraft:diamond"))
+    chest.set_item_in_slot(0, cell, 1)
+    ctx.assert(chest.get_saved_number("cell_count") == 1, "A cell in slot 0 should not change the chest's one cell.")
+
+    chest.set_saved_number("priority", 5)
+    chest.set_saved_number("paintedColor", 3)
+    ctx.round_trip_nbt(chest)
+    ctx.assert(chest.get_saved_number("priority") == 5, "The chest's priority should survive a save and load.")
+    ctx.assert(chest.get_saved_number("paintedColor") == 3, "The chest's painted colour should survive a save and load.")
+}
