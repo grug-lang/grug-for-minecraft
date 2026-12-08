@@ -1219,7 +1219,10 @@ public abstract class Grug125Adapter extends GrugRecipeBookAdapter implements Mo
      */
     static void relightSweepFromBlocks(
             World world, int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
-        GrugLightSweep.sweep(new WorldLight(world, false), minX, minY, minZ, maxX, maxY, maxZ);
+        WorldLight light = new WorldLight(world, false);
+        GrugLightSweep.sweep(light, minX, minY, minZ, maxX, maxY, maxZ);
+        int reach = GrugLightSweep.REACH;
+        light.repairHeightMap(minX - reach, minZ - reach, maxX + reach, maxZ + reach);
     }
 
     /**
@@ -1310,6 +1313,45 @@ public abstract class Grug125Adapter extends GrugRecipeBookAdapter implements Mo
             }
             this.columnSkyStart.put(key, Integer.valueOf(start));
             return start;
+        }
+
+        /**
+         * Writes each column's sky start into the chunk's height map, which is the cache this
+         * version's own light engine recomputes the sky from.
+         *
+         * <p>A joined client's map can be one layer below the ceiling it holds (#2453), and the
+         * engine's light check near the player, which this version runs on a random cell every
+         * tick, would then put the sky back into the room a sweep just darkened: the sweep's write
+         * was undone before the frame that draws it. The sweep reads each column's start from the
+         * blocks, so storing the same answer here makes the field the engine reaches equal to the
+         * one the sweep left instead of undoing it. Only the joined client repairs the map; the
+         * server's own map is the authoritative one.
+         */
+        private void repairHeightMap(int minX, int minZ, int maxX, int maxZ) {
+            for (int x = minX; x <= maxX; x++) {
+                for (int z = minZ; z <= maxZ; z++) {
+                    if (!this.world.checkChunksExist(x, 0, z, x, 0, z)) {
+                        continue;
+                    }
+                    Chunk chunk = this.world.getChunkFromChunkCoords(x >> 4, z >> 4);
+                    chunk.heightMap[(z & 15) << 4 | (x & 15)] = this.heightMapValue(x, z);
+                }
+            }
+        }
+
+        /**
+         * The height map value {@code generateSkylightMap} computes for a column: one above its
+         * topmost opaque block, and 0 when the column has none. It stops one layer short of the
+         * world's top because the game's own scan does, so a block in the last layer leaves the
+         * same value here as it leaves there.
+         */
+        private int heightMapValue(int x, int z) {
+            for (int y = WORLD_TOP - 2; y >= 0; y--) {
+                if (Block.lightOpacity[this.world.getBlockId(x, y, z)] != 0) {
+                    return y + 1;
+                }
+            }
+            return 0;
         }
 
         @Override
