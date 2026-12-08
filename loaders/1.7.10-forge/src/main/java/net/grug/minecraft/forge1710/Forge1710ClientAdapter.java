@@ -37,9 +37,9 @@ import java.util.List;
  * The 1.7.10 Forge adapter of a running client: everything that names a client-only class.
  *
  * <p>The rest of the adapter lives in {@link Forge1710Adapter}, which a dedicated server loads too;
- * a dedicated server's jar carries no client package, so nothing in that class may name one. The
- * split is the shape 1.2.5 already uses, and it is what lets the client leg run the suite while the
- * dedicated leg keeps starting the server (#2438, #3039).
+ * the game's dedicated server has no client classes on its classpath, so nothing in that class may
+ * name one. The split is the shape 1.2.5 already uses, and it is what lets the client leg run the
+ * suite while the dedicated leg keeps starting the server (#2438, #3039).
  *
  * <p>This loader's client drives the runner against its own world on the client thread, as 1.2.5's
  * does. 1.7.10's integrated server does not receive the room a test builds, so nothing here waits
