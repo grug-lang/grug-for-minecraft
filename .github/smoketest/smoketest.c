@@ -10409,6 +10409,12 @@ struct api_row { const char* cls; const char* name; host_fn stub; };
 static const struct api_row api_rows[] = {API_ROWS};
 #define NAPI (sizeof api_rows / sizeof api_rows[0])
 
+// What each row registers behind its counted thunk: the implementation, or the stub that reports the
+// entry missing. The thunk gen_api_table.py writes increments host_call_counts[row] and calls this,
+// so every call the grug VM makes into an entry is counted, a call into a stub included (#2487).
+static host_fn host_call_targets[NAPI];
+static union grug_value host_call_target(size_t row, ARGS) { return host_call_targets[row](gst, a, g); }
+
 #define impls __start_smoke_impls
 #define NIMPL ((size_t)(__stop_smoke_impls - __start_smoke_impls))
 
@@ -10419,6 +10425,35 @@ static host_fn find_impl(const char* cls, const char* name) {
     return NULL;
 }
 static void show(const char* cls, const char* name) { printf("  %s%s%s\n", cls ? cls : "", cls ? "." : "", name); }  // SMOKETEST_EXCL@2026-12-08T02:41Z: the --contract mode is entered from main's argv, which run.sh passes; a mods/coverage test runs inside the host's test runner and cannot start it in that mode
+
+// The host calls a run made, per entry, at exit (#2487): one CALLS line per entry that was called,
+// sorted by descending count, then the total, so a script parses the block instead of reading prose.
+// SMOKETEST_CALL_COUNTS turns it on, because the block is for a variant harness that runs one
+// scenario per architecture and compares them by measured host calls per tick, per item moved and
+// per slot scanned; an ordinary run prints nothing more. The tab-separated shape is:
+//   CALLS<TAB><count><TAB><Class.name | name>
+//   CALLS_TOTAL<TAB><n>
+// The label is the one the contract prints (show above): a class names its method, a function alone
+// stands for itself.
+static void report_call_counts(void) {
+    if (!getenv("SMOKETEST_CALL_COUNTS")) return;
+    size_t order[NAPI];
+    size_t n = 0;
+    for (size_t i = 0; i < NAPI; i++) if (host_call_counts[i]) order[n++] = i;
+    // Insertion sort: a few hundred rows at most, once per run, so its cost is not worth a qsort.
+    for (size_t i = 1; i < n; i++)
+        for (size_t j = i; j > 0 && host_call_counts[order[j]] > host_call_counts[order[j - 1]]; j--) {
+            size_t t = order[j]; order[j] = order[j - 1]; order[j - 1] = t;
+        }
+    uint64_t total = 0;
+    for (size_t k = 0; k < n; k++) {
+        size_t i = order[k];
+        total += host_call_counts[i];
+        printf("CALLS\t%llu\t%s%s%s\n", (unsigned long long)host_call_counts[i],
+               api_rows[i].cls ? api_rows[i].cls : "", api_rows[i].cls ? "." : "", api_rows[i].name);
+    }
+    printf("CALLS_TOTAL\t%llu\n", (unsigned long long)total);
+}
 
 // The contract check: an entry of mod_api.json with no implementation, and an implementation of
 // an entry mod_api.json does not have (a typo, or a function that was removed).
@@ -10713,8 +10748,9 @@ int main(int argc, char** argv) {
         host_fn f = find_impl(api_rows[i].cls, api_rows[i].name);
         implemented += f != NULL;
         if (!f) f = api_rows[i].stub;
-        struct grug_error* e = api_rows[i].cls ? grug_register_host_method(g_state, api_rows[i].cls, api_rows[i].name, f)
-                                               : grug_register_host_fn(g_state, api_rows[i].name, f);
+        host_call_targets[i] = f;
+        struct grug_error* e = api_rows[i].cls ? grug_register_host_method(g_state, api_rows[i].cls, api_rows[i].name, host_call_thunks[i])
+                                               : grug_register_host_fn(g_state, api_rows[i].name, host_call_thunks[i]);
         if (e) { fprintf(stderr, "register %s: %s\n", api_rows[i].name, e->error_string); return 2; }  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: every entry in mod_api.json registers without an error, which the contract step checks, so this report cannot be taken
     }
     struct grug_error* missing = grug_all_host_fns_registered(g_state);
@@ -10803,6 +10839,7 @@ int main(int argc, char** argv) {
     }
     printf("ran %d tests, %s\n", ran, rc ? "FAILED" : "all passed");  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: the coverage run passes with rc 0, so the FAILED text is never printed
 done:
+    report_call_counts();
     clear_bes();
     free_test_state();
     clear_world();
