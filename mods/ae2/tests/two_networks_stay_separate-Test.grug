@@ -19,10 +19,11 @@ export tick(ctx: TestTickContext) {
     x: number = Math.floor(origin.x())
     y: number = Math.floor(origin.y())
     z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
 
     if step == 0 {
-        _build(level, x, y, z)
-        _build(level, x + 7, y, z)
+        _build(ctx, level, x, y, z, player)
+        _build(ctx, level, x + 7, y, z, player)
         _cell(level, x + 2, y + 1, z, 0, "minecraft:cobblestone", 10)
         _cell(level, x + 1, y, z + 1, 1, "minecraft:dirt", 20)
         level.get_block_entity(x + 1, y, z + 1).unwrap().set_saved_number("priority", 10)
@@ -128,10 +129,14 @@ export tick(ctx: TestTickContext) {
 }
 
 # One six-node grid: a controller, two cables, a drive, a chest and an energy cell.
-local _build(level: Level, x: number, y: number, z: number) {
+local _build(ctx: TestTickContext, level: Level, x: number, y: number, z: number, player: Player) {
     level.place_block(x, y, z, "grug:me_controller")
-    level.place_block(x + 1, y, z, "grug:me_glass_cable_white")
-    level.place_block(x + 1, y + 1, z, "grug:me_glass_cable_white")
+    level.place_block(x + 1, y, z, "grug:me_cable_bus")
+    ctx.set_held_item(player, item(resource_location("grug:me_cable_glass_white")))
+    ctx.use_block(level, x + 1, y, z)
+    level.place_block(x + 1, y + 1, z, "grug:me_cable_bus")
+    ctx.set_held_item(player, item(resource_location("grug:me_cable_glass_white")))
+    ctx.use_block(level, x + 1, y + 1, z)
     level.place_block(x + 2, y + 1, z, "grug:me_drive")
     level.place_block(x + 1, y, z + 1, "grug:me_chest")
     level.place_block(x, y, z + 1, "grug:me_energy_cell")

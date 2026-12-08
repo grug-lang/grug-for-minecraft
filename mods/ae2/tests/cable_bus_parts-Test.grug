@@ -1,0 +1,155 @@
+# The cable bus and its parts (#2439), from Applied Energistics 2 rv3-beta-6. One BlockCableBus
+# holds a cable in its centre and a part on each of its six sides. A glass, covered, smart or dense
+# cable is the centre part and carries the grid node; a quartz fiber and a terminal are side parts of
+# that node. The node's facts come from the parts: the cable's colour and channel class, one channel
+# for each terminal (AbstractPartTerminal's REQUIRE_CHANNEL and half a unit of idle draw), and the
+# sides a part closes, which is CableBusContainer.updateConnections. A fiber cannot carry a channel,
+# and any side part closes its side to a neighbour's cable, so a bus whose six sides are occupied
+# connects to nothing.
+# PartPlacement is phase two: a phase-one test places the bus block and clicks it with the held part,
+# as the reference's item would.
+step: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    store: Store = ctx.get_store()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+
+    if step == 0 {
+        # The bus under test: a Fluix glass cable, a fiber below and terminals above and north.
+        level.place_block(x, y, z, "grug:me_cable_bus")
+        ctx.set_held_item(player, item(resource_location("grug:me_cable_glass_fluix")))
+        ctx.use_block(level, x, y, z)
+        _part(ctx, player, level, x, y, z, 0, "grug:me_quartz_fiber")
+        _part(ctx, player, level, x, y, z, 1, "grug:me_terminal")
+        _part(ctx, player, level, x, y, z, 2, "grug:me_terminal")
+        # One bus per centre material, since the centre holds one cable.
+        level.place_block(x, y, z + 2, "grug:me_cable_bus")
+        ctx.set_held_item(player, item(resource_location("grug:me_cable_dense_fluix")))
+        ctx.use_block(level, x, y, z + 2)
+        level.place_block(x, y, z + 4, "grug:me_cable_bus")
+        ctx.set_held_item(player, item(resource_location("grug:me_cable_glass_white")))
+        ctx.use_block(level, x, y, z + 4)
+        level.place_block(x + 3, y, z, "grug:me_cable_bus")
+        ctx.set_held_item(player, item(resource_location("grug:me_cable_covered_fluix")))
+        ctx.use_block(level, x + 3, y, z)
+        level.place_block(x + 3, y, z + 2, "grug:me_cable_bus")
+        ctx.set_held_item(player, item(resource_location("grug:me_cable_smart_fluix")))
+        ctx.use_block(level, x + 3, y, z + 2)
+        step = 1
+        ctx.not_done()
+    } else if step == 1 {
+        bus: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+        ctx.assert(bus.get_saved_list_size("parts") == 4, "A cable and three side parts should be four records.")
+        _record(ctx, bus, 0, 6, 0, 16)
+        _record(ctx, bus, 1, 0, 4, 16)
+        _record(ctx, bus, 2, 1, 5, 16)
+        _record(ctx, bus, 3, 2, 5, 16)
+
+        slot: number = _slot(store, level, x, y, z)
+        ctx.assert(store.get_list_number("nodes", slot, "colour") == 16, "The node should take the cable's colour.")
+        ctx.assert(store.get_list_number("nodes", slot, "max_channels") == 8, "A glass cable should carry 8 channels.")
+        ctx.assert(store.get_list_number("nodes", slot, "require") == 2, "Two terminals should need two channels, and a fiber none.")
+        ctx.assert(store.get_list_number("nodes", slot, "sides") == 56, "The three parts should close their three sides.")
+        ctx.assert(store.get_number(_idle_key(slot)) == 1.0, "Two terminals should draw half a unit each.")
+
+        dense: BlockEntity = level.get_block_entity(x, y, z + 2).unwrap()
+        _record(ctx, dense, 0, 6, 3, 16)
+        dense_slot: number = _slot(store, level, x, y, z + 2)
+        ctx.assert(store.get_list_number("nodes", dense_slot, "max_channels") == 32, "A dense cable should carry 32 channels.")
+        ctx.assert(store.get_list_number("nodes", dense_slot, "colour") == 16, "A Fluix dense cable should be Transparent.")
+
+        white: BlockEntity = level.get_block_entity(x, y, z + 4).unwrap()
+        _record(ctx, white, 0, 6, 0, 0)
+        white_slot: number = _slot(store, level, x, y, z + 4)
+        ctx.assert(store.get_list_number("nodes", white_slot, "max_channels") == 8, "A white glass cable should carry 8 channels.")
+        ctx.assert(store.get_list_number("nodes", white_slot, "colour") == 0, "A white cable should be AEColor.White.")
+
+        covered: BlockEntity = level.get_block_entity(x + 3, y, z).unwrap()
+        _record(ctx, covered, 0, 6, 1, 16)
+        covered_slot: number = _slot(store, level, x + 3, y, z)
+        ctx.assert(store.get_list_number("nodes", covered_slot, "max_channels") == 8, "A covered cable should carry 8 channels.")
+
+        smart: BlockEntity = level.get_block_entity(x + 3, y, z + 2).unwrap()
+        _record(ctx, smart, 0, 6, 2, 16)
+        smart_slot: number = _slot(store, level, x + 3, y, z + 2)
+        ctx.assert(store.get_list_number("nodes", smart_slot, "max_channels") == 8, "A smart cable should carry 8 channels.")
+        step = 2
+        ctx.not_done()
+    } else if step == 2 {
+        bus: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+        # A second cable is refused: CableBusContainer.canAddPart answers false while the centre holds
+        # a cable, and the reference's item then places nothing.
+        ctx.set_held_item(player, item(resource_location("grug:me_cable_glass_white")))
+        ctx.use_block(level, x, y, z)
+        ctx.assert(bus.get_saved_list_size("parts") == 4, "A second cable should not be added.")
+        ctx.assert(bus.get_saved_list_number("parts", 0, "colour") == 16, "A refused cable should not change the colour.")
+        # A part on an occupied side is refused too.
+        _part(ctx, player, level, x, y, z, 0, "grug:me_terminal")
+        ctx.assert(bus.get_saved_list_size("parts") == 4, "A part on an occupied side should not be added.")
+        # An empty hand is declined, so the click leaves the bus alone.
+        ctx.clear_held_item(player)
+        ctx.use_block(level, x, y, z)
+        ctx.assert(bus.get_saved_list_size("parts") == 4, "A click with an empty hand should change nothing.")
+        step = 3
+        ctx.not_done()
+    } else if step == 3 {
+        # The open east side takes a neighbour cable, which joins the two buses in one grid.
+        level.place_block(x + 1, y, z, "grug:me_cable_bus")
+        ctx.set_held_item(player, item(resource_location("grug:me_cable_glass_fluix")))
+        ctx.use_block(level, x + 1, y, z)
+        step = 4
+        ctx.not_done()
+    } else if step == 4 {
+        left: number = _slot(store, level, x, y, z)
+        right: number = _slot(store, level, x + 1, y, z)
+        ctx.assert(store.get_list_number("nodes", left, "sides") == 56, "The east side is still open.")
+        ctx.assert(store.get_list_text("nodes", left, "grid") == store.get_list_text("nodes", right, "grid"), "The open east side should join the neighbour.")
+        step = 5
+        ctx.not_done()
+    } else if step == 5 {
+        # The last open side takes a fiber, which closes it and splits the two buses.
+        _part(ctx, player, level, x, y, z, 5, "grug:me_quartz_fiber")
+        step = 6
+        ctx.not_done()
+    } else {
+        bus: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+        ctx.assert(bus.get_saved_list_size("parts") == 5, "The east side should take the last part.")
+        left: number = _slot(store, level, x, y, z)
+        right: number = _slot(store, level, x + 1, y, z)
+        ctx.assert(store.get_list_number("nodes", left, "sides") == 24, "A side part should close its side.")
+        ctx.assert(store.get_list_text("nodes", left, "grid") != store.get_list_text("nodes", right, "grid"), "A closed side should split the buses.")
+    }
+}
+
+# Clicks the bus on a side with a part held, which is how a side part is placed.
+local _part(ctx: TestTickContext, player: Player, level: Level, x: number, y: number, z: number, side: number, name: string) {
+    ctx.set_held_item(player, item(resource_location(name)))
+    ctx.use_block_face(level, x, y, z, side)
+}
+
+local _record(ctx: TestTickContext, bus: BlockEntity, index: number, side: number, type: number, colour: number) {
+    ctx.assert(bus.get_saved_list_number("parts", index, "side") == side, "A part record should name its side.")
+    ctx.assert(bus.get_saved_list_number("parts", index, "type") == type, "A part record should name its type.")
+    ctx.assert(bus.get_saved_list_number("parts", index, "colour") == colour, "A part record should name its colour.")
+}
+
+local _slot(store: Store, level: Level, x: number, y: number, z: number) number {
+    dim: string = level.dimension()
+    key: string = String.concat("node/", dim)
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    return store.get_number(key) - 1
+}
+
+local _idle_key(slot: number) string {
+    return String.concat("idle/", String.from_number(slot))
+}

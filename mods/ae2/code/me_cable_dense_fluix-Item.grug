@@ -1,0 +1,2 @@
+# The Fluix ME dense cable part (#2439): PartDenseCable, AECableType.DENSE with DENSE_CAPACITY, so it
+# carries 32 channels. Fluix is the only dense cable the reference registers.

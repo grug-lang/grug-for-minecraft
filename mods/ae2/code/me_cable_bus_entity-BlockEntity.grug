@@ -1,0 +1,819 @@
+# TileCableBus for the ME network (#2439): the one block position that holds a cable part and up to
+# six parts on its sides, as the reference's CableBusContainer does. A part is a record in the block
+# entity's saved list "parts" with its side (0 down, 1 up, 2 north, 3 south, 4 west, 5 east, and 6
+# for the centre cable), its type (0 glass, 1 covered, 2 smart, 3 dense, 4 quartz fiber, 5 terminal)
+# and its colour (AEColor, 16 is Transparent, which matches every colour). The cable is the one part
+# that carries the grid node: the parts on its sides join that node, so a terminal adds a channel
+# requirement and half a unit of idle draw here rather than a node of its own.
+# A part is placed by right-clicking the bus with it held. The block's use export appends the part to
+# the saved list and sets "recheck", because a block export cannot call a helper in its block entity
+# file; the next tick then writes the node record again with the new channel count and the side mask
+# the parts leave. The reference places a part from the item's own onItemUse instead, which grug has
+# no entry for yet: the bus itself is placed by the loader milestone (#2438), so a phase-one test
+# places the block and then clicks it.
+# Part placement follows CableBusContainer.canAddPart: a cable needs the centre empty and every side
+# part to support a cable under it, and a side part needs its side empty. Every part the port
+# registers supports a cable, so only the empty-position rule is checked.
+
+export init(ctx: BlockEntityInitContext) {
+    _register()
+}
+
+# PartCable.renderStatic for the centre cable and PartQuartzFiber and PartTerminal for the side parts.
+# The reference draws every part from the bus's renderer; here the block entity's render draws them,
+# so the block calls set_custom_render and its blockstate model is not drawn in the world.
+export render(ctx: RenderContext) {
+    _draw(ctx)
+}
+
+# The bus ticks so it can re-register after a placement, beat once per tick for the root, and publish
+# the idle draw its parts add. A bus with no cable has no node and only rewrites its parts.
+export tick() {
+    if me.get_saved_number("recheck") != 0 {
+        me.set_saved_number("recheck", 0)
+        _register()
+    }
+    store: Store = me.get_store()
+    if _part_type(6) < 0 {
+        return
+    }
+    slot: number = _node_ready(store)
+    if slot < 0 {
+        return
+    }
+    store.set_number(_idle_key(slot), _idle())
+}
+
+# The node's record, rewritten from the parts. A cable claims a slot on its first registration and
+# reuses it after that, so a chunk load rewrites the same record. A side part removes its side from
+# the node's valid sides, as CableBusContainer.updateConnections does, and a terminal adds one
+# channel and half a unit of idle draw (AbstractPartTerminal's REQUIRE_CHANNEL and 0.5). The grid is
+# marked dirty so the root rebuilds the component the cable joined or left.
+local _register() {
+    type: number = _part_type(6)
+    if type < 0 {
+        return
+    }
+    store: Store = me.get_store()
+    max: number = 8
+    if type == 3 {
+        max = 32
+    }
+    require: number = _side_require()
+    sides: number = _sides()
+    slot_plus_one: number = me.get_saved_number("node_slot")
+    slot: number = slot_plus_one - 1
+    if slot_plus_one == 0 {
+        slot = _claim_slot(store)
+        me.set_saved_number("node_slot", slot + 1)
+    }
+    pos: BlockPos = me.block_pos()
+    centre: Vec3 = pos.center()
+    x: number = Math.floor(centre.x())
+    y: number = Math.floor(centre.y())
+    z: number = Math.floor(centre.z())
+    dim: string = me.level().dimension()
+    store.set_list_number("nodes", slot, "alive", 1)
+    store.set_list_number("nodes", slot, "x", x)
+    store.set_list_number("nodes", slot, "y", y)
+    store.set_list_number("nodes", slot, "z", z)
+    store.set_list_text("nodes", slot, "dim", dim)
+    store.set_list_number("nodes", slot, "controller", 0)
+    store.set_list_number("nodes", slot, "require", require)
+    store.set_list_number("nodes", slot, "colour", _part_colour(6))
+    store.set_list_number("nodes", slot, "max_channels", max)
+    store.set_list_number("nodes", slot, "sides", sides)
+    store.set_list_number("nodes", slot, "channels", 0)
+    store.set_list_number("nodes", slot, "active", 0)
+    store.set_number(_at_key(dim, x, y, z), slot + 1)
+    store.set_number("dirty", 1)
+}
+
+# The channels the side parts need: one for each terminal, and none for a quartz fiber, which cannot
+# carry a channel. A bus with two terminals therefore needs two channels on its own route.
+local _side_require() number {
+    count: number = 0
+    index: number = 0
+    size: number = me.get_saved_list_size("parts")
+    while index < size {
+        if me.get_saved_list_number("parts", index, "side") < 6 and me.get_saved_list_number("parts", index, "type") == 5 {
+            count = count + 1
+        }
+        index = index + 1
+    }
+    return count
+}
+
+local _idle() number {
+    return _side_require() * 0.5
+}
+
+# The valid-sides mask a cable with parts on some of its sides has: every side a part sits on is
+# removed, so the cable does not join a cable behind the part.
+local _sides() number {
+    mask: number = 63
+    index: number = 0
+    size: number = me.get_saved_list_size("parts")
+    while index < size {
+        side: number = me.get_saved_list_number("parts", index, "side")
+        if side < 6 {
+            mask = mask - _bit(side)
+        }
+        index = index + 1
+    }
+    return mask
+}
+
+local _bit(side: number) number {
+    if side == 0 {
+        return 1
+    } else if side == 1 {
+        return 2
+    } else if side == 2 {
+        return 4
+    } else if side == 3 {
+        return 8
+    } else if side == 4 {
+        return 16
+    }
+    return 32
+}
+
+# The type at a side, 6 being the centre, or -1 when nothing sits there.
+local _part_type(side: number) number {
+    index: number = 0
+    size: number = me.get_saved_list_size("parts")
+    while index < size {
+        if me.get_saved_list_number("parts", index, "side") == side {
+            return me.get_saved_list_number("parts", index, "type")
+        }
+        index = index + 1
+    }
+    return -1
+}
+
+local _part_colour(side: number) number {
+    index: number = 0
+    size: number = me.get_saved_list_size("parts")
+    while index < size {
+        if me.get_saved_list_number("parts", index, "side") == side {
+            return me.get_saved_list_number("parts", index, "colour")
+        }
+        index = index + 1
+    }
+    return 16
+}
+
+# The node's slot when the world still answers at its position, or -1 when it does not, with the
+# loaded flag and the beat the root reads. A node that comes back marks the graph dirty.
+local _node_ready(store: Store) number {
+    pos: BlockPos = me.block_pos()
+    centre: Vec3 = pos.center()
+    x: number = Math.floor(centre.x())
+    y: number = Math.floor(centre.y())
+    z: number = Math.floor(centre.z())
+    present: Option[BlockEntity] = me.level().get_block_entity(x, y, z)
+    if not present.has() {
+        return -1
+    }
+    slot: number = me.get_saved_number("node_slot") - 1
+    if slot < 0 {
+        return -1
+    }
+    if store.get_list_number("nodes", slot, "loaded") == 0 {
+        store.set_number("dirty", 1)
+    }
+    store.set_list_number("nodes", slot, "loaded", 1)
+    store.set_number(_beat_key(slot), store.get_number("tick_no") + 1)
+    return slot
+}
+
+# The slot a node that has none takes: the first dead record, or a new one at the end. Reuse keeps the
+# table bounded over a save, and a dead record's position row is already gone.
+local _claim_slot(store: Store) number {
+    index: number = 0
+    count: number = store.list_size("nodes")
+    while index < count {
+        if store.get_list_number("nodes", index, "alive") == 0 {
+            return index
+        }
+        index = index + 1
+    }
+    slot: number = store.get_number("next_node")
+    store.set_number("next_node", slot + 1)
+    _grow(store, slot)
+    return slot
+}
+
+local _grow(store: Store, slot: number) {
+    while store.list_size("nodes") <= slot {
+        store.list_append("nodes")
+    }
+}
+
+local _at_key(dim: string, x: number, y: number, z: number) string {
+    key: string = String.concat("node/", dim)
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    return key
+}
+
+local _beat_key(slot: number) string {
+    return String.concat("beat/", String.from_number(slot))
+}
+
+local _idle_key(slot: number) string {
+    return String.concat("idle/", String.from_number(slot))
+}
+
+# PartCable.renderStatic. A straight run of exactly two opposite glass connections with no detailed
+# neighbour is one bar across the block; every other shape is the core and one connection at a time.
+# A dense cable draws a bar only between two dense neighbours, as PartDenseCable does, and a covered
+# or smart cable draws its core and arms because the port ships no bar model for those materials.
+local _draw(ctx: RenderContext) {
+    type: number = _part_type(6)
+    if type < 0 {
+        _draw_parts(ctx)
+        return
+    }
+    count: number = 0
+    first: number = -1
+    second: number = -1
+    detailed: bool = false
+    dense_pair: bool = true
+    side: number = 0
+    while side < 6 {
+        kind: number = _kind(side)
+        if _connects(kind) {
+            count = count + 1
+            if count == 1 {
+                first = side
+            } else if count == 2 {
+                second = side
+            }
+            if kind >= 18 {
+                detailed = true
+            }
+            if kind != 20 and kind != 23 {
+                dense_pair = false
+            }
+        }
+        side = side + 1
+    }
+    if type == 0 and count == 2 and _opposite(first) == second and not detailed {
+        _draw_glass_bar(ctx, first)
+        return
+    }
+    if type == 3 and count == 2 and _opposite(first) == second and dense_pair {
+        _draw_dense_bar(ctx, first)
+        return
+    }
+    _draw_core(ctx, type)
+    side = 0
+    while side < 6 {
+        if type == 0 {
+            _draw_glass_side(ctx, side)
+        } else {
+            _draw_heavy_side(ctx, side, type)
+        }
+        side = side + 1
+    }
+    _draw_parts(ctx)
+}
+
+# A glass cable's own core in its colour, or a covered, smart or dense cable's core at the size
+# PartCableCovered and PartDenseCable draw it.
+local _draw_core(ctx: RenderContext, type: number) {
+    if type == 0 {
+        colour: number = _part_colour(6)
+        if colour == 15 {
+            ctx.draw_model(r"assets/grug/models/block/me_glass_core_black.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+        } else if colour == 0 {
+            ctx.draw_model(r"assets/grug/models/block/me_glass_core_white.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+        } else {
+            ctx.draw_model(r"assets/grug/models/block/me_glass_core_fluix.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+        }
+    } else if type == 1 {
+        ctx.draw_model(r"assets/grug/models/block/me_covered_core_fluix.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if type == 2 {
+        ctx.draw_model(r"assets/grug/models/block/me_smart_core_fluix.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else {
+        ctx.draw_model(r"assets/grug/models/block/me_dense_core.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    }
+}
+
+# A glass cable's connection, as PartCable.renderGlassConnection draws it: a coloured glass neighbour
+# shows an arm in that neighbour's own texture, a machine gets a covered 5..11 sleeve and then the
+# cable's own arm, and any other cable keeps the cable's own texture with no sleeve.
+local _draw_glass_side(ctx: RenderContext, side: number) {
+    kind: number = _kind(side)
+    if not _connects(kind) {
+        return
+    }
+    if kind >= 21 {
+        _glass_stub_own(ctx, side)
+        _glass_arm_own(ctx, side)
+        return
+    }
+    if kind >= 1 and kind <= 16 {
+        _glass_arm_colour(ctx, side, kind - 1)
+        return
+    }
+    _glass_arm_own(ctx, side)
+}
+
+local _glass_arm_own(ctx: RenderContext, side: number) {
+    _glass_arm_colour(ctx, side, _part_colour(6))
+}
+
+local _glass_arm_colour(ctx: RenderContext, side: number, colour: number) {
+    if colour == 0 {
+        _glass_arm_white(ctx, side)
+    } else if colour == 15 {
+        _glass_arm_black(ctx, side)
+    } else {
+        _glass_arm_fluix(ctx, side)
+    }
+}
+
+# The port's covered sleeve in the cable's own colour, which is the 5..11 box a machine connection
+# draws. The reference offsets the sleeve's texture by the cable colour, so a white cable's sleeve is
+# its white covered texture.
+local _glass_stub_own(ctx: RenderContext, side: number) {
+    colour: number = _part_colour(6)
+    if colour == 0 {
+        _glass_stub_white(ctx, side)
+    } else if colour == 15 {
+        _glass_stub_black(ctx, side)
+    } else {
+        _glass_stub_fluix(ctx, side)
+    }
+}
+
+# A covered, smart or dense cable's connection. A covered cable draws its covered arm and a smart
+# cable its smart arm, with a 5..11 sleeve only toward a machine and the neighbour's arm toward a
+# coloured glass cable. PartDenseCable.renderStatic instead picks its renderer by the neighbour: a
+# dense or a controller connection gets the dense arm, a smart cable or a drive the smart connection,
+# and anything else the covered one.
+local _draw_heavy_side(ctx: RenderContext, side: number, type: number) {
+    kind: number = _kind(side)
+    if not _connects(kind) {
+        return
+    }
+    if type == 3 {
+        if kind == 20 or kind == 23 {
+            _heavy_arm_dense(ctx, side)
+            return
+        }
+        if kind == 21 or kind == 22 {
+            _heavy_stub_smart(ctx, side)
+            _heavy_arm_smart(ctx, side)
+            return
+        }
+        if kind == 19 {
+            _heavy_arm_smart(ctx, side)
+            return
+        }
+        if kind >= 24 {
+            _heavy_stub_covered(ctx, side)
+        }
+        if kind >= 1 and kind <= 16 {
+            _glass_arm_colour(ctx, side, kind - 1)
+            return
+        }
+        _heavy_arm_covered(ctx, side)
+        return
+    }
+    if kind >= 21 {
+        if type == 2 {
+            _heavy_stub_smart(ctx, side)
+            _heavy_arm_smart(ctx, side)
+        } else {
+            _heavy_stub_covered(ctx, side)
+            _heavy_arm_covered(ctx, side)
+        }
+        return
+    }
+    if kind >= 1 and kind <= 16 {
+        _glass_arm_colour(ctx, side, kind - 1)
+        return
+    }
+    if type == 2 {
+        _heavy_arm_smart(ctx, side)
+    } else {
+        _heavy_arm_covered(ctx, side)
+    }
+}
+
+# A straight run of two opposite glass connections, drawn as one bar across the block. A vertical
+# bar needs no rotation and an x or z one uses the model that runs along it.
+local _draw_glass_bar(ctx: RenderContext, axis: number) {
+    colour: number = _part_colour(6)
+    if colour == 15 {
+        if axis == 0 or axis == 1 {
+            ctx.draw_model(r"assets/grug/models/block/me_glass_bar_y_black.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+        } else if axis == 2 or axis == 3 {
+            ctx.draw_model(r"assets/grug/models/block/me_glass_bar_z_black.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+        } else {
+            ctx.draw_model(r"assets/grug/models/block/me_glass_bar_x_black.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+        }
+    } else if colour == 0 {
+        if axis == 0 or axis == 1 {
+            ctx.draw_model(r"assets/grug/models/block/me_glass_bar_y_white.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+        } else if axis == 2 or axis == 3 {
+            ctx.draw_model(r"assets/grug/models/block/me_glass_bar_z_white.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+        } else {
+            ctx.draw_model(r"assets/grug/models/block/me_glass_bar_x_white.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+        }
+    } else {
+        if axis == 0 or axis == 1 {
+            ctx.draw_model(r"assets/grug/models/block/me_glass_bar_y_fluix.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+        } else if axis == 2 or axis == 3 {
+            ctx.draw_model(r"assets/grug/models/block/me_glass_bar_z_fluix.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+        } else {
+            ctx.draw_model(r"assets/grug/models/block/me_glass_bar_x_fluix.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+        }
+    }
+}
+
+# A straight run of two opposite dense connections, drawn as one bar across the block.
+local _draw_dense_bar(ctx: RenderContext, axis: number) {
+    if axis == 0 or axis == 1 {
+        ctx.draw_model(r"assets/grug/models/block/me_dense_bar_y.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if axis == 2 or axis == 3 {
+        ctx.draw_model(r"assets/grug/models/block/me_dense_bar_z.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else {
+        ctx.draw_model(r"assets/grug/models/block/me_dense_bar_x.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    }
+}
+
+# The side parts with no cable behind them, each drawn by its own model.
+local _draw_parts(ctx: RenderContext) {
+    side: number = 0
+    while side < 6 {
+        type: number = _part_type(side)
+        if type == 4 {
+            _draw_fiber(ctx, side)
+        } else if type == 5 {
+            _draw_terminal(ctx, side)
+        }
+        side = side + 1
+    }
+}
+
+# AEColor.matches: Transparent (16) matches every colour, and two cables connect only when their
+# colours are equal. Every covered, smart and dense part this port registers is Fluix, and every
+# machine is Transparent, so the heavy codes (18 and up) always connect.
+# AEColor.matches: Transparent (16) matches every colour, and two cables connect only when their
+# colours are equal. Every covered, smart and dense part this port registers is Fluix, and every
+# machine is Transparent, so the heavy codes (18 and up) always connect.
+local _connects(kind: number) bool {
+    if kind == 0 {
+        return false
+    }
+    if kind >= 18 {
+        return true
+    }
+    neighbour: number = kind - 1
+    own: number = _part_colour(6)
+    return neighbour == own or neighbour == 16 or own == 16
+}
+
+# What sits beside this bus on a side, as a connection code: 1 to 17 are glass cables of colour 0 to
+# 16, 18 covered Fluix, 19 smart Fluix, 20 dense Fluix, 21 to 26 the port's machines in ForgeDirection
+# order, and 0 nothing that joins. A bus whose side part faces this one, or whose centre is not a
+# cable, joins nothing.
+local _kind(side: number) number {
+    pos: BlockPos = me.block_pos()
+    centre: Vec3 = pos.center()
+    x: number = Math.floor(centre.x())
+    y: number = Math.floor(centre.y())
+    z: number = Math.floor(centre.z())
+    if side == 0 {
+        y = y - 1
+    } else if side == 1 {
+        y = y + 1
+    } else if side == 2 {
+        z = z - 1
+    } else if side == 3 {
+        z = z + 1
+    } else if side == 4 {
+        x = x - 1
+    } else {
+        x = x + 1
+    }
+    name: string = me.level().get_block(x, y, z)
+    if name == "grug:me_cable_bus" {
+        entity_opt: Option[BlockEntity] = me.level().get_block_entity(x, y, z)
+        if not entity_opt.has() {
+            return 0
+        }
+        other: BlockEntity = entity_opt.unwrap()
+        if _other_part(other, _opposite(side)) {
+            return 0
+        }
+        type: number = _other_type(other, 6)
+        if type < 0 {
+            return 0
+        }
+        colour: number = _other_colour(other, 6)
+        if type == 0 {
+            return colour + 1
+        } else if type == 1 {
+            return 18
+        } else if type == 2 {
+            return 19
+        }
+        return 20
+    } else if name == "grug:me_drive" {
+        return 21
+    } else if name == "grug:me_chest" {
+        return 22
+    } else if name == "grug:me_controller" {
+        return 23
+    } else if name == "grug:me_energy_cell" {
+        return 24
+    } else if name == "grug:me_dense_energy_cell" {
+        return 25
+    } else if name == "grug:me_creative_energy_cell" {
+        return 26
+    }
+    return 0
+}
+
+local _opposite(side: number) number {
+    if side == 0 {
+        return 1
+    } else if side == 1 {
+        return 0
+    } else if side == 2 {
+        return 3
+    } else if side == 3 {
+        return 2
+    } else if side == 4 {
+        return 5
+    }
+    return 4
+}
+
+# The white glass arm the reference draws toward a white glass cable.
+local _glass_arm_white(ctx: RenderContext, side: number) {
+    if side == 0 {
+        ctx.draw_model(r"assets/grug/models/block/me_glass_arm_down_white.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 1 {
+        ctx.draw_model(r"assets/grug/models/block/me_glass_arm_up_white.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 2 {
+        ctx.draw_model(r"assets/grug/models/block/me_glass_arm_north_white.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 3 {
+        ctx.draw_model(r"assets/grug/models/block/me_glass_arm_south_white.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 4 {
+        ctx.draw_model(r"assets/grug/models/block/me_glass_arm_west_white.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 5 {
+        ctx.draw_model(r"assets/grug/models/block/me_glass_arm_east_white.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    }
+}
+
+# The black glass arm the reference draws toward a black glass cable.
+local _glass_arm_black(ctx: RenderContext, side: number) {
+    if side == 0 {
+        ctx.draw_model(r"assets/grug/models/block/me_glass_arm_down_black.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 1 {
+        ctx.draw_model(r"assets/grug/models/block/me_glass_arm_up_black.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 2 {
+        ctx.draw_model(r"assets/grug/models/block/me_glass_arm_north_black.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 3 {
+        ctx.draw_model(r"assets/grug/models/block/me_glass_arm_south_black.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 4 {
+        ctx.draw_model(r"assets/grug/models/block/me_glass_arm_west_black.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 5 {
+        ctx.draw_model(r"assets/grug/models/block/me_glass_arm_east_black.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    }
+}
+
+# The Fluix glass arm the reference draws toward a Fluix glass cable.
+local _glass_arm_fluix(ctx: RenderContext, side: number) {
+    if side == 0 {
+        ctx.draw_model(r"assets/grug/models/block/me_glass_arm_down_fluix.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 1 {
+        ctx.draw_model(r"assets/grug/models/block/me_glass_arm_up_fluix.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 2 {
+        ctx.draw_model(r"assets/grug/models/block/me_glass_arm_north_fluix.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 3 {
+        ctx.draw_model(r"assets/grug/models/block/me_glass_arm_south_fluix.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 4 {
+        ctx.draw_model(r"assets/grug/models/block/me_glass_arm_west_fluix.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 5 {
+        ctx.draw_model(r"assets/grug/models/block/me_glass_arm_east_fluix.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    }
+}
+
+# The dense arm a dense or covered cable draws toward a dense neighbour.
+local _heavy_arm_dense(ctx: RenderContext, side: number) {
+    if side == 0 {
+        ctx.draw_model(r"assets/grug/models/block/me_dense_arm_down_dense.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 1 {
+        ctx.draw_model(r"assets/grug/models/block/me_dense_arm_up_dense.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 2 {
+        ctx.draw_model(r"assets/grug/models/block/me_dense_arm_north_dense.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 3 {
+        ctx.draw_model(r"assets/grug/models/block/me_dense_arm_south_dense.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 4 {
+        ctx.draw_model(r"assets/grug/models/block/me_dense_arm_west_dense.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 5 {
+        ctx.draw_model(r"assets/grug/models/block/me_dense_arm_east_dense.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    }
+}
+
+# The smart arm a dense or covered cable draws toward a smart neighbour.
+local _heavy_arm_smart(ctx: RenderContext, side: number) {
+    if side == 0 {
+        ctx.draw_model(r"assets/grug/models/block/me_dense_arm_down_smart.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 1 {
+        ctx.draw_model(r"assets/grug/models/block/me_dense_arm_up_smart.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 2 {
+        ctx.draw_model(r"assets/grug/models/block/me_dense_arm_north_smart.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 3 {
+        ctx.draw_model(r"assets/grug/models/block/me_dense_arm_south_smart.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 4 {
+        ctx.draw_model(r"assets/grug/models/block/me_dense_arm_west_smart.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 5 {
+        ctx.draw_model(r"assets/grug/models/block/me_dense_arm_east_smart.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    }
+}
+
+# The white covered sleeve a white glass cable draws over a machine connection.
+local _glass_stub_white(ctx: RenderContext, side: number) {
+    if side == 0 {
+        ctx.draw_model(r"assets/grug/models/block/me_glass_stub_down_white.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 1 {
+        ctx.draw_model(r"assets/grug/models/block/me_glass_stub_up_white.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 2 {
+        ctx.draw_model(r"assets/grug/models/block/me_glass_stub_north_white.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 3 {
+        ctx.draw_model(r"assets/grug/models/block/me_glass_stub_south_white.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 4 {
+        ctx.draw_model(r"assets/grug/models/block/me_glass_stub_west_white.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 5 {
+        ctx.draw_model(r"assets/grug/models/block/me_glass_stub_east_white.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    }
+}
+
+# The black covered sleeve a black glass cable draws over a machine connection.
+local _glass_stub_black(ctx: RenderContext, side: number) {
+    if side == 0 {
+        ctx.draw_model(r"assets/grug/models/block/me_glass_stub_down_black.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 1 {
+        ctx.draw_model(r"assets/grug/models/block/me_glass_stub_up_black.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 2 {
+        ctx.draw_model(r"assets/grug/models/block/me_glass_stub_north_black.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 3 {
+        ctx.draw_model(r"assets/grug/models/block/me_glass_stub_south_black.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 4 {
+        ctx.draw_model(r"assets/grug/models/block/me_glass_stub_west_black.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 5 {
+        ctx.draw_model(r"assets/grug/models/block/me_glass_stub_east_black.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    }
+}
+
+# The Fluix covered sleeve a Fluix glass cable draws over a machine connection.
+local _glass_stub_fluix(ctx: RenderContext, side: number) {
+    if side == 0 {
+        ctx.draw_model(r"assets/grug/models/block/me_glass_stub_down_fluix.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 1 {
+        ctx.draw_model(r"assets/grug/models/block/me_glass_stub_up_fluix.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 2 {
+        ctx.draw_model(r"assets/grug/models/block/me_glass_stub_north_fluix.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 3 {
+        ctx.draw_model(r"assets/grug/models/block/me_glass_stub_south_fluix.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 4 {
+        ctx.draw_model(r"assets/grug/models/block/me_glass_stub_west_fluix.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 5 {
+        ctx.draw_model(r"assets/grug/models/block/me_glass_stub_east_fluix.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    }
+}
+
+# The covered arm a dense or covered cable draws toward a covered neighbour.
+local _heavy_arm_covered(ctx: RenderContext, side: number) {
+    if side == 0 {
+        ctx.draw_model(r"assets/grug/models/block/me_dense_arm_down_covered.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 1 {
+        ctx.draw_model(r"assets/grug/models/block/me_dense_arm_up_covered.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 2 {
+        ctx.draw_model(r"assets/grug/models/block/me_dense_arm_north_covered.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 3 {
+        ctx.draw_model(r"assets/grug/models/block/me_dense_arm_south_covered.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 4 {
+        ctx.draw_model(r"assets/grug/models/block/me_dense_arm_west_covered.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 5 {
+        ctx.draw_model(r"assets/grug/models/block/me_dense_arm_east_covered.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    }
+}
+
+# The smart 5..11 sleeve a connection to a smart machine draws before its arm.
+local _heavy_stub_smart(ctx: RenderContext, side: number) {
+    if side == 0 {
+        ctx.draw_model(r"assets/grug/models/block/me_dense_stub_down_smart.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 1 {
+        ctx.draw_model(r"assets/grug/models/block/me_dense_stub_up_smart.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 2 {
+        ctx.draw_model(r"assets/grug/models/block/me_dense_stub_north_smart.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 3 {
+        ctx.draw_model(r"assets/grug/models/block/me_dense_stub_south_smart.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 4 {
+        ctx.draw_model(r"assets/grug/models/block/me_dense_stub_west_smart.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 5 {
+        ctx.draw_model(r"assets/grug/models/block/me_dense_stub_east_smart.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    }
+}
+
+# The covered 5..11 sleeve a connection to a covered machine draws before its arm.
+local _heavy_stub_covered(ctx: RenderContext, side: number) {
+    if side == 0 {
+        ctx.draw_model(r"assets/grug/models/block/me_dense_stub_down_covered.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 1 {
+        ctx.draw_model(r"assets/grug/models/block/me_dense_stub_up_covered.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 2 {
+        ctx.draw_model(r"assets/grug/models/block/me_dense_stub_north_covered.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 3 {
+        ctx.draw_model(r"assets/grug/models/block/me_dense_stub_south_covered.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 4 {
+        ctx.draw_model(r"assets/grug/models/block/me_dense_stub_west_covered.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 5 {
+        ctx.draw_model(r"assets/grug/models/block/me_dense_stub_east_covered.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    }
+}
+
+# PartTerminal's 2..14 panel on the side the part sits, and its 4..12 base behind it.
+local _draw_terminal(ctx: RenderContext, side: number) {
+    if side == 0 {
+        ctx.draw_model(r"assets/grug/models/block/me_terminal_down.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 1 {
+        ctx.draw_model(r"assets/grug/models/block/me_terminal_up.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 2 {
+        ctx.draw_model(r"assets/grug/models/block/me_terminal_north.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 3 {
+        ctx.draw_model(r"assets/grug/models/block/me_terminal_south.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 4 {
+        ctx.draw_model(r"assets/grug/models/block/me_terminal_west.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 5 {
+        ctx.draw_model(r"assets/grug/models/block/me_terminal_east.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    }
+}
+
+# PartQuartzFiber's 6..10 by 10..16 bridge to the block on the side the part sits.
+local _draw_fiber(ctx: RenderContext, side: number) {
+    if side == 0 {
+        ctx.draw_model(r"assets/grug/models/block/me_fiber_down.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 1 {
+        ctx.draw_model(r"assets/grug/models/block/me_fiber_up.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 2 {
+        ctx.draw_model(r"assets/grug/models/block/me_fiber_north.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 3 {
+        ctx.draw_model(r"assets/grug/models/block/me_fiber_south.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 4 {
+        ctx.draw_model(r"assets/grug/models/block/me_fiber_west.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 5 {
+        ctx.draw_model(r"assets/grug/models/block/me_fiber_east.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    }
+}
+
+# A neighbour bus's part on the side that faces this one, or its centre, read from its own saved list.
+local _other_part(entity: BlockEntity, side: number) bool {
+    index: number = 0
+    size: number = entity.get_saved_list_size("parts")
+    while index < size {
+        if entity.get_saved_list_number("parts", index, "side") == side {
+            return true
+        }
+        index = index + 1
+    }
+    return false
+}
+
+local _other_type(entity: BlockEntity, side: number) number {
+    index: number = 0
+    size: number = entity.get_saved_list_size("parts")
+    while index < size {
+        if entity.get_saved_list_number("parts", index, "side") == side {
+            return entity.get_saved_list_number("parts", index, "type")
+        }
+        index = index + 1
+    }
+    return -1
+}
+
+local _other_colour(entity: BlockEntity, side: number) number {
+    index: number = 0
+    size: number = entity.get_saved_list_size("parts")
+    while index < size {
+        if entity.get_saved_list_number("parts", index, "side") == side {
+            return entity.get_saved_list_number("parts", index, "colour")
+        }
+        index = index + 1
+    }
+    return 16
+}

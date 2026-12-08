@@ -14,10 +14,13 @@ export tick(ctx: TestTickContext) {
     x: number = Math.floor(origin.x())
     y: number = Math.floor(origin.y())
     z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
 
     if step == 0 {
         level.place_block(x, y, z, "grug:me_drive")
-        level.place_block(x + 1, y, z, "grug:me_glass_cable_white")
+        level.place_block(x + 1, y, z, "grug:me_cable_bus")
+        ctx.set_held_item(player, item(resource_location("grug:me_cable_glass_white")))
+        ctx.use_block(level, x + 1, y, z)
         level.place_block(x + 2, y, z, "grug:me_chest")
         step = 1
         ctx.not_done()
@@ -46,7 +49,9 @@ export tick(ctx: TestTickContext) {
         # A node that joins an existing grid has no id of its own, so the rebuild keeps the grid id the
         # nodes around it already point at (GridNode.updateState joins it to that grid).
         kept = id
-        level.place_block(x - 1, y, z, "grug:me_glass_cable_white")
+        level.place_block(x - 1, y, z, "grug:me_cable_bus")
+        ctx.set_held_item(player, item(resource_location("grug:me_cable_glass_white")))
+        ctx.use_block(level, x - 1, y, z)
         step = 2
         ctx.not_done()
     } else {

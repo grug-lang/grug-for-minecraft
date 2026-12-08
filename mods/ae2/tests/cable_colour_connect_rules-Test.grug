@@ -11,18 +11,33 @@ export tick(ctx: TestTickContext) {
     x: number = Math.floor(origin.x())
     y: number = Math.floor(origin.y())
     z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
 
     if step == 0 {
         # Two different colours side by side: AEColor.matches refuses the pair.
-        level.place_block(x, y, z, "grug:me_glass_cable_white")
-        level.place_block(x + 1, y, z, "grug:me_glass_cable_black")
+        level.place_block(x, y, z, "grug:me_cable_bus")
+        ctx.set_held_item(player, item(resource_location("grug:me_cable_glass_white")))
+        ctx.use_block(level, x, y, z)
+        level.place_block(x + 1, y, z, "grug:me_cable_bus")
+        ctx.set_held_item(player, item(resource_location("grug:me_cable_glass_black")))
+        ctx.use_block(level, x + 1, y, z)
         # A Fluix cable between a white and a black one: Transparent matches both.
-        level.place_block(x, y, z + 2, "grug:me_glass_cable_white")
-        level.place_block(x + 1, y, z + 2, "grug:me_glass_cable_fluix")
-        level.place_block(x + 2, y, z + 2, "grug:me_glass_cable_black")
+        level.place_block(x, y, z + 2, "grug:me_cable_bus")
+        ctx.set_held_item(player, item(resource_location("grug:me_cable_glass_white")))
+        ctx.use_block(level, x, y, z + 2)
+        level.place_block(x + 1, y, z + 2, "grug:me_cable_bus")
+        ctx.set_held_item(player, item(resource_location("grug:me_cable_glass_fluix")))
+        ctx.use_block(level, x + 1, y, z + 2)
+        level.place_block(x + 2, y, z + 2, "grug:me_cable_bus")
+        ctx.set_held_item(player, item(resource_location("grug:me_cable_glass_black")))
+        ctx.use_block(level, x + 2, y, z + 2)
         # Both capacities, read from the node records.
-        level.place_block(x, y, z + 4, "grug:me_glass_cable_white")
-        level.place_block(x + 2, y, z + 4, "grug:me_dense_cable_fluix")
+        level.place_block(x, y, z + 4, "grug:me_cable_bus")
+        ctx.set_held_item(player, item(resource_location("grug:me_cable_glass_white")))
+        ctx.use_block(level, x, y, z + 4)
+        level.place_block(x + 2, y, z + 4, "grug:me_cable_bus")
+        ctx.set_held_item(player, item(resource_location("grug:me_cable_dense_fluix")))
+        ctx.use_block(level, x + 2, y, z + 4)
         step = 1
         ctx.not_done()
     } else {

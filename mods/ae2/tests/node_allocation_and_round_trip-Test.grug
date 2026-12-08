@@ -18,10 +18,13 @@ export tick(ctx: TestTickContext) {
     x: number = Math.floor(origin.x())
     y: number = Math.floor(origin.y())
     z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
 
     if step == 0 {
         level.place_block(x, y, z, "grug:me_drive")
-        level.place_block(x + 1, y, z, "grug:me_glass_cable_white")
+        level.place_block(x + 1, y, z, "grug:me_cable_bus")
+        ctx.set_held_item(player, item(resource_location("grug:me_cable_glass_white")))
+        ctx.use_block(level, x + 1, y, z)
         level.place_block(x + 2, y, z, "grug:me_drive")
         step = 1
         ctx.not_done()
@@ -56,7 +59,9 @@ export tick(ctx: TestTickContext) {
         ctx.assert(store.get_list_number("nodes", cable_slot, "alive") == 0, "A broken cable should leave its node record dead.")
         ctx.assert(store.get_number(_at_key(store, level, x + 1, y, z)) == 0, "A broken cable should remove its position row.")
         ctx.assert(store.list_size("nodes") == 3, "Breaking a node should not remove its record.")
-        level.place_block(x + 1, y, z, "grug:me_glass_cable_white")
+        level.place_block(x + 1, y, z, "grug:me_cable_bus")
+        ctx.set_held_item(player, item(resource_location("grug:me_cable_glass_white")))
+        ctx.use_block(level, x + 1, y, z)
         ctx.assert(level.get_block_entity(x + 1, y, z).has(), "A placed cable should have a block entity.")
         step = 4
         ctx.not_done()

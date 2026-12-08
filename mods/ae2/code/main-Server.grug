@@ -8,7 +8,7 @@
 # or a new one on its first init and reuses the saved slot after that; a broken node's slot is
 # marked dead rather than removed, so the list stays bounded over a save and its indices stay
 # stable. A node record holds its position, its dimension, its channel class (controller,
-# require_channel, the colour, max_channels), its valid sides, its grid id, its assigned channels
+# the channels it requires, the colour, max_channels), its valid sides, its grid id, its channels
 # and whether it is active. The position of a live node is also a number row
 # "node/<dim>/<x>/<y>/<z>" holding its slot plus one, which is how a neighbour is found in one read,
 # as GridNode.findGridHost reads the tile entity beside it.
@@ -25,21 +25,22 @@
 # split or a merge therefore allocates a fresh id, which is Grid.remove's rule with the id standing
 # in for the Grid object. Rows of ids no longer used leave the store.
 # A grid row is the list "grid/<id>" with one record, and the "grids" list names the live ids. The
-# row holds the node count, the number of nodes that require a channel, the controller state, the
+# row holds the node count, the channels its nodes require, the controller state, the
 # channels in use, the channels by blocks, the power the channels draw, the boot countdown, the
 # energy grid's own stored power ("extra") and its power state. The controller state follows
 # ControllerValidator: only controller-to-controller connections are traversed, every controller of
 # the grid has to be reached, and the span on each axis has to stay below 7, which is ONLINE; any
 # other answer is CONFLICT and no controller is NO_CONTROLLER.
 # The channel numbers are the reference's. Without a controller the grid is ad hoc: it assigns the
-# number of requiring nodes when that is at most 8 and 0 otherwise, sets channelsByBlocks to
+# channels its nodes require when that is at most 8 and 0 otherwise, sets channelsByBlocks to
 # nodes * used and channelPowerUsage to that over 128, and every node, requiring or not, is given
 # that many channels (AdHocChannelUpdater). A conflict gives every node 0 and, as the reference
 # does, leaves channelsByBlocks and channelPowerUsage as the last rebuild set them. An online grid
 # routes every requiring node to the nearest controller (PathSegment's breadth-first walk), counts
 # two per hop for channelsByBlocks because a hop is a node and a connection, gives every node on a
-# route one channel, refuses a route that would overfill a node, and sets channelPowerUsage when the
-# boot finishes (PathGridCache.onUpdateTick). The controller itself carries no channel.
+# route as many channels as the machine needs, refuses a route that would overfill a node, and sets
+# channelPowerUsage when the boot finishes (PathGridCache.onUpdateTick). The controller itself
+# carries no channel.
 # Energy follows EnergyGridCache: a grid's idle draw is the sum of its nodes' idle power plus its
 # channel power, the grid takes that draw from its own extra and then from the energy cells of the
 # grid, and a cell pays on the next tick because the root cannot reach a block entity. A grid has
@@ -156,9 +157,7 @@ local _build_grid(store: Store, start: number, cid: number) {
     while store.list_size("work_nodes") > 0 {
         slot: number = _pop(store, "work_nodes")
         nodes = nodes + 1
-        if store.get_list_number("nodes", slot, "require") != 0 {
-            required = required + 1
-        }
+        required = required + store.get_list_number("nodes", slot, "require")
         if store.get_list_number("nodes", slot, "controller") != 0 {
             controllers = controllers + 1
             _push(store, "work_controllers", slot)
@@ -434,7 +433,7 @@ local _online_channels(store: Store, cid: number, key: string) {
             if store.get_list_number("nodes", index, "mark") == cid and store.get_list_number("nodes", index, "require") != 0 and d == distance {
                 if _route_fits(store, index) {
                     by_blocks = by_blocks + _take_route(store, index)
-                    in_use = in_use + 1
+                    in_use = in_use + store.get_list_number("nodes", index, "require")
                 }
             }
             index = index + 1
@@ -456,9 +455,10 @@ local _online_channels(store: Store, cid: number, key: string) {
 # Whether every node from this machine back to its controller still has a channel free. The
 # controller is not a hop, so the walk stops at distance 0.
 local _route_fits(store: Store, slot: number) bool {
+    need: number = store.get_list_number("nodes", slot, "require")
     hop: number = slot
     while hop >= 0 and store.get_list_number("nodes", hop, "dist") > 0 {
-        if store.get_list_number("nodes", hop, "chan_used") + 1 > store.get_list_number("nodes", hop, "max_channels") {
+        if store.get_list_number("nodes", hop, "chan_used") + need > store.get_list_number("nodes", hop, "max_channels") {
             return false
         }
         hop = store.get_list_number("nodes", hop, "parent")
@@ -469,11 +469,12 @@ local _route_fits(store: Store, slot: number) bool {
 # Counts the route of one machine, answering the channelsByBlocks it added: two for each hop's node
 # and connection.
 local _take_route(store: Store, slot: number) number {
+    need: number = store.get_list_number("nodes", slot, "require")
     by_blocks: number = 0
     hop: number = slot
     while hop >= 0 and store.get_list_number("nodes", hop, "dist") > 0 {
-        store.set_list_number("nodes", hop, "chan_used", store.get_list_number("nodes", hop, "chan_used") + 1)
-        by_blocks = by_blocks + 2
+        store.set_list_number("nodes", hop, "chan_used", store.get_list_number("nodes", hop, "chan_used") + need)
+        by_blocks = by_blocks + 2 * need
         hop = store.get_list_number("nodes", hop, "parent")
     }
     return by_blocks

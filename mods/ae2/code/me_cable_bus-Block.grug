@@ -1,0 +1,133 @@
+# BlockCableBus (#2439): the block a cable part and the parts on its six sides live in, as the
+# reference's BlockCableBus and CableBusContainer do. AEGlassMaterial with AEBaseBlock's default
+# hardness 2.2, and the block entity below. The reference draws every part from the bus's renderer,
+# so the block declares a custom render and its blockstate model is not drawn in the world.
+# A part is placed by right-clicking the bus while holding it: the block's use export reads the
+# item, checks the placement against CableBusContainer.canAddPart and appends the part to the block
+# entity's saved list. It marks the block entity for a re-registration rather than writing the node
+# itself, because the node's facts (its side mask, its channel count and the cable's colour) come
+# from the parts, and the block entity's tick owns that record. Every part this port registers can
+# be placed under a cable, so a cable only has to find the centre empty and a side part only its
+# own side, which is what canAddPart narrows to.
+# The reference places a part from the part item's own onItemUse, which grug has no entry for yet.
+# The bus itself is likewise placed by the loader milestone (#2438), so a phase-one test places the
+# block and then clicks it, and the block has no item of its own.
+export init(ctx: BlockInitContext) {
+    ctx.set_material("glass")
+    ctx.set_hardness(2.2)
+    ctx.set_block_entity(e"me_cable_bus_entity")
+    ctx.set_custom_render()
+    ctx.set_drops_nothing()
+}
+
+# A broken bus leaves the network at once rather than at the next scan. The game breaks the block
+# while its block entity still exists, so the saved slot and the store rows it wrote are readable
+# here: the slot is marked dead, its position row is removed and the graph is marked dirty, and the
+# root rebuilds the components a split leaves behind. A bus whose parts never made a cable has no
+# node and writes nothing.
+export on_break(world: Level, x: number, y: number, z: number) {
+    entity_opt: Option[BlockEntity] = world.get_block_entity(x, y, z)
+    if not entity_opt.has() {
+        return
+    }
+    entity: BlockEntity = entity_opt.unwrap()
+    slot_plus_one: number = entity.get_saved_number("node_slot")
+    if slot_plus_one == 0 {
+        return
+    }
+    store: Store = entity.get_store()
+    slot: number = slot_plus_one - 1
+    store.set_list_number("nodes", slot, "alive", 0)
+    store.set_list_number("nodes", slot, "channels", 0)
+    store.set_list_number("nodes", slot, "active", 0)
+    store.set_list_text("nodes", slot, "grid", "")
+    store.remove(_at_key(world.dimension(), x, y, z))
+    store.set_number("dirty", 1)
+}
+
+# A right-click with a part adds it on the clicked side, or as the centre cable. A click with
+# anything else is declined, so the held item is used as usual. A click that would put a part where
+# one already sits is consumed and changes nothing, as canAddPart refuses the placement and the
+# reference's item returns without placing anything.
+export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, player: Player) {
+    held: Option[Item] = player.get_held_item()
+    code: number = _held_part(held)
+    if code < 0 {
+        ctx.decline_use()
+        return
+    }
+    entity_opt: Option[BlockEntity] = world.get_block_entity(x, y, z)
+    if not entity_opt.has() {
+        ctx.decline_use()
+        return
+    }
+    entity: BlockEntity = entity_opt.unwrap()
+    type: number = Math.floor(code / 32.0)
+    colour: number = code - type * 32.0
+    side: number = 6
+    if type >= 4 {
+        side = ctx.get_face()
+    }
+    if _has_part(entity, side) {
+        return
+    }
+    index: number = entity.append_saved_list_record("parts")
+    entity.set_saved_list_number("parts", index, "side", side)
+    entity.set_saved_list_number("parts", index, "type", type)
+    entity.set_saved_list_number("parts", index, "colour", colour)
+    entity.set_saved_number("recheck", 1)
+    entity.redraw()
+    ctx.take_held_item()
+}
+
+# The part a held item places, packed as type times 32 plus its AEColor, or -1 for anything that is
+# not a part. The reference has one part item with a damage value per type and colour; grug's item
+# model has none, so each part and colour is its own item and this is the whole mapping.
+local _held_part(held: Option[Item]) number {
+    if not held.has() {
+        return -1
+    }
+    it: Item = held.unwrap()
+    if equals(it, item(resource_location("grug:me_cable_glass_white"))) {
+        return 0
+    } else if equals(it, item(resource_location("grug:me_cable_glass_black"))) {
+        return 15
+    } else if equals(it, item(resource_location("grug:me_cable_glass_fluix"))) {
+        return 16
+    } else if equals(it, item(resource_location("grug:me_cable_covered_fluix"))) {
+        return 48
+    } else if equals(it, item(resource_location("grug:me_cable_smart_fluix"))) {
+        return 80
+    } else if equals(it, item(resource_location("grug:me_cable_dense_fluix"))) {
+        return 112
+    } else if equals(it, item(resource_location("grug:me_quartz_fiber"))) {
+        return 144
+    } else if equals(it, item(resource_location("grug:me_terminal"))) {
+        return 176
+    }
+    return -1
+}
+
+# Whether a part already sits on a side, 6 being the centre.
+local _has_part(entity: BlockEntity, side: number) bool {
+    index: number = 0
+    size: number = entity.get_saved_list_size("parts")
+    while index < size {
+        if entity.get_saved_list_number("parts", index, "side") == side {
+            return true
+        }
+        index = index + 1
+    }
+    return false
+}
+
+local _at_key(dim: string, x: number, y: number, z: number) string {
+    key: string = String.concat("node/", dim)
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    return key
+}

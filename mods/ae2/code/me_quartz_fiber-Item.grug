@@ -1,0 +1,4 @@
+# The Quartz Fiber part (#2439): PartQuartzFiber, a side part that joins two grids without carrying a
+# channel (GridFlags.CANNOT_CARRY). Its inner proxy joins the cable's grid and its outer proxy the
+# other side; phase one registers one part, and the outer proxy is deferred with the bus's removal
+# rules.
