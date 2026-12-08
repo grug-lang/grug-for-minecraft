@@ -1,11 +1,19 @@
-# Sky Stone Chest (BlockSkyChest metadata 0): inert registration for wave one, so the recipes and the later
-# waves have a name to use. Its behaviour, GUI and renderer land in a later wave.
+# Sky Stone Chest (BlockSkyChest metadata 0, rv3-beta-6 #2439): Material.rock with hardness 50 and
+# blast resistance 150, a 36-slot TileSkyChest, and custom collision boxes. A meteorite's central
+# chest is this form; its loot comes from the meteorite placer, which has no host hook (section 14
+# of the map). The reference's chest texture and its opening lid are renderer work (wave seven).
 export init(ctx: BlockInitContext) {
     ctx.set_material("stone")
     ctx.set_hardness(50.0)
     ctx.set_explosion_resistance(30.0)
     ctx.set_inventory_size(36)
     ctx.set_shape()
+}
+
+# AEBaseTileBlock.breakBlock drops a tile entity's inventory through AEBaseTile.getDrops before the
+# block goes, so the chest's 36 slots spill out with the chest itself.
+export on_break(world: Level, x: number, y: number, z: number) {
+    drop_inventory(world, x, y, z)
 }
 
 # BlockSkyChest metadata 0: the boxes the reference's own class declares, made block-local.
