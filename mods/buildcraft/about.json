@@ -135,11 +135,6 @@
 					"tracking_issue": 2083
 				},
 				{
-					"what": "The Land Mark's red box and blue signal rays are drawn in the marker's `render_frame`, which the game asks for only while that block entity is in view, so an area wider than the screen loses the whole box once the mark standing at the origin is culled and each ray disappears once its own mark is, and nothing is drawn at all while the camera is inside a large marked area. The reference draws each laser as an `EntityBlock` whose bounds span it, so a laser stays drawn while any part of it is on screen.",
-					"why": "`mod_api.json`'s `render_frame` is asked for a block that is in view, and there is no call that draws while any part of a declared volume is visible and no way to declare render bounds larger than one block, so the frame pass cannot outlive its own block entity's culling. Drawing from the mark nearest the camera is not the fix, because both marks are behind the camera when a player stands inside the area the box encloses.",
-					"tracking_issue": 2453
-				},
-				{
 					"what": "The quarry's box stripes draw the reference's twelve edges at the same coordinates, but the live 1.2.5 capture differs from the reference mod's in 10 of 211,600 pixels, all one-pixel coverage differences at two stripe silhouette edges and a concave corner, so no golden is committed for the stripes and the drawing has no capture test.",
 					"why": "The reference leaves its laser entity's position as a double, casts the camera-relative position to float and adds 0.5 in the GL matrix, drawing the cube's -0.5 offset separately, while the frame pass casts the whole block-local vertex to float once and adds it to the translated position. That is one float ulp, about 0.0003 pixels, which flips a pixel whose centre sits within an ulp of an edge, and the smallest tolerance that would accept the capture is 17 percent, which allows 43 levels of change on every other pixel.",
 					"tracking_issue": 2470
