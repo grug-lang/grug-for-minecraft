@@ -56,6 +56,13 @@ class GrugBlockGeometryTest {
         } else if (GrugRenderPass.isOpen()) {
             GrugRenderPass.close();
         }
+        // A bounds pass with no block entity keeps a null answer for handle 0, and one left behind
+        // would be taken by the next test's pass instead of its own declaration. Drop whatever is
+        // kept: the handle check clears another entity's answer and a kept answer for entity 0 is
+        // taken here.
+        if (GrugRenderPass.hasKeptBounds(0, null)) {
+            GrugRenderPass.takeKeptBounds(null);
+        }
     }
 
     /** Takes what the run reported, which is the message the player would have been shown. */
@@ -139,7 +146,8 @@ class GrugBlockGeometryTest {
         // render_bounds() to ask, so nothing is declared and the pass closes as cleanly as a frame
         // pass does.
         assertNull(
-                GrugBlockGeometry.renderBounds(0, Grug.INVALID_GRUG_EXPORT_FN_ID, 1.0, 2.0, 3.0),
+                GrugBlockGeometry.renderBounds(
+                        0, null, Grug.INVALID_GRUG_EXPORT_FN_ID, 1.0, 2.0, 3.0),
                 "A block entity that was never created declares nothing.");
 
         assertFalse(

@@ -32,6 +32,15 @@ class GrugBlockFacesTest {
         synchronized (GrugErrors.runtimeErrorQueue) {
             GrugErrors.runtimeErrorQueue.clear();
         }
+        // A model that cannot be read stops the run through Grug.fatal, which leaves the fatal
+        // pending for the next export call on this thread. A test that passes that exception to
+        // assertThrows still leaves the pending copy behind, so clear it here rather than let it
+        // fail a later class that calls an export.
+        try {
+            GrugErrors.throwPendingFatal();
+        } catch (IllegalStateException expected) {
+            // The fatal the resolver provoked, cleared so it cannot outlive the test.
+        }
     }
 
     /** Writes the grug block model {@code name} into the test mod. */
