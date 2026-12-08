@@ -1,0 +1,121 @@
+# PartExportBus's crafting settings (#2439), from Applied Energistics 2 rv3-beta-6. doBusWork skips
+# the push when craftOnly() is true, and a crafting upgrade makes the bus ask its crafting grid for
+# the configured item instead of only reporting that nothing moved (MultiCraftingTracker.handle
+# Crafting). Phase one has no autocrafting grid, so the bus records the request in "craft_request"
+# for the wave that adds one, and a request stays open until that service answers it. With craft-only
+# off, the same bus pushes the planks that the network already holds.
+step: number = 0
+grid: string = ""
+node: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    store: Store = ctx.get_store()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_controller")
+        level.place_block(x + 1, y, z, "grug:me_cable_bus")
+        ctx.set_held_item(player, item(resource_location("grug:me_cable_glass_fluix")))
+        ctx.use_block(level, x + 1, y, z)
+        level.place_block(x + 1, y + 1, z, "grug:me_drive")
+        level.place_block(x + 1, y, z - 1, "minecraft:chest")
+        _part(ctx, player, level, x + 1, y, z, 2, "grug:me_export_bus")
+        drive: BlockEntity = level.get_block_entity(x + 1, y + 1, z).unwrap()
+        drive.set_item_in_slot(0, item(resource_location("grug:me_storage_cell_1k")), 1)
+        bag: Store = drive.get_item_stack_in_slot(0).unwrap().get_data()
+        bag.remove("rows")
+        row: number = bag.list_append("rows")
+        bag.set_list_item("rows", row, "item", item(resource_location("minecraft:oak_planks")))
+        bag.set_list_number("rows", row, "damage", 0)
+        bag.set_list_number("rows", row, "count", 5)
+        bus: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
+        _config(bus, 2, 0, "minecraft:oak_planks")
+        bus.set_saved_number("bus_rate_2", 5)
+        bus.set_saved_number("bus_timer_2", 4)
+        bus.set_saved_number("bus_crafting_2", 1)
+        bus.set_saved_number("bus_craft_only_2", 1)
+        step = 1
+        ctx.not_done()
+    } else if step == 1 {
+        node = _slot(store, level, x + 1, y, z)
+        if store.get_list_number("nodes", node, "active") == 0 {
+            ctx.not_done()
+        } else {
+            grid = store.get_list_text("nodes", node, "grid")
+            step = 2
+            ctx.not_done()
+        }
+    } else if step == 2 {
+        # Craft-only: a pass does not touch the chest, and it records one open request for the item.
+        if store.list_size("craft_request") == 0 {
+            ctx.not_done()
+        } else {
+            chest: BlockEntity = level.get_block_entity(x + 1, y, z - 1).unwrap()
+            ctx.assert(chest.count_item_in_inventory(item(resource_location("minecraft:oak_planks")), 0) == 0, "Craft-only should push nothing.")
+            ctx.assert(store.get_list_text("craft_request", 0, "grid") == grid, "The request should name the grid.")
+            ctx.assert(equals(store.get_list_item("craft_request", 0, "item").unwrap(), item(resource_location("minecraft:oak_planks"))), "The request should name the item.")
+            shop: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
+            shop.set_saved_number("bus_craft_only_2", 0)
+            step = 3
+            ctx.not_done()
+        }
+    } else {
+        chest: BlockEntity = level.get_block_entity(x + 1, y, z - 1).unwrap()
+        if chest.count_item_in_inventory(item(resource_location("minecraft:oak_planks")), 0) != 5 {
+            ctx.not_done()
+        } else {
+            ctx.assert(store.list_size("craft_request") == 1, "A second pass should not open a second request.")
+            cell: string = _cell(_slot(store, level, x + 1, y + 1, z))
+            ctx.assert(_count(store, cell, "minecraft:oak_planks") == 0, "The planks should have left the cell.")
+        }
+    }
+}
+
+local _config(bus: BlockEntity, side: number, slot: number, name: string) {
+    record: number = bus.append_saved_list_record("bus_config")
+    bus.set_saved_list_number("bus_config", record, "side", side)
+    bus.set_saved_list_number("bus_config", record, "slot", slot)
+    bus.set_saved_list_item("bus_config", record, item(resource_location(name)))
+    bus.set_saved_list_number("bus_config", record, "damage", 0)
+}
+
+local _part(ctx: TestTickContext, player: Player, level: Level, x: number, y: number, z: number, side: number, name: string) {
+    ctx.set_held_item(player, item(resource_location(name)))
+    ctx.use_block_face(level, x, y, z, side)
+}
+
+local _cell(at: number) string {
+    key: string = String.concat("cell/", String.from_number(at))
+    return String.concat(key, "/0")
+}
+
+local _count(store: Store, key: string, name: string) number {
+    total: number = 0
+    index: number = 0
+    count: number = store.list_size(key)
+    while index < count {
+        item_opt: Option[Item] = store.get_list_item(key, index, "item")
+        if item_opt.has() and equals(item_opt.unwrap(), item(resource_location(name))) {
+            total = total + store.get_list_number(key, index, "count")
+        }
+        index = index + 1
+    }
+    return total
+}
+
+local _slot(store: Store, level: Level, x: number, y: number, z: number) number {
+    dim: string = level.dimension()
+    key: string = String.concat("node/", dim)
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    return store.get_number(key) - 1
+}

@@ -1,0 +1,118 @@
+# The storage bus's GUI state (#2439), from Applied Energistics 2 rv3-beta-6. ContainerStorageBus lays
+# out seven rows of nine config slots, and PartStorageBus uses the first 18 plus 9 per capacity card
+# as the partition, so a config slot past that range is stored by the GUI but ignored. The container
+# also writes the access restriction, storage filter, priority and the upgrade counts, which
+# PartStorageBus reads from its own settings. Phase one has no screen, so a test writes the same rows
+# the container writes and reads them back through the bus.
+step: number = 0
+grid: string = ""
+node: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    store: Store = ctx.get_store()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_controller")
+        level.place_block(x + 1, y, z, "grug:me_cable_bus")
+        ctx.set_held_item(player, item(resource_location("grug:me_cable_glass_fluix")))
+        ctx.use_block(level, x + 1, y, z)
+        level.place_block(x + 1, y, z + 1, "minecraft:chest")
+        _part(ctx, player, level, x + 1, y, z, 3, "grug:me_storage_bus")
+        step = 1
+        ctx.not_done()
+    } else if step == 1 {
+        node = _slot(store, level, x + 1, y, z)
+        if store.get_number(_bus_key("bus_present", node, 3)) == 0 {
+            ctx.not_done()
+        } else {
+            bus: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
+            ctx.assert(bus.get_saved_number("bus_access_3") == 3, "A new bus should be read and write.")
+            ctx.assert(bus.get_saved_number("bus_filter_3") == 1, "A new bus should hide unextractable slots.")
+            ctx.assert(bus.get_saved_number("bus_priority_3") == 0, "A new bus should have priority 0.")
+            ctx.assert(bus.get_saved_number("bus_capacity_3") == 0, "A new bus should have no capacity card.")
+            ctx.assert(bus.get_saved_number("bus_inverter_3") == 0, "A new bus should have no inverter.")
+            # A config slot in the seventh row (slot 30) is kept, but with no capacity card the
+            # partition stops at slot 17, so the partition is still empty and accepts anything.
+            _config(bus, 3, 30, "minecraft:cobblestone")
+            grid = store.get_list_text("nodes", node, "grid")
+            _request(store, grid, "minecraft:dirt", 1, 0, 1)
+            step = 2
+            ctx.not_done()
+        }
+    } else if step == 2 {
+        ctx.assert(store.get_list_number("request_result", 0, "inserted") == 1, "A slot past the partition range should be ignored.")
+        # Two capacity cards grow the partition to 36 slots, so slot 30 now lists cobblestone.
+        bus: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
+        bus.set_saved_number("bus_capacity_3", 2)
+        _request(store, grid, "minecraft:dirt", 1, 0, 2)
+        step = 3
+        ctx.not_done()
+    } else if step == 3 {
+        ctx.assert(store.get_list_number("request_result", 0, "inserted") == 0, "The partition should now refuse dirt.")
+        ctx.assert(store.get_list_number(_bus_key("bus_cfg", node, 3), 0, "slot") == 30, "The config row should reach the root.")
+        _request(store, grid, "minecraft:cobblestone", 1, 0, 3)
+        step = 4
+        ctx.not_done()
+    } else if step == 4 {
+        ctx.assert(store.get_list_number("request_result", 0, "inserted") == 1, "The partition should accept its item.")
+        bus: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
+        bus.set_saved_number("bus_priority_3", 5)
+        step = 5
+        ctx.not_done()
+    } else {
+        if store.get_number(_bus_key("bus_priority", node, 3)) != 5 {
+            ctx.not_done()
+        } else {
+            ctx.assert(store.get_number(_bus_key("bus_capacity", node, 3)) == 2, "The capacity card should reach the root as a slot count.")
+            ctx.assert(store.get_number(_bus_key("bus_filter", node, 3)) == 1, "The storage filter should reach the root.")
+        }
+    }
+}
+
+local _config(bus: BlockEntity, side: number, slot: number, name: string) {
+    record: number = bus.append_saved_list_record("bus_config")
+    bus.set_saved_list_number("bus_config", record, "side", side)
+    bus.set_saved_list_number("bus_config", record, "slot", slot)
+    bus.set_saved_list_item("bus_config", record, item(resource_location(name)))
+    bus.set_saved_list_number("bus_config", record, "damage", 0)
+}
+
+local _part(ctx: TestTickContext, player: Player, level: Level, x: number, y: number, z: number, side: number, name: string) {
+    ctx.set_held_item(player, item(resource_location(name)))
+    ctx.use_block_face(level, x, y, z, side)
+}
+
+local _request(store: Store, id: string, name: string, count: number, extract: number, mark: number) {
+    at: number = store.list_append("request")
+    store.set_list_text("request", at, "grid", id)
+    store.set_list_item("request", at, "item", item(resource_location(name)))
+    store.set_list_number("request", at, "damage", 0)
+    store.set_list_number("request", at, "count", count)
+    store.set_list_number("request", at, "extract", extract)
+    store.set_list_number("request", at, "tag", mark)
+}
+
+local _bus_key(prefix: string, at: number, side: number) string {
+    key: string = String.concat(prefix, "/")
+    key = String.concat(key, String.from_number(at))
+    key = String.concat(key, "/")
+    return String.concat(key, String.from_number(side))
+}
+
+local _slot(store: Store, level: Level, x: number, y: number, z: number) number {
+    dim: string = level.dimension()
+    key: string = String.concat("node/", dim)
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    return store.get_number(key) - 1
+}

@@ -1,0 +1,122 @@
+# The item buses' redstone card (#2439), from Applied Energistics 2 rv3-beta-6. PartUpgradeable.
+# isSleeping applies a redstone card: IGNORE always runs, LOW_SIGNAL runs while the bus block carries
+# no signal, HIGH_SIGNAL while it does, and SIGNAL_PULSE waits for the rising edge that
+# PartSharedItemBus.onNeighborChanged answers with one direct doBusWork. The signal is the bus block's
+# own, which CableBusContainer.hasRedstone reads with isBlockIndirectlyGettingPowered. The host's
+# has_neighbor_signal is the same question, so a redstone torch under the bus turns a HIGH_SIGNAL
+# import bus on and its removal turns it off again.
+step: number = 0
+node: number = 0
+start_tick: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    store: Store = ctx.get_store()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_controller")
+        level.place_block(x + 1, y, z, "grug:me_cable_bus")
+        ctx.set_held_item(player, item(resource_location("grug:me_cable_glass_fluix")))
+        ctx.use_block(level, x + 1, y, z)
+        level.place_block(x + 1, y + 1, z, "grug:me_drive")
+        level.place_block(x + 1, y, z - 1, "minecraft:chest")
+        _part(ctx, player, level, x + 1, y, z, 2, "grug:me_import_bus")
+        drive: BlockEntity = level.get_block_entity(x + 1, y + 1, z).unwrap()
+        drive.set_item_in_slot(0, item(resource_location("grug:me_storage_cell_1k")), 1)
+        chest: BlockEntity = level.get_block_entity(x + 1, y, z - 1).unwrap()
+        chest.set_item_in_slot(0, item(resource_location("minecraft:oak_planks")), 10)
+        bus: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
+        bus.set_saved_number("bus_rate_2", 5)
+        bus.set_saved_number("bus_redstone_2", 1)
+        bus.set_saved_number("bus_redstone_mode_2", 2)
+        step = 1
+        ctx.not_done()
+    } else if step == 1 {
+        node = _slot(store, level, x + 1, y, z)
+        if store.get_list_number("nodes", node, "active") == 0 {
+            ctx.not_done()
+        } else {
+            start_tick = store.get_number("tick_no")
+            step = 2
+            ctx.not_done()
+        }
+    } else if step == 2 {
+        # HIGH_SIGNAL with no signal: several pass intervals go by and nothing moves.
+        if store.get_number("tick_no") - start_tick < 20 {
+            ctx.not_done()
+        } else {
+            chest: BlockEntity = level.get_block_entity(x + 1, y, z - 1).unwrap()
+            ctx.assert(chest.count_item_in_inventory(item(resource_location("minecraft:oak_planks")), 0) == 10, "An unpowered HIGH_SIGNAL bus should sleep.")
+            level.place_block(x + 1, y - 1, z, "minecraft:redstone_torch")
+            step = 3
+            ctx.not_done()
+        }
+    } else if step == 3 {
+        bus: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
+        if bus.get_saved_number("bus_signal_2") != 1 {
+            ctx.not_done()
+        } else {
+            step = 4
+            ctx.not_done()
+        }
+    } else if step == 4 {
+        chest: BlockEntity = level.get_block_entity(x + 1, y, z - 1).unwrap()
+        if chest.count_item_in_inventory(item(resource_location("minecraft:oak_planks")), 0) != 9 {
+            ctx.not_done()
+        } else {
+            ctx.assert(_count(store, _cell(_slot(store, level, x + 1, y + 1, z)), "minecraft:oak_planks") == 1, "A powered bus should import.")
+            level.place_block(x + 1, y - 1, z, "minecraft:air")
+            start_tick = store.get_number("tick_no")
+            step = 5
+            ctx.not_done()
+        }
+    } else {
+        if store.get_number("tick_no") - start_tick < 20 {
+            ctx.not_done()
+        } else {
+            chest: BlockEntity = level.get_block_entity(x + 1, y, z - 1).unwrap()
+            ctx.assert(chest.count_item_in_inventory(item(resource_location("minecraft:oak_planks")), 0) == 9, "Removing the signal should put the bus back to sleep.")
+        }
+    }
+}
+
+local _part(ctx: TestTickContext, player: Player, level: Level, x: number, y: number, z: number, side: number, name: string) {
+    ctx.set_held_item(player, item(resource_location(name)))
+    ctx.use_block_face(level, x, y, z, side)
+}
+
+local _cell(at: number) string {
+    key: string = String.concat("cell/", String.from_number(at))
+    return String.concat(key, "/0")
+}
+
+local _count(store: Store, key: string, name: string) number {
+    total: number = 0
+    index: number = 0
+    count: number = store.list_size(key)
+    while index < count {
+        item_opt: Option[Item] = store.get_list_item(key, index, "item")
+        if item_opt.has() and equals(item_opt.unwrap(), item(resource_location(name))) {
+            total = total + store.get_list_number(key, index, "count")
+        }
+        index = index + 1
+    }
+    return total
+}
+
+local _slot(store: Store, level: Level, x: number, y: number, z: number) number {
+    dim: string = level.dimension()
+    key: string = String.concat("node/", dim)
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    return store.get_number(key) - 1
+}

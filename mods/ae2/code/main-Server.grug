@@ -948,7 +948,10 @@ local _per_type(kb: number) number {
 }
 
 # The network item service's request loop. A request is one record of "request"; the root handles
-# one per pass and removes it, so a writer that appends several is answered in order.
+# one per pass and removes it, so a writer that appends several is answered in order. "request_result"
+# holds the last answer, which a test reads one tick later; a bus names its own request by tag and
+# reads "res_ext/<tag>", "res_ins/<tag>", "res_rem/<tag>" and "res_done/<tag>" instead, because
+# several buses can ask in the same tick and each has to find its own answer.
 local _service(store: Store) {
     while store.list_size("request") > 0 {
         grid: string = store.get_list_text("request", 0, "grid")
@@ -959,11 +962,13 @@ local _service(store: Store) {
         tag: number = store.get_list_number("request", 0, "tag")
         store.remove("request_result")
         store.list_append("request_result")
+        extracted: number = 0
+        inserted: number = 0
         if item_opt.has() and count > 0 {
             if extract != 0 {
-                store.set_list_number("request_result", 0, "extracted", _extract(store, grid, item_opt.unwrap(), damage, count))
+                extracted = _extract(store, grid, item_opt.unwrap(), damage, count)
+                store.set_list_number("request_result", 0, "extracted", extracted)
             } else {
-                inserted: number = 0
                 if not _nested_cell_refused(store, tag, item_opt.unwrap()) {
                     inserted = _insert(store, grid, item_opt.unwrap(), damage, count)
                 }
@@ -971,6 +976,10 @@ local _service(store: Store) {
                 store.set_list_number("request_result", 0, "remaining", count - inserted)
             }
         }
+        store.set_number(_res_key("res_ext", tag), extracted)
+        store.set_number(_res_key("res_ins", tag), inserted)
+        store.set_number(_res_key("res_rem", tag), count - inserted)
+        store.set_number(_res_key("res_done", tag), 1)
         store.remove(String.concat("request_items/", String.from_number(tag)))
         store.list_remove("request", 0)
     }
@@ -1018,9 +1027,10 @@ local _cell_kb(item: Item) number {
     return 0
 }
 
-# Inserts as much of the stack as the grid's cells take, answering the number taken. A cell receives
-# the part that fits and the next one receives the rest, which is CellInventory.injectItems over the
-# network's handlers.
+# Inserts as much of the stack as the grid's handlers take, answering the number taken. A cell
+# receives the part that fits and the next handler receives the rest, which is CellInventory.
+# injectItems over the network's handlers. A storage bus is a handler too: its share is the room its
+# published slots have, and it moves the items into the inventory beside it on its next tick.
 local _insert(store: Store, grid: string, item: Item, damage: number, count: number) number {
     _collect_cells(store, grid)
     remaining: number = count
@@ -1031,14 +1041,20 @@ local _insert(store: Store, grid: string, item: Item, damage: number, count: num
         }
         node: number = store.get_list_number("order", best, "node")
         slot: number = store.get_list_number("order", best, "slot")
+        kind: number = store.get_list_number("order", best, "kind")
         store.list_remove("order", best)
-        remaining = remaining - _insert_cell(store, node, slot, item, damage, remaining)
+        if kind == 1 {
+            remaining = remaining - _insert_bus(store, node, slot, item, damage, remaining)
+        } else {
+            remaining = remaining - _insert_cell(store, node, slot, item, damage, remaining)
+        }
     }
     return count - remaining
 }
 
-# The cells of one grid in the order the reference injects and extracts: the highest priority
-# first, then the node and cell slot order the machines were added in.
+# The handlers of one grid in the order the reference injects and extracts: the highest priority
+# first, then the node and slot order the machines were added in. A cell is one handler per installed
+# cell, and a storage bus is one handler per side when it is active and has an inventory beside it.
 local _collect_cells(store: Store, grid: string) {
     store.remove("order")
     node: number = 0
@@ -1053,9 +1069,23 @@ local _collect_cells(store: Store, grid: string) {
                     at: number = store.list_append("order")
                     store.set_list_number("order", at, "node", node)
                     store.set_list_number("order", at, "slot", offset + index)
+                    store.set_list_number("order", at, "kind", 0)
                     store.set_list_number("order", at, "priority", store.get_number(_priority_key(node)))
                 }
                 index = index + 1
+            }
+            if store.get_list_number("nodes", node, "active") != 0 {
+                side: number = 0
+                while side < 6 {
+                    if store.get_number(_bus_key("bus_present", node, side)) != 0 {
+                        at2: number = store.list_append("order")
+                        store.set_list_number("order", at2, "node", node)
+                        store.set_list_number("order", at2, "slot", side)
+                        store.set_list_number("order", at2, "kind", 1)
+                        store.set_list_number("order", at2, "priority", store.get_number(_bus_key("bus_priority", node, side)))
+                    }
+                    side = side + 1
+                }
             }
         }
         node = node + 1
@@ -1151,8 +1181,10 @@ local _insert_cell(store: Store, node: number, slot: number, item: Item, damage:
     return take
 }
 
-# Extracts from the grid's cells in the same priority order, answering how much was taken. A cell
-# gives what it holds of the item and the next one gives the rest, as NetworkInventoryHandler does.
+# Extracts from the grid's handlers in the same priority order, answering how much was taken. A
+# handler gives what it holds of the item and the next one gives the rest, as NetworkInventoryHandler
+# does. A storage bus gives what its published extractable slots hold and lets the bus remove them
+# from the inventory beside it on its next tick.
 local _extract(store: Store, grid: string, item: Item, damage: number, count: number) number {
     _collect_cells(store, grid)
     taken: number = 0
@@ -1163,8 +1195,13 @@ local _extract(store: Store, grid: string, item: Item, damage: number, count: nu
         }
         node: number = store.get_list_number("order", best, "node")
         slot: number = store.get_list_number("order", best, "slot")
+        kind: number = store.get_list_number("order", best, "kind")
         store.list_remove("order", best)
-        taken = taken + _extract_cell(store, node, slot, item, damage, count - taken)
+        if kind == 1 {
+            taken = taken + _extract_bus(store, node, slot, item, damage, count - taken)
+        } else {
+            taken = taken + _extract_cell(store, node, slot, item, damage, count - taken)
+        }
     }
     return taken
 }
@@ -1193,8 +1230,184 @@ local _extract_cell(store: Store, node: number, slot: number, item: Item, damage
     return 0
 }
 
-# The grid's item inventory: every cell's contents added up by item and damage, which is what a
-# terminal reads to show the network's items. It is rebuilt each tick from the published cells.
+# A storage bus's share of an insertion. MEInventoryHandler.canAccept gates it: a write access
+# restriction is required, a blacklist (the inverter upgrade) refuses a listed item, an empty
+# partition accepts anything, and a whitelist partition accepts only a listed item. The room is the
+# published insertable slots' room for this exact item and damage, which is what the bus's own bulk
+# insert will move into the chest. The move is queued for the bus to replay on its next tick.
+local _insert_bus(store: Store, node: number, side: number, item: Item, damage: number, count: number) number {
+    if not _bus_can_accept(store, node, side, item, damage) {
+        return 0
+    }
+    room: number = _bus_room(store, node, side, item, damage)
+    take: number = Math.min(count, room)
+    if take <= 0 {
+        return 0
+    }
+    _bus_op(store, node, side, 1, item, damage, take, 0)
+    return take
+}
+
+# A storage bus's share of an extraction. Only read access gates it: the partition does not filter
+# extraction and the visible list, as MEInventoryHandler.extractItems and getAvailableItems check
+# nothing but hasReadAccess. The rows it offers are its extractable slots, and the bus removes what
+# was taken from the chest on its next tick.
+local _extract_bus(store: Store, node: number, side: number, item: Item, damage: number, count: number) number {
+    if not _bus_readable(store, node, side) {
+        return 0
+    }
+    cells: string = _bus_key("bus_slots", node, side)
+    taken: number = 0
+    index: number = 0
+    rows: number = store.list_size(cells)
+    while index < rows and taken < count {
+        item_opt: Option[Item] = store.get_list_item(cells, index, "item")
+        if item_opt.has() and equals(item_opt.unwrap(), item) and store.get_list_number(cells, index, "damage") == damage and _bus_shows(store, node, side, index) {
+            stored: number = store.get_list_number(cells, index, "count")
+            give: number = Math.min(stored, count - taken)
+            if give > 0 {
+                _bus_op(store, node, side, 0, item, damage, give, store.get_list_number(cells, index, "slot"))
+                taken = taken + give
+            }
+        }
+        index = index + 1
+    }
+    return taken
+}
+
+# Whether a published slot is part of the bus's visible list. MEMonitorIInventory.onTick keeps a slot
+# whose item may not be extracted only when the storage filter is ALL; EXTRACTABLE_ONLY, the default,
+# hides it. Extraction walks the same list, so the filter gates extraction too.
+local _bus_shows(store: Store, node: number, side: number, index: number) bool {
+    if store.get_number(_bus_key("bus_filter", node, side)) == 0 {
+        return true
+    }
+    return store.get_list_number(_bus_key("bus_slots", node, side), index, "extract") != 0
+}
+
+# The room the published slots have for an item: the space left in every insertable slot that already
+# holds it, plus a whole stack in every insertable empty slot. `item_max_stack` is the host's own
+# limit, so a chest's room for planks and for a tool both come out right.
+local _bus_room(store: Store, node: number, side: number, item: Item, damage: number) number {
+    cells: string = _bus_key("bus_slots", node, side)
+    max: number = item_max_stack(item)
+    room: number = 0
+    index: number = 0
+    rows: number = store.list_size(cells)
+    while index < rows {
+        if store.get_list_number(cells, index, "insert") != 0 {
+            if store.get_list_number(cells, index, "has") == 0 {
+                room = room + max
+            } else {
+                item_opt: Option[Item] = store.get_list_item(cells, index, "item")
+                if item_opt.has() and equals(item_opt.unwrap(), item) and store.get_list_number(cells, index, "damage") == damage {
+                    stored: number = store.get_list_number(cells, index, "count")
+                    if stored < max {
+                        room = room + max - stored
+                    }
+                }
+            }
+        }
+        index = index + 1
+    }
+    return room
+}
+
+# MEInventoryHandler.canAccept for a storage bus.
+local _bus_can_accept(store: Store, node: number, side: number, item: Item, damage: number) bool {
+    if not _bus_writable(store, node, side) {
+        return false
+    }
+    listed: bool = _bus_listed(store, node, side, item, damage)
+    inverter: bool = store.get_number(_bus_key("bus_inverter", node, side)) != 0
+    if inverter and listed {
+        return false
+    }
+    if _bus_partition_empty(store, node, side) or inverter {
+        return true
+    }
+    return listed
+}
+
+# Whether the partition lists the item. The reference uses PrecisePriorityList, which compares item
+# and damage, over the first 18 plus 9 per capacity card config slots.
+local _bus_listed(store: Store, node: number, side: number, item: Item, damage: number) bool {
+    slots: number = _bus_partition_slots(store, node, side)
+    cells: string = _bus_key("bus_cfg", node, side)
+    index: number = 0
+    rows: number = store.list_size(cells)
+    while index < rows {
+        if store.get_list_number(cells, index, "slot") < slots {
+            item_opt: Option[Item] = store.get_list_item(cells, index, "item")
+            if item_opt.has() and equals(item_opt.unwrap(), item) and store.get_list_number(cells, index, "damage") == damage {
+                return true
+            }
+        }
+        index = index + 1
+    }
+    return false
+}
+
+# Whether the partition holds no item. PrecisePriorityList.isEmpty is false as soon as one configured
+# slot in range holds a stack.
+local _bus_partition_empty(store: Store, node: number, side: number) bool {
+    slots: number = _bus_partition_slots(store, node, side)
+    cells: string = _bus_key("bus_cfg", node, side)
+    index: number = 0
+    rows: number = store.list_size(cells)
+    while index < rows {
+        if store.get_list_number(cells, index, "slot") < slots {
+            item_opt: Option[Item] = store.get_list_item(cells, index, "item")
+            if item_opt.has() {
+                return false
+            }
+        }
+        index = index + 1
+    }
+    return true
+}
+
+local _bus_partition_slots(store: Store, node: number, side: number) number {
+    return 18 + store.get_number(_bus_key("bus_capacity", node, side)) * 9
+}
+
+local _bus_readable(store: Store, node: number, side: number) bool {
+    access: number = store.get_number(_bus_key("bus_access", node, side))
+    return access == 1 or access == 3
+}
+
+local _bus_writable(store: Store, node: number, side: number) bool {
+    access: number = store.get_number(_bus_key("bus_access", node, side))
+    return access == 2 or access == 3
+}
+
+# Queues one move for the bus to replay into the inventory beside it: insert 1 puts that many of the
+# item into the chest, insert 0 takes them out.
+local _bus_op(store: Store, node: number, side: number, insert: number, item: Item, damage: number, count: number, slot: number) {
+    key: string = _bus_key("bus_ops", node, side)
+    at: number = store.list_append(key)
+    store.set_list_number(key, at, "insert", insert)
+    store.set_list_item(key, at, "item", item)
+    store.set_list_number(key, at, "damage", damage)
+    store.set_list_number(key, at, "count", count)
+    store.set_list_number(key, at, "slot", slot)
+}
+
+local _bus_key(prefix: string, node: number, side: number) string {
+    key: string = String.concat(prefix, "/")
+    key = String.concat(key, String.from_number(node))
+    key = String.concat(key, "/")
+    return String.concat(key, String.from_number(side))
+}
+
+local _res_key(prefix: string, tag: number) string {
+    key: string = String.concat(prefix, "/")
+    return String.concat(key, String.from_number(tag))
+}
+
+# The grid's item inventory: every cell's contents and every readable storage bus's extractable
+# slots added up by item and damage, which is what a terminal reads to show the network's items. It
+# is rebuilt each tick from the published cells and bus slots.
 local _inventory(store: Store) {
     index: number = 0
     count: number = store.list_size("grids")
@@ -1213,8 +1426,33 @@ local _inventory(store: Store) {
                     _add_inventory(store, key, _cell_key(node, offset + cell))
                     cell = cell + 1
                 }
+                if store.get_list_number("nodes", node, "active") != 0 {
+                    side: number = 0
+                    while side < 6 {
+                        if store.get_number(_bus_key("bus_present", node, side)) != 0 and _bus_readable(store, node, side) {
+                            _add_bus_inventory(store, key, node, side)
+                        }
+                        side = side + 1
+                    }
+                }
             }
             node = node + 1
+        }
+        index = index + 1
+    }
+}
+
+# A storage bus's extractable slots added to the grid's item inventory, as MEMonitorIInventory's
+# getAvailableItems offers each extractable slot, with EXTRACTABLE_ONLY hiding the rest.
+local _add_bus_inventory(store: Store, key: string, node: number, side: number) {
+    cells: string = _bus_key("bus_slots", node, side)
+    index: number = 0
+    count: number = store.list_size(cells)
+    while index < count {
+        item_opt: Option[Item] = store.get_list_item(cells, index, "item")
+        stored: number = store.get_list_number(cells, index, "count")
+        if item_opt.has() and stored > 0 and _bus_shows(store, node, side, index) {
+            _add_inventory_row(store, key, item_opt.unwrap(), store.get_list_number(cells, index, "damage"), stored)
         }
         index = index + 1
     }

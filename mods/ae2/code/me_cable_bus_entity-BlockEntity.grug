@@ -42,6 +42,7 @@ export tick() {
         return
     }
     store.set_number(_idle_key(slot), _idle())
+    _tick_buses(store, slot)
 }
 
 # The node's record, rewritten from the parts. A cable claims a slot on its first registration and
@@ -89,9 +90,26 @@ local _register() {
     store.set_number("dirty", 1)
 }
 
-# The channels the side parts need: one for each terminal, and none for a quartz fiber, which cannot
+# The channels the side parts need: one for each terminal and one for each storage, import or export
+# bus (PartBasicState sets REQUIRE_CHANNEL for every part), and none for a quartz fiber, which cannot
 # carry a channel. A bus with two terminals therefore needs two channels on its own route.
 local _side_require() number {
+    count: number = 0
+    index: number = 0
+    size: number = me.get_saved_list_size("parts")
+    while index < size {
+        type: number = me.get_saved_list_number("parts", index, "type")
+        if me.get_saved_list_number("parts", index, "side") < 6 and (type == 5 or type == 6 or type == 7 or type == 8) {
+            count = count + 1
+        }
+        index = index + 1
+    }
+    return count
+}
+
+# The idle draw a part adds. Only a terminal draws anything, half a unit each (AbstractPartTerminal);
+# a bus draws none.
+local _idle() number {
     count: number = 0
     index: number = 0
     size: number = me.get_saved_list_size("parts")
@@ -101,11 +119,7 @@ local _side_require() number {
         }
         index = index + 1
     }
-    return count
-}
-
-local _idle() number {
-    return _side_require() * 0.5
+    return count * 0.5
 }
 
 # The valid-sides mask a cable with parts on some of its sides has: every side a part sits on is
@@ -816,4 +830,590 @@ local _other_colour(entity: BlockEntity, side: number) number {
         index = index + 1
     }
     return 16
+}
+
+# The three item buses on the sides of this cable. A storage bus exposes the inventory beside it to
+# the network, an import bus pulls from that inventory into the network and an export bus pushes from
+# the network into it. The root cannot reach a block entity, so a bus publishes what sits beside it
+# and the root answers its own item-service requests from that publication; a bus records the moves
+# the root decided in a queue it replays into the inventory on its next tick. The node must be active
+# for any bus work, as every one of the reference's parts reports an empty cell array while inactive.
+# A storage bus republishes every tick; an import or export bus also works on the TickTracker cadence
+# of its queue, and a pending move is finished on the very next tick whatever the rate.
+local _tick_buses(store: Store, slot: number) {
+    if store.get_list_number("nodes", slot, "active") == 0 {
+        return
+    }
+    grid: string = store.get_list_text("nodes", slot, "grid")
+    side: number = 0
+    while side < 6 {
+        type: number = _part_type(side)
+        if type == 6 {
+            _storage_bus(store, slot, side)
+        } else if type == 7 {
+            _import_bus(store, slot, side, grid)
+        } else if type == 8 {
+            _export_bus(store, slot, side, grid)
+        }
+        side = side + 1
+    }
+}
+
+# PartStorageBus.getInternalHandler. The bus publishes the flags and filter its GUI writes, replays
+# the moves the root queued last tick into the inventory beside it, and then republishes every slot:
+# its item, damage and count, whether the slot may be extracted from and whether it may be inserted
+# into. A bus with no adjacent inventory publishes no slots, so it never joins a grid's handlers.
+local _storage_bus(store: Store, node: number, side: number) {
+    _bus_flags(store, node, side)
+    _bus_config(store, node, side)
+    _bus_apply(store, node, side)
+    key: string = _bus_key("bus_slots", node, side)
+    store.remove(key)
+    target_opt: Option[BlockEntity] = _target(side)
+    if not target_opt.has() {
+        store.set_number(_bus_key("bus_present", node, side), 0)
+        return
+    }
+    store.set_number(_bus_key("bus_present", node, side), 1)
+    target: BlockEntity = target_opt.unwrap()
+    size: number = target.get_inventory_size()
+    store.set_number(_bus_key("bus_size", node, side), size)
+    index: number = 0
+    while index < size {
+        at: number = store.list_append(key)
+        store.set_list_number(key, at, "slot", index)
+        item_opt: Option[Item] = target.get_item_in_slot(index)
+        count: number = target.get_item_count_in_slot(index)
+        if item_opt.has() and count > 0 {
+            store.set_list_item(key, at, "item", item_opt.unwrap())
+            store.set_list_number(key, at, "damage", target.get_item_damage_in_slot(index))
+            store.set_list_number(key, at, "count", count)
+            store.set_list_number(key, at, "has", 1)
+        } else {
+            store.set_list_number(key, at, "damage", 0)
+            store.set_list_number(key, at, "count", 0)
+            store.set_list_number(key, at, "has", 0)
+        }
+        if target.is_slot_extractable(index) {
+            store.set_list_number(key, at, "extract", 1)
+        } else {
+            store.set_list_number(key, at, "extract", 0)
+        }
+        if target.is_slot_insertable(index) {
+            store.set_list_number(key, at, "insert", 1)
+        } else {
+            store.set_list_number(key, at, "insert", 0)
+        }
+        index = index + 1
+    }
+}
+
+# Replays the moves the root queued in "bus_ops/<node>/<side>" into the adjacent inventory, then
+# clears the queue. An insert op is a bulk insert through the host's own insert entry, which tops up
+# matching stacks and then empty slots. An extract op names its slot: the reference's adaptor takes
+# a stack out of a slot directly, so it can empty a slot its tile declares unextractable when the
+# storage filter is ALL, and `take_item_from_slot` is the host entry that does the same. The slot is
+# checked against the op's item first, because the chest may have changed under the bus.
+local _bus_apply(store: Store, node: number, side: number) {
+    ops: string = _bus_key("bus_ops", node, side)
+    target_opt: Option[BlockEntity] = _target(side)
+    index: number = 0
+    count: number = store.list_size(ops)
+    while index < count {
+        item_opt: Option[Item] = store.get_list_item(ops, index, "item")
+        amount: number = store.get_list_number(ops, index, "count")
+        if item_opt.has() and amount > 0 and target_opt.has() {
+            target: BlockEntity = target_opt.unwrap()
+            if store.get_list_number(ops, index, "insert") != 0 {
+                target.insert_item_into_inventory(item_opt.unwrap(), store.get_list_number(ops, index, "damage"), amount, _opposite(side), true)
+            } else {
+                slot: number = store.get_list_number(ops, index, "slot")
+                held: Option[Item] = target.get_item_in_slot(slot)
+                if held.has() and equals(held.unwrap(), item_opt.unwrap()) and target.get_item_damage_in_slot(slot) == store.get_list_number(ops, index, "damage") {
+                    target.take_item_from_slot(slot, amount)
+                }
+            }
+        }
+        index = index + 1
+    }
+    store.remove(ops)
+}
+
+# The flags the root reads for a storage bus: its access restriction, priority, capacity, fuzzy and
+# inverter upgrades, storage filter, crafting upgrade and redstone setting. The root uses access to
+# pick the read and write handlers, priority to order it beside the cells, and the inverter and
+# filter with the partition to decide canAccept, which only gates insertion.
+local _bus_flags(store: Store, node: number, side: number) {
+    store.set_number(_bus_key("bus_access", node, side), me.get_saved_number(_saved("bus_access", side)))
+    store.set_number(_bus_key("bus_priority", node, side), me.get_saved_number(_saved("bus_priority", side)))
+    store.set_number(_bus_key("bus_capacity", node, side), me.get_saved_number(_saved("bus_capacity", side)))
+    store.set_number(_bus_key("bus_fuzzy", node, side), me.get_saved_number(_saved("bus_fuzzy", side)))
+    store.set_number(_bus_key("bus_inverter", node, side), me.get_saved_number(_saved("bus_inverter", side)))
+    store.set_number(_bus_key("bus_filter", node, side), me.get_saved_number(_saved("bus_filter", side)))
+    store.set_number(_bus_key("bus_crafting", node, side), me.get_saved_number(_saved("bus_crafting", side)))
+    store.set_number(_bus_key("bus_speed", node, side), me.get_saved_number(_saved("bus_speed", side)))
+    store.set_number(_bus_key("bus_redstone", node, side), me.get_saved_number(_saved("bus_redstone", side)))
+}
+
+# The config inventory of one side, copied from the block entity's saved list "bus_config" into the
+# store so the root can read a storage bus's partition. A record names its side, its slot in the 63
+# slot config inventory, the item and its damage. The GUI writes these; phase one has no screen.
+local _bus_config(store: Store, node: number, side: number) {
+    key: string = _bus_key("bus_cfg", node, side)
+    store.remove(key)
+    index: number = 0
+    count: number = me.get_saved_list_size("bus_config")
+    while index < count {
+        if me.get_saved_list_number("bus_config", index, "side") == side {
+            item_opt: Option[Item] = me.get_saved_list_item("bus_config", index)
+            if item_opt.has() {
+                at: number = store.list_append(key)
+                store.set_list_number(key, at, "slot", me.get_saved_list_number("bus_config", index, "slot"))
+                store.set_list_item(key, at, "item", item_opt.unwrap())
+                store.set_list_number(key, at, "damage", me.get_saved_list_number("bus_config", index, "damage"))
+            }
+        }
+        index = index + 1
+    }
+}
+
+# PartImportBus, through PartSharedItemBus: return last tick's leftovers to the chest, then work on
+# the TickTracker cadence. A work that moved items speeds the rate by two, down to the minimum, and a
+# work that moved none slows it by one, up to the maximum, as TickManagerCache modulates the tracker.
+local _import_bus(store: Store, node: number, side: number, grid: string) {
+    _bus_return(store, side)
+    if not _target(side).has() {
+        return
+    }
+    wake: number = _bus_wake(store, side)
+    if wake == 0 {
+        return
+    }
+    if wake == 2 {
+        _import_work(store, side, grid)
+        me.set_saved_number(_saved("bus_timer", side), 1)
+        return
+    }
+    timer: number = me.get_saved_number(_saved("bus_timer", side)) + 1
+    rate: number = me.get_saved_number(_saved("bus_rate", side))
+    if timer < rate {
+        me.set_saved_number(_saved("bus_timer", side), timer)
+        return
+    }
+    me.set_saved_number(_saved("bus_timer", side), 0)
+    if _import_work(store, side, grid) {
+        rate = rate - 2
+        if rate < 5 {
+            rate = 5
+        }
+    } else {
+        rate = rate + 1
+        if rate > 40 {
+            rate = 40
+        }
+    }
+    me.set_saved_number(_saved("bus_rate", side), rate)
+}
+
+# One import pass, PartImportBus.doBusWork: take up to the configured amount from each configured
+# item in the available config slots, or from the adaptor's own inventory when no slot is configured,
+# and post an insert request for each. `calculateMaximumAmountToImport` caps one import at 64 and the
+# pass stops once it has moved `calculateItemsToSend`. The extraction happens here, so the chest is
+# already lighter when the root answers; the remainder comes back through `_bus_return`. A grid with
+# no cell and no writable storage bus takes nothing, so the bus leaves the chest alone rather than
+# pulling items it would only hand straight back.
+local _import_work(store: Store, side: number, grid: string) bool {
+    target_opt: Option[BlockEntity] = _target(side)
+    if not target_opt.has() {
+        return false
+    }
+    if not _grid_takes(store, grid) {
+        return false
+    }
+    target: BlockEntity = target_opt.unwrap()
+    speed: number = me.get_saved_number(_saved("bus_speed", side))
+    send: number = _items_to_send(speed)
+    capacity: number = me.get_saved_number(_saved("bus_capacity", side))
+    slots: number = _available_slots(capacity)
+    remaining: number = send
+    configured: bool = false
+    index: number = 0
+    count: number = me.get_saved_list_size("bus_config")
+    while index < count and remaining > 0 {
+        if me.get_saved_list_number("bus_config", index, "side") == side {
+            slot: number = me.get_saved_list_number("bus_config", index, "slot")
+            item_opt: Option[Item] = me.get_saved_list_item("bus_config", index)
+            if slot >= 0 and slot < slots and item_opt.has() {
+                configured = true
+                damage: number = me.get_saved_list_number("bus_config", index, "damage")
+                while remaining > 0 {
+                    want: number = Math.min(remaining, 64)
+                    took: number = target.extract_item_from_inventory(item_opt.unwrap(), damage, want)
+                    if took <= 0 {
+                        break
+                    }
+                    _post_request(store, grid, side, item_opt.unwrap(), damage, took, 0, 1)
+                    remaining = remaining - took
+                }
+            }
+        }
+        index = index + 1
+    }
+    if configured {
+        return remaining < send
+    }
+    progress: bool = true
+    while remaining > 0 and progress {
+        progress = false
+        slot2: number = 0
+        size: number = target.get_inventory_size()
+        while slot2 < size and remaining > 0 {
+            if target.is_slot_extractable(slot2) {
+                item_opt2: Option[Item] = target.get_item_in_slot(slot2)
+                count2: number = target.get_item_count_in_slot(slot2)
+                if item_opt2.has() and count2 > 0 {
+                    damage2: number = target.get_item_damage_in_slot(slot2)
+                    want2: number = Math.min(remaining, 64)
+                    took2: number = target.extract_item_from_inventory(item_opt2.unwrap(), damage2, want2)
+                    if took2 > 0 {
+                        _post_request(store, grid, side, item_opt2.unwrap(), damage2, took2, 0, 1)
+                        remaining = remaining - took2
+                        progress = true
+                    }
+                }
+            }
+            slot2 = slot2 + 1
+        }
+    }
+    return remaining < send
+}
+
+# Returns every answered import to the chest. The root wrote "res_done/<tag>" and "res_rem/<tag>"
+# when it answered the insert request, so the bus waits for its own tag and adds the remainder back.
+# The reference returns a failed stack the same way and drops one the chest cannot take either. One
+# work pass can post several requests, so this walks all of them rather than one per tick.
+local _bus_return(store: Store, side: number) {
+    while true {
+        index: number = _done_record(store, side, 1)
+        if index < 0 {
+            break
+        }
+        tag: number = me.get_saved_list_number("bus_pending", index, "tag")
+        remaining: number = store.get_number(_res_key("res_rem", tag))
+        item_opt: Option[Item] = me.get_saved_list_item("bus_pending", index)
+        if remaining > 0 and item_opt.has() {
+            target_opt: Option[BlockEntity] = _target(side)
+            if target_opt.has() {
+                target_opt.unwrap().insert_item_into_inventory(item_opt.unwrap(), me.get_saved_list_number("bus_pending", index, "damage"), remaining, _opposite(side), true)
+            }
+        }
+        me.remove_saved_list_record("bus_pending", index)
+    }
+}
+
+# PartExportBus, on the same cadence. It inserts the amount the network actually gave last tick into
+# the chest, then works: for the first configured item that still fits, it simulates an add to the
+# chest, posts an extract of what fits and waits for the answer. The craft-only and crafting-card
+# paths of the reference need the autocrafting grid, so phase one only stores their settings.
+local _export_bus(store: Store, node: number, side: number, grid: string) {
+    _export_apply(store, side)
+    if not _target(side).has() {
+        return
+    }
+    wake: number = _bus_wake(store, side)
+    if wake == 0 {
+        return
+    }
+    if wake == 2 {
+        _export_work(store, side, grid)
+        me.set_saved_number(_saved("bus_timer", side), 1)
+        return
+    }
+    timer: number = me.get_saved_number(_saved("bus_timer", side)) + 1
+    rate: number = me.get_saved_number(_saved("bus_rate", side))
+    if timer < rate {
+        me.set_saved_number(_saved("bus_timer", side), timer)
+        return
+    }
+    me.set_saved_number(_saved("bus_timer", side), 0)
+    if _export_work(store, side, grid) {
+        rate = rate - 2
+        if rate < 5 {
+            rate = 5
+        }
+    } else {
+        rate = rate + 1
+        if rate > 60 {
+            rate = 60
+        }
+    }
+    me.set_saved_number(_saved("bus_rate", side), rate)
+}
+
+# One export pass: the first configured item that the chest has room for, up to the configured
+# amount, is taken from the network. A chest with no room returns no fit, so nothing is extracted and
+# the network keeps its count. Craft-only suppresses the push, as `craftOnly()` does. With a crafting
+# card and nothing to push, the reference asks its crafting grid for the item; phase one records that
+# request for the autocrafting wave, one open row per grid, item and damage.
+local _export_work(store: Store, side: number, grid: string) bool {
+    target_opt: Option[BlockEntity] = _target(side)
+    if not target_opt.has() {
+        return false
+    }
+    target: BlockEntity = target_opt.unwrap()
+    speed: number = me.get_saved_number(_saved("bus_speed", side))
+    send: number = _items_to_send(speed)
+    capacity: number = me.get_saved_number(_saved("bus_capacity", side))
+    slots: number = _available_slots(capacity)
+    craft_only: number = me.get_saved_number(_saved("bus_craft_only", side))
+    crafting: number = me.get_saved_number(_saved("bus_crafting", side))
+    index: number = 0
+    count: number = me.get_saved_list_size("bus_config")
+    while index < count {
+        if me.get_saved_list_number("bus_config", index, "side") == side {
+            slot: number = me.get_saved_list_number("bus_config", index, "slot")
+            item_opt: Option[Item] = me.get_saved_list_item("bus_config", index)
+            if slot >= 0 and slot < slots and item_opt.has() {
+                damage: number = me.get_saved_list_number("bus_config", index, "damage")
+                if craft_only == 0 {
+                    fits: number = target.insert_item_into_inventory(item_opt.unwrap(), damage, send, _opposite(side), false)
+                    if fits > 0 {
+                        _post_request(store, grid, side, item_opt.unwrap(), damage, fits, 1, 2)
+                        return true
+                    }
+                }
+                if crafting > 0 {
+                    _craft_request(store, grid, side, item_opt.unwrap(), damage, send)
+                    return true
+                }
+            }
+        }
+        index = index + 1
+    }
+    return false
+}
+
+# Records one open autocrafting request for the item, unless one is already open. The reference's
+# MultiCraftingTracker keeps a link per config slot, so a request is only made while none is pending.
+local _craft_request(store: Store, grid: string, side: number, item: Item, damage: number, count: number) {
+    index: number = 0
+    rows: number = store.list_size("craft_request")
+    while index < rows {
+        item_opt: Option[Item] = store.get_list_item("craft_request", index, "item")
+        if store.get_list_text("craft_request", index, "grid") == grid and item_opt.has() and equals(item_opt.unwrap(), item) and store.get_list_number("craft_request", index, "damage") == damage {
+            return
+        }
+        index = index + 1
+    }
+    at: number = store.list_append("craft_request")
+    store.set_list_text("craft_request", at, "grid", grid)
+    store.set_list_item("craft_request", at, "item", item)
+    store.set_list_number("craft_request", at, "damage", damage)
+    store.set_list_number("craft_request", at, "count", count)
+    store.set_list_number("craft_request", at, "bus_side", side)
+}
+
+# PartUpgradeable.isSleeping and PartSharedItemBus.onNeighborChanged. A bus with no redstone card
+# always works. With one, IGNORE always works, LOW_SIGNAL works while the bus block carries no
+# signal, HIGH_SIGNAL while it does, and SIGNAL_PULSE only on the tick the signal rises, where the
+# reference calls doBusWork directly. The answer is 1 for a scheduled work tick, 2 for a pulse and 0
+# to sleep; the signal is remembered so the pulse sees its edge.
+local _bus_wake(store: Store, side: number) number {
+    pos: BlockPos = me.block_pos()
+    centre: Vec3 = pos.center()
+    x: number = Math.floor(centre.x())
+    y: number = Math.floor(centre.y())
+    z: number = Math.floor(centre.z())
+    current: number = 0
+    if me.level().has_neighbor_signal(x, y, z) {
+        current = 1
+    }
+    last: number = me.get_saved_number(_saved("bus_signal", side))
+    me.set_saved_number(_saved("bus_signal", side), current)
+    if me.get_saved_number(_saved("bus_redstone", side)) <= 0 {
+        return 1
+    }
+    mode: number = me.get_saved_number(_saved("bus_redstone_mode", side))
+    if mode == 1 {
+        if current == 0 {
+            return 1
+        }
+        return 0
+    }
+    if mode == 2 {
+        if current == 1 {
+            return 1
+        }
+        return 0
+    }
+    if mode == 3 and last == 0 and current == 1 {
+        return 2
+    }
+    return 0
+}
+
+# Inserts the amounts the network gave for the exports answered since the last pass into the chest.
+# The simulate said the chest had room, so a chest that changed under the bus can drop a remainder,
+# as the reference's addItems answer is dropped too.
+local _export_apply(store: Store, side: number) {
+    while true {
+        index: number = _done_record(store, side, 2)
+        if index < 0 {
+            break
+        }
+        tag: number = me.get_saved_list_number("bus_pending", index, "tag")
+        got: number = store.get_number(_res_key("res_ext", tag))
+        item_opt: Option[Item] = me.get_saved_list_item("bus_pending", index)
+        if got > 0 and item_opt.has() {
+            target_opt: Option[BlockEntity] = _target(side)
+            if target_opt.has() {
+                target_opt.unwrap().insert_item_into_inventory(item_opt.unwrap(), me.get_saved_list_number("bus_pending", index, "damage"), got, _opposite(side), true)
+            }
+        }
+        me.remove_saved_list_record("bus_pending", index)
+    }
+}
+
+# Posts one item-service request and remembers it on the block entity, so the answer can be matched
+# by tag and finished on the next tick. Mode 1 is an import that may hand items back and mode 2 an
+# export that moves what was extracted into the chest.
+local _post_request(store: Store, grid: string, side: number, item: Item, damage: number, count: number, extract: number, mode: number) {
+    tag: number = store.get_number("next_tag") + 1
+    store.set_number("next_tag", tag)
+    at: number = store.list_append("request")
+    store.set_list_text("request", at, "grid", grid)
+    store.set_list_item("request", at, "item", item)
+    store.set_list_number("request", at, "damage", damage)
+    store.set_list_number("request", at, "count", count)
+    store.set_list_number("request", at, "extract", extract)
+    store.set_list_number("request", at, "tag", tag)
+    record: number = me.append_saved_list_record("bus_pending")
+    me.set_saved_list_number("bus_pending", record, "side", side)
+    me.set_saved_list_number("bus_pending", record, "tag", tag)
+    me.set_saved_list_number("bus_pending", record, "mode", mode)
+    me.set_saved_list_item("bus_pending", record, item)
+    me.set_saved_list_number("bus_pending", record, "damage", damage)
+    me.set_saved_list_number("bus_pending", record, "count", count)
+}
+
+# The index of the first pending record of this side and mode whose request the root has answered,
+# or -1. A record is posted by `_post_request` and removed once its result has been used; the root
+# answers every request of a tick in one pass, so the answered ones are a prefix.
+local _done_record(store: Store, side: number, mode: number) number {
+    index: number = 0
+    count: number = me.get_saved_list_size("bus_pending")
+    while index < count {
+        if me.get_saved_list_number("bus_pending", index, "side") == side and me.get_saved_list_number("bus_pending", index, "mode") == mode {
+            tag: number = me.get_saved_list_number("bus_pending", index, "tag")
+            if store.get_number(_res_key("res_done", tag)) != 0 {
+                return index
+            }
+        }
+        index = index + 1
+    }
+    return -1
+}
+
+# Whether the grid holds a handler that could take an item: a storage cell, or a storage bus whose
+# access allows writing. The import bus uses it to leave a chest alone when there is nowhere for the
+# items to go, which is what keeps an empty network from pulling and immediately handing them back.
+local _grid_takes(store: Store, grid: string) bool {
+    node: number = 0
+    count: number = store.list_size("nodes")
+    while node < count {
+        if store.get_list_number("nodes", node, "alive") != 0 and store.get_list_number("nodes", node, "loaded") != 0 and store.get_list_text("nodes", node, "grid") == grid {
+            slots: number = store.get_list_number("nodes", node, "cell_slots")
+            offset: number = store.get_list_number("nodes", node, "cell_offset")
+            index: number = 0
+            while index < slots {
+                if store.get_number(_kb_key(node, offset + index)) > 0 {
+                    return true
+                }
+                index = index + 1
+            }
+            side: number = 0
+            while side < 6 {
+                access: number = store.get_number(_bus_key("bus_access", node, side))
+                if store.get_number(_bus_key("bus_present", node, side)) != 0 and (access == 2 or access == 3) {
+                    return true
+                }
+                side = side + 1
+            }
+        }
+        node = node + 1
+    }
+    return false
+}
+
+# The block entity on the side a part faces, if the world has one there.
+local _target(side: number) Option[BlockEntity] {
+    pos: BlockPos = me.block_pos()
+    centre: Vec3 = pos.center()
+    x: number = Math.floor(centre.x())
+    y: number = Math.floor(centre.y())
+    z: number = Math.floor(centre.z())
+    if side == 0 {
+        y = y - 1
+    } else if side == 1 {
+        y = y + 1
+    } else if side == 2 {
+        z = z - 1
+    } else if side == 3 {
+        z = z + 1
+    } else if side == 4 {
+        x = x - 1
+    } else {
+        x = x + 1
+    }
+    return me.level().get_block_entity(x, y, z)
+}
+
+# calculateItemsToSend: 1, 8, 32, 64 and 96 items for zero to four speed cards.
+local _items_to_send(speed: number) number {
+    if speed <= 0 {
+        return 1
+    }
+    if speed == 1 {
+        return 8
+    }
+    if speed == 2 {
+        return 32
+    }
+    if speed == 3 {
+        return 64
+    }
+    return 96
+}
+
+# availableSlots: the first config slot always, and four more per capacity card, up to the nine the
+# config inventory has.
+local _available_slots(capacity: number) number {
+    slots: number = 1 + capacity * 4
+    if slots > 9 {
+        return 9
+    }
+    return slots
+}
+
+local _bus_key(prefix: string, node: number, side: number) string {
+    key: string = String.concat(prefix, "/")
+    key = String.concat(key, String.from_number(node))
+    key = String.concat(key, "/")
+    return String.concat(key, String.from_number(side))
+}
+
+local _res_key(prefix: string, tag: number) string {
+    key: string = String.concat(prefix, "/")
+    return String.concat(key, String.from_number(tag))
+}
+
+local _saved(prefix: string, side: number) string {
+    key: string = String.concat(prefix, "_")
+    return String.concat(key, String.from_number(side))
+}
+
+local _kb_key(node: number, slot: number) string {
+    key: string = String.concat("cell_kb/", String.from_number(node))
+    key = String.concat(key, "/")
+    return String.concat(key, String.from_number(slot))
 }
