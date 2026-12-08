@@ -49,6 +49,26 @@ class GrugBootOnlyTest {
     }
 
     @Test
+    void aPlatformThatTrapsTheExitStillPrintsTheLineAndCarriesOn() {
+        // Forge 1.7.10's FMLSecurityManager refuses System.exit from a mod constructor, and its
+        // exception is a fatal load error. The line is printed before the attempt, so the run must
+        // carry on and the harness end the game on that line (#2438).
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        List<Integer> exits = new ArrayList<>();
+
+        GrugBootOnly.finish(
+                name -> "1",
+                new PrintStream(out),
+                status -> {
+                    exits.add(status);
+                    throw new SecurityException("the platform traps the exit");
+                });
+
+        assertEquals("[GRUG CI] GRUG LOADED" + System.lineSeparator(), out.toString());
+        assertEquals(List.of(0), exits);
+    }
+
+    @Test
     void theRealEnvironmentOfATestRunAsksForNothing() {
         // Ending this JVM would end the test run, so this only holds while the variable is unset.
         assertNull(System.getenv("GRUG_CI_BOOT_ONLY"));

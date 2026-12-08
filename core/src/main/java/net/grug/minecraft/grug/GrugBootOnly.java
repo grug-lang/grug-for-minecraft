@@ -13,9 +13,12 @@ import java.util.function.IntConsumer;
  * <p>When {@code GRUG_CI_BOOT_ONLY} is set to a non-empty value, the game stops with status 0 right
  * after the mods have compiled, having printed {@link #MESSAGE}, which run-loader.sh looks for. By
  * then the native has loaded, the VM has started and the mods directory has been read, which is
- * everything specific to grug on the platform, and it happens before the game opens a window. An
- * empty value is not a request: a workflow's {@code env:} cannot leave a variable out for one
- * matrix entry, so every other loader's job would otherwise stop before its suite (#2438).
+ * everything specific to grug on the platform, and it happens before the game opens a window. The
+ * line is printed before the exit is attempted, and a platform that refuses the exit from a mod
+ * constructor (Forge 1.7.10's FMLSecurityManager traps it and turns it into a fatal load error)
+ * carries on instead, with the harness ending the game on the line. An empty value is not a
+ * request: a workflow's {@code env:} cannot leave a variable out for one matrix entry, so every
+ * other loader's job would otherwise stop before its suite (#2438).
  */
 final class GrugBootOnly {
     /** The line run-loader.sh waits for in a boot-only run. */
@@ -37,6 +40,13 @@ final class GrugBootOnly {
         GrugCoverage.recordBootIfConfigured();
         out.println(MESSAGE);
         out.flush();
-        exit.accept(0);
+        try {
+            exit.accept(0);
+        } catch (SecurityException vetoed) {
+            // A platform may refuse System.exit from a mod constructor: Forge 1.7.10's
+            // FMLSecurityManager traps it, and the exception becomes a fatal load error. The line
+            // above is already printed, so the run's harness ends the game on it; carrying on is
+            // what a boot-only run wants, and the trap must not turn the pass into a crash (#2438).
+        }
     }
 }

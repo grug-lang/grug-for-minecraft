@@ -675,7 +675,19 @@ while :; do
     # caught by the checks below.
     if [ -n "${GRUG_CI_BOOT_ONLY:-}" ] && grep -q -F "$GRUG_LOADED_MSG" "$LOG_FILE"; then status=success; break; fi
     if game_log_grep -q "FAIL "; then status=failed; break; fi
-    if game_log_grep -q -E "$crash_re"; then status=crashed; break; fi
+    if game_log_grep -q -E "$crash_re"; then
+      # Gradle forwards the game's output in batches, so the batch that lands between this poll's
+      # boot check above and this one can hold both the line that ends a boot-only run and the
+      # crash line: the 1.7.10-forge Windows leg printed GRUG LOADED and FML's trapped System.exit
+      # in one batch (#2438). Read the log again here, so a boot-only run whose line arrived in
+      # that batch is still the pass it is, and a crash before the line stays a crash.
+      if [ -n "${GRUG_CI_BOOT_ONLY:-}" ] && grep -q -F "$GRUG_LOADED_MSG" "$LOG_FILE"; then
+        status=success
+      else
+        status=crashed
+      fi
+      break
+    fi
     # Checked before the liveness test below, because a Rust panic is written to the log a moment
     # before the process dies: on the poll that sees both, the liveness test would report a bare
     # "exited" and the panic, which is the whole diagnosis, would go unread.

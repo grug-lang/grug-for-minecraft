@@ -377,6 +377,41 @@ class RunLoaderTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertNotIn("build/game process exited", result.stderr)
 
+    def test_boot_only_line_that_arrives_in_the_same_batch_as_a_crash_succeeds(self):
+        # Gradle forwards the game's output in batches, so one poll can read the file before the
+        # batch lands and the next check after it, with the boot-only line and the crash line in
+        # that one batch. That is what the 1.7.10-forge Windows leg of #2438 hit: GRUG LOADED and
+        # FML's trapped System.exit reached the log together, and the poll reported the crash
+        # although the line it waits for was in the file by the time it read it. The grep shim
+        # appends both lines when the poll asks its first crash question, after the boot-only check
+        # of that poll has already missed them.
+        log = self.tmp / "loaders" / "fake-loader" / "run" / "ci-run-loader.log"
+        shim = self.tmp / "shim"
+        shim.mkdir()
+        grep = shim / "grep"
+        grep.write_text(
+            "#!/usr/bin/env bash\n"
+            '/usr/bin/grep "$@"; status=$?\n'
+            f'case "$*" in *"FAIL "*) '
+            f"printf '%s\\n' '[GRUG CI] GRUG LOADED' 'Game crashed! Crash report saved to: x'"
+            f' >>"{log}" ;; esac\n'
+            "exit $status\n"
+        )
+        grep.chmod(0o755)
+
+        result = self.run_script(
+            "> Task :loaders:fake-loader:runClient\n",
+            0,
+            {
+                "GRUG_CI_BOOT_ONLY": "1",
+                "PATH": f"{shim}:/usr/bin:/bin:/usr/local/bin",
+            },
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("loaded grug. The tests were not run", result.stdout)
+        self.assertNotIn("crashed", result.stderr)
+
     def test_boot_only_still_fails_a_crash_before_grug_has_loaded(self):
         crash = "Broken grug invariant: no native\n"
 
