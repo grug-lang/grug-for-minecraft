@@ -8757,15 +8757,14 @@ static bool mod_screen_click(double x, double y, double button) {
         struct owned_widget* w = s->widgets[i];
         if (!w->visible || !w->active || !widget_contains(w, x, y)) continue;
         uint64_t handle = w->handle;
-        switch (w->kind) {  // SMOKETEST_EXCL_BRANCH@2026-12-07T01:53Z: every widget's kind is set from the five declared kinds, so the switch has no other case to take
-        case WK_BUTTON:
+        if (w->kind == WK_BUTTON) {
             ask_widget_changed(s, handle);
             return false;
-        case WK_CHECKBOX:
+        } else if (w->kind == WK_CHECKBOX) {
             w->checked = !w->checked;
             ask_widget_changed(s, handle);
             return false;
-        case WK_LIST: {
+        } else if (w->kind == WK_LIST) {
             // The rows are hit-tested against the rectangle the frame draws, whose top is the
             // declared one rounded and whose height is at least a pixel (#1908).
             long top = java_round(w->y);
@@ -8780,8 +8779,7 @@ static bool mod_screen_click(double x, double y, double button) {
                 ask_widget_changed(s, handle);
             }
             return false;
-        }
-        case WK_SLIDER: {
+        } else if (w->kind == WK_SLIDER) {
             // The game's slider takes the fraction of the track the press landed on, with the handle
             // inset four pixels at each end. Which loader's slider class (AbstractSliderButton on
             // 1.20.6) and its drag cadence are the game's, not the host's, so a test that clicks a
@@ -8800,12 +8798,11 @@ static bool mod_screen_click(double x, double y, double button) {
                 ask_widget_changed(s, handle);
             }
             return false;
-        }
-        case WK_TEXT_FIELD:
-            // Focus, the caret, the selection, the clipboard and the input method belong to the
-            // game's own text field (TextFieldWidget or GuiTextField), which no logic test can
-            // observe. A field is never given focus here, so screen_key is always asked; a test
-            // that depends on a field taking the keyboard is honestly STUBBED.
+        } else {
+            // WK_TEXT_FIELD, the only kind left: focus, the caret, the selection, the clipboard and
+            // the input method belong to the game's own text field (TextFieldWidget or GuiTextField),
+            // which no logic test can observe. A field is never given focus here, so screen_key is
+            // always asked; a test that depends on a field taking the keyboard is honestly STUBBED.
             stubbed = true;
             return false;
         }
