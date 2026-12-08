@@ -1468,6 +1468,16 @@ public interface ModLoaderAdapter {
     void healOf(Object playerObj);
 
     /**
+     * How much health this run has put back on the test player since it started, for {@code
+     * TestTickContext.healed_health}. A runner that heals the player between ticks counts every
+     * point it restores, so a test can prove an action cost the player nothing by reading the
+     * number before and after it. A loader whose runner does not heal between ticks answers 0.
+     */
+    default int healedHealthForTest() {
+        return 0;
+    }
+
+    /**
      * Marks every achievement the player could earn as already earned and drops the achievement
      * toast the game is showing, before every test starts, so no capture on any loader has the
      * "Taking Inventory" toast in its top-right corner (#1576).
