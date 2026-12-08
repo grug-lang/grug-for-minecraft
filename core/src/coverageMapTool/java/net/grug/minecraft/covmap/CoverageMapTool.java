@@ -730,6 +730,19 @@ public final class CoverageMapTool {
             @SuppressWarnings("unchecked")
             Map<String, Map<String, Map<String, Object>>> recorded =
                     (Map<String, Map<String, Map<String, Object>>>) record.get("tests");
+            if (recorded == null || recorded.isEmpty()) {
+                // A loader whose map record holds no per-test entry ran no test when the map was
+                // built, which is the shape of a boot-only leg: its only exec data is the boot
+                // segment, so any carried-over test is one it never ran and cannot apply to it.
+                // Writing an exec for such a test would either claim coverage that does not exist
+                // or, before this check, fail the run (#2477).
+                System.out.println(
+                        "coverage-map-tool: skipping "
+                                + loader.name()
+                                + ", whose map record holds no per-test coverage: it ran no"
+                                + " tests, so no carried-over test applies there");
+                continue;
+            }
             Map<String, byte[]> loaderClasses = readClasses(loader.classes());
             Map<String, Long> loaderIds = analyzedIds(loaderClasses);
             Path loaderOut = outDir.resolve(loader.name());
