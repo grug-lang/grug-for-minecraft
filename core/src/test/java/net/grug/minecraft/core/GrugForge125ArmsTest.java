@@ -91,12 +91,26 @@ class GrugForge125ArmsTest {
     }
 
     @Test
-    void thePlayerIsLostWhenDeadWithoutHealthOrReplaced() {
+    void thePlayerIsLostWhenDeadOrWithoutHealthOrReplaced() {
+        // Every combination, and health 0 counts even before the game sets isDead: a lethal fall
+        // is processed as a death in the same tick, and a runner that healed first would hide it
+        // (#2516).
         assertFalse(GrugForge125Arms.playerLost(false, 20, true));
-        assertTrue(GrugForge125Arms.playerLost(true, 20, true));
+        assertFalse(GrugForge125Arms.playerLost(false, 1, true));
         assertTrue(GrugForge125Arms.playerLost(false, 0, true));
         assertTrue(GrugForge125Arms.playerLost(false, -3, true));
         assertTrue(GrugForge125Arms.playerLost(false, 20, false));
+        assertTrue(GrugForge125Arms.playerLost(false, 1, false));
+        assertTrue(GrugForge125Arms.playerLost(false, 0, false));
+        assertTrue(GrugForge125Arms.playerLost(false, -3, false));
+        assertTrue(GrugForge125Arms.playerLost(true, 20, true));
+        assertTrue(GrugForge125Arms.playerLost(true, 1, true));
+        assertTrue(GrugForge125Arms.playerLost(true, 0, true));
+        assertTrue(GrugForge125Arms.playerLost(true, -3, true));
+        assertTrue(GrugForge125Arms.playerLost(true, 20, false));
+        assertTrue(GrugForge125Arms.playerLost(true, 1, false));
+        assertTrue(GrugForge125Arms.playerLost(true, 0, false));
+        assertTrue(GrugForge125Arms.playerLost(true, -3, false));
     }
 
     @Test
