@@ -2,7 +2,9 @@
 # rv3-beta-6 (#2439): ControllerValidator traverses controller-to-controller connections only, so two
 # controllers with a cable between them never reach each other. The grid is a conflict: it assigns no
 # channel to any node, sets the conflict boot of 20 ticks (19 after the rebuild tick, #1836), and, as
-# the reference's conflict branch does, leaves channelsByBlocks and channelPowerUsage untouched.
+# the reference's conflict branch does, leaves channelsByBlocks and channelPowerUsage untouched. The
+# test then waits one tick and reads each controller's own saved state, which its file copies from
+# the grid row, so the consumer path is asserted and not only the root's row.
 step: number = 0
 
 export tick(ctx: TestTickContext) {
@@ -21,7 +23,7 @@ export tick(ctx: TestTickContext) {
         ctx.notify_neighbors(level, x + 2, y, z)
         step = 1
         ctx.not_done()
-    } else {
+    } else if step == 1 {
         controller: number = _slot(ctx, store, level, x, y, z)
         other: number = _slot(ctx, store, level, x + 2, y, z)
         cable: number = _slot(ctx, store, level, x + 1, y, z)
@@ -38,6 +40,15 @@ export tick(ctx: TestTickContext) {
         ctx.assert(store.get_list_number(key, 0, "ticks_until_ready") == 19, "The conflict boot of 20 should read 19 after the rebuild tick.")
         ctx.assert(store.get_list_number("nodes", controller, "channels") == 0, "A conflicted controller should get no channel.")
         ctx.assert(store.get_list_number("nodes", cable, "channels") == 0, "A conflicted cable should get no channel.")
+        ctx.assert(level.get_block_entity(x, y, z).unwrap().get_saved_number("state") == 0, "A controller should not know the conflict before its own tick reads the grid.")
+        step = 2
+        ctx.not_done()
+    } else {
+        # Each controller's own file consumes the grid row the root wrote and the other node caused,
+        # and saves it for the texture: this is the controller's copy of the conflict, not the
+        # root's.
+        ctx.assert(level.get_block_entity(x, y, z).unwrap().get_saved_number("state") == 2, "The first controller should save the grid's conflict state.")
+        ctx.assert(level.get_block_entity(x + 2, y, z).unwrap().get_saved_number("state") == 2, "The second controller should save the grid's conflict state.")
     }
 }
 

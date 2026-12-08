@@ -1,0 +1,56 @@
+# The node slot handshake every ME block entity uses, from Applied Energistics 2 rv3-beta-6
+# (#2439): a block entity claims a slot in the store's node table on its first init, and the claim
+# reads and writes "next_node" in that same tick, which is the one place several files write the same
+# shared state. Three nodes placed in one tick must therefore take three different slots. Each node
+# records its slot as a saved number and its position row as that slot plus one, and a save and load
+# has to keep both, because a node that reloaded without its slot would claim a second record beside
+# the one it left behind. This test is about that handshake only; unloaded_node_leaves_grid covers a
+# node leaving and rejoining the graph.
+step: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    store: Store = ctx.get_store()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+
+    if step == 0 {
+        # Not adjacent to each other, so each is a grid of its own and the test reads the slots
+        # rather than a rebuild's graph work.
+        level.place_block(x, y, z, "grug:me_drive")
+        level.place_block(x + 2, y, z, "grug:me_drive")
+        level.place_block(x, y, z + 2, "grug:me_chest")
+        step = 1
+        ctx.not_done()
+    } else {
+        drive: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+        other: BlockEntity = level.get_block_entity(x + 2, y, z).unwrap()
+        chest: BlockEntity = level.get_block_entity(x, y, z + 2).unwrap()
+        first: number = drive.get_saved_number("node_slot")
+        second: number = other.get_saved_number("node_slot")
+        third: number = chest.get_saved_number("node_slot")
+        ctx.assert(first != second, "Two drives placed in one tick should not claim the same node slot.")
+        ctx.assert(first != third and second != third, "A chest placed with them should claim a slot of its own.")
+        ctx.assert(_row(store, level, x, y, z) == first, "The first drive's position row should resolve to its saved slot.")
+        ctx.assert(_row(store, level, x + 2, y, z) == second, "The second drive's position row should resolve to its saved slot.")
+        ctx.assert(_row(store, level, x, y, z + 2) == third, "The chest's position row should resolve to its saved slot.")
+        ctx.assert(store.list_size("nodes") == 3, "Three placed nodes should leave three node records.")
+        ctx.round_trip_nbt(drive)
+        ctx.assert(drive.get_saved_number("node_slot") == first, "A reloaded drive should keep the node slot it saved.")
+        ctx.assert(_row(store, level, x, y, z) == first, "A reloaded drive's position row should still resolve to its slot.")
+    }
+}
+
+# The position row at a block, which holds the node's slot plus one.
+local _row(store: Store, level: Level, x: number, y: number, z: number) number {
+    key: string = String.concat("node/", level.dimension())
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    return store.get_number(key)
+}
