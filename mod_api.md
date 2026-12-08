@@ -157,7 +157,9 @@ export tick(ctx: TestTickContext)
 
 ## BlockUseContext
 .decline_use()
+.get_face() number
 .replace_held_item(item: Item)
+.take_held_item()
 
 ## Chat
 Chat.send(text: string)
@@ -555,6 +557,7 @@ String.trim(text: string) string
 .tick_block_entity(block_entity: BlockEntity, ticks: number)
 .tick_level(level: Level, ticks: number) number
 .use_block(level: Level, x: number, y: number, z: number)
+.use_block_face(level: Level, x: number, y: number, z: number, face: number)
 .world_overlay_drawn() bool
 .world_settled() bool
 

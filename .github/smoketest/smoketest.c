@@ -5650,6 +5650,16 @@ static union grug_value BUC_decline_use(ARGS) {
     return none();
 }
 REGISTER("BlockUseContext", "decline_use", BUC_decline_use);
+// get_face (cable_bus_parts-Test): the face the click hit, which use_block_click stores in the
+// context. The loaders pass the face the player's own ray trace entered, the same number this host
+// derives from the eye.
+static union grug_value BUC_get_face(ARGS) {
+    UNUSED;
+    struct obj* c = get_obj(a[0]._id, K_USE_CTX);
+    if (!c) return fail("BlockUseContext.get_face: not a BlockUseContext");  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: grug type-checks the context argument as a BlockUseContext, so no test can pass another object and the refusal is untaken
+    return num(c->x);
+}
+REGISTER("BlockUseContext", "get_face", BUC_get_face);
 // replace_held_item (replace_held_item-Test, tank_bucket-Test): takes the item the block used up off
 // the hand. A stack of several loses one and keeps its item; the last one, or an empty hand, becomes
 // one of the named item. The toy world has one player with one hand and no second copy to sync, so
@@ -5668,6 +5678,18 @@ static union grug_value BUC_replace_held_item(ARGS) {
     return none();
 }
 REGISTER("BlockUseContext", "replace_held_item", BUC_replace_held_item);
+// take_held_item (cable_bus_parts-Test): a block that places the held item consumes one, and the last
+// one leaves an empty hand. The toy world has one hand, so this is the whole answer.
+static union grug_value BUC_take_held_item(ARGS) {
+    UNUSED;
+    struct obj* c = get_obj(a[0]._id, K_USE_CTX);
+    if (!c) return fail("BlockUseContext.take_held_item: not a BlockUseContext");  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: grug type-checks the context argument as a BlockUseContext, so no test can pass another object and the refusal is untaken
+    if (!inv[0].has) return none();
+    inv[0].count -= 1;
+    if (inv[0].count <= 0) inv[0].has = false;
+    return none();
+}
+REGISTER("BlockUseContext", "take_held_item", BUC_take_held_item);
 // The face a ray from the eye to the block's centre enters, as GrugUseBlockFace.face numbers it: 0 down, 1 up,
 // 2 north (-z), 3 south (+z), 4 west (-x), 5 east (+x). The axis of the largest distance decides, and a tie
 // goes to y, then x, then z. selftest.c compares it with the six faces and the ties of the core's rule.
@@ -5678,13 +5700,13 @@ static int use_face_of(double ex, double ey, double ez, long x, long y, long z) 
     if (ax >= az) return dx > 0 ? 4 : 5;
     return dz > 0 ? 2 : 3;
 }
-// Where a click on the block at (x, y, z) places the held block: the neighbour across the clicked face. The eye
-// is the test origin three blocks down, and ignores set_player_position, which no committed use test calls.
-static void use_face(long x, long y, long z, long out[3]) {
+// Where a click on the block at (x, y, z) on the given face places the held block: the neighbour across
+// that face, in the same numbering use_face_of answers.
+static void face_step(int face, long x, long y, long z, long out[3]) {
     static const int step[6][3] = {{0, -1, 0}, {0, 1, 0}, {0, 0, -1}, {0, 0, 1}, {-1, 0, 0}, {1, 0, 0}};
-    int f = use_face_of(origin_x, origin_y - 3, origin_z, x, y, z);
-    out[0] = x + step[f][0]; out[1] = y + step[f][1]; out[2] = z + step[f][2];
+    out[0] = x + step[face][0]; out[1] = y + step[face][1]; out[2] = z + step[face][2];
 }
+
 // The vanilla items the toy world knows as block items, which is what a held stack of one places
 // when the clicked block declines the click. A name outside this list is an item with no block to
 // place, such as a bucket or a sword; the smoketest models no item's own use, so the click is
@@ -5700,13 +5722,16 @@ static bool vanilla_block_item(const char* name) {
         if (!strcmp(name, blocks[i])) return true;
     return false;
 }
-static union grug_value TTC_use_block(ARGS) {
-    UNUSED;
+// The click both use_block and use_block_face make. A face of -1 derives the face from the eye, as
+// use_block does; any other face is the one the test named, as use_block_face passes it, and the
+// block's use export reads it back through BlockUseContext.get_face.
+static union grug_value use_block_click(const union grug_value a[], const char* call, int face) {
     long p[3];
-    if (!get_obj(a[1]._id, K_LEVEL)) return fail("TestTickContext.use_block: not a Level");  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: grug type-checks the level argument, so no test can pass another object and the refusal is untaken
+    if (!get_obj(a[1]._id, K_LEVEL)) return fail("TestTickContext.%s: not a Level", call);  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: grug type-checks the level argument, so no test can pass another object and the refusal is untaken
     // pos_arg reads the coordinates from a[1..3], so shift by one.
     union grug_value shifted[4] = {a[1], a[2], a[3], a[4]};
     pos_arg(shifted, p);
+    if (face < 0) face = use_face_of(origin_x, origin_y - 3, origin_z, p[0], p[1], p[2]);
     struct block* b = find_block(p[0], p[1], p[2]);
     const char* name = b ? b->name : "minecraft:air";
     bool handled = false;
@@ -5715,6 +5740,7 @@ static union grug_value TTC_use_block(ARGS) {
         // A fresh entity per click loses member state, so a future block whose use export keeps members is not trusted here.
         void* ent = grug_create_entity(g_state, fi->file_id);
         uint64_t c = new_obj(K_USE_CTX);
+        objs[c - 1].x = (double)face;  // BlockUseContext.get_face answers this click's face
         union grug_value args[6] = {id(c), a[1], num(a[2]._number), num(a[3]._number), num(a[4]._number), id(new_obj(K_PLAYER))};
         bool ran = call_export(ent, block_use_fn, args, 6, NULL);
         handled = ran && !objs[c - 1].has;
@@ -5755,7 +5781,7 @@ static union grug_value TTC_use_block(ARGS) {
     }
     if (handled || !inv[0].has) return none();
     long at[3];
-    use_face(p[0], p[1], p[2], at);
+    face_step(face, p[0], p[1], p[2], at);
     // The held name is copied before any call that can create objects and move the object table.
     char held[128];
     snprintf(held, sizeof held, "%s", objs[inv[0].item - 1].str);
@@ -5780,7 +5806,21 @@ static union grug_value TTC_use_block(ARGS) {
     if (inv[0].count <= 0) inv[0].has = false;
     return none();
 }
+static union grug_value TTC_use_block(ARGS) {
+    UNUSED;
+    return use_block_click(a, "use_block", -1);
+}
 REGISTER("TestTickContext", "use_block", TTC_use_block);
+// use_block_face (cable_bus_parts-Test): the same click with the face named rather than read from the
+// player's eye, which a test that adds a part to each of a bus's six sides cannot place the eye for.
+static union grug_value TTC_use_block_face(ARGS) {
+    UNUSED;
+    double f = a[5]._number;
+    if (!isfinite(f) || f != floor(f) || f < 0 || f > 5)
+        return fail("TestTickContext.use_block_face: The face has to be a whole number from 0 to 5, and was %g.", f);
+    return use_block_click(a, "use_block_face", (int)f);
+}
+REGISTER("TestTickContext", "use_block_face", TTC_use_block_face);
 
 // Display ticks (display_tick-Test, display_tick_undeclared-Test, display_tick_particle_toggle-Test,
 // expect_display_tick_*-Test, redstone_engine_particles-Test). The game's random display tick is the

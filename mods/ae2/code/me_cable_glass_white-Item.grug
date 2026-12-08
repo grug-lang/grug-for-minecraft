@@ -1,0 +1,3 @@
+# The white ME glass cable part (#2439): PartCableGlass with AEColor.White. The reference registers
+# one part item whose damage value carries the type and colour; grug's item model has none, so each
+# cable and colour is its own item. A part is placed by right-clicking a cable bus with it held.

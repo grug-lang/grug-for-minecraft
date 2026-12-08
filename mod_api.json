@@ -1897,6 +1897,12 @@
 				"decline_use": {
 					"description": "Called by a block's use export to say the block did not handle the click, so the game treats it as if the block had no use export: the held item is used or placed as usual. Without it, a block that exports use consumes every right click on it. Only legal on the context use() was passed, while that call is running: a context saved for later is refused."
 				},
+				"get_face": {
+					"description": "The face of the clicked block that the right click hit, numbered as the game's directions are: 0 down, 1 up, 2 north, 3 south, 4 west, 5 east. It is the side the ray from the player's eye entered, the same face a placed block goes against, and it is what a block that adds something on the clicked side, such as a part in a cable bus, reads. Only legal on the context use() was passed, while that call is running: a context saved for later is refused.",
+					"return_type": {
+						"name": "number"
+					}
+				},
 				"replace_held_item": {
 					"description": "Takes the item the block used up off the player's held stack, replacing the last one with the named item. A stack of several loses one and keeps its item; a stack of one, or an empty hand, is replaced by one of the named item. An item name no item has changes nothing and reports the call. Only legal on the context use() was passed, while that call is running: a context saved for later is refused.",
 					"parameters": [
@@ -1907,6 +1913,9 @@
 							}
 						}
 					]
+				},
+				"take_held_item": {
+					"description": "Takes one of the item the block used up off the player's hand: a stack of several loses one and keeps its item, and the last one leaves an empty hand. This is what a block that places the held item consumes, the counterpart of `replace_held_item` for a block that leaves nothing in the hand. Only legal on the context use() was passed, while that call is running: a context saved for later is refused."
 				}
 			}
 		},
@@ -7190,6 +7199,41 @@
 						},
 						{
 							"name": "z",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
+				"use_block_face": {
+					"description": "Right-clicks the block at the given coordinates on a chosen face, as `TestTickContext.use_block` does but with the face given rather than read from the player's eye. A test that places a part on each of a block's six sides cannot move the eye to each side, so it names the face: 0 down, 1 up, 2 north, 3 south, 4 west, 5 east, numbered as the game's directions are. The click runs on the side the test runs on, and the block's `use` export reads the same face through `BlockUseContext.get_face`. Test only. Only legal on the context tick() was passed, while that call is running: a context saved for later is refused.",
+					"parameters": [
+						{
+							"name": "level",
+							"type": {
+								"name": "Level"
+							}
+						},
+						{
+							"name": "x",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "y",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "z",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "face",
 							"type": {
 								"name": "number"
 							}
