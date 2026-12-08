@@ -9,34 +9,44 @@
 # one the box is compared against. The section the block sits in is compiled while the camera is
 # beside it, which is what puts the block entity in the game's global list, and the camera then
 # moves 70 blocks up in the same chunk column, so the section and its global-list entry survive and
-# only the declared volume and the drawn box reach the camera. The far wall behind the box is
-# placed above the cleared test area, so the test removes it again before it ends. A dedicated
+# only the declared volume and the drawn box reach the camera.
+
+# The wall behind the box is placed after the move, because a stone section four sections above the
+# camera is meshed only once the camera is up there, and a wall that arrived late would change the
+# frame the declaration is compared against and pass for the box on a build without the override.
+# So the test proves the frame shows the wall first: it captures the far camera's sky before the
+# wall exists, then requires the crop to change by far more than a sky ever does once the wall is
+# placed. It then requires the wall's own frame to hold still for a wait, and only then declares
+# the volume. A late wall or a light step breaks one of those two checks, and the frame the box is
+# compared against is one the wall cannot have moved.
+# The wall stands above the cleared test area, so the test removes it before it ends. A dedicated
 # server draws no frame, and the other loaders never gate this pass, so this runs on 1.20.6's
 # client alone.
 
 frame_block: Option[BlockEntity] = Option.new()
-before: Option[Screenshot] = Option.new()
 
-# 0 during the setup and its settle, 1 while the far view settles, 2 while the far view is held
-# still, 3 while the box is waited for.
+# The far camera's frame with no wall, and the wall's own frame, which is the one the declaration
+# is compared against.
+bare: Option[Screenshot] = Option.new()
+wall: Option[Screenshot] = Option.new()
+
+# 0 while the room settles and the camera moves, 1 while the bare frame is taken and the wall is
+# placed, 2 while the wall is proven drawn, 3 while the wall's frame is proven still, 4 while the
+# declared volume is waited for.
 phase: number = 0
 
-# The runner tick the last far-view capture was taken on.
+# How many settle answers in a row the world has given. One is not enough for a capture that reads
+# the frame before its ask on the loaders that read the back buffer. See coverage_render-Test.grug.
+settled: number = 0
+
+# The runner tick the next probe capture is due on.
 probe_tick: number = 0
 
-# How many far-view captures have already differed from the one before.
-stable_checks: number = 0
-
-# How many settle answers in a row the world has given. One is not enough for a capture that reads
-# the frame before its ask on the loaders that read the back buffer, and a light packet already in
-# flight can land a tick later. See coverage_render-Test.grug.
-settled: number = 0
+# How many probes have already missed what the phase waits for.
+attempts: number = 0
 
 # The runner tick the mode was saved on.
 saved_tick: number = 0
-
-# How many captures have already shown the frame from before the mode was saved.
-attempts: number = 0
 
 # The origin the room and the far wall are built around, kept so the wall can be removed.
 x: number = 0.0
@@ -44,9 +54,10 @@ y: number = 0.0
 z: number = 0.0
 
 export init(ctx: TestInitContext) {
-    # The room and its settle, the move and a second settle, the far view's stability checks ten
-    # ticks apart, the box's retries 30 ticks apart, and the wall's removal pass the default 200.
-    ctx.set_max_ticks(1200)
+    # The room and its settle, the move and a second settle, the wall's proving and stability
+    # probes twenty ticks apart, the box's retries thirty ticks apart, and the wall's removal pass
+    # the default 200.
+    ctx.set_max_ticks(2400)
 }
 
 export tick(ctx: TestTickContext) {
@@ -59,13 +70,7 @@ export tick(ctx: TestTickContext) {
         return
     }
     if phase == 0 {
-        if not ctx.world_settled() {
-            settled = 0
-            ctx.not_done()
-            return
-        }
-        if settled < 5 {
-            settled = settled + 1
+        if not _room_settled(ctx) {
             ctx.not_done()
             return
         }
@@ -81,38 +86,56 @@ export tick(ctx: TestTickContext) {
         return
     }
     if phase == 1 {
-        if not ctx.world_settled() {
-            settled = 0
+        if not _room_settled(ctx) {
             ctx.not_done()
             return
         }
-        if settled < 5 {
-            settled = settled + 1
-            ctx.not_done()
-            return
-        }
-        before.set(ctx.screenshot().capture(400, 120, 880, 600))
+        bare.set(ctx.screenshot().capture(400, 120, 880, 600))
+        _place_wall(ctx)
+        attempts = 0
         probe_tick = ctx.current_tick()
-        stable_checks = 0
         phase = 2
         ctx.not_done()
         return
     }
-    if phase == 2 {
-        if ctx.current_tick() < probe_tick + 10 {
+    if phase == 2 or phase == 3 {
+        if ctx.current_tick() < probe_tick + 20 {
             ctx.not_done()
             return
         }
-        # The wall the camera now faces is compiled as the camera's own sections come into view, so
-        # the first frames after the move can still show sky or a half-lit wall. Only once two
-        # captures a few ticks apart agree is the frame the box is compared against one the wall
-        # cannot have moved, which is what keeps a late wall from passing for the box on a build
-        # without the fix.
         probe: Screenshot = ctx.screenshot().capture(400, 120, 880, 600)
-        if probe.change_from(before.unwrap()) >= 1 {
-            stable_checks = stable_checks + 1
-            ctx.assert(stable_checks < 12, "The view past the block never settled.")
-            before.set(probe)
+        if phase == 2 {
+            # The crop was all sky when the bare capture was taken, so the wall's frame is one the
+            # crop changed by far more than the sky's own drift. A wall the client had not meshed
+            # yet leaves the crop as sky and keeps the test from comparing the box against a frame
+            # without it.
+            if probe.change_from(bare.unwrap()) < 40 {
+                attempts = attempts + 1
+                if attempts >= 12 {
+                    _remove_wall(ctx)
+                    ctx.assert(false, "The wall behind the block never reached the camera's frame.")
+                }
+                probe_tick = ctx.current_tick()
+                ctx.not_done()
+                return
+            }
+            wall.set(probe)
+            attempts = 0
+            probe_tick = ctx.current_tick()
+            phase = 3
+            ctx.not_done()
+            return
+        }
+        # The wall's mesh, its sky light and the client's copy of it can each land a few ticks
+        # after the block does, so the frame the box is compared against is one a second capture
+        # agrees with. A frame that still moved is the new baseline, not a reason to drop the run.
+        if probe.change_from(wall.unwrap()) >= 1 {
+            wall.set(probe)
+            attempts = attempts + 1
+            if attempts >= 12 {
+                _remove_wall(ctx)
+                ctx.assert(false, "The frame past the wall never settled.")
+            }
             probe_tick = ctx.current_tick()
             ctx.not_done()
             return
@@ -120,7 +143,7 @@ export tick(ctx: TestTickContext) {
         frame_block.unwrap().set_saved_number("bounds", 8)
         saved_tick = ctx.current_tick()
         attempts = 0
-        phase = 3
+        phase = 4
         ctx.not_done()
         return
     }
@@ -132,15 +155,61 @@ export tick(ctx: TestTickContext) {
         return
     }
     after: Screenshot = ctx.screenshot().capture(400, 120, 880, 600)
-    if after.change_from(before.unwrap()) < 3 {
+    if after.change_from(wall.unwrap()) < 3 {
         attempts = attempts + 1
-        ctx.assert(attempts < 8, "The declared volume did not reach the camera's frame.")
+        if attempts >= 8 {
+            _remove_wall(ctx)
+            ctx.assert(false, "The declared volume did not reach the camera's frame.")
+        }
         saved_tick = ctx.current_tick()
         ctx.not_done()
         return
     }
-    ctx.assert(frame_block.unwrap().get_saved_number("bounds") == 8, "The mode should still be saved.")
     _remove_wall(ctx)
+    ctx.assert(frame_block.unwrap().get_saved_number("bounds") == 8, "The mode should still be saved.")
+}
+
+# Whether the world has answered settled for five ticks in a row, holding the count between calls.
+local _room_settled(ctx: TestTickContext) bool {
+    if not ctx.world_settled() {
+        settled = 0
+        return false
+    }
+    if settled < 5 {
+        settled = settled + 1
+        return false
+    }
+    return true
+}
+
+# Places the far wall the moved camera faces. It stands fifteen across and thirteen high around the
+# box's band, which covers the crop edge to edge, and two blocks behind the box so the box is drawn
+# over it. It stands above the cleared test area, so _remove_wall takes it out again rather than
+# leaving it for the next test.
+local _place_wall(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    wy: number = Math.floor(y) + 62.0
+    while wy < Math.floor(y) + 75.0 {
+        wx: number = Math.floor(x) - 7.0
+        while wx < Math.floor(x) + 8.0 {
+            level.place_block(wx, wy, z + 5.0, "minecraft:stone")
+            wx = wx + 1.0
+        }
+        wy = wy + 1.0
+    }
+}
+
+local _remove_wall(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    wy: number = Math.floor(y) + 62.0
+    while wy < Math.floor(y) + 75.0 {
+        wx: number = Math.floor(x) - 7.0
+        while wx < Math.floor(x) + 8.0 {
+            level.place_block(wx, wy, z + 5.0, "minecraft:air")
+            wx = wx + 1.0
+        }
+        wy = wy + 1.0
+    }
 }
 
 local _setup(ctx: TestTickContext) {
@@ -155,33 +224,7 @@ local _setup(ctx: TestTickContext) {
     # global list; only the declared volume and the box it draws reach the moved camera.
     level.place_block(x, y - 1.88, z + 3.0, "grug:coverage_bounds")
 
-    # The wall the moved camera looks at, at the height the box is drawn at, so the crop holds stone
-    # and not drifting sky. It stands above the cleared test area, so _remove_wall takes it out
-    # again rather than leaving it for the next test.
-    wy: number = y + 64.0
-    while wy < y + 71.0 {
-        wx: number = Math.floor(x) - 3.0
-        while wx < Math.floor(x) + 4.0 {
-            level.place_block(wx, wy, z + 5.0, "minecraft:stone")
-            wx = wx + 1.0
-        }
-        wy = wy + 1.0
-    }
-
     be_opt: Option[BlockEntity] = level.get_block_entity(x, y - 1.88, z + 3.0)
     ctx.assert(be_opt.has(), "The frame-rendered block should have a block entity.")
     frame_block.set(be_opt.unwrap())
-}
-
-local _remove_wall(ctx: TestTickContext) {
-    level: Level = ctx.get_client_level()
-    wy: number = y + 64.0
-    while wy < y + 71.0 {
-        wx: number = Math.floor(x) - 3.0
-        while wx < Math.floor(x) + 4.0 {
-            level.place_block(wx, wy, z + 5.0, "minecraft:air")
-            wx = wx + 1.0
-        }
-        wy = wy + 1.0
-    }
 }
