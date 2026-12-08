@@ -399,6 +399,12 @@ public class Grug125ServerAdapter extends Grug125Adapter {
      * the client, through the same settle ask a test uses, until its own copy holds this server's
      * blocks at the player's column. A server with no starter has no client to wait for.
      *
+     * <p>The drain's packets are given time to leave the connection before the first ask, because
+     * the ask is a normal packet and the writer takes it before the chunk-data queue ({@link
+     * #awaitChunksSent}). Without that, a settled answer can arrive while the description packets
+     * that carry the room's saved data are still queued, and a read in the returned tick sees the
+     * marker block entity without its data (#3101).
+     *
      * <p>The wait holds the server tick, so its deadline is the only bound: a client that never
      * holds the destination's blocks is reported under {@code caller}'s name and the travel fails,
      * rather than skips the arm as a host without the dimension.
@@ -426,8 +432,11 @@ public class Grug125ServerAdapter extends Grug125Adapter {
                         destination.getChunkProvider()::chunkExists);
         // The chunk went out before this revision, so an answer settled at it is one about the
         // client's own copy of the destination's chunk (#2302, #1161).
-        GrugWorldRevision.bump();
         long deadline = System.nanoTime() + DESTINATION_TIMEOUT_NANOS;
+        if (!awaitChunksSent(player, deadline, caller)) {
+            return false;
+        }
+        GrugWorldRevision.bump();
         while (System.nanoTime() < deadline) {
             GrugSettleState state =
                     GrugForge125Arms.forwarded(
@@ -450,6 +459,47 @@ public class Grug125ServerAdapter extends Grug125Adapter {
                         + ": the joined client did not hold the destination's blocks within 20"
                         + " seconds");
         return false;
+    }
+
+    /**
+     * Waits until the connection has written every chunk packet {@link #sendRoomChunks} queued, so
+     * the settle ask below is written after them (#3101).
+     *
+     * <p>The drain's map chunks and the description packets that carry their block entities' saved
+     * data share the connection's chunk-data queue, which the writer drains one packet at a time,
+     * while a normal packet such as the settle ask is taken first on every pass. An ask sent as
+     * soon as the drain returns can therefore reach the client with a description packet still
+     * queued behind it: the client answers that the blocks at the player's column are settled (its
+     * map chunk did arrive), the travel returns, and a read in that tick finds the marker block
+     * entity with no saved data. The client applies packets in the order they arrive, so once the
+     * queue is empty the ask is behind every drain packet, and a settled answer proves the room's
+     * tile data arrived with its blocks.
+     *
+     * <p>The server tick is held here, so nothing else adds a chunk packet while this waits; the
+     * writer thread drains the queue on its own. The travel's deadline bounds the wait, so a client
+     * that stopped reading fails the travel instead of hanging it.
+     */
+    @GrugGenerated("the timeout arm: a reading client drains the queue within a few frames")
+    private static boolean awaitChunksSent(EntityPlayerMP player, long deadline, String caller) {
+        while (player.playerNetServerHandler.getNumChunkDataPackets() > 0) {
+            if (System.nanoTime() >= deadline) {
+                Grug.hostFunctionErrorHappened(
+                        Grug.statePtr,
+                        caller
+                                + ": the joined client did not take the destination's chunks within"
+                                + " 20 seconds");
+                return false;
+            }
+            try {
+                Thread.sleep(1L);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                Grug.hostFunctionErrorHappened(
+                        Grug.statePtr, caller + ": the travel's wait was interrupted");
+                return false;
+            }
+        }
+        return true;
     }
 
     /**
