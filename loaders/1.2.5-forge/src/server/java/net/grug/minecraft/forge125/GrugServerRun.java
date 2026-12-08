@@ -520,8 +520,8 @@ public final class GrugServerRun implements ITickHandler {
      * left the joined client with the whole distance to fall: a server tick stalled by the
      * destination's chunks let it fall forty blocks, and the landing cost health the runner then
      * healed (#2516). The seat goes to the floor instead, and the same teleport the floor hold uses
-     * puts the joined client on it, so there is nothing left to fall from. A seat below the feet is
-     * the floor hold's own lift, so the feet are kept and that hold answers them on the next tick.
+     * puts the joined client on it, so there is nothing left to fall from. A floor at or above the
+     * feet is the floor hold's own lift, so the feet are kept and that hold lifts on the next tick.
      */
     public static void retargetHoldAfterTravel(EntityPlayerMP player) {
         double feet = player.boundingBox.minY;
