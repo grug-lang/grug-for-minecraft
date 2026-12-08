@@ -1,0 +1,135 @@
+# Covers the steam engine's fuel burn, after EngineStone.burn in BuildCraft 2.2.14: a powered engine
+# with a fuel item in its only slot refuels on the tick it finds the burn time at 0, taking one item
+# and leaving the item's container behind, and only burns from the next tick on, one burn time a tick
+# for one energy. The burn bar the GUI draws is EngineStone.getScaledBurnTime(12) plus the two rows
+# the reference adds, and nothing at a scaled value of 0. A burn that takes the engine past its 10000
+# explodes it. Every check runs inside one tick() call, with the engine ticked directly so the game's
+# own tick cannot burn it.
+
+# The engine's block entity, kept so the checks can read its saved numbers.
+engine: Option[BlockEntity] = Option.new()
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y() + 15
+    z: number = origin.z()
+
+    coal: Item = item(resource_location("minecraft:coal"))
+    lava_bucket: Item = item(resource_location("minecraft:lava_bucket"))
+    bucket: Item = item(resource_location("minecraft:bucket"))
+
+    # A new engine with a signal and no fuel holds nothing and draws no bar.
+    engine.set(_place(ctx, level, x, y, z, true))
+    ctx.assert(_num("burn_time") == 0, "A new engine should have no burn time.")
+    ctx.assert(_num("total_burn_time") == 0, "A new engine should have no total burn time.")
+    ctx.assert(_num("burn") == 0, "A new engine should draw no bar.")
+    ctx.assert(_num("energy") == 0, "A new engine should have no energy.")
+
+    # Coal refuels the engine on the tick it is found, and does not burn on that tick.
+    engine.unwrap().set_item_in_slot(0, coal, 1)
+    ctx.tick_block_entity(engine.unwrap(), 1)
+    ctx.assert(_num("burn_time") == 1600, "Coal should fill the burn time with 1600.")
+    ctx.assert(_num("total_burn_time") == 1600, "Coal should fill the total burn time with 1600.")
+    ctx.assert(_num("burn") == 14, "A full burn should draw 12 rows plus the reference's 2.")
+    ctx.assert(_num("energy") == 0, "Refuelling should not burn on its own tick.")
+    ctx.assert(engine.unwrap().get_item_count_in_slot(0) == 0, "Refuelling should take the coal.")
+
+    # The next tick burns one burn time for one energy, and the bar is one row shorter.
+    ctx.tick_block_entity(engine.unwrap(), 1)
+    ctx.assert(_num("burn_time") == 1599, "A burn tick should take one burn time.")
+    ctx.assert(_num("energy") == 1, "A burn tick should add one energy.")
+    ctx.assert(_num("burn") == 13, "1599 of 1600 should draw 11 rows plus 2.")
+
+    # A lava bucket refuels for 20000 and leaves its empty bucket behind, except on Alpha, which has
+    # no crafting remainder for any item.
+    engine.set(_place(ctx, level, x + 6, y, z, true))
+    engine.unwrap().set_item_in_slot(0, lava_bucket, 1)
+    ctx.tick_block_entity(engine.unwrap(), 1)
+    ctx.assert(_num("burn_time") == 20000, "A lava bucket should fill the burn time with 20000.")
+    ctx.assert(_num("total_burn_time") == 20000, "A lava bucket should fill the total burn time with 20000.")
+    ctx.assert(_num("burn") == 14, "A full lava burn should draw 14 rows.")
+    if me.loader_name() == "a1.1.2_01-ornithe" {
+        ctx.assert(engine.unwrap().get_item_count_in_slot(0) == 0, "Alpha has no crafting remainder, so the slot should be empty.")
+        ctx.assert(not engine.unwrap().get_item_in_slot(0).has(), "Alpha has no crafting remainder, so nothing should be left.")
+    } else {
+        ctx.assert(engine.unwrap().get_item_count_in_slot(0) == 1, "A burned lava bucket should leave one item.")
+        left: Option[Item] = engine.unwrap().get_item_in_slot(0)
+        ctx.assert(left.has(), "A burned lava bucket should leave an item behind.")
+        ctx.assert(equals(left.unwrap(), bucket), "A burned lava bucket should leave an empty bucket.")
+    }
+
+    # A burn below one row of twelve draws nothing, which is the reference's getScaledBurnTime of 0.
+    engine.set(_place(ctx, level, x + 12, y, z, true))
+    engine.unwrap().set_saved_number("burn_time", 100)
+    engine.unwrap().set_saved_number("total_burn_time", 1600)
+    ctx.tick_block_entity(engine.unwrap(), 1)
+    ctx.assert(_num("burn_time") == 99, "The burn time should have lost a tick.")
+    ctx.assert(_num("burn") == 0, "99 of 1600 scales to 0, which draws no bar.")
+
+    # A scaled value of 1 draws 3 rows, the reference's scaled value plus its 2.
+    engine.unwrap().set_saved_number("burn_time", 2)
+    engine.unwrap().set_saved_number("total_burn_time", 12)
+    ctx.tick_block_entity(engine.unwrap(), 1)
+    ctx.assert(_num("burn_time") == 1, "The burn time should have lost a tick.")
+    ctx.assert(_num("burn") == 3, "1 of 12 scales to 1, which draws 3 rows.")
+
+    # A burn that runs out with no fuel behind it clears the total burn time, as the reference stores
+    # getItemBurnTime(null), and draws no bar.
+    ctx.tick_block_entity(engine.unwrap(), 1)
+    ctx.assert(_num("burn_time") == 0, "The last burn tick should leave no burn time.")
+    ctx.assert(_num("total_burn_time") == 0, "An empty fuel slot should clear the total burn time.")
+    ctx.assert(_num("burn") == 0, "A finished burn should draw no bar.")
+
+    # Without a signal the engine refuels nothing, even with fuel in the slot.
+    engine.set(_place(ctx, level, x + 18, y, z, false))
+    engine.unwrap().set_item_in_slot(0, coal, 1)
+    ctx.tick_block_entity(engine.unwrap(), 1)
+    ctx.assert(_num("burn_time") == 0, "An unpowered engine should not refuel.")
+    ctx.assert(engine.unwrap().get_item_count_in_slot(0) == 1, "An unpowered engine should keep its fuel.")
+
+    # Without a signal Engine.update loses one energy a tick, down to 1 and no further.
+    engine.unwrap().set_saved_number("energy", 100)
+    ctx.tick_block_entity(engine.unwrap(), 1)
+    ctx.assert(_num("energy") == 99, "An unpowered engine should lose one energy.")
+    engine.unwrap().set_saved_number("energy", 1)
+    ctx.tick_block_entity(engine.unwrap(), 1)
+    ctx.assert(_num("energy") == 1, "An unpowered engine should keep its last energy.")
+    engine.unwrap().set_saved_number("energy", 0)
+    ctx.tick_block_entity(engine.unwrap(), 1)
+    ctx.assert(_num("energy") == 0, "An engine with no energy should stay empty.")
+
+    # A burn that takes the engine past 10000 explodes it at range 4 and would cut the energy to
+    # 10000, but the blast destroys the block itself, so the engine is gone. The blast breaks the
+    # torch under the engine too, and the smoketest has no loot table for a vanilla block, so it
+    # marks that break STUBBED; only a real loader can check the explosion.
+    if me.loader_name() != "smoketest" {
+        engine.set(_place(ctx, level, x + 24, y, z, true))
+        engine.unwrap().set_saved_number("energy", 10000)
+        engine.unwrap().set_saved_number("burn_time", 10)
+        engine.unwrap().set_saved_number("total_burn_time", 10)
+        ctx.tick_block_entity(engine.unwrap(), 1)
+        ctx.assert(level.get_block(x + 24, y, z) == "minecraft:air", "A burn past 10000 should explode the engine.")
+    }
+}
+
+# The engine's saved number with that name.
+local _num(name: string) number {
+    return engine.unwrap().get_saved_number(name)
+}
+
+# Places a stone block, a redstone torch on it and the engine above the torch, or only the engine when
+# powered is false, and returns the engine's block entity after checking its signal.
+local _place(ctx: TestTickContext, level: Level, x: number, y: number, z: number, powered: bool) BlockEntity {
+    if powered {
+        level.place_block(x, y - 2, z, "minecraft:stone")
+        level.place_block(x, y - 1, z, "minecraft:redstone_torch")
+    }
+    level.place_block(x, y, z, "grug:steam_engine")
+
+    engine_opt: Option[BlockEntity] = level.get_block_entity(x, y, z)
+    ctx.assert(engine_opt.has(), "The steam engine should have a block entity.")
+    ctx.assert(level.has_neighbor_signal(x, y, z) == powered, "The engine's redstone signal should match what the test set up.")
+    return engine_opt.unwrap()
+}

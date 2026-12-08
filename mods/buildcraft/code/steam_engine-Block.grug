@@ -1,0 +1,88 @@
+# BuildCraft 2.2.14's steam engine block, the one engine block shared by all three engines, as far
+# as metadata 1 (EngineStone) goes. The port gives each engine its own block instead of the
+# reference's metadata, which is the port's one-block-per-metadata deviation, so this block is the
+# steam engine alone. See steam_engine_entity-BlockEntity.grug for the engine itself.
+
+# BlockEngine.b, the random display tick: while the engine is burning it spawns four reddust
+# particles, one just outside each of its four sides. They are 0.52 from the centre along x or z,
+# with one random offset of up to 0.3 along the side, at one random height in the bottom 6/16 of the
+# block. The reference draws the height first and the offset second, from the generator the game
+# hands the tick, so the port reads ctx.random() in the same order. The burn time is saved data,
+# which the frame render sends to the client, so a joined client knows whether the engine burns.
+export display_tick(ctx: DisplayTickContext, world: Level, x: number, y: number, z: number) {
+    engine_opt: Option[BlockEntity] = world.get_block_entity(x, y, z)
+    if not engine_opt.has() {
+        return
+    }
+    if engine_opt.unwrap().get_saved_number("burn_time") <= 0 {
+        return
+    }
+
+    cx: number = x + 0.5
+    cy: number = y + ctx.random() * 6 / 16
+    cz: number = z + 0.5
+    offset: number = ctx.random() * 0.6 - 0.3
+    ctx.add_particle("reddust", cx - 0.52, cy, cz + offset, 0, 0, 0)
+    ctx.add_particle("reddust", cx + 0.52, cy, cz + offset, 0, 0, 0)
+    ctx.add_particle("reddust", cx + offset, cy, cz - 0.52, 0, 0, 0)
+    ctx.add_particle("reddust", cx + offset, cy, cz + 0.52, 0, 0, 0)
+}
+
+# The engine draws its own geometry, because which trunk it draws depends on the energy its block
+# entity has built up, and it draws all of it per frame so that a plate's edge lands on the pixel
+# BuildCraft 2.2.14's RenderEngine puts it on: a tile entity renderer's vertices are float32 beside
+# the block, while a chunk mesh's are float32 at the block's place in the world. See #953.
+# BlockEngine's material is iron and its hardness 0.5, for every engine metadata. The port's
+# redstone engine declares wood at 2.5 from its own port and is unchanged here, so this block follows
+# the reference and the two engines differ; see the pull request.
+export init(ctx: BlockInitContext) {
+    ctx.set_hardness(0.5)
+    ctx.set_material("iron")
+    ctx.set_block_entity(e"steam_engine_entity")
+    ctx.set_frame_render()
+    ctx.set_flat_lighting()
+    ctx.set_display_tick()
+    # TileEngine's one slot, which EngineStone burns the fuel from and BlockEngine.isPipeConnected
+    # lets a pipe reach on every side but the engine's facing side.
+    ctx.set_inventory_size(1)
+}
+
+# TileEngine's slot is dropped when the block breaks, as EngineStone.delete does through
+# Utils.dropItems.
+export on_break(world: Level, x: number, y: number, z: number) {
+    drop_inventory(world, x, y, z)
+}
+
+# BlockEngine.b: a right click with the wrench turns the engine to the next side with a power
+# receptor. The block entity does the turning on its next tick, because only it knows its own
+# orientation. Any other click opens GUI 21, GuiSteamEngine, which the reference does on the server
+# and the port's gui_layout.open does the same way.
+export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, player: Player) {
+    held: Option[Item] = player.get_held_item()
+    if held.has() {
+        if equals(held.unwrap(), item(resource_location("grug:wrench"))) {
+            engine: Option[BlockEntity] = world.get_block_entity(x, y, z)
+            if engine.has() {
+                engine.unwrap().set_saved_number("rotate", 1)
+            }
+            return
+        }
+    }
+
+    gui_layout: GUI = gui(r"assets/grug/textures/gui/steam_engine_gui.png")
+
+    text_color: Color = Color.rgb(64, 64, 64)
+    gui_layout.add_text("Steam Engine", 60, 6, text_color)
+    gui_layout.add_text("Inventory", 8, 72, text_color)
+
+    gui_layout.add_slot(0, 80, 41)
+    # GuiSteamEngine draws the burn bar from the engine's scaled burn time: the "burn" saved number
+    # is the rows to draw, computed on the server. See the block entity.
+    gui_layout.add_progress_bar("burn", 80, 24, 14, 14, 176, 0)
+
+    gui_layout.add_player_inventory(8, 84, 8, 142)
+
+    block_entity: BlockEntity = world.get_block_entity(x, y, z).unwrap()
+
+    gui_layout.open(player, block_entity)
+}

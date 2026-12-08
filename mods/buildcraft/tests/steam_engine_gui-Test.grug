@@ -1,0 +1,78 @@
+# Covers GUI 21, after BuildCraft 2.2.14's GuiSteamEngine and ContainerEngineRoot: the reference's own
+# panel image, the fuel slot at 80,41, the burn bar's 14 by 14 pixels at 80,24, the "Steam Engine"
+# title at 60,6, the "Inventory" label at 8,72 and the player inventory at 8,84. The engine burns a
+# coal with 6500 of a 12000 total burn time left, which EngineStone.getScaledBurnTime turns into 6 and
+# the reference draws as those 6 rows plus 2 more from the bottom of the bar, so the saved number the
+# bar reads is 8. The slot holds the coal, so the capture shows the panel reading the engine's own
+# inventory.
+# A reference run cannot place a metadata 1 engine, as steam_engine-Test.grug explains, so this test
+# is about the port only; the panel image and its layout are the reference's own.
+engine: Option[BlockEntity] = Option.new()
+
+# Where the engine is, and whether its fuel is in and the GUI asked for.
+ex: number = 0
+ey: number = 0
+ez: number = 0
+opened: bool = false
+
+export tick(ctx: TestTickContext) {
+    if me.is_reference() {
+        return
+    }
+    if ctx.current_tick() == 0 {
+        _setup(ctx)
+        ctx.not_done()
+        return
+    }
+
+    if not opened {
+        # The fuel and the burn are set before the screen opens, so that the first frame holding the
+        # panel already holds the bar and the item: a capture reads the frame the client drew last.
+        engine.unwrap().set_item_in_slot(0, item(resource_location("minecraft:coal")), 1)
+        engine.unwrap().set_saved_number("burn_time", 6500)
+        engine.unwrap().set_saved_number("total_burn_time", 12000)
+
+        player: Player = ctx.get_player()
+        ctx.clear_held_item(player)
+        ctx.use_block(ctx.get_client_level(), ex, ey, ez)
+        opened = true
+        ctx.not_done()
+        return
+    }
+
+    # On a server the screen is opened by a packet from the server, so it is not open yet when
+    # use_block returns, and a settled world does not say the packet has arrived: the world can
+    # answer settled from its first tick, which is how the capture was once taken of the world
+    # instead of the panel. See #418.
+    if not ctx.screen_open() {
+        ctx.not_done()
+        return
+    }
+    if not ctx.world_settled() {
+        ctx.not_done()
+        return
+    }
+
+    ctx.assert(engine.unwrap().get_saved_number("burn") == 8, "6500 of a 12000 burn should draw 6 rows plus the reference's 2.")
+    ctx.assert(engine.unwrap().get_item_count_in_slot(0) == 1, "The engine's slot should still hold the coal the panel draws.")
+
+    # The panel is at (376, 111) to (904, 609) at 1280x720, as autocrafting_table-Test.grug explains,
+    # and the crop is inset 10 pixels from its soft outer edge on all four sides.
+    ctx.screenshot().equals(r"screenshots/steam_engine_gui", 386, 121, 894, 599)
+    ctx.close_screen()
+}
+
+local _setup(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+
+    origin: Vec3 = ctx.get_origin()
+    ex = origin.x()
+    ey = origin.y()
+    ez = origin.z()
+
+    level.place_block(ex, ey, ez, "grug:steam_engine")
+
+    engine_opt: Option[BlockEntity] = level.get_block_entity(ex, ey, ez)
+    ctx.assert(engine_opt.has(), "The steam engine should have a block entity.")
+    engine.set(engine_opt.unwrap())
+}
