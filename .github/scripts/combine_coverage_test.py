@@ -1631,5 +1631,30 @@ class ServerOnlyMeasurementTest(unittest.TestCase):
         )
 
 
+class FilteredClassesTest(unittest.TestCase):
+    """A loader's class tree is copied without the excluded classes, and the copy keeps its
+    directory even when nothing is left in it: JaCoCo is pointed at that path, and it fails on a
+    missing directory rather than reporting no classes (1.7.10's layer before a port calls its
+    adapter, #2438)."""
+
+    def test_the_copy_keeps_its_directory_when_every_class_is_excluded(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            tree = root / "classes/net/grug/minecraft"
+            tree.mkdir(parents=True)
+            excluded = sorted(combine.EXCLUDED_CLASSES)[0]
+            (tree / (excluded + ".class")).write_bytes(b"\xca\xfe\xba\xbe")
+            (tree / "Kept.class").write_bytes(b"\xca\xfe\xba\xbe")
+            destination = root / "filtered"
+
+            self.assertEqual(combine.filtered_classes(root / "classes", destination), destination)
+            self.assertEqual(sorted(p.name for p in destination.rglob("*.class")), ["Kept.class"])
+
+            (tree / "Kept.class").unlink()
+            combine.filtered_classes(root / "classes", destination)
+            self.assertTrue(destination.is_dir())
+            self.assertEqual(list(destination.rglob("*.class")), [])
+
+
 if __name__ == "__main__":
     unittest.main()

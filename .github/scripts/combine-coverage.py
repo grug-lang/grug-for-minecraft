@@ -295,6 +295,10 @@ def filtered_classes(source: Path, destination: Path) -> Path:
         return source
     # Start clean so a class that was copied by an earlier run cannot survive a new exclusion.
     shutil.rmtree(destination, ignore_errors=True)
+    # The directory exists even when every class was excluded, because JaCoCo is pointed at it and
+    # fails on a missing path rather than reporting nothing: 1.7.10's layer holds only classes that
+    # are excluded until a port calls its adapter (#2438).
+    destination.mkdir(parents=True, exist_ok=True)
     for path in source.rglob("*.class"):
         if path.stem.split("$", 1)[0] in EXCLUDED_CLASSES:
             continue
