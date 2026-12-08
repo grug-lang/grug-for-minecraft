@@ -615,6 +615,12 @@ if [ -n "${GRUG_CI_BOOT_ONLY:-}" ]; then
       if grep -qF '[GRUG CI] GRUG LOADED' "$SERVER_LOG"; then
         break
       fi
+      # A leg that died fetching what it needs before grug loaded gets the same one retry the ready
+      # loop below gives it, inside the same build window (#2479). A boot-only leg is still a Gradle
+      # launch, so a transient download fails it where every other leg is allowed the retry.
+      if retry_server_build; then
+        continue
+      fi
       echo "==> The dedicated server exited before grug loaded." >&2
       tail -n 40 "$SERVER_LOG" >&2
       exit 1

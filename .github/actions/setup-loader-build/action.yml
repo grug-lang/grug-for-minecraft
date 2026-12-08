@@ -402,15 +402,15 @@ runs:
 
     # 1.7.10-forge's snapshot is the same shape: tools/setup_mcp.py downloads and remaps the pinned
     # client, server, Forge and MCP artifacts into loaders/1.7.10-forge/mcp1710, beside build/ so the
-    # build-state entry cannot hold a second copy (#2438). It keys on the build file and the script
-    # that download the pinned artifacts, so a changed pin or download list misses rather than
-    # restoring the old snapshot.
+    # build-state entry cannot hold a second copy (#2438). It keys on the build file, the script that
+    # downloads the pinned artifacts and the properties file the three pins live in, so a changed pin
+    # or download list misses rather than restoring the old snapshot (#2479).
     - name: Cache the 1.7.10 MCP snapshot
       if: inputs.loader == '1.7.10-forge'
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: loaders/1.7.10-forge/mcp1710
-        key: grug-mcp1710-v1-${{ runner.os }}-${{ hashFiles('loaders/1.7.10-forge/build.gradle', 'loaders/1.7.10-forge/tools/setup_mcp.py') }}
+        key: grug-mcp1710-v1-${{ runner.os }}-${{ hashFiles('loaders/1.7.10-forge/build.gradle', 'loaders/1.7.10-forge/gradle.properties', 'loaders/1.7.10-forge/tools/setup_mcp.py') }}
 
     # The a1.1.2_01-ornithe and b1.7.3-ornithe dedicated servers are games of their own, which no
     # Gradle build provisions: run-multiplayer.sh installs each with Ornithe's installer, into
