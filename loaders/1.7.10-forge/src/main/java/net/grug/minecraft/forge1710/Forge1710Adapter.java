@@ -10,6 +10,7 @@ import net.grug.minecraft.core.ModLoaderAdapter;
 import net.grug.minecraft.grug.BlockPos;
 import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugBlockEntityNbt;
+import net.grug.minecraft.grug.GrugLevelKey;
 import net.grug.minecraft.grug.GrugModsDirectory;
 import net.grug.minecraft.grug.GrugVanillaBlocks;
 import net.grug.minecraft.grug.Vec3;
@@ -460,6 +461,16 @@ public class Forge1710Adapter implements ModLoaderAdapter {
         World world = (World) levelObj;
         world.getWorldInfo().incrementTotalWorldTime(time - world.getTotalWorldTime());
         world.setWorldTime(time);
+    }
+
+    /**
+     * The dimension as a path segment, from the provider's own type number. 1.7.10 numbers its
+     * dimensions, as 1.2.5 does, and the runner snaps the client's dimension before every test so a
+     * test that travels ends in the level it started in (#2302).
+     */
+    @Override
+    public String levelDimension(Object levelObj) {
+        return GrugLevelKey.ofNumber(((World) levelObj).provider.dimensionId);
     }
 
     @Override
