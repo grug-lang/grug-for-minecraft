@@ -26,6 +26,8 @@ lasers_ticks: number = 0
 # Whether the room and the scene have been built yet, and the stripes have reached the client.
 built: bool = false
 lasers_ready: bool = false
+# Whether the capture's blocks are in the client's own copy and the player has stepped onto them.
+posed: bool = false
 
 # The waits before the capture, as tank_column-Test.grug explains them. See _ready.
 settled_ticks: number = 0
@@ -69,7 +71,22 @@ export tick(ctx: TestTickContext) {
             return
         }
         lasers_ready = true
-        _prepare_capture(ctx)
+        _stage_capture(ctx)
+        ctx.not_done()
+        return
+    }
+
+    if not posed {
+        # The stand block has to be in the client's own copy before the player is moved onto it.
+        # The client holds only x and z while a test runs, so gravity owns the height, and a client
+        # tick that lands before the block arrives drops the camera to the room's floor. A settle
+        # ask waits for every block the test placed to reach the client (#1664).
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        _move_capture(ctx)
+        posed = true
         ctx.not_done()
         return
     }
@@ -195,14 +212,17 @@ local _lasers_in_world(ctx: TestTickContext) bool {
     return ctx.client_saved_number(quarry.unwrap(), "box_lasers") == 1
 }
 
-# Lays the wall behind the box and the block the camera stands on, and steps the player back along
-# -z to the capture's pose. The pose is named from the origin rather than from the camera this side
-# reads, as overlay_follows_player-Test does, and the stand block holds the feet at the height the
-# pin keeps, since a move names only x and z.
-local _prepare_capture(ctx: TestTickContext) {
+# Lays the wall behind the box and the block the camera stands on. The move that stands the player
+# on it comes after a settle, so the client's own copy holds the block first.
+local _stage_capture(ctx: TestTickContext) {
     level: Level = ctx.get_client_level()
     _wall(level, px - 8, by - 4, pz + 4)
     level.place_block(px, by, pz - 7, "minecraft:stone")
+}
+
+# Steps the player back along -z to the capture's pose. The pose is named from the origin rather
+# than from the camera this side reads, as overlay_follows_player-Test does.
+local _move_capture(ctx: TestTickContext) {
     ctx.set_player_position(px + 0.5, by + 1, pz - 6.5)
 }
 
