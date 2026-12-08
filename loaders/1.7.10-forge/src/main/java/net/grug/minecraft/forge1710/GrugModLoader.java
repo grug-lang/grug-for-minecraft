@@ -14,9 +14,10 @@ import java.io.File;
  * is core's {@code GrugForgeMod}, which constructs this class only on Minecraft 1.7.10 (#493). FML
  * 1.7.10 loads it and hands it to grug, the same way every other Forge layer starts.
  *
- * <p>Only the start is wired so far: grug reads its mods directory, initializes the VM and compiles
- * every grug file, which a boot-only CI run proves. The blocks, items and tests the game shows land
- * with the adapter methods, each with the port or the test that needs it.
+ * <p>Grug reads its mods directory, initializes the VM and compiles every grug file, which a
+ * boot-only CI run proves. A CI run on a dedicated server then runs the suite from {@link
+ * GrugServerRun1710}, and the blocks, items and tests the game shows land with the adapter methods,
+ * each with the port or the test that needs it.
  */
 public class GrugModLoader {
     public static final String MOD_ID = "grug";
@@ -34,5 +35,18 @@ public class GrugModLoader {
 
         FileInfo[] files = Grug.compileAllFiles();
         FMLLog.info("[grug] Compiled %d grug files on 1.7.10", files.length);
+
+        // A CI run on a dedicated server runs the suite from here (#2438). A boot-only run asks
+        // only that the platform starts grug, so it registers nothing and ends as it did before
+        // the run existed.
+        if ("true".equals(System.getenv("GRUG_CI")) && !bootOnly()) {
+            GrugServerRun1710.install();
+        }
+    }
+
+    /** Whether this run asked to stop as soon as grug loaded. */
+    private static boolean bootOnly() {
+        String requested = System.getenv("GRUG_CI_BOOT_ONLY");
+        return requested != null && !requested.isEmpty();
     }
 }
