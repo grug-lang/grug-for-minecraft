@@ -26,9 +26,13 @@ After a dispatch it runs, the wrapper waits for that dispatch's run to appear in
 names it, because the list lags a few seconds to a few minutes after `gh workflow run` returns. A
 caller that dispatches again inside that window sees no run, sends a second dispatch, and cancels
 the first: on 2026-12-07 three dispatches of one branch inside four minutes cancelled 229.6 runner
-minutes and produced no verdict. A dispatch whose run the list still does not show after five
-minutes is reported as in flight and unlisted, not as failed, so the branch is left alone until the
-run appears and finishes.
+minutes and produced no verdict. Only a `workflow_dispatch` run new to the list can be that run: a
+push or a pull request sync during the poll adds runs of its own, and naming one of those would
+point the caller at another concurrency group. A dispatch on `main` does not wait, because every
+main run is its own group, so a main dispatch cancels nothing and its run's id names nothing. A
+branch dispatch whose run the list still does not show after five minutes is reported as in flight
+and unlisted, with why the last read failed when it did, not as failed, so the branch is left alone
+until the run appears and finishes.
 
 The exit code says which outcome it was: 0 when the dispatch ran and `gh` succeeded, 2 when a run
 refused it (the message names the run and how to watch it), and 1 for a usage error, an unreadable
@@ -48,9 +52,13 @@ import time
 # produced a verdict yet, so the dispatch that would cancel it waits.
 BLOCKING = ("queued", "in_progress", "requested", "pending", "waiting")
 
+# The event of the run a dispatch starts, and the only event a launch poll may name. A push during
+# the poll runs on `refs/heads/<ref>` too, but it is not the run this dispatch started.
+DISPATCH_EVENT = "workflow_dispatch"
+
 # The events whose runs share a branch's concurrency group, because both run on `refs/heads/<ref>`.
 # A pull request's run is on `refs/pull/<n>/merge` and a main run is in a group of its own.
-GROUP_EVENTS = ("push", "workflow_dispatch")
+GROUP_EVENTS = ("push", DISPATCH_EVENT)
 
 # The ref a dispatch names for main: every main run is its own concurrency group, so a dispatch on
 # main cancels nothing and must never be refused.
@@ -149,22 +157,34 @@ def wait_for_run(
     pause: float = LAUNCH_POLL_SECONDS,
     list_runs=read_runs,
     sleep=time.sleep,
-) -> dict | None:
-    """The run this dispatch started, or None when the list still shows none after the last poll.
+) -> tuple[dict | None, str]:
+    """The run this dispatch started and the last poll's problem, or None and that problem.
 
-    ``known`` is every run id the list held before the dispatch, so a run id outside it is the one
-    the dispatch started. A list that cannot be read is retried rather than reported: the dispatch
-    already happened, and the question is only whether its run is visible yet.
+    ``known`` is every run id the list held before the dispatch, so a run id outside it is one the
+    dispatch or something else started since. Only a ``workflow_dispatch`` run can be the run of
+    this dispatch: a push or a pull request sync during the poll is a run of its own, and its group
+    is not this ref's. The race that remains is a second ``workflow_dispatch`` of the same ref from
+    another caller, which shares this ref's group and would be named here, because neither run
+    carries anything that says which dispatch made it; both are in that one group, so the caller
+    still watches a run that says when the group is free.
+
+    A list that cannot be read is retried rather than reported, since the dispatch already happened
+    and the question is only whether its run is visible yet. The last poll's problem comes back with
+    the None, so five minutes of 403s or quota failures is not reported as a list that merely lacks
+    the run.
     """
     known = set(known)
+    problem = ""
     for poll in range(polls):
-        runs, _ = list_runs(ref)
+        runs, problem = list_runs(ref)
         for candidate in runs or ():
-            if candidate.get("databaseId") not in known:
-                return candidate
+            if candidate.get("databaseId") in known:
+                continue
+            if candidate.get("event") == DISPATCH_EVENT:
+                return candidate, ""
         if poll + 1 < polls:
             sleep(pause)
-    return None
+    return None, problem
 
 
 def main(argv: list[str]) -> int:
@@ -196,7 +216,7 @@ def main(argv: list[str]) -> int:
     if args.ref in MAIN_REFS:
         print(
             "dispatch-build: every main run is its own concurrency group, so this dispatch cancels"
-            " nothing"
+            " nothing and there is no run of its own to wait for"
         )
     else:
         newest = next((r for r in runs if r.get("event") in GROUP_EVENTS), None)
@@ -215,8 +235,12 @@ def main(argv: list[str]) -> int:
     code = subprocess.run(dispatch_argv(args.ref, args.gh_args)).returncode
     if code != 0:
         return code
+    if args.ref in MAIN_REFS:
+        # A main run cancels nothing, so its id would tell the caller nothing: dispatch again when
+        # you like, which is what the four-hourly check does.
+        return code
 
-    started = wait_for_run(args.ref, known)
+    started, problem = wait_for_run(args.ref, known)
     if started:
         print(
             f"dispatch-build: started run {started.get('databaseId')} of '{args.ref}'; watch it with"
@@ -224,12 +248,14 @@ def main(argv: list[str]) -> int:
             " only after its verdict"
         )
     else:
-        print(
+        message = (
             f"dispatch-build: '{args.ref}' now has a run in flight that GitHub has not listed after"
             " five minutes, so treat it as running and do not dispatch this ref again until it"
-            " appears and finishes",
-            file=sys.stderr,
+            " appears and finishes"
         )
+        if problem:
+            message += f"; the last attempt to read the run list failed: {problem}"
+        print(message, file=sys.stderr)
     return 0
 
 
