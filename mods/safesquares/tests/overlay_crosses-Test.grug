@@ -209,7 +209,11 @@ export tick(ctx: TestTickContext) {
 # does not join strings, and the ticks are not the bound, so a reader needs both to tell a cold
 # client (few ticks, many seconds) from a settle that is stuck.
 local _settle_late(ticks: number, millis: number) string {
-    return String.concat(String.concat("Wait 6: the client should settle after the platform's light (", String.from_number(ticks)), String.concat(" ticks, ", String.concat(String.from_number(millis), " ms)")))
+    text: string = String.concat("Wait 6: the client should settle after the platform's light (", String.from_number(ticks))
+    text = String.concat(text, " ticks, ")
+    text = String.concat(text, String.from_number(millis))
+    text = String.concat(text, " ms)")
+    return text
 }
 
 # Whether the scan the overlay makes keeps every square of the platform at the safe level it marks.
