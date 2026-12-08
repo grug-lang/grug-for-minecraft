@@ -8,7 +8,7 @@ package net.grug.minecraft.grug;
  * lower alpha shades it. The corners are screen pixels from the window's top-left, the first of
  * each pair no greater than the second, like a box.
  */
-public final class GrugScreenFill {
+public final class GrugScreenFill implements GrugOverlayElement {
     private final double x1;
     private final double y1;
     private final double x2;

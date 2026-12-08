@@ -20,6 +20,7 @@ import net.grug.minecraft.forge.gui.GrugScreen;
 import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.grug.GrugMetadata;
 import net.grug.minecraft.grug.GrugOverlay;
+import net.grug.minecraft.grug.GrugOverlayElement;
 import net.grug.minecraft.grug.GrugOverlayGeometry;
 import net.grug.minecraft.grug.GrugOverlayScripts;
 import net.grug.minecraft.grug.GrugOwnedScreens;
@@ -175,10 +176,11 @@ public final class GrugOverlayHost {
     }
 
     /**
-     * Draws what one render pass recorded: the flat fills, textures, item icons, texts, highlight
-     * boxes and tooltips, in the order it drew them. An overlay's pass and a mod screen's {@code
-     * screen_render} both land here, so the two draws look the same and the tooltip stays over
-     * everything else.
+     * Draws what one render pass recorded, one element at a time in the order the script recorded
+     * them, so a fill recorded after a texture lands over it and the recipe screen's dim stays
+     * under the panel it recorded first. An overlay's pass and a mod screen's {@code screen_render}
+     * both land here, so the two draws look the same. The tooltips go after every element, in the
+     * order they were recorded, because the reference's own tooltip draws above all of them.
      */
     public static void drawGeometry(GuiGraphics graphics, GrugOverlayGeometry geometry) {
         // A container screen draws its own slots' items with the depth test on, and those items
@@ -193,37 +195,38 @@ public final class GrugOverlayHost {
         RenderSystem.depthMask(true);
         RenderSystem.clear(GL11.GL_DEPTH_BUFFER_BIT, Minecraft.ON_OSX);
         RenderSystem.depthMask(depthMask);
-        for (GrugScreenFill fill : geometry.fills()) {
-            graphics.fill(
-                    (int) fill.x1(),
-                    (int) fill.y1(),
-                    (int) fill.x2(),
-                    (int) fill.y2(),
-                    fill.argb());
+        for (GrugOverlayElement element : geometry.elements()) {
+            if (element instanceof GrugScreenFill) {
+                GrugScreenFill fill = (GrugScreenFill) element;
+                graphics.fill(
+                        (int) fill.x1(),
+                        (int) fill.y1(),
+                        (int) fill.x2(),
+                        (int) fill.y2(),
+                        fill.argb());
+            } else if (element instanceof GrugScreenTexture) {
+                drawTexture(graphics, (GrugScreenTexture) element);
+            } else if (element instanceof GrugScreenItemDraw) {
+                GrugScreenItemDraw item = (GrugScreenItemDraw) element;
+                if (item.count() == 0) continue;
+                ItemStack stack = new ItemStack((Item) item.item(), item.count());
+                graphics.renderItem(stack, (int) item.x(), (int) item.y());
+                graphics.renderItemDecorations(
+                        Minecraft.getInstance().font, stack, (int) item.x(), (int) item.y());
+            } else if (element instanceof GrugScreenText) {
+                GrugScreenText text = (GrugScreenText) element;
+                graphics.drawString(
+                        Minecraft.getInstance().font,
+                        text.text(),
+                        (int) text.x(),
+                        (int) text.y(),
+                        0xFF000000 | text.rgb());
+            } else if (element instanceof GrugScreenBox) {
+                GrugScreenBox box = (GrugScreenBox) element;
+                graphics.fill(
+                        (int) box.x1(), (int) box.y1(), (int) box.x2(), (int) box.y2(), HIGHLIGHT);
+            }
         }
-        for (GrugScreenTexture texture : geometry.textures()) {
-            drawTexture(graphics, texture);
-        }
-        for (GrugScreenItemDraw item : geometry.items()) {
-            if (item.count() == 0) continue;
-            ItemStack stack = new ItemStack((Item) item.item(), item.count());
-            graphics.renderItem(stack, (int) item.x(), (int) item.y());
-            graphics.renderItemDecorations(
-                    Minecraft.getInstance().font, stack, (int) item.x(), (int) item.y());
-        }
-        for (GrugScreenText text : geometry.texts()) {
-            graphics.drawString(
-                    Minecraft.getInstance().font,
-                    text.text(),
-                    (int) text.x(),
-                    (int) text.y(),
-                    0xFF000000 | text.rgb());
-        }
-        for (GrugScreenBox box : geometry.boxes()) {
-            graphics.fill(
-                    (int) box.x1(), (int) box.y1(), (int) box.x2(), (int) box.y2(), HIGHLIGHT);
-        }
-        // The tooltip goes last, so it lies over the screen and over the overlay's own drawing.
         // This version's own tooltip is the look: its default positioner flips one that would run
         // off the window, as vanilla's does.
         for (GrugScreenTooltip tooltip : geometry.tooltips()) {

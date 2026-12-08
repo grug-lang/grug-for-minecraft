@@ -12,7 +12,7 @@ import java.util.List;
  * quads are worked out when the call is recorded, so the loader only binds the image and hands the
  * quads to its own textured-quad primitive, and the geometry is the same on every loader.
  */
-public final class GrugScreenTexture {
+public final class GrugScreenTexture implements GrugOverlayElement {
     private final String path;
     private final List<GrugTextureQuad> quads;
 
