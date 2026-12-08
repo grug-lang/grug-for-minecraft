@@ -1,0 +1,39 @@
+# TileEnergyCell.changePowerLevel, from Applied Energistics 2 rv3-beta-6 (#2439): the fill icon is
+# (byte) (8.0 * power / max) clamped into 0..7, where max is 200000 for a normal cell and eight
+# times that for a dense one. The reference stores the icon as block metadata; the port saves it as
+# "fill_level", the number its renderer reads, because the host exposes no block metadata. A power
+# is written straight in because the grid that would move it is the energy milestone's work.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+
+    level.place_block(x, y, z, "grug:me_energy_cell")
+    level.place_block(x + 2, y, z, "grug:me_dense_energy_cell")
+    cell: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    dense: BlockEntity = level.get_block_entity(x + 2, y, z).unwrap()
+
+    _fill(ctx, cell, 0.0)
+    ctx.assert(cell.get_saved_number("fill_level") == 0, "A cell at 0 AE should draw fill 0.")
+    _fill(ctx, cell, 75000.0)
+    ctx.assert(cell.get_saved_number("fill_level") == 3, "A 200000 AE cell at 75000 should draw fill 3.")
+    _fill(ctx, cell, 175000.0)
+    ctx.assert(cell.get_saved_number("fill_level") == 7, "A cell at 175000 AE should draw fill 7.")
+    _fill(ctx, cell, 200000.0)
+    ctx.assert(cell.get_saved_number("fill_level") == 7, "A full cell should draw fill 7.")
+
+    _fill(ctx, dense, 75000.0)
+    ctx.assert(dense.get_saved_number("fill_level") == 0, "A 1600000 AE cell at 75000 should draw fill 0.")
+    _fill(ctx, dense, 800000.0)
+    ctx.assert(dense.get_saved_number("fill_level") == 4, "A dense cell at 800000 AE should draw fill 4.")
+    _fill(ctx, dense, 1600000.0)
+    ctx.assert(dense.get_saved_number("fill_level") == 7, "A full dense cell should draw fill 7.")
+}
+
+# A power written and one tick for the cell to turn it into its fill icon.
+local _fill(ctx: TestTickContext, cell: BlockEntity, power: number) {
+    cell.set_saved_number("internalCurrentPower", power)
+    ctx.tick_block_entity(cell, 1)
+}
