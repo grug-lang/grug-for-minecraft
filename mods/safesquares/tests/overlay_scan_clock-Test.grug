@@ -24,6 +24,14 @@
 # the test's own level is the server's on a dedicated run, so the client's clock has no read here.
 # The press is bounded, so a scan that did not run on the backwards clock cannot pass the test: the
 # forward batch it would hold is 100000 ticks away from being due again.
+
+# Every wait here is bounded in ticks and fails naming the state it was in. The 3000-tick budget on
+# its own could only say the test never stopped: two runs spent it and the log named no state, only
+# line 52 (#1886). Each bound instead says which read never answered, with the values it read, and
+# each is cut to the ticks left before the budget, less 50, so a wait that starts late still names
+# itself before the budget does. See _wait_message. None of these waits can be satisfied late: the
+# room's light and the feet square's light only ever move toward the answer, and the forward scan is
+# 100000 ticks from being due again, so a wait that has not answered by its bound never will.
 state: number = 0
 waited: number = 0
 rate: number = 0
@@ -40,9 +48,30 @@ px: number = 0
 py: number = 0
 pz: number = 0
 
+# How many ticks each wait has missed its own condition in a row. A wait that can never be satisfied
+# fails naming its state and its reads instead of spending the whole budget, and the counter tells
+# the message how long it ran. The four room waits are the rebuild's settle (1), then the feet
+# square's spawn space (2), block light (3) and the client's copy of the section's light (4) after
+# the torches near the column are removed. clock_ticks is the server clock reaching the jump,
+# torch_light_ticks and torch_settle_ticks are the placed torch's light reaching the client and the
+# client's world settling after it. See _wait_message.
+settle_ticks: number = 0
+spawn_ticks: number = 0
+light_ticks: number = 0
+applied_ticks: number = 0
+clock_ticks: number = 0
+torch_light_ticks: number = 0
+torch_settle_ticks: number = 0
+
 # The room build, the light settles and the scan waits together are longer than the default
 # budget, so the budget is raised rather than a wait shortened. A radius-15 room seals the cube
 # the overlay scans, which is the room_sky_light test's radius-13 wait plus a wider shell.
+# Every wait is cut to the ticks left before the budget, less 50, so a wait that starts late names
+# itself before the budget does, and a passing run never reaches any of them (it takes about 280
+# ticks). The cuts are no tighter than that on purpose: a tick bound is a second or two of wall
+# time at the game's fastest clock, and the installed leg's cold client tripped exactly such a
+# bound in overlay_crosses (#2465), so a wait that is slow rather than stuck would fail at a lower
+# cap where the budget still passed it.
 export init(ctx: TestInitContext) {
     ctx.set_max_ticks(3000)
 }
@@ -64,6 +93,11 @@ export tick(ctx: TestTickContext) {
 
     if state == 1 {
         if not ctx.world_settled() {
+            settle_ticks = settle_ticks + 1
+            if settle_ticks >= 2950 - waited {
+                ctx.assert(false, _wait_message(ctx, level, 1))
+                return
+            }
             ctx.not_done()
             return
         }
@@ -93,14 +127,29 @@ export tick(ctx: TestTickContext) {
 
     if state == 2 {
         if not level.is_hostile_spawn_space(px, py, pz) {
+            spawn_ticks = spawn_ticks + 1
+            if spawn_ticks >= 2950 - waited {
+                ctx.assert(false, _wait_message(ctx, level, 2))
+                return
+            }
             ctx.not_done()
             return
         }
         if level.get_block_light(px, py, pz) > safe {
+            light_ticks = light_ticks + 1
+            if light_ticks >= 2950 - waited {
+                ctx.assert(false, _wait_message(ctx, level, 3))
+                return
+            }
             ctx.not_done()
             return
         }
         if not ctx.light_applied(px, py, pz) {
+            applied_ticks = applied_ticks + 1
+            if applied_ticks >= 2950 - waited {
+                ctx.assert(false, _wait_message(ctx, level, 4))
+                return
+            }
             ctx.not_done()
             return
         }
@@ -132,6 +181,11 @@ export tick(ctx: TestTickContext) {
         # overlay scans is waited for. The server's own read is enough for the range check, and the
         # press asks for the frame that follows it.
         if level.get_time() < jump_to {
+            clock_ticks = clock_ticks + 1
+            if clock_ticks >= 2950 - waited {
+                ctx.assert(false, _wait_message(ctx, level, 5))
+                return
+            }
             ctx.world_overlay_drawn()
             ctx.not_done()
             return
@@ -170,12 +224,22 @@ export tick(ctx: TestTickContext) {
         # comparing, #1207), so the world settle waits for the client's copy to hold the placed
         # torch before the clock is moved.
         if not ctx.light_applied(px, py, pz) {
+            torch_light_ticks = torch_light_ticks + 1
+            if torch_light_ticks >= 2950 - waited {
+                ctx.assert(false, _wait_message(ctx, level, 6))
+                return
+            }
             ctx.world_overlay_drawn()
             ctx.not_done()
             return
         }
         if settled == 0 {
             if not ctx.world_settled() {
+                torch_settle_ticks = torch_settle_ticks + 1
+                if torch_settle_ticks >= 2950 - waited {
+                    ctx.assert(false, _wait_message(ctx, level, 7))
+                    return
+                }
                 ctx.not_done()
                 return
             }
@@ -225,4 +289,56 @@ export tick(ctx: TestTickContext) {
         return
     }
     ctx.assert(not ctx.world_overlay_drawn(), "The overlay should be off after the second press of L.")
+}
+
+# The message a wait fails with when its own bound trips, naming the state it was in and what it
+# read. Built only on that tick, so the reads cost nothing on a passing run, and it names the wait
+# the budget could not (#1886). A block light at or below the safe level with the spawn wait still
+# false is a square the spawner refuses; a light still above it is a torch light that never left.
+local _wait_message(ctx: TestTickContext, level: Level, which: number) string {
+    text: string = "overlay_scan_clock: "
+    if which == 1 {
+        text = String.concat(text, "the world did not settle within ")
+        text = String.concat(text, String.from_number(settle_ticks))
+        text = String.concat(text, " ticks of the radius-15 room rebuild.")
+        return text
+    }
+    if which == 2 {
+        text = String.concat(text, "the feet square was not a hostile spawn space within ")
+        text = String.concat(text, String.from_number(spawn_ticks))
+        text = String.concat(text, " ticks of the torches near the column being removed.")
+        return text
+    }
+    if which == 3 {
+        text = String.concat(text, "the feet square's block light was ")
+        text = String.concat(text, String.from_number(level.get_block_light(px, py, pz)))
+        text = String.concat(text, " after ")
+        text = String.concat(text, String.from_number(light_ticks))
+        text = String.concat(text, " ticks, still above the safe level ")
+        text = String.concat(text, String.from_number(safe))
+        text = String.concat(text, ".")
+        return text
+    }
+    if which == 4 {
+        text = String.concat(text, "the client's copy of the feet section's light did not arrive within ")
+        text = String.concat(text, String.from_number(applied_ticks))
+        text = String.concat(text, " ticks of the torches near the column being removed.")
+        return text
+    }
+    if which == 5 {
+        text = String.concat(text, "the server's clock did not reach the jumped time within ")
+        text = String.concat(text, String.from_number(clock_ticks))
+        text = String.concat(text, " ticks.")
+        return text
+    }
+    if which == 6 {
+        text = String.concat(text, "the client's copy of the feet section's light did not arrive within ")
+        text = String.concat(text, String.from_number(torch_light_ticks))
+        text = String.concat(text, " ticks of the torch being placed.")
+        return text
+    }
+    text = String.concat(text, "the world did not settle within ")
+    text = String.concat(text, String.from_number(torch_settle_ticks))
+    text = String.concat(text, " ticks of the torch being placed.")
+    return text
 }
