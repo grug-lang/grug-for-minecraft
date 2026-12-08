@@ -1,6 +1,6 @@
 # BuildCraft 2.2.14's TileQuarry, as far as its facing, its box, its energy, the frame it builds
-# around its box, the mining its arm does inside it and the state all of that keeps across a world
-# reload go: the arm's drawing is step 5 of #1543.
+# around its box, the mining its arm does inside it, the arm and stripes it draws, and the state all
+# of that keeps across a world reload go.
 # The block's placed export saves the metadata as "meta", 2 to 5 as Orientations numbers the side the
 # front faces, and 0 for a quarry nothing placed, which BlockQuarry.a(side, meta) draws like a 3.
 # TileQuarry.writeToNBT saves the box, the tile's target, whether it has an arm (and that arm's own
@@ -103,6 +103,22 @@ export render(ctx: RenderContext) {
     }
 }
 
+# TileQuarry's arm and box lasers, which the reference draws from entity renderers: the head and the
+# three drill bars of EntityMechanicalArm, and the 12 LaserKind.Stripes edges Box.createLasers makes.
+# The client draws them from the numbers the tile keeps, which is why has_arm, the arm's own numbers
+# and box_lasers are saved rather than members: whether the box is done is derived on the server and
+# would not reach a client's copy. A frame pass is only asked of a block that draws its own geometry,
+# which quarry-Block.grug declares, and draw_box measures from the block's minimum corner, so every
+# part is placed relative to the quarry's own block.
+export render_frame(ctx: RenderFrameContext) {
+    if me.get_saved_number("box_lasers") != 0 {
+        _draw_stripes(ctx)
+    }
+    if me.get_saved_number("has_arm") != 0 {
+        _draw_arm(ctx)
+    }
+}
+
 export tick() {
     if not box_ready {
         # A fresh quarry searches a Land Mark first, and so does one saved before its box was set,
@@ -143,6 +159,12 @@ export tick() {
         me.extract_energy(1)
     }
 
+    # The head this tick starts from is what the frame pass interpolates out of, so it is saved before
+    # the move below. A settled head saves the same position twice.
+    if arm_made {
+        _save_head_prev()
+    }
+
     # TileQuarry.n_ after the provider's update: a moving arm takes 2 energy plus 1 for every 1000
     # stored, and moves its head by 0.015 plus the energy over 200 for it. PowerProvider's
     # useEnergy(e, e, true) gives e only when e is stored.
@@ -175,9 +197,10 @@ local _set_boundaries() {
 
     marker: BlockEntity = marker_opt.unwrap()
     x_min: number = marker.get_saved_number("x_min")
+    y_min: number = marker.get_saved_number("y_min")
     z_min: number = marker.get_saved_number("z_min")
     x_size: number = marker.get_saved_number("x_max") - x_min + 1
-    y_size: number = marker.get_saved_number("y_max") - marker.get_saved_number("y_min") + 1
+    y_size: number = marker.get_saved_number("y_max") - y_min + 1
     z_size: number = marker.get_saved_number("z_max") - z_min + 1
     if x_size < 3 or z_size < 3 {
         _set_default_box()
@@ -186,7 +209,7 @@ local _set_boundaries() {
     if y_size < 5 {
         y_size = 5
     }
-    _set_box(x_min, z_min, x_size, y_size, z_size)
+    _set_box(x_min, y_min, z_min, x_size, y_size, z_size)
     _clear_group(marker)
 }
 
@@ -311,15 +334,17 @@ local _set_default_box() {
         box_x = x - 4 - 1
         box_z = z - 9 - 2
     }
-    _set_box(box_x, box_z, 11, 5, 11)
+    _set_box(box_x, y, box_z, 11, 5, 11)
 }
 
-# Box.initialize: the box's corner on x and z and its three sizes. The box's y is not kept because
-# nothing reads it: the blueprint builder and the arm start at the quarry's own y and only take the
-# box's height, as the reference does with this.k and bluePrintBuilder.bluePrint.sizeY.
-local _set_box(box_x: number, box_z: number, size_x: number, size_y: number, size_z: number) {
+# Box.initialize: the box's corner and its three sizes. The blueprint builder and the arm still start
+# at the quarry's own y and only take the box's height, as the reference does with this.k and
+# bluePrintBuilder.bluePrint.sizeY, but the stripes draw from the box's own yMin, which a Land Mark
+# group can put above or below the quarry, so that corner is saved too.
+local _set_box(box_x: number, box_y: number, box_z: number, size_x: number, size_y: number, size_z: number) {
     box_ready = true
     me.set_saved_number("box_x", box_x)
+    me.set_saved_number("box_y", box_y)
     me.set_saved_number("box_z", box_z)
     me.set_saved_number("box_size_x", size_x)
     me.set_saved_number("box_size_y", size_y)
@@ -341,6 +366,10 @@ local _create_utils_if_needed() {
     done = not next_found
 
     if done {
+        # Box.deleteLasers, and the flag the client's frame pass reads in their place: the lasers
+        # are entities on the reference's client, but a grug client's copy never ticks, so the
+        # server tells it whether they exist.
+        me.set_saved_number("box_lasers", 0)
         if not arm_made {
             _create_arm()
         }
@@ -351,6 +380,7 @@ local _create_utils_if_needed() {
             }
         }
     } else {
+        me.set_saved_number("box_lasers", 1)
         digging = true
     }
 }
@@ -378,6 +408,9 @@ local _create_arm() {
     arm_xz = false
     arm_y = false
     _save_arm()
+    # The reference spawns its four part entities at the constructor's position, so a frame drawn
+    # before the arm's next tick interpolates from that same position rather than from zero.
+    _save_head_prev()
 }
 
 # EntityMechanicalArm.setTarget: the angle is that of the direction across the ground to the target,
@@ -1048,6 +1081,12 @@ local _load() {
         head_x = me.get_saved_number("arm_head_x")
         head_y = me.get_saved_number("arm_head_y")
         head_z = me.get_saved_number("arm_head_z")
+        # A reloaded arm starts stationary: the reference recreates its part entities from the saved
+        # numbers, so their previous position is where they were loaded, and this port keeps the
+        # same tick's head twice until the next tick moves it.
+        me.set_saved_number("arm_head_x_prev", head_x)
+        me.set_saved_number("arm_head_y_prev", head_y)
+        me.set_saved_number("arm_head_z_prev", head_z)
         arm_base_y = me.get_saved_number("arm_base_y")
         arm_xz = me.get_saved_number("arm_xz") != 0
         arm_y = me.get_saved_number("arm_y") != 0
@@ -1096,4 +1135,83 @@ local _save_targets() {
     me.set_saved_number("target_x", tile_target_x)
     me.set_saved_number("target_y", tile_target_y)
     me.set_saved_number("target_z", tile_target_z)
+}
+
+# The head the tick starts from, which the frame pass interpolates out of. The reference keeps it as
+# each part entity's previous position, which the game updates once a tick whether the part moved or
+# not, so a settled head saves where it already was and a moving one saves the step it is leaving.
+local _save_head_prev() {
+    me.set_saved_number("arm_head_x_prev", head_x)
+    me.set_saved_number("arm_head_y_prev", head_y)
+    me.set_saved_number("arm_head_z_prev", head_z)
+}
+
+# Utils.createLaser and createLaserBox, in createLaserBox's order: the four edges along x, then along
+# y, then along z. An edge keeps its length and is 0.1 across, and its near corner moves 0.5 along its
+# own axis and 0.45 on the other two, which is why it reaches half a block past the box's far corner.
+# The box's y minimum is saved with the box, because a Land Mark group can sit above or below the
+# quarry.
+local _draw_stripes(ctx: RenderFrameContext) {
+    box_x: number = me.get_saved_number("box_x")
+    box_y: number = me.get_saved_number("box_y")
+    box_z: number = me.get_saved_number("box_z")
+    x_min: number = box_x - x
+    y_min: number = box_y - y
+    z_min: number = box_z - z
+    x_max: number = box_x + me.get_saved_number("box_size_x") - 1 - x
+    y_max: number = box_y + me.get_saved_number("box_size_y") - 1 - y
+    z_max: number = box_z + me.get_saved_number("box_size_z") - 1 - z
+
+    ctx.draw_box(r"assets/grug/textures/block/quarry_stripes.png", x_min + 0.5, y_min + 0.45, z_min + 0.45, x_max + 0.5, y_min + 0.55, z_min + 0.55)
+    ctx.draw_box(r"assets/grug/textures/block/quarry_stripes.png", x_min + 0.5, y_max + 0.45, z_min + 0.45, x_max + 0.5, y_max + 0.55, z_min + 0.55)
+    ctx.draw_box(r"assets/grug/textures/block/quarry_stripes.png", x_min + 0.5, y_min + 0.45, z_max + 0.45, x_max + 0.5, y_min + 0.55, z_max + 0.55)
+    ctx.draw_box(r"assets/grug/textures/block/quarry_stripes.png", x_min + 0.5, y_max + 0.45, z_max + 0.45, x_max + 0.5, y_max + 0.55, z_max + 0.55)
+
+    ctx.draw_box(r"assets/grug/textures/block/quarry_stripes.png", x_min + 0.45, y_min + 0.5, z_min + 0.45, x_min + 0.55, y_max + 0.5, z_min + 0.55)
+    ctx.draw_box(r"assets/grug/textures/block/quarry_stripes.png", x_max + 0.45, y_min + 0.5, z_min + 0.45, x_max + 0.55, y_max + 0.5, z_min + 0.55)
+    ctx.draw_box(r"assets/grug/textures/block/quarry_stripes.png", x_min + 0.45, y_min + 0.5, z_max + 0.45, x_min + 0.55, y_max + 0.5, z_max + 0.55)
+    ctx.draw_box(r"assets/grug/textures/block/quarry_stripes.png", x_max + 0.45, y_min + 0.5, z_max + 0.45, x_max + 0.55, y_max + 0.5, z_max + 0.55)
+
+    ctx.draw_box(r"assets/grug/textures/block/quarry_stripes.png", x_min + 0.45, y_min + 0.45, z_min + 0.5, x_min + 0.55, y_min + 0.55, z_max + 0.5)
+    ctx.draw_box(r"assets/grug/textures/block/quarry_stripes.png", x_max + 0.45, y_min + 0.45, z_min + 0.5, x_max + 0.55, y_min + 0.55, z_max + 0.5)
+    ctx.draw_box(r"assets/grug/textures/block/quarry_stripes.png", x_min + 0.45, y_max + 0.45, z_min + 0.5, x_min + 0.55, y_max + 0.55, z_max + 0.5)
+    ctx.draw_box(r"assets/grug/textures/block/quarry_stripes.png", x_max + 0.45, y_max + 0.45, z_min + 0.5, x_max + 0.55, y_max + 0.55, z_max + 0.5)
+}
+
+# EntityMechanicalArm.updatePosition, as RenderEntityBlock draws its four EntityBlocks. The game
+# interpolates each part between its position in the previous tick and this one, and the y bar's
+# length is not interpolated: updatePosition sets it from this tick's head, so a head still moving in
+# the frame fraction lets the bar's top edge overshoot or undershoot the base. The head's previous
+# position is saved every tick for that, the way the reference's client holds each part's last
+# position. A y bar whose length is 0 draws nothing, as the reference's unit loop draws nothing for a
+# size at or below 0.
+local _draw_arm(ctx: RenderFrameContext) {
+    t: number = ctx.partial_tick()
+    saved_x: number = me.get_saved_number("arm_head_x")
+    saved_y: number = me.get_saved_number("arm_head_y")
+    saved_z: number = me.get_saved_number("arm_head_z")
+    prev_x: number = me.get_saved_number("arm_head_x_prev")
+    prev_y: number = me.get_saved_number("arm_head_y_prev")
+    prev_z: number = me.get_saved_number("arm_head_z_prev")
+    drawn_x: number = prev_x + (saved_x - prev_x) * t - x
+    drawn_y: number = prev_y + (saved_y - prev_y) * t - y
+    drawn_z: number = prev_z + (saved_z - prev_z) * t - z
+    base_y: number = me.get_saved_number("arm_base_y") - y
+    box_x: number = me.get_saved_number("box_x") - x
+    box_z: number = me.get_saved_number("box_z") - z
+
+    # The x bar keeps the constructor's x and y and its z follows the head. Its length is the
+    # blueprint's x size less 2 plus 0.5, which arm_size_z holds: the reference's constructor swaps
+    # its two sizes, so arm_size_x is the z bar's length.
+    ctx.draw_box(r"assets/grug/textures/block/quarry_arm.png", box_x + 0.75, base_y, drawn_z + 0.25, box_x + 0.75 + me.get_saved_number("arm_size_z"), base_y + 0.5, drawn_z + 0.75)
+
+    bar_y: number = me.get_saved_number("arm_base_y") - saved_y - 1
+    if bar_y > 0 {
+        ctx.draw_box(r"assets/grug/textures/block/quarry_arm.png", drawn_x + 0.25, drawn_y + 1, drawn_z + 0.25, drawn_x + 0.75, drawn_y + 1 + bar_y, drawn_z + 0.75)
+    }
+
+    # The z bar keeps the constructor's y and z and its x follows the head.
+    ctx.draw_box(r"assets/grug/textures/block/quarry_arm.png", drawn_x + 0.25, base_y, box_z + 0.75, drawn_x + 0.75, base_y + 0.5, box_z + 0.75 + me.get_saved_number("arm_size_x"))
+
+    ctx.draw_box(r"assets/grug/textures/block/quarry_head.png", drawn_x + 0.4, drawn_y, drawn_z + 0.4, drawn_x + 0.6, drawn_y + 1.0, drawn_z + 0.6)
 }

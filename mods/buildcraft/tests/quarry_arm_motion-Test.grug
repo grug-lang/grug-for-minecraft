@@ -1,0 +1,125 @@
+# Covers the arithmetic EntityMechanicalArm uses to move its head (#1543): setTarget's angle towards
+# the target, doMove's speed for the energy a moving tick spends, the step it takes on one axis and
+# half of it on the other, the snap once it is within two steps, and the target TileQuarry.doWork
+# gives an arm whose box has nothing left to mine. The head's drawn shape is the capture test's
+# subject; this one reads the numbers the drawing is built from.
+# The quarry faces south (metadata 3), so its box is the 11 by 5 by 11 area starting 5 blocks west and
+# 11 north of it. The frame stands complete, so the first work step makes the arm instead of building
+# anything, and one stone in the box's interior below the frame is the only block to mine. A bedrock
+# floor two blocks under the stone ends the search in every other column, so after the stone goes the
+# search finds nothing and the fallback target is set.
+# The stone sits on the same offset from the box's corner on x and z, which puts the target exactly
+# 45 degrees from the head's start, so the first step moves cos(angle) and sin(angle) by the same
+# amount and the test's arithmetic does not depend on an angle nobody can read back.
+# The first tick's step is measured exactly: with 6000 stored a moving tick takes 2 + 6000/1000, eight
+# energy, and the world's clock stays under 100 ticks so the provider's own loss cannot show.
+# The head starts two blocks below the box's top, and the y bar that hangs from the top down to its
+# head is 1 + the distance it has dropped, which this test checks at the first move as well.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y()) + 10
+    z: number = Math.floor(origin.z()) + 12
+    box_x: number = x - 5
+    box_z: number = z - 11
+
+    _frame(level, box_x, y, box_z)
+    level.place_block(x, y, z, "grug:quarry")
+    placed: Option[BlockEntity] = level.get_block_entity(x, y, z)
+    ctx.assert(placed.has(), "The quarry should have a block entity.")
+    quarry: BlockEntity = placed.unwrap()
+    quarry.set_saved_number("meta", 3)
+
+    # The one block to mine, and the bedrock floor that ends the search in every column, so the
+    # fallback is what the arm is given once the stone has gone.
+    stone_x: number = box_x + 8
+    stone_z: number = box_z + 8
+    level.place_block(stone_x, y - 1, stone_z, "minecraft:stone")
+    i: number = 1
+    while i < 10 {
+        k: number = 1
+        while k < 10 {
+            level.place_block(box_x + i, y - 2, box_z + k, "minecraft:bedrock")
+            k = k + 1
+        }
+        i = i + 1
+    }
+
+    original_time: number = level.get_time()
+    quarry.receive_energy(6000)
+    time: number = 50
+    level.set_time(time)
+    ctx.tick_block_entity(quarry, 1)
+
+    # The arm was made this tick and aimed at the stone in the same tick: the target is the block's
+    # own column, one above it, and the angle is the direction across the ground from the head.
+    start_x: number = box_x + 0.75
+    start_y: number = y + 4.25 - 2
+    start_z: number = box_z + 0.75
+    ctx.assert(quarry.get_saved_number("arm_target_x") == stone_x, "The arm's target x should be the mined block's column.")
+    ctx.assert(quarry.get_saved_number("arm_target_y") == y, "The arm's target y should be one above the mined block.")
+    ctx.assert(quarry.get_saved_number("arm_target_z") == stone_z, "The arm's target z should be the mined block's column.")
+    angle: number = Math.atan2(stone_z - start_z, stone_x - start_x)
+    ctx.assert(_close(quarry.get_saved_number("arm_angle"), angle), "The arm's angle should be the direction towards its target.")
+
+    # A moving tick with 6000 stored takes 8 energy and moves 0.015 + 8/200 along x and z, and half
+    # that up or down. This stone is below the head, so the head drops.
+    speed: number = 0.015 + 8.0 / 200.0
+    ctx.assert(quarry.get_energy_stored() == 5992, "The first move should take 8 energy.")
+    ctx.assert(_close(quarry.get_saved_number("arm_head_x"), start_x + Math.cos(angle) * speed), "The head should move along the angle's cosine.")
+    ctx.assert(_close(quarry.get_saved_number("arm_head_z"), start_z + Math.sin(angle) * speed), "The head should move along the angle's sine.")
+    ctx.assert(_close(quarry.get_saved_number("arm_head_y"), start_y - speed / 2), "A head moving down should drop half a step.")
+    ctx.assert(_close(quarry.get_saved_number("arm_base_y") - quarry.get_saved_number("arm_head_y") - 1, 1 + speed / 2), "The y bar should grow by the distance the head dropped.")
+
+    # Walk to the stone and then to the fallback the search gives once the stone is gone. The target
+    # is read back every tick, because a saved number is the only state the drawing sees too.
+    fallback_x: number = box_x + 9.5 / 2
+    fallback_y: number = y + 2
+    fallback_z: number = box_z + 9.5 / 2
+    ticks: number = 1
+    while ticks < 1200 and not (_close(quarry.get_saved_number("arm_head_x"), fallback_x) and _close(quarry.get_saved_number("arm_head_y"), fallback_y) and _close(quarry.get_saved_number("arm_head_z"), fallback_z)) {
+        time = time + 20
+        level.set_time(time)
+        ctx.tick_block_entity(quarry, 1)
+        ticks = ticks + 1
+    }
+    ctx.assert(level.get_block(stone_x, y - 1, stone_z) == "minecraft:air", "The arm should mine the stone on the way.")
+    ctx.assert(_close(quarry.get_saved_number("arm_head_x"), fallback_x), "The settled head should reach the fallback's x.")
+    ctx.assert(_close(quarry.get_saved_number("arm_head_y"), fallback_y), "The settled head should reach the fallback's y.")
+    ctx.assert(_close(quarry.get_saved_number("arm_head_z"), fallback_z), "The settled head should reach the fallback's z.")
+    ctx.assert(_close(quarry.get_saved_number("arm_target_x"), fallback_x), "The fallback target should be half the box's z size from its corner.")
+    ctx.assert(quarry.get_saved_number("arm_xz") == 0, "A settled arm should have finished crossing the ground.")
+    ctx.assert(quarry.get_saved_number("arm_y") == 0, "A settled arm should have finished rising or falling.")
+    ctx.assert(ticks > 10, "The arm should take its time crossing the box.")
+
+    # The clock goes back where it was, so a later test's sky and light are not this test's.
+    level.set_time(original_time)
+}
+
+# Whether two computed doubles are the same, allowing for the last bit an implementation's own
+# arithmetic can differ in.
+local _close(a: number, b: number) bool {
+    return Math.abs(a - b) < 0.000000001
+}
+
+# The frame of the box: every corner column, and the rectangle of its bottom and top heights.
+local _frame(level: Level, box_x: number, y: number, box_z: number) {
+    j: number = 0
+    while j < 5 {
+        i: number = 0
+        while i < 11 {
+            k: number = 0
+            while k < 11 {
+                on_x: bool = i == 0 or i == 10
+                on_z: bool = k == 0 or k == 10
+                if (on_x and on_z) or ((on_x or on_z) and (j == 0 or j == 4)) {
+                    level.place_block(box_x + i, y + j, box_z + k, "grug:frame")
+                }
+                k = k + 1
+            }
+            i = i + 1
+        }
+        j = j + 1
+    }
+}
