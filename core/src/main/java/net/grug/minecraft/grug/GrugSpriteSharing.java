@@ -36,6 +36,24 @@ public final class GrugSpriteSharing {
     private GrugSpriteSharing() {}
 
     /**
+     * Whether {@code slot} is the shared fallback of its kind, which a resource reload must not
+     * upload a name's own texture into (#3035).
+     *
+     * <p>A block or item with no model and no texture of its own takes the fallback slot at
+     * registration, and its sprite index and sheet are baked into the game by then. A texture that
+     * appears only at reload time, because a pack ships it under that name, therefore has no slot
+     * of its own. Writing it into the fallback would paint every other thing with no texture of its
+     * own with it, so the upload is skipped and the fallback stays blank instead.
+     *
+     * @param slot the sprite slot a name was registered with
+     * @param fallback the kind's shared fallback slot, or null when nothing of that kind needed it
+     */
+    public static boolean isSharedFallback(
+            GrugSpriteSlots.Slot slot, GrugSpriteSlots.Slot fallback) {
+        return fallback != null && fallback.equals(slot);
+    }
+
+    /**
      * The keys a block's sprites take: one per face texture when its model resolves, and otherwise
      * one key for the single sprite the block draws with.
      *

@@ -174,8 +174,20 @@ public final class GrugSheets {
         if (forcedSprite >= 0 || GrugModelRenderer.recordingFaces) return;
         if (!(block instanceof GrugBlock)) return;
         int texture = BLOCKS.texture(((GrugBlock) block).sheetForFace(side));
-        if (texture == 0 || texture == bound) return;
-        flushAndBind(texture);
+        if (texture == bound) return;
+        bindFace(texture);
+    }
+
+    /**
+     * Binds {@code texture} for the face about to be drawn, unless the face's sprite has no sheet.
+     * A sheet the reload never uploaded has no texture id, and 0 is not a texture to bind: it would
+     * draw the face from whatever the last bind left.
+     */
+    @GrugGenerated(
+            "a sprite whose sheet was never uploaded: a reload reserves and uploads every sprite"
+                    + " before a world draws, so no face reaches this with 0")
+    private static void bindFace(int texture) {
+        if (texture != 0) flushAndBind(texture);
     }
 
     /**
@@ -184,11 +196,19 @@ public final class GrugSheets {
      */
     public static void endBlock() {
         if (bound == -1) return;
-        flushAndBind(terrainTexture != 0 ? terrainTexture : terrainId());
+        flushAndBind(atlasTexture());
         bound = -1;
     }
 
-    private static int terrainId() {
+    /**
+     * The texture a block's faces return to: the game's {@code terrain.png} as the last upload read
+     * it, or, before the first reload, the id the texture manager loads it as.
+     */
+    @GrugGenerated(
+            "only a face drawn before the game's first resource reload has no recorded terrain id,"
+                    + " and the reload has run before any world draws")
+    private static int atlasTexture() {
+        if (terrainTexture != 0) return terrainTexture;
         return MinecraftInstance.get().textureManager.load("/terrain.png");
     }
 

@@ -1,6 +1,7 @@
 package net.grug.minecraft.grug;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -383,6 +384,33 @@ class GrugSpriteSharingTest {
                 "assets/grug/textures/block/plain.png",
                 GrugSpriteSharing.ownTexturePath(mods.toFile(), "block", "plain"));
         assertNull(GrugSpriteSharing.ownTexturePath(mods.toFile(), "block", "missing"));
+    }
+
+    @Test
+    void aBlockOnTheSharedFallbackIsNotUploadedFromItsOwnName() {
+        GrugSpriteSlots.Allocator allocator =
+                new GrugSpriteSlots.Allocator(GrugSpriteSlots.FIRST_SLOT);
+        GrugSpriteSlots.Slot plain = allocator.next();
+        GrugSpriteSlots.Slot own = allocator.next();
+
+        // Two model-less blocks with no texture of their own share one slot, so an upload from
+        // either name would paint the other. A block with its own texture has a slot of its own.
+        assertTrue(GrugSpriteSharing.isSharedFallback(plain, plain), "the fallback block");
+        assertFalse(GrugSpriteSharing.isSharedFallback(own, plain), "a block with its own texture");
+        assertFalse(
+                GrugSpriteSharing.isSharedFallback(plain, null), "no block needed the fallback");
+    }
+
+    @Test
+    void anItemOnTheSharedFallbackIsNotUploadedFromItsOwnName() {
+        GrugSpriteSlots.Allocator allocator =
+                GrugSpriteSlots.Allocator.items(GrugSpriteSlots.FIRST_SLOT);
+        GrugSpriteSlots.Slot plain = allocator.next();
+        GrugSpriteSlots.Slot own = allocator.next();
+
+        assertTrue(GrugSpriteSharing.isSharedFallback(plain, plain), "the fallback item");
+        assertFalse(GrugSpriteSharing.isSharedFallback(own, plain), "an item with its own icon");
+        assertFalse(GrugSpriteSharing.isSharedFallback(plain, null), "no item needed the fallback");
     }
 
     @Test
