@@ -69,6 +69,13 @@ public final class GrugForge125Arms {
     /**
      * Whether the run has lost its test player: they died, or are no longer the one it started
      * with.
+     *
+     * <p>Health 0 counts, and not only as a closed question (#2516). The game calls {@code onDeath}
+     * in the same world tick as the damage that takes the health to 0: that sets the entity's own
+     * dead flag and drops the player's inventory, while {@code isDead} follows only when the death
+     * animation ends twenty ticks later. A runner that heals every tick would reset the health of
+     * such a player before the game could ever set {@code isDead}, so the health is the only signal
+     * that catches the death, and the caller reads it before healing for exactly that reason.
      */
     public static boolean playerLost(boolean dead, int health, boolean sameAsStarted) {
         return dead || health <= 0 || !sameAsStarted;

@@ -448,19 +448,37 @@ public final class GrugServerRun implements ITickHandler {
      * tick. A player who is dead already, or who is no longer the one the run started with, fails
      * the run with a message instead of letting every later test fail in a way that hides the
      * cause; {@link #failIfPlayerLost} makes that check before every step's heal, and once more per
-     * server tick so a death during a pace pause is caught too.
+     * server tick so a death during a pace pause is caught too. The check reads the player itself,
+     * because a heal first would hide the death it exists to report (#2516).
      */
     private static void holdPlayer(EntityPlayerMP player) {
-        healedHealth += GrugForge125Arms.healed(player.getHealth(), player.getMaxHealth());
-        player.setEntityHealth(player.getMaxHealth());
-        player.fallDistance = 0;
+        healPlayer(player);
         holdOnFloor(player);
         holdAtStartHeight(player);
     }
 
     /**
+     * Puts the test player's health back to full and clears the fall they are on, after {@link
+     * #failIfPlayerLost} has read the player (#2516).
+     *
+     * <p>The order is the whole point: the game processes a lethal fall in the world tick that
+     * lands it, taking the health to 0 and calling {@code onDeath} in that same tick, so a heal
+     * that ran first would keep the run going with a player whose inventory is gone and whose
+     * client sits on the death screen for the twenty ticks before the game sets {@code isDead}. The
+     * heal is for the damage that is not a death, and the heals over a suite are counted for the
+     * report at the end.
+     */
+    private static void healPlayer(EntityPlayerMP player) {
+        healedHealth += GrugForge125Arms.healed(player.getHealth(), player.getMaxHealth());
+        player.setEntityHealth(player.getMaxHealth());
+        player.fallDistance = 0;
+    }
+
+    /**
      * Fails the run when the test player died or is no longer the one it started with, which only a
-     * failing run reaches.
+     * failing run reaches. The health, the dead flag and the identity are read here and handed to
+     * core's {@link GrugForge125Arms#playerLost}, whose unit test pins every combination; the
+     * message prints the health and the flag the player had (#2516).
      */
     @GrugGenerated(
             "it ends the server process through stop, with the run failed, when a test player"
@@ -468,40 +486,46 @@ public final class GrugServerRun implements ITickHandler {
                     + " very run it is part of; the decision is core's tested"
                     + " GrugForge125Arms.playerLost")
     private static void failIfPlayerLost(EntityPlayerMP player) {
-        if (!GrugForge125Arms.playerLost(player.isDead, player.getHealth(), player == testPlayer)) {
+        int health = player.getHealth();
+        boolean dead = player.isDead;
+        if (!GrugForge125Arms.playerLost(dead, health, player == testPlayer)) {
             return;
         }
         System.out.println("[GRUG CI] FAIL the test player is gone");
         System.out.println(
                 "[GRUG CI] The test player died or was replaced during the run (health "
-                        + player.getHealth()
+                        + health
                         + ", dead "
-                        + player.isDead
+                        + dead
                         + "), so the tests after this point would not run in a world the"
                         + " runner built.");
         stop(1);
     }
 
     /**
-     * Points the height hold at the floor the game's own travel has put the player on, so a travel
-     * into another dimension does not lift them back to the height the run held in the dimension
-     * they left (#2278).
+     * Seats the height hold on the feet the game's own travel has put the player at, and clears the
+     * fall and the motion that travel left on them (#2516).
      *
      * <p>A test's {@code set_player_position} reaches the hold through {@link #moveToFeet}, and a
      * travel is the other way the player reaches a new place without a test naming a height. The
-     * player is left where the travel put them: the height the hold then keeps is the destination's
-     * floor, at or a fraction under a portal's feet, so the hold does not fight the game's own
-     * landing and the floor arm still answers a player below that floor. A destination with no
-     * floor under them, which a portal the game places always has, leaves no height to keep, and
-     * the height arm stays out of the way while they fall.
+     * height the hold kept was the destination's floor rather than the feet the travel gave, and a
+     * portal's floor sits half a block under its feet (#2278): the height arm could then raise the
+     * player again in the level they arrived in, and the fall the respawn had already started on
+     * them was counted when they next landed. Seating the hold on the feet themselves leaves the
+     * travel's own landing alone, and clearing the fall distance and the motion drops the fall the
+     * respawn started instead of carrying it into the next landing.
      */
     public static void retargetHoldAfterTravel(EntityPlayerMP player) {
-        HELD.moveTo(
-                GrugPlayerFloor.floorTop(
-                        Grug125ServerAdapter.solidBlocks(player.worldObj),
-                        player.posX,
-                        player.boundingBox.minY,
-                        player.posZ));
+        double feet = player.boundingBox.minY;
+        HELD.moveTo(feet);
+        player.fallDistance = 0;
+        player.motionY = 0;
+        System.out.println(
+                "[GRUG CI] Seated the hold on the test player's feet at "
+                        + feet
+                        + " in dimension "
+                        + player.dimension
+                        + " after a travel.");
     }
 
     /**
@@ -559,9 +583,12 @@ public final class GrugServerRun implements ITickHandler {
             return;
         }
         // Not part of a step the client can hold back: a test player who died or was replaced fails
-        // the run even while the pace waits for the connection to drain.
+        // the run even while the pace waits for the connection to drain. The check reads the player
+        // before this tick's heal changes what it would see, because the game has already processed
+        // a death that took the health to 0 in the world tick just run (#2516).
         failIfPlayerLeft(players);
         failIfPlayerLost(testPlayer);
+        healPlayer(testPlayer);
 
         // #2317: the same pace the Ornithe loaders keep (#1802), once per server tick as they do.
         // When the joined client is behind, this tick's game-speed steps do not run at all, so
@@ -607,10 +634,11 @@ public final class GrugServerRun implements ITickHandler {
     }
 
     /**
-     * The runner's tick for one world tick: the player's death check before the heal, then the hold
-     * and the tick itself. The check sits here as well as in {@link #tick} because a later step of
-     * the same server tick would heal a player an earlier step lost before the next server tick saw
-     * it (#2317).
+     * The runner's tick for one world tick: the death check, then the heal and the hold, and then
+     * the tick itself. The check sits here as well as in {@link #tick} because a faster game runs
+     * several steps in one server tick, so a death in an extra world tick must be caught by that
+     * step (#2317); it reads the player before the heal so a death the game processed in this world
+     * tick is not healed away (#2516).
      */
     private static void runStep() {
         failIfPlayerLost(testPlayer);

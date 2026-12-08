@@ -460,23 +460,33 @@ public final class GrugServerRun {
     }
 
     /**
-     * Points the height hold at the floor the game's own travel has put the player on, so a travel
-     * into another dimension does not lift them back to the height the run held in the dimension
-     * they left (#2278).
+     * Seats the height hold on the feet the game's own travel has put the player at, and clears the
+     * fall and the motion that travel left on them (#2516).
      *
      * <p>A test's {@code set_player_position} reaches the hold through {@link #moveToFeet}, and a
      * travel is the other way the player reaches a new place without a test naming a height. The
-     * player is left where the travel put them: the height the hold then keeps is the destination's
-     * floor, half a block under a portal's feet, so the hold does not fight the game's own landing
-     * and the floor arm still answers a player below that floor. A destination with no floor under
-     * them, which a portal the game places always has, leaves no height to keep, and the height arm
-     * stays out of the way while they fall.
+     * height the hold kept was the destination's floor rather than the feet the travel gave, and a
+     * portal's floor sits half a block under its feet (#2278): the height arm could then raise the
+     * player again in the level they arrived in, and the fall the respawn had already started on
+     * them was counted when they next landed. Seating the hold on the feet themselves leaves the
+     * travel's own landing alone, and clearing the fall distance and the motion drops the fall the
+     * respawn started instead of carrying it into the next landing.
      */
     public static void retargetHoldAfterTravel(PlayerEntity player) {
         GrugLinkArms.applyTo(
                 player,
                 ServerPlayerEntity.class,
-                serverPlayer -> HELD.moveTo(floorUnder(serverPlayer.world, serverPlayer)));
+                serverPlayer -> {
+                    HELD.moveTo(serverPlayer.boundingBox.minY);
+                    ((GrugEntityFallAccess) serverPlayer).grug$resetFallDistance();
+                    serverPlayer.velocityY = 0.0;
+                    System.out.println(
+                            "[GRUG CI] Seated the hold on the test player's feet at "
+                                    + serverPlayer.boundingBox.minY
+                                    + " in dimension "
+                                    + serverPlayer.dimensionId
+                                    + " after a travel.");
+                });
     }
 
     /**
