@@ -81,7 +81,10 @@ def download(url: str, destination: Path, minimum: int, sha1: str | None = None)
     """Fetch url into destination unless a plausible copy is already there.
 
     A partial or HTML error page is smaller than every artifact this downloads, so the size check
-    is what turns a broken download into a clear error rather than a zip error later.
+    is what turns a broken download into a clear error rather than a zip error later. A host can
+    answer 200 with such a body, which no exception marks, so a short body is retried like a
+    refusal rather than failing the job: one 64 KB answer from the Forge maven cost a whole
+    dedicated leg on 2026-12-08 (#3086).
     """
     if destination.exists() and destination.stat().st_size >= minimum:
         if sha1 is None or sha1_of(destination) == sha1:
@@ -101,7 +104,6 @@ def download(url: str, destination: Path, minimum: int, sha1: str | None = None)
                     if not chunk:
                         break
                     out.write(chunk)
-            break
         except urllib.error.HTTPError as error:
             if error.code not in RETRYABLE_STATUS or attempt == DOWNLOAD_ATTEMPTS:
                 raise SystemExit(f"{url} answered {error.code}: {error.reason}") from error
@@ -110,16 +112,22 @@ def download(url: str, destination: Path, minimum: int, sha1: str | None = None)
             if attempt == DOWNLOAD_ATTEMPTS:
                 raise SystemExit(f"{url} could not be read: {error}") from error
             reason = str(error)
+        else:
+            size = partial.stat().st_size
+            if size >= minimum:
+                break
+            if attempt == DOWNLOAD_ATTEMPTS:
+                partial.unlink(missing_ok=True)
+                raise SystemExit(
+                    f"{url} returned {size} bytes, which is too small to be the artifact"
+                )
+            reason = f"a {size} byte body"
         partial.unlink(missing_ok=True)
         delay = 5 * attempt
         log(
             f"{url} failed ({reason}); retrying in {delay}s (attempt {attempt} of {DOWNLOAD_ATTEMPTS})"
         )
         time.sleep(delay)
-    size = partial.stat().st_size
-    if size < minimum:
-        partial.unlink()
-        raise SystemExit(f"{url} returned {size} bytes, which is too small to be the artifact")
     if sha1 is not None and sha1_of(partial) != sha1:
         partial.unlink()
         raise SystemExit(f"{url} does not have the expected SHA-1")
