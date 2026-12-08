@@ -61,7 +61,8 @@ class ApiHandler(http.server.BaseHTTPRequestHandler):
         if parsed.path != RUNS:
             self._reply(404)
             return
-        if self.server.fail_listing:
+        self.server.listing_count += 1
+        if self.server.fail_listing or self.server.listing_count in self.server.fail_listing_at:
             self._reply(500)
             return
         runs = self.server.routes["sweeps"]
@@ -99,6 +100,9 @@ class SweepDueTest(unittest.TestCase):
         self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), ApiHandler)
         self.server.routes = {"sweeps": []}
         self.server.fail_listing = False
+        # The listings (1-based) that fail, so a test can break the second read alone.
+        self.server.fail_listing_at = set()
+        self.server.listing_count = 0
         self.server.refuse_dispatch = False
         self.server.requests = []
         # The listing the check reads second, so a test can show a sweep another path started
@@ -227,6 +231,32 @@ class SweepDueTest(unittest.TestCase):
         code, out, err = self.run_script()
         self.assertEqual(code, 0, err)
         self.assertEqual(self.dispatched(), [{"ref": "main", "inputs": {"dry_run": "false"}}])
+
+    def test_a_cancellation_during_the_check_still_dispatches(self):
+        # A cancelled sweep made no sweep either, so like a failure it must not hold this check
+        # back: only a run that failed is retried every fifteen minutes, and a cancellation is the
+        # same gap (#2457).
+        old = run(10, datetime.timedelta(hours=7))
+        self.server.routes["sweeps"] = [old]
+        self.server.sequence = [
+            [old],
+            [old, run(11, datetime.timedelta(minutes=1), conclusion="cancelled")],
+        ]
+        code, out, err = self.run_script()
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.dispatched(), [{"ref": "main", "inputs": {"dry_run": "false"}}])
+        self.assertIn("dispatched the sweep on main", out)
+
+    def test_an_unreadable_second_listing_fails_without_dispatching(self):
+        # The second read decides, so a failure there must fail the check rather than fall back to
+        # the age the first read saw and dispatch blindly (#2457).
+        self.server.routes["sweeps"] = [run(10, datetime.timedelta(hours=7))]
+        self.server.fail_listing_at = {2}
+        code, out, err = self.run_script()
+        self.assertEqual(code, 1)
+        self.assertEqual(self.dispatched(), [])
+        self.assertIn("could not re-read the sweep run list", err)
+        self.assertIn("dispatched nothing", err)
 
     # The edges around those cases.
 

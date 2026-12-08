@@ -26,10 +26,14 @@ name: Sweep caches
 # run of this workflow on main counts as a sweep like any other, a dry run included, the known limit
 # main-dispatch.yml has for a partial dispatch of build.yml; it costs at most one interval. The
 # newest sweep is read once more just before the dispatch, and the decision is taken from that
-# second listing, so overlapping checks cannot start two sweeps: a sweep already queued or running,
-# or one that finished successfully in between, holds the check back, while a newer failure or
-# cancellation still dispatches, because retrying it every fifteen minutes is the point. A run list
-# that cannot be read fails the check rather than dispatching blindly.
+# second listing: a sweep already queued or running, or one that finished successfully in between,
+# holds the check back, while a newer failure or cancellation still dispatches, because retrying it
+# every fifteen minutes is the point. A run list that cannot be read fails the check rather than
+# dispatching blindly. The second listing narrows the window but does not close it, because GitHub's
+# run list lags: it can still show the old success while another check has dispatched too, so two
+# sweeps can be started. That is harmless, because the sweep's own concurrency group below
+# serialises them (a pending sweep is superseded by the next, or one runs after the other) and a
+# second sweep deletes the same dead entries.
 #
 # The cron stays as the fallback for when GitHub's schedule is late, and it asks the same question;
 # the schedule is every 15 minutes because the check is a few API reads and one short job.
@@ -74,16 +78,25 @@ permissions:
   # The sweep lists the open pull requests.
   pull-requests: read
 
-concurrency:
-  # One run at a time, and a run in flight is never cancelled: two overlapping checks could both
-  # read the same old sweep and dispatch two of them, and a cancelled sweep gives no verdict.
-  group: sweep-caches
-  cancel-in-progress: false
-
 jobs:
   sweep:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    # Two groups, not one, because a check that dispatches a sweep would otherwise leave the new run
+    # pending behind itself in the same group: GitHub keeps at most one pending run per group and a
+    # newer pending run supersedes the older one even with cancel-in-progress false, so the next
+    # Build completion or 15-minute tick in that window cancelled the sweep the check had just
+    # dispatched, and a busy period could go through every check green with no sweep running at all
+    # (#2457). main-dispatch.yml avoids this by dispatching a different workflow with its own group.
+    #
+    # A run that is the sweep itself takes `sweep-caches`; every other run (a schedule, a Build
+    # completion, and a manual test of the check) is the cheap question and takes
+    # `sweep-caches-check`. A check therefore never holds or cancels the sweep's group, and two
+    # checks still cannot run at once. A run in flight is never cancelled in either group, and two
+    # sweeps are harmless as the comment above says.
+    concurrency:
+      group: ${{ (github.event_name == 'workflow_dispatch' && inputs.check != true) && 'sweep-caches' || 'sweep-caches-check' }}
+      cancel-in-progress: false
     steps:
       - name: Check out the ref
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
