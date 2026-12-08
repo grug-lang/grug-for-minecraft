@@ -150,4 +150,72 @@ class GrugServerRunArmsTest {
 
         assertEquals(List.of("boom"), failed);
     }
+
+    @Test
+    void stepStartsThenTicksOnceTheWorldIsReady() {
+        List<String> ticked = new ArrayList<>();
+
+        // A world not ready yet ticks nothing and starts nothing.
+        assertNull(
+                GrugServerRunArms.step(
+                        null, () -> false, () -> "started", ticked::add, t -> ticked.add("fail")));
+        assertEquals(List.of(), ticked);
+
+        // A ready world starts the run and ticks it in the same step.
+        assertEquals(
+                "started",
+                GrugServerRunArms.step(
+                        null, () -> true, () -> "started", ticked::add, t -> ticked.add("fail")));
+        assertEquals(List.of("started"), ticked);
+
+        // A run that already exists is ticked without asking the world again.
+        assertEquals(
+                "running",
+                GrugServerRunArms.step(
+                        "running",
+                        () -> false,
+                        () -> "started",
+                        ticked::add,
+                        t -> ticked.add("fail")));
+        assertEquals(List.of("started", "running"), ticked);
+    }
+
+    @Test
+    void stepHandsAThrowingStartToTheFailure() {
+        List<String> failed = new ArrayList<>();
+        List<String> ticked = new ArrayList<>();
+
+        // This is the GRUG_CI_TESTS case: the runner's constructor throws, and without the guard
+        // the throw would leave the step and crash the tick that started the run.
+        assertNull(
+                GrugServerRunArms.<String>step(
+                        null,
+                        () -> true,
+                        () -> {
+                            throw new IllegalStateException("no such test");
+                        },
+                        ticked::add,
+                        t -> failed.add(t.getMessage())));
+
+        assertEquals(List.of("no such test"), failed);
+        assertEquals(List.of(), ticked);
+    }
+
+    @Test
+    void stepHandsAThrowingTickToTheFailureAndKeepsTheRun() {
+        List<String> failed = new ArrayList<>();
+
+        assertEquals(
+                "running",
+                GrugServerRunArms.step(
+                        null,
+                        () -> true,
+                        () -> "running",
+                        run -> {
+                            throw new IllegalStateException("room build failed");
+                        },
+                        t -> failed.add(t.getMessage())));
+
+        assertEquals(List.of("room build failed"), failed);
+    }
 }
