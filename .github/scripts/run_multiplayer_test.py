@@ -2039,6 +2039,38 @@ Execution failed for task ':downloadAssets'.
             (self.loader / "run-server-ci.log.attempt-2").exists(), "the leg made a third attempt"
         )
 
+    def test_a_boot_only_server_that_crashes_ends_the_wait_at_once(self):
+        # A boot-only leg's Gradle launch outlives the game JVM it forked exactly as the ready wait's
+        # does, so a server that crashed at startup also sat out the whole window here (#3075). The
+        # crash lines are the ones #3069's 1.2.5-forge leg wrote, which no thread line of the old
+        # pattern matched.
+        self.set_executable(
+            self.loader / "gradlew",
+            """#!/usr/bin/env bash
+case "$*" in
+  *runServer*)
+    printf 'java.lang.NoSuchMethodError: Server_get_store\\n'
+    printf '2026-12-08 18:27:27 [SEVERE] Unexpected exception\\n'
+    exec sleep 600
+    ;;
+esac
+exit 0
+""",
+        )
+        started = time.monotonic()
+        result = self.run_script()
+        elapsed = time.monotonic() - started
+
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn(
+            "==> The dedicated server crashed before it loaded grug:"
+            " java.lang.NoSuchMethodError: Server_get_store",
+            result.stderr,
+        )
+        self.assertIn("NoSuchMethodError: Server_get_store", result.stderr)
+        self.assertNotIn("did not load grug after", result.stderr)
+        self.assertLess(elapsed, 10, f"the wait did not end on the crash: {elapsed:.1f}s")
+
 
 SERVER_ONLY_GRADLEW = """\
 #!/usr/bin/env bash
@@ -2197,12 +2229,17 @@ class ServerOnlyTest(unittest.TestCase):
 
 # A server that crashes while it starts and leaves its Gradle launch running: the shape #3075 is
 # about, and the one the readiness wait's liveness test cannot see, because the wrapper outlives the
-# game JVM it forked. The crash line is the one #3069's 1.2.5-forge leg wrote at 18:27:28.
+# game JVM it forked. The three lines are the ones #3069's 1.2.5-forge leg wrote at 18:27:27, without
+# the `[server] ` prefix that leg's log tailer adds: the exception class on a bare line, the
+# launcher's own report of it, and the class again. That leg wrote no `Exception in thread "main"`
+# line at all, which is why the old pattern matched none of it and slept out the window.
 CRASHING_SERVER_GRADLEW = """\
 #!/usr/bin/env bash
 case "$*" in
   *runServer*)
-    printf 'Exception in thread "main" java.lang.NoSuchMethodError: Server_get_store\\n'
+    printf 'java.lang.NoSuchMethodError: Server_get_store\\n'
+    printf '2026-12-08 18:27:27 [SEVERE] Unexpected exception\\n'
+    printf 'java.lang.NoSuchMethodError: Server_get_store\\n'
     exec sleep 600
     ;;
 esac
@@ -2223,13 +2260,15 @@ exit 0
 """
 
 # A server that reaches its ready line and then crashes. The wait has to end ready, as it does today,
-# and leave the crash to the run loop that already reports one after the ready line.
+# and leave the crash to the run loop that already reports one after the ready line. The crash lines
+# are the same three the leg of #3069 wrote.
 READY_THEN_CRASHING_SERVER_GRADLEW = """\
 #!/usr/bin/env bash
 case "$*" in
   *runServer*)
     printf 'Done (1.2s)! For help, type "help"\\n'
-    printf 'Exception in thread "main" java.lang.NoSuchMethodError: Server_get_store\\n'
+    printf 'java.lang.NoSuchMethodError: Server_get_store\\n'
+    printf '2026-12-08 18:27:27 [SEVERE] Unexpected exception\\n'
     exec sleep 600
     ;;
   *runClient*)
@@ -2279,7 +2318,7 @@ class ReadinessCrashTest(unittest.TestCase):
         path.write_text(content)
         path.chmod(0o755)
 
-    def run_script(self, gradlew, run_timeout=1):
+    def run_script(self, gradlew, run_timeout=1, extra_env=None):
         self.set_executable(self.loader / "gradlew", gradlew)
         env = dict(os.environ)
         env.update(
@@ -2289,6 +2328,7 @@ class ReadinessCrashTest(unittest.TestCase):
                 "GRUG_CI_RUN_TIMEOUT": str(run_timeout),
             }
         )
+        env.update(extra_env or {})
         env.pop("JAVA_HOME", None)
         env.pop("GRUG_ORNITHE_SERVER_HASH", None)
         started = time.monotonic()
@@ -2310,7 +2350,7 @@ class ReadinessCrashTest(unittest.TestCase):
 
         self.assertEqual(result.returncode, 1, result.stdout)
         self.assertIn(
-            '==> The dedicated server crashed before it was ready: Exception in thread "main"'
+            "==> The dedicated server crashed before it was ready:"
             " java.lang.NoSuchMethodError: Server_get_store",
             result.stderr,
         )
@@ -2333,12 +2373,66 @@ class ReadinessCrashTest(unittest.TestCase):
 
         self.assertIn("The dedicated server is ready.", result.stdout)
         self.assertIn(
-            'The dedicated server crashed: Exception in thread "main"'
-            " java.lang.NoSuchMethodError: Server_get_store",
+            "The dedicated server crashed: java.lang.NoSuchMethodError: Server_get_store",
             result.stderr,
         )
         self.assertEqual(result.returncode, 1, result.stdout)
         self.assertLess(elapsed, 10, f"the wait did not take the ready line: {elapsed:.1f}s")
+
+    def test_a_ready_line_that_lands_inside_the_crash_read_ends_the_wait_ready(self):
+        # The loop's condition read the log before the ready line landed, and the crash read after
+        # it therefore matched a server that is ready: only a second ready read, inside the crash
+        # branch, can tell the two apart. A grep shim is that window made deterministic. It lets the
+        # crash read finish, then signals the fake server; the fake prints the ready line and says so,
+        # and the shim holds the pass until the line is in the log. Without the re-check the leg
+        # reports the crash at once on a server that became ready (#3075).
+        signal = self.tmp / "ready-signal"
+        shim = self.tmp / "shim"
+        shim.mkdir()
+        grep = shim / "grep"
+        grep.write_text(
+            "#!/usr/bin/env bash\n"
+            '/usr/bin/grep "$@"; status=$?\n'
+            'case "$*" in\n'
+            '  *"Unexpected exception"*)\n'
+            f'    if [ ! -e "{signal}" ]; then\n'
+            f'      : > "{signal}"\n'
+            "      n=0\n"
+            f'      while [ ! -e "{signal}.ready" ] && [ "$n" -lt 100 ]; do\n'
+            "        sleep 0.05\n"
+            "        n=$((n + 1))\n"
+            "      done\n"
+            "    fi\n"
+            "    ;;\n"
+            "esac\n"
+            "exit $status\n"
+        )
+        grep.chmod(0o755)
+
+        gradlew = f"""\
+#!/usr/bin/env bash
+case "$*" in
+  *runServer*)
+    printf 'java.lang.NoSuchMethodError: Server_get_store\\n'
+    printf '2026-12-08 18:27:27 [SEVERE] Unexpected exception\\n'
+    while [ ! -e "{signal}" ]; do sleep 0.02; done
+    printf 'Done (1.2s)! For help, type "help"\\n'
+    : > "{signal}.ready"
+    exec sleep 600
+    ;;
+  *runClient*)
+    exec sleep 600
+    ;;
+esac
+exit 0
+"""
+        result, elapsed = self.run_script(
+            gradlew, extra_env={"PATH": f"{shim}:{os.environ['PATH']}"}
+        )
+
+        self.assertIn("The dedicated server is ready.", result.stdout)
+        self.assertNotIn("crashed before it was ready", result.stderr)
+        self.assertLess(elapsed, 10, f"the wait did not keep the ready line: {elapsed:.1f}s")
 
 
 class AttemptLogUploadTest(unittest.TestCase):

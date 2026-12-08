@@ -45,6 +45,10 @@ if [ -z "${DISPLAY:-}" ]; then
 fi
 # shellcheck source=pin-llvmpipe.sh
 . "$(dirname "${BASH_SOURCE[0]}")/pin-llvmpipe.sh"
+# The same crash lines the development legs read, from the one file that holds them, so an installed
+# server cannot miss a crash shape the development server reports (#3075).
+# shellcheck source=game-crash-patterns.sh
+. "$(dirname "${BASH_SOURCE[0]}")/game-crash-patterns.sh"
 JAR="$(cd "$(dirname "$GRUG_UNIVERSAL_JAR")" && pwd)/$(basename "$GRUG_UNIVERSAL_JAR")"
 
 WORK="${REPO_ROOT}/${LOADER_DIR}/build/installed-multiplayer"
@@ -59,7 +63,10 @@ ORNITHE_INSTALLER_VERSION=0.5.4
 # Forge one both report the count (the Forge server has no gametest namespace line, since the
 # property that enables it belongs to the development run only).
 LOADED_RE='Compiled [0-9]+ grug files successfully'
-crash_re='Uncaught exception in thread "Server thread"|Exception in thread "main"|Uncaught exception in thread "Minecraft main thread"|Exception in thread "Minecraft main thread"|Game crashed! Crash report saved to|Broken grug invariant|Failed to start the minecraft server|panicked at .*\.rs:[0-9]+:[0-9]+'
+# The crash shapes and the abort pattern, shared from game-crash-patterns.sh with the development
+# legs and run-loader.sh, so this installed path and those cannot drift apart (#3075). Both sides run
+# with the same jar and the same loader, so the server and the client read the same set.
+crash_re="${GAME_CRASH_RE}|${SERVER_CRASH_RE}|${NATIVE_ABORT_RE}"
 
 # A property from the loader's gradle.properties, which is where its versions are pinned.
 property() {
