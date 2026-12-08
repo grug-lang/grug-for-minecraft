@@ -46,6 +46,8 @@ public class GrugBlockEntity extends TileEntity
     private boolean renderFnIdResolved = false;
     private long frameRenderFnId = Grug.INVALID_GRUG_EXPORT_FN_ID;
     private boolean frameRenderFnIdResolved = false;
+    private long boundsFnId = Grug.INVALID_GRUG_EXPORT_FN_ID;
+    private boolean boundsFnIdResolved = false;
     private boolean initStarted = false;
 
     /**
@@ -244,6 +246,38 @@ public class GrugBlockEntity extends TileEntity
             frameRenderFnIdResolved = true;
         }
         return frameRenderFnId;
+    }
+
+    /**
+     * The id of the {@code render_bounds} export, looked up once and remembered, because this is
+     * asked for every frame the block declares render bounds.
+     *
+     * <p>A block entity whose script has no {@code render_bounds} is asked anyway, and the engine
+     * declines the call without reporting, so it declares no volume and its frame pass draws
+     * nothing.
+     */
+    public long getBoundsFnId() {
+        if (!boundsFnIdResolved) {
+            boundsFnId = Grug.getExportFnId("BlockEntity", "render_bounds");
+            boundsFnIdResolved = true;
+        }
+        return boundsFnId;
+    }
+
+    /**
+     * Zero for a block that declared {@code set_frame_render_bounds}, so this version's tile entity
+     * renderer visits it however far its own block is (#2453). That renderer's only cull is a
+     * 64-block distance test, while the volume the block's {@code render_bounds()} declares can be
+     * in view with the block far outside it: a camera inside a marked area draws the box from a
+     * mark behind it. The frame renderer then tests the declared union against the frustum.
+     */
+    @Override
+    public double getDistanceFrom(double x, double y, double z) {
+        Block block = getBlockType();
+        if (block instanceof GrugBlock && ((GrugBlock) block).drawsFrameRenderBounds()) {
+            return 0.0D;
+        }
+        return super.getDistanceFrom(x, y, z);
     }
 
     /**
