@@ -155,6 +155,13 @@ class GrugRenderBoundsTest {
         assertTrue(box(1, 0, 0, 0, 1, 1).isEmpty());
         assertTrue(box(0, 1, 0, 1, 0, 1).isEmpty());
         assertTrue(box(0, 0, 1, 1, 1, 0).isEmpty());
+        // Every corner has to be a number a comparison can order: one non-finite corner of each
+        // pair is enough to say so, and each is named so a missed one shows which.
         assertTrue(box(Double.NaN, 0, 0, 1, 1, 1).isEmpty());
+        assertTrue(box(0, Double.POSITIVE_INFINITY, 0, 1, 1, 1).isEmpty());
+        assertTrue(box(0, 0, Double.NEGATIVE_INFINITY, 1, 1, 1).isEmpty());
+        assertTrue(box(0, 0, 0, Double.NaN, 1, 1).isEmpty());
+        assertTrue(box(0, 0, 0, 1, Double.POSITIVE_INFINITY, 1).isEmpty());
+        assertTrue(box(0, 0, 0, 1, 1, Double.NEGATIVE_INFINITY).isEmpty());
     }
 }
