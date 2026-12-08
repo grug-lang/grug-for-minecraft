@@ -115,6 +115,23 @@ public final class GrugForge125Arms {
     }
 
     /**
+     * Whether a fall a held player is on belongs to the hold rather than to a test: the run holds a
+     * height, and the player's feet are at or below it (#2516).
+     *
+     * <p>The hold keeps the test player at the height it holds, so a descent below it is the
+     * harness's own and not a test result. The game books the drop of every accepted client move
+     * inside the server tick, and the runner clears the distance only on its runner tick, so a
+     * joined client that is below the held height before it has reached the destination can add up
+     * a whole descent the runner never saw, which a landing then charges. The server clears the
+     * distance before each of the game's two fall accountings for the move, which leaves only that
+     * move's own drop. The held height itself is included, because a landing on the floor the hold
+     * seats on is exactly the move that would charge.
+     */
+    public static boolean holdOwnsFall(boolean held, double feetY, double heldFeetY) {
+        return held && feetY <= heldFeetY;
+    }
+
+    /**
      * Whether the run may start: a player is here, the run has a starter, that starter's player is
      * found and their world is ready. {@code worldReady} is asked last, only for a found starter.
      */

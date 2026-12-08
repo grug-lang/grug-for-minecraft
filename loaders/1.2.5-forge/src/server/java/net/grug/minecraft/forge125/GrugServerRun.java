@@ -481,6 +481,24 @@ public final class GrugServerRun implements ITickHandler {
     }
 
     /**
+     * Clears the fall the game is about to book for a held player when the hold owns it (#2516).
+     * The patched move handler calls this before each of the game's two fall accountings for an
+     * accepted move, because both run there, inside the server tick, and the runner clears the
+     * distance only on its own tick: a joined client can be at or below the held height before it
+     * has reached the destination, and the game can then accumulate a whole descent the runner
+     * never saw and charge it on the landing. The hold keeps the player at the height it holds, so
+     * a fall there is that descent and not a test result; clearing before each accounting leaves
+     * only that move's own drop, which the next move clears again. The decision is core's tested
+     * {@link GrugForge125Arms#holdOwnsFall}.
+     */
+    public static void clearHeldFall(EntityPlayerMP player) {
+        if (!GrugForge125Arms.holdOwnsFall(HELD.isHeld(), player.boundingBox.minY, HELD.feetY())) {
+            return;
+        }
+        player.fallDistance = 0;
+    }
+
+    /**
      * Fails the run when the test player died or is no longer the one it started with, which only a
      * failing run reaches. The health, the dead flag and the identity are read here and handed to
      * core's {@link GrugForge125Arms#playerLost}, whose unit test pins every combination; the

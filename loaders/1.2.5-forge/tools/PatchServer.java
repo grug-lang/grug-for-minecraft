@@ -431,7 +431,66 @@ public final class PatchServer {
                     clear.add(new FieldInsnNode(Opcodes.PUTFIELD, node.name, calm, "I"));
                     clear.add(inLimit);
                     flying.instructions.insertBefore(limit.label.getNext(), clear);
+
+                    // The game books the fall of an accepted move in two places inside the
+                    // server tick: its own move accounts for the drop, and the handler asks it to
+                    // account once more. The runner clears the distance only on its own tick, so a
+                    // joined client at or below the held height before it has reached the
+                    // destination can add up a whole descent the runner never saw, and a landing
+                    // then charges it (#2516). The hold keeps the player at the height it holds,
+                    // so a fall there is the harness's own and not a test result: the distance is
+                    // cleared before each accounting, which leaves only that move's own drop, and
+                    // a landing there charges nothing. The decision is core's tested
+                    // GrugForge125Arms.holdOwnsFall.
+                    MethodInsnNode falling = null;
+                    for (AbstractInsnNode i = flying.instructions.getFirst();
+                            i != null;
+                            i = i.getNext()) {
+                        if (i instanceof MethodInsnNode
+                                && ((MethodInsnNode) i).name.equals("func_9153_b")) {
+                            falling = (MethodInsnNode) i;
+                            break;
+                        }
+                    }
+                    if (falling == null) {
+                        throw new IllegalStateException(
+                                handler + "." + flying.name + " no longer calls func_9153_b");
+                    }
+                    MethodInsnNode moving = null;
+                    for (AbstractInsnNode i = falling.getPrevious();
+                            i != null;
+                            i = i.getPrevious()) {
+                        if (i instanceof MethodInsnNode
+                                && ((MethodInsnNode) i).name.equals("func_88_c")
+                                && ((MethodInsnNode) i).desc.equals("(DDD)V")) {
+                            moving = (MethodInsnNode) i;
+                            break;
+                        }
+                    }
+                    if (moving == null) {
+                        throw new IllegalStateException(
+                                handler + "." + flying.name + " no longer calls func_88_c");
+                    }
+                    flying.instructions.insertBefore(moving, heldFall(node.name, player));
+                    flying.instructions.insertBefore(falling, heldFall(node.name, player));
                 });
+    }
+
+    /**
+     * The call that clears a held player's own fall, inserted at each of the game's accountings.
+     */
+    private static InsnList heldFall(String handler, String player) {
+        InsnList clear = new InsnList();
+        clear.add(new VarInsnNode(Opcodes.ALOAD, 0));
+        clear.add(new FieldInsnNode(Opcodes.GETFIELD, handler, "field_16_e", "L" + player + ";"));
+        clear.add(
+                new MethodInsnNode(
+                        Opcodes.INVOKESTATIC,
+                        "net/grug/minecraft/forge125/GrugServerRun",
+                        "clearHeldFall",
+                        "(L" + player + ";)V",
+                        false));
+        return clear;
     }
 
     private static void edit(

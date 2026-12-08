@@ -142,6 +142,20 @@ class GrugForge125ArmsTest {
     }
 
     @Test
+    void theHoldOwnsAFallOnlyWhenItHoldsAHeightAndTheFeetAreAtOrBelowIt() {
+        // A held player at or below the held height is on a fall the hold answers, not a test
+        // result. The held height itself is the floor the hold seats on, so a landing there counts.
+        assertTrue(GrugForge125Arms.holdOwnsFall(true, 65.0, 65.0));
+        assertTrue(GrugForge125Arms.holdOwnsFall(true, 64.9, 65.0));
+        assertTrue(GrugForge125Arms.holdOwnsFall(true, 26.5, 65.0));
+        // A player above the held height is on their own fall, which a test may still be reading.
+        assertFalse(GrugForge125Arms.holdOwnsFall(true, 65.1, 65.0));
+        // A run that holds no height yet, such as before its player loaded, owns no fall.
+        assertFalse(GrugForge125Arms.holdOwnsFall(false, 64.9, 65.0));
+        assertFalse(GrugForge125Arms.holdOwnsFall(false, 65.1, 65.0));
+    }
+
+    @Test
     void theRunStartsOnlyForAFoundStarterWhoseWorldIsReady() {
         assertTrue(GrugForge125Arms.ready(true, true, true, () -> true));
         assertFalse(GrugForge125Arms.ready(true, true, true, () -> false));
