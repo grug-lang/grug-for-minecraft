@@ -1,10 +1,12 @@
 package net.grug.minecraft.ornithe.mixin;
 
 import net.grug.minecraft.ornithe.client.GrugModelRenderer;
+import net.grug.minecraft.ornithe.client.GrugSheets;
 import net.minecraft.block.Block;
 import net.minecraft.client.render.TextRenderer;
 import net.minecraft.client.render.entity.ItemRenderer;
 import net.minecraft.client.render.texture.TextureManager;
+import net.minecraft.entity.ItemEntity;
 import net.minecraft.item.ItemStack;
 
 import org.spongepowered.asm.mixin.Mixin;
@@ -24,6 +26,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * GrugModelRenderer#drawSpriteItemInGui(net.minecraft.block.Block, int, int)} and {@link
  * GrugModelRenderer#itemRenderType(net.minecraft.block.Block)}. Every other item form is still
  * drawn by {@link BlockRendererMixin} through the block renderer.
+ *
+ * <p>Both the GUI slot and the dropped item also mark which grug item is drawn, so the texture
+ * manager answers {@code /gui/items.png} with that item's grug sheet (#3035). The GUI mark is set
+ * only after the flat-sprite branch has decided not to cancel, and that branch only cancels for
+ * block ids, which are never grug items.
  */
 @Mixin(ItemRenderer.class)
 public class ItemRendererMixin {
@@ -46,11 +53,38 @@ public class ItemRendererMixin {
             return;
         }
         GrugModelRenderer.drawingGuiItem = true;
+        GrugSheets.beginItem(item);
     }
 
     @Inject(method = "renderGuiItem", at = @At("RETURN"))
     private void grug$leaveGui(CallbackInfo ci) {
         GrugModelRenderer.drawingGuiItem = false;
+        GrugSheets.endItem();
+    }
+
+    /** Marks the item whose icon the dropped-item renderer is about to draw. */
+    @Inject(method = "render(Lnet/minecraft/entity/ItemEntity;DDDFF)V", at = @At("HEAD"))
+    private void grug$groundItemSheet(
+            ItemEntity entity,
+            double x,
+            double y,
+            double z,
+            float yaw,
+            float tickDelta,
+            CallbackInfo ci) {
+        GrugSheets.beginItem(entity.item);
+    }
+
+    @Inject(method = "render(Lnet/minecraft/entity/ItemEntity;DDDFF)V", at = @At("RETURN"))
+    private void grug$leaveGroundItemSheet(
+            ItemEntity entity,
+            double x,
+            double y,
+            double z,
+            float yaw,
+            float tickDelta,
+            CallbackInfo ci) {
+        GrugSheets.endItem();
     }
 
     /**
