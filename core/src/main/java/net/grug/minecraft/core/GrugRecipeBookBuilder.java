@@ -18,57 +18,13 @@ public final class GrugRecipeBookBuilder {
     private GrugRecipeBook.Category current;
 
     /**
-     * Starts a category. Its recipes are the {@code shaped}, {@code shapeless}, {@code cooking} and
-     * {@code fuel} calls after this one, until the next category.
+     * Starts a category. Its recipes are the {@code crafting}, {@code cooking}, {@code smithing},
+     * {@code anvilRepair}, {@code composting} and {@code fuelIfBurning} calls after this one, until
+     * the next category.
      */
     public void category(String kind, String name) {
         current = new GrugRecipeBook.Category(kind, name);
         categories.add(current);
-    }
-
-    /**
-     * A shaped crafting recipe. {@code cells} holds the recipe's own cells in row-major order,
-     * width times height of them, each a list of the items that cell accepts; the reference's
-     * {@link GrugCraftingGrid#index} places each one in the screen's three by three grid.
-     */
-    public void shaped(Object result, int amount, int width, int height, List<List<Object>> cells) {
-        List<GrugRecipeBook.Slot> grid = emptyGrid();
-        for (int index = 0; index < cells.size(); index++) {
-            place(grid, GrugCraftingGrid.index(index, width, height), cells.get(index));
-        }
-        addCrafting(result, amount, grid, 0.0);
-    }
-
-    /**
-     * A shapeless crafting recipe, whose square grid grows with the number of ingredients as the
-     * reference grows it.
-     */
-    public void shapeless(Object result, int amount, List<List<Object>> ingredients) {
-        int size = GrugCraftingGrid.shapelessSize(ingredients.size());
-        List<GrugRecipeBook.Slot> grid = emptyGrid();
-        for (int index = 0; index < ingredients.size(); index++) {
-            place(grid, GrugCraftingGrid.index(index, size, size), ingredients.get(index));
-        }
-        addCrafting(result, amount, grid, 1.0);
-    }
-
-    /** One furnace recipe: its input, its output and the ticks the furnace takes to cook it. */
-    public void cooking(Object input, Object output, int amount, int cookTime) {
-        List<GrugRecipeBook.Slot> slots = new ArrayList<>();
-        slots.add(new GrugRecipeBook.Slot(Collections.singletonList(input), 1));
-        slots.add(new GrugRecipeBook.Slot(Collections.singletonList(output), amount));
-        GrugRecipeBook.Entry made = new GrugRecipeBook.Entry(slots, 1);
-        made.put("cooking_time", (double) cookTime);
-        current.recipes().add(made);
-    }
-
-    /** One fuel: the item and the ticks it burns. */
-    public void fuel(Object item, int burnTime) {
-        List<GrugRecipeBook.Slot> slots = new ArrayList<>();
-        slots.add(new GrugRecipeBook.Slot(Collections.singletonList(item), 1));
-        GrugRecipeBook.Entry made = new GrugRecipeBook.Entry(slots, 1);
-        made.put("burn_time", (double) burnTime);
-        current.recipes().add(made);
     }
 
     /** The book the calls above filled. */
@@ -88,14 +44,7 @@ public final class GrugRecipeBookBuilder {
         if (cell >= grid.size()) {
             return;
         }
-        for (Object item : alternatives) {
-            if (item == null) {
-                continue;
-            }
-            if (!grid.get(cell).items().contains(item)) {
-                grid.get(cell).items().add(item);
-            }
-        }
+        grid.get(cell).items().addAll(alternatives);
     }
 
     private void addCrafting(
@@ -105,5 +54,136 @@ public final class GrugRecipeBookBuilder {
         GrugRecipeBook.Entry made = new GrugRecipeBook.Entry(slots, GrugCraftingGrid.INPUT_SLOTS);
         made.put("shapeless", shapeless);
         current.recipes().add(made);
+    }
+
+    /**
+     * A crafting recipe from the plain values a loader read. Skipped when the recipe is special,
+     * has no result, or names no cell, which are the recipes the screen has nothing to draw for. A
+     * recipe whose own width and height are absent is a shapeless one, and its square grid grows
+     * with its cell count. Returns whether it added a recipe.
+     */
+    public boolean crafting(
+            GrugRecipeStacks.Stack result,
+            boolean special,
+            int width,
+            int height,
+            List<List<GrugRecipeStacks.Stack>> cells) {
+        if (special || missing(result) || cells.isEmpty()) {
+            return false;
+        }
+        int wide = width;
+        int high = height;
+        double shapeless = 0.0;
+        if (wide <= 0 || high <= 0) {
+            wide = GrugCraftingGrid.shapelessSize(cells.size());
+            high = wide;
+            shapeless = 1.0;
+        }
+        List<GrugRecipeBook.Slot> grid = emptyGrid();
+        for (int index = 0; index < cells.size(); index++) {
+            place(
+                    grid,
+                    GrugCraftingGrid.index(index, wide, high),
+                    GrugRecipeStacks.items(cells.get(index)));
+        }
+        addCrafting(result.item(), result.count(), grid, shapeless);
+        return true;
+    }
+
+    /**
+     * A single-input cooking recipe from the plain values a loader read: its first ingredient, its
+     * result, and the numbers its category carries. Skipped when the result or the ingredient list
+     * is empty. {@code experience} and {@code cookTime} are null for a category that has neither,
+     * such as this version's stonecutter.
+     */
+    public boolean cooking(
+            List<List<GrugRecipeStacks.Stack>> ingredients,
+            GrugRecipeStacks.Stack result,
+            Double experience,
+            Integer cookTime) {
+        if (missing(result) || ingredients.isEmpty()) {
+            return false;
+        }
+        List<GrugRecipeBook.Slot> slots = new ArrayList<>();
+        slots.add(GrugRecipeStacks.slot(ingredients.get(0)));
+        slots.add(
+                new GrugRecipeBook.Slot(Collections.singletonList(result.item()), result.count()));
+        GrugRecipeBook.Entry made = new GrugRecipeBook.Entry(slots, 1);
+        if (experience != null) {
+            made.put("experience", experience);
+        }
+        if (cookTime != null) {
+            made.put("cooking_time", (double) cookTime);
+        }
+        current.recipes().add(made);
+        return true;
+    }
+
+    /**
+     * A smithing recipe from the plain values a loader read: the items each role accepts and the
+     * result. A trim recipe has no result item until a base is chosen, so its output slot stays
+     * empty, as the reference draws it.
+     */
+    public boolean smithing(
+            List<List<GrugRecipeStacks.Stack>> roles, GrugRecipeStacks.Stack result) {
+        List<GrugRecipeBook.Slot> slots = new ArrayList<>();
+        for (List<GrugRecipeStacks.Stack> role : roles) {
+            slots.add(GrugRecipeStacks.slot(role));
+        }
+        if (missing(result)) {
+            slots.add(new GrugRecipeBook.Slot(new ArrayList<>(), 1));
+        } else {
+            slots.add(
+                    new GrugRecipeBook.Slot(
+                            Collections.singletonList(result.item()), result.count()));
+        }
+        current.recipes().add(new GrugRecipeBook.Entry(slots, roles.size()));
+        return true;
+    }
+
+    /**
+     * The anvil's repair recipe for one damageable item, skipped when the game accepts no material
+     * for it.
+     */
+    public boolean anvilRepair(Object item, List<Object> materials) {
+        if (materials.isEmpty()) {
+            return false;
+        }
+        List<GrugRecipeBook.Slot> slots = new ArrayList<>();
+        slots.add(new GrugRecipeBook.Slot(Collections.singletonList(item), 1));
+        slots.add(new GrugRecipeBook.Slot(materials, 1));
+        slots.add(new GrugRecipeBook.Slot(Collections.singletonList(item), 1));
+        current.recipes().add(new GrugRecipeBook.Entry(slots, 2));
+        return true;
+    }
+
+    /** A compostable item and the chance the composter takes it, as the reference lists them. */
+    public void composting(Object item, double chance) {
+        List<GrugRecipeBook.Slot> slots = new ArrayList<>();
+        slots.add(new GrugRecipeBook.Slot(Collections.singletonList(item), 1));
+        GrugRecipeBook.Entry made = new GrugRecipeBook.Entry(slots, 1);
+        made.put("chance", chance);
+        current.recipes().add(made);
+    }
+
+    /**
+     * A fuel from the plain values a loader read, skipped when the item is missing or does not
+     * burn.
+     */
+    public boolean fuelIfBurning(Object item, int burnTime) {
+        if (item == null || burnTime <= 0) {
+            return false;
+        }
+        List<GrugRecipeBook.Slot> slots = new ArrayList<>();
+        slots.add(new GrugRecipeBook.Slot(Collections.singletonList(item), 1));
+        GrugRecipeBook.Entry made = new GrugRecipeBook.Entry(slots, 1);
+        made.put("burn_time", (double) burnTime);
+        current.recipes().add(made);
+        return true;
+    }
+
+    /** Whether a stack is one the screen has nothing to draw for. */
+    private static boolean missing(GrugRecipeStacks.Stack result) {
+        return result == null || result.empty() || result.item() == null;
     }
 }

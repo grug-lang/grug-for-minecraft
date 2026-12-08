@@ -14,6 +14,7 @@ import net.grug.minecraft.core.GrugLinkArms;
 import net.grug.minecraft.core.GrugOperatorStatus;
 import net.grug.minecraft.core.GrugRecipeBook;
 import net.grug.minecraft.core.GrugRecipeBookAdapter;
+import net.grug.minecraft.core.GrugRecipeBookCache;
 import net.grug.minecraft.core.GrugRenderSettle;
 import net.grug.minecraft.core.GrugSavedDataSync;
 import net.grug.minecraft.core.GrugTestBox;
@@ -2189,21 +2190,11 @@ public abstract class ForgeAdapter extends GrugRecipeBookAdapter implements ModL
      * category; a joined client's own level holds the recipes the server sent it, which is what the
      * overlay draws.
      */
-    private GrugRecipeBook recipeBook;
-
-    private Level recipeBookLevel;
+    private final GrugRecipeBookCache recipeBook = new GrugRecipeBookCache();
 
     @Override
     protected GrugRecipeBook recipeBook() {
-        Level level = (Level) getLevel();
-        if (level == null) {
-            return GrugRecipeBook.of(new ArrayList<>());
-        }
-        if (recipeBook == null || recipeBookLevel != level) {
-            recipeBook = ForgeRecipeIndex.build(level);
-            recipeBookLevel = level;
-        }
-        return recipeBook;
+        return recipeBook.get(getLevel(), () -> ForgeRecipeIndex.build((Level) getLevel()));
     }
 
     @Override

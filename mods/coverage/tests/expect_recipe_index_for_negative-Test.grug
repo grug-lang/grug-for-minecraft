@@ -1,0 +1,10 @@
+# A focus position of -1 is reported rather than read: a script that subtracts one too many hears
+# about it. Whatever the category holds, -1 is past the count, so no loader's own recipe set changes
+# the answer; a dedicated server answers no category, so this skips there.
+export tick(ctx: TestTickContext) {
+    if me.on_dedicated_server() {
+        return
+    }
+    ctx.expect_error("recipe_index_for: ")
+    recipe_index_for(0, item_at(0), -1, false)
+}

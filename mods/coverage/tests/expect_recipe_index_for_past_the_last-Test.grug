@@ -1,9 +1,8 @@
 # A focus position over a category past the int range is reported rather than read, and the report
 # names the range the host has. The largest int plus one is past every count, so no loader's own
-# list changes the answer; the item is the toy host's own first one, because a loader that lists no
-# items cannot name any.
+# list changes the answer; a dedicated server answers no category, so this skips there.
 export tick(ctx: TestTickContext) {
-    if me.loader_name() != "smoketest" {
+    if me.on_dedicated_server() {
         return
     }
     ctx.expect_error("recipe_index_for: The category has to be a whole number from 0 to")
