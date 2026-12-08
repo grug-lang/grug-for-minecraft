@@ -1,8 +1,13 @@
 # A vanilla redstone part the host does not model, beside the queried block, marks the run STUBBED
 # rather than answering unpowered: a redstone block can power its neighbours, and the host keeps no
 # state from which it could say that it does not. Covers the part match in unmodelled_redstone_part
-# and the stub arm of Level.has_neighbor_signal.
+# and the stub arm of Level.has_neighbor_signal. Only the smoketest answers it this way: a game
+# loader reads the real block's own signal, and the older versions here have no redstone block at
+# all, so the test returns before placing one there.
 export tick(ctx: TestTickContext) {
+    if me.loader_name() != "smoketest" {
+        return
+    }
     level: Level = ctx.get_client_level()
     origin: Vec3 = ctx.get_origin()
     x: number = origin.x()
