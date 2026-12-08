@@ -117,7 +117,7 @@ local _check_size(ctx: TestTickContext, reserved: number) {
         rows = 3
     }
     ctx.assert(ctx.gui_terminal_rows() == rows, "A terminal should fit the reference's own row count to the window.")
-    ctx.assert(ctx.gui_width() == 185, "A terminal should be 185 pixels wide.")
+    ctx.assert(ctx.gui_width() == 218, "A terminal with its view-cell slots should be the reference's 218 pixels wide.")
     ctx.assert(ctx.gui_height() == 115 + rows * 18 + reserved, "A terminal's panel should be the rows plus its reserved space.")
 }
 

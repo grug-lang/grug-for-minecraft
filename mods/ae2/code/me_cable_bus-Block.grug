@@ -58,6 +58,11 @@ export init(ctx: BlockInitContext) {
     ctx.set_block_entity(e"me_cable_bus_entity")
     ctx.set_custom_render()
     ctx.set_drops_nothing()
+    # The five slots a terminal's view cells occupy, at the reference's 206, 8 + 18i. A terminal is a
+    # part of this block, not a block entity of its own, so the block entity stands in for the
+    # part's view-cell inventory; a bus with two terminals shares them, which is a phase-two
+    # deviation.
+    ctx.set_inventory_size(5)
 }
 
 # A broken bus leaves the network at once rather than at the next scan. The game breaks the block
@@ -170,50 +175,50 @@ local _part_screen(entity: BlockEntity, side: number, player: Player) bool {
         layout12.add_button(_part_button(side, "priority"), "", 154, 0, 22, 22)
         layout12.open(player, entity)
     } else if type == 5 or type == 18 or type == 19 {
-        # A terminal shows the item monitor of its grid, which the part published with the grid id
-        # and which the server root aggregates each tick into "inventory/<grid>", so the screen's
-        # item view names that list. The rows come from the list at open, and the host draws and
-        # scrolls them. The crafting and pattern terminals' own grids and pattern slots belong to
-        # the part's saved inventory rather than the block entity's, so those areas are the
-        # phase-two gap recorded in the port notes; this lands the view and the reference's panel.
-        store: Store = entity.get_store()
+        # A terminal shows the item monitor of its grid. A terminal is an IViewCellStorage in the
+        # reference, so its panel is 33 pixels wider than the 185 of the base monitor and holds five
+        # view-cell slots at 206, 8 + 18i. The block entity publishes the grid's rows filtered
+        # through those slots each tick as "terminalview/<node>/<side>", so the view follows a cell
+        # put in or taken out while the screen is open, as ItemRepo.setViewCell does. The crafting
+        # and pattern terminals' own grids and pattern slots belong to the part's saved inventory
+        # rather than the block entity's, so those areas are the phase-two gap recorded in the port
+        # notes; this lands the view and the reference's panel.
         node: number = entity.get_saved_number("node_slot") - 1
-        grid: string = ""
+        items: string = ""
         if node >= 0 {
-            key: string = String.concat("terminal/", String.from_number(node))
-            key = String.concat(key, "/")
-            key = String.concat(key, String.from_number(side))
-            if store.list_size(key) > 0 {
-                grid = store.get_list_text(key, 0, "grid")
-            }
+            items = String.concat("terminalview/", String.from_number(node))
+            items = String.concat(items, "/")
+            items = String.concat(items, String.from_number(side))
         }
-        items: string = String.concat("inventory/", grid)
         ink: Color = Color.rgb(64, 64, 64)
         if type == 5 {
             layout5: GUI = gui(r"assets/grug/textures/gui/terminal.png")
-            layout5.set_terminal_size(185, 115, 0, 6)
+            layout5.set_terminal_size(218, 115, 0, 6)
             layout5.add_text("Terminal", 8, 6, ink)
             layout5.add_text("Inventory", 8, -93, ink)
             layout5.add_player_inventory(8, -83, 8, -25)
             layout5.add_item_view(items, 9, 18, 9)
+            _view_slots(layout5)
             layout5.open(player, entity)
         } else if type == 18 {
             layout18: GUI = gui(r"assets/grug/textures/gui/crafting.png")
-            layout18.set_terminal_size(185, 115, 73, 6)
+            layout18.set_terminal_size(218, 115, 73, 6)
             layout18.add_text("Crafting Terminal", 8, 6, ink)
             layout18.add_text("Crafting Terminal", 8, -168, ink)
             layout18.add_text("Inventory", 8, -93, ink)
             layout18.add_player_inventory(8, -83, 8, -25)
             layout18.add_item_view(items, 9, 18, 9)
+            _view_slots(layout18)
             layout18.open(player, entity)
         } else {
             layout19: GUI = gui(r"assets/grug/textures/gui/pattern.png")
-            layout19.set_terminal_size(185, 115, 81, 6)
+            layout19.set_terminal_size(218, 115, 81, 6)
             layout19.add_text("Pattern Terminal", 8, 6, ink)
             layout19.add_text("Pattern Terminal", 8, -175, ink)
             layout19.add_text("Inventory", 8, -93, ink)
             layout19.add_player_inventory(8, -83, 8, -25)
             layout19.add_item_view(items, 9, 18, 9)
+            _view_slots(layout19)
             layout19.open(player, entity)
         }
     } else if type == 20 {
@@ -235,6 +240,16 @@ local _part_screen(entity: BlockEntity, side: number, player: Player) bool {
         return false
     }
     return true
+}
+
+# The five view-cell slots of a terminal, at the reference's 206, 8 + 18i, bound to this block
+# entity's five slots.
+local _view_slots(layout: GUI) {
+    index: number = 0
+    while index < 5 {
+        layout.add_slot(index, 206, 8 + index * 18)
+        index = index + 1
+    }
 }
 
 # The frame every part screen shares: the reference's panel size, the title at (8, 6), the inventory

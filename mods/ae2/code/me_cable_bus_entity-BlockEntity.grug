@@ -2032,6 +2032,156 @@ local _terminal(store: Store, node: number, side: number, grid: string, type: nu
     at: number = store.list_append(key)
     store.set_list_text(key, at, "grid", grid)
     store.set_list_number(key, at, "kind", type)
+    if type == 5 or type == 18 or type == 19 {
+        _view_publish(store, node, side, grid)
+    }
+}
+
+# The terminal's item view: the grid's rows filtered through the part's five view cells, published
+# every tick so an open screen follows a cell put in or taken out, as ContainerMEMonitorable's
+# view-cell slots and ItemRepo.setViewCell do. A cell with no configured item contributes nothing,
+# and with no contributing cell the grid's own rows are copied through. The key is per part, so two
+# terminals on one bus do not overwrite each other.
+local _view_publish(store: Store, node: number, side: number, grid: string) {
+    plain: string = String.concat("inventory/", grid)
+    key: string = String.concat("terminalview/", String.from_number(node))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(side))
+    active: bool = _view_active()
+    store.remove(key)
+    index: number = 0
+    rows: number = store.list_size(plain)
+    while index < rows {
+        item_opt: Option[Item] = store.get_list_item(plain, index, "item")
+        if item_opt.has() {
+            item: Item = item_opt.unwrap()
+            damage: number = store.get_list_number(plain, index, "damage")
+            if not active or _view_listed(item, damage) {
+                at: number = store.list_append(key)
+                store.set_list_item(key, at, "item", item)
+                store.set_list_number(key, at, "damage", damage)
+                store.set_list_number(key, at, "count", store.get_list_number(plain, index, "count"))
+            }
+        }
+        index = index + 1
+    }
+}
+
+# Whether any of the five view-cell slots holds a view cell with a configured item, which is
+# ItemViewCell.createFilter's non-empty priority list.
+local _view_active() bool {
+    index: number = 0
+    while index < 5 {
+        item_opt: Option[Item] = me.get_item_in_slot(index)
+        if item_opt.has() and equals(item_opt.unwrap(), item(resource_location("grug:me_view_cell"))) {
+            stack_opt: Option[ItemStack] = me.get_item_stack_in_slot(index)
+            if stack_opt.has() {
+                bag: Store = stack_opt.unwrap().get_data()
+                if _view_configured(bag) {
+                    return true
+                }
+            }
+        }
+        index = index + 1
+    }
+    return false
+}
+
+# Whether a view cell's config names at least one item.
+local _view_configured(bag: Store) bool {
+    index: number = 0
+    count: number = bag.list_size("config")
+    while index < count {
+        item_opt: Option[Item] = bag.get_list_item("config", index, "item")
+        if item_opt.has() {
+            return true
+        }
+        index = index + 1
+    }
+    return false
+}
+
+# MergedPriorityList.isListed over the view cells: a blacklist (an inverter card) wins over any
+# whitelist, and with no whitelist an unlisted item passes.
+local _view_listed(item: Item, damage: number) bool {
+    has_positive: bool = false
+    positive: bool = false
+    index: number = 0
+    while index < 5 {
+        item_opt: Option[Item] = me.get_item_in_slot(index)
+        if item_opt.has() and equals(item_opt.unwrap(), item(resource_location("grug:me_view_cell"))) {
+            stack_opt: Option[ItemStack] = me.get_item_stack_in_slot(index)
+            if stack_opt.has() {
+                bag: Store = stack_opt.unwrap().get_data()
+                if _view_configured(bag) {
+                    inverted: bool = _view_inverted(bag)
+                    matched: bool = _view_matched(bag, item, damage)
+                    if inverted and matched {
+                        return false
+                    }
+                    if not inverted {
+                        has_positive = true
+                        if matched {
+                            positive = true
+                        }
+                    }
+                }
+            }
+        }
+        index = index + 1
+    }
+    if has_positive {
+        return positive
+    }
+    return true
+}
+
+# Whether the view cell holds an inverter card, which turns its list into a blacklist.
+local _view_inverted(bag: Store) bool {
+    index: number = 0
+    count: number = bag.list_size("upgrades")
+    while index < count {
+        item_opt: Option[Item] = bag.get_list_item("upgrades", index, "item")
+        if item_opt.has() and equals(item_opt.unwrap(), item(resource_location("grug:me_inverter_card"))) {
+            return true
+        }
+        index = index + 1
+    }
+    return false
+}
+
+# Whether the view cell's config names this item, which is PrecisePriorityList's findPrecise, or
+# FuzzyPriorityList under the port's fuzzy convention: a fuzzy card ignores the damage as
+# FuzzyMode.IGNORE_ALL does, while the other fuzzy modes need the item's NBT, which the host's item
+# identity does not carry (#967).
+local _view_matched(bag: Store, item: Item, damage: number) bool {
+    fuzzy: bool = _view_fuzzy(bag)
+    index: number = 0
+    count: number = bag.list_size("config")
+    while index < count {
+        item_opt: Option[Item] = bag.get_list_item("config", index, "item")
+        if item_opt.has() and equals(item_opt.unwrap(), item) {
+            if fuzzy or bag.get_list_number("config", index, "damage") == damage {
+                return true
+            }
+        }
+        index = index + 1
+    }
+    return false
+}
+
+# Whether the view cell holds a fuzzy card, which turns its precise list into FuzzyPriorityList.
+local _view_fuzzy(bag: Store) bool {
+    index: number = 0
+    count: number = bag.list_size("upgrades")
+    while index < count {
+        item_opt: Option[Item] = bag.get_list_item("upgrades", index, "item")
+        if item_opt.has() and equals(item_opt.unwrap(), item(resource_location("grug:me_fuzzy_card"))) {
+            return true
+        }
+        index = index + 1
+    }
+    return false
 }
 
 # The index of the saved list record for this side, or -1. A part's own record lists (its config
