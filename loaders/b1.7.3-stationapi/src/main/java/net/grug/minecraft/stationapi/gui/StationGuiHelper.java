@@ -24,9 +24,10 @@ public class StationGuiHelper {
         }
         messagePacket.strings = strings;
 
-        // 13 base elements + grids + results + slots + progress bars + texts
+        // 9 base ints, then one count for each of grids, results, slots, progress bars and texts,
+        // then the entries themselves
         int numInts =
-                13
+                14
                         + (builder.craftingGrids.size() * 3)
                         + (builder.craftingResults.size() * 2)
                         + (builder.slots.size() * 3)
