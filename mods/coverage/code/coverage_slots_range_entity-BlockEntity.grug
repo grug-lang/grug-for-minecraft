@@ -2,9 +2,10 @@
 # receiver again and again there, saving what each declaration left behind for
 # power_declare_again-Test.grug to read. Declaring again replaces the limit and keeps the energy, cut
 # down to the new limit when that is lower. That is what a script's init() does when its chunk is
-# loaded again, so the energy saved with the block entity has to still be there afterwards. Both live
-# on one block because the Alpha loader has a fixed number of block ids and the coverage mod uses
-# nearly all of them.
+# loaded again, so the energy saved with the block entity has to still be there afterwards. It also
+# derives one saved number from another there, which nbt_load_runs_init-Test.grug reads to see init
+# run again against a loaded state (#3096). All live on one block because the Alpha loader has a
+# fixed number of block ids and the coverage mod uses nearly all of them.
 level: Level = me.level()
 
 export init(ctx: BlockEntityInitContext) {
@@ -24,4 +25,8 @@ export init(ctx: BlockEntityInitContext) {
     ctx.set_power_receiver(20)
     me.set_saved_number("received_after_raise", me.receive_energy(100))
     me.set_saved_number("stored_after_raise", me.get_energy_stored())
+
+    # The placement reads the default source and saves 0. A load replaces the block entity with one
+    # read from the compound, and this init then reads the source that load carried (#3096).
+    me.set_saved_number("derived", me.get_saved_number("source") * 2)
 }

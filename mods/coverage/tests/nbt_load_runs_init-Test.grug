@@ -1,8 +1,10 @@
 # Loading a block entity's NBT replaces it with one the load creates from the compound, so its init
 # runs again and reads the edited saved numbers, as a chunk load's does (the game's
-# GrugBlockEntityNbt.Access.replace). This block entity derives "derived" from "source" in init, so a
-# load that only edited the old one in place leaves "derived" at the value the placement's init wrote
-# and never reads the staged "source" back (#3096).
+# GrugBlockEntityNbt.Access.replace). coverage_slots_range_entity's init saves twice the source it
+# read, so a load that only edited the old block entity in place leaves "derived" at the value the
+# placement's init wrote and never reads the staged "source" back (#3096). The fixture is shared
+# because the Alpha loader has a fixed number of block ids and the coverage mod uses nearly all of
+# them.
 export tick(ctx: TestTickContext) {
     level: Level = ctx.get_client_level()
     origin: Vec3 = ctx.get_origin()
@@ -10,7 +12,7 @@ export tick(ctx: TestTickContext) {
     y: number = origin.y() + 20
     z: number = origin.z()
 
-    level.place_block(x, y, z, "grug:coverage_reload")
+    level.place_block(x, y, z, "grug:coverage_slots_range")
     be: BlockEntity = level.get_block_entity(x, y, z).unwrap()
     ctx.assert(be.get_saved_number("derived") == 0, "The placement's init should derive from the default source.")
 
@@ -19,6 +21,12 @@ export tick(ctx: TestTickContext) {
     # the load run without changing the numbers the replacement has to carry.
     ctx.set_nbt_number(be, "GrugExtra.b", "byte", 1)
     ctx.load_nbt(be)
+    be = level.get_block_entity(x, y, z).unwrap()
+    # 1.2.5-forge and b1.7.3-stationapi create the new block entity's grug entity on its first tick
+    # rather than at the load, so the tick is what runs init and reads the staged number there. On
+    # the Ornithe loaders and 1.20.6 the load already ran it, as the smoketest does, and this tick
+    # only runs the script's own tick, which this block entity does not declare.
+    ctx.tick_block_entity(be, 1)
     be = level.get_block_entity(x, y, z).unwrap()
 
     ctx.assert(be.get_saved_number("source") == 21, "The staged saved number should survive the load.")
