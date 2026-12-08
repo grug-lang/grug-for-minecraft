@@ -247,10 +247,14 @@ public final class GrugSheets {
      *
      * <p>The path is loaded either way, so the game's cache holds the id it would have bound, and
      * the bind is the grug sheet only when the icon lives on one.
+     *
+     * <p>The one caller is the dropped item's renderer, which passes the stack its entity holds and
+     * that entity always has; a null stack has no icon to bind, and the GUI and hand renderers,
+     * which can be handed one, keep their own check.
      */
     public static void bindItem(ItemStack stack, String path) {
         TextureManager textures = MinecraftInstance.get().textureManager;
-        textures.bind(itemTexture(stack == null ? -1 : stack.id, textures.load(path)));
+        textures.bind(itemTexture(stack.id, textures.load(path)));
     }
 
     /**
