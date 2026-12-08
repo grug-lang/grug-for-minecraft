@@ -1480,7 +1480,7 @@ jobs:
             fi
           fi
 
-      - name: Run the tests on a dedicated server with a client connected
+      - name: Run the tests on a dedicated server
         run: xvfb-run -a -s "-screen 0 1280x720x24 +extension RANDR +extension GLX" .github/scripts/run-multiplayer.sh ${{ matrix.loader }}
         env:
           GRUG_PREBUILT_GRUG_RS: ${{ github.workspace }}/.grug-ci/libgruggers.a
@@ -1518,9 +1518,12 @@ jobs:
           # this, and run-multiplayer.sh prints which mode the leg is in.
           GRUG_UPDATE_GOLDENS: ${{ inputs.update-goldens && '1' || '' }}
           GRUG_CI_STARTER_LEAVES: ${{ inputs.starter-leaves && matrix.loader == '1.20.6-forge' && '1' || '' }}
-          # 1.7.10-forge has only its layer's start so far: the server stops as soon as grug has
-          # compiled the mods, and run-multiplayer.sh reports that as a boot-only pass (#2438).
-          GRUG_CI_BOOT_ONLY: ${{ matrix.loader == '1.7.10-forge' && '1' || '' }}
+          # 1.7.10-forge has only its layer's start so far: its adapter answers the server calls one
+          # test reaches and has no client path, so the leg runs that test with no joined client
+          # (#2438). The selection grows with the adapter. The boot proof of the mods compile stays
+          # in the loader job, which is still boot-only.
+          GRUG_CI_TESTS: ${{ matrix.loader == '1.7.10-forge' && 'coverage/tests/level_get_time-Test.grug' || '' }}
+          GRUG_CI_SERVER_ONLY: ${{ matrix.loader == '1.7.10-forge' && '1' || '' }}
 
       # The install is a toolchain nothing else can rebuild, and run-multiplayer.sh finishes it
       # before the suite starts, so it is saved in a step of its own rather than by the cache step's

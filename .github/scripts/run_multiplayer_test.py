@@ -2012,6 +2012,101 @@ Execution failed for task ':downloadAssets'.
         )
 
 
+SERVER_ONLY_GRADLEW = """\
+#!/usr/bin/env bash
+case "$*" in
+  *runServer*)
+    printf 'Done (1.2s)! For help, type "help"\\n'
+    sleep 1
+@SERVER_BODY@
+    exit @SERVER_STATUS@
+    ;;
+esac
+exit 0
+"""
+
+
+class ServerOnlyTest(unittest.TestCase):
+    """A leg whose adapter has no client path runs the suite with no client (#2438).
+
+    The room is built around the save's own player, so the leg has to judge the run from the
+    server's own verdict line and must not wait for a client that never joins.
+    """
+
+    LOADER = StandaloneServerBuildRetryTest.LOADER
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp)
+        scripts = self.tmp / ".github" / "scripts"
+        scripts.mkdir(parents=True)
+        stage_scripts(scripts, "run-multiplayer.sh", "pin-llvmpipe.sh", "retryable-failure.sh")
+
+        self.loader = self.tmp / "loaders" / self.LOADER
+        self.loader.mkdir(parents=True)
+        (self.loader / "test-save.txt").write_text("fake.zip\n")
+        (self.loader / "root.gradle").write_text("")
+        self.set_executable(self.tmp / "gradlew", "#!/usr/bin/env bash\nexit 0\n")
+
+        saves = self.tmp / "test-saves"
+        saves.mkdir()
+        with zipfile.ZipFile(saves / "fake.zip", "w") as archive:
+            archive.writestr("world/level.dat", b"")
+
+    def set_executable(self, path, content):
+        path.write_text(content)
+        path.chmod(0o755)
+
+    def run_script(self, server_body, status):
+        self.set_executable(
+            self.loader / "gradlew",
+            SERVER_ONLY_GRADLEW.replace("@SERVER_BODY@", server_body).replace(
+                "@SERVER_STATUS@", str(status)
+            ),
+        )
+        env = dict(os.environ)
+        env.update(
+            {
+                "DISPLAY": ":0",
+                "GRUG_CI_BUILD_TIMEOUT": "30",
+                "GRUG_CI_HALT_TIMEOUT": "10",
+                "GRUG_CI_RUN_TIMEOUT": "30",
+                "GRUG_CI_SERVER_ONLY": "1",
+                "GRUG_CI_TESTS": "coverage/tests/level_get_time-Test.grug",
+            }
+        )
+        env.pop("JAVA_HOME", None)
+        env.pop("GRUG_ORNITHE_SERVER_HASH", None)
+        return subprocess.run(
+            [str(self.tmp / ".github" / "scripts" / "run-multiplayer.sh"), self.LOADER],
+            cwd=self.tmp,
+            env=env,
+            capture_output=True,
+            text=True,
+            stdin=subprocess.DEVNULL,
+            timeout=120,
+        )
+
+    def test_a_server_only_run_passes_on_the_servers_own_verdict(self):
+        result = self.run_script("    printf '[GRUG CI] ALL 1 TESTS PASSED\\n'", 0)
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("run on the dedicated server with no client.", result.stdout)
+        self.assertNotIn("Starting a client", result.stdout)
+
+    def test_a_server_only_test_failure_fails_the_leg(self):
+        result = self.run_script("    printf '[GRUG CI] FAIL the world clock went back\\n'", 0)
+
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("A test failed on the dedicated server.", result.stderr)
+
+    def test_a_server_only_run_with_no_verdict_fails_the_leg(self):
+        result = self.run_script("    true", 0)
+
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("The dedicated server exited without reporting a verdict.", result.stderr)
+
+
 class AttemptLogUploadTest(unittest.TestCase):
     """The logs a retry keeps reach the artifact, not only the job log (#1702).
 

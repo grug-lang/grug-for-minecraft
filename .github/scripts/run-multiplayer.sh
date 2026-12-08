@@ -13,7 +13,9 @@
 # n of at least 1 and prints the line, so a run that selected nothing is not green. GRUG_CI_TESTS, a
 # comma separated list of runner paths, narrows the run further for a try-out. The client is not
 # started with GRUG_CI, so it opens no world of its own and runs no tests: it is only the player the
-# server's tests are built around.
+# server's tests are built around. GRUG_CI_SERVER_ONLY runs a loader whose adapter has no client
+# path yet with no client at all (#2438): the room is built around the save's own player and the
+# leg ends on the server's own verdict line.
 #
 # The 1.20.6 leg is the one with a second player (#1027): run-client-with-second.sh starts it on its
 # own X display and its own game directory before the client Gradle asked for, so the two real START
@@ -652,6 +654,44 @@ while ! grep -qE "$READY_RE" "$SERVER_LOG"; do
   fi
   sleep 2
 done
+# A loader whose adapter answers only the server side (#2438) runs the suite with no joined client:
+# its room is built around the save's own player, and this judges the run from the server's own
+# verdict line. GRUG_CI_TESTS narrows the suite to the tests that reach only calls the adapter has,
+# because a client-side call has no one to forward to here. The client path lands with its own
+# wiring, and this flag goes with it.
+if [ "${GRUG_CI_SERVER_ONLY:-}" = "1" ]; then
+  server_only_deadline=$((SECONDS + ${GRUG_CI_RUN_TIMEOUT:-300}))
+  while :; do
+    if grep -qF '[GRUG CI] FAIL' "$SERVER_LOG"; then
+      echo "==> A test failed on the dedicated server." >&2
+      grep -m1 -B 5 -A 10 -F '[GRUG CI] FAIL' "$SERVER_LOG" >&2
+      exit 1
+    fi
+    if line=$(grep -m1 -E "$SUCCESS_RE" "$SERVER_LOG"); then
+      echo "==> ${line}, run on the dedicated server with no client."
+      halt_deadline=$((SECONDS + ${GRUG_CI_HALT_TIMEOUT:-60}))
+      while kill -0 "$server_pid" 2>/dev/null; do
+        if [ "$SECONDS" -ge "$halt_deadline" ]; then
+          echo "==> The suite passed, but the dedicated server did not halt within ${GRUG_CI_HALT_TIMEOUT:-60}s." >&2
+          exit 1
+        fi
+        sleep 1
+      done
+      exit 0
+    fi
+    if ! kill -0 "$server_pid" 2>/dev/null; then
+      echo "==> The dedicated server exited without reporting a verdict." >&2
+      tail -n 80 "$SERVER_LOG" >&2
+      exit 1
+    fi
+    if [ "$SECONDS" -ge "$server_only_deadline" ]; then
+      echo "==> The dedicated server run did not finish after ${GRUG_CI_RUN_TIMEOUT:-300}s." >&2
+      tail -n 80 "$SERVER_LOG" >&2
+      exit 1
+    fi
+    sleep 1
+  done
+fi
 echo "==> The dedicated server is ready. Starting a client that joins 127.0.0.1:${PORT}"
 
 client_task=":loaders:${LOADER}:runClient"
