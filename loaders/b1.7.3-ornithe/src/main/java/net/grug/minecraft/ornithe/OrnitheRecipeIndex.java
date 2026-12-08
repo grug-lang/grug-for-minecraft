@@ -119,10 +119,9 @@ final class OrnitheRecipeIndex {
     }
 
     /**
-     * A recipe's output or ingredient, or null when this version's recipe reports none. Every
-     * recipe and cell the game registers names an item, so only that null reaches the guard.
+     * A recipe's output or ingredient, or null when this version's recipe reports none. A shaped
+     * recipe pads its rows with null cells, which stay one empty cell so the grid keeps its shape.
      */
-    @GrugGenerated("a 1.2.5-style stack is null only for a recipe the game never registers")
     private static GrugRecipeStacks.Stack stackOf(ItemStack stack) {
         return stack == null
                 ? null

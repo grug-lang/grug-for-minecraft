@@ -177,9 +177,13 @@ final class StationApiRecipeIndex {
     /**
      * One cell of a StationAPI recipe: the items of its tag, or its one item, in the order the
      * registry answers them, so a screen draws the first plank of a recipe that accepts every
-     * plank.
+     * plank. A shaped recipe's layout pads its rows with null cells, which stay one empty cell so
+     * the rest of the grid keeps its place.
      */
     private static List<GrugRecipeStacks.Stack> cell(Either<TagKey<Item>, ItemStack> cell) {
+        if (cell == null) {
+            return new ArrayList<>();
+        }
         Optional<TagKey<Item>> tag = cell.left();
         if (tag.isPresent()) {
             List<GrugRecipeStacks.Stack> items = new ArrayList<>();
@@ -188,14 +192,13 @@ final class StationApiRecipeIndex {
             }
             return items;
         }
-        return Collections.singletonList(stackOf(cell.right().get()));
+        return Collections.singletonList(stackOf(cell.right().orElse(null)));
     }
 
     /**
-     * A recipe's output or ingredient, or null when this version's recipe reports none. Every
-     * recipe and cell the game registers names an item, so only that null reaches the guard.
+     * A recipe's output or ingredient, or null when this version's recipe reports none: a shaped
+     * recipe pads its rows with null cells, which stay one empty cell so the grid keeps its shape.
      */
-    @GrugGenerated("a stack is null only for a recipe the game never registers")
     private static GrugRecipeStacks.Stack stackOf(ItemStack stack) {
         return stack == null
                 ? null
