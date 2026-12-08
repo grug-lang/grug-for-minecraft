@@ -1,0 +1,79 @@
+# The ME Toggle Buses (#2655), from Applied Energistics 2 rv3-beta-6. PartToggleBus and
+# PartInvertedToggleBus sit on a cable bus side and join or cut the cable behind them with the host
+# block's redstone signal. getIntention is the signal, and updateInternalState creates the inner to
+# outer connection when it holds and destroys it otherwise, so a normal toggle bus joins while
+# powered and an inverted one joins while unpowered. CableBusContainer.hasRedstone reads
+# isBlockIndirectlyGettingPowered at the bus's own position, which the host measures with
+# Level.has_neighbor_signal. Two cable buses side by side are one grid when the toggle bus between
+# them joins and two grids when it cuts, and the side mask the node publishes is what the grid
+# builder reads.
+step: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    store: Store = ctx.get_store()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+
+    if step == 0 {
+        # A normal toggle bus between two cables, and an inverted one on a second pair.
+        _cable(ctx, player, level, x, y, z)
+        _cable(ctx, player, level, x + 1, y, z)
+        _part(ctx, player, level, x, y, z, 5, "grug:me_toggle_bus")
+        _cable(ctx, player, level, x, y, z + 3)
+        _cable(ctx, player, level, x + 1, y, z + 3)
+        _part(ctx, player, level, x, y, z + 3, 5, "grug:me_inverted_toggle_bus")
+        step = 1
+        ctx.not_done()
+    } else if step == 1 {
+        # Unpowered: the normal bus cuts and the inverted bus joins.
+        ctx.assert(_grid(store, level, x, y, z) != _grid(store, level, x + 1, y, z), "An unpowered toggle bus should cut its side.")
+        ctx.assert(_grid(store, level, x, y, z + 3) == _grid(store, level, x + 1, y, z + 3), "An unpowered inverted toggle bus should join its side.")
+        level.place_block(x - 1, y, z, "minecraft:redstone_torch")
+        level.place_block(x - 1, y, z + 3, "minecraft:redstone_torch")
+        step = 2
+        ctx.not_done()
+    } else if step == 2 {
+        # Powered: the normal bus joins and the inverted bus cuts.
+        ctx.assert(_grid(store, level, x, y, z) == _grid(store, level, x + 1, y, z), "A powered toggle bus should join its side.")
+        ctx.assert(_grid(store, level, x, y, z + 3) != _grid(store, level, x + 1, y, z + 3), "A powered inverted toggle bus should cut its side.")
+        level.place_block(x - 1, y, z, "minecraft:air")
+        level.place_block(x - 1, y, z + 3, "minecraft:air")
+        step = 3
+        ctx.not_done()
+    } else {
+        # Removing the signal returns both buses to their unpowered state.
+        ctx.assert(_grid(store, level, x, y, z) != _grid(store, level, x + 1, y, z), "A toggle bus should cut again when the signal leaves.")
+        ctx.assert(_grid(store, level, x, y, z + 3) == _grid(store, level, x + 1, y, z + 3), "An inverted toggle bus should join again when the signal leaves.")
+    }
+}
+
+# Places a cable bus with a Fluix glass cable in its centre.
+local _cable(ctx: TestTickContext, player: Player, level: Level, x: number, y: number, z: number) {
+    level.place_block(x, y, z, "grug:me_cable_bus")
+    ctx.set_held_item(player, item(resource_location("grug:me_cable_glass_fluix")))
+    ctx.use_block(level, x, y, z)
+}
+
+# Clicks a bus on a side with a part held, which is how a side part is placed.
+local _part(ctx: TestTickContext, player: Player, level: Level, x: number, y: number, z: number, side: number, name: string) {
+    ctx.set_held_item(player, item(resource_location(name)))
+    ctx.use_block_face(level, x, y, z, side)
+}
+
+local _grid(store: Store, level: Level, x: number, y: number, z: number) string {
+    return store.get_list_text("nodes", _slot(store, level, x, y, z), "grid")
+}
+
+local _slot(store: Store, level: Level, x: number, y: number, z: number) number {
+    key: string = String.concat("node/", level.dimension())
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    return store.get_number(String.concat(key, String.from_number(z))) - 1
+}

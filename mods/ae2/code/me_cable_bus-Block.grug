@@ -387,6 +387,10 @@ local _held_part(held: Option[Item]) number {
         return 656
     } else if equals(it, item(resource_location("grug:me_interface_part"))) {
         return 688
+    } else if equals(it, item(resource_location("grug:me_toggle_bus"))) {
+        return 704
+    } else if equals(it, item(resource_location("grug:me_inverted_toggle_bus"))) {
+        return 736
     }
     return -1
 }
@@ -398,6 +402,9 @@ local _held_part(held: Option[Item]) number {
 # and no upgrades; an import or export bus at no upgrades and the IGNORE redstone mode. A bus part's
 # tick rate starts at (min + max) / 2 as TickTracker does.
 local _bus_defaults(entity: BlockEntity, type: number, side: number) {
+    if type == 22 or type == 23 {
+        return
+    }
     suffix: string = String.from_number(side)
     if type == 7 {
         entity.set_saved_number(String.concat("bus_rate_", suffix), 22.0)

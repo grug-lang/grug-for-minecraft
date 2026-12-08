@@ -42,7 +42,19 @@ export tick() {
         return
     }
     store.set_number(_idle_key(slot), _idle())
+    _refresh_sides(store, slot)
     _tick_buses(store, slot)
+}
+
+# A toggle bus's side changes with the block's redstone signal, so the node's side mask is rewritten
+# whenever the parts now describe a different one. Writing it marks the graph dirty, which rebuilds
+# the components the cable joined or left. Other parts never change the mask, so this writes nothing.
+local _refresh_sides(store: Store, slot: number) {
+    sides: number = _sides()
+    if store.get_list_number("nodes", slot, "sides") != sides {
+        store.set_list_number("nodes", slot, "sides", sides)
+        store.set_number("dirty", 1)
+    }
 }
 
 # The node's record, rewritten from the parts. A cable claims a slot on its first registration and
@@ -91,8 +103,9 @@ local _register() {
 }
 
 # The channels the side parts need: one for every part that is a PartBasicState or an
-# AbstractPartDisplay, which is every side part except the quartz fiber (type 4) and the reporting
-# parts that pass requireChannel false (the three panels and the two monitors, types 13 to 17).
+# AbstractPartDisplay, which is every side part except the quartz fiber (type 4), the two toggle
+# buses (types 22 and 23, whose proxies clear REQUIRE_CHANNEL) and the reporting parts that pass
+# requireChannel false (the three panels and the two monitors, types 13 to 17).
 # PartBasicState sets REQUIRE_CHANNEL and a fiber cannot carry a channel. A bus with two terminals
 # therefore needs two channels on its own route.
 local _side_require() number {
@@ -101,7 +114,7 @@ local _side_require() number {
     size: number = me.get_saved_list_size("parts")
     while index < size {
         type: number = me.get_saved_list_number("parts", index, "type")
-        if me.get_saved_list_number("parts", index, "side") < 6 and type >= 5 and not (type >= 13 and type <= 17) {
+        if me.get_saved_list_number("parts", index, "side") < 6 and type >= 5 and not (type >= 13 and type <= 17) and type != 22 and type != 23 {
             count = count + 1
         }
         index = index + 1
@@ -132,19 +145,50 @@ local _idle() number {
 }
 
 # The valid-sides mask a cable with parts on some of its sides has: every side a part sits on is
-# removed, so the cable does not join a cable behind the part.
+# removed, so the cable does not join a cable behind the part. A toggle bus is the exception: it
+# joins its side while PartToggleBus.getIntention holds, which is CableBusContainer.hasRedstone at
+# the bus's own position, and cuts it otherwise. PartToggleBus creates its inner-to-outer connection
+# when getIntention holds and destroys it otherwise, and PartInvertedToggleBus negates getIntention,
+# so the normal bus joins while powered and the inverted one joins while unpowered.
 local _sides() number {
     mask: number = 63
+    power: number = -1
     index: number = 0
     size: number = me.get_saved_list_size("parts")
     while index < size {
         side: number = me.get_saved_list_number("parts", index, "side")
         if side < 6 {
-            mask = mask - _bit(side)
+            type: number = me.get_saved_list_number("parts", index, "type")
+            if type == 22 or type == 23 {
+                if power < 0 {
+                    if _powered() {
+                        power = 1
+                    } else {
+                        power = 0
+                    }
+                }
+                if (type == 22 and power == 0) or (type == 23 and power == 1) {
+                    mask = mask - _bit(side)
+                }
+            } else {
+                mask = mask - _bit(side)
+            }
         }
         index = index + 1
     }
     return mask
+}
+
+# Whether a block beside the bus sends it a redstone signal, which is the reference's
+# CableBusContainer.updateRedstone: isBlockIndirectlyGettingPowered at the bus's own position. The
+# host reads it every tick a toggle bus sits on this cable, and never otherwise.
+local _powered() bool {
+    pos: BlockPos = me.block_pos()
+    centre: Vec3 = pos.center()
+    x: number = Math.floor(centre.x())
+    y: number = Math.floor(centre.y())
+    z: number = Math.floor(centre.z())
+    return me.level().has_neighbor_signal(x, y, z)
 }
 
 local _bit(side: number) number {

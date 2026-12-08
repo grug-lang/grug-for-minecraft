@@ -1,1 +1,2 @@
-# ME Toggle Bus: PartType.ToggleBus (damage 80), an inert part item; its placement, behaviour and GUI land in a later wave.
+# ME Toggle Bus: PartType.ToggleBus (damage 80). The part itself is placed, shaped and toggled by the
+# cable bus block entity; the item only names it for the held-item lookup there.
