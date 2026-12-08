@@ -1,6 +1,7 @@
 package net.grug.minecraft.core;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -254,6 +255,41 @@ class GrugCoverageTest {
         assertEquals("", err.toString("UTF-8"), "a local run must not report the skipped cut");
         assertEquals("", out.toString("UTF-8"));
         assertEquals("(no directory)", segmentFiles(directory));
+    }
+
+    @Test
+    void writesTheBootForARunThatNeverStartsATest() throws Exception {
+        Path directory = tmp.resolve("boot-segments");
+        try (URLClassLoader loader = stubAgent("boot", false)) {
+            // A boot-only run stops before the runner's first test, and this is how its boot is
+            // recorded: the segment the runner would have cut when that test started (#2438).
+            new GrugCoverage(loader, directory.toString()).bootFinished();
+        }
+        assertEquals("000-boot.exec", segmentFiles(directory));
+    }
+
+    @Test
+    void theBootIsRecordedOnlyWhenTheDirectoryIsConfigured() throws Exception {
+        Path directory = tmp.resolve("recorded-segments");
+        String saved = System.getProperty(GrugCoverage.DIRECTORY_PROPERTY);
+        System.clearProperty(GrugCoverage.DIRECTORY_PROPERTY);
+        try {
+            try (URLClassLoader loader = stubAgent("configured", false)) {
+                // The game calls this at the end of the boot; a manual run was told no directory
+                // and records nothing, and a CI run was told one and records its boot.
+                GrugCoverage.recordBootIfConfigured(loader);
+                assertFalse(directory.toFile().exists(), "a run with no directory recorded a boot");
+                System.setProperty(GrugCoverage.DIRECTORY_PROPERTY, directory.toString());
+                GrugCoverage.recordBootIfConfigured(loader);
+            }
+        } finally {
+            if (saved == null) {
+                System.clearProperty(GrugCoverage.DIRECTORY_PROPERTY);
+            } else {
+                System.setProperty(GrugCoverage.DIRECTORY_PROPERTY, saved);
+            }
+        }
+        assertEquals("000-boot.exec", segmentFiles(directory));
     }
 
     @Test
