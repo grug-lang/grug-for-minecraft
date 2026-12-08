@@ -1,0 +1,11 @@
+export a()
+    t1: bool = true @2:5
+    if t1 goto L1
+    t3: bool = false
+    if t3 goto L1
+    t2: bool = false
+    goto L2
+L1:
+    t2: bool = true
+L2:
+    initialize_bool(t2)

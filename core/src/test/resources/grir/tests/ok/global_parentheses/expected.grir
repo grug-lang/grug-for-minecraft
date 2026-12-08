@@ -1,0 +1,10 @@
+t1: number = 2 @1:1
+t2: number = 3
+t3: number = 4
+t4: number = add t2 t3
+t5: number = mul t1 t4
+member foo: number = t5
+
+export a()
+    t1: number = foo @4:5
+    initialize(t1)

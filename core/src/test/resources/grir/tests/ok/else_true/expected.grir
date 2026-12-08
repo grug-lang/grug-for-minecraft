@@ -1,0 +1,9 @@
+export a()
+    nothing() @2:5
+    t1: bool = false @3:8
+    ifnot t1 goto L1
+    goto L2
+L1:
+    nothing() @5:9
+L2:
+    nothing() @7:5

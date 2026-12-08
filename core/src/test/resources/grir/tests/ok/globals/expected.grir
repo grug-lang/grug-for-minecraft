@@ -1,0 +1,10 @@
+t1: number = 420 @1:1
+member a: number = t1
+t2: number = 1337 @2:1
+member b: number = t2
+
+export a()
+    t1: number = a @5:5
+    initialize(t1)
+    t2: number = b @6:5
+    initialize(t2)

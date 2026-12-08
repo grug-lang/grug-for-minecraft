@@ -1,0 +1,6 @@
+export a()
+    t1: id = get_position(me) @2:35
+    t2: id = box[Position](t1) @2:31
+    local position: id = t2 @2:5
+    t3: id = get[Position](position) @3:27
+    set_position(t3) @3:5

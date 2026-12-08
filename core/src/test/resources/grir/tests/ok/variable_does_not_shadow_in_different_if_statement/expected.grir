@@ -1,0 +1,13 @@
+export a()
+    t1: bool = true @2:8
+    ifnot t1 goto L1
+    t2: number = 42 @3:9
+    local a: number = t2
+    initialize(a) @4:9
+L1:
+    t3: bool = true @7:8
+    ifnot t3 goto L2
+    t4: number = 69 @8:9
+    local a: number = t4
+    initialize(a) @9:9
+L2:

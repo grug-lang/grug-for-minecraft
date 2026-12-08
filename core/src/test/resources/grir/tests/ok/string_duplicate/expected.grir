@@ -1,0 +1,6 @@
+export a()
+    t1: string = "foo" @2:5
+    t2: string = "bar"
+    t3: string = "bar"
+    t4: string = "baz"
+    talk(t1, t2, t3, t4)

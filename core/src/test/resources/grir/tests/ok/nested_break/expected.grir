@@ -1,0 +1,16 @@
+export a()
+    nothing() @2:5
+L1:
+    t1: bool = true @3:11
+    ifnot t1 goto L2
+L3:
+    t2: bool = true @4:15
+    ifnot t2 goto L4
+    goto L4 @5:13
+    goto L3 @4:15
+L4:
+    nothing() @7:9
+    goto L2 @8:9
+    goto L1 @3:11
+L2:
+    nothing() @10:5

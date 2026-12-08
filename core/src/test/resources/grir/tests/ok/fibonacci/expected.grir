@@ -1,0 +1,28 @@
+export a()
+    t1: number = 10 @2:5
+    t2: number = _fib(t1) @2:16
+    initialize(t2) @2:5
+
+helper _fib(n: number) number
+    t1: number = 0 @6:8
+    t2: bool = eq n t1
+    if t2 goto L2
+    t4: number = 1
+    t5: bool = eq n t4
+    if t5 goto L2
+    t3: bool = false
+    goto L3
+L2:
+    t3: bool = true
+L3:
+    ifnot t3 goto L1
+    return n @7:9
+L1:
+    t6: number = 1 @9:5
+    t7: number = sub n t6
+    t8: number = _fib(t7) @9:12
+    t9: number = 2 @9:5
+    t10: number = sub n t9
+    t11: number = _fib(t10) @9:26
+    t12: number = add t8 t11 @9:5
+    return t12

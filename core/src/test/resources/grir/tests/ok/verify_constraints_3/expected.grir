@@ -1,0 +1,2 @@
+t1: id = default[Pair[number, string]]() @1:27
+member x: id = t1 @1:1

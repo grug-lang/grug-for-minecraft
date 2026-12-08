@@ -1,0 +1,15 @@
+export a()
+    t1: bool = false @2:5
+    ifnot t1 goto L1
+    t3: number = 1
+    t4: number = 0
+    t5: number = div t3 t4
+    t6: number = 0
+    t7: bool = eq t5 t6
+    ifnot t7 goto L1
+    t2: bool = true
+    goto L2
+L1:
+    t2: bool = false
+L2:
+    initialize_bool(t2)

@@ -1,0 +1,22 @@
+export a()
+    t1: string = r"ok/entity_and_resource_as_subexpression/foo.txt" @2:5
+    t2: bool = has_resource(t1) @2:21
+    ifnot t2 goto L1 @2:5
+    t4: string = "bar"
+    t5: bool = has_string(t4) @2:87
+    ifnot t5 goto L1 @2:5
+    t3: bool = true
+    goto L2
+L1:
+    t3: bool = false
+L2:
+    ifnot t3 goto L3
+    t7: string = e"ok:baz"
+    t8: bool = has_entity(t7) @2:109
+    ifnot t8 goto L3 @2:5
+    t6: bool = true
+    goto L4
+L3:
+    t6: bool = false
+L4:
+    initialize_bool(t6)

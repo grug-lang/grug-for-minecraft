@@ -1,0 +1,8 @@
+t1: bool = false @1:1
+member getting_down: bool = t1
+
+export a()
+    t1: bool = get_false() @4:20
+    getting_down = t1 @4:5
+    t2: bool = getting_down @5:5
+    set_is_happy(t2)
