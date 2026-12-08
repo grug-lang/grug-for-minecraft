@@ -8,12 +8,15 @@ import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.grug.GrugItemDraw;
 import net.grug.minecraft.grug.GrugLiquidDraw;
 import net.grug.minecraft.grug.GrugModelDraw;
+import net.grug.minecraft.grug.GrugRenderBounds;
 import net.grug.minecraft.ornithe.block.GrugBlock;
 import net.grug.minecraft.ornithe.block.GrugBoxRenderer;
 import net.grug.minecraft.ornithe.block.entity.GrugBlockEntity;
 import net.minecraft.block.Block;
 import net.minecraft.block.entity.BlockEntity;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.render.Frustum;
+import net.minecraft.client.render.block.entity.BlockEntityRenderDispatcher;
 import net.minecraft.client.render.block.entity.BlockEntityRenderer;
 import net.minecraft.client.render.texture.TextureManager;
 import net.minecraft.client.render.vertex.Tesselator;
@@ -60,6 +63,14 @@ public class GrugFrameRenderer extends BlockEntityRenderer {
     /** The atlas a block that is not a cube draws its sprite from. */
     private static final String TERRAIN_ATLAS = "/terrain.png";
 
+    /**
+     * The six planes of the world's frustum, kept as the one array this version writes them into on
+     * every frame, so a frame pass reads them without reading the matrices again. The game
+     * initializes that array at the start of each world frame, in eye space, whose origin is the
+     * dispatcher's camera position.
+     */
+    private static float[][] frustumPlanes = null;
+
     @Override
     public void render(BlockEntity blockEntity, double dx, double dy, double dz, float tickDelta) {
         if (!(blockEntity instanceof GrugBlockEntity)) return;
@@ -88,12 +99,39 @@ public class GrugFrameRenderer extends BlockEntityRenderer {
         }
 
         float yaw = cameraYaw(tickDelta);
-        GrugFrameGeometry geometry =
-                GrugBlockGeometry.drawFrame(
-                        grugBlockEntity.getGrugEntityHandle(),
-                        grugBlockEntity.getFrameRenderFnId(),
-                        tickDelta,
-                        yaw);
+        GrugFrameGeometry geometry;
+        if (((GrugBlock) block).drawsFrameRenderBounds()) {
+            // This renderer's own cull: the dispatcher's distance test was bypassed for this tile,
+            // so the declared union is tested against the frame's frustum here, and a union that is
+            // empty or out of view draws nothing.
+            if (frustumPlanes == null) {
+                frustumPlanes = Frustum.getInstance().frustum;
+            }
+            GrugRenderBounds.View view =
+                    new GrugRenderBounds.View(
+                            frustumPlanes,
+                            BlockEntityRenderDispatcher.INSTANCE.cameraX,
+                            BlockEntityRenderDispatcher.INSTANCE.cameraY,
+                            BlockEntityRenderDispatcher.INSTANCE.cameraZ);
+            geometry =
+                    GrugBlockGeometry.drawFrame(
+                            grugBlockEntity.getGrugEntityHandle(),
+                            grugBlockEntity.getBoundsFnId(),
+                            grugBlockEntity.getFrameRenderFnId(),
+                            tickDelta,
+                            yaw,
+                            grugBlockEntity.x,
+                            grugBlockEntity.y,
+                            grugBlockEntity.z,
+                            view);
+        } else {
+            geometry =
+                    GrugBlockGeometry.drawFrame(
+                            grugBlockEntity.getGrugEntityHandle(),
+                            grugBlockEntity.getFrameRenderFnId(),
+                            tickDelta,
+                            yaw);
+        }
         if (geometry.draws().isEmpty()) return;
 
         GL11.glPushAttrib(
