@@ -560,6 +560,44 @@ class RunLoaderTest(unittest.TestCase):
         self.assertIn(":loaders:fake-loader:layerJar :loaders:fake-loader:test", calls[-1])
         self.assertNotIn(":build", calls[-1])
 
+    # The staging that runs before the game starts. FML 1.7.10's SplashProgress opens
+    # run/config/splash.properties for writing before Forge creates run/config, and on Windows that
+    # write fails with "The system cannot find the path specified" and kills the client (#3029), so
+    # the harness stages the directory for every loader and turns the cosmetic window off for the
+    # one launch that draws it.
+    def test_the_staging_creates_the_games_config_directory(self):
+        self.run_script(PASSING_LOG, 0)
+
+        config = self.tmp / "loaders" / "fake-loader" / "run" / "config"
+        self.assertTrue(config.is_dir(), "the staging has to create the game's config directory")
+
+    def test_a_forge_1_7_10_launch_disables_its_splash_screen(self):
+        # The class that boots the client through FML's tweaker is what identifies that launch, as
+        # loaders/1.7.10-forge/build.gradle does. SplashProgress reads its switch from this file
+        # with the key `enabled`, defaulting to true.
+        loader = self.tmp / "loaders" / "fake-loader"
+        (loader / "build.gradle").write_text(
+            "command += ['--tweakClass', 'cpw.mods.fml.common.launcher.FMLTweaker']\n"
+        )
+
+        self.run_script(PASSING_LOG, 0)
+
+        splash = loader / "run" / "config" / "splash.properties"
+        self.assertTrue(splash.is_file(), "the FML 1.7.10 launch has to be told to skip its splash")
+        self.assertIn("enabled=false", splash.read_text().splitlines())
+
+    def test_a_loader_without_that_launch_gets_no_splash_file(self):
+        loader = self.tmp / "loaders" / "fake-loader"
+        (loader / "build.gradle").write_text("id 'fabric-loom'\n")
+
+        self.run_script(PASSING_LOG, 0)
+
+        # The directory is still staged: every loader's game writes its config there. Only the file
+        # belongs to the 1.7.10 launch, and a loader that does not draw that window must not be
+        # handed a config file it never reads.
+        self.assertTrue((loader / "run" / "config").is_dir())
+        self.assertFalse((loader / "run" / "config" / "splash.properties").exists())
+
     def test_a_compile_error_in_build_run_is_a_failed_build_and_not_a_game_that_exited(self):
         # Gradle ends with 1 and the game never starts. The build output has the words the game
         # checks look for ("FAIL ", a crash line), because a compiler can print anything.

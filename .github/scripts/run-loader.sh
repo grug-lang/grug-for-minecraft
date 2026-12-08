@@ -88,6 +88,17 @@ if [ "$PHASE" = production ]; then
   mkdir -p "$GAME_DIR"
 fi
 
+# The game's own config directory, which nothing in the harness creates and the game does not
+# necessarily create before it writes there: FML 1.7.10's SplashProgress opens
+# config/splash.properties for writing at the start of loading, before Forge makes the directory,
+# and on Windows that write fails with "The system cannot find the path specified" (#3029). That
+# failure is in the log of run 47968399102's first attempt, which never reached the title screen,
+# while the attempt after it did, so the directory is staged here before the game can look for it.
+# It is staged for every loader, because no loader promises to make it first.
+if [ "$PHASE" != build ]; then
+  mkdir -p "${GAME_DIR}/config"
+fi
+
 # Exporting as an environment variable ensures it safely passes to the forked Minecraft JVM
 export GRUG_CI=true
 gradle_args=(-Dgrug.activeLoader="$LOADER" --stacktrace)
@@ -467,6 +478,17 @@ if [ "$PHASE" != build ] && grep -q "net.minecraftforge.gradle" "${LOADER_DIR}/b
   else
     printf '#Disable the cosmetic early load window (CI has no desktop to fall back to).\nearlyWindowControl = false\n' > "$FML_CONFIG"
   fi
+fi
+
+# FML 1.7.10's splash screen is the same kind of cosmetic load window, and it is drawn from a
+# thread of its own that takes the game's GL context: when that thread fails, SplashProgress throws
+# out of loading even though nothing a test needs was drawn. The switch is its own config file,
+# read by SplashProgress.start with the key `enabled` (defaulting to true), and the file is
+# rewritten from the properties it read, so writing the one key here disables the window for this
+# launch. The class that boots the client through FML's tweaker is what identifies that launch: the
+# 1.20.6 loader gets fml.toml instead, and 1.2.5 has neither.
+if [ "$PHASE" != build ] && grep -q -F "cpw.mods.fml.common.launcher.FMLTweaker" "${LOADER_DIR}/build.gradle" 2>/dev/null; then
+  printf '#Disable the cosmetic FML 1.7.10 load window (CI has no desktop to fall back to).\nenabled=false\n' > "${GAME_DIR}/config/splash.properties"
 fi
 
 timeout_secs="${GRUG_CI_RUN_TIMEOUT:-120}"
