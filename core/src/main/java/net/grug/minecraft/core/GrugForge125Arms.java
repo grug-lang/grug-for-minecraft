@@ -236,6 +236,16 @@ public final class GrugForge125Arms {
         return listening != null && loaded && listening.contains(chunk);
     }
 
+    /**
+     * Whether a travel's wait sends a chunk the client's connection still has queued: one in the
+     * pending set, and one the client listens to and the server holds. A chunk that is not queued
+     * is already the client's copy, so replacing it would undo nothing a test can see, and a chunk
+     * the client does not listen to is never sent, so the room cannot reach it. See #3046.
+     */
+    public static boolean drainsChunk(boolean pending, boolean reaches) {
+        return pending && reaches;
+    }
+
     /** What the function gives for a value, or null for none. */
     public static <T, R> R map(T value, java.util.function.Function<T, R> function) {
         return value == null ? null : function.apply(value);
