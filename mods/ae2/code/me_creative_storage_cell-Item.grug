@@ -1,1 +1,4 @@
-# Creative ME Storage Cell: ItemCreativeStorageCell, an inert cell item; its contents need item data, which lands in a later wave.
+# Creative ME Storage Cell: ItemCreativeStorageCell served by CreativeCellHandler. The drive reads
+# the cell's config from the stack's own data, which the cell workbench writes, and publishes each
+# configured item at Integer.MAX_VALUE, refusing every other item and reporting status 2 with no
+# idle drain. The cell has no behaviour of its own beyond what the drive and workbench read.

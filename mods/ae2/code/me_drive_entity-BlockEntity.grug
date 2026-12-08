@@ -80,13 +80,16 @@ local _cell(store: Store, node: number, index: number) number {
     if not item_opt.has() {
         store.remove(key)
         store.remove(_kb_key(node, index))
+        store.remove(_creative_key(node, index))
         store.remove(_apply_key(node, index))
         return 0.0
     }
+    creative: bool = _is_creative(item_opt.unwrap())
     kb: number = _cell_kb(item_opt.unwrap())
-    if kb <= 0 {
+    if not creative and kb <= 0 {
         store.remove(key)
         store.remove(_kb_key(node, index))
+        store.remove(_creative_key(node, index))
         store.remove(_apply_key(node, index))
         return 0.0
     }
@@ -94,10 +97,23 @@ local _cell(store: Store, node: number, index: number) number {
     if not stack_opt.has() {
         store.remove(key)
         store.remove(_kb_key(node, index))
+        store.remove(_creative_key(node, index))
+        store.remove(_apply_key(node, index))
         return 0.0
     }
     stack: ItemStack = stack_opt.unwrap()
     bag: Store = stack.get_data()
+    if creative {
+        # CreativeCellInventory holds each item the cell's config names at Integer.MAX_VALUE and
+        # nothing else. It has no bytes and no idle drain (CreativeCellHandler.cellIdleDrain), and
+        # the root reads the config through the same cell row a normal cell publishes.
+        store.set_number(_creative_key(node, index), 1)
+        store.set_number(_apply_key(node, index), 0)
+        _publish_creative(store, bag, key)
+        store.set_number(_kb_key(node, index), 1)
+        return 0.0
+    }
+    store.set_number(_creative_key(node, index), 0)
     if store.get_number(_apply_key(node, index)) != 0 {
         _adopt(store, bag, key)
         store.set_number(_apply_key(node, index), 0)
@@ -105,6 +121,25 @@ local _cell(store: Store, node: number, index: number) number {
     _publish(store, bag, key)
     store.set_number(_kb_key(node, index), kb)
     return kb * 0.5
+}
+
+# A creative cell's available items: one row per configured item, each at the largest stack the
+# reference's CreativeCellInventory reports (Integer.MAX_VALUE). The cell's config is its own item
+# data, written by the cell workbench and read here rather than from "rows".
+local _publish_creative(store: Store, bag: Store, key: string) {
+    store.remove(key)
+    index: number = 0
+    count: number = bag.list_size("config")
+    while index < count {
+        item_opt: Option[Item] = bag.get_list_item("config", index, "item")
+        if item_opt.has() {
+            at: number = store.list_append(key)
+            store.set_list_item(key, at, "item", item_opt.unwrap())
+            store.set_list_number(key, at, "damage", bag.get_list_number("config", index, "damage"))
+            store.set_list_number(key, at, "count", 2147483647)
+        }
+        index = index + 1
+    }
 }
 
 # Copies the cell's own rows into the root's cell row. Only rows with a count are published, so an
@@ -158,6 +193,12 @@ local _status(store: Store, node: number, index: number) {
     }
 }
 
+# Whether this item is the creative storage cell, which CreativeCellHandler registers as a cell
+# handler of its own: it has no bytes, answers status 2, and draws no idle power.
+local _is_creative(item: Item) bool {
+    return equals(item, item(resource_location("grug:me_creative_storage_cell")))
+}
+
 # Whether this item is one of the four storage cells, by its identity rather than its name, which a
 # script cannot read. The reference tells them apart by damage, so a grug port with one item per
 # size matches the item itself.
@@ -197,6 +238,12 @@ local _cell_key(node: number, index: number) string {
 
 local _kb_key(node: number, index: number) string {
     key: string = String.concat("cell_kb/", String.from_number(node))
+    key = String.concat(key, "/")
+    return String.concat(key, String.from_number(index))
+}
+
+local _creative_key(node: number, index: number) string {
+    key: string = String.concat("cell_creative/", String.from_number(node))
     key = String.concat(key, "/")
     return String.concat(key, String.from_number(index))
 }

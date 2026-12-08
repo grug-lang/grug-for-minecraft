@@ -1,0 +1,130 @@
+# The Creative ME Storage Cell (#2489), from Applied Energistics 2 rv3-beta-6. CreativeCellHandler
+# serves ItemCreativeStorageCell through CreativeCellInventory: the cell's config names the items it
+# offers, each at Integer.MAX_VALUE, an injection of a configured item is swallowed whole and any
+# other item is refused, an extraction of a configured item answers the whole request, and the drive
+# reports status 2 for it with no idle drain. The cell's config is the "config" list the cell
+# workbench writes into the stack's own data, which the drive reads instead of a normal cell's
+# "rows".
+step: number = 0
+grid: string = ""
+node: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    store: Store = ctx.get_store()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_drive")
+        drive: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+        drive.set_item_in_slot(0, item(resource_location("grug:me_creative_storage_cell")), 1)
+        bag: Store = drive.get_item_stack_in_slot(0).unwrap().get_data()
+        _config(bag, 0, "minecraft:cobblestone")
+        _config(bag, 1, "minecraft:stick")
+        step = 1
+        ctx.not_done()
+    } else if step == 1 {
+        node = _slot(store, level, x, y, z)
+        grid = store.get_list_text("nodes", node, "grid")
+        if String.length(grid) == 0 or store.get_number(_creative_key(node, 0)) != 1 {
+            ctx.not_done()
+        } else {
+            key: string = String.concat("inventory/", grid)
+            ctx.assert(_count(store, key, "minecraft:cobblestone") == 2147483647, "The creative cell should offer its configured cobblestone at the maximum count.")
+            ctx.assert(_count(store, key, "minecraft:stick") == 2147483647, "The creative cell should offer its configured stick at the maximum count.")
+            state: string = String.concat("cellstate/", String.from_number(node))
+            state = String.concat(state, "/0")
+            ctx.assert(store.get_list_number(state, 0, "status") == 2, "CreativeCellHandler should report status 2 for the creative cell.")
+            _insert(store, 1, "minecraft:cobblestone", 500)
+            _insert(store, 2, "minecraft:dirt", 500)
+            step = 2
+            ctx.not_done()
+        }
+    } else if step == 2 {
+        cell: string = _cell(node)
+        ctx.assert(store.get_number(_res("res_ins", 1)) == 500, "An insertion of a configured item should be swallowed whole.")
+        ctx.assert(store.get_number(_res("res_ins", 2)) == 0, "An insertion of an unconfigured item should be refused.")
+        ctx.assert(store.get_number(_res("res_rem", 2)) == 500, "The refused dirt should come back whole.")
+        ctx.assert(_count(store, cell, "minecraft:cobblestone") == 2147483647, "An insertion should not grow a creative cell's stock.")
+        ctx.assert(_count(store, cell, "minecraft:dirt") == 0, "A creative cell should hold no unconfigured item.")
+        _extract(store, 3, "minecraft:cobblestone", 400)
+        _extract(store, 4, "minecraft:dirt", 400)
+        step = 3
+        ctx.not_done()
+    } else {
+        cell: string = _cell(node)
+        ctx.assert(store.get_number(_res("res_ext", 3)) == 400, "An extraction of a configured item should answer the whole request.")
+        ctx.assert(store.get_number(_res("res_ext", 4)) == 0, "An extraction of an unconfigured item should answer nothing.")
+        ctx.assert(_count(store, cell, "minecraft:cobblestone") == 2147483647, "An extraction should not shrink a creative cell's stock.")
+    }
+}
+
+# Writes one configured item into the cell's own data, which the cell workbench's config slots do.
+local _config(bag: Store, index: number, name: string) {
+    at: number = bag.list_append("config")
+    bag.set_list_item("config", at, "item", item(resource_location(name)))
+    bag.set_list_number("config", at, "damage", 0)
+}
+
+local _insert(store: Store, tag: number, name: string, count: number) {
+    at: number = store.list_append("request")
+    store.set_list_text("request", at, "grid", grid)
+    store.set_list_item("request", at, "item", item(resource_location(name)))
+    store.set_list_number("request", at, "damage", 0)
+    store.set_list_number("request", at, "count", count)
+    store.set_list_number("request", at, "extract", 0)
+    store.set_list_number("request", at, "tag", tag)
+}
+
+local _extract(store: Store, tag: number, name: string, count: number) {
+    at: number = store.list_append("request")
+    store.set_list_text("request", at, "grid", grid)
+    store.set_list_item("request", at, "item", item(resource_location(name)))
+    store.set_list_number("request", at, "damage", 0)
+    store.set_list_number("request", at, "count", count)
+    store.set_list_number("request", at, "extract", 1)
+    store.set_list_number("request", at, "tag", tag)
+}
+
+local _res(prefix: string, tag: number) string {
+    key: string = String.concat(prefix, "/")
+    return String.concat(key, String.from_number(tag))
+}
+
+local _creative_key(node_id: number, index: number) string {
+    key: string = String.concat("cell_creative/", String.from_number(node_id))
+    key = String.concat(key, "/")
+    return String.concat(key, String.from_number(index))
+}
+
+local _cell(node_id: number) string {
+    key: string = String.concat("cell/", String.from_number(node_id))
+    return String.concat(key, "/0")
+}
+
+local _count(store: Store, key: string, name: string) number {
+    total: number = 0
+    index: number = 0
+    count: number = store.list_size(key)
+    while index < count {
+        item_opt: Option[Item] = store.get_list_item(key, index, "item")
+        if item_opt.has() and equals(item_opt.unwrap(), item(resource_location(name))) {
+            total = total + store.get_list_number(key, index, "count")
+        }
+        index = index + 1
+    }
+    return total
+}
+
+local _slot(store: Store, level: Level, x: number, y: number, z: number) number {
+    key: string = String.concat("node/", level.dimension())
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    return store.get_number(String.concat(key, String.from_number(z))) - 1
+}

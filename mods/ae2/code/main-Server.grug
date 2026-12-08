@@ -871,6 +871,10 @@ local _cell_state(store: Store, node: number, slot: number) {
         store.remove(state)
         return
     }
+    if store.get_number(_creative_key(node, slot)) != 0 {
+        _creative_state(store, key, state)
+        return
+    }
     types: number = 0
     items: number = 0
     index: number = 0
@@ -906,6 +910,24 @@ local _cell_state(store: Store, node: number, slot: number) {
     store.set_list_number(state, 0, "unused", unused)
     store.set_list_number(state, 0, "remaining", remaining)
     store.set_list_number(state, 0, "status", _status(free, bpt, unused, types, remaining))
+}
+
+# CreativeCellHandler answers status 2 for a creative cell and the cell has no byte or type limit, so
+# the port reports no used bytes and the largest remaining count instead of CellInventory's math. Its
+# rows are the config items the drive published at Integer.MAX_VALUE each.
+local _creative_state(store: Store, key: string, state: string) {
+    if store.list_size(state) == 0 {
+        store.list_append(state)
+    }
+    rows: number = store.list_size(key)
+    store.set_list_number(state, 0, "total", 2147483647)
+    store.set_list_number(state, 0, "used", 0)
+    store.set_list_number(state, 0, "free", 2147483647)
+    store.set_list_number(state, 0, "types", rows)
+    store.set_list_number(state, 0, "count", rows * 2147483647)
+    store.set_list_number(state, 0, "unused", 0)
+    store.set_list_number(state, 0, "remaining", 2147483647)
+    store.set_list_number(state, 0, "status", 2)
 }
 
 # CellInventory.getStatusForCell: 1 when a new type still fits with at least one item, 2 when the
@@ -1142,6 +1164,14 @@ local _better_cell(store: Store, index: number, than: number) bool {
 # refusal of a full cell and its byte rounding. Answers how many of the stack the cell took.
 local _insert_cell(store: Store, node: number, slot: number, item: Item, damage: number, count: number) number {
     key: string = _cell_key(node, slot)
+    if store.get_number(_creative_key(node, slot)) != 0 {
+        # CreativeCellInventory.injectItems: an item the config names is swallowed whole, and any
+        # other item is refused even though the cell has no byte limit.
+        if _cell_has(store, key, item, damage) {
+            return count
+        }
+        return 0
+    }
     types: number = 0
     items: number = 0
     found: number = -1
@@ -1226,8 +1256,31 @@ local _extract(store: Store, grid: string, item: Item, damage: number, count: nu
     return taken
 }
 
+# Whether a cell's row list holds the item and damage the request names, which is the config gate a
+# creative cell answers with.
+local _cell_has(store: Store, key: string, item: Item, damage: number) bool {
+    index: number = 0
+    rows: number = store.list_size(key)
+    while index < rows {
+        item_opt: Option[Item] = store.get_list_item(key, index, "item")
+        if item_opt.has() and equals(item_opt.unwrap(), item) and store.get_list_number(key, index, "damage") == damage {
+            return true
+        }
+        index = index + 1
+    }
+    return false
+}
+
 local _extract_cell(store: Store, node: number, slot: number, item: Item, damage: number, count: number) number {
     key: string = _cell_key(node, slot)
+    if store.get_number(_creative_key(node, slot)) != 0 {
+        # CreativeCellInventory.extractItems answers a copy of the request for a configured item and
+        # nothing otherwise, so the cell's published rows never shrink.
+        if _cell_has(store, key, item, damage) {
+            return count
+        }
+        return 0
+    }
     index: number = 0
     rows: number = store.list_size(key)
     while index < rows {
@@ -1685,6 +1738,12 @@ local _cellstate_key(node: number, slot: number) string {
 
 local _kb_key(node: number, slot: number) string {
     key: string = String.concat("cell_kb/", String.from_number(node))
+    key = String.concat(key, "/")
+    return String.concat(key, String.from_number(slot))
+}
+
+local _creative_key(node: number, slot: number) string {
+    key: string = String.concat("cell_creative/", String.from_number(node))
     key = String.concat(key, "/")
     return String.concat(key, String.from_number(slot))
 }
