@@ -76,4 +76,26 @@ class GrugSheetTileTest {
         assertEquals(HALF_TRANSPARENT, sheet.getRGB(x, y), "the copied texel");
         assertEquals(OPAQUE, sheet.getRGB(x + 12, y + 12), "the texel past the smaller sprite");
     }
+
+    @Test
+    void aTallerSpriteKeepsOnlyItsFirstFrame() {
+        // A 16 by 32 texture is the shape these versions use for an animated sprite: two 16 by 16
+        // frames stacked. A grug sheet does not animate them yet (#3064), so only frame 0 reaches
+        // the tile. This pins the clip so it cannot start copying the next tile or silently read
+        // past the sheet.
+        int x = 48;
+        int y = 64;
+        int secondFrame = 0xFF10_2030;
+        BufferedImage sheet = new BufferedImage(256, 256, BufferedImage.TYPE_INT_ARGB);
+        BufferedImage sprite = new BufferedImage(16, 32, BufferedImage.TYPE_INT_ARGB);
+        sprite.setRGB(0, 0, HALF_TRANSPARENT);
+        sprite.setRGB(0, 16, secondFrame);
+        sprite.setRGB(0, 31, secondFrame);
+
+        GrugSheetTile.copy(sprite, sheet, x, y);
+
+        assertEquals(HALF_TRANSPARENT, sheet.getRGB(x, y), "frame 0 is copied");
+        assertEquals(0, sheet.getRGB(x, y + 16) >>> 24, "frame 1 stays off the tile");
+        assertEquals(0, sheet.getRGB(x, y + 17) >>> 24, "the next tile is left alone");
+    }
 }

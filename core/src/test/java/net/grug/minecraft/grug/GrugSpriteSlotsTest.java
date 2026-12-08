@@ -31,66 +31,43 @@ class GrugSpriteSlotsTest {
     }
 
     @Test
-    void theAnimatedWaterAndLavaSlotsAreRefused() {
-        // Each flowing frame is replicated over a 2x2 block of tiles (DynamicTexture.replicate).
-        int[] animated = {205, 206, 207, 222, 223, 237, 238, 239, 254, 255};
-        for (int slot : animated) {
-            assertTrue(GrugSpriteSlots.isAnimated(slot), "slot " + slot);
-        }
-        assertEquals(208, GrugSpriteSlots.firstUsable(205));
-        assertEquals(224, GrugSpriteSlots.firstUsable(222));
-        assertEquals(240, GrugSpriteSlots.firstUsable(237));
-    }
-
-    @Test
-    void anyOtherSlotIsKept() {
-        for (int slot : new int[] {160, 204, 208, 221, 224, 236, 240, 253}) {
-            assertFalse(GrugSpriteSlots.isAnimated(slot), "slot " + slot);
-            assertEquals(slot, GrugSpriteSlots.firstUsable(slot));
-        }
-    }
-
-    @Test
-    void theAllocatorNeverHandsOutAnAnimatedSlotAndNeverRepeats() {
+    void theAllocatorHandsOutEverySlotOnceUpToTheLastOfASheet() {
         GrugSpriteSlots.Allocator allocator = new GrugSpriteSlots.Allocator(160);
         java.util.Set<GrugSpriteSlots.Slot> seen = new java.util.HashSet<>();
         int previous = 159;
         for (int block = 0; block < 72; block++) {
             GrugSpriteSlots.Slot slot = allocator.next();
             assertEquals(0, slot.sheet(), "block " + block + " left the first sheet");
-            assertFalse(
-                    GrugSpriteSlots.isAnimated(slot.index()),
-                    "block " + block + " got " + slot.index());
             assertTrue(slot.index() > previous, "block " + block + " got " + slot.index());
             assertTrue(seen.add(slot), "block " + block + " repeated " + slot);
             previous = slot.index();
         }
-        // 72 slots from 160 end at 236 once the animated 205, 206, 207, 222 and 223 are skipped.
-        assertEquals(236, previous);
+        // No slot is skipped, so 72 slots from 160 end at 231.
+        assertEquals(231, previous);
     }
 
     @Test
     void aPackWithMoreTexturesThanOneSheetHoldsSpillsToTheSecondInsteadOfFailing() {
-        // The 16 by 16 grid has 256 slots, and the ten the game animates leave 86 usable ones
-        // from 160. The 87th distinct texture goes to the first slot of the second sheet.
+        // The 16 by 16 grid has 256 slots and the sheet hands out 160 to 255, so it holds 96
+        // sprites. The 97th distinct texture goes to the first slot of the second sheet.
         GrugSpriteSlots.Allocator allocator = new GrugSpriteSlots.Allocator(160);
-        assertEquals(86 * GrugSpriteSlots.MAX_SHEETS, allocator.remaining());
+        assertEquals(96 * GrugSpriteSlots.MAX_SHEETS, allocator.remaining());
 
         GrugSpriteSlots.Slot lastOfFirst = null;
-        for (int texture = 0; texture < 86; texture++) {
+        for (int texture = 0; texture < 96; texture++) {
             GrugSpriteSlots.Slot slot = allocator.next();
             assertEquals(0, slot.sheet(), "texture " + texture);
             lastOfFirst = slot;
         }
-        assertEquals(253, lastOfFirst.index(), "the last usable slot of the first sheet");
+        assertEquals(255, lastOfFirst.index(), "the last usable slot of the first sheet");
 
         GrugSpriteSlots.Slot spilled = allocator.next();
-        assertEquals(1, spilled.sheet(), "the 87th texture leaves the first sheet");
+        assertEquals(1, spilled.sheet(), "the 97th texture leaves the first sheet");
         assertEquals(160, spilled.index(), "the second sheet starts where the first did");
 
         Map<String, String> mods = new LinkedHashMap<>();
         Map<String, List<String>> needs = new LinkedHashMap<>();
-        for (int texture = 0; texture < 87; texture++) {
+        for (int texture = 0; texture < 97; texture++) {
             String key = "grug:block/texture" + texture;
             mods.put(key, "coverage");
             needs.put(key, List.of("coverage"));
@@ -98,48 +75,48 @@ class GrugSpriteSlotsTest {
 
         GrugSpriteSlots.Allocator counted = new GrugSpriteSlots.Allocator(160);
         assertTrue(counted.hasRoomForSprites(needs.size(), "block sprite", needs));
-        assertTrue(GrugIdShortage.all().isEmpty(), "87 textures must not record a shortage");
+        assertTrue(GrugIdShortage.all().isEmpty(), "97 textures must not record a shortage");
     }
 
     @Test
     void aSyntheticPackOfMoreTexturesThanOneSheetHoldsRegistersOnTwoSheets() {
         // What a loader does for a pack: ask the sharing wrapper for one slot per distinct texture
-        // after the registration gate has said the pack fits. 87 distinct block textures are 87
+        // after the registration gate has said the pack fits. 97 distinct block textures are 97
         // slots, and the last one is the first of the second sheet rather than a refusal (#3035).
         GrugSpriteSlots.Allocator allocator = new GrugSpriteSlots.Allocator(160);
         GrugSpriteSharing.Slots slots = new GrugSpriteSharing.Slots(allocator);
 
         Map<String, List<String>> needs = new LinkedHashMap<>();
-        for (int texture = 0; texture < 87; texture++) {
+        for (int texture = 0; texture < 97; texture++) {
             needs.put("grug:coverage/block/texture" + texture, List.of("coverage"));
         }
         assertTrue(allocator.hasRoomForSprites(needs.size(), "block sprite", needs));
         assertTrue(GrugIdShortage.all().isEmpty());
 
-        for (int texture = 0; texture < 86; texture++) {
+        for (int texture = 0; texture < 96; texture++) {
             assertEquals(
                     0,
                     slots.slotFor("grug:coverage/block/texture" + texture).sheet(),
                     "texture " + texture);
         }
-        GrugSpriteSlots.Slot spilled = slots.slotFor("grug:coverage/block/texture86");
-        assertEquals(1, spilled.sheet(), "the 87th texture is drawn from the second sheet");
+        GrugSpriteSlots.Slot spilled = slots.slotFor("grug:coverage/block/texture96");
+        assertEquals(1, spilled.sheet(), "the 97th texture is drawn from the second sheet");
         assertEquals(160, spilled.index());
 
         // A second block naming the same texture takes the slot that texture already has.
-        assertEquals(spilled, slots.slotFor("grug:coverage/block/texture86"));
-        assertEquals(1, slots.slotFor("grug:coverage/block/texture86").sheet());
+        assertEquals(spilled, slots.slotFor("grug:coverage/block/texture96"));
+        assertEquals(1, slots.slotFor("grug:coverage/block/texture96").sheet());
     }
 
     @Test
     void theAllocatorRefusesOnlyWhenEverySheetUpToTheCapIsFull() {
         GrugSpriteSlots.Allocator allocator = new GrugSpriteSlots.Allocator(160);
         GrugSpriteSlots.Slot last = null;
-        for (int sprite = 0; sprite < 86 * GrugSpriteSlots.MAX_SHEETS; sprite++) {
+        for (int sprite = 0; sprite < 96 * GrugSpriteSlots.MAX_SHEETS; sprite++) {
             last = allocator.next();
         }
         assertEquals(GrugSpriteSlots.MAX_SHEETS - 1, last.sheet(), "the last sheet of the cap");
-        assertEquals(253, last.index(), "the last usable slot of a sheet");
+        assertEquals(255, last.index(), "the last usable slot of a sheet");
         assertEquals(0, allocator.remaining());
 
         IllegalStateException full = assertThrows(IllegalStateException.class, allocator::next);

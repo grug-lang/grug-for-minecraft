@@ -28,6 +28,12 @@ public final class GrugSheetTile {
      * Copies the top left 16 by 16 texels of {@code sprite}, or as many as it has, into {@code
      * sheet} at the tile whose top left corner is {@code (x, y)}.
      *
+     * <p>A texture that is taller than a tile is an animated sprite stack in these versions, and
+     * only its first frame is copied: a grug sheet does not animate the frames today (#3064). The
+     * clip is bounded to this first frame and pinned by {@link GrugSheetTileTest}, rather than
+     * being a draw that runs off the tile, so a mod with an animated texture sees one still frame
+     * and the issue records the next step.
+     *
      * <p>A texel of the sheet outside the copied area is left alone, so a tile in a sheet that was
      * already given a sprite is overwritten only where the new sprite reaches, which is how a hot
      * reload of a smaller texture reaches it.
