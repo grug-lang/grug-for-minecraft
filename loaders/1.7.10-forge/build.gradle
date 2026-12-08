@@ -34,9 +34,16 @@ java {
     targetCompatibility = JavaVersion.VERSION_1_8
 }
 
-def minecraftDevJar = layout.buildDirectory.file('mcp/minecraft-dev.jar')
-def forgeDevJar = layout.buildDirectory.file('mcp/forge-dev.jar')
 def buildDirFile = layout.buildDirectory.get().asFile
+// The MCP snapshot, beside build/ rather than inside it (#2438): the build-state cache entry
+// holds build/, and the snapshot's downloads and remapped jars are about 43 MB that would then be
+// stored a second time beside their own entry, as 1.2.5-forge's were before #736. The cache entry
+// keys on this build file and tools/setup_mcp.py, so a pin change misses instead of restoring the
+// old snapshot, and an existing checkout can be reused with -Pgrug.mcpSnapshot=<path>.
+def mcpProperty = findProperty('grug.mcpSnapshot')
+def mcpDir = mcpProperty ? file(mcpProperty) : new File(project.projectDir, 'mcp1710')
+def minecraftDevJar = new File(mcpDir, 'minecraft-dev.jar')
+def forgeDevJar = new File(mcpDir, 'forge-dev.jar')
 
 repositories {
     // Mojang's own repository holds the 1.7.10 libraries and Forge's universal jar.
@@ -120,20 +127,19 @@ def prepareMinecraft = tasks.register('prepareMinecraft', Exec) {
     group = 'build setup'
 
     def script = layout.projectDirectory.file('tools/setup_mcp.py')
-    def out = layout.buildDirectory.dir('mcp')
     inputs.file(script)
     inputs.property('minecraft_version', minecraft_version)
     inputs.property('forge_version', forge_version)
     inputs.property('mcp_version', mcp_version)
-    outputs.dir(out)
+    outputs.dir(mcpDir)
     // The output directory existing is not enough: a cache entry restored from before the dedicated
     // leg may hold every file except the server jar, and the task would then be up to date while
     // runServer's classpath lacks it. Naming the jar makes its absence re-run the download.
-    outputs.file(layout.buildDirectory.file("mcp/downloads/server-${minecraft_version}.jar"))
+    outputs.file(new File(mcpDir, "downloads/server-${minecraft_version}.jar"))
 
     doFirst {
         commandLine 'python3', script.asFile.absolutePath,
-                '--out', out.get().asFile.absolutePath,
+                '--out', mcpDir.absolutePath,
                 '--minecraft', minecraft_version,
                 '--forge', forge_version,
                 '--mcp', mcp_version,
@@ -175,20 +181,20 @@ tasks.named('processResources', ProcessResources) {
 // It has no class lines at all, which is why the layer's classes are the ones compileJava wrote.
 def layerJarFile = new File(buildDirFile, "layer/grug-${project.projectDir.name}.jar")
 // The shaded SpecialSource setup_mcp.py downloads, which produced the mapping this inverts.
-def specialSourceJar = new File(buildDirFile, 'mcp/downloads/SpecialSource-1.11.4-shaded.jar')
+def specialSourceJar = new File(mcpDir, 'downloads/SpecialSource-1.11.4-shaded.jar')
 
 tasks.register('reobfLayerJar', Exec) {
     description = 'Renames the layer\'s member references from MCP to SRG, as a 1.7.10 mod jar has them'
     dependsOn 'jar', prepareMinecraft
     inputs.file(tasks.named('jar').flatMap { it.archiveFile })
-    inputs.file(new File(buildDirFile, 'mcp/mcp-to-srg.srg'))
+    inputs.file(new File(mcpDir, 'mcp-to-srg.srg'))
     outputs.file(layerJarFile)
     doFirst {
         layerJarFile.parentFile.mkdirs()
         commandLine 'java', '-jar', specialSourceJar.absolutePath,
                 '--in-jar', tasks.named('jar').get().archiveFile.get().asFile.absolutePath,
                 '--out-jar', layerJarFile.absolutePath,
-                '--srg-in', new File(buildDirFile, 'mcp/mcp-to-srg.srg').absolutePath
+                '--srg-in', new File(mcpDir, 'mcp-to-srg.srg').absolutePath
     }
 }
 
@@ -217,7 +223,7 @@ def runDir = new File(project.projectDir, 'run')
 // and server.properties before the Gradle task starts.
 def serverRunDir = new File(project.projectDir, 'run-server')
 def modsDir = new File(project.projectDir.parentFile.parentFile, 'mods')
-def downloadsDir = new File(buildDirFile, 'mcp/downloads')
+def downloadsDir = new File(mcpDir, 'downloads')
 def vanillaServerJar = new File(downloadsDir, "server-${minecraft_version}.jar")
 def forgeUniversalJar = new File(
         downloadsDir, "forge-${minecraft_version}-${forge_version}-${minecraft_version}-universal.jar")

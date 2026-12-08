@@ -24,9 +24,10 @@ REPO_SPEC.loader.exec_module(repo_module)
 
 GAME = affected_loaders.sibling("universal_jar").Game
 
-# The repository's five loaders, each named and built the way it is, because the family a loader
-# belongs to comes from universal_jar.py's games rather than from this file, and the code two of them
-# share comes from their own build files.
+# The repository's five suite loaders, each named and built the way it is, because the family a
+# loader belongs to comes from universal_jar.py's games rather than from this file, and the code two
+# of them share comes from their own build files. 1.7.10-forge is left out because its boot is the
+# only thing a run reaches, so no test selection can name it (#2438).
 ORNITHE = """plugins { id 'fabric-loom' }
 sourceSets {
     main {

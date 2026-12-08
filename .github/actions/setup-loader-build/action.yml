@@ -102,9 +102,9 @@ runs:
     # wrapper.
     #
     # Only this loader's files, plus the shared ones. Every key here used to name every loader's
-    # build files as well (loaders/*/), so an edit confined to one loader invalidated all five
+    # build files as well (loaders/*/), so an edit confined to one loader invalidated all six
     # loaders' three entries and rewrote about 3 GB of them, although a loader's job includes only
-    # itself (-Dgrug.activeLoader) and so resolves nothing of the other four (#699).
+    # itself (-Dgrug.activeLoader) and so resolves nothing of the other five (#699).
     #
     # A miss still restores the loader's previous entry (restore-keys), because Gradle checks what it
     # restores and fetches only what changed. The Minecraft toolchain has no such fallback: its entry
@@ -354,11 +354,12 @@ runs:
     # again. The versions above and the action's own paths are what this entry holds.
     #
     # Not the assets: downloadAssets takes 1.9s from resources.download.minecraft.net, which is not
-    # worth the 500MB the asset index and objects take in the entry. 1.2.5-forge is excluded
-    # entirely, because it does not provision a Minecraft at all (see the snapshot below), so none of
-    # these paths would exist there and the action would report that no cache was saved.
+    # worth the 500MB the asset index and objects take in the entry. 1.2.5-forge and 1.7.10-forge
+    # are excluded entirely, because neither provisions a Minecraft through ForgeGradle or Loom at
+    # all (see the snapshots below), so none of these paths would exist there and the action would
+    # report that no cache was saved.
     - name: Cache the Minecraft toolchain
-      if: inputs.loader != '1.2.5-forge' && inputs.save == 'true'
+      if: inputs.loader != '1.2.5-forge' && inputs.loader != '1.7.10-forge' && inputs.save == 'true'
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |
@@ -371,7 +372,7 @@ runs:
         key: ${{ steps.keys.outputs.minecraft }}
 
     - name: Restore the Minecraft toolchain
-      if: inputs.loader != '1.2.5-forge' && inputs.save != 'true'
+      if: inputs.loader != '1.2.5-forge' && inputs.loader != '1.7.10-forge' && inputs.save != 'true'
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |
@@ -398,6 +399,18 @@ runs:
       with:
         path: loaders/1.2.5-forge/mcp125
         key: grug-mcp125-v2-${{ runner.os }}-${{ hashFiles('loaders/1.2.5-forge/build.gradle') }}
+
+    # 1.7.10-forge's snapshot is the same shape: tools/setup_mcp.py downloads and remaps the pinned
+    # client, server, Forge and MCP artifacts into loaders/1.7.10-forge/mcp1710, beside build/ so the
+    # build-state entry cannot hold a second copy (#2438). It keys on the build file and the script
+    # that download the pinned artifacts, so a changed pin or download list misses rather than
+    # restoring the old snapshot.
+    - name: Cache the 1.7.10 MCP snapshot
+      if: inputs.loader == '1.7.10-forge'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: loaders/1.7.10-forge/mcp1710
+        key: grug-mcp1710-v1-${{ runner.os }}-${{ hashFiles('loaders/1.7.10-forge/build.gradle', 'loaders/1.7.10-forge/tools/setup_mcp.py') }}
 
     # The a1.1.2_01-ornithe and b1.7.3-ornithe dedicated servers are games of their own, which no
     # Gradle build provisions: run-multiplayer.sh installs each with Ornithe's installer, into

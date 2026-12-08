@@ -14,7 +14,14 @@ def load(name: str, file: str):
 
 selection = load("layer_selection", "layer-selection.py")
 combine = load("combine_coverage", "combine-coverage.py")
-MATRIX = ["1.2.5-forge", "1.20.6-forge", "a1.1.2_01-ornithe", "b1.7.3-ornithe", "b1.7.3-stationapi"]
+MATRIX = [
+    "1.2.5-forge",
+    "1.20.6-forge",
+    "1.7.10-forge",
+    "a1.1.2_01-ornithe",
+    "b1.7.3-ornithe",
+    "b1.7.3-stationapi",
+]
 INSTALLED = [{"dir": "1.20.6-forge", "mods": "examplemod,coverage"}]
 
 
