@@ -6,6 +6,7 @@ import net.grug.minecraft.core.GrugControlFaults;
 import net.grug.minecraft.core.GrugCore;
 import net.grug.minecraft.core.GrugQuietCount;
 import net.grug.minecraft.core.GrugTestCamera;
+import net.grug.minecraft.core.GrugTestPlayerPin;
 import net.grug.minecraft.forge125.Grug125ClientAdapter;
 import net.grug.minecraft.forge125.client.GrugClientHooks;
 import net.grug.minecraft.forge125.client.GrugEmptyScreen;
@@ -13,6 +14,7 @@ import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.grug.GrugScreenshots;
 import net.grug.minecraft.grug.Vec3;
 import net.minecraft.client.Minecraft;
+import net.minecraft.src.EntityPlayer;
 import net.minecraft.src.GuiIngameMenu;
 import net.minecraft.src.ModLoader;
 import net.minecraft.src.NetClientHandler;
@@ -134,6 +136,28 @@ public final class GrugControl125Client implements GrugControlRouter {
             }
         }
         return loaded;
+    }
+
+    /**
+     * Runs at the end of the client tick, after the world's physics. The pin zeroes the velocity at
+     * the head of the tick and the physics then applies gravity, so a held player is airborne and
+     * {@code EntityPlayer.onLivingUpdate} eases its camera pitch toward {@code atan(-velocityY *
+     * 0.2) * 15}, 0.235 degrees, which draws the world 2 px lower than the golden's grounded
+     * player. Its walk bob comes from the distance the falling player covers. A joined capture and
+     * a client-only test's pin both hold a player, and {@link GrugTestPlayerPin#levelsTilt} is the
+     * one decision for both, so an ordinary player is never touched. The camera pitch, the camera
+     * yaw and the walked distance are written back to zero so the frame the next tick's capture
+     * reads is drawn level (#1213, #2415).
+     */
+    public static void afterClientTick(Minecraft mc) {
+        EntityPlayer player = mc.thePlayer;
+        if (!GrugTestPlayerPin.levelsTilt(pending && eye != null, player != null)) return;
+        player.cameraPitch = 0.0F;
+        player.prevCameraPitch = 0.0F;
+        player.cameraYaw = 0.0F;
+        player.prevCameraYaw = 0.0F;
+        player.distanceWalkedModified = 0.0F;
+        player.prevDistanceWalkedModified = 0.0F;
     }
 
     /**

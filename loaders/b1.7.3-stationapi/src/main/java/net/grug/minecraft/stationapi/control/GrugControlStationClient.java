@@ -6,6 +6,7 @@ import net.grug.minecraft.core.GrugCore;
 import net.grug.minecraft.core.GrugQuietCount;
 import net.grug.minecraft.core.GrugTestCamera;
 import net.grug.minecraft.core.GrugTestPlayerMove;
+import net.grug.minecraft.core.GrugTestPlayerPin;
 import net.grug.minecraft.core.GrugTestScreens;
 import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.grug.GrugScreenshots;
@@ -176,17 +177,18 @@ public final class GrugControlStationClient {
     }
 
     /**
-     * Runs at the end of the client tick, while a capture is pending. The pin zeroes the velocity
-     * at the head of the tick and the physics then applies gravity, so the pinned player is never
-     * on the ground and its camera tilt becomes {@code atan(-velocityY * 0.2) * 15}, which draws
-     * the world a little lower than the client-only golden, whose grounded player has no tilt. The
-     * tilt is written back to zero so the frame the next tick's capture reads is drawn level (see
-     * b1.7.3-ornithe's {@code afterClientTick}, #1213).
+     * Runs at the end of the client tick, after the world's physics. The pin zeroes the velocity at
+     * the head of the tick and the physics then applies gravity, so a held player is airborne and
+     * its camera tilt becomes {@code atan(-velocityY * 0.2) * 15}, 0.235 degrees, which draws the
+     * world 2 px lower than the golden's grounded player. A joined capture and a client-only test's
+     * pin both hold a player, and {@link GrugTestPlayerPin#levelsTilt} is the one decision for
+     * both, so an ordinary player is never touched. The tilt and the walk bob are written back to
+     * zero so the frame the next tick's capture reads is drawn level (see b1.7.3-ornithe's {@code
+     * afterClientTick}, #1213, #2415).
      */
     public static void afterClientTick(Minecraft mc) {
-        if (!pending || eye == null) return;
         PlayerEntity player = GrugClientPlayer.of(mc);
-        if (player == null) return;
+        if (!GrugTestPlayerPin.levelsTilt(pending && eye != null, player != null)) return;
         player.tilt = 0.0F;
         player.prevTilt = 0.0F;
         // The joined client walked while it joined, so its view bobbing decays from a small

@@ -314,6 +314,11 @@ public class GrugClientHooks implements ITickHandler {
         // its frame hook is this tick and it fires whether or not the frame was drawn. A skipped
         // frame left the previous one where a capture would read it, so counting it would let a
         // capture through on frames nobody drew. See GrugFrameRequest and #770.
+        if (types.contains(TickType.GAME)) {
+            // The game tick's tail, after the world's physics, where a held player's camera tilt
+            // and walk bob are levelled before the frame the tick is drawn for (#1213, #2415).
+            GrugControl125Client.afterClientTick(ModLoader.getMinecraftInstance());
+        }
         if (types.contains(TickType.RENDER) && frameDrawn == 1) {
             // The screen has drawn and the frame has not been presented yet, which is where an
             // overlay's icons and highlight go. See GrugOverlayHost.

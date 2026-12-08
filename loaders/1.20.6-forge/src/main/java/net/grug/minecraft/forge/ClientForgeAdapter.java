@@ -1143,7 +1143,7 @@ public class ClientForgeAdapter extends ForgeAdapter {
             return false;
         }
         player.setPos(x, y, z);
-        GrugTestPlayerPin.retarget(x, z);
+        GrugTestPlayerPin.retarget(x, y, z);
         return true;
     }
 
@@ -1382,25 +1382,27 @@ public class ClientForgeAdapter extends ForgeAdapter {
                 savedY,
                 GrugTestPlayerSnap.blockCentre(savedZ));
         GrugTestPlayerPin.hold(
-                GrugTestPlayerSnap.blockCentre(savedX), GrugTestPlayerSnap.blockCentre(savedZ));
+                GrugTestPlayerSnap.blockCentre(savedX),
+                savedY,
+                GrugTestPlayerSnap.blockCentre(savedZ));
     }
 
     /**
-     * Puts the player back on the x and z the snap, or the last {@code set_player_position}, gave
+     * Puts the player back on the pose the snap, or the last {@code set_player_position}, gave
      * them, once per client tick at its head. Whatever moved them since, a crowd of mobs pushing or
-     * hitting them, would otherwise move the camera a capture is drawn from (#1580). The horizontal
-     * velocity goes too, because the game moves the player by the velocity the previous tick ended
-     * with. The height is left to gravity: holding it at the snap's height changed the buildcraft
-     * goldens.
+     * hitting them, would otherwise move the camera a capture is drawn from (#1580). The velocity
+     * goes too, because the game moves the player by the velocity the previous tick ended with.
+     *
+     * <p>The height is the feet the pose names: the height the snap found, or the feet a test's
+     * move carried. This version's {@code getY} is the feet, so they are written directly (#2415).
      */
     public static void holdPlayerForTest(Player player) {
         GrugTestPlayerPin.Pose pose = GrugTestPlayerPin.poseFor(player != null);
         if (pose == null) {
             return;
         }
-        player.moveTo(pose.x, player.getY(), pose.z, player.getYRot(), player.getXRot());
-        net.minecraft.world.phys.Vec3 motion = player.getDeltaMovement();
-        player.setDeltaMovement(0.0, motion.y, 0.0);
+        player.moveTo(pose.x, pose.y, pose.z, player.getYRot(), player.getXRot());
+        player.setDeltaMovement(0.0, 0.0, 0.0);
     }
 
     @Override

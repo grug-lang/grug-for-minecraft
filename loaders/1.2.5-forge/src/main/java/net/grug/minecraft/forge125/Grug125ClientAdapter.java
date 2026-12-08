@@ -805,7 +805,7 @@ public class Grug125ClientAdapter extends Grug125Adapter {
         }
         player.setPositionAndRotation(
                 x, y + GrugTestOrigin.EYE_HEIGHT, z, player.rotationYaw, player.rotationPitch);
-        GrugTestPlayerPin.retarget(x, z);
+        GrugTestPlayerPin.retarget(x, y, z);
         return true;
     }
 
@@ -845,8 +845,9 @@ public class Grug125ClientAdapter extends Grug125Adapter {
         mc.usePortal(parsed.number());
         // The pin holds the horizontal position the room was built around, and the travel scaled it
         // and put the player through a portal, so the hold moves with them or the next client tick
-        // pulls them back to a chunk the new dimension may not have.
-        GrugTestPlayerPin.retarget(player.posX, player.posZ);
+        // pulls them back to a chunk the new dimension may not have. The arrival's own height goes
+        // too, or the hold would lift them back to the floor of the dimension they left.
+        GrugTestPlayerPin.retarget(player.posX, player.boundingBox.minY, player.posZ);
         return player.dimension == parsed.number();
     }
 

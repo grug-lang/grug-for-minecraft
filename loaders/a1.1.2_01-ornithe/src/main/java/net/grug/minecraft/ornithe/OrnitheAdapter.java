@@ -2202,7 +2202,7 @@ public class OrnitheAdapter implements ModLoaderAdapter {
             return false;
         }
         player.setPositionAndAngles(x, y, z, player.yaw, player.pitch);
-        GrugTestPlayerPin.retarget(x, z);
+        GrugTestPlayerPin.retarget(x, y, z);
         return true;
     }
 
@@ -2262,16 +2262,20 @@ public class OrnitheAdapter implements ModLoaderAdapter {
                 0.0F);
         // Read back, so the pin writes the client's own arithmetic. See #1580.
         GrugTestPlayerPin.hold(
-                GrugTestPlayerSnap.blockCentre(savedX), GrugTestPlayerSnap.blockCentre(savedZ));
+                GrugTestPlayerSnap.blockCentre(savedX),
+                GrugTestOrigin.feetOfEye(savedY),
+                GrugTestPlayerSnap.blockCentre(savedZ));
     }
 
     /**
-     * Puts the player back on the x and z the snap, or the last {@code set_player_position}, gave
+     * Puts the player back on the pose the snap, or the last {@code set_player_position}, gave
      * them, once per client tick at its head. Whatever moved them since, a crowd of mobs pushing or
-     * hitting them, would otherwise move the camera a capture is drawn from (#1580). The horizontal
-     * velocity goes too, because the game moves the player by the velocity the previous tick ended
-     * with. The height is left to gravity: holding it at the snap's height changed the buildcraft
-     * goldens.
+     * hitting them, would otherwise move the camera a capture is drawn from (#1580). The velocity
+     * goes too, because the game moves the player by the velocity the previous tick ended with.
+     *
+     * <p>The height is the feet the pose names: the height the snap found, or the feet a test's
+     * move carried. This version's {@code y} is the eye, so the feet are lifted by the game's eye
+     * height before they are written (#2415).
      */
     @GrugGenerated(
             "the no-player arm: a tick that runs before the world has a player is not reached in"
@@ -2281,8 +2285,10 @@ public class OrnitheAdapter implements ModLoaderAdapter {
         if (pose == null) {
             return;
         }
-        player.updatePositionAndAngles(pose.x, player.y, pose.z, player.yaw, player.pitch);
+        player.updatePositionAndAngles(
+                pose.x, GrugTestOrigin.clientEye(pose.y), pose.z, player.yaw, player.pitch);
         player.velocityX = 0.0;
+        player.velocityY = 0.0;
         player.velocityZ = 0.0;
     }
 

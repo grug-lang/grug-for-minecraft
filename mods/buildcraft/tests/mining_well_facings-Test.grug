@@ -240,8 +240,7 @@ local _saved_facing(level: Level, dx: number, dz: number) number {
 # Clears the four declines, which were only the click's target, lays the block the camera stands on
 # over the room's torch floor, and steps the player back along -z to the capture's pose. The pose is
 # named from the origin rather than from the camera this side reads, as overlay_follows_player-Test
-# does, and the stand block holds the feet at the height the pin keeps, since a move names only x
-# and z.
+# does, and the stand block's top is the height the move names.
 local _prepare_capture(ctx: TestTickContext) {
     level: Level = ctx.get_client_level()
     level.place_block(px + 2, wy, pz + 1, "minecraft:air")

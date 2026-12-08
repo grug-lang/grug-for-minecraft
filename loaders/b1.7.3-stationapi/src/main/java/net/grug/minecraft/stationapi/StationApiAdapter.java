@@ -2227,7 +2227,7 @@ public class StationApiAdapter implements ModLoaderAdapter {
             return false;
         }
         player.setPositionAndAngles(x, y + GrugTestOrigin.EYE_HEIGHT, z, player.yaw, player.pitch);
-        GrugTestPlayerPin.retarget(x, z);
+        GrugTestPlayerPin.retarget(x, y, z);
         return true;
     }
 
@@ -2270,8 +2270,10 @@ public class StationApiAdapter implements ModLoaderAdapter {
         player.portalCooldown = 10;
         mc.changeDimension();
         // The travel scaled the position by the nether's 8:1 and put the player through a portal,
-        // so the hold moves with them or the next client tick pulls them back to the old place.
-        GrugTestPlayerPin.retarget(player.x, player.z);
+        // so the hold moves with them or the next client tick pulls them back to the old place. The
+        // arrival's own height goes too, or the hold would lift them back to the floor of the
+        // dimension they left.
+        GrugTestPlayerPin.retarget(player.x, GrugTestOrigin.feetOfEye(player.y), player.z);
         return player.dimensionId == target;
     }
 
@@ -2306,28 +2308,33 @@ public class StationApiAdapter implements ModLoaderAdapter {
                 0.0F,
                 0.0F);
         GrugTestPlayerPin.hold(
-                GrugTestPlayerSnap.blockCentre(savedX), GrugTestPlayerSnap.blockCentre(savedZ));
+                GrugTestPlayerSnap.blockCentre(savedX),
+                GrugTestOrigin.feetOfEye(savedY),
+                GrugTestPlayerSnap.blockCentre(savedZ));
     }
 
     /**
-     * Puts the player back on the x and z the snap, or the last {@code set_player_position}, gave
+     * Puts the player back on the pose the snap, or the last {@code set_player_position}, gave
      * them, once per client tick at its head. Whatever moved them since, a crowd of mobs pushing or
-     * hitting them, would otherwise move the camera a capture is drawn from (#1580). The horizontal
-     * velocity goes too, because the game moves the player by the velocity the previous tick ended
-     * with. The height is left to gravity: holding it at the snap's height changed the buildcraft
-     * goldens.
+     * hitting them, would otherwise move the camera a capture is drawn from (#1580). The velocity
+     * goes too, because the game moves the player by the velocity the previous tick ended with.
+     *
+     * <p>The height is the feet the pose names: the height the snap found, or the feet a test's
+     * move carried. This version's {@code y} is the eye, so the feet are lifted by the game's eye
+     * height before they are written (#2415).
      */
     public static void holdPlayerForTest(PlayerEntity player) {
         GrugTestPlayerPin.Pose pose = GrugTestPlayerPin.poseFor(player != null);
         if (pose == null) {
             return;
         }
-        player.setPosition(pose.x, player.y, pose.z);
+        player.setPosition(pose.x, GrugTestOrigin.clientEye(pose.y), pose.z);
         player.prevX = pose.x;
         player.prevZ = pose.z;
         player.lastTickX = pose.x;
         player.lastTickZ = pose.z;
         player.velocityX = 0.0;
+        player.velocityY = 0.0;
         player.velocityZ = 0.0;
     }
 
