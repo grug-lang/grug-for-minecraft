@@ -1,0 +1,77 @@
+# PartAnnihilationPlane and PartIdentityAnnihilationPlane (#2439), from Applied Energistics 2
+# rv3-beta-6. On the plane's tick cadence it breaks the block it faces and injects the drop into the
+# grid; the plain plane takes the block's loot-table drop, the identity plane silk-harvests the block
+# itself. The port has no per-part energy draw yet, so the energy cost the reference charges (16
+# times as much for the identity plane) is not modelled. A drop the network cannot take is held and
+# offered again instead of being spawned as the reference's overflow item.
+step: number = 0
+node: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    store: Store = ctx.get_store()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_controller")
+        level.place_block(x + 1, y, z, "grug:me_cable_bus")
+        ctx.set_held_item(player, item(resource_location("grug:me_cable_glass_fluix")))
+        ctx.use_block(level, x + 1, y, z)
+        level.place_block(x + 1, y + 1, z, "grug:me_drive")
+        drive: BlockEntity = level.get_block_entity(x + 1, y + 1, z).unwrap()
+        drive.set_item_in_slot(0, item(resource_location("grug:me_storage_cell_1k")), 1)
+        level.place_block(x + 1, y, z + 1, "minecraft:stone")
+        _part(ctx, player, level, x + 1, y, z, 3, "grug:me_annihilation_plane")
+        step = 1
+        ctx.not_done()
+    } else if step == 1 {
+        node = _slot(store, level, x + 1, y, z)
+        if store.get_list_number("nodes", node, "active") == 0 {
+            ctx.not_done()
+        } else {
+            step = 2
+            ctx.not_done()
+        }
+    } else if step == 2 {
+        if level.get_block(x + 1, y, z + 1) != "minecraft:air" {
+            ctx.not_done()
+        } else {
+            step = 3
+            ctx.not_done()
+        }
+    } else {
+        grid: string = store.get_list_text("nodes", node, "grid")
+        key: string = String.concat("inventory/", grid)
+        found: number = 0
+        index: number = 0
+        while index < store.list_size(key) {
+            item_opt: Option[Item] = store.get_list_item(key, index, "item")
+            if item_opt.has() and equals(item_opt.unwrap(), item(resource_location("minecraft:cobblestone"))) and store.get_list_number(key, index, "count") == 1 {
+                found = 1
+            }
+            index = index + 1
+        }
+        ctx.assert(found == 1, "Breaking stone should leave one cobblestone in the network.")
+    }
+}
+
+local _part(ctx: TestTickContext, player: Player, level: Level, x: number, y: number, z: number, side: number, name: string) {
+    ctx.set_held_item(player, item(resource_location(name)))
+    ctx.use_block_face(level, x, y, z, side)
+}
+
+local _slot(store: Store, level: Level, x: number, y: number, z: number) number {
+    dim: string = level.dimension()
+    key: string = String.concat("node/", dim)
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    return store.get_number(key) - 1
+}

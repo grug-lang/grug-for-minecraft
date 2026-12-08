@@ -90,16 +90,16 @@ local _register() {
     store.set_number("dirty", 1)
 }
 
-# The channels the side parts need: one for each terminal and one for each storage, import or export
-# bus (PartBasicState sets REQUIRE_CHANNEL for every part), and none for a quartz fiber, which cannot
-# carry a channel. A bus with two terminals therefore needs two channels on its own route.
+# The channels the side parts need: one for every part that is a PartBasicState, which is every side
+# part except the quartz fiber (type 4), because PartBasicState sets REQUIRE_CHANNEL and a fiber
+# cannot carry a channel. A bus with two terminals therefore needs two channels on its own route.
 local _side_require() number {
     count: number = 0
     index: number = 0
     size: number = me.get_saved_list_size("parts")
     while index < size {
         type: number = me.get_saved_list_number("parts", index, "type")
-        if me.get_saved_list_number("parts", index, "side") < 6 and (type == 5 or type == 6 or type == 7 or type == 8) {
+        if me.get_saved_list_number("parts", index, "side") < 6 and type >= 5 {
             count = count + 1
         }
         index = index + 1
@@ -107,19 +107,26 @@ local _side_require() number {
     return count
 }
 
-# The idle draw a part adds. Only a terminal draws anything, half a unit each (AbstractPartTerminal);
-# a bus draws none.
+# The idle draw a part adds. A terminal costs half a unit (AbstractPartTerminal through
+# AbstractPartDisplay), a report part (a panel, a monitor or the interface terminal) one sixteenth
+# (AbstractPartReporting without a channel), and a bus, plane, emitter or interface none. Panel and
+# monitor types are 13 to 17; terminal types are 5, 18, 19 and 20.
 local _idle() number {
     count: number = 0
     index: number = 0
     size: number = me.get_saved_list_size("parts")
     while index < size {
-        if me.get_saved_list_number("parts", index, "side") < 6 and me.get_saved_list_number("parts", index, "type") == 5 {
-            count = count + 1
+        if me.get_saved_list_number("parts", index, "side") < 6 {
+            type: number = me.get_saved_list_number("parts", index, "type")
+            if type == 5 or type == 18 or type == 19 or type == 20 {
+                count = count + 0.5
+            } else if type >= 13 and type <= 17 {
+                count = count + 0.0625
+            }
         }
         index = index + 1
     }
-    return count * 0.5
+    return count
 }
 
 # The valid-sides mask a cable with parts on some of its sides has: every side a part sits on is
@@ -832,16 +839,19 @@ local _other_colour(entity: BlockEntity, side: number) number {
     return 16
 }
 
-# The three item buses on the sides of this cable. A storage bus exposes the inventory beside it to
-# the network, an import bus pulls from that inventory into the network and an export bus pushes from
-# the network into it. The root cannot reach a block entity, so a bus publishes what sits beside it
-# and the root answers its own item-service requests from that publication; a bus records the moves
-# the root decided in a queue it replays into the inventory on its next tick. The node must be active
-# for any bus work, as every one of the reference's parts reports an empty cell array while inactive.
+# The item buses and the other side parts on the sides of this cable. A storage bus exposes the
+# inventory beside it to the network, an import bus pulls from that inventory into the network and
+# an export bus pushes from the network into it. The root cannot reach a block entity, so a bus
+# publishes what sits beside it and the root answers its own item-service requests from that
+# publication; a bus records the moves the root decided in a queue it replays into the inventory on
+# its next tick. The node must be active for any part work, as every one of the reference's parts
+# reports an empty cell array while inactive.
 # A storage bus republishes every tick; an import or export bus also works on the TickTracker cadence
-# of its queue, and a pending move is finished on the very next tick whatever the rate.
+# of its queue, and a pending move is finished on the very next tick whatever the rate. The other
+# side parts have their own tick below.
 local _tick_buses(store: Store, slot: number) {
     if store.get_list_number("nodes", slot, "active") == 0 {
+        _emitters_off()
         return
     }
     grid: string = store.get_list_text("nodes", slot, "grid")
@@ -854,6 +864,18 @@ local _tick_buses(store: Store, slot: number) {
             _import_bus(store, slot, side, grid)
         } else if type == 8 {
             _export_bus(store, slot, side, grid)
+        } else if type == 9 {
+            _level_emitter(store, slot, side, grid)
+        } else if type == 10 or type == 11 {
+            _annihilation_plane(store, slot, side, grid, type)
+        } else if type == 12 {
+            _formation_plane(store, slot, side)
+        } else if type == 13 or type == 14 {
+            _monitor(store, slot, side, grid, type)
+        } else if type == 18 or type == 19 or type == 20 {
+            _terminal(store, slot, side, grid, type)
+        } else if type == 21 {
+            _interface(store, slot, side, grid)
         }
         side = side + 1
     }
@@ -1337,6 +1359,9 @@ local _grid_takes(store: Store, grid: string) bool {
                 if store.get_number(_bus_key("bus_present", node, side)) != 0 and (access == 2 or access == 3) {
                     return true
                 }
+                if store.get_number(_plane_key("plane_present", node, side)) != 0 and store.get_number(_plane_key("plane_blocked", node, side)) == 0 and store.list_size(_plane_key("plane_cfg", node, side)) > 0 {
+                    return true
+                }
                 side = side + 1
             }
         }
@@ -1416,4 +1441,669 @@ local _kb_key(node: number, slot: number) string {
     key: string = String.concat("cell_kb/", String.from_number(node))
     key = String.concat(key, "/")
     return String.concat(key, String.from_number(slot))
+}
+
+# PartLevelEmitter: each tick it reports how much of its configured stack the network holds, or every
+# item when none is configured, and turns its output on when that amount has crossed the threshold
+# its GUI sets. The host has no redstone output yet, so the part records the state and the last
+# reported value as saved numbers for the loader milestone that supplies the signal. isLevelEmitterOn
+# decides it: a crafting card makes it on while the stack is requested, LOW_SIGNAL inverts the
+# comparison, and HIGH_SIGNAL (the default) is on at or above the threshold.
+local _level_emitter(store: Store, node: number, side: number, grid: string) {
+    cfg_index: number = _le_config_index(side)
+    cfg: Option[Item] = Option.new()
+    damage: number = 0
+    if cfg_index >= 0 {
+        cfg = me.get_saved_list_item("le_config", cfg_index)
+        damage = me.get_saved_list_number("le_config", cfg_index, "damage")
+    }
+    threshold: number = me.get_saved_number(_saved("le_threshold", side))
+    mode: number = me.get_saved_number(_saved("le_mode", side))
+    level_type: number = me.get_saved_number(_saved("le_level_type", side))
+    crafting: number = me.get_saved_number(_saved("le_crafting", side))
+    fuzzy: number = me.get_saved_number(_saved("le_fuzzy", side))
+    measured: number = 0
+    on: number = 0
+    if crafting > 0 {
+        if cfg.has() and _craft_open(store, grid, cfg.unwrap(), damage) {
+            on = 1
+        }
+    } else {
+        if level_type == 1 {
+            measured = store.get_list_number(_grid_key(grid), 0, "stored_power")
+        } else {
+            measured = _net_count(store, grid, cfg, damage, fuzzy)
+        }
+        if mode == 1 {
+            if threshold >= measured + 1 {
+                on = 1
+            }
+        } else {
+            if threshold < measured + 1 {
+                on = 1
+            }
+        }
+    }
+    me.set_saved_number(_saved("le_last", side), measured)
+    me.set_saved_number(_saved("le_emitting", side), on)
+}
+
+# The amount a grid holds: every row of every installed cell and every visible slot of a readable
+# storage bus, the same handlers the root extracts from. A configured stack matches its item and, with
+# no fuzzy card, its damage; with a fuzzy card every damage of that item counts, which is IGNORE_ALL.
+local _net_count(store: Store, grid: string, cfg: Option[Item], damage: number, fuzzy: number) number {
+    total: number = 0
+    node: number = 0
+    count: number = store.list_size("nodes")
+    while node < count {
+        if store.get_list_number("nodes", node, "alive") != 0 and store.get_list_number("nodes", node, "loaded") != 0 and store.get_list_text("nodes", node, "grid") == grid {
+            slots: number = store.get_list_number("nodes", node, "cell_slots")
+            offset: number = store.get_list_number("nodes", node, "cell_offset")
+            index: number = 0
+            while index < slots {
+                key: string = _part_cell_key(node, offset + index)
+                row: number = 0
+                rows: number = store.list_size(key)
+                while row < rows {
+                    if _le_matches(store.get_list_item(key, row, "item"), store.get_list_number(key, row, "damage"), cfg, damage, fuzzy) {
+                        total = total + store.get_list_number(key, row, "count")
+                    }
+                    row = row + 1
+                }
+                index = index + 1
+            }
+            if store.get_list_number("nodes", node, "active") != 0 {
+                side: number = 0
+                while side < 6 {
+                    if store.get_number(_bus_key("bus_present", node, side)) != 0 and _part_bus_readable(store, node, side) {
+                        cells: string = _bus_key("bus_slots", node, side)
+                        row2: number = 0
+                        rows2: number = store.list_size(cells)
+                        while row2 < rows2 {
+                            if _part_bus_shows(store, node, side, row2) and _le_matches(store.get_list_item(cells, row2, "item"), store.get_list_number(cells, row2, "damage"), cfg, damage, fuzzy) {
+                                total = total + store.get_list_number(cells, row2, "count")
+                            }
+                            row2 = row2 + 1
+                        }
+                    }
+                    if store.get_number(_bus_key("iface_present", node, side)) != 0 {
+                        cells2: string = _bus_key("iface_slots", node, side)
+                        row3: number = 0
+                        rows3: number = store.list_size(cells2)
+                        while row3 < rows3 {
+                            if _le_matches(store.get_list_item(cells2, row3, "item"), store.get_list_number(cells2, row3, "damage"), cfg, damage, fuzzy) {
+                                total = total + store.get_list_number(cells2, row3, "count")
+                            }
+                            row3 = row3 + 1
+                        }
+                    }
+                    side = side + 1
+                }
+            }
+        }
+        node = node + 1
+    }
+    return total
+}
+
+local _le_matches(row: Option[Item], row_damage: number, cfg: Option[Item], damage: number, fuzzy: number) bool {
+    if not row.has() {
+        return false
+    }
+    if cfg.has() {
+        if not equals(row.unwrap(), cfg.unwrap()) {
+            return false
+        }
+        if fuzzy == 0 and row_damage != damage {
+            return false
+        }
+    }
+    return true
+}
+
+# PartLevelEmitter's crafting card: on while the grid has an open autocrafting request for the stack,
+# which is CraftingGridCache.isRequesting.
+local _craft_open(store: Store, grid: string, item: Item, damage: number) bool {
+    index: number = 0
+    rows: number = store.list_size("craft_request")
+    while index < rows {
+        if store.get_list_text("craft_request", index, "grid") == grid {
+            item_opt: Option[Item] = store.get_list_item("craft_request", index, "item")
+            if item_opt.has() and equals(item_opt.unwrap(), item) and store.get_list_number("craft_request", index, "damage") == damage {
+                return true
+            }
+        }
+        index = index + 1
+    }
+    return false
+}
+
+# The index of the level emitter's one config record for a side, or -1 when the stack is empty.
+local _le_config_index(side: number) number {
+    index: number = 0
+    count: number = me.get_saved_list_size("le_config")
+    while index < count {
+        if me.get_saved_list_number("le_config", index, "side") == side {
+            return index
+        }
+        index = index + 1
+    }
+    return -1
+}
+
+# Whether a storage bus part's access allows reading, and whether a published slot is visible. These
+# repeat the root's MEInventoryHandler checks because a part cannot call the root's helpers.
+local _part_bus_readable(store: Store, node: number, side: number) bool {
+    access: number = store.get_number(_bus_key("bus_access", node, side))
+    return access == 1 or access == 3
+}
+
+local _part_bus_shows(store: Store, node: number, side: number, index: number) bool {
+    if store.get_number(_bus_key("bus_filter", node, side)) == 0 {
+        return true
+    }
+    return store.get_list_number(_bus_key("bus_slots", node, side), index, "extract") != 0
+}
+
+local _part_cell_key(node: number, slot: number) string {
+    key: string = String.concat("cell/", String.from_number(node))
+    key = String.concat(key, "/")
+    return String.concat(key, String.from_number(slot))
+}
+
+local _grid_key(grid: string) string {
+    return String.concat("grid/", grid)
+}
+
+# An inactive grid makes every level emitter report off, which is isLevelEmitterOn's first test, so a
+# part does not keep the state it had before its cable lost power or its channel.
+local _emitters_off() {
+    side: number = 0
+    while side < 6 {
+        if _part_type(side) == 9 {
+            me.set_saved_number(_saved("le_emitting", side), 0)
+        }
+        side = side + 1
+    }
+}
+
+# PartAnnihilationPlane and PartIdentityAnnihilationPlane: on the TickTracker cadence, break the
+# block the part faces and insert its drops into the grid. The reference checks the plane can pay the
+# energy and that the network can take the drops before it breaks anything; this port has no
+# per-part energy draw yet, so it only checks that some handler takes items. A remainder the network
+# cannot take is held on the part and offered again, where the reference spawns an overflow item the
+# plane would pick up on its next pass. The identity plane's silk harvest needs the host's block data
+# and is not modelled, so it breaks like the plain plane and records the same drops.
+local _annihilation_plane(store: Store, node: number, side: number, grid: string, type: number) {
+    _plane_finish(store, side)
+    if _plane_pending(store, side) {
+        return
+    }
+    if _plane_hold_try(store, grid, side) {
+        return
+    }
+    timer: number = me.get_saved_number(_saved("bus_timer", side)) + 1
+    rate: number = me.get_saved_number(_saved("bus_rate", side))
+    if timer < rate {
+        me.set_saved_number(_saved("bus_timer", side), timer)
+        return
+    }
+    me.set_saved_number(_saved("bus_timer", side), 0)
+    if not _grid_takes(store, grid) {
+        _plane_idle(side, rate)
+        return
+    }
+    pos: BlockPos = me.block_pos()
+    centre: Vec3 = pos.center()
+    x: number = Math.floor(centre.x())
+    y: number = Math.floor(centre.y())
+    z: number = Math.floor(centre.z())
+    if side == 0 {
+        y = y - 1
+    } else if side == 1 {
+        y = y + 1
+    } else if side == 2 {
+        z = z - 1
+    } else if side == 3 {
+        z = z + 1
+    } else if side == 4 {
+        x = x - 1
+    } else {
+        x = x + 1
+    }
+    level: Level = me.level()
+    name: string = level.get_block(x, y, z)
+    if not _plane_breakable(name) {
+        _plane_idle(side, rate)
+        return
+    }
+    drop_opt: Option[BlockDrop] = level.get_block_drop(x, y, z)
+    if not drop_opt.has() {
+        _plane_idle(side, rate)
+        return
+    }
+    drop: BlockDrop = drop_opt.unwrap()
+    level.place_block(x, y, z, "minecraft:air")
+    if type == 11 {
+        # PartIdentityAnnihilationPlane silk-harvests the block itself. The host has no NBT for a
+        # block's data, so a block with contents (a chest, a machine) drops without them, but the
+        # block item is the one a silk tool leaves, which is what the plain plane's loot table
+        # would replace with another item.
+        _post_request(store, grid, side, item(resource_location(name)), 0, 1, 0, 4)
+    } else {
+        _post_request(store, grid, side, drop.item(), drop.damage(), drop.count(), 0, 4)
+    }
+    rate = rate - 2
+    if rate < 2 {
+        rate = 2
+    }
+    me.set_saved_number(_saved("bus_rate", side), rate)
+}
+
+# The blocks PartAnnihilationPlane.canHandleBlock refuses: air and any liquid, bedrock, both end
+# portal blocks and the command block. A block with no drop is refused by the caller's empty option.
+local _plane_breakable(name: string) bool {
+    if name == "minecraft:air" {
+        return false
+    }
+    if name == "minecraft:bedrock" or name == "minecraft:end_portal" or name == "minecraft:end_portal_frame" or name == "minecraft:command_block" {
+        return false
+    }
+    if name == "minecraft:water" or name == "minecraft:flowing_water" or name == "minecraft:lava" or name == "minecraft:flowing_lava" {
+        return false
+    }
+    return true
+}
+
+local _plane_idle(side: number, rate: number) {
+    rate = rate + 1
+    if rate > 120 {
+        rate = 120
+    }
+    me.set_saved_number(_saved("bus_rate", side), rate)
+}
+
+# Whether this side has an answered plane request still on its pending list.
+local _plane_pending(store: Store, side: number) bool {
+    index: number = 0
+    count: number = me.get_saved_list_size("bus_pending")
+    while index < count {
+        if me.get_saved_list_number("bus_pending", index, "side") == side and me.get_saved_list_number("bus_pending", index, "mode") == 4 {
+            return true
+        }
+        index = index + 1
+    }
+    return false
+}
+
+# Offers the remainder a previous insert could not take again, one request at a time. A plane that
+# is already waiting, or that has nothing held, answers false so the caller may break a block.
+local _plane_hold_try(store: Store, grid: string, side: number) bool {
+    index: number = 0
+    count: number = me.get_saved_list_size("plane_hold")
+    while index < count {
+        if me.get_saved_list_number("plane_hold", index, "side") == side {
+            item_opt: Option[Item] = me.get_saved_list_item("plane_hold", index)
+            if not item_opt.has() {
+                me.remove_saved_list_record("plane_hold", index)
+                return false
+            }
+            damage: number = me.get_saved_list_number("plane_hold", index, "damage")
+            held: number = me.get_saved_list_number("plane_hold", index, "count")
+            me.remove_saved_list_record("plane_hold", index)
+            if held > 0 {
+                _post_request(store, grid, side, item_opt.unwrap(), damage, held, 0, 4)
+                return true
+            }
+            return false
+        }
+        index = index + 1
+    }
+    return false
+}
+
+# Uses an answered plane insert. Whatever the grid could not take is held for the next pass, so a
+# full network never loses a drop and the plane stops breaking while it has a remainder.
+local _plane_finish(store: Store, side: number) {
+    while true {
+        index: number = _done_record(store, side, 4)
+        if index < 0 {
+            break
+        }
+        tag: number = me.get_saved_list_number("bus_pending", index, "tag")
+        remaining: number = store.get_number(_res_key("res_rem", tag))
+        item_opt: Option[Item] = me.get_saved_list_item("bus_pending", index)
+        if remaining > 0 and item_opt.has() {
+            at: number = me.append_saved_list_record("plane_hold")
+            me.set_saved_list_number("plane_hold", at, "side", side)
+            me.set_saved_list_item("plane_hold", at, item_opt.unwrap())
+            me.set_saved_list_number("plane_hold", at, "damage", me.get_saved_list_number("bus_pending", index, "damage"))
+            me.set_saved_list_number("plane_hold", at, "count", remaining)
+        }
+        me.remove_saved_list_record("bus_pending", index)
+    }
+}
+
+# PartFormationPlane: a write-only item handler. It publishes its priority, partition and whether the
+# block in front is free, and replays the placements the root queued. An empty partition accepts
+# nothing here, because the reference's other arm spawns an item entity and the host has no entry to
+# spawn one; a configured block item is placed, one block per insertion as the reference's
+# onItemUse path consumes one. The inverter's accept-everything-but-the-list arm has the same
+# spawning gap, so an inverted plane accepts nothing rather than losing items.
+local _formation_plane(store: Store, node: number, side: number) {
+    _plane_publish(store, node, side)
+    _plane_apply(store, node, side)
+}
+
+local _plane_publish(store: Store, node: number, side: number) {
+    store.set_number(_plane_key("plane_present", node, side), 1)
+    store.set_number(_plane_key("plane_priority", node, side), me.get_saved_number(_saved("plane_priority", side)))
+    store.set_number(_plane_key("plane_inverter", node, side), me.get_saved_number(_saved("plane_inverter", side)))
+    store.set_number(_plane_key("plane_fuzzy", node, side), me.get_saved_number(_saved("plane_fuzzy", side)))
+    store.set_number(_plane_key("plane_place", node, side), me.get_saved_number(_saved("plane_place", side)))
+    if _plane_front_free(side) {
+        store.set_number(_plane_key("plane_blocked", node, side), 0)
+    } else {
+        store.set_number(_plane_key("plane_blocked", node, side), 1)
+    }
+    key: string = _plane_key("plane_cfg", node, side)
+    store.remove(key)
+    place: number = me.get_saved_number(_saved("plane_place", side))
+    index: number = 0
+    count: number = me.get_saved_list_size("plane_config")
+    while index < count {
+        if me.get_saved_list_number("plane_config", index, "side") == side and place != 0 {
+            item_opt: Option[Item] = me.get_saved_list_item("plane_config", index)
+            if item_opt.has() {
+                damage: number = me.get_saved_list_number("plane_config", index, "damage")
+                block: string = me.level().item_block(item_opt.unwrap(), damage)
+                if block != "" {
+                    at: number = store.list_append(key)
+                    store.set_list_item(key, at, "item", item_opt.unwrap())
+                    store.set_list_number(key, at, "damage", damage)
+                }
+            }
+        }
+        index = index + 1
+    }
+}
+
+local _plane_apply(store: Store, node: number, side: number) {
+    key: string = _plane_key("plane_ops", node, side)
+    index: number = 0
+    while index < store.list_size(key) {
+        item_opt: Option[Item] = store.get_list_item(key, index, "item")
+        if not item_opt.has() {
+            store.list_remove(key, index)
+        } else {
+            damage: number = store.get_list_number(key, index, "damage")
+            block: string = me.level().item_block(item_opt.unwrap(), damage)
+            if block == "" {
+                store.list_remove(key, index)
+            } else if _plane_front_free(side) {
+                pos: BlockPos = me.block_pos()
+                centre: Vec3 = pos.center()
+                x: number = Math.floor(centre.x())
+                y: number = Math.floor(centre.y())
+                z: number = Math.floor(centre.z())
+                if side == 0 {
+                    y = y - 1
+                } else if side == 1 {
+                    y = y + 1
+                } else if side == 2 {
+                    z = z - 1
+                } else if side == 3 {
+                    z = z + 1
+                } else if side == 4 {
+                    x = x - 1
+                } else {
+                    x = x + 1
+                }
+                me.level().place_block(x, y, z, block)
+                store.list_remove(key, index)
+            } else {
+                index = index + 1
+            }
+        }
+    }
+}
+
+local _plane_front_free(side: number) bool {
+    pos: BlockPos = me.block_pos()
+    centre: Vec3 = pos.center()
+    x: number = Math.floor(centre.x())
+    y: number = Math.floor(centre.y())
+    z: number = Math.floor(centre.z())
+    if side == 0 {
+        y = y - 1
+    } else if side == 1 {
+        y = y + 1
+    } else if side == 2 {
+        z = z - 1
+    } else if side == 3 {
+        z = z + 1
+    } else if side == 4 {
+        x = x - 1
+    } else {
+        x = x + 1
+    }
+    name: string = me.level().get_block(x, y, z)
+    if name == "minecraft:air" {
+        return true
+    }
+    return name == "minecraft:water" or name == "minecraft:flowing_water" or name == "minecraft:lava" or name == "minecraft:flowing_lava"
+}
+
+local _plane_key(prefix: string, node: number, side: number) string {
+    key: string = String.concat(prefix, "/")
+    key = String.concat(key, String.from_number(node))
+    key = String.concat(key, "/")
+    return String.concat(key, String.from_number(side))
+}
+
+# PartStorageMonitor and PartConversionMonitor: the part reports the amount of its configured stack
+# the network holds, which is AbstractPartMonitor.updateReportingValue with findPrecise: the item and
+# the damage both match. A conversion monitor can also extract the shown stack when a player uses it
+# while the storage monitor cannot, so each publishes its kind. The configured stack and the lock live
+# in the saved list record the GUI writes; with no stack configured the part shows nothing.
+local _monitor(store: Store, node: number, side: number, grid: string, type: number) {
+    key: string = _bus_key("monitor", node, side)
+    store.remove(key)
+    store.set_number(_bus_key("monitor_present", node, side), 1)
+    store.set_number(_bus_key("monitor_kind", node, side), type)
+    index: number = _record_index("monitor_config", side)
+    if index < 0 {
+        return
+    }
+    store.set_number(_bus_key("monitor_locked", node, side), me.get_saved_list_number("monitor_config", index, "locked"))
+    item_opt: Option[Item] = me.get_saved_list_item("monitor_config", index)
+    if not item_opt.has() {
+        return
+    }
+    damage: number = me.get_saved_list_number("monitor_config", index, "damage")
+    count: number = _net_count(store, grid, item_opt, damage, 0)
+    at: number = store.list_append(key)
+    store.set_list_item(key, at, "item", item_opt.unwrap())
+    store.set_list_number(key, at, "damage", damage)
+    store.set_list_number(key, at, "count", count)
+}
+
+# PartTerminal and the crafting, pattern and interface terminals: a terminal is its GUI, and every
+# one of them shows the grid's own item monitor, so the part publishes the grid it shows and its
+# kind. The GUI is phase two; this record is what it reads.
+local _terminal(store: Store, node: number, side: number, grid: string, type: number) {
+    key: string = _bus_key("terminal", node, side)
+    store.remove(key)
+    at: number = store.list_append(key)
+    store.set_list_text(key, at, "grid", grid)
+    store.set_list_number(key, at, "kind", type)
+}
+
+# The index of the saved list record for this side, or -1. A part's own record lists (its config
+# inventory) carry one row per side, because one bus can hold several parts of the same type.
+local _record_index(list: string, side: number) number {
+    index: number = 0
+    count: number = me.get_saved_list_size(list)
+    while index < count {
+        if me.get_saved_list_number(list, index, "side") == side {
+            return index
+        }
+        index = index + 1
+    }
+    return -1
+}
+
+# PartInterface: a DualityInterface on a bus side. Its nine storage slots are a handler the network
+# inserts into and extracts from, and every tick it stocks each configured slot to the count its GUI
+# sets by pulling from the network, then pushes its slots into the machine the part faces. The
+# reference's patterns, crafting card and priority arms need the crafting CPU and an item-data model
+# the host does not have yet, and are recorded as deviations.
+local _interface(store: Store, node: number, side: number, grid: string) {
+    store.set_number(_bus_key("iface_present", node, side), 1)
+    _iface_finish(store, node, side)
+    _iface_plan(store, node, side, grid)
+    _iface_push(store, node, side)
+}
+
+# Uses the extractions the network answered: the amount goes into this interface's own slots.
+local _iface_finish(store: Store, node: number, side: number) {
+    while true {
+        index: number = _done_record(store, side, 3)
+        if index < 0 {
+            break
+        }
+        tag: number = me.get_saved_list_number("bus_pending", index, "tag")
+        got: number = store.get_number(_res_key("res_ext", tag))
+        item_opt: Option[Item] = me.get_saved_list_item("bus_pending", index)
+        if got > 0 and item_opt.has() {
+            _iface_add(store, node, side, item_opt.unwrap(), me.get_saved_list_number("bus_pending", index, "damage"), got)
+        }
+        me.remove_saved_list_record("bus_pending", index)
+    }
+}
+
+# Offers the first configured slot that holds less than its count one extraction request, one per
+# tick as a bus works its queue; the answered request is added to the slots by _iface_finish.
+local _iface_plan(store: Store, node: number, side: number, grid: string) {
+    if _iface_busy(side) {
+        return
+    }
+    slot: number = 0
+    while slot < 9 {
+        index: number = _iface_config_index(side, slot)
+        if index >= 0 {
+            item_opt: Option[Item] = me.get_saved_list_item("iface_config", index)
+            want: number = me.get_saved_list_number("iface_config", index, "count")
+            if item_opt.has() and want > 0 {
+                damage: number = me.get_saved_list_number("iface_config", index, "damage")
+                stored: number = _iface_stored(store, node, side, item_opt.unwrap(), damage)
+                if stored < want {
+                    _post_request(store, grid, side, item_opt.unwrap(), damage, want - stored, 1, 3)
+                    return
+                }
+            }
+        }
+        slot = slot + 1
+    }
+}
+
+# Pushes the interface's slots into the machine the part faces, one row a tick up to what the target
+# takes, which is DualityInterface.pushItemsOut for the part's single direction.
+local _iface_push(store: Store, node: number, side: number) {
+    target_opt: Option[BlockEntity] = _target(side)
+    if not target_opt.has() {
+        return
+    }
+    key: string = _bus_key("iface_slots", node, side)
+    if store.list_size(key) == 0 {
+        return
+    }
+    item_opt: Option[Item] = store.get_list_item(key, 0, "item")
+    if not item_opt.has() {
+        store.list_remove(key, 0)
+        return
+    }
+    damage: number = store.get_list_number(key, 0, "damage")
+    have: number = store.get_list_number(key, 0, "count")
+    took: number = target_opt.unwrap().insert_item_into_inventory(item_opt.unwrap(), damage, have, _opposite(side), false)
+    if took > 0 {
+        target_opt.unwrap().insert_item_into_inventory(item_opt.unwrap(), damage, took, _opposite(side), true)
+        if took < have {
+            store.set_list_number(key, 0, "count", have - took)
+        } else {
+            store.list_remove(key, 0)
+        }
+    }
+}
+
+# Adds to the interface's slots, filling rows of the same item first and then any free room, up to 64
+# each as a player's inventory row holds. Answers how much was added.
+local _iface_add(store: Store, node: number, side: number, item: Item, damage: number, count: number) number {
+    key: string = _bus_key("iface_slots", node, side)
+    remaining: number = count
+    index: number = 0
+    while index < store.list_size(key) and remaining > 0 {
+        item_opt: Option[Item] = store.get_list_item(key, index, "item")
+        if item_opt.has() and equals(item_opt.unwrap(), item) and store.get_list_number(key, index, "damage") == damage {
+            have: number = store.get_list_number(key, index, "count")
+            room: number = 64 - have
+            if room > 0 {
+                put: number = Math.min(room, remaining)
+                store.set_list_number(key, index, "count", have + put)
+                remaining = remaining - put
+            }
+        }
+        index = index + 1
+    }
+    while remaining > 0 and store.list_size(key) < 9 {
+        at: number = store.list_append(key)
+        put2: number = Math.min(64, remaining)
+        store.set_list_item(key, at, "item", item)
+        store.set_list_number(key, at, "damage", damage)
+        store.set_list_number(key, at, "count", put2)
+        remaining = remaining - put2
+    }
+    return count - remaining
+}
+
+# Whether this side already waits on an interface request.
+local _iface_busy(side: number) bool {
+    index: number = 0
+    count: number = me.get_saved_list_size("bus_pending")
+    while index < count {
+        if me.get_saved_list_number("bus_pending", index, "side") == side and me.get_saved_list_number("bus_pending", index, "mode") == 3 {
+            return true
+        }
+        index = index + 1
+    }
+    return false
+}
+
+# The config a DualityInterface keeps: nine slots whose rows name the item and the count to keep.
+local _iface_config_index(side: number, slot: number) number {
+    index: number = 0
+    count: number = me.get_saved_list_size("iface_config")
+    while index < count {
+        if me.get_saved_list_number("iface_config", index, "side") == side and me.get_saved_list_number("iface_config", index, "slot") == slot {
+            return index
+        }
+        index = index + 1
+    }
+    return -1
+}
+
+# How much of an exact item the interface's nine slots hold.
+local _iface_stored(store: Store, node: number, side: number, item: Item, damage: number) number {
+    key: string = _bus_key("iface_slots", node, side)
+    total: number = 0
+    index: number = 0
+    count: number = store.list_size(key)
+    while index < count {
+        item_opt: Option[Item] = store.get_list_item(key, index, "item")
+        if item_opt.has() and equals(item_opt.unwrap(), item) and store.get_list_number(key, index, "damage") == damage {
+            total = total + store.get_list_number(key, index, "count")
+        }
+        index = index + 1
+    }
+    return total
 }

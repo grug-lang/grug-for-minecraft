@@ -1,0 +1,74 @@
+# PartInterface (#2439), from Applied Energistics 2 rv3-beta-6. Its DualityInterface keeps nine slots
+# inside the network's item storage and stocks each configured slot to the count its GUI sets,
+# pulling from the network, then pushes its slots into the machine the part faces. The reference's
+# patterns, crafting card and priority need the crafting CPU and an item-data model the host does not
+# have yet and are recorded as deviations.
+step: number = 0
+node: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    store: Store = ctx.get_store()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_controller")
+        level.place_block(x + 1, y, z, "grug:me_cable_bus")
+        ctx.set_held_item(player, item(resource_location("grug:me_cable_glass_fluix")))
+        ctx.use_block(level, x + 1, y, z)
+        level.place_block(x + 1, y + 1, z, "grug:me_drive")
+        drive: BlockEntity = level.get_block_entity(x + 1, y + 1, z).unwrap()
+        drive.set_item_in_slot(0, item(resource_location("grug:me_storage_cell_1k")), 1)
+        bag: Store = drive.get_item_stack_in_slot(0).unwrap().get_data()
+        row: number = bag.list_append("rows")
+        bag.set_list_item("rows", row, "item", item(resource_location("minecraft:oak_planks")))
+        bag.set_list_number("rows", row, "damage", 0)
+        bag.set_list_number("rows", row, "count", 8)
+        level.place_block(x + 1, y, z + 1, "minecraft:chest")
+        _part(ctx, player, level, x + 1, y, z, 3, "grug:me_interface_part")
+        bus: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
+        bus.set_saved_list_item("iface_config", 0, item(resource_location("minecraft:oak_planks")))
+        bus.set_saved_list_number("iface_config", 0, "damage", 0)
+        bus.set_saved_list_number("iface_config", 0, "count", 8)
+        step = 1
+        ctx.not_done()
+    } else if step == 1 {
+        node = _slot(store, level, x + 1, y, z)
+        if store.get_list_number("nodes", node, "active") == 0 {
+            ctx.not_done()
+        } else {
+            step = 2
+            ctx.not_done()
+        }
+    } else if _chest(ctx, level, x, y, z) < 8 {
+        ctx.not_done()
+    } else {
+        ctx.assert(_chest(ctx, level, x, y, z) == 8, "The interface should have stocked and pushed eight planks into the chest.")
+    }
+}
+
+local _chest(ctx: TestTickContext, level: Level, x: number, y: number, z: number) number {
+    chest: BlockEntity = level.get_block_entity(x + 1, y, z + 1).unwrap()
+    return chest.count_item_in_inventory(item(resource_location("minecraft:oak_planks")), 0)
+}
+
+local _part(ctx: TestTickContext, player: Player, level: Level, x: number, y: number, z: number, side: number, name: string) {
+    ctx.set_held_item(player, item(resource_location(name)))
+    ctx.use_block_face(level, x, y, z, side)
+}
+
+local _slot(store: Store, level: Level, x: number, y: number, z: number) number {
+    dim: string = level.dimension()
+    key: string = String.concat("node/", dim)
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    return store.get_number(key) - 1
+}
