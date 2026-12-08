@@ -194,37 +194,115 @@ class WaitForRunTest(unittest.TestCase):
             ([run("queued", run_id=2), run("queued", run_id=1)], ""),
         )
         slept = []
-        found = dispatch_build.wait_for_run(
+        found, problem = dispatch_build.wait_for_run(
             BRANCH, {1}, polls=3, list_runs=list_runs, sleep=slept.append
         )
         self.assertEqual(found["databaseId"], 2)
+        self.assertEqual(problem, "")
         # One pause between two polls, and none after the answer.
         self.assertEqual(slept, [dispatch_build.LAUNCH_POLL_SECONDS])
 
+    def test_a_run_listed_on_the_first_poll_is_named_without_a_pause(self):
+        list_runs, calls = self.answer(([run("queued", run_id=2)], ""))
+        slept = []
+        found, problem = dispatch_build.wait_for_run(
+            BRANCH, set(), polls=3, list_runs=list_runs, sleep=slept.append
+        )
+        self.assertEqual(found["databaseId"], 2)
+        self.assertEqual(problem, "")
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(slept, [])
+
+    def test_a_run_first_listed_on_the_last_poll_is_named(self):
+        list_runs, calls = self.answer(
+            ([run("queued", run_id=1)], ""),
+            ([run("queued", run_id=1)], ""),
+            ([run("queued", run_id=2), run("queued", run_id=1)], ""),
+        )
+        slept = []
+        found, problem = dispatch_build.wait_for_run(
+            BRANCH, {1}, polls=3, list_runs=list_runs, sleep=slept.append
+        )
+        self.assertEqual(found["databaseId"], 2)
+        self.assertEqual(problem, "")
+        self.assertEqual(len(calls), 3)
+        self.assertEqual(len(slept), 2)
+
+    def test_a_push_run_that_appears_during_the_poll_is_not_named(self):
+        # A push shares the branch's concurrency group but is not the run the dispatch started, so
+        # its id is not the answer to the question asked here.
+        list_runs, calls = self.answer(([run("queued", "push", run_id=7)], ""))
+        found, _ = dispatch_build.wait_for_run(
+            BRANCH, set(), polls=3, list_runs=list_runs, sleep=lambda s: None
+        )
+        self.assertIsNone(found)
+        self.assertEqual(len(calls), 3)
+
+    def test_a_pull_request_run_that_appears_during_the_poll_is_not_named(self):
+        # A pull request sync's run is on refs/pull/<n>/merge, another group entirely.
+        list_runs, calls = self.answer(([run("queued", "pull_request", run_id=7)], ""))
+        found, _ = dispatch_build.wait_for_run(
+            BRANCH, set(), polls=2, list_runs=list_runs, sleep=lambda s: None
+        )
+        self.assertIsNone(found)
+        self.assertEqual(len(calls), 2)
+
+    def test_the_dispatchs_run_is_named_beside_runs_of_the_other_events(self):
+        list_runs, _ = self.answer(
+            (
+                [
+                    run("queued", "pull_request", run_id=8),
+                    run("queued", "push", run_id=7),
+                    run("queued", "workflow_dispatch", run_id=9),
+                ],
+                "",
+            )
+        )
+        found, _ = dispatch_build.wait_for_run(
+            BRANCH, set(), polls=1, list_runs=list_runs, sleep=lambda s: None
+        )
+        self.assertEqual(found["databaseId"], 9)
+
     def test_an_unreadable_list_is_retried_rather_than_reported(self):
         list_runs, calls = self.answer((None, "boom"), ([run("queued", run_id=9)], ""))
-        found = dispatch_build.wait_for_run(
+        found, problem = dispatch_build.wait_for_run(
             BRANCH, set(), polls=2, list_runs=list_runs, sleep=lambda s: None
         )
         self.assertEqual(found["databaseId"], 9)
+        self.assertEqual(problem, "")
         self.assertEqual(len(calls), 2)
 
     def test_a_run_that_never_appears_is_none_after_the_last_poll(self):
         list_runs, calls = self.answer(([run("queued", run_id=1)], ""))
         slept = []
-        self.assertIsNone(
-            dispatch_build.wait_for_run(
-                BRANCH, {1}, polls=3, list_runs=list_runs, sleep=slept.append
-            )
+        found, problem = dispatch_build.wait_for_run(
+            BRANCH, {1}, polls=3, list_runs=list_runs, sleep=slept.append
         )
+        self.assertIsNone(found)
+        self.assertEqual(problem, "")
         self.assertEqual(len(calls), 3)
         self.assertEqual(len(slept), 2)
+
+    def test_the_last_problem_comes_back_with_the_missing_run(self):
+        # Five minutes of 403s is not a list that merely lacks the run, and the caller is told why.
+        list_runs, calls = self.answer(
+            (None, "could not read the newest Build runs of 'jei-panel' (gh exited 1)"),
+            (None, "could not read the newest Build runs of 'jei-panel' (HTTP 403: quota spent)"),
+        )
+        found, problem = dispatch_build.wait_for_run(
+            BRANCH, set(), polls=2, list_runs=list_runs, sleep=lambda s: None
+        )
+        self.assertIsNone(found)
+        self.assertIn("HTTP 403: quota spent", problem)
+        self.assertEqual(len(calls), 2)
 
 
 class MainTest(unittest.TestCase):
     """main()'s exit codes and its own `gh` calls, against a fake `gh` first on PATH."""
 
-    def gh(self, runs, list_exit=0, dispatch_exit=0, stdout=None, started=None):
+    def gh(
+        self, runs, list_exit=0, dispatch_exit=0, stdout=None, started=None, problem="", ref=None
+    ):
         """Run main() with a fake gh; return its exit code and the argv that gh recorded."""
         with tempfile.TemporaryDirectory() as tmp:
             tmp = Path(tmp)
@@ -245,10 +323,10 @@ class MainTest(unittest.TestCase):
                     },
                 ),
                 mock.patch.object(
-                    dispatch_build, "wait_for_run", return_value=started
+                    dispatch_build, "wait_for_run", return_value=(started, problem)
                 ) as self.waited,
             ):
-                code = dispatch_build.main([BRANCH, "-f", "mods=jei"])
+                code = dispatch_build.main([ref or BRANCH, "-f", "mods=jei"])
             argv = args.read_text().splitlines() if args.exists() else []
         return code, argv
 
@@ -288,6 +366,46 @@ class MainTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("46537922999", out.getvalue())
         self.assertIn(".github/scripts/watch-run.sh 46537922999", out.getvalue())
+
+    def test_the_wait_is_told_exactly_the_runs_the_list_held(self):
+        # A run id the list held before the dispatch is not the dispatch's, so it must be known;
+        # passing an empty set would make every listed run look like the one just started.
+        listed = [
+            run("completed", "push", run_id=11),
+            run("in_progress", "pull_request", run_id=12),
+        ]
+        self.gh(listed, started=run("queued", run_id=13))
+        self.assertEqual(self.waited.call_args.args[1], {11, 12})
+
+    def test_an_unlisted_run_names_the_last_problem_reading_the_list(self):
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            code, _ = self.gh(
+                [], started=None, problem="could not read the newest Build runs (HTTP 403)"
+            )
+        # The dispatch itself succeeded, so a list this wrapper could not read does not fail it.
+        self.assertEqual(code, 0)
+        self.assertIn("HTTP 403", err.getvalue())
+        self.assertIn("do not dispatch this ref again", err.getvalue())
+
+    def test_main_does_not_wait_for_a_run(self):
+        # A main run cancels nothing, so its id names nothing and the caller may dispatch again.
+        for ref in dispatch_build.MAIN_REFS:
+            with self.subTest(ref=ref):
+                with contextlib.redirect_stdout(io.StringIO()):
+                    code, argv = self.gh([], ref=ref, started=run("queued", run_id=46537922999))
+                self.assertEqual(code, 0)
+                self.waited.assert_not_called()
+                self.assertEqual(
+                    argv,
+                    dispatch_build.list_argv(ref)[1:]
+                    + dispatch_build.dispatch_argv(ref, ["-f", "mods=jei"])[1:],
+                )
+                self.waited.reset_mock()
+
+    def test_a_failed_main_dispatch_passes_its_exit_code_through(self):
+        code, _ = self.gh([], ref="main", dispatch_exit=7)
+        self.assertEqual(code, 7)
+        self.waited.assert_not_called()
 
     def test_an_unlisted_run_is_called_in_flight_not_failed(self):
         with contextlib.redirect_stderr(io.StringIO()) as err:
