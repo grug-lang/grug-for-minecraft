@@ -1,0 +1,43 @@
+{
+    "parent": "minecraft:block/block",
+    "textures": {
+        "particle": "grug:block/block_vanilla_tnt_side",
+        "top": "grug:block/block_vanilla_tnt_top",
+        "bottom": "grug:block/block_vanilla_tnt_bottom",
+        "side": "grug:block/block_vanilla_tnt_side"
+    },
+    "elements": [
+        {
+            "from": [
+                4,
+                0,
+                4
+            ],
+            "to": [
+                12,
+                8,
+                12
+            ],
+            "faces": {
+                "down": {
+                    "texture": "#bottom"
+                },
+                "up": {
+                    "texture": "#top"
+                },
+                "north": {
+                    "texture": "#side"
+                },
+                "south": {
+                    "texture": "#side"
+                },
+                "west": {
+                    "texture": "#side"
+                },
+                "east": {
+                    "texture": "#side"
+                }
+            }
+        }
+    ]
+}

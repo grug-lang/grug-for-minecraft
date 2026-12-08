@@ -1,6 +1,6 @@
 {
     "parent": "item/generated",
     "textures": {
-        "layer0": "grug:item/me_cable_glass"
+        "layer0": "grug:item/me_cable_glass_white"
     }
 }

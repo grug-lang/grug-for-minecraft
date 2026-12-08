@@ -1,0 +1,53 @@
+{
+    "parent": "minecraft:block/block",
+    "textures": {
+        "down": "grug:block/block_quantum_link_chamber",
+        "up": "grug:block/block_quantum_link_chamber",
+        "north": "grug:block/block_quantum_link_chamber",
+        "south": "grug:block/block_quantum_link_chamber",
+        "west": "grug:block/block_quantum_link_chamber",
+        "east": "grug:block/block_quantum_link_chamber",
+        "particle": "grug:block/block_quantum_link_chamber"
+    },
+    "elements": [
+        {
+            "from": [
+                0,
+                0,
+                0
+            ],
+            "to": [
+                16,
+                16,
+                16
+            ],
+            "faces": {
+                "down": {
+                    "texture": "#down",
+                    "cullface": "down"
+                },
+                "up": {
+                    "texture": "#up",
+                    "cullface": "up"
+                },
+                "north": {
+                    "texture": "#north",
+                    "cullface": "north"
+                },
+                "south": {
+                    "texture": "#south",
+                    "cullface": "south"
+                },
+                "west": {
+                    "texture": "#west",
+                    "cullface": "west"
+                },
+                "east": {
+                    "texture": "#east",
+                    "cullface": "east"
+                }
+            }
+        }
+    ],
+    "render_type": "minecraft:cutout"
+}

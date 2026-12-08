@@ -8,6 +8,18 @@ export init(ctx: BlockEntityInitContext) {
     _register()
 }
 
+# The powered texture of RenderQuartzGrowthAccelerator: the cube's own texture while the grid is
+# unpowered and the animated bright one while it is powered. The frame the animated texture starts
+# on is drawn, because the host has no animated textures, and the beams are the effect recorded as a
+# phase-two deviation.
+export render(ctx: RenderContext) {
+    if me.get_saved_number("powered") != 0 {
+        ctx.draw_model(r"assets/grug/models/block/me_crystal_growth_accelerator_on.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else {
+        ctx.draw_model(r"assets/grug/models/block/me_crystal_growth_accelerator.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    }
+}
+
 # TileQuartzGrowthAccelerator.isPowered is the grid's isNetworkPowered, buffered by the grid's own
 # 30-tick power-up like every public power state. A crystal that grows beside it needs an entity the
 # host does not expose, so the accelerator only publishes the power state here and the growth itself
@@ -26,6 +38,7 @@ export tick() {
     }
     if me.get_saved_number("powered") != powered {
         me.set_saved_number("powered", powered)
+        me.redraw()
     }
 }
 

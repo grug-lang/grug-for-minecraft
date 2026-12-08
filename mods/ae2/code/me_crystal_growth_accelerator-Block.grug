@@ -1,10 +1,15 @@
 # BlockQuartzGrowthAccelerator (#2439): Material.stone with AEBaseBlock's default hardness 2.2 and
-# its block entity, which is the grid node. The reference draws the block with its bright centre in
-# RenderQuartzGrowthAccelerator; that is a later wave, so this block keeps the default cube for now.
+# its block entity, which is the grid node. RenderQuartzGrowthAccelerator swaps the block's texture
+# while the grid is powered and draws beams and crystals over it; the port swaps the cube's texture
+# in the block entity's render and records the beams as a phase-two deviation, because they are an
+# effect with a colour the host's one particle does not carry. The block is a full opaque cube, so
+# the custom render keeps the faces of its neighbours hidden.
 export init(ctx: BlockInitContext) {
     ctx.set_material("stone")
     ctx.set_hardness(2.2)
     ctx.set_block_entity(e"me_crystal_growth_accelerator_entity")
+    ctx.set_custom_render()
+    ctx.set_opaque_cube()
 }
 
 # A broken node leaves the network at once rather than at the next scan. The game breaks the block

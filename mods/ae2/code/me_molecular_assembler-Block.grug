@@ -1,7 +1,9 @@
 # Molecular Assembler (BlockMolecularAssembler) (#2439): Material.iron with AEBaseBlock's default
 # hardness 2.2, eleven slots (0 to 8 crafting grid, 9 output, 10 the pattern gate) and its block
-# entity, which is the grid node. The reference draws the moving arm and the held item from
-# RenderBlockAssembler; the renderer is a later wave, so this block keeps the default cube.
+# entity, which is the grid node. RenderBlockAssembler draws a static frame and core, which the
+# block's baked model carries, plus cable tubes along the block's orientation and a powered light
+# overlay; those two are a phase-two deviation, because the port stores no orientation and the host
+# has no per-face emissive overlay.
 export init(ctx: BlockInitContext) {
     ctx.set_material("iron")
     ctx.set_hardness(2.2)

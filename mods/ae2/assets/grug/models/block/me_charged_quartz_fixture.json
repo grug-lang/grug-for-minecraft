@@ -1,0 +1,74 @@
+{
+    "parent": "minecraft:block/block",
+    "textures": {
+        "particle": "grug:block/block_quartz_torch",
+        "t0": "grug:block/block_quartz_torch",
+        "t1": "grug:block/block_quartz_torch"
+    },
+    "elements": [
+        {
+            "from": [
+                7,
+                5,
+                7
+            ],
+            "to": [
+                9,
+                10,
+                9
+            ],
+            "faces": {
+                "down": {
+                    "texture": "#t0"
+                },
+                "up": {
+                    "texture": "#t0"
+                },
+                "north": {
+                    "texture": "#t0"
+                },
+                "south": {
+                    "texture": "#t0"
+                },
+                "west": {
+                    "texture": "#t0"
+                },
+                "east": {
+                    "texture": "#t0"
+                }
+            }
+        },
+        {
+            "from": [
+                6,
+                7,
+                6
+            ],
+            "to": [
+                10,
+                8,
+                10
+            ],
+            "faces": {
+                "down": {
+                    "texture": "#t1"
+                },
+                "up": {
+                    "texture": "#t1"
+                },
+                "north": {
+                    "texture": "#t1"
+                },
+                "south": {
+                    "texture": "#t1"
+                },
+                "west": {
+                    "texture": "#t1"
+                },
+                "east": {
+                    "texture": "#t1"
+                }
+            }
+        }
+    ]
+}
