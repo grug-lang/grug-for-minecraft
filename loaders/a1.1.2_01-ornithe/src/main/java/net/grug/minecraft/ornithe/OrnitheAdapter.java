@@ -12,6 +12,7 @@ import net.grug.minecraft.core.GrugLinkArms;
 import net.grug.minecraft.core.GrugOperatorStatus;
 import net.grug.minecraft.core.GrugRecipeBook;
 import net.grug.minecraft.core.GrugRecipeBookAdapter;
+import net.grug.minecraft.core.GrugRecipeBookCache;
 import net.grug.minecraft.core.GrugRenderSettle;
 import net.grug.minecraft.core.GrugSavedDataSync;
 import net.grug.minecraft.core.GrugSide;
@@ -2171,14 +2172,11 @@ public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAd
      * tables, so nothing can make the index stale. A dedicated server that does not draw the screen
      * never asks, so it builds nothing.
      */
-    private GrugRecipeBook recipeBook;
+    private final GrugRecipeBookCache recipeBook = new GrugRecipeBookCache();
 
     @Override
     protected GrugRecipeBook recipeBook() {
-        if (recipeBook == null) {
-            recipeBook = OrnitheRecipeIndex.build();
-        }
-        return recipeBook;
+        return recipeBook.get(this, OrnitheRecipeIndex::build);
     }
 
     /**

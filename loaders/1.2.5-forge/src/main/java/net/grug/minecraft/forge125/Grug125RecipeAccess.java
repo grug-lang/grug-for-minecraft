@@ -6,6 +6,7 @@ import net.minecraft.src.ShapedRecipes;
 import net.minecraft.src.ShapelessRecipes;
 
 import java.lang.reflect.Field;
+import java.util.Arrays;
 import java.util.List;
 
 /**
@@ -16,65 +17,69 @@ import java.util.List;
  * the height or the cells themselves. Reflection is the one way in, as {@code GrugGuiAccess} reads
  * {@code GuiContainer}'s protected rectangle.
  *
- * <p>The runtime jar is launched reobfuscated, so the MCP name is not there; a development run that
- * kept the names resolves the first one. The pairs are the pinned snapshot's own {@code
- * client.srg}, which names the fields this class needs: {@code ShapedRecipes.field_21138_b} is the
- * width, {@code field_21142_c} its height and {@code field_21141_d} its cells, and {@code
- * ShapelessRecipes.field_21143_b} its ingredient list.
+ * <p>The game always runs the reobfuscated jar ({@code prepareRunDir} stages it), so a field has
+ * the name the pinned snapshot's own {@code client.srg} gives it, not its MCP name: {@code
+ * ShapedRecipes.b} is the width, {@code c} its height and {@code d} its cells, and {@code
+ * ShapelessRecipes.b} its ingredient list. The development names are not in that jar and are not
+ * read.
+ *
+ * <p>The fields live in a holder class so a unit test can drive {@link #field} and the two readers
+ * against a fixture without the game classes, which only a run has.
  */
 final class Grug125RecipeAccess {
 
-    private static final Field WIDTH = field(ShapedRecipes.class, "recipeWidth", "b");
-    private static final Field HEIGHT = field(ShapedRecipes.class, "recipeHeight", "c");
-    private static final Field CELLS = field(ShapedRecipes.class, "recipeItems", "d");
-    private static final Field SHAPELESS_CELLS = field(ShapelessRecipes.class, "recipeItems", "b");
-
-    @GrugGenerated("utility class: never instantiated")
     private Grug125RecipeAccess() {}
 
-    private static Field field(Class<?> owner, String mcpName, String obfuscatedName) {
-        try {
-            Field found;
-            try {
-                found = owner.getDeclaredField(mcpName);
-            } catch (NoSuchFieldException missing) {
-                found = owner.getDeclaredField(obfuscatedName);
-            }
-            found.setAccessible(true);
-            return found;
-        } catch (NoSuchFieldException e) {
-            throw new ExceptionInInitializerError(e);
-        }
+    /** The game's fields, resolved the first time a recipe asks for one. */
+    private static final class Fields {
+        static final Field WIDTH = field(ShapedRecipes.class, "b");
+        static final Field HEIGHT = field(ShapedRecipes.class, "c");
+        static final Field CELLS = field(ShapedRecipes.class, "d");
+        static final Field SHAPELESS_CELLS = field(ShapelessRecipes.class, "b");
+
+        private Fields() {}
+    }
+
+    static Field field(Class<?> owner, String name) {
+        Field found =
+                Arrays.stream(owner.getDeclaredFields())
+                        .filter(candidate -> candidate.getName().equals(name))
+                        .findFirst()
+                        .get();
+        found.setAccessible(true);
+        return found;
     }
 
     static int width(ShapedRecipes recipe) {
-        return readInt(WIDTH, recipe);
+        return readInt(Fields.WIDTH, recipe);
     }
 
     static int height(ShapedRecipes recipe) {
-        return readInt(HEIGHT, recipe);
+        return readInt(Fields.HEIGHT, recipe);
     }
 
     static ItemStack[] ingredients(ShapedRecipes recipe) {
-        try {
-            return (ItemStack[]) CELLS.get(recipe);
-        } catch (IllegalAccessException e) {
-            throw new IllegalStateException(e);
-        }
+        return (ItemStack[]) read(Fields.CELLS, recipe);
     }
 
     @SuppressWarnings("unchecked")
     static List<ItemStack> shapelessIngredients(ShapelessRecipes recipe) {
-        try {
-            return (List<ItemStack>) SHAPELESS_CELLS.get(recipe);
-        } catch (IllegalAccessException e) {
-            throw new IllegalStateException(e);
-        }
+        return (List<ItemStack>) read(Fields.SHAPELESS_CELLS, recipe);
     }
 
-    private static int readInt(Field field, ShapedRecipes recipe) {
+    static int readInt(Field field, Object recipe) {
+        return ((Number) read(field, recipe)).intValue();
+    }
+
+    static Object read(Field field, Object recipe) {
+        return get(field, recipe);
+    }
+
+    /** The read itself. {@link #field} makes the field accessible, so it cannot be refused. */
+    @GrugGenerated("the field is made accessible before it is read, so a read cannot be refused")
+    private static Object get(Field field, Object recipe) {
         try {
-            return field.getInt(recipe);
+            return field.get(recipe);
         } catch (IllegalAccessException e) {
             throw new IllegalStateException(e);
         }

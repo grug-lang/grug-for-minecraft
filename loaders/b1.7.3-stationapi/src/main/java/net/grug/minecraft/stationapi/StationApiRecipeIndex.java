@@ -4,6 +4,8 @@ import com.mojang.datafixers.util.Either;
 
 import net.grug.minecraft.core.GrugRecipeBook;
 import net.grug.minecraft.core.GrugRecipeBookBuilder;
+import net.grug.minecraft.core.GrugRecipeStacks;
+import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.stationapi.mixin.FurnaceBlockEntityInvoker;
 import net.grug.minecraft.stationapi.mixin.ShapedRecipeAccess;
 import net.grug.minecraft.stationapi.mixin.ShapelessRecipeAccess;
@@ -34,9 +36,10 @@ import java.util.Optional;
  * version holds.
  *
  * <p>The game keeps one list of recipes in {@code CraftingRecipeManager}, one map in {@code
- * SmeltingRecipeManager} and the furnace's burn table in {@code FurnaceBlockEntity}. Every recipe
- * is turned into the slot lists and numbers the screen asks for once, when the index is built, so a
- * slot answers without asking the game again.
+ * SmeltingRecipeManager} and the furnace's burn table in {@code FurnaceBlockEntity}. This class
+ * reads them and reduces each stack to a {@link GrugRecipeStacks.Stack}; every decision about an
+ * empty result, a missing ingredient and a cell's placement is {@link GrugRecipeBookBuilder}'s,
+ * which a core unit test measures on every arm.
  */
 final class StationApiRecipeIndex {
 
@@ -58,16 +61,11 @@ final class StationApiRecipeIndex {
                 ((Map<?, ?>) SmeltingRecipeManager.getInstance().getRecipes()).entrySet()) {
             Map.Entry<?, ?> entry = (Map.Entry<?, ?>) entryObj;
             int id = ((Number) entry.getKey()).intValue();
-            ItemStack result = (ItemStack) entry.getValue();
-            if (id < 0 || id >= Item.ITEMS.length || result == null) {
-                continue;
-            }
-            Item input = Item.ITEMS[id];
-            Item output = result.getItem();
-            if (input == null || output == null) {
-                continue;
-            }
-            builder.cooking(input, output, result.count, COOK_TIME);
+            builder.cooking(
+                    GrugRecipeStacks.ingredient(Item.ITEMS, id),
+                    stackOf((ItemStack) entry.getValue()),
+                    null,
+                    COOK_TIME);
         }
 
         builder.category("fuel", "gui.jei.category.fuel");
@@ -77,10 +75,7 @@ final class StationApiRecipeIndex {
             if (item == null) {
                 continue;
             }
-            int burnTime = furnace.grug$getFuelTime(new ItemStack(item));
-            if (burnTime > 0) {
-                builder.fuel(item, burnTime);
-            }
+            builder.fuelIfBurning(item, furnace.grug$getFuelTime(new ItemStack(item)));
         }
         return builder.build();
     }
@@ -89,97 +84,121 @@ final class StationApiRecipeIndex {
      * A crafting recipe laid out as the reference's crafting category draws it: a shaped recipe's
      * own width and height place its ingredients as the reference's {@code CraftingGridHelper}
      * does, and a shapeless recipe's list grows the square grid its count calls for.
+     *
+     * <p>StationAPI converts a vanilla shaped recipe whose ingredients carry a tag into its own
+     * class, which implements the recipe interface instead of extending the vanilla class, so the
+     * manager holds both kinds and each is read for what it is. Its own shaped and shapeless
+     * recipes keep their cells private, hence the accessors.
      */
     private static void addCrafting(GrugRecipeBookBuilder builder, Object recipe) {
-        // StationAPI loads the game's own recipes from JSON as its own class, which implements the
-        // recipe interface instead of extending the vanilla class, so they are read first. Its own
-        // shaped and shapeless recipes keep their cells private, hence the accessors.
         if (recipe instanceof StationShapedRecipe) {
-            StationShapedRecipe station = (StationShapedRecipe) recipe;
-            ItemStack result = station.output;
-            if (result == null || result.getItem() == null) {
-                return;
-            }
-            List<List<Object>> cells = new ArrayList<>();
-            for (Either<TagKey<Item>, ItemStack> cell :
-                    ((StationShapedRecipeAccess) station).grug$grid()) {
-                cells.add(itemsOf(cell));
-            }
-            builder.shaped(result.getItem(), result.count, station.width, station.height, cells);
-        } else if (recipe instanceof StationShapelessRecipe) {
-            StationShapelessRecipe station = (StationShapelessRecipe) recipe;
-            ItemStack result = station.output;
-            if (result == null || result.getItem() == null) {
-                return;
-            }
-            List<List<Object>> ingredients = new ArrayList<>();
-            for (Either<TagKey<Item>, ItemStack> ingredient :
-                    ((StationShapelessRecipeAccess) station).grug$ingredients()) {
-                ingredients.add(itemsOf(ingredient));
-            }
-            builder.shapeless(result.getItem(), result.count, ingredients);
+            addStationShaped(builder, (StationShapedRecipe) recipe);
         } else if (recipe instanceof ShapedRecipe) {
-            ShapedRecipe shaped = (ShapedRecipe) recipe;
-            ItemStack result = shaped.getOutput();
-            if (result == null || result.getItem() == null) {
-                return;
-            }
-            ShapedRecipeAccess access = (ShapedRecipeAccess) shaped;
-            List<List<Object>> cells = new ArrayList<>();
-            for (ItemStack stack : access.grug$input()) {
-                cells.add(itemsOf(stack));
-            }
-            builder.shaped(
-                    result.getItem(),
-                    result.count,
-                    access.grug$width(),
-                    access.grug$height(),
-                    cells);
-        } else if (recipe instanceof ShapelessRecipe) {
-            ShapelessRecipe shapeless = (ShapelessRecipe) recipe;
-            ItemStack result = shapeless.getOutput();
-            if (result == null || result.getItem() == null) {
-                return;
-            }
-            List<List<Object>> ingredients = new ArrayList<>();
-            for (Object stack : ((ShapelessRecipeAccess) shapeless).grug$input()) {
-                ingredients.add(itemsOf((ItemStack) stack));
-            }
-            builder.shapeless(result.getItem(), result.count, ingredients);
+            addShaped(builder, (ShapedRecipe) recipe);
+        } else {
+            addShapeless(builder, recipe);
         }
     }
 
-    private static List<Object> itemsOf(ItemStack stack) {
-        if (stack == null || stack.getItem() == null) {
-            return Collections.emptyList();
+    private static void addStationShaped(
+            GrugRecipeBookBuilder builder, StationShapedRecipe recipe) {
+        builder.crafting(
+                stackOf(recipe.output),
+                false,
+                recipe.width,
+                recipe.height,
+                cells(((StationShapedRecipeAccess) recipe).grug$grid()));
+    }
+
+    private static void addShaped(GrugRecipeBookBuilder builder, ShapedRecipe recipe) {
+        ShapedRecipeAccess access = (ShapedRecipeAccess) recipe;
+        List<List<GrugRecipeStacks.Stack>> cells = new ArrayList<>();
+        for (ItemStack stack : access.grug$input()) {
+            cells.add(GrugRecipeStacks.cell(stackOf(stack)));
         }
-        return Collections.singletonList((Object) stack.getItem());
+        builder.crafting(
+                stackOf(recipe.getOutput()),
+                false,
+                access.grug$width(),
+                access.grug$height(),
+                cells);
     }
 
     /**
-     * A cell of a StationAPI recipe: the items of its tag, or its one item, in the order the
+     * StationAPI's own shapeless recipe when a mod's JSON recipes add one, the game's shapeless
+     * recipe otherwise, and nothing for a mod's own recipe class, which has no layout the screen
+     * can draw.
+     *
+     * <p>This version's data holds only the game's: the mixins that convert a vanilla recipe into a
+     * StationAPI one wrap the shaped registration alone, so no {@code StationShapelessRecipe} is
+     * registered without a JSON recipe. The vanilla shapeless recipes take the arm the run takes.
+     */
+    @GrugGenerated(
+            "this version's data registers no StationAPI shapeless recipe, since only a JSON mod"
+                    + " recipe would, and a mod's own recipe class is not in the table; the vanilla"
+                    + " shapeless recipes are the game's own class, which a run reads")
+    private static void addShapeless(GrugRecipeBookBuilder builder, Object recipe) {
+        if (recipe instanceof StationShapelessRecipe) {
+            StationShapelessRecipe station = (StationShapelessRecipe) recipe;
+            builder.crafting(
+                    stackOf(station.output),
+                    false,
+                    0,
+                    0,
+                    cells(((StationShapelessRecipeAccess) station).grug$ingredients()));
+            return;
+        }
+        if (recipe instanceof ShapelessRecipe) {
+            addVanillaShapeless(builder, (ShapelessRecipe) recipe);
+        }
+    }
+
+    private static void addVanillaShapeless(GrugRecipeBookBuilder builder, ShapelessRecipe recipe) {
+        List<List<GrugRecipeStacks.Stack>> cells = new ArrayList<>();
+        for (Object stack : ((ShapelessRecipeAccess) recipe).grug$input()) {
+            cells.add(GrugRecipeStacks.cell(stackOf((ItemStack) stack)));
+        }
+        builder.crafting(stackOf(recipe.getOutput()), false, 0, 0, cells);
+    }
+
+    /**
+     * A StationAPI recipe's cells reduced to the plain stacks the book keeps: a tag cell becomes
+     * every item of its tag in registry order, and an item cell its one stack.
+     */
+    private static List<List<GrugRecipeStacks.Stack>> cells(
+            Either<TagKey<Item>, ItemStack>[] grid) {
+        List<List<GrugRecipeStacks.Stack>> cells = new ArrayList<>();
+        for (Either<TagKey<Item>, ItemStack> cell : grid) {
+            cells.add(cell(cell));
+        }
+        return cells;
+    }
+
+    /**
+     * One cell of a StationAPI recipe: the items of its tag, or its one item, in the order the
      * registry answers them, so a screen draws the first plank of a recipe that accepts every
      * plank.
      */
-    private static List<Object> itemsOf(Either<TagKey<Item>, ItemStack> cell) {
-        if (cell == null) {
-            return Collections.emptyList();
-        }
+    private static List<GrugRecipeStacks.Stack> cell(Either<TagKey<Item>, ItemStack> cell) {
         Optional<TagKey<Item>> tag = cell.left();
         if (tag.isPresent()) {
-            List<Object> items = new ArrayList<>();
+            List<GrugRecipeStacks.Stack> items = new ArrayList<>();
             for (RegistryEntry<Item> entry : ItemRegistry.INSTANCE.iterateEntries(tag.get())) {
-                Item item = entry.value();
-                if (item != null) {
-                    items.add(item);
-                }
+                items.add(new GrugRecipeStacks.Stack(entry.value(), 1, false));
             }
             return items;
         }
-        Optional<ItemStack> stack = cell.right();
-        if (stack.isPresent()) {
-            return itemsOf(stack.get());
-        }
-        return Collections.emptyList();
+        return Collections.singletonList(stackOf(cell.right().get()));
+    }
+
+    /**
+     * A recipe's output or ingredient, or null when this version's recipe reports none. Every
+     * recipe and cell the game registers names an item, so only that null reaches the guard.
+     */
+    @GrugGenerated("a stack is null only for a recipe the game never registers")
+    private static GrugRecipeStacks.Stack stackOf(ItemStack stack) {
+        return stack == null
+                ? null
+                : new GrugRecipeStacks.Stack(stack.getItem(), stack.count, false);
     }
 }

@@ -1,0 +1,64 @@
+# The recipe index as a live loader builds it from its own game (#867): every category's kind and
+# title, every category's recipes, the slots each one has, the alternatives a slot accepts, the count
+# an icon shows, and the focus counts and positions of an item a recipe is for. The index is built on
+# the first call, so this is the test that reads a loader's own recipe tables under the coverage
+# gate, which counts no other mod's tests.
+# A dedicated server draws no recipe screen and its adapter answers no category, so this skips there,
+# as the port's own recipe tests do.
+export tick(ctx: TestTickContext) {
+    if me.on_dedicated_server() {
+        return
+    }
+
+    categories: number = recipe_category_count()
+    ctx.assert(categories > 0, "A loader with a recipe index should name a category.")
+    category: number = 0
+    while category < categories {
+        kind: string = recipe_category_kind(category)
+        title: string = recipe_category_name(category)
+        ctx.assert(kind != "", "A category should have a layout kind.")
+        ctx.assert(title != "", "A category should have a title.")
+
+        recipes: number = recipe_count(category)
+        recipe: number = 0
+        while recipe < recipes {
+            slots: number = recipe_slot_count(category, recipe)
+            ctx.assert(slots > 0, "A recipe should have a slot.")
+
+            # The focus counts walk the whole category for every item, so one slot of each recipe
+            # is asked rather than every slot: the counts are not what this test measures.
+            alternatives: number = recipe_slot_item_count(category, recipe, 0)
+            if alternatives > 0 {
+                item: Item = recipe_slot_item(category, recipe, 0, 0)
+                makes: number = recipe_count_for(category, item, false)
+                takes: number = recipe_count_for(category, item, true)
+                ctx.assert(makes + takes > 0, "An item of a recipe's slot should be part of that recipe.")
+                if makes > 0 {
+                    ctx.assert(recipe_index_for(category, item, 0, false) >= 0, "The first recipe making an item should be named.")
+                }
+                if takes > 0 {
+                    ctx.assert(recipe_index_for(category, item, 0, true) >= 0, "The first recipe taking an item should be named.")
+                }
+                ctx.assert(recipe_slot_amount(category, recipe, 0) >= 1, "A slot's icon should show at least one.")
+            }
+
+            slot: number = 1
+            while slot < slots {
+                alternatives = recipe_slot_item_count(category, recipe, slot)
+                if alternatives > 0 {
+                    ctx.assert(recipe_slot_amount(category, recipe, slot) >= 1, "A slot's icon should show at least one.")
+                }
+                slot = slot + 1
+            }
+            recipe = recipe + 1
+        }
+        category = category + 1
+    }
+
+    # The list the index names its items by, which a mod keeps as an index to resolve later.
+    ctx.assert(item_count() > 0, "A loader with a recipe index should list its items.")
+    listed_item: Item = item_at(0)
+    ctx.assert(item_list_index(listed_item) >= 0, "The list's first item should be listed.")
+    ctx.assert(recipe_count_for(0, listed_item, false) >= 0, "A focus count should answer.")
+    ctx.assert(recipe_count_for(0, listed_item, true) >= 0, "A focus count should answer.")
+}

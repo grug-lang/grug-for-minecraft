@@ -12,6 +12,7 @@ import net.grug.minecraft.core.GrugLinkArms;
 import net.grug.minecraft.core.GrugOperatorStatus;
 import net.grug.minecraft.core.GrugRecipeBook;
 import net.grug.minecraft.core.GrugRecipeBookAdapter;
+import net.grug.minecraft.core.GrugRecipeBookCache;
 import net.grug.minecraft.core.GrugRegistryNames;
 import net.grug.minecraft.core.GrugRelitSections;
 import net.grug.minecraft.core.GrugRenderSettle;
@@ -2523,14 +2524,11 @@ public abstract class Grug125Adapter extends GrugRecipeBookAdapter implements Mo
      * run. 1.2.5 registers its recipes once, in the crafting, furnace recipe and burn tables, so
      * there is no manager whose change would make the index stale.
      */
-    private GrugRecipeBook recipeBook;
+    private final GrugRecipeBookCache recipeBook = new GrugRecipeBookCache();
 
     @Override
     protected GrugRecipeBook recipeBook() {
-        if (recipeBook == null) {
-            recipeBook = Grug125RecipeIndex.build();
-        }
-        return recipeBook;
+        return recipeBook.get(this, Grug125RecipeIndex::build);
     }
 
     @Override

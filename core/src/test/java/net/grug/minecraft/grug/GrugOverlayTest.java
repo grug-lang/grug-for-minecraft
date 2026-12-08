@@ -124,6 +124,9 @@ class GrugOverlayTest {
         assertFalse(GrugOverlay.isRender());
         assertFalse(
                 GrugOverlay.recordItem(new Object(), 1, 0, 0), "A click pass has nowhere to draw.");
+        assertFalse(
+                GrugOverlay.recordFill(0, 0, 9, 9, 0xFF000000),
+                "A click pass has nowhere to draw.");
 
         GrugOverlay.take();
 

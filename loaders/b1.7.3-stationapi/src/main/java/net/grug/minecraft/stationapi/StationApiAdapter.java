@@ -13,6 +13,7 @@ import net.grug.minecraft.core.GrugLinkArms;
 import net.grug.minecraft.core.GrugOperatorStatus;
 import net.grug.minecraft.core.GrugRecipeBook;
 import net.grug.minecraft.core.GrugRecipeBookAdapter;
+import net.grug.minecraft.core.GrugRecipeBookCache;
 import net.grug.minecraft.core.GrugRenderSettle;
 import net.grug.minecraft.core.GrugSavedDataSync;
 import net.grug.minecraft.core.GrugSide;
@@ -2188,14 +2189,11 @@ public class StationApiAdapter extends GrugRecipeBookAdapter implements ModLoade
      * run. Beta 1.7.3 registers its recipes once, in the crafting and smelting tables and the
      * furnace's burn table, so nothing can make the index stale.
      */
-    private GrugRecipeBook recipeBook;
+    private final GrugRecipeBookCache recipeBook = new GrugRecipeBookCache();
 
     @Override
     protected GrugRecipeBook recipeBook() {
-        if (recipeBook == null) {
-            recipeBook = StationApiRecipeIndex.build();
-        }
-        return recipeBook;
+        return recipeBook.get(this, StationApiRecipeIndex::build);
     }
 
     @Override
