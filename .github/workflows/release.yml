@@ -152,6 +152,9 @@ jobs:
       # never blocks a release: a tag git cannot resolve writes a block saying so, and the first
       # release, which has no previous one, writes no block at all.
       - name: Diff mod_api.md since the previous release
+        # The section is cosmetic, so any failure here skips it and lets the release publish: the
+        # script itself exits 0 for a ref it cannot resolve, and this covers every other failure.
+        continue-on-error: true
         run: |
           previous=$(gh release view --repo "${{ github.repository }}" --json tagName --jq .tagName 2>/dev/null || true)
           if [ -n "$previous" ]; then
