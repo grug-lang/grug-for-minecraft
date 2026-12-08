@@ -7161,7 +7161,7 @@
 			]
 		},
 		"item_burn_time": {
-			"description": "The ticks the item burns for in the game's own furnace, with the given damage, or 0 for an item that is no fuel there: 1600 for coal and 20000 for a lava bucket, with the version's own answer for everything else. A machine that burns what a furnace burns reads this rather than keeping its own table, so a version's fuels are the game's answer. Because each version has its own table, one item can answer a different number on two versions: 1.20.6 reads its data-driven fuel map, which holds wooden tools and wool and not a stick or a sapling, while 1.2.5 and the two Beta loaders read their built-in table and, on 1.2.5, the fuels its mods added.",
+			"description": "The ticks the item burns for in the game's own furnace, with the given damage, or 0 for an item that is no fuel there: 1600 for coal and 20000 for a lava bucket, with the version's own answer for everything else. A machine that burns what a furnace burns reads this rather than keeping its own table, so a version's fuels are the game's answer. Because each version has its own table, one item can answer a different number on two versions: 1.20.6 builds its fuel map in code, with a stick, a bowl and every sapling at 100 beside the wooden tools and wool, while 1.2.5 and the two Beta loaders read their built-in table and, on 1.2.5, the fuels its mods added.",
 			"parameters": [
 				{
 					"name": "item",
