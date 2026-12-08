@@ -90,16 +90,18 @@ local _register() {
     store.set_number("dirty", 1)
 }
 
-# The channels the side parts need: one for every part that is a PartBasicState, which is every side
-# part except the quartz fiber (type 4), because PartBasicState sets REQUIRE_CHANNEL and a fiber
-# cannot carry a channel. A bus with two terminals therefore needs two channels on its own route.
+# The channels the side parts need: one for every part that is a PartBasicState or an
+# AbstractPartDisplay, which is every side part except the quartz fiber (type 4) and the reporting
+# parts that pass requireChannel false (the three panels and the two monitors, types 13 to 17).
+# PartBasicState sets REQUIRE_CHANNEL and a fiber cannot carry a channel. A bus with two terminals
+# therefore needs two channels on its own route.
 local _side_require() number {
     count: number = 0
     index: number = 0
     size: number = me.get_saved_list_size("parts")
     while index < size {
         type: number = me.get_saved_list_number("parts", index, "type")
-        if me.get_saved_list_number("parts", index, "side") < 6 and type >= 5 {
+        if me.get_saved_list_number("parts", index, "side") < 6 and type >= 5 and not (type >= 13 and type <= 17) {
             count = count + 1
         }
         index = index + 1
@@ -108,9 +110,9 @@ local _side_require() number {
 }
 
 # The idle draw a part adds. A terminal costs half a unit (AbstractPartTerminal through
-# AbstractPartDisplay), a report part (a panel, a monitor or the interface terminal) one sixteenth
-# (AbstractPartReporting without a channel), and a bus, plane, emitter or interface none. Panel and
-# monitor types are 13 to 17; terminal types are 5, 18, 19 and 20.
+# AbstractPartDisplay), a report part that carries no channel (a panel or a monitor, types 13 to 17)
+# one sixteenth (AbstractPartReporting with requireChannel false), and a bus, plane, emitter or
+# interface part none. Terminal types are 5, 18, 19 and 20.
 local _idle() number {
     count: number = 0
     index: number = 0
@@ -852,6 +854,7 @@ local _other_colour(entity: BlockEntity, side: number) number {
 local _tick_buses(store: Store, slot: number) {
     if store.get_list_number("nodes", slot, "active") == 0 {
         _emitters_off()
+        _reports_off()
         return
     }
     grid: string = store.get_list_text("nodes", slot, "grid")
@@ -872,6 +875,8 @@ local _tick_buses(store: Store, slot: number) {
             _formation_plane(store, slot, side)
         } else if type == 13 or type == 14 {
             _monitor(store, slot, side, grid, type)
+        } else if type >= 15 and type <= 17 {
+            _panel(store, slot, side, type)
         } else if type == 18 or type == 19 or type == 20 {
             _terminal(store, slot, side, grid, type)
         } else if type == 21 {
@@ -1627,6 +1632,26 @@ local _emitters_off() {
     }
 }
 
+# AbstractPartReporting.getLightLevel: a reporting part lights only while the network is powered, so
+# an inactive node turns its panels and monitors off. The published rows keep their last count and
+# kind; only the light goes to zero.
+local _reports_off() {
+    slot: number = me.get_saved_number("node_slot") - 1
+    if slot < 0 {
+        return
+    }
+    store: Store = me.get_store()
+    side: number = 0
+    while side < 6 {
+        type: number = _part_type(side)
+        if type >= 13 and type <= 17 {
+            store.set_number(_bus_key("monitor_light", slot, side), 0)
+            store.set_number(_bus_key("panel_light", slot, side), 0)
+        }
+        side = side + 1
+    }
+}
+
 # PartAnnihilationPlane and PartIdentityAnnihilationPlane: on the TickTracker cadence, break the
 # block the part faces and insert its drops into the grid. The reference checks the plane can pay the
 # energy and that the network can take the drops before it breaks anything; this port has no
@@ -1911,6 +1936,8 @@ local _monitor(store: Store, node: number, side: number, grid: string, type: num
     store.remove(key)
     store.set_number(_bus_key("monitor_present", node, side), 1)
     store.set_number(_bus_key("monitor_kind", node, side), type)
+    # AbstractPartMonitor is no light source, so a powered monitor lights its face at 9.
+    store.set_number(_bus_key("monitor_light", node, side), 9)
     index: number = _record_index("monitor_config", side)
     if index < 0 {
         return
@@ -1926,6 +1953,30 @@ local _monitor(store: Store, node: number, side: number, grid: string, type: num
     store.set_list_item(key, at, "item", item_opt.unwrap())
     store.set_list_number(key, at, "damage", damage)
     store.set_list_number(key, at, "count", count)
+}
+
+# PartPanel, PartSemiDarkPanel and PartDarkPanel: coloured light sources. A panel is a report part
+# without a channel (AbstractPartPanel passes requireChannel false), so it draws one sixteenth of a
+# unit and lights its face while the grid is powered, at 15 rather than a monitor's 9. The port
+# records the light level and the brightness variant for the renderer, because a block state's light
+# level is drawn by the loader's renderer.
+local _panel(store: Store, node: number, side: number, type: number) {
+    store.set_number(_bus_key("panel_kind", node, side), type)
+    store.set_number(_bus_key("panel_light", node, side), 15)
+    store.set_number(_bus_key("panel_brightness", node, side), _panel_brightness(type))
+}
+
+# AbstractPartPanel.getBrightnessColor: the bright panel uses the colour's white variant, the dark
+# panel its medium variant, and the semi-dark panel averages the two. The port names the three as 0,
+# 1 and 2 so the renderer picks the variant from the part's colour.
+local _panel_brightness(type: number) number {
+    if type == 15 {
+        return 0
+    }
+    if type == 17 {
+        return 2
+    }
+    return 1
 }
 
 # PartTerminal and the crafting, pattern and interface terminals: a terminal is its GUI, and every
@@ -1955,14 +2006,15 @@ local _record_index(list: string, side: number) number {
 
 # PartInterface: a DualityInterface on a bus side. Its nine storage slots are a handler the network
 # inserts into and extracts from, and every tick it stocks each configured slot to the count its GUI
-# sets by pulling from the network, then pushes its slots into the machine the part faces. The
-# reference's patterns, crafting card and priority arms need the crafting CPU and an item-data model
-# the host does not have yet, and are recorded as deviations.
+# sets by pulling from the network. DualityInterface never pushes its stock into a neighbour: its
+# storage is an inventory the neighbour pulls from, and only crafted pattern results are pushed
+# (pushItemsOut over waitingToSend), so the part leaves the neighbour alone. The reference's patterns,
+# crafting card and priority arms need the crafting CPU and an item-data model the host does not have
+# yet, and are recorded as deviations.
 local _interface(store: Store, node: number, side: number, grid: string) {
     store.set_number(_bus_key("iface_present", node, side), 1)
     _iface_finish(store, node, side)
     _iface_plan(store, node, side, grid)
-    _iface_push(store, node, side)
 }
 
 # Uses the extractions the network answered: the amount goes into this interface's own slots.
@@ -2004,35 +2056,6 @@ local _iface_plan(store: Store, node: number, side: number, grid: string) {
             }
         }
         slot = slot + 1
-    }
-}
-
-# Pushes the interface's slots into the machine the part faces, one row a tick up to what the target
-# takes, which is DualityInterface.pushItemsOut for the part's single direction.
-local _iface_push(store: Store, node: number, side: number) {
-    target_opt: Option[BlockEntity] = _target(side)
-    if not target_opt.has() {
-        return
-    }
-    key: string = _bus_key("iface_slots", node, side)
-    if store.list_size(key) == 0 {
-        return
-    }
-    item_opt: Option[Item] = store.get_list_item(key, 0, "item")
-    if not item_opt.has() {
-        store.list_remove(key, 0)
-        return
-    }
-    damage: number = store.get_list_number(key, 0, "damage")
-    have: number = store.get_list_number(key, 0, "count")
-    took: number = target_opt.unwrap().insert_item_into_inventory(item_opt.unwrap(), damage, have, _opposite(side), false)
-    if took > 0 {
-        target_opt.unwrap().insert_item_into_inventory(item_opt.unwrap(), damage, took, _opposite(side), true)
-        if took < have {
-            store.set_list_number(key, 0, "count", have - took)
-        } else {
-            store.list_remove(key, 0)
-        }
     }
 }
 

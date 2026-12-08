@@ -46,14 +46,15 @@ export on_break(world: Level, x: number, y: number, z: number) {
 }
 
 # A right-click with a part adds it on the clicked side, or as the centre cable. A click with
-# anything else is declined, so the held item is used as usual. A click that would put a part where
-# one already sits is consumed and changes nothing, as canAddPart refuses the placement and the
-# reference's item returns without placing anything.
+# anything else is passed to the part on the clicked side, as PartCableBusContainer.onActivate
+# forwards it, and that part's screen opens when it has one the host can build. A click that would
+# put a part where one already sits is consumed and changes nothing, as canAddPart refuses the
+# placement and the reference's item returns without placing anything.
 export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, player: Player) {
     held: Option[Item] = player.get_held_item()
     code: number = _held_part(held)
     if code < 0 {
-        ctx.decline_use()
+        _open_part(ctx, world, x, y, z, player)
         return
     }
     entity_opt: Option[BlockEntity] = world.get_block_entity(x, y, z)
@@ -81,6 +82,76 @@ export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, 
     entity.set_saved_number("recheck", 1)
     entity.redraw()
     ctx.take_held_item()
+}
+
+# The screen of the part on the clicked side, if that part has one the host can build. A cable, a
+# monitor or a panel has no screen, and the terminal, the crafting terminal and the pattern terminal
+# lay their item list out as a scrolled view over a part inventory the host does not have yet, so
+# those decline and the click falls through. Every other screen gets its reference texture, its title at (8, 6) and the
+# player's inventory at the reference's own offsets; the machine's slot grid is phase two, because
+# the host's GUI builder has no entry that binds one.
+local _open_part(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, player: Player) {
+    entity_opt: Option[BlockEntity] = world.get_block_entity(x, y, z)
+    if not entity_opt.has() {
+        ctx.decline_use()
+        return
+    }
+    entity: BlockEntity = entity_opt.unwrap()
+    side: number = ctx.get_face()
+    type: number = -1
+    index: number = 0
+    while index < entity.get_saved_list_size("parts") {
+        if entity.get_saved_list_number("parts", index, "side") == side {
+            type = entity.get_saved_list_number("parts", index, "type")
+        }
+        index = index + 1
+    }
+    if type == 6 {
+        layout: GUI = gui(r"assets/grug/textures/gui/storagebus.png")
+        _part_frame(layout, "ME Storage Bus", 251)
+        layout.open(player, entity)
+    } else if type == 7 {
+        layout7: GUI = gui(r"assets/grug/textures/gui/bus.png")
+        _part_frame(layout7, "ME Import Bus", 184)
+        layout7.open(player, entity)
+    } else if type == 8 {
+        layout8: GUI = gui(r"assets/grug/textures/gui/bus.png")
+        _part_frame(layout8, "ME Export Bus", 184)
+        layout8.open(player, entity)
+    } else if type == 9 {
+        layout9: GUI = gui(r"assets/grug/textures/gui/lvlemitter.png")
+        _part_frame(layout9, "ME Level Emitter", 184)
+        layout9.open(player, entity)
+    } else if type == 12 {
+        layout12: GUI = gui(r"assets/grug/textures/gui/storagebus.png")
+        _part_frame(layout12, "Formation Plane", 251)
+        layout12.open(player, entity)
+    } else if type == 20 {
+        layout20: GUI = gui(r"assets/grug/textures/gui/interfaceterminal.png")
+        _part_frame(layout20, "Interface Terminal", 222)
+        layout20.open(player, entity)
+    } else if type == 21 {
+        layout21: GUI = gui(r"assets/grug/textures/gui/interface.png")
+        ink: Color = Color.rgb(64, 64, 64)
+        layout21.add_text("ME Interface", 8, 6, ink)
+        layout21.add_text("Config", 18, 24, ink)
+        layout21.add_text("Stored Items", 18, 73, ink)
+        layout21.add_text("Patterns", 8, 86, ink)
+        layout21.add_text("Inventory", 8, 118, ink)
+        layout21.add_player_inventory(8, 129, 8, 187)
+        layout21.open(player, entity)
+    } else {
+        ctx.decline_use()
+    }
+}
+
+# The frame every part screen shares: the title at (8, 6), the inventory label at (8, height - 93)
+# and the player's inventory at the reference's (8, height - 82) and (8, height - 24).
+local _part_frame(layout: GUI, title: string, height: number) {
+    ink: Color = Color.rgb(64, 64, 64)
+    layout.add_text(title, 8, 6, ink)
+    layout.add_text("Inventory", 8, height - 93, ink)
+    layout.add_player_inventory(8, height - 82, 8, height - 24)
 }
 
 # The part a held item places, packed as type times 32 plus its AEColor, or -1 for anything that is

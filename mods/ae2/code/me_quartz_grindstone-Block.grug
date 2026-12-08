@@ -9,3 +9,16 @@ export init(ctx: BlockInitContext) {
     # TileGrinder.getInternalInventory is 7.
     ctx.set_inventory_size(7)
 }
+
+# BlockGrinder.onActivated opens GUI_GRINDER: a 176 by 176 screen titled "Grindstone" with the
+# player's inventory at 8, 94. The crank and the two input slots are phase two, because the host's
+# GUI builder has no machine slot entry.
+export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, player: Player) {
+    layout: GUI = gui(r"assets/grug/textures/gui/grinder.png")
+    ink: Color = Color.rgb(64, 64, 64)
+    layout.add_text("Grindstone", 8, 6, ink)
+    layout.add_text("Inventory", 8, 83, ink)
+    layout.add_player_inventory(8, 94, 8, 152)
+    entity: BlockEntity = world.get_block_entity(x, y, z).unwrap()
+    layout.open(player, entity)
+}

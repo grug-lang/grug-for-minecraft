@@ -73,6 +73,21 @@ export placed(world: Level, x: number, y: number, z: number, placer: Player) {
     entity.redraw()
 }
 
+# BlockDrive.onActivated opens GUI_DRIVE: a 176 by 199 screen titled "ME Drive" with the
+# player's inventory at 8, 117. The host's GUI builder draws a fixed 176 by 166 panel and has no
+# entry that binds a machine's own slot grid, so the drive's ten cell slots are phase two; the
+# texture already draws their outlines. The layout carries the reference's positions, so the
+# phase-two size and slot entries only have to draw and bind them.
+export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, player: Player) {
+    layout: GUI = gui(r"assets/grug/textures/gui/drive.png")
+    ink: Color = Color.rgb(64, 64, 64)
+    layout.add_text("ME Drive", 8, 6, ink)
+    layout.add_text("Inventory", 8, 106, ink)
+    layout.add_player_inventory(8, 117, 8, 175)
+    entity: BlockEntity = world.get_block_entity(x, y, z).unwrap()
+    layout.open(player, entity)
+}
+
 local _at_key(dim: string, x: number, y: number, z: number) string {
     key: string = String.concat("node/", dim)
     key = String.concat(key, "/")

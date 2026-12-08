@@ -52,6 +52,20 @@ export shape(ctx: ShapeContext, world: Level, x: number, y: number, z: number) {
 # A broken chamber leaves the bridge and the network at once. Its pair side is released, its node is
 # marked dead, its position rows are removed and the graph is marked dirty, so a remote cluster's
 # paired answer turns false and the ring blocks beside it rescan to unformed.
+
+# BlockQuantumLinkChamber.onActivated opens GUI_QNB, which binds the chest texture: a 176 by 166
+# screen titled "Quantum Link Chamber" with the player's inventory at 8, 84. The singularity slot
+# is phase two, because the host's GUI builder has no machine slot entry.
+export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, player: Player) {
+    layout: GUI = gui(r"assets/grug/textures/gui/chest.png")
+    ink: Color = Color.rgb(64, 64, 64)
+    layout.add_text("Quantum Link Chamber", 8, 6, ink)
+    layout.add_text("Inventory", 8, 73, ink)
+    layout.add_player_inventory(8, 84, 8, 142)
+    entity: BlockEntity = world.get_block_entity(x, y, z).unwrap()
+    layout.open(player, entity)
+}
+
 local _clear_rings(world: Level, entity: BlockEntity, plane: number) {
     cx: number = entity.get_saved_number("centre_x")
     cy: number = entity.get_saved_number("centre_y")

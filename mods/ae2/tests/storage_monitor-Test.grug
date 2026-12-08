@@ -46,6 +46,7 @@ export tick(ctx: TestTickContext) {
             ctx.assert(store.get_list_number(display, 0, "count") == 8, "The monitor should show the eight planks in the network.")
             ctx.assert(store.get_number(_key("monitor_kind", node, 3)) == 13, "The part should be a storage monitor.")
             ctx.assert(store.get_number(_key("monitor_kind", node, 2)) == 14, "The second part should be a conversion monitor.")
+            ctx.assert(store.get_number(_key("monitor_light", node, 3)) == 9, "A powered monitor should light at 9.")
             ctx.assert(store.list_size(_key("monitor", node, 2)) == 1, "The conversion monitor should show its stack too.")
             drive2: BlockEntity = level.get_block_entity(x + 1, y + 1, z).unwrap()
             bag2: Store = drive2.get_item_stack_in_slot(0).unwrap().get_data()
