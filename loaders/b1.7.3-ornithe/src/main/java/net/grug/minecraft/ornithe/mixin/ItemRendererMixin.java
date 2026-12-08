@@ -4,7 +4,6 @@ import net.grug.minecraft.ornithe.client.GrugModelRenderer;
 import net.grug.minecraft.ornithe.client.GrugSheets;
 import net.minecraft.block.Block;
 import net.minecraft.client.render.TextRenderer;
-import net.minecraft.client.render.entity.EntityRenderer;
 import net.minecraft.client.render.entity.ItemRenderer;
 import net.minecraft.client.render.texture.TextureManager;
 import net.minecraft.entity.ItemEntity;
@@ -89,7 +88,7 @@ public class ItemRendererMixin {
                             target =
                                     "Lnet/minecraft/client/render/entity/ItemRenderer;bindTexture(Ljava/lang/String;)V"))
     private void grug$groundItemSheet(
-            EntityRenderer renderer,
+            ItemRenderer renderer,
             String path,
             ItemEntity entity,
             double x,
