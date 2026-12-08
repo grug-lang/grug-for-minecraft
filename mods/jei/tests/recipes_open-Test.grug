@@ -46,6 +46,10 @@ export tick(ctx: TestTickContext) {
             # This loader draws no overlays; the deviation is in about.json.
             return
         }
+        if me.on_dedicated_server() {
+            # The parked cursor is a client's own pointer, and the server's test cannot move it.
+            return
+        }
         ctx.close_screen()
         ctx.not_done()
         return
