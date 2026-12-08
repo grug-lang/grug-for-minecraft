@@ -1,1 +1,35 @@
-# Portable Cell: ToolPortableCell, a powered tool. Its power, right-click use and GUI need item data and item use, which land in a later wave.
+# Portable Cell: ToolPortableCell, a powered tool. The battery, the cell arithmetic and the network
+# insertion are the storage-cell work that a later wave adds; this file lands the right-click and the
+# screen it opens. The screen is GuiMEPortableCell, a GuiMEMonitorable with a cap of three rows, so its
+# panel is 185 wide and 115 + rows * 18 tall, its title is "Portable Cell" at (8, 6) and its player
+# inventory sits at the reference's (8, ySize - 83) and (8, ySize - 25). The rows it shows are the
+# stack's own data rows, which the drive and the chest write in the same format, published into the
+# mod's store under "portable/<player>": GUI.add_item_view reads a mod store list, and an Item is not
+# a block entity, so its data cannot be named by the view directly. The screen is per player because
+# the key carries the player's name; a use rebuilds it from the stack in the hand, which is the stack
+# the screen belongs to. The reference's power drain and its search and sort buttons stay deviations.
+export use(ctx: ItemUseContext, player: Player, stack: ItemStack) {
+    store: Store = ctx.get_store()
+    bag: Store = stack.get_data()
+    key: string = String.concat("portable/", player.get_name())
+    store.remove(key)
+    index: number = 0
+    while index < bag.list_size("rows") {
+        item_opt: Option[Item] = bag.get_list_item("rows", index, "item")
+        if item_opt.has() {
+            row: number = store.list_append(key)
+            store.set_list_item(key, row, "item", item_opt.unwrap())
+            store.set_list_number(key, row, "damage", bag.get_list_number("rows", index, "damage"))
+            store.set_list_number(key, row, "count", bag.get_list_number("rows", index, "count"))
+        }
+        index = index + 1
+    }
+    layout: GUI = gui(r"assets/grug/textures/gui/terminal.png")
+    layout.set_terminal_size(185, 115, 0, 3)
+    ink: Color = Color.rgb(64, 64, 64)
+    layout.add_text("Portable Cell", 8, 6, ink)
+    layout.add_text("Inventory", 8, -93, ink)
+    layout.add_player_inventory(8, -83, 8, -25)
+    layout.add_item_view(key, 9, 18, 9)
+    layout.open_item(player, stack)
+}
