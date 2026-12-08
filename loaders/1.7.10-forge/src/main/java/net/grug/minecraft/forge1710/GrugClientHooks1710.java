@@ -48,7 +48,7 @@ import java.lang.reflect.Method;
  *
  * <p>Everything that names a client-only class lives in this class, {@link Forge1710ClientAdapter}
  * and {@link GrugEmptyScreen1710}, so {@link Forge1710Adapter} and {@link GrugServerRun1710} stay
- * loadable on a dedicated server, whose jar carries no {@code net.minecraft.client} package.
+ * loadable on a dedicated server, where the game's client classes do not exist.
  */
 public final class GrugClientHooks1710 {
 

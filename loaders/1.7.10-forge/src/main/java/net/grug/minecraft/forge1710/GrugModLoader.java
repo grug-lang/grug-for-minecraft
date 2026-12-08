@@ -36,9 +36,9 @@ public class GrugModLoader {
 
         FMLLog.info("[grug] Starting the 1.7.10 Forge layer in %s", gameDir);
 
-        // The client's adapter answers with the game's own client classes, so it is reached through
-        // a method whose signature is the shared interface: a dedicated server, whose jar carries
-        // no client package, verifies this branch without loading any of them.
+        // The client's adapter names the game's own client classes, so it is reached through a
+        // method whose signature is the shared interface: the game's dedicated server has none of
+        // those classes, and only the client branch ever runs this call.
         GrugCore.initialize(
                 client ? GrugClientHooks1710.adapter() : new Forge1710Adapter(),
                 modApiJson,

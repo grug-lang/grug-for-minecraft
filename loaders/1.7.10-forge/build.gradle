@@ -412,12 +412,9 @@ tasks.register('runClient', Exec) {
     // plain runClient just launches the game to play. A reference run points GRUG_MODS_DIR at a
     // harness-only directory so no grug port loads; a normal dev run uses the repository's mods.
     environment 'GRUG_MODS_DIR', System.getenv('GRUG_MODS_DIR') ?: modsDir.absolutePath
-    // The suite cannot run until the adapter's methods land with the port that needs each one, so a
-    // CI run stops as soon as grug has compiled the mods. Run-loader.sh reads the line it prints and
-    // reports a boot-only pass; remove this with the first port (#2438).
-    if (System.getenv('GRUG_CI') == 'true') {
-        environment 'GRUG_CI_BOOT_ONLY', '1'
-    }
+    // A CI run runs the tests this client's adapter answers: run-loader.sh's GRUG_CI_TESTS narrows
+    // the suite to them, so nothing forces a boot-only pass here (#3039). A leg that only proves
+    // the boot sets GRUG_CI_BOOT_ONLY itself, as the workflow's boot-only jobs do.
     doFirst {
         def assetsDir = System.getenv('GRUG_ASSETS_DIR')
         def assets = (assetsDir != null && !assetsDir.isEmpty())
@@ -430,8 +427,8 @@ tasks.register('runClient', Exec) {
 // The installed leg's launch: the universal jar run-loader.sh put in the production game directory's
 // mods/ is the only mod, and no GRUG_MODS_DIR is set, so grug has to find, extract and load its
 // bundled mods the way it does in a player's game. The client launch above is reused on a fresh game
-// directory, with no assets staged: a boot-only run stops before the game reads them, as the
-// development client's empty run/assets shows.
+// directory with an empty assets tree: 1.7.10's client jar carries vanilla's own assets, so the
+// classpath pack serves the textures a frame draws, and the directory only has to exist.
 tasks.register('runProduction', Exec) {
     description = 'Launches the universal jar alone in a production-style 1.7.10 client on Java 8.'
     dependsOn 'prepareMinecraft', 'extractNatives'
