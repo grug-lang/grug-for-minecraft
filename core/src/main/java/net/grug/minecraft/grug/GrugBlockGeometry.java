@@ -94,6 +94,9 @@ public final class GrugBlockGeometry {
      * pass uses; a loader that did not ask it declares here instead, so every loader asks exactly
      * once per frame.
      *
+     * @param entity the block entity the pass is for, which is what a kept answer must belong to: a
+     *     handle can be reused by a new entity after its owner is removed, and the new entity must
+     *     declare for itself rather than draw inside the dead one's volume
      * @param boundsFnId the id of the {@code render_bounds} export, or {@link
      *     Grug#INVALID_GRUG_EXPORT_FN_ID} when the script has none, which declares nothing
      * @param blockX the block's world position, which moves the declared union into the world
@@ -108,6 +111,7 @@ public final class GrugBlockGeometry {
                     + " GrugRenderBoundsTest, and the cull itself is the game test")
     public static GrugFrameGeometry drawFrame(
             long entityHandle,
+            Object entity,
             long boundsFnId,
             long frameRenderFnId,
             double partialTick,
@@ -119,8 +123,8 @@ public final class GrugBlockGeometry {
         GrugStateLock.lock();
         try {
             GrugRenderBounds.Box union;
-            if (GrugRenderPass.hasKeptBounds(entityHandle)) {
-                union = GrugRenderPass.takeKeptBounds();
+            if (GrugRenderPass.hasKeptBounds(entityHandle, entity)) {
+                union = GrugRenderPass.takeKeptBounds(entity);
             } else {
                 union = runBoundsPass(entityHandle, boundsFnId, blockX, blockY, blockZ);
             }
@@ -155,14 +159,22 @@ public final class GrugBlockGeometry {
      * while any part of the declared volume is in view. The answer is kept for the frame pass the
      * game runs right after its cull, so one frame asks the declaration once and both the cull and
      * the pass read that answer.
+     *
+     * @param entity the block entity that declared it, kept beside the handle so a new entity that
+     *     reuses the handle cannot take the dead entity's answer
      */
     public static GrugRenderBounds.Box renderBounds(
-            long entityHandle, long boundsFnId, double blockX, double blockY, double blockZ) {
+            long entityHandle,
+            Object entity,
+            long boundsFnId,
+            double blockX,
+            double blockY,
+            double blockZ) {
         GrugStateLock.lock();
         try {
             GrugRenderBounds.Box union =
                     runBoundsPass(entityHandle, boundsFnId, blockX, blockY, blockZ);
-            GrugRenderPass.keepBounds(entityHandle, union);
+            GrugRenderPass.keepBounds(entityHandle, entity, union);
             return union;
         } finally {
             GrugStateLock.unlock();

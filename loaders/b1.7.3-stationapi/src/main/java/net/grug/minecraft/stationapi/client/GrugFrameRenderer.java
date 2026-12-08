@@ -113,6 +113,7 @@ public class GrugFrameRenderer extends BlockEntityRenderer {
             geometry =
                     GrugBlockGeometry.drawFrame(
                             grugBlockEntity.getGrugEntityHandle(),
+                            grugBlockEntity,
                             grugBlockEntity.getBoundsFnId(),
                             grugBlockEntity.getFrameRenderFnId(),
                             tickDelta,

@@ -98,8 +98,14 @@ public final class GrugRenderPass {
     // worker thread and would drop an answer the render thread is about to read. The entity's next
     // cull replaces a stale answer from a frame whose pass was skipped, which is what keeps a kept
     // answer from being read a frame late.
+    //
+    // The entity object is kept beside the handle because the handle is not the entity: a removed
+    // entity's handle can be reused by a new one, and a box kept for the dead entity must not be
+    // drawn inside by its successor. A strong reference for the length of one frame is fine, and
+    // the take requires it, so a reused handle finds no answer of its own and declares again.
     private static boolean keptBounds = false;
     private static long keptBoundsHandle = 0;
+    private static Object keptBoundsEntity = null;
     private static GrugRenderBounds.Box keptBoundsUnion = null;
 
     /**
@@ -292,23 +298,30 @@ public final class GrugRenderPass {
      *
      * <p>Nothing here locks: the caller holds {@link GrugStateLock} for the declaration and for the
      * pass, so the answer cannot move between them.
+     *
+     * @param entity the block entity that declared it. The handle alone is not enough: a removed
+     *     entity's handle can be reused, and its successor must not take this answer. The object is
+     *     held until the answer is taken or replaced, which is at most one frame.
      */
-    public static void keepBounds(long entityHandle, GrugRenderBounds.Box union) {
+    public static void keepBounds(long entityHandle, Object entity, GrugRenderBounds.Box union) {
         keptBounds = true;
         keptBoundsHandle = entityHandle;
+        keptBoundsEntity = entity;
         keptBoundsUnion = union;
     }
 
     /**
-     * Whether the frame pass about to run for {@code entityHandle} can reuse the answer this
-     * frame's cull kept, rather than asking {@code render_bounds()} again.
+     * Whether the frame pass about to run for {@code entity} can reuse the answer this frame's cull
+     * kept, rather than asking {@code render_bounds()} again.
      *
      * <p>An answer kept for another entity is dropped here: the game asks one entity's cull
      * immediately before rendering that entity, so a kept answer belongs to the frame pass that
-     * comes next, and a pass for a different entity declares its own.
+     * comes next, and a pass for a different entity declares its own. The entity is compared by
+     * identity as well as by handle, because a removed entity's handle can be reused and the new
+     * entity has declared nothing.
      */
-    public static boolean hasKeptBounds(long entityHandle) {
-        if (keptBounds && keptBoundsHandle == entityHandle) {
+    public static boolean hasKeptBounds(long entityHandle, Object entity) {
+        if (keptBounds && keptBoundsHandle == entityHandle && keptBoundsEntity == entity) {
             return true;
         }
         clearKeptBounds();
@@ -322,10 +335,16 @@ public final class GrugRenderPass {
      * <p>Taking is separate from {@link #hasKeptBounds} so the caller can declare when nothing was
      * kept without handing this class a callback: the caller is what asks {@code render_bounds()},
      * and it does so only on the arm where no answer waits.
+     *
+     * @param entity the block entity the pass is for, which must be the instance that kept the
+     *     answer. A reused handle therefore cannot take the dead entity's box even if the caller
+     *     skipped {@link #hasKeptBounds}.
      */
-    public static GrugRenderBounds.Box takeKeptBounds() {
-        if (!keptBounds) {
-            throw Grug.fatal("A kept render bounds answer was taken while none was kept.");
+    public static GrugRenderBounds.Box takeKeptBounds(Object entity) {
+        if (!keptBounds || keptBoundsEntity != entity) {
+            throw Grug.fatal(
+                    "A kept render bounds answer was taken for another entity or while none was"
+                            + " kept.");
         }
         GrugRenderBounds.Box union = keptBoundsUnion;
         clearKeptBounds();
@@ -335,6 +354,7 @@ public final class GrugRenderPass {
     private static void clearKeptBounds() {
         keptBounds = false;
         keptBoundsHandle = 0;
+        keptBoundsEntity = null;
         keptBoundsUnion = null;
     }
 

@@ -110,6 +110,7 @@ public class GrugBlockEntityRenderer implements BlockEntityRenderer<GrugBlockEnt
             geometry =
                     GrugBlockGeometry.drawFrame(
                             blockEntity.getGrugEntityHandle(),
+                            blockEntity,
                             blockEntity.getBoundsFnId(),
                             blockEntity.getFrameRenderFnId(),
                             partialTick,

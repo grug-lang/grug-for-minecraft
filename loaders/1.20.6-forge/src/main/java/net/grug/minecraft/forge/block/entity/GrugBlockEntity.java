@@ -289,6 +289,7 @@ public class GrugBlockEntity extends BlockEntity
         GrugRenderBounds.Box box =
                 GrugBlockGeometry.renderBounds(
                         getGrugEntityHandle(),
+                        this,
                         getBoundsFnId(),
                         worldPosition.getX(),
                         worldPosition.getY(),
