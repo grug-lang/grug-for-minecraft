@@ -139,7 +139,12 @@ UNMASKED_DESCRIPTOR = b"GrugGeneratxd;"
 #   where they can be, in GrugRecipeTree and GrugTags.
 # - Render/resource glue only runs through the loader's own resource and GUI APIs, which a headless
 #   CI cannot drive without a per-loader test harness. The testable logic behind them lives in
-#   net.grug.* helpers (GrugResourceIndex, GrugGuiBuilder, GrugFaceTextures) which stay measured.
+#   net.grug.* helpers (GrugResourceIndex, GrugGuiBuilder, GrugFaceTextures, and for the grug sheets
+#   GrugSheetTile, GrugSpriteSlots, GrugSpriteSharing and GrugItemTextures) which stay measured.
+#   GrugSheets is the glue that replaced GrugStaticTexture on Alpha and Beta in #3035: it uploads a
+#   sheet through the texture manager and binds it per face and icon, and its defensive arms (a
+#   sprite whose sheet was never uploaded, a texture manager read before the first reload) are
+#   unreachable in a passing run.
 EXCLUDED_CLASSES = {
     "GenericHostFunctions",
     "MinecraftMixin",
@@ -207,6 +212,11 @@ EXCLUDED_CLASSES = {
     "StationGuiHelper",
     "GrugCraftingInventory",
     "GrugStaticTexture",
+    # The shared Ornithe sheets' renderer glue (#3035). Alpha and Beta upload the sheet and bind it
+    # per face and icon here; what a sheet holds and which one a sprite takes is measured in
+    # GrugSheetTile, GrugSpriteSlots, GrugSpriteSharing and GrugItemTextures. GrugStaticTexture
+    # stays above for 1.2.5, which still ships its own copy.
+    "GrugSheets",
     # The three mixins a capture run freezes through (#1771): a mixin's methods are copied into its
     # target and never instrumented, like every other mixin named here. What they call
     # (GrugFrozenAnimations, GrugFrozenTextures) stays measured, because a capture run's boot runs it.
