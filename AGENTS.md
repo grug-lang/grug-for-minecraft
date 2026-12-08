@@ -280,7 +280,10 @@ build batch with `./gradlew --stop` in that loader's directory.
   The 258 branch dispatches of one week held 15% of the pool and 275 of 1,660 runner job-hours against
   the 20 slots of the time (#1535), so a dispatch that needs more says in its issue which jobs and
   why, and only a branch verification dispatch, an accept dispatch and a release dispatch may run the
-  full pipeline, because their verdict is the pipeline itself. A measurement whose
+  full pipeline, because their verdict is the pipeline itself. `dispatch-build.py` enforces that:
+  it reads the ref's `build.yml` and refuses a branch dispatch that disables no job, unless the
+  dispatch is an accept dispatch or passes `--full` before the ref for a branch verification
+  dispatch, and an unreadable `build.yml` allows the dispatch and says why. A measurement whose
   question names one loader uses the same branch with `-f repeats=`, because the repeat needs that
   loader's jobs and not the other four's: the three 10-repeat #1580 a1 probes each ran 54 jobs and
   about 180 runner minutes, where three jobs a session would have answered the same question. A
@@ -343,10 +346,11 @@ build batch with `./gradlew --stop` in that loader's directory.
   missed release, not a routine Sunday.
 - Build's concurrency cancels an older run of the same ref, except on `main`. To run several
   variants at once, push the same commit to throwaway branches and dispatch each; delete them when
-  done. A dispatch goes through `.github/scripts/dispatch-build.py <ref> [args]`, which refuses while
-  that ref has a queued or running `push` or `workflow_dispatch` run, the two that share its
-  concurrency group, because the concurrency cancels one of the two and neither produces a verdict,
-  while a pull request's run and a run on `main` are groups of their own and do not block it. On
+  done. A dispatch goes through `.github/scripts/dispatch-build.py [--full] <ref> [args]`, which
+  refuses while that ref has a queued or running `push` or `workflow_dispatch` run, the two that
+  share its concurrency group, because the concurrency cancels one of the two and neither produces a
+  verdict, while a pull request's run and a run on `main` are groups of their own and do not block
+  it, and also refuses a branch dispatch that would run the full pipeline (above). On
   2026-11-28 six of ten dispatches were cancelled, 1,060.6 of 1,503.9 dispatch minutes, and five
   dispatches of one branch spent 689.5 between them for nothing. A push cancels the same way: three
   push supersessions on 2026-11-29 spent 219.7 job minutes, 7.2 % of that window, so a subagent
@@ -424,10 +428,13 @@ not left in the tree to be rerun again.
   Sunday release has to be green. A later push that goes green does not close a flake: a rerun that
   passes is not a fix, and the flake is still in the tree, so its occurrence goes in the tracking
   issue and its fix lands in its own pull request even when `main` is green again.
-- A branch that reds on the same capture twice stops and explains that capture before it pushes again:
+- A branch that reds the same job twice stops and names the cause before it pushes again:
   `smoketest-arms-2381-2384` pushed through five identical `room_light` reds, 1 of 230,400 pixels
   against `a1.1.2_01-ornithe.png`, and spent 1,011.3 runner minutes on them on 2026-12-07. Name the
-  pixel, fix it, or accept the golden, then push once.
+  pixel, fix it, or accept the golden, then push once. On 2026-12-08 six branches held 275 of the
+  331 red jobs over 3 to 8 pull request runs each, and the 39 red runs cost 5,838.1 minutes, 20.6%
+  of the day; a branch that would rather iterate than diagnose spends a 150 to 260 minute run on
+  each answer.
 - A proof is dispatched only on a pull request head whose own run is green, and a failed proof arm is
   rerun only after its failing leg's log has been read and the cause named. On 2026-11-13 five of the
   ten red dispatches were the branch's own new code before it measured, and the rule that a subagent
