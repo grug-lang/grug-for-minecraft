@@ -3,10 +3,14 @@
 # a valid declaration runs the frame, and declaring nothing skips it, so the capture comes back to
 # the one before. The arms are the block's own volume, a union of two boxes, an inverted pair on each
 # axis, a corner that is not finite, and a good box followed by a refused one, which keeps the good
-# one. The box is drawn where coverage_frame_box draws its own, right in front of the camera, so the
-# two captures differ by far more than the 3 percent the assertion asks for. The coverage_bounds
-# block entity declares a render_bounds export, so every loader has to answer the declaration before
-# its frame pass; on the smoketest any declared volume is in view.
+# one. A refused declaration is a host-function error, which the game reports through the frame pass
+# a capture runs and the smoketest contains, so only the smoketest runs the refused arms (3 to 7).
+# The game runs the three arms a capture can show (1, 0 and 2), and core's GrugRenderPassTest and
+# HostFunctionsRenderContextTest measure the refusals. See coverage_bad_draw. The box is drawn where
+# coverage_frame_box draws its own, right in front of the camera, so the two captures differ by far
+# more than the 3 percent the assertion asks for. The coverage_bounds block entity declares a
+# render_bounds export, so every loader has to answer the declaration before its frame pass; on the
+# smoketest any declared volume is in view.
 frame_block: Option[BlockEntity] = Option.new()
 before: Option[Screenshot] = Option.new()
 
@@ -58,8 +62,17 @@ export tick(ctx: TestTickContext) {
                 mode = 0
                 expect_change = false
             } else if next == 3 {
-                mode = 3
-                expect_change = false
+                # Only the smoketest runs the refused corners: the game reports a refusal through
+                # the frame pass a capture runs, so the test would stop with it. See the top of this
+                # file. The game's last arm is the union, which draws.
+                if me.loader_name() == "smoketest" {
+                    mode = 3
+                    expect_change = false
+                } else {
+                    next = 8
+                    mode = 2
+                    expect_change = true
+                }
             } else if next == 4 {
                 mode = 4
                 expect_change = false
