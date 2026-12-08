@@ -32,6 +32,8 @@ import io
 import lzma
 import subprocess
 import sys
+import time
+import urllib.error
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -49,9 +51,17 @@ SERVER_URL = (
 )
 SERVER_SHA1 = "952438ac4e01b4d115c5fc38f891710c4941df29"
 FORGE_MAVEN = "https://maven.minecraftforge.net"
+# Maven Central's mirror, which the Gradle build already asks before Central for the groups it
+# knows (#1453): a 429 from Central on a shared runner IP failed one installed run (#2438).
 SPECIAL_SOURCE_URL = (
-    "https://repo1.maven.org/maven2/net/md-5/SpecialSource/1.11.4/SpecialSource-1.11.4-shaded.jar"
+    "https://maven-central.storage-download.googleapis.com/maven2/"
+    "net/md-5/SpecialSource/1.11.4/SpecialSource-1.11.4-shaded.jar"
 )
+# A shared runner IP draws 429s and transient 5xx from every artifact host, and the installed leg's
+# launch has only one chance at this download, so a transient refusal is retried rather than failing
+# the job. A permanent answer (404, a bad checksum) still fails at once.
+DOWNLOAD_ATTEMPTS = 4
+RETRYABLE_STATUS = {429, 500, 502, 503, 504}
 
 
 def log(message: str) -> None:
@@ -71,12 +81,32 @@ def download(url: str, destination: Path, minimum: int, sha1: str | None = None)
     log(f"Downloading {url}")
     partial = destination.with_suffix(destination.suffix + ".part")
     request = urllib.request.Request(url, headers={"User-Agent": "grug-loader-build/1.0"})
-    with urllib.request.urlopen(request, timeout=120) as response, partial.open("wb") as out:
-        while True:
-            chunk = response.read(1 << 20)
-            if not chunk:
-                break
-            out.write(chunk)
+    for attempt in range(1, DOWNLOAD_ATTEMPTS + 1):
+        try:
+            with (
+                urllib.request.urlopen(request, timeout=120) as response,
+                partial.open("wb") as out,
+            ):
+                while True:
+                    chunk = response.read(1 << 20)
+                    if not chunk:
+                        break
+                    out.write(chunk)
+            break
+        except urllib.error.HTTPError as error:
+            if error.code not in RETRYABLE_STATUS or attempt == DOWNLOAD_ATTEMPTS:
+                raise SystemExit(f"{url} answered {error.code}: {error.reason}") from error
+            reason = f"HTTP {error.code}"
+        except (urllib.error.URLError, TimeoutError, ConnectionError) as error:
+            if attempt == DOWNLOAD_ATTEMPTS:
+                raise SystemExit(f"{url} could not be read: {error}") from error
+            reason = str(error)
+        partial.unlink(missing_ok=True)
+        delay = 5 * attempt
+        log(
+            f"{url} failed ({reason}); retrying in {delay}s (attempt {attempt} of {DOWNLOAD_ATTEMPTS})"
+        )
+        time.sleep(delay)
     size = partial.stat().st_size
     if size < minimum:
         partial.unlink()

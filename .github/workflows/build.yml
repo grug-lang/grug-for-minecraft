@@ -769,7 +769,7 @@ jobs:
       - name: Test the grug adapter generator
         run: python3 core/test_generate.py
 
-      # The canonical vanilla block name table is what makes a block name mean one block on all five
+      # The canonical vanilla block name table is what makes a block name mean one block on all six
       # loaders. Checked on its own because a bad row would otherwise only show up as a wrong block
       # in a game run.
       - name: Check the vanilla block name table
@@ -956,7 +956,7 @@ jobs:
     # A pull request builds only the layers coverage reads (#169), and none when no Ornithe leg runs,
     # since GitHub refuses an empty matrix. It builds every loader's layer when its installed matrix
     # is not empty (#2118): the universal jar it assembles is checked against every loaders/
-    # directory, so even a one-loader installed job needs all five layers. A pull request the
+    # directory, so even a one-loader installed job needs all six layers. A pull request the
     # coexistence trigger selects (#2403) builds this loader's layer instead, which that leg
     # assembles its own jar from.
     if: needs.discover.outputs.layer != '[]' && needs.discover.outputs.no-tests != 'true'
@@ -1009,7 +1009,7 @@ jobs:
       contents: read
       actions: write
     runs-on: ubuntu-24.04
-    # The game's own cap is 2100 s on 1.20.6-forge and 1200 s on the other four, so a single pass
+    # The game's own cap is 2100 s on 1.20.6-forge and 1200 s on the other five, so a single pass
     # needs more than the 900 s this wall used to give it. A single pass now runs up to three
     # launches: the suite, and the restart proof's two (#2145), which a buildguide selection adds on
     # every loader. The build before the first launch has a 600 s cap of its own, and each launch
@@ -1136,7 +1136,7 @@ jobs:
           # load rather than one test or the slow frames of #2012. 2100s is 16% over that attempt's
           # extrapolated 1810s and 58% over the green suite, and with the restart proof's two 600s
           # caps and the measured 150s of setup, build and upload it stays inside the job's 60
-          # minutes; the other four keep 1200s, which is 2.7 to 6.5 times the whole suite each
+          # minutes; the other five keep 1200s, which is 2.7 to 6.5 times the whole suite each
           # measured on that run. The slowest loader measured under 190s of game time when the cap
           # was 300s, and 1.2.5 took about 150s per pass in the repeats runs of #583 (1068s for
           # twenty passes when #291 measured it, before the suite grew), so twenty-six passes get
@@ -1995,7 +1995,7 @@ jobs:
         run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} .github/scripts/cancel-red.py --own-job "${{ github.job }}"
 
   # Loaders on Windows (#530, #531): a1.1.2_01-ornithe, whose Windows setup is least like the others,
-  # and the other four, so the DLL, JNI, and core's Windows paths are exercised by a game that really
+  # and the other five, so the DLL, JNI, and core's Windows paths are exercised by a game that really
   # starts, in each loader's own adapter. It runs on a dispatch, the full run a release needs, and on a
   # push only for a loader the push adds (#632): a change that boots on Linux cannot fail to boot on
   # Windows without failing on Linux first. A verification dispatch that names a base runs it only
@@ -2041,8 +2041,8 @@ jobs:
         run: echo "JAVA_HOME=${{ steps.java21.outputs.path }}" >> "$GITHUB_ENV"
 
       # The loader's dependencies, kept as the Linux jobs keep them (see
-      # .github/actions/setup-loader-build): cache: gradle above is one entry for the five loaders of
-      # this matrix, written by whichever leg finishes first, so four of five legs restored an entry
+      # .github/actions/setup-loader-build): cache: gradle above is one entry for the six loaders of
+      # this matrix, written by whichever leg finishes first, so five of six legs restored an entry
       # without their dependencies and fetched them, repo.legacyfabric.net's LWJGL among them (#643).
       # Only this leg's files, as in the action, so an edit confined to another loader leaves this
       # leg's entry alone (#699).
@@ -2195,9 +2195,9 @@ jobs:
           distribution: temurin
           java-version: 21
 
-      # 1.2.5 boots its game on Java 8 through GRUG_JAVA8, as in the Linux jobs, and JAVA_HOME goes
-      # back to 21 for the Gradle 9 wrapper.
-      - name: Set up JDK 8 (1.2.5-forge only)
+      # 1.2.5 and 1.7.10 boot their games on Java 8 through GRUG_JAVA8, as in the Linux jobs, and
+      # JAVA_HOME goes back to 21 for the Gradle 9 wrapper.
+      - name: Set up JDK 8 (Java 8 games only)
         if: matrix.dir == '1.2.5-forge' || matrix.dir == '1.7.10-forge'
         id: java8
         uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
@@ -2205,7 +2205,7 @@ jobs:
           distribution: temurin
           java-version: 8
 
-      - name: Restore JDK 21 for Gradle (1.2.5-forge only)
+      - name: Restore JDK 21 for Gradle (Java 8 games only)
         if: matrix.dir == '1.2.5-forge' || matrix.dir == '1.7.10-forge'
         shell: bash
         run: echo "JAVA_HOME=${{ steps.java21.outputs.path }}" >> "$GITHUB_ENV"
@@ -2216,10 +2216,10 @@ jobs:
           name: grug-universal
           path: universal
 
-      # 1.20.6 and 1.2.5 open their window before grug loads, so unlike the other loaders they need
-      # an OpenGL. The runner has no GPU, and the OpenGL Windows itself provides cannot give LWJGL
-      # an accelerated pixel format (1.2.5 without it dies with "Pixel format not accelerated", 1.20.6
-      # hangs opening its window). Mesa's llvmpipe renders in software; it is registered as the
+      # 1.20.6, 1.7.10 and 1.2.5 open their window before grug loads, so unlike the other loaders
+      # they need an OpenGL. The runner has no GPU, and the OpenGL Windows itself provides cannot give
+      # LWJGL an accelerated pixel format (1.2.5 without it dies with "Pixel format not accelerated",
+      # 1.20.6 hangs opening its window). Mesa's llvmpipe renders in software; it is registered as the
       # OpenGL driver with its own system-wide deploy script (unattended mode, choice 1), because
       # LWJGL asks GDI, which goes to the registered driver. Pinned like every other version here.
       - name: Install software OpenGL (loaders that open a window first)
@@ -2435,7 +2435,7 @@ jobs:
     runs-on: ubuntu-24.04
     # Both script limits can run in full now that the install has its own: up to 600 s of install
     # (GRUG_CI_INSTALL_TIMEOUT) and then the game's 2100 s on 1.20.6-forge and 1200 s on the other
-    # four, plus the job's setup, so the 45 minutes those two take leave 5 minutes of slack in this
+    # five, plus the job's setup, so the 45 minutes those two take leave 5 minutes of slack in this
     # wall.
     timeout-minutes: 50
     strategy:
@@ -2700,7 +2700,7 @@ jobs:
           path: universal
 
       # A pull request runs this leg from the parts its own code produced: the universal job is
-      # skipped when no installed job runs (#2118) and the other four layers would prove nothing
+      # skipped when no installed job runs (#2118) and the other five layers would prove nothing
       # about this game, so this leg assembles the jar for 1.20.6-forge alone. assemble takes any
       # set of layers; only check demands one per loaders/ directory, and this leg never runs it.
       - name: Download core's release jar and the 1.20.6-forge layer

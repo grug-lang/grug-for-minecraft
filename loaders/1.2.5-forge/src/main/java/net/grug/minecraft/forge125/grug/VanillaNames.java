@@ -13,7 +13,7 @@ import net.grug.minecraft.grug.GrugVanillaIds;
  *
  * <p>This is 1.2.5's own naming and nothing more. Turning a canonical name a mod wrote into the
  * name this game knows a block by, and this game's name back into the canonical one, is {@code
- * GrugVanillaBlocks}' job, so that the same table covers all five loaders. See #58.
+ * GrugVanillaBlocks}' job, so that the same table covers all six loaders. See #58.
  */
 public final class VanillaNames {
 
