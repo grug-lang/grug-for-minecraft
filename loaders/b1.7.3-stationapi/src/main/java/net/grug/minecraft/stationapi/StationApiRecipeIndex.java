@@ -60,12 +60,9 @@ final class StationApiRecipeIndex {
         for (Object entryObj :
                 ((Map<?, ?>) SmeltingRecipeManager.getInstance().getRecipes()).entrySet()) {
             Map.Entry<?, ?> entry = (Map.Entry<?, ?>) entryObj;
-            int id = ((Number) entry.getKey()).intValue();
-            builder.cooking(
-                    GrugRecipeStacks.ingredient(Item.ITEMS, id),
-                    stackOf((ItemStack) entry.getValue()),
-                    null,
-                    COOK_TIME);
+            List<List<GrugRecipeStacks.Stack>> inputs = new ArrayList<>();
+            inputs.add(ingredients(entry.getKey()));
+            builder.cooking(inputs, stackOf((ItemStack) entry.getValue()), null, COOK_TIME);
         }
 
         builder.category("fuel", "gui.jei.category.fuel");
@@ -78,6 +75,56 @@ final class StationApiRecipeIndex {
             builder.fuelIfBurning(item, furnace.grug$getFuelTime(new ItemStack(item)));
         }
         return builder.build();
+    }
+
+    /**
+     * The items one smelting map key names, read against the game's own item table.
+     *
+     * <p>The map is keyed three ways. {@code SmeltingRecipeManager} itself keys an integer id, and
+     * StationAPI's {@code SmeltingRegistry} keys the stack or the tag a mod registered, which is
+     * what {@code JsonRecipeParserInit.parseSmelting} adds for a datapack or mod recipe. Reading
+     * every key as a number crashed the whole book on a JSON smelting recipe (#3048), so a key that
+     * names no ingredient here names none and its entry is skipped.
+     */
+    static List<GrugRecipeStacks.Stack> ingredients(Object key) {
+        return ingredients(key, Item.ITEMS);
+    }
+
+    /**
+     * The same read against {@code items}, which is {@code Item.ITEMS} in a game and a fake table
+     * in a unit test: the game's item class cannot finish its own static initialization in a JVM
+     * with no game, so the test passes the table the id is looked up in. A tag reads the registry
+     * instead, so its array is unused.
+     *
+     * <p>An {@link ItemStack} key goes through {@code itemId}, the field its {@code getItem()}
+     * indexes, so the read is the stack's own item without touching that class; the stack's count
+     * is kept, which is what the slot shows. A tag becomes the stacks its items are read as, in the
+     * registry's order, which is what a crafting cell of a tag already is: one ingredient listing
+     * every item of the tag, so the slot cycles them, rather than one entry per item.
+     */
+    @SuppressWarnings("unchecked")
+    static List<GrugRecipeStacks.Stack> ingredients(Object key, Object[] items) {
+        List<GrugRecipeStacks.Stack> ingredients = new ArrayList<>();
+        if (key instanceof Number) {
+            GrugRecipeStacks.Stack stack =
+                    GrugRecipeStacks.itemAt(items, ((Number) key).intValue());
+            if (stack != null) {
+                ingredients.add(stack);
+            }
+            return ingredients;
+        }
+        if (key instanceof ItemStack) {
+            ItemStack stack = (ItemStack) key;
+            GrugRecipeStacks.Stack item = GrugRecipeStacks.itemAt(items, stack.itemId);
+            if (item != null) {
+                ingredients.add(new GrugRecipeStacks.Stack(item.item(), stack.count, false));
+            }
+            return ingredients;
+        }
+        if (key instanceof TagKey) {
+            return tagStacks((TagKey<Item>) key);
+        }
+        return ingredients;
     }
 
     /**
@@ -186,13 +233,18 @@ final class StationApiRecipeIndex {
         }
         Optional<TagKey<Item>> tag = cell.left();
         if (tag.isPresent()) {
-            List<GrugRecipeStacks.Stack> items = new ArrayList<>();
-            for (RegistryEntry<Item> entry : ItemRegistry.INSTANCE.iterateEntries(tag.get())) {
-                items.add(new GrugRecipeStacks.Stack(entry.value(), 1, false));
-            }
-            return items;
+            return tagStacks(tag.get());
         }
         return Collections.singletonList(stackOf(cell.right().orElse(null)));
+    }
+
+    /** Every item of a tag, in the registry's order, as the one ingredient that tag names. */
+    private static List<GrugRecipeStacks.Stack> tagStacks(TagKey<Item> tag) {
+        List<GrugRecipeStacks.Stack> items = new ArrayList<>();
+        for (RegistryEntry<Item> entry : ItemRegistry.INSTANCE.iterateEntries(tag)) {
+            items.add(new GrugRecipeStacks.Stack(entry.value(), 1, false));
+        }
+        return items;
     }
 
     /**

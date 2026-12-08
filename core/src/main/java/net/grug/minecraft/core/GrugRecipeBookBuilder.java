@@ -101,7 +101,7 @@ public final class GrugRecipeBookBuilder {
             GrugRecipeStacks.Stack result,
             Double experience,
             Integer cookTime) {
-        if (missing(result) || ingredients.isEmpty()) {
+        if (missing(result) || ingredients.isEmpty() || ingredients.get(0).isEmpty()) {
             return false;
         }
         List<GrugRecipeBook.Slot> slots = new ArrayList<>();

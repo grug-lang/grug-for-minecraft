@@ -236,6 +236,12 @@ class GrugRecipeBookBuilderTest {
                         null));
         assertFalse(builder.cooking(cells(), stack(PLANKS, 1), null, 200));
         assertFalse(
+                builder.cooking(
+                        cells(Collections.<GrugRecipeStacks.Stack>emptyList()),
+                        stack(PLANKS, 1),
+                        null,
+                        200));
+        assertFalse(
                 builder.cooking(cells(Collections.singletonList(stack(LOG, 1))), null, null, 200));
         assertFalse(
                 builder.cooking(
