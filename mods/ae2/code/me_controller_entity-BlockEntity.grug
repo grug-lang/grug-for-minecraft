@@ -17,6 +17,83 @@ export on_neighbor_change() {
     _register()
 }
 
+# RenderBlockController: how many axes have a controller on both sides decides the shape, and the
+# saved state decides the lights. Two or more axes draw the InsideA or InsideB texture chosen by the
+# parity of the position, and they ignore the lights; one axis draws the column texture, turned so
+# it runs along that axis; no axis draws the plain texture. State 2 is the grid's conflict, which
+# every controller of a conflicted grid shows, and state 1 is powered, which waits for the energy
+# milestone and is never written yet. The lights are drawn as a full cube just outside the block:
+# the host cannot ask for full brightness, so they are dimmer than the reference's, which is a gap
+# recorded in #2439.
+export render(ctx: RenderContext) {
+    level: Level = me.level()
+    pos: BlockPos = me.block_pos()
+    centre: Vec3 = pos.center()
+    x: number = Math.floor(centre.x())
+    y: number = Math.floor(centre.y())
+    z: number = Math.floor(centre.z())
+    xx: bool = _is_controller(level, x - 1, y, z) and _is_controller(level, x + 1, y, z)
+    yy: bool = _is_controller(level, x, y - 1, z) and _is_controller(level, x, y + 1, z)
+    zz: bool = _is_controller(level, x, y, z - 1) and _is_controller(level, x, y, z + 1)
+    if _true_count(xx, yy, zz) >= 2 {
+        if _mod2(Math.abs(x) + Math.abs(y) + Math.abs(z)) == 0 {
+            ctx.draw_model(r"assets/grug/models/block/me_controller_inside_a.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+        } else {
+            ctx.draw_model(r"assets/grug/models/block/me_controller_inside_b.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+        }
+        return
+    }
+    if xx {
+        _draw(ctx, 1, me.get_saved_number("state"))
+    } else if yy {
+        _draw(ctx, 2, me.get_saved_number("state"))
+    } else if zz {
+        _draw(ctx, 3, me.get_saved_number("state"))
+    } else {
+        _draw(ctx, 0, me.get_saved_number("state"))
+    }
+}
+
+local _draw(ctx: RenderContext, axis: number, state: number) {
+    if axis == 1 {
+        if state == 2 {
+            ctx.draw_model(r"assets/grug/models/block/me_controller_column_x_conflict.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+        } else if state == 1 {
+            ctx.draw_model(r"assets/grug/models/block/me_controller_column_x_powered.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+        } else {
+            ctx.draw_model(r"assets/grug/models/block/me_controller_column_x.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+        }
+        return
+    }
+    if axis == 2 {
+        if state == 2 {
+            ctx.draw_model(r"assets/grug/models/block/me_controller_column_conflict.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+        } else if state == 1 {
+            ctx.draw_model(r"assets/grug/models/block/me_controller_column_powered.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+        } else {
+            ctx.draw_model(r"assets/grug/models/block/me_controller_column.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+        }
+        return
+    }
+    if axis == 3 {
+        if state == 2 {
+            ctx.draw_model(r"assets/grug/models/block/me_controller_column_z_conflict.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+        } else if state == 1 {
+            ctx.draw_model(r"assets/grug/models/block/me_controller_column_z_powered.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+        } else {
+            ctx.draw_model(r"assets/grug/models/block/me_controller_column_z.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+        }
+        return
+    }
+    if state == 2 {
+        ctx.draw_model(r"assets/grug/models/block/me_controller_conflict.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if state == 1 {
+        ctx.draw_model(r"assets/grug/models/block/me_controller_powered.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else {
+        ctx.draw_model(r"assets/grug/models/block/me_controller.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    }
+}
+
 local _register() {
     store: Store = me.get_store()
     level: Level = me.level()
@@ -53,6 +130,23 @@ local _register() {
     store.set_list_number("nodes", slot, "active", 0)
     store.set_number(_at_key(dim, x, y, z), slot + 1)
     store.set_number("dirty", 1)
+    # Meta 2 is the grid's controller conflict, which TileController.updateMeta writes for every
+    # controller of a conflicted grid. A controller whose own structure has two axes is already the
+    # conflict, and any other controller of the same grid reads controller_state once the root has
+    # written it. Meta 1 is powered, which waits for the energy milestone, so it is never written.
+    state: number = 0
+    if _true_count(xx, yy, zz) > 1 {
+        state = 2
+    } else {
+        grid: string = store.get_list_text("nodes", slot, "grid")
+        if grid != "" and store.get_list_number(String.concat("grid/", grid), 0, "controller_state") == 2 {
+            state = 2
+        }
+    }
+    if me.get_saved_number("state") != state {
+        me.set_saved_number("state", state)
+        me.redraw()
+    }
 }
 
 # TileController.checkController: the neighbour is another controller block.
@@ -98,6 +192,13 @@ local _grow(store: Store, slot: number) {
     while store.list_size("nodes") <= slot {
         store.list_append("nodes")
     }
+}
+
+# The reference computes (Math.abs(x) + Math.abs(y) + Math.abs(z)) % 2 to pick InsideA or InsideB,
+# and grug has no remainder operator: the remainder into 0 or 1 is the same thing here because the
+# sum is never negative.
+local _mod2(value: number) number {
+    return value - Math.floor(value / 2.0) * 2.0
 }
 
 local _at_key(dim: string, x: number, y: number, z: number) string {

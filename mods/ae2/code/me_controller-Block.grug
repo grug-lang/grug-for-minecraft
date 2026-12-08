@@ -1,10 +1,15 @@
 # BlockController (#2439): Material.iron, hardness 6 and its block entity, which is the grid node.
-# The reference draws the controller's powered and conflict states from a renderer; phase four draws
-# this block's geometry, and until then it is drawn as a full cube.
+# RenderBlockController draws the block's texture, its column shapes and its two lights overlays,
+# which the block entity's render export draws here.
+# The reference also stores the placer's orientation, but its renderer never reads it: every face of
+# the controller draws the same texture, so this port stores none.
 export init(ctx: BlockInitContext) {
     ctx.set_material("metal")
     ctx.set_hardness(6.0)
     ctx.set_block_entity(e"me_controller_entity")
+    ctx.set_custom_render()
+    # BlockController is a full cube (AEBaseBlock.isFullSize).
+    ctx.set_opaque_cube()
 }
 
 # A broken node leaves the network at once rather than at the next scan. The game breaks the block
