@@ -8,7 +8,9 @@ dispatch there. The cases below pin that, the exact `gh` argv, and the exit code
 fake `gh` first on PATH answers the run list, so no case reaches GitHub.
 """
 
+import contextlib
 import importlib.util
+import io
 import json
 import os
 import tempfile
@@ -173,10 +175,56 @@ class RefusalTest(unittest.TestCase):
         self.assertIn("cancel", dispatch_build.refusal(run("queued")))
 
 
+class WaitForRunTest(unittest.TestCase):
+    """The poll that turns a dispatch into the run id its caller has to watch."""
+
+    def answer(self, *answers):
+        """A list_runs answering each entry in turn, then the last one for ever."""
+        calls = []
+
+        def list_runs(ref):
+            calls.append(ref)
+            return answers[min(len(calls) - 1, len(answers) - 1)]
+
+        return list_runs, calls
+
+    def test_the_run_that_was_not_there_before_is_the_one_named(self):
+        list_runs, _ = self.answer(
+            ([run("queued", run_id=1)], ""),
+            ([run("queued", run_id=2), run("queued", run_id=1)], ""),
+        )
+        slept = []
+        found = dispatch_build.wait_for_run(
+            BRANCH, {1}, polls=3, list_runs=list_runs, sleep=slept.append
+        )
+        self.assertEqual(found["databaseId"], 2)
+        # One pause between two polls, and none after the answer.
+        self.assertEqual(slept, [dispatch_build.LAUNCH_POLL_SECONDS])
+
+    def test_an_unreadable_list_is_retried_rather_than_reported(self):
+        list_runs, calls = self.answer((None, "boom"), ([run("queued", run_id=9)], ""))
+        found = dispatch_build.wait_for_run(
+            BRANCH, set(), polls=2, list_runs=list_runs, sleep=lambda s: None
+        )
+        self.assertEqual(found["databaseId"], 9)
+        self.assertEqual(len(calls), 2)
+
+    def test_a_run_that_never_appears_is_none_after_the_last_poll(self):
+        list_runs, calls = self.answer(([run("queued", run_id=1)], ""))
+        slept = []
+        self.assertIsNone(
+            dispatch_build.wait_for_run(
+                BRANCH, {1}, polls=3, list_runs=list_runs, sleep=slept.append
+            )
+        )
+        self.assertEqual(len(calls), 3)
+        self.assertEqual(len(slept), 2)
+
+
 class MainTest(unittest.TestCase):
     """main()'s exit codes and its own `gh` calls, against a fake `gh` first on PATH."""
 
-    def gh(self, runs, list_exit=0, dispatch_exit=0, stdout=None):
+    def gh(self, runs, list_exit=0, dispatch_exit=0, stdout=None, started=None):
         """Run main() with a fake gh; return its exit code and the argv that gh recorded."""
         with tempfile.TemporaryDirectory() as tmp:
             tmp = Path(tmp)
@@ -185,15 +233,20 @@ class MainTest(unittest.TestCase):
             args = tmp / "args"
             # os.environ's own mapping is patched, not rebound: a child inherits the real
             # environment, so a rebound dict would never reach the fake gh.
-            with mock.patch.dict(
-                os.environ,
-                {
-                    "PATH": f"{tmp}:{os.environ['PATH']}",
-                    "FAKE_GH_STDOUT": stdout if stdout is not None else json.dumps(runs),
-                    "FAKE_GH_EXIT": str(list_exit),
-                    "FAKE_GH_RUN_EXIT": str(dispatch_exit),
-                    "FAKE_GH_ARGS": str(args),
-                },
+            with (
+                mock.patch.dict(
+                    os.environ,
+                    {
+                        "PATH": f"{tmp}:{os.environ['PATH']}",
+                        "FAKE_GH_STDOUT": stdout if stdout is not None else json.dumps(runs),
+                        "FAKE_GH_EXIT": str(list_exit),
+                        "FAKE_GH_RUN_EXIT": str(dispatch_exit),
+                        "FAKE_GH_ARGS": str(args),
+                    },
+                ),
+                mock.patch.object(
+                    dispatch_build, "wait_for_run", return_value=started
+                ) as self.waited,
             ):
                 code = dispatch_build.main([BRANCH, "-f", "mods=jei"])
             argv = args.read_text().splitlines() if args.exists() else []
@@ -227,6 +280,31 @@ class MainTest(unittest.TestCase):
     def test_a_failed_dispatch_passes_its_exit_code_through(self):
         code, _ = self.gh([], dispatch_exit=7)
         self.assertEqual(code, 7)
+
+    def test_the_run_it_started_is_named_with_its_watch_command(self):
+        started = run("queued", run_id=46537922999)
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            code, _ = self.gh([], started=started)
+        self.assertEqual(code, 0)
+        self.assertIn("46537922999", out.getvalue())
+        self.assertIn(".github/scripts/watch-run.sh 46537922999", out.getvalue())
+
+    def test_an_unlisted_run_is_called_in_flight_not_failed(self):
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            code, argv = self.gh([], started=None)
+        self.assertEqual(code, 0)
+        self.assertIn("in flight", err.getvalue())
+        self.assertIn("do not dispatch this ref again", err.getvalue())
+        # The dispatch still happened, so the argv ends with it whatever the list shows.
+        self.assertEqual(
+            argv[len(dispatch_build.list_argv(BRANCH)) - 1 :],
+            dispatch_build.dispatch_argv(BRANCH, ["-f", "mods=jei"])[1:],
+        )
+
+    def test_a_refused_dispatch_does_not_wait_for_a_run(self):
+        code, _ = self.gh([run("in_progress", "push")])
+        self.assertEqual(code, 2)
+        self.waited.assert_not_called()
 
     def test_a_usage_error_exits_1_not_2(self):
         with self.assertRaises(SystemExit) as caught:
