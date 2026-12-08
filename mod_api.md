@@ -363,7 +363,9 @@ Option.new() Option[$Value]
 
 ## Player
 .get_held_item() Option[Item]
+.pitch() number
 .position() Vec3
+.yaw() number
 
 ## Random
 .next_double() number
@@ -540,6 +542,7 @@ String.trim(text: string) string
 .set_nbt_item(block_entity: BlockEntity, path: string, item: Item)
 .set_nbt_number(block_entity: BlockEntity, path: string, type: string, value: number)
 .set_player_position(x: number, y: number, z: number)
+.set_player_rotation(yaw: number, pitch: number)
 .spawn_mob(level: Level, id: string, x: number, y: number, z: number)
 .spawn_world_mob(level: Level, id: string, x: number, y: number, z: number)
 .stall(milliseconds: number)

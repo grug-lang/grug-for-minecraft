@@ -685,6 +685,10 @@ static void clear_scans(void) {
 // the room's floor block. The initializer is that same feet, so a read before the first run_test
 // agrees with the reset.
 static double player_x = 8.5, player_y = 65.0, player_z = 8.5;
+// The player's view, in the game's own sign: yaw 0 faces south (+z) and grows to the left, pitch is
+// positive looking down. TestTickContext.set_player_rotation turns them, and run_test puts them back
+// before every test, so the initializer is the reset's values too: a level view down +z.
+static double player_yaw = 0.0, player_pitch = 0.0;
 // The dimension the test player is in. The toy world is a Beta 1.7.3 world: the overworld and the
 // nether exist, and the end and every named datapack dimension do not, so TestTickContext.set_dimension
 // moves between the first two and answers false for the rest. run_test puts it back before every
@@ -979,6 +983,17 @@ static union grug_value TTC_set_player_position(ARGS) {
     return none();
 }
 REGISTER("TestTickContext", "set_player_position", TTC_set_player_position);
+// The player's view, which a block's placement reads to orient it (#2439): yaw 0 faces south and
+// grows to the left, pitch is positive looking down, and run_test puts both back before the next
+// test.
+static union grug_value TTC_set_player_rotation(ARGS) {
+    UNUSED;
+    double yaw = a[1]._number, pitch = a[2]._number;
+    if (!isfinite(yaw) || !isfinite(pitch)) return fail("TestTickContext.set_player_rotation: The angles have to be finite, and were %g, %g.", yaw, pitch);
+    player_yaw = yaw; player_pitch = pitch;
+    return none();
+}
+REGISTER("TestTickContext", "set_player_rotation", TTC_set_player_rotation);
 // Whether every character of the first length bytes of text is one a resource location's namespace
 // holds, or, with path, one its path holds: the charset 1.20.6's ResourceLocation.tryBuild enforces
 // and GrugLevelKey.parse refuses a key outside of (#2262). A path's + is the encoded / of the form
@@ -2202,6 +2217,18 @@ static union grug_value Player_position(ARGS) {
     return id(v);
 }
 REGISTER("Player", "position", Player_position);
+static union grug_value Player_yaw(ARGS) {
+    UNUSED;
+    if (!get_obj(a[0]._id, K_PLAYER)) return fail("Player.yaw: not a Player");  // SMOKETEST_EXCL_BRANCH@2026-12-08T00:00Z: no committed test reads Player.yaw on a non-Player, so the not-a-Player refusal is untaken
+    return num(player_yaw);
+}
+REGISTER("Player", "yaw", Player_yaw);
+static union grug_value Player_pitch(ARGS) {
+    UNUSED;
+    if (!get_obj(a[0]._id, K_PLAYER)) return fail("Player.pitch: not a Player");  // SMOKETEST_EXCL_BRANCH@2026-12-08T00:00Z: no committed test reads Player.pitch on a non-Player, so the not-a-Player refusal is untaken
+    return num(player_pitch);
+}
+REGISTER("Player", "pitch", Player_pitch);
 
 // =============================================================================================
 // SECTION: Item list
@@ -10960,6 +10987,7 @@ static int run_test(const char* label, uint64_t file_id, uint64_t tick_fn, uint6
     // (GrugTestOrigin).
     cur_test_mod = mod_of_file(file_id);
     player_x = origin_x; player_y = origin_y - 3.0 - (double)1.62F; player_z = origin_z;
+    player_yaw = 0.0; player_pitch = 0.0;
     player_dimension = "overworld";
     int rc = 0;
     // The mod's server root is made after the store is cleared and before the test's own init, so a

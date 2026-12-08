@@ -4232,10 +4232,22 @@
 						]
 					}
 				},
+				"pitch": {
+					"description": "How far up or down the player looks, in degrees: 90 is straight down, -90 straight up and 0 level, which is the sign the game's own pitch uses on every loader and the sign the reference compares. It is one of the two angles that say where the player looks, `Player.yaw` being the other, and a block's `placed` export reads both to turn itself the way the reference does.",
+					"return_type": {
+						"name": "number"
+					}
+				},
 				"position": {
 					"description": "The player's position: the horizontal centre of the player and the height of their feet, the same on every loader whatever the game keeps (Alpha, Beta and 1.2.5 store the eye in their position fields, 1.20.6 stores the feet). It is the position a block's `placed` export reads to work out which way the player stood.",
 					"return_type": {
 						"name": "Vec3"
+					}
+				},
+				"yaw": {
+					"description": "The direction the player faces around the vertical axis, in degrees: 0 looks along +z, 90 along -x, 180 along -z and 270 along +x, growing clockwise seen from above, and it may be any number rather than wrapped to one turn. It is one of the two angles that say where the player looks, `Player.pitch` being the other, and a block's `placed` export reads both to turn itself the way the reference does.",
+					"return_type": {
+						"name": "number"
 					}
 				}
 			}
@@ -6924,6 +6936,23 @@
 						},
 						{
 							"name": "z",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
+				"set_player_rotation": {
+					"description": "Test only: turns the player to look the way `yaw` and `pitch` say, in degrees and with the signs `Player.yaw` and `Player.pitch` answer, so a test can place a block and check the orientation the reference derives from the player's view. The angles have to be finite. The runner puts the player's view back where it found it when the test ends. Every loader's client supports it and a dedicated server's test player does too.",
+					"parameters": [
+						{
+							"name": "yaw",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "pitch",
 							"type": {
 								"name": "number"
 							}

@@ -1610,6 +1610,25 @@ public abstract class Grug125Adapter extends GrugRecipeBookAdapter implements Mo
     }
 
     @Override
+    public double playerYaw(Object playerObj) {
+        return ((EntityPlayer) playerObj).rotationYaw;
+    }
+
+    @Override
+    public double playerPitch(Object playerObj) {
+        return ((EntityPlayer) playerObj).rotationPitch;
+    }
+
+    @Override
+    public void setPlayerRotationForTest(double yaw, double pitch) {
+        EntityPlayer player = (EntityPlayer) testPlayer();
+        player.rotationYaw = (float) yaw;
+        player.rotationPitch = (float) pitch;
+        player.prevRotationYaw = (float) yaw;
+        player.prevRotationPitch = (float) pitch;
+    }
+
+    @Override
     public boolean placedSupportedForTest() {
         return true;
     }
