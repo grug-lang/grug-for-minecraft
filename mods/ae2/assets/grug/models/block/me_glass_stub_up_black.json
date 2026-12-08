@@ -1,0 +1,73 @@
+{
+    "parent": "minecraft:block/block",
+    "render_type": "minecraft:cutout",
+    "textures": {
+        "particle": "grug:block/me_covered_black",
+        "t0": "grug:block/me_covered_black",
+        "t2": "grug:block/me_covered_black",
+        "t3": "grug:block/me_covered_black",
+        "t4": "grug:block/me_covered_black",
+        "t5": "grug:block/me_covered_black"
+    },
+    "elements": [
+        {
+            "from": [
+                5.0,
+                12.0,
+                5.0
+            ],
+            "to": [
+                11.0,
+                16.0,
+                11.0
+            ],
+            "faces": {
+                "down": {
+                    "uv": [
+                        5,
+                        11,
+                        11,
+                        5
+                    ],
+                    "texture": "#t0"
+                },
+                "north": {
+                    "uv": [
+                        5,
+                        0,
+                        11,
+                        4
+                    ],
+                    "texture": "#t2"
+                },
+                "south": {
+                    "uv": [
+                        5,
+                        0,
+                        11,
+                        4
+                    ],
+                    "texture": "#t3"
+                },
+                "west": {
+                    "uv": [
+                        5,
+                        0,
+                        11,
+                        4
+                    ],
+                    "texture": "#t4"
+                },
+                "east": {
+                    "uv": [
+                        5,
+                        0,
+                        11,
+                        4
+                    ],
+                    "texture": "#t5"
+                }
+            }
+        }
+    ]
+}

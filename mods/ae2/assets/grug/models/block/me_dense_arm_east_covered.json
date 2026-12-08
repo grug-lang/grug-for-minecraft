@@ -1,0 +1,73 @@
+{
+    "parent": "minecraft:block/block",
+    "render_type": "minecraft:cutout",
+    "textures": {
+        "particle": "grug:block/me_covered_fluix",
+        "t0": "grug:block/me_covered_fluix",
+        "t1": "grug:block/me_covered_fluix",
+        "t2": "grug:block/me_covered_fluix",
+        "t3": "grug:block/me_covered_fluix",
+        "t4": "grug:block/me_covered_fluix"
+    },
+    "elements": [
+        {
+            "from": [
+                11.0,
+                6.0,
+                6.0
+            ],
+            "to": [
+                16.0,
+                10.0,
+                10.0
+            ],
+            "faces": {
+                "down": {
+                    "uv": [
+                        11,
+                        10,
+                        16,
+                        6
+                    ],
+                    "texture": "#t0"
+                },
+                "up": {
+                    "uv": [
+                        11,
+                        6,
+                        16,
+                        10
+                    ],
+                    "texture": "#t1"
+                },
+                "north": {
+                    "uv": [
+                        11,
+                        6,
+                        16,
+                        10
+                    ],
+                    "texture": "#t2"
+                },
+                "south": {
+                    "uv": [
+                        11,
+                        6,
+                        16,
+                        10
+                    ],
+                    "texture": "#t3"
+                },
+                "west": {
+                    "uv": [
+                        6,
+                        6,
+                        10,
+                        10
+                    ],
+                    "texture": "#t4"
+                }
+            }
+        }
+    ]
+}

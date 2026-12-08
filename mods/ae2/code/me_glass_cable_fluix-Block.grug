@@ -3,12 +3,13 @@
 # open in section 12.1), so phase one registers one block per cable type and colour actually used by
 # tests 10 to 15; a bus can replace these blocks without touching the grid code.
 # AEGlassMaterial with AEBaseBlock's default hardness 2.2, and the block entity below. The reference
-# draws the cable from the bus's renderer; phase four draws this block's own geometry, and until then
-# it is drawn as a full cube.
+# draws the cable from the bus's renderer; the block entity's render draws that geometry here, so
+# the block declares a custom render and its blockstate model is not drawn in the world.
 export init(ctx: BlockInitContext) {
     ctx.set_material("glass")
     ctx.set_hardness(2.2)
     ctx.set_block_entity(e"me_glass_cable_fluix_entity")
+    ctx.set_custom_render()
 }
 
 # A broken node leaves the network at once rather than at the next scan. The game breaks the block
