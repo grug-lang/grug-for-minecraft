@@ -1,0 +1,62 @@
+{
+    "parent": "minecraft:block/block",
+    "render_type": "minecraft:cutout",
+    "textures": {
+        "particle": "grug:block/me_cable_white",
+        "rot": "grug:block/me_cable_white_rot90",
+        "t2": "grug:block/me_cable_white",
+        "t3": "grug:block/me_cable_white"
+    },
+    "elements": [
+        {
+            "from": [
+                0.0,
+                6.0,
+                6.0
+            ],
+            "to": [
+                16.0,
+                10.0,
+                10.0
+            ],
+            "faces": {
+                "down": {
+                    "uv": [
+                        0,
+                        10,
+                        16,
+                        6
+                    ],
+                    "texture": "#rot"
+                },
+                "up": {
+                    "uv": [
+                        16,
+                        10,
+                        0,
+                        6
+                    ],
+                    "texture": "#rot"
+                },
+                "north": {
+                    "uv": [
+                        0,
+                        6,
+                        16,
+                        10
+                    ],
+                    "texture": "#t2"
+                },
+                "south": {
+                    "uv": [
+                        0,
+                        6,
+                        16,
+                        10
+                    ],
+                    "texture": "#t3"
+                }
+            }
+        }
+    ]
+}
