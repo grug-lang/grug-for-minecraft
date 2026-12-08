@@ -14,17 +14,20 @@ import java.util.List;
  * only place a draw call can go, because the geometry has to end up in whatever the loader's
  * rendering stack is in the middle of building, and only the loader knows what that is.
  *
- * <p>There are two kinds of pass. A chunk pass is opened for {@code render()} and records the
+ * <p>There are three kinds of pass. A chunk pass is opened for {@code render()} and records the
  * shapes the game bakes into a chunk's geometry. A frame pass is opened for {@code render_frame()}
  * and records the stacks, models, liquids and boxes drawn on top of that geometry every frame; it
  * carries the frame's partial tick and the direction the camera looks in, which is what lets a mod
- * interpolate between ticks and turn a sprite towards the player. The two kinds cannot be mixed: a
- * chunk pass refuses draw_item, because a stack baked into a chunk could not turn to face the
- * player, and a chunk pass's liquid and frame-only draws have nowhere to go either. Both accept
- * draw_model and draw_box, which are the same shapes drawn where each pass can put them: a frame
- * pass keeps a model's vertices and a box's faces near the block, which is what a reference that
- * draws them from a block entity renderer does, and a chunk pass bakes them at the block's place in
- * the world.
+ * interpolate between ticks and turn a sprite towards the player. A bounds pass is opened for
+ * {@code render_bounds()} and records no geometry at all: it records the union of the volumes the
+ * frame pass would draw, which is one box the loader tests against its view before running that
+ * frame pass, so a volume larger than the block keeps drawing while any part of it is on screen.
+ * The kinds cannot be mixed: a chunk pass refuses draw_item, because a stack baked into a chunk
+ * could not turn to face the player, and a chunk pass's liquid and frame-only draws have nowhere to
+ * go either. Both accept draw_model and draw_box, which are the same shapes drawn where each pass
+ * can put them: a frame pass keeps a model's vertices and a box's faces near the block, which is
+ * what a reference that draws them from a block entity renderer does, and a chunk pass bakes them
+ * at the block's place in the world.
  *
  * <p>There is at most one open pass at a time. The caller ({@link GrugBlockGeometry}) holds {@link
  * GrugStateLock} across the whole pass, so two loaders on different threads cannot interleave their
@@ -52,15 +55,41 @@ public final class GrugRenderPass {
         private Context() {}
     }
 
+    /**
+     * The context a bounds pass hands its export.
+     *
+     * <p>It is a type of its own rather than a {@link Context}, so a script cannot pass a bounds
+     * context where a draw expects a frame context or the other way round: the methods check the
+     * object the open pass was given, and a bounds pass is given one of these.
+     */
+    public static final class BoundsContext {
+        @GrugGenerated("marker: only a pass makes one")
+        private BoundsContext() {}
+    }
+
     private static final List<GrugBox> BOXES = new ArrayList<>();
     private static final List<GrugQuad> QUADS = new ArrayList<>();
     private static final List<GrugFrameDraw> FRAME_DRAWS = new ArrayList<>();
     private static boolean open = false;
     private static boolean frame = false;
+    private static boolean bounds = false;
     private static Context context = null;
+    private static BoundsContext boundsContext = null;
     private static double partialTick = 0.0;
     private static double cameraYaw = 0.0;
     private static long frameCubes = 0;
+
+    // The union of the boxes the open bounds pass declared, in the block's own coordinates. A pass
+    // that declared none has no union, which is how a block that draws nothing in this frame is
+    // told
+    // apart from one whose volume merely sits off screen.
+    private static boolean hasBounds = false;
+    private static double boundsX1 = 0.0;
+    private static double boundsY1 = 0.0;
+    private static double boundsZ1 = 0.0;
+    private static double boundsX2 = 0.0;
+    private static double boundsY2 = 0.0;
+    private static double boundsZ2 = 0.0;
 
     /**
      * The most unit cubes one frame pass may draw in all.
@@ -86,6 +115,11 @@ public final class GrugRenderPass {
         return open && frame;
     }
 
+    /** Whether the open pass is a bounds pass, which is the only state declare is legal in. */
+    public static boolean isBounds() {
+        return open && bounds;
+    }
+
     /**
      * Opens a chunk pass, with nothing recorded in it. Nesting is impossible from a script and
      * unreachable from a loader, so reaching it means the engine is broken, and that is reported as
@@ -108,6 +142,20 @@ public final class GrugRenderPass {
         open(true, partialTick, cameraYaw);
     }
 
+    /**
+     * Opens a bounds pass, with nothing declared in it.
+     *
+     * <p>The pass records no geometry: it records the union of the volumes the block entity's
+     * {@code render_bounds()} says its frame pass would draw, which the loader uses to decide
+     * whether to run that frame pass at all.
+     */
+    public static void openBounds() {
+        open(false, 0.0, 0.0);
+        bounds = true;
+        context = null;
+        boundsContext = new BoundsContext();
+    }
+
     private static void open(boolean isFrame, double framePartialTick, double frameCameraYaw) {
         if (open) {
             throw Grug.fatal("A block entity render pass is already open.");
@@ -117,7 +165,10 @@ public final class GrugRenderPass {
         FRAME_DRAWS.clear();
         frameCubes = 0;
         frame = isFrame;
+        bounds = false;
+        hasBounds = false;
         context = new Context();
+        boundsContext = null;
         partialTick = framePartialTick;
         cameraYaw = frameCameraYaw;
         open = true;
@@ -131,6 +182,14 @@ public final class GrugRenderPass {
         return context;
     }
 
+    /**
+     * The context a bounds pass was given, which is what {@code RenderBoundsContext.declare}
+     * checks, or null when no bounds pass is open.
+     */
+    public static BoundsContext boundsContext() {
+        return boundsContext;
+    }
+
     /** How much of the current tick has already elapsed, in a frame pass. */
     public static double partialTick() {
         return partialTick;
@@ -142,12 +201,87 @@ public final class GrugRenderPass {
     }
 
     /**
+     * Declares one box of the open bounds pass's union, in the block's own coordinates.
+     *
+     * <p>Each declared box joins the union, so a frame pass that draws several separate volumes
+     * keeps running while any of them is on screen, and the loader needs one intersection test
+     * rather than one per box. That is conservative by a gap: two volumes with only the space
+     * between them visible run the frame pass, which costs a pass and draws nothing. That is
+     * accepted, because the alternative is a cut that follows the volumes and a frame pass that
+     * starts and stops as the camera crosses between them.
+     *
+     * <p>A pass that declares nothing has no union, which the loader reads as nothing to draw: a
+     * mark that draws its box right now declares the box right now, and one that draws nothing
+     * declares nothing rather than falling back to its block.
+     *
+     * @return null when the box joined the union, or what stopped it, which the caller reports. The
+     *     corners are checked the same way as a box a draw records, and for the same reason: a pair
+     *     the wrong way round, or a corner that is not finite, is not a volume anyone chose.
+     */
+    public static String declareBounds(
+            double x1, double y1, double z1, double x2, double y2, double z2) {
+        if (!isBounds()) {
+            return "It can only be called while a block entity's render_bounds() is running.";
+        }
+        String problem = cornerProblem(x1, y1, z1, x2, y2, z2);
+        if (problem != null) {
+            return "The volume was not declared. " + problem;
+        }
+        if (!hasBounds) {
+            hasBounds = true;
+            boundsX1 = x1;
+            boundsY1 = y1;
+            boundsZ1 = z1;
+            boundsX2 = x2;
+            boundsY2 = y2;
+            boundsZ2 = z2;
+        } else {
+            boundsX1 = Math.min(boundsX1, x1);
+            boundsY1 = Math.min(boundsY1, y1);
+            boundsZ1 = Math.min(boundsZ1, z1);
+            boundsX2 = Math.max(boundsX2, x2);
+            boundsY2 = Math.max(boundsY2, y2);
+            boundsZ2 = Math.max(boundsZ2, z2);
+        }
+        return null;
+    }
+
+    /**
+     * Closes a bounds pass and returns its union in the block's own coordinates, or null when it
+     * declared nothing.
+     *
+     * <p>The union is a {@link GrugRenderBounds.Box} rather than a rendered shape, so a loader
+     * moves it to the block's place in the world and tests it against its own view with {@link
+     * GrugRenderBounds#visible}.
+     */
+    public static GrugRenderBounds.Box closeBounds() {
+        if (!bounds) {
+            throw Grug.fatal(
+                    "A block entity render pass was closed as a bounds pass while it was not a"
+                            + " bounds pass.");
+        }
+        GrugRenderBounds.Box union = null;
+        if (hasBounds) {
+            union =
+                    new GrugRenderBounds.Box(
+                            boundsX1, boundsY1, boundsZ1, boundsX2, boundsY2, boundsZ2);
+        }
+        finish();
+        return union;
+    }
+
+    /**
      * Closes a chunk pass and returns what the render function recorded, in the order it drew it.
      *
      * <p>Copies, so the geometry a loader is about to draw cannot be changed by the next pass, and
      * so that closing the pass does not hand out the live lists.
      */
     public static GrugGeometry close() {
+        if (bounds) {
+            throw Grug.fatal(
+                    "A block entity render pass was closed as a chunk pass while it was a bounds"
+                            + " pass.");
+        }
         if (frame) {
             throw Grug.fatal(
                     "A block entity render pass was closed as a chunk pass while it was a frame"
@@ -164,6 +298,11 @@ public final class GrugRenderPass {
      * <p>Copies for the same reason as {@link #close()}.
      */
     public static GrugFrameGeometry closeFrame() {
+        if (bounds) {
+            throw Grug.fatal(
+                    "A block entity render pass was closed as a frame pass while it was a bounds"
+                            + " pass.");
+        }
         if (!frame) {
             throw Grug.fatal(
                     "A block entity render pass was closed as a frame pass while it was a chunk"
@@ -180,7 +319,10 @@ public final class GrugRenderPass {
         FRAME_DRAWS.clear();
         frameCubes = 0;
         frame = false;
+        bounds = false;
+        hasBounds = false;
         context = null;
+        boundsContext = null;
         partialTick = 0.0;
         cameraYaw = 0.0;
         open = false;

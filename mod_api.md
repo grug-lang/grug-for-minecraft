@@ -24,6 +24,7 @@ export offer_liquid_here(liquid: string, amount: number, from_side: number, fill
 export on_neighbor_change()
 export output_taken(amount: number)
 export render(ctx: RenderContext)
+export render_bounds(ctx: RenderBoundsContext)
 export render_frame(ctx: RenderFrameContext)
 export take_liquid(amount: number, take: bool, response: LiquidResponse)
 export take_liquid_here(amount: number, take: bool, response: LiquidResponse)
@@ -135,6 +136,7 @@ export tick(ctx: TestTickContext)
 .set_explosion_resistance(value: number)
 .set_flat_lighting()
 .set_frame_render()
+.set_frame_render_bounds()
 .set_hardness(value: number)
 .set_inventory_size(size: number)
 .set_light(value: number)
@@ -361,6 +363,9 @@ Option.new() Option[$Value]
 .next_int(bound: number) number
 Random.new() Random
 Random.new_seeded(seed: number) Random
+
+## RenderBoundsContext
+.declare(x1: number, y1: number, z1: number, x2: number, y2: number, z2: number)
 
 ## RenderContext
 .draw_box(x1: number, y1: number, z1: number, x2: number, y2: number, z2: number)

@@ -4979,6 +4979,11 @@ public class HostFunctions {
         return requireContext(method, "shape", contextId, GrugShapes.context());
     }
 
+    /** The same rule for the context a block entity's {@code render_bounds()} was passed. */
+    private static boolean requireBoundsContext(String method, long contextId) {
+        return requireContext(method, "render_bounds", contextId, GrugRenderPass.boundsContext());
+    }
+
     private static boolean requireContext(
             String method, String kind, long contextId, Object openContext) {
         GrugObject object = GrugEntities.entityData.get(contextId);
@@ -5282,6 +5287,35 @@ public class HostFunctions {
         if (!requireContext("RenderFrameContext.camera_yaw", contextId)) return 0.0;
 
         return GrugRenderPass.cameraYaw();
+    }
+
+    /**
+     * Declares one box of the volume the frame pass covers, on the context {@code render_bounds()}
+     * was passed, while that call is running.
+     *
+     * <p>The box is in the block's own coordinates, measured the same way as RenderContext.draw_box
+     * and RenderFrameContext.draw_box: from the block's minimum corner, and nothing clips it, so a
+     * mark can cover the area it surrounds. Every declared box joins one union, and the loader runs
+     * the frame pass while any part of that union is in view, so a block that draws several
+     * separate volumes declares each and is culled on all of them together.
+     *
+     * <p>What the declaration says is what the frame pass draws, no more and no less: declaring
+     * nothing means the frame pass is not run, and declaring a volume larger than what is drawn
+     * only costs a frame pass. The first of each pair has to be the near corner, `x1 <= x2`, `y1 <=
+     * y2` and `z1 <= z2`, and every corner has to be a finite number; a call that breaks either
+     * rule is reported and nothing is declared, for the reason RenderContext.draw_box gives. A
+     * context saved for later is refused, because its declaration would no longer belong to any
+     * pass.
+     */
+    public static void RenderBoundsContext_declare(
+            long contextId, double x1, double y1, double z1, double x2, double y2, double z2) {
+        if (!requireBoundsContext("RenderBoundsContext.declare", contextId)) return;
+
+        String problem = GrugRenderPass.declareBounds(x1, y1, z1, x2, y2, z2);
+        if (problem != null) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr, "RenderBoundsContext.declare: " + problem);
+        }
     }
 
     /**
@@ -7476,6 +7510,41 @@ public class HostFunctions {
 
         block.customRender = true;
         block.frameRender = true;
+    }
+
+    /**
+     * Declares that the block decides for itself when its frame pass runs, from its block entity's
+     * {@code render_bounds()}, rather than being culled by the block entity's own block.
+     *
+     * <p>That is for a mod whose frame pass draws a volume larger than the block: BuildCraft's Land
+     * Mark draws a box around a whole marked area and rays 63 blocks long from one mark, and the
+     * reference culls each of those on its own extent, so a camera inside a marked area still sees
+     * the box even though the mark that draws it stands behind the camera. The game calls {@code
+     * render_bounds()} every frame, it declares the volumes through the context it is passed, and
+     * {@code render_frame()} runs only when the union of those volumes is in view.
+     *
+     * <p>It needs a block that draws its own geometry ({@code set_custom_render} or {@code
+     * set_frame_render}) first, because a block that draws none has no frame pass to decide about.
+     * A block that does not declare this keeps the rendered world's own answer, which is that its
+     * block entity is in view exactly when its block is.
+     */
+    public static void BlockInitContext_set_frame_render_bounds(long contextId) {
+        GrugBlockData block =
+                requireBlockInitContext("BlockInitContext.set_frame_render_bounds", contextId);
+        if (block == null) return;
+
+        if (!block.customRender) {
+            // A bounded defect: the block still loads and draws as one block, and the report names
+            // the block and what to call first.
+            GrugModTreeDefect.report(
+                    block.id
+                            + ": set_frame_render_bounds() needs set_custom_render() or"
+                            + " set_frame_render() called before it, since only a block that draws"
+                            + " its own geometry can declare the volume its frame pass covers.");
+            return;
+        }
+
+        block.frameRenderBounds = true;
     }
 
     public static void BlockInitContext_set_hardness(long contextId, double value) {

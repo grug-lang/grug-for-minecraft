@@ -273,18 +273,20 @@ class HostFunctionsBlockInitContextTest {
         HostFunctions.BlockInitContext_set_block_entity(context, "grug:declared_entity");
         HostFunctions.BlockInitContext_set_custom_render(context);
         HostFunctions.BlockInitContext_set_frame_render(context);
+        HostFunctions.BlockInitContext_set_frame_render_bounds(context);
         HostFunctions.BlockInitContext_set_flat_lighting(context);
         HostFunctions.BlockInitContext_set_opaque_cube(context);
         HostFunctions.BlockInitContext_set_shape(context);
         HostFunctions.BlockInitContext_set_display_tick(context);
         HostFunctions.BlockInitContext_set_drops_nothing(context);
 
-        assertEquals(13, drain().size(), "Each refused call is reported.");
+        assertEquals(14, drain().size(), "Each refused call is reported.");
         assertEquals(new GrugBlockData(BLOCK).hardness, block.hardness);
         assertEquals(null, block.explosionResistance);
         assertEquals(new GrugBlockData(BLOCK).light, block.light);
         assertEquals(new GrugBlockData(BLOCK).material, block.material);
         assertFalse(block.customRender);
+        assertFalse(block.frameRenderBounds);
         assertFalse(block.opaqueCube);
         assertFalse(block.hasShape);
         assertFalse(block.hasDisplayTick);
@@ -304,5 +306,34 @@ class HostFunctionsBlockInitContextTest {
         assertEquals(new GrugBlockData(BLOCK).hardness, first.hardness);
         assertEquals(new GrugBlockData(BLOCK).hardness, second.hardness);
         assertEquals(1, drain().size());
+    }
+
+    @Test
+    void aCustomRenderedBlockDeclaresItsFrameRenderBounds() {
+        GrugBlockData block = new GrugBlockData(BLOCK);
+        long context = contextId(block);
+
+        HostFunctions.BlockInitContext_set_frame_render(context);
+        HostFunctions.BlockInitContext_set_frame_render_bounds(context);
+
+        assertTrue(block.frameRenderBounds, "The frame pass is culled on what it declares.");
+        assertTrue(drain().isEmpty(), "A legal call reports nothing.");
+    }
+
+    @Test
+    void frameRenderBoundsBeforeCustomRenderIsReportedAndNotDeclared() {
+        GrugBlockData block = new GrugBlockData(BLOCK);
+
+        HostFunctions.BlockInitContext_set_frame_render_bounds(contextId(block));
+
+        assertFalse(
+                block.frameRenderBounds,
+                "A block that draws none of its own geometry has no frame pass to decide about.");
+        List<String> reports = drain();
+        assertEquals(1, reports.size(), "One report, for the author to fix.");
+        assertTrue(reports.get(0).contains(BLOCK), "It names the block: " + reports.get(0));
+        assertTrue(
+                reports.get(0).contains("set_custom_render"),
+                "It names the call that would fix it: " + reports.get(0));
     }
 }

@@ -504,13 +504,26 @@
 				},
 				{
 					"name": "render_frame",
-					"description": "Called by the game once per frame while this block entity is in view, after the chunk geometry has been drawn. Draw what changes between frames or follows the camera through `ctx`, at a block-local position measured the same way as RenderContext.draw_box: a stack with draw_item, which can turn to face the player, or a model with draw_model, which is drawn here at the precision a block entity renderer draws at rather than baked into the chunk's mesh. The output is drawn immediately and thrown away at the end of the frame, so it can read partial_tick() and camera_yaw(), which a chunk pass cannot. It is asked for a block whose init() called set_custom_render or set_frame_render, and a block that declared set_frame_render draws all of its geometry here. A script without this export is declined without a report, and drawing nothing is not an error either: a machine with no item in flight has nothing to draw.",
+					"description": "Called by the game once per frame while this block entity is in view, or, for a block whose init() called set_frame_render_bounds, while any part of the volume its render_bounds() declared is in view, after the chunk geometry has been drawn. Draw what changes between frames or follows the camera through `ctx`, at a block-local position measured the same way as RenderContext.draw_box: a stack with draw_item, which can turn to face the player, or a model with draw_model, which is drawn here at the precision a block entity renderer draws at rather than baked into the chunk's mesh. The output is drawn immediately and thrown away at the end of the frame, so it can read partial_tick() and camera_yaw(), which a chunk pass cannot. It is asked for a block whose init() called set_custom_render or set_frame_render, and a block that declared set_frame_render draws all of its geometry here. A script without this export is declined without a report, and drawing nothing is not an error either: a machine with no item in flight has nothing to draw.",
 					"engine_called": true,
 					"parameters": [
 						{
 							"name": "ctx",
 							"type": {
 								"name": "RenderFrameContext"
+							}
+						}
+					]
+				},
+				{
+					"name": "render_bounds",
+					"description": "Called by the game every frame for a block whose init() called set_frame_render_bounds, before it decides whether to run render_frame(). Declare through `ctx` the volumes that frame pass would draw, in block-local coordinates: the union of everything declared is tested against the view, and render_frame() runs only while some part of it is in view. That is what lets a frame pass draw a box larger than its block, or a ray reaching tens of blocks away from it, while any part of that is on screen, instead of only while the block that draws it is. The call draws nothing and cannot: only RenderBoundsContext.declare is legal on its context. Declaring nothing means render_frame() does not run, and a block whose script has no render_bounds export declares nothing either, so a block that declared set_frame_render_bounds without this export draws no frame pass at all.",
+					"engine_called": true,
+					"parameters": [
+						{
+							"name": "ctx",
+							"type": {
+								"name": "RenderBoundsContext"
 							}
 						}
 					]
@@ -1747,6 +1760,10 @@
 					"description": "Declares that this block draws all of its own geometry per frame, from its block entity's render_frame(), and nothing into the chunk's geometry. That is how the reference draws a machine from a block entity renderer: the chunk mesh bakes its vertices at the block's place in the world, where an edge that moves every tick can land on either side of a pixel's centre, while a frame draw keeps them beside the camera and lands where the reference's do. A frame-only block still has a model of its own, which is what its item form is drawn from, and it is still not a full cube, so it neither blocks light nor hides its neighbours' faces unless it declares set_opaque_cube(). It has to have a block entity whose script exports render_frame(), which is asked for every frame; a script without that export draws nothing at all, because the frame hook is the only place this block's geometry can come from. Its render() is never called, and drawing nothing in render_frame() is not an error, since a machine with no item in flight has nothing to draw. Nothing rebuilds a frame-only block's geometry, so on a version whose client keeps its own copy of the block entity, a change to the block entity's saved numbers or lists is sent to that copy by itself, once per change, and no redraw() is needed for render_frame() to read it. Calling set_custom_render() as well changes nothing, because this call already declares that the block draws its own geometry. Only legal on the context init() was passed, while that call is running: a context saved for later is refused.",
 					"parameters": []
 				},
+					"set_frame_render_bounds": {
+						"description": "Declares that this block decides for itself when its frame pass runs, from its block entity's render_bounds(), rather than being culled by its own block. That is for a frame pass that draws a volume larger than the block: BuildCraft's Land Mark draws the box around a marked area and rays 63 blocks long from one mark, and the reference culls each of those on its own extent, so a camera inside a marked area still sees the box even though the mark that draws it stands behind the camera. Every frame the game asks render_bounds() which volumes the frame pass covers, and the union of everything it declares is tested against the view; render_frame() runs only while any part of that union is in view. A block that did not declare this keeps the rendered world's own answer, which is that its block entity is in view exactly when its block is. It has to be called after set_custom_render() or set_frame_render(), since a block that draws none of its own geometry has no frame pass to decide about. Only legal on the context init() was passed, while that call is running: a context saved for later is refused.",
+						"parameters": []
+					},
 				"set_hardness": {
 					"description": "Sets the mining hardness of the block. Only legal on the context init() was passed, while that call is running: a context saved for later is refused.",
 					"parameters": [
@@ -4175,6 +4192,52 @@
 				}
 			}
 		},
+			"RenderBoundsContext": {
+				"description": "The context of a bounds pass, passed to a block entity's render_bounds(). The volumes the frame pass covers go through it. Nothing it accepts is drawn: a bounds pass says where the next render_frame() would put something, not what it looks like, and it is opened on every frame for a block whose init() called set_frame_render_bounds(). A context is only valid while its render_bounds() call is running: saving it in a member variable and using it later is refused.",
+				"methods": {
+					"declare": {
+						"description": "Adds one box to the volume this block entity's frame pass covers, in block-local coordinates measured the same way as RenderFrameContext.draw_box: from the block's minimum corner, and nothing clips it, so the box may reach far past its block, which is what lets a mark surround a whole marked area. Every declared box joins one union, and render_frame() runs while any part of that union is in view. Declaring nothing means render_frame() is not run, so a block with nothing to draw this frame declares nothing and draws nothing even with its own block on screen. Declare what render_frame() would draw: a volume that leaves part of a draw out is a part that disappears as the camera reaches it, and one that is larger only costs a frame pass. The first of each pair is the near corner and has to be no greater than the second, `x1 <= x2`, `y1 <= y2` and `z1 <= z2`, and every corner has to be a finite number; a call that breaks either rule is reported and nothing is declared, for the reason RenderContext.draw_box gives. Only legal on the context render_bounds() was passed, while that call is running: a context saved for later is refused.",
+						"parameters": [
+							{
+								"name": "x1",
+								"type": {
+									"name": "number"
+								}
+							},
+							{
+								"name": "y1",
+								"type": {
+									"name": "number"
+								}
+							},
+							{
+								"name": "z1",
+								"type": {
+									"name": "number"
+								}
+							},
+							{
+								"name": "x2",
+								"type": {
+									"name": "number"
+								}
+							},
+							{
+								"name": "y2",
+								"type": {
+									"name": "number"
+								}
+							},
+							{
+								"name": "z2",
+								"type": {
+									"name": "number"
+								}
+							}
+						]
+					}
+				}
+			},
 		"RenderContext": {
 			"description": "The context of a chunk render pass, passed to a block entity's render(). Everything drawn through it is recorded into the geometry the game bakes into the chunk's mesh. A context is only valid while its render() call is running: saving it in a member variable and using it later is refused, because the geometry it recorded has already been baked.",
 			"methods": {

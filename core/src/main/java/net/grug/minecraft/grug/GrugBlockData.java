@@ -37,6 +37,15 @@ public class GrugBlockData {
     public boolean frameRender = false;
 
     /**
+     * Whether the block decides for itself when its frame pass runs, declared by
+     * set_frame_render_bounds: every frame the engine asks its block entity's render_bounds() which
+     * volumes the frame pass draws, and runs render_frame() only when one of them is in view. A
+     * block without it keeps the rendered world's own answer, which is that the block entity is in
+     * view exactly when its own block is.
+     */
+    public boolean frameRenderBounds = false;
+
+    /**
      * Whether the chunk's geometry holds this block's shape, which a frame-only block has none of.
      */
     public boolean drawsChunkGeometry() {
