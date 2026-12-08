@@ -452,7 +452,9 @@ tasks.register('runServer', Exec) {
     environment 'GRUG_MODS_DIR', System.getenv('GRUG_MODS_DIR') ?: modsDir.absolutePath
     // The adapter is a skeleton, so a CI run only proves that the server starts the layer: grug
     // stops the run as soon as the mods have compiled. Remove this with the first port (#2438).
-    if (System.getenv('GRUG_CI') == 'true') {
+    // PROOF ONLY (#2438): a proof dispatch of the throwaway branch sets GRUG_CI_1710_SERVER_ONLY
+    // so this leg runs the suite instead; the real change keeps this as it is.
+    if (System.getenv('GRUG_CI') == 'true' && System.getenv('GRUG_CI_1710_SERVER_ONLY') == null) {
         environment 'GRUG_CI_BOOT_ONLY', '1'
     }
     doFirst {

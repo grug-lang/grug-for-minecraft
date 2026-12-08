@@ -652,6 +652,43 @@ while ! grep -qE "$READY_RE" "$SERVER_LOG"; do
   fi
   sleep 2
 done
+# PROOF ONLY (#2438): a server-only suite run, with no client at all. The 1.7.10 layer starts the
+# runner from its own server tick and the room is built around the save's own player, so the leg
+# waits for the run's own verdict line instead of a joined client. Reverted before the pull request.
+if [ "${GRUG_CI_1710_SERVER_ONLY:-}" = "1" ]; then
+  server_only_deadline=$((SECONDS + ${GRUG_CI_RUN_TIMEOUT:-300}))
+  while :; do
+    if grep -qF '[GRUG CI] FAIL' "$SERVER_LOG"; then
+      echo "==> A test failed on the dedicated server." >&2
+      grep -m1 -B 5 -A 10 -F '[GRUG CI] FAIL' "$SERVER_LOG" >&2
+      exit 1
+    fi
+    if line=$(grep -m1 -E "$SUCCESS_RE" "$SERVER_LOG"); then
+      echo "==> ${line}, run on the dedicated server with no client."
+      halt_deadline=$((SECONDS + ${GRUG_CI_HALT_TIMEOUT:-60}))
+      while kill -0 "$server_pid" 2>/dev/null; do
+        if [ "$SECONDS" -ge "$halt_deadline" ]; then
+          echo "==> The suite passed, but the dedicated server did not halt within ${GRUG_CI_HALT_TIMEOUT:-60}s." >&2
+          exit 1
+        fi
+        sleep 1
+      done
+      exit 0
+    fi
+    if ! kill -0 "$server_pid" 2>/dev/null; then
+      echo "==> The dedicated server exited without reporting a verdict." >&2
+      tail -n 80 "$SERVER_LOG" >&2
+      exit 1
+    fi
+    if [ "$SECONDS" -ge "$server_only_deadline" ]; then
+      echo "==> The dedicated server run did not finish after ${GRUG_CI_RUN_TIMEOUT:-300}s." >&2
+      tail -n 80 "$SERVER_LOG" >&2
+      exit 1
+    fi
+    sleep 1
+  done
+fi
+
 echo "==> The dedicated server is ready. Starting a client that joins 127.0.0.1:${PORT}"
 
 client_task=":loaders:${LOADER}:runClient"
