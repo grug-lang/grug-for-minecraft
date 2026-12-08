@@ -3135,6 +3135,7 @@ struct be {
     bool live;
     bool doomed;  // replaced or removed while one of its calls was running; freed when the call returns
     long x, y, z;
+    long file;  // the script this block entity runs, or -1 when its block declares none (a vanilla tile)
     void* entity;
     struct kv* nums; size_t nnums;
     // The joined client's own copy of the saved numbers, which only the loader's send updates. The
@@ -3199,6 +3200,10 @@ static struct be* be_of(uint64_t h) {
 // that is not is a missing smoketest entry, which would make every later assertion meaningless.
 static int call_depth;
 static void reap_bes(void);
+// The saved state a block entity's NBT holds, copied out and back by a load (see TTC_round_trip_nbt),
+// and used by a load_nbt's replacement to seed the new block entity before its init runs.
+static void copy_saved(struct be* dst, const struct be* src);
+static void free_saved(struct be* b);
 // Returns whether the export ran (false for an entity without it) and, in `err` when not NULL, the
 // message of an error it raised, which the caller may re-raise. A missing entry inside the export
 // fails the run, except in a HUD pass, whose four graphics entries the baseline leaves missing on
@@ -3724,12 +3729,16 @@ static bool file_has_export(long file, const char* name) {
     buf[n] = 0;
     return strstr(buf, needle) != NULL;
 }
-static void make_be(long x, long y, long z, long file, long slots, bool custom_render, bool frame_render_bounds) {
-    if (nbes == capbes) { capbes = capbes ? capbes * 2 : 32; bes = xrealloc(bes, capbes * sizeof *bes); }
-    size_t idx = nbes++;  // an index, not a pointer: the member scope below can place blocks
+// Creates the block entity in slot idx and runs its init(), as a placement does. A load's
+// replacement passes the compound the old block entity wrote as `nbt`, which the new one is loaded
+// from before init runs, so init reads the edited saved state as a chunk load's does. Nothing may
+// hold a `struct be*` across the init call: it is the member scope and can place blocks, which moves
+// the store.
+static void create_be(size_t idx, long x, long y, long z, long file, long slots, bool custom_render, bool frame_render_bounds, const struct be* nbt) {
     memset(&bes[idx], 0, sizeof bes[idx]);
     bes[idx].live = true; bes[idx].x = x; bes[idx].y = y; bes[idx].z = z;
-    give_slots(&bes[idx], slots);
+    bes[idx].file = file;
+    if (nbt) copy_saved(&bes[idx], nbt); else give_slots(&bes[idx], slots);
     bes[idx].custom_render = custom_render;
     bes[idx].frame_render_bounds = frame_render_bounds;
     bes[idx].has_render = file_has_export(file, "render");
@@ -3749,6 +3758,11 @@ static void make_be(long x, long y, long z, long file, long slots, bool custom_r
     cur_init_be = idx + 1;
     call_contained(entity, G.be_init, &arg, 1);
     cur_init_be = outer;
+}
+static void make_be(long x, long y, long z, long file, long slots, bool custom_render, bool frame_render_bounds) {
+    if (nbes == capbes) { capbes = capbes ? capbes * 2 : 32; bes = xrealloc(bes, capbes * sizeof *bes); }
+    size_t idx = nbes++;  // an index, not a pointer: the member scope below can place blocks
+    create_be(idx, x, y, z, file, slots, custom_render, frame_render_bounds, NULL);
 }
 static long resolve_block_fwd(const char* name) { return resolve_block(name); }
 static void on_block_placed(long x, long y, long z, const char* name) {
@@ -3775,7 +3789,7 @@ static void on_block_placed(long x, long y, long z, const char* name) {
         if (nbes == capbes) { capbes = capbes ? capbes * 2 : 32; bes = xrealloc(bes, capbes * sizeof *bes); }
         struct be* b = &bes[nbes++];
         memset(b, 0, sizeof *b);
-        b->live = true; b->x = x; b->y = y; b->z = z;
+        b->live = true; b->x = x; b->y = y; b->z = z; b->file = -1;  // no script to run again on a load
         if (!strcmp(name, "minecraft:furnace")) b->tile = TILE_FURNACE;
         else if (!strcmp(name, "minecraft:brewing_stand")) b->tile = TILE_BREWING_STAND;
         give_slots(b, !strcmp(name, "minecraft:chest") ? 27
@@ -7256,6 +7270,21 @@ static union grug_value TTC_load_nbt(ARGS) {
     nnbt_staged = kept;
     if (!taken) return fail("TestTickContext.load_nbt: Nothing was staged for this block entity.");
     if (bad) return fail("TestTickContext.load_nbt: %s", msg);
+    // GrugBlockEntityNbt.load writes the block entity's NBT, applies the edits and then replaces it
+    // with the one a chunk load makes from the compound (Access.replace), so its init runs again and
+    // reads the edited saved numbers. The old one is removed as a chunk unload removes it, before the
+    // new one is created, and the new one takes its slot so the test's handle and the position still
+    // name it. A block entity with no script has no init to run again, so its edits stay as applied.
+    if (b->file >= 0) {
+        struct be saved = {0};
+        copy_saved(&saved, b);  // write: the compound the old block entity's NBT holds
+        long x = b->x, y = b->y, z = b->z, file = b->file;
+        bool custom_render = b->custom_render, frame_render_bounds = b->frame_render_bounds;
+        b->live = false;
+        release_be(b);
+        create_be(idx, x, y, z, file, 0, custom_render, frame_render_bounds, &saved);
+        free_saved(&saved);
+    }
     return none();
 }
 REGISTER("TestTickContext", "load_nbt", TTC_load_nbt);

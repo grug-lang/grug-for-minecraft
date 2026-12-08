@@ -1,0 +1,7 @@
+# Fixture block for nbt_load_runs_init-Test.grug: its block entity derives one saved number from
+# another in init(), so a test can tell that loading its NBT ran init() again against the edited
+# saved number (#3096).
+export init(ctx: BlockInitContext) {
+    ctx.set_material("stone")
+    ctx.set_block_entity(e"coverage_reload_entity")
+}

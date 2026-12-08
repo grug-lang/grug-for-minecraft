@@ -1,0 +1,26 @@
+# Loading a block entity's NBT replaces it with one the load creates from the compound, so its init
+# runs again and reads the edited saved numbers, as a chunk load's does (the game's
+# GrugBlockEntityNbt.Access.replace). This block entity derives "derived" from "source" in init, so a
+# load that only edited the old one in place leaves "derived" at the value the placement's init wrote
+# and never reads the staged "source" back (#3096).
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y() + 20
+    z: number = origin.z()
+
+    level.place_block(x, y, z, "grug:coverage_reload")
+    be: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    ctx.assert(be.get_saved_number("derived") == 0, "The placement's init should derive from the default source.")
+
+    be.set_saved_number("source", 21)
+    # load_nbt refuses a block entity with nothing staged, and a key no grug block entity reads lets
+    # the load run without changing the numbers the replacement has to carry.
+    ctx.set_nbt_number(be, "GrugExtra.b", "byte", 1)
+    ctx.load_nbt(be)
+    be = level.get_block_entity(x, y, z).unwrap()
+
+    ctx.assert(be.get_saved_number("source") == 21, "The staged saved number should survive the load.")
+    ctx.assert(be.get_saved_number("derived") == 42, "Loading should run init again against the staged saved number.")
+}

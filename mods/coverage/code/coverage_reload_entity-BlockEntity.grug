@@ -1,0 +1,6 @@
+# Saves twice the source it read in init(), so the number proves init() ran against the saved state a
+# load replaced the block entity from. The placement's init() reads the default 0; loading the edited
+# NBT reads the source a test staged. See nbt_load_runs_init-Test.grug (#3096).
+export init(ctx: BlockEntityInitContext) {
+    me.set_saved_number("derived", me.get_saved_number("source") * 2)
+}
