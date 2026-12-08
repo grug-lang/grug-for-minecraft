@@ -89,11 +89,12 @@ final class OrnitheRecipeIndex {
     }
 
     /**
-     * A recipe's output, or null when this version's recipe reports none. Every recipe the game
-     * registers yields an item, so only that null reaches the guard, which no run can produce.
+     * A recipe's output, or null when this version's recipe reports none. This version's crafting
+     * manager registers no recipe without a result, so a run never reads a null one.
      */
     @GrugGenerated(
-            "a 1.2.5-style recipe reports a null output only for a recipe the game never registers")
+            "this version's crafting manager registers no recipe without a result, so no run"
+                    + " reaches the null output guard")
     private static GrugRecipeStacks.Stack stackOf(ItemStack stack) {
         return stack == null
                 ? null
