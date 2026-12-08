@@ -232,6 +232,25 @@ class HostFunctionsRenderContextTest {
     }
 
     @Test
+    void aBoundsContextDeclaresAUnionAndRefusesAnInvertedBox() {
+        GrugRenderPass.openBounds();
+        long context =
+                GrugEntities.addEntity(
+                        GrugEntityType.RenderBoundsContext, GrugRenderPass.boundsContext());
+
+        HostFunctions.RenderBoundsContext_declare(context, 0, 0, 0, 1, 1, 1);
+        HostFunctions.RenderBoundsContext_declare(context, 0, 1, 0, 1, 0, 1);
+
+        List<String> reports = drain();
+        assertEquals(1, reports.size(), "The inverted box is the only refusal.");
+        assertTrue(reports.get(0).contains("y1 has to be at most y2"), reports.get(0));
+        GrugRenderBounds.Box union = GrugRenderPass.closeBounds();
+        assertEquals(0.0, union.x1);
+        assertEquals(
+                1.0, union.y2, "The good box declared before the refused one is still the union.");
+    }
+
+    @Test
     void aFrameBoxAtTheCubeLimitIsAccepted() {
         GrugRenderPass.openFrame(0.0, 0.0);
         long context = contextId();
