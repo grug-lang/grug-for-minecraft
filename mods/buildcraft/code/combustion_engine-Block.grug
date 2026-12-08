@@ -1,0 +1,95 @@
+# BuildCraft 2.2.14's combustion engine block, the one engine block shared by all three engines, as
+# far as metadata 2 (EngineIron) goes. The port gives each engine its own block instead of the
+# reference's metadata, which is the port's one-block-per-metadata deviation, so this block is the
+# combustion engine alone. See combustion_engine_entity-BlockEntity.grug for the engine itself.
+
+# BlockEngine.b, the random display tick: while the engine is burning it spawns four reddust
+# particles, one just outside each of its four sides. EngineIron.isBurning is a signal and fuel in
+# the tank, not a remaining burn time, so that is what the port checks. They are 0.52 from the centre
+# along x or z, with one random offset of up to 0.3 along the side, at one random height in the bottom
+# 6/16 of the block. The reference draws the height first and the offset second, from the generator
+# the game hands the tick, so the port reads ctx.random() in the same order. The fuel is saved data,
+# which the frame render sends to the client, so a joined client knows whether the engine burns.
+export display_tick(ctx: DisplayTickContext, world: Level, x: number, y: number, z: number) {
+    engine_opt: Option[BlockEntity] = world.get_block_entity(x, y, z)
+    if not engine_opt.has() {
+        return
+    }
+    if engine_opt.unwrap().get_saved_number("liquid_qty") <= 0 {
+        return
+    }
+    if not world.has_neighbor_signal(x, y, z) {
+        return
+    }
+
+    cx: number = x + 0.5
+    cy: number = y + ctx.random() * 6 / 16
+    cz: number = z + 0.5
+    offset: number = ctx.random() * 0.6 - 0.3
+    ctx.add_particle("reddust", cx - 0.52, cy, cz + offset, 0, 0, 0)
+    ctx.add_particle("reddust", cx + 0.52, cy, cz + offset, 0, 0, 0)
+    ctx.add_particle("reddust", cx + offset, cy, cz - 0.52, 0, 0, 0)
+    ctx.add_particle("reddust", cx + offset, cy, cz + 0.52, 0, 0, 0)
+}
+
+# The engine draws its own geometry, because which trunk it draws depends on the heat its block entity
+# has built up, and it draws all of it per frame so that a plate's edge lands on the pixel BuildCraft
+# 2.2.14's RenderEngine puts it on: a tile entity renderer's vertices are float32 beside the block,
+# while a chunk mesh's are float32 at the block's place in the world. See #953.
+# BlockEngine's material is iron and its hardness 0.5, for every engine metadata. TileEngine's one
+# slot is the bucket the reference fills from, and a pipe reaches it on every side but the engine's
+# facing side; the port has no per-side pipe veto (#1745).
+export init(ctx: BlockInitContext) {
+    ctx.set_hardness(0.5)
+    ctx.set_material("iron")
+    ctx.set_block_entity(e"combustion_engine_entity")
+    ctx.set_frame_render()
+    ctx.set_flat_lighting()
+    ctx.set_display_tick()
+    ctx.set_inventory_size(1)
+}
+
+# TileEngine's slot is dropped when the block breaks, which the reference's Utils.dropItems does.
+export on_break(world: Level, x: number, y: number, z: number) {
+    drop_inventory(world, x, y, z)
+}
+
+# BlockEngine.b: a right click with the wrench turns the engine to the next side with a power
+# receptor. The block entity does the turning on its next tick, because only it knows its own
+# orientation. Any other click opens GUI 20, GuiCombustionEngine, which the reference does on the
+# server and the port's gui_layout.open does the same way.
+export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, player: Player) {
+    held: Option[Item] = player.get_held_item()
+    if held.has() {
+        if equals(held.unwrap(), item(resource_location("grug:wrench"))) {
+            engine: Option[BlockEntity] = world.get_block_entity(x, y, z)
+            if engine.has() {
+                engine.unwrap().set_saved_number("rotate", 1)
+            }
+            return
+        }
+    }
+
+    gui_layout: GUI = gui(r"assets/grug/textures/gui/combustion_engine_gui.png")
+
+    text_color: Color = Color.rgb(64, 64, 64)
+    gui_layout.add_text("Combustion Engine", 50, 6, text_color)
+    gui_layout.add_text("Inventory", 8, 72, text_color)
+
+    # ContainerEngineRoot puts the combustion engine's slot at 52,41, where the steam engine's is at
+    # 80,41. GuiCombustionEngine draws a fuel gauge at 104,19 and a coolant gauge at 122,19, each 58
+    # pixels tall, from the two saved row counts. The reference redraws the panel's gauge scale over a
+    # gauge only when its row count is positive, but that 16 by 60 image is the same pixels as the
+    # panel already has there, so drawing it always is the same picture.
+    gui_layout.add_slot(0, 52, 41)
+    gui_layout.add_liquid_gauge("fuel", "liquid_id", 104, 19, 58)
+    gui_layout.add_liquid_gauge("coolant", "coolant_id", 122, 19, 58)
+    gui_layout.add_image(104, 19, 176, 0, 16, 60)
+    gui_layout.add_image(122, 19, 176, 0, 16, 60)
+
+    gui_layout.add_player_inventory(8, 84, 8, 142)
+
+    block_entity: BlockEntity = world.get_block_entity(x, y, z).unwrap()
+
+    gui_layout.open(player, block_entity)
+}

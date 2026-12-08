@@ -1,0 +1,84 @@
+# Covers the combustion engine's two tanks, as EngineIron.fill and TileEngine.fill do in BuildCraft
+# 2.2.14: lava is a fuel, water is coolant, a liquid that is not a fuel is refused, what a tank takes
+# is cut to the room left, a negative amount lowers it, and the reference's fill names the liquid it
+# was offered even when it takes nothing. The reference's TileEngine.fill ignores the doFill its
+# caller passes and hands EngineIron.fill a true, so a dry offer fills the engine anyway, which the
+# port reproduces. TileEngine.getLiquidQuantity and getLiquidId answer 0 and nothing even while the
+# engine holds a fuel.
+# The reference's fuel table also holds oil and fuel, but the port has no oil or fuel liquid, so they
+# are not fuels here; about.json records that as a deviation.
+engine: Option[BlockEntity] = Option.new()
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y() + 15
+    z: number = origin.z()
+
+    # A new engine holds nothing, and says nothing about what it holds.
+    engine.set(_place(ctx, level, x, y, z, true))
+    ctx.assert(engine.unwrap().get_liquid_capacity() == 10000, "EngineIron holds 10000 mB.")
+    ctx.assert(engine.unwrap().get_liquid_amount() == 0, "A new engine should hold no liquid.")
+    ctx.assert(not engine.unwrap().get_liquid().has(), "A new engine should name no liquid.")
+    ctx.assert(_num("liquid_qty") == 0, "A new engine's fuel tank should be empty.")
+    ctx.assert(not engine.unwrap().get_saved_string("liquid_id").has(), "A new engine should have no fuel named.")
+
+    # Lava is a fuel, and fills the tank.
+    ctx.assert(engine.unwrap().offer_liquid("minecraft:lava", 1000, 0, true) == 1000, "The engine should take lava.")
+    ctx.assert(_num("liquid_qty") == 1000, "The engine should hold the lava it took.")
+    ctx.assert(engine.unwrap().get_saved_string("liquid_id").unwrap() == "minecraft:lava", "The engine should name lava.")
+    ctx.assert(engine.unwrap().get_liquid_amount() == 0, "TileEngine.getLiquidQuantity should still answer 0.")
+    ctx.assert(not engine.unwrap().get_liquid().has(), "TileEngine.getLiquidId should still answer nothing.")
+
+    # A dry offer fills anyway, because TileEngine.fill ignores doFill and passes true.
+    engine.set(_place(ctx, level, x + 6, y, z, true))
+    ctx.assert(engine.unwrap().offer_liquid("minecraft:lava", 500, 0, false) == 500, "A dry offer should take the lava.")
+    ctx.assert(_num("liquid_qty") == 500, "A dry offer should have filled the engine anyway.")
+
+    # What it takes is cut to the room left, and a full tank takes nothing.
+    ctx.assert(engine.unwrap().offer_liquid("minecraft:lava", 20000, 0, true) == 9500, "The offer should be cut to the room left.")
+    ctx.assert(_num("liquid_qty") == 10000, "The engine should be full.")
+    ctx.assert(engine.unwrap().offer_liquid("minecraft:lava", 1, 0, true) == 0, "A full engine should take nothing.")
+
+    # A liquid that is not a fuel is refused, but the only liquids a port can be offered are water
+    # and lava, and water goes to coolant, so the refusal is not reachable and not tested here.
+
+    # Water is coolant, not fuel, and a dry offer fills it too.
+    engine.set(_place(ctx, level, x, y, z + 6, true))
+    ctx.assert(engine.unwrap().offer_liquid("minecraft:water", 2000, 0, false) == 2000, "The engine should take water as coolant.")
+    ctx.assert(_num("coolant_qty") == 2000, "The engine should hold the coolant it took.")
+    ctx.assert(_num("liquid_qty") == 0, "Water should go to the coolant tank, not the fuel tank.")
+    ctx.assert(engine.unwrap().get_saved_string("coolant_id").unwrap() == "minecraft:water", "The engine should name water as its coolant.")
+
+    # A negative amount lowers the tank, as the reference's signed arithmetic does.
+    engine.set(_place(ctx, level, x + 6, y, z + 6, true))
+    ctx.assert(engine.unwrap().offer_liquid("minecraft:lava", 1000, 0, true) == 1000, "The engine should take lava.")
+    ctx.assert(engine.unwrap().offer_liquid("minecraft:lava", -400, 0, true) == -400, "A negative offer should lower the tank.")
+    ctx.assert(_num("liquid_qty") == 600, "The tank should have lost the negative amount.")
+
+    # Coolant is cut to the room left too, and a full coolant tank takes nothing.
+    ctx.assert(engine.unwrap().offer_liquid("minecraft:water", 20000, 0, true) == 10000, "The coolant should be cut to the room left.")
+    ctx.assert(_num("coolant_qty") == 10000, "The coolant tank should be full.")
+    ctx.assert(engine.unwrap().offer_liquid("minecraft:water", 1, 0, true) == 0, "A full coolant tank should take nothing.")
+}
+
+# The engine's saved number with that name.
+local _num(name: string) number {
+    return engine.unwrap().get_saved_number(name)
+}
+
+# Places a stone block, a redstone torch on it and the engine above the torch, or only the engine when
+# powered is false, and returns the engine's block entity after checking its signal.
+local _place(ctx: TestTickContext, level: Level, x: number, y: number, z: number, powered: bool) BlockEntity {
+    if powered {
+        level.place_block(x, y - 2, z, "minecraft:stone")
+        level.place_block(x, y - 1, z, "minecraft:redstone_torch")
+    }
+    level.place_block(x, y, z, "grug:combustion_engine")
+
+    engine_opt: Option[BlockEntity] = level.get_block_entity(x, y, z)
+    ctx.assert(engine_opt.has(), "The combustion engine should have a block entity.")
+    ctx.assert(level.has_neighbor_signal(x, y, z) == powered, "The engine's redstone signal should match what the test set up.")
+    return engine_opt.unwrap()
+}

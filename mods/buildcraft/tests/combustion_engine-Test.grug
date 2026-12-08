@@ -1,0 +1,122 @@
+# Covers the combustion engine's drawn block, after BuildCraft 2.2.14's RenderEngine and EngineIron:
+# the iron base (the reference's own base_iron.png, byte-identical to the port's), the same chamber
+# boxes and trunk every engine draws, a green trunk at 40000 of the engine's 100000 heat, and the
+# plate at its farthest, 7.99 pixels out along the facing, at a progress of 0.5. EngineIron's energy
+# stage is its heat's quarter rather than its energy's, so 40000 is Green where 5200 would be Blue.
+# The reference run cannot place this engine, so this test is about the port only, as
+# power_pipe_connections-Test.grug is: BlockEngine takes its kind from the block's metadata, which
+# only ItemEngine's stack damage 2 gives, and no grug function holds an item with a damage. The
+# geometry is the redstone engine's, which the reference run does capture, and the base texture is
+# the reference's own file. The scene is redstone_engine-Test.grug's, so the two captures differ only
+# in what the engine's kind changes.
+engine: Option[BlockEntity] = Option.new()
+
+# The waits before the capture, as coverage_render-Test.grug explains them. See _ready.
+settled_ticks: number = 0
+remeshed: bool = false
+
+# Where the engine is. The torch that powers it goes right under it.
+ex: number = 0
+ey: number = 0
+ez: number = 0
+
+export tick(ctx: TestTickContext) {
+    if me.is_reference() {
+        return
+    }
+    if ctx.current_tick() == 0 {
+        _setup(ctx)
+        ctx.not_done()
+        return
+    }
+
+    if not _ready(ctx) {
+        ctx.not_done()
+        return
+    }
+
+    ctx.screenshot().equals(r"screenshots/combustion_engine", 550, 150, 770, 305)
+}
+
+local _setup(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+
+    ctx.set_box_radius(6)
+
+    origin: Vec3 = ctx.get_origin()
+    ex = origin.x()
+    ey = origin.y() - 1.88
+    ez = origin.z() + 4
+
+    level.place_block(ex, ey - 2, ez, "minecraft:stone")
+    level.place_block(ex, ey - 1, ez, "minecraft:redstone_torch")
+    level.place_block(ex, ey, ez, "grug:combustion_engine")
+
+    engine_opt: Option[BlockEntity] = level.get_block_entity(ex, ey, ez)
+    ctx.assert(engine_opt.has(), "The combustion engine should have a block entity.")
+    ctx.assert(level.has_neighbor_signal(ex, ey, ez), "The torch under the engine should power it.")
+    engine.set(engine_opt.unwrap())
+
+    # RenderEngine reads the stage from the heat and the stroke from progress on every frame. A
+    # powered engine with no fuel burns nothing, and a piston at rest with no receptor in front of it
+    # keeps its progress, so the two numbers stay what the test sets.
+    engine.unwrap().set_saved_number("heat", 40000)
+    engine.unwrap().set_saved_number("progress", 0.5)
+
+    _wall(level, origin.x() - 6, origin.y() - 9, origin.z() + 6)
+}
+
+# Thirteen blocks square of stone two blocks behind the engine, as in coverage_render-Test.grug.
+local _wall(level: Level, x0: number, y0: number, z: number) {
+    wy: number = y0
+    while wy < y0 + 13 {
+        wx: number = x0
+        while wx < x0 + 13 {
+            level.place_block(wx, wy, z, "minecraft:stone")
+            wx = wx + 1
+        }
+        wy = wy + 1
+    }
+}
+
+# Whether the frame is ready for a capture: the same waits as coverage_render-Test.grug, for the
+# light to settle, for the section to be meshed again from it, and for that mesh to be drawn.
+local _ready(ctx: TestTickContext) bool {
+    if not ctx.world_settled() {
+        settled_ticks = 0
+        return false
+    }
+    if settled_ticks < 5 {
+        settled_ticks = settled_ticks + 1
+        return false
+    }
+    if not remeshed {
+        _force_remesh(ctx)
+        remeshed = true
+        return false
+    }
+    if not ctx.world_settled() {
+        return false
+    }
+    # An engine is drawn with the light of its own cell, read from the client's world when the frame
+    # is drawn, and a settled world says nothing of whether the client's copy of that light is the
+    # server's yet: the b1.7.3-stationapi dedicated leg drew the engines at full brightness in a scene
+    # whose golden is dim (#1695). So the capture waits on that light.
+    if not ctx.light_applied(ex, ey, ez) {
+        return false
+    }
+    return true
+}
+
+# Dirties the wall's sections by swapping one of its blocks outside the crop and putting it back, so
+# the capture's mesh is built from the settled light. See coverage_render-Test.grug.
+local _force_remesh(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y()
+    z: number = origin.z()
+    level.place_block(x - 6, y + 3, z + 6, "minecraft:dirt")
+    level.place_block(x - 6, y + 3, z + 6, "minecraft:stone")
+    ctx.assert(level.get_block(x - 6, y + 3, z + 6) == "minecraft:stone", "The remesh swap should have put the wall block back.")
+}

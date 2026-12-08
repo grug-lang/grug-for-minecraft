@@ -143,6 +143,101 @@ class HostFunctionsGuiTextTest {
                 GrugErrors.takeHostFunctionException());
     }
 
+    @Test
+    void aLiquidGaugeWithNamesThatFitIsAdded() {
+        GrugGuiBuilder layout = new GrugGuiBuilder("textures/gui/test.png");
+
+        HostFunctions.GUI_add_liquid_gauge(liveGui(layout), "fuel", "fuel_liquid", 104, 19, 58);
+
+        assertEquals(1, layout.liquidGauges.size());
+        assertEquals("fuel", layout.liquidGauges.get(0).savedNumber());
+        assertEquals("fuel_liquid", layout.liquidGauges.get(0).savedLiquid());
+        assertNull(GrugErrors.takeHostFunctionException(), "a gauge that fits is not refused");
+    }
+
+    @Test
+    void aLiquidGaugeSavedNumberNameLongerThanTheStoreAcceptsIsReportedAndNotAdded() {
+        GrugGuiBuilder layout = new GrugGuiBuilder("textures/gui/test.png");
+        String tooLong = "a".repeat(GrugControlWire.MAX_NAME + 1);
+
+        HostFunctions.GUI_add_liquid_gauge(liveGui(layout), tooLong, "fuel_liquid", 104, 19, 58);
+
+        assertTrue(layout.liquidGauges.isEmpty(), "a name no store would answer must not be added");
+        assertEquals(
+                "GUI.add_liquid_gauge: A GUI's saved number name is at most "
+                        + GrugControlWire.MAX_NAME
+                        + " bytes long, so this one of "
+                        + (GrugControlWire.MAX_NAME + 1)
+                        + " bytes is not added.",
+                GrugErrors.takeHostFunctionException());
+    }
+
+    @Test
+    void aLiquidGaugeSavedLiquidNameLongerThanTheStoreAcceptsIsReportedAndNotAdded() {
+        GrugGuiBuilder layout = new GrugGuiBuilder("textures/gui/test.png");
+        String tooLong = "a".repeat(GrugControlWire.MAX_NAME + 1);
+
+        HostFunctions.GUI_add_liquid_gauge(liveGui(layout), "fuel", tooLong, 104, 19, 58);
+
+        assertTrue(layout.liquidGauges.isEmpty(), "a name no store would answer must not be added");
+        assertEquals(
+                "GUI.add_liquid_gauge: A GUI's saved liquid name is at most "
+                        + GrugControlWire.MAX_NAME
+                        + " bytes long, so this one of "
+                        + (GrugControlWire.MAX_NAME + 1)
+                        + " bytes is not added.",
+                GrugErrors.takeHostFunctionException());
+    }
+
+    @Test
+    void theMostLiquidGaugesTheReaderAcceptsAreAddedAndTheNextIsRefused() {
+        GrugGuiBuilder layout = new GrugGuiBuilder("textures/gui/test.png");
+        long gui = liveGui(layout);
+        for (int i = 0; i < GrugGuiLayoutCodec.MAX_ENTRIES; i++) {
+            HostFunctions.GUI_add_liquid_gauge(gui, "fuel", "fuel_liquid", i, i, 58);
+        }
+        assertNull(GrugErrors.takeHostFunctionException(), "a layout that fits is not refused");
+
+        HostFunctions.GUI_add_liquid_gauge(gui, "fuel", "fuel_liquid", 0, 0, 58);
+
+        assertEquals(GrugGuiLayoutCodec.MAX_ENTRIES, layout.liquidGauges.size());
+        assertEquals(
+                "GUI.add_liquid_gauge: A GUI holds at most "
+                        + GrugGuiLayoutCodec.MAX_ENTRIES
+                        + " liquid gauges, so this one is not added.",
+                GrugErrors.takeHostFunctionException());
+    }
+
+    @Test
+    void anImageIsAdded() {
+        GrugGuiBuilder layout = new GrugGuiBuilder("textures/gui/test.png");
+
+        HostFunctions.GUI_add_image(liveGui(layout), 104, 19, 176, 0, 16, 60);
+
+        assertEquals(1, layout.images.size());
+        assertEquals(104, layout.images.get(0).x());
+        assertNull(GrugErrors.takeHostFunctionException(), "an image that fits is not refused");
+    }
+
+    @Test
+    void theMostImagesTheReaderAcceptsAreAddedAndTheNextIsRefused() {
+        GrugGuiBuilder layout = new GrugGuiBuilder("textures/gui/test.png");
+        long gui = liveGui(layout);
+        for (int i = 0; i < GrugGuiLayoutCodec.MAX_ENTRIES; i++) {
+            HostFunctions.GUI_add_image(gui, i, i, 0, 0, 1, 1);
+        }
+        assertNull(GrugErrors.takeHostFunctionException(), "a layout that fits is not refused");
+
+        HostFunctions.GUI_add_image(gui, 0, 0, 0, 0, 1, 1);
+
+        assertEquals(GrugGuiLayoutCodec.MAX_ENTRIES, layout.images.size());
+        assertEquals(
+                "GUI.add_image: A GUI holds at most "
+                        + GrugGuiLayoutCodec.MAX_ENTRIES
+                        + " images, so this one is not added.",
+                GrugErrors.takeHostFunctionException());
+    }
+
     private static long liveColor() {
         return GrugEntities.addEntity(GrugEntityType.Color, new Color(1, 2, 3));
     }

@@ -12,26 +12,38 @@ public class StationGuiHelper {
                         ? messagePacket.strings[0]
                         : "";
 
-        // Add progress bar names and then texts to the strings array
-        String[] strings = new String[2 + builder.progressBars.size() + builder.texts.size()];
+        // Add progress bar names, liquid gauge names and then texts to the strings array
+        String[] strings =
+                new String
+                        [2
+                                + builder.progressBars.size()
+                                + builder.liquidGauges.size() * 2
+                                + builder.texts.size()];
         strings[0] = guiIdStr;
         strings[1] = builder.texturePath;
+        int stringIndex = 2;
         for (int i = 0; i < builder.progressBars.size(); i++) {
-            strings[2 + i] = builder.progressBars.get(i).savedNumber();
+            strings[stringIndex++] = builder.progressBars.get(i).savedNumber();
+        }
+        for (int i = 0; i < builder.liquidGauges.size(); i++) {
+            strings[stringIndex++] = builder.liquidGauges.get(i).savedNumber();
+            strings[stringIndex++] = builder.liquidGauges.get(i).savedLiquid();
         }
         for (int i = 0; i < builder.texts.size(); i++) {
-            strings[2 + builder.progressBars.size() + i] = builder.texts.get(i).text();
+            strings[stringIndex++] = builder.texts.get(i).text();
         }
         messagePacket.strings = strings;
 
-        // 9 base ints, then one count for each of grids, results, slots, progress bars and texts,
-        // then the entries themselves
+        // 9 base ints, then one count for each of grids, results, slots, progress bars, liquid
+        // gauges, images and texts, then the entries themselves
         int numInts =
-                14
+                16
                         + (builder.craftingGrids.size() * 3)
                         + (builder.craftingResults.size() * 2)
                         + (builder.slots.size() * 3)
                         + (builder.progressBars.size() * 6)
+                        + (builder.liquidGauges.size() * 3)
+                        + (builder.images.size() * 6)
                         + (builder.texts.size() * 3);
         int[] ints = new int[numInts];
 
@@ -75,6 +87,23 @@ public class StationGuiHelper {
             ints[idx++] = bar.height();
             ints[idx++] = bar.u();
             ints[idx++] = bar.v();
+        }
+
+        ints[idx++] = builder.liquidGauges.size();
+        for (GrugGuiBuilder.LiquidGaugeDef gauge : builder.liquidGauges) {
+            ints[idx++] = gauge.x();
+            ints[idx++] = gauge.y();
+            ints[idx++] = gauge.height();
+        }
+
+        ints[idx++] = builder.images.size();
+        for (GrugGuiBuilder.ImageDef image : builder.images) {
+            ints[idx++] = image.x();
+            ints[idx++] = image.y();
+            ints[idx++] = image.u();
+            ints[idx++] = image.v();
+            ints[idx++] = image.width();
+            ints[idx++] = image.height();
         }
 
         ints[idx++] = builder.texts.size();
@@ -131,11 +160,34 @@ public class StationGuiHelper {
                             message.ints[idx++]));
         }
 
+        int gaugeCount = message.ints[idx++];
+        for (int i = 0; i < gaugeCount; i++) {
+            builder.liquidGauges.add(
+                    new GrugGuiBuilder.LiquidGaugeDef(
+                            message.strings[2 + barCount + i * 2],
+                            message.strings[3 + barCount + i * 2],
+                            message.ints[idx++],
+                            message.ints[idx++],
+                            message.ints[idx++]));
+        }
+
+        int imageCount = message.ints[idx++];
+        for (int i = 0; i < imageCount; i++) {
+            builder.images.add(
+                    new GrugGuiBuilder.ImageDef(
+                            message.ints[idx++],
+                            message.ints[idx++],
+                            message.ints[idx++],
+                            message.ints[idx++],
+                            message.ints[idx++],
+                            message.ints[idx++]));
+        }
+
         int textCount = message.ints[idx++];
         for (int i = 0; i < textCount; i++) {
             builder.texts.add(
                     new GrugGuiBuilder.TextDef(
-                            message.strings[2 + barCount + i],
+                            message.strings[2 + barCount + gaugeCount * 2 + i],
                             message.ints[idx++],
                             message.ints[idx++],
                             message.ints[idx++]));

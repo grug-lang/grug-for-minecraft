@@ -5,7 +5,9 @@ import net.grug.minecraft.forge125.GrugScreenPacket;
 import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugResourceIndex;
 import net.grug.minecraft.grug.GrugSavedNumbers;
+import net.grug.minecraft.grug.GrugSavedStrings;
 import net.grug.minecraft.gui.GrugGuiBuilder;
+import net.minecraft.src.Block;
 import net.minecraft.src.EntityPlayer;
 import net.minecraft.src.EntityPlayerSP;
 import net.minecraft.src.GuiContainer;
@@ -157,6 +159,64 @@ public class GrugScreen extends GuiContainer {
                     bar.width(),
                     rows);
         }
+        IInventory blockInventory = ((GrugContainer) this.inventorySlots).blockInventory();
+        for (GrugGuiBuilder.LiquidGaugeDef gauge : layout.liquidGauges) {
+            int rows =
+                    Math.min(
+                            (int) GrugSavedNumbers.get(blockInventory, gauge.savedNumber()),
+                            gauge.height());
+            drawLiquidGauge(gauge, rows, GrugSavedStrings.get(blockInventory, gauge.savedLiquid()));
+        }
+        // The gauges bind the terrain atlas to draw their liquid, so the panel texture is bound
+        // again before the images, which the reference draws over the gauges from the panel.
+        this.mc.renderEngine.bindTexture(this.textureId);
+        for (GrugGuiBuilder.ImageDef image : layout.images) {
+            this.drawTexturedModalRect(
+                    this.guiLeft + image.x(),
+                    this.guiTop + image.y(),
+                    image.u(),
+                    image.v(),
+                    image.width(),
+                    image.height());
+        }
+    }
+
+    /**
+     * Draws a gauge's liquid from the bottom up in the reference's 16-pixel bands.
+     *
+     * <p>GuiCombustionEngine's displayGauge reads the liquid's still tile out of the terrain atlas
+     * and draws the tile's own top rows once per band, so the topmost band is cropped rather than
+     * stretched. A liquid this version has no still block for draws nothing.
+     */
+    private void drawLiquidGauge(GrugGuiBuilder.LiquidGaugeDef gauge, int rows, String liquid) {
+        if (rows <= 0) {
+            return;
+        }
+        int icon = stillIcon(liquid);
+        if (icon < 0) {
+            return;
+        }
+        this.mc.renderEngine.bindTexture(this.mc.renderEngine.getTexture("/terrain.png"));
+        int left = Math.min(rows, gauge.height());
+        int drawn = 0;
+        while (left > 0) {
+            int band = Math.min(16, left);
+            this.drawTexturedModalRect(
+                    this.guiLeft + gauge.x(),
+                    this.guiTop + gauge.y() + gauge.height() - drawn - band,
+                    icon % 16 * 16,
+                    icon / 16 * 16,
+                    16,
+                    band);
+            drawn += band;
+            left -= band;
+        }
+    }
+
+    private static int stillIcon(String liquid) {
+        if ("minecraft:water".equals(liquid)) return Block.waterStill.blockIndexInTexture;
+        if ("minecraft:lava".equals(liquid)) return Block.lavaStill.blockIndexInTexture;
+        return -1;
     }
 
     @Override

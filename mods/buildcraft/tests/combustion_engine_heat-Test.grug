@@ -1,0 +1,91 @@
+# Covers the combustion engine's heat, after EngineIron.update and EngineIron.computeEnergyStage in
+# BuildCraft 2.2.14: heat above 49000 is cooled back down to 49000 by the coolant, taking the coolant
+# down first and leaving the rest of the heat, and heat with no signal decays by ten a tick or by one
+# below ten. The stage is read from the heat and not the energy: a quarter of the 100000 heat ceiling
+# is Blue, half Green, three quarters Yellow and all of it Red, and anything above it Explosion.
+# The reference cools before it burns in the same tick, so heat a burn adds is cooled from the next
+# tick on.
+engine: Option[BlockEntity] = Option.new()
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y() + 15
+    z: number = origin.z()
+
+    # Heat above the coolant threshold is cooled by the coolant down to the threshold when there is
+    # enough of it, and the coolant keeps the rest.
+    engine.set(_place(ctx, level, x, y, z, true))
+    engine.unwrap().set_saved_number("heat", 60000)
+    engine.unwrap().set_saved_number("coolant_qty", 20000)
+    engine.unwrap().offer_liquid("minecraft:water", 0, 0, true)
+    ctx.tick_block_entity(engine.unwrap(), 1)
+    ctx.assert(_num("heat") == 49000, "Enough coolant should cool the heat to the threshold.")
+    ctx.assert(_num("coolant_qty") == 9000, "The coolant should keep what the cooling did not use.")
+
+    # With too little coolant the heat loses all of it and stays above the threshold.
+    engine.set(_place(ctx, level, x + 6, y, z, true))
+    engine.unwrap().set_saved_number("heat", 60000)
+    engine.unwrap().set_saved_number("coolant_qty", 5000)
+    ctx.tick_block_entity(engine.unwrap(), 1)
+    ctx.assert(_num("heat") == 55000, "Too little coolant should take the heat down by what there was.")
+    ctx.assert(_num("coolant_qty") == 0, "Too little coolant should be used up.")
+
+    # At or below the threshold the coolant is untouched.
+    engine.set(_place(ctx, level, x + 12, y, z, true))
+    engine.unwrap().set_saved_number("heat", 49000)
+    engine.unwrap().set_saved_number("coolant_qty", 3000)
+    ctx.tick_block_entity(engine.unwrap(), 1)
+    ctx.assert(_num("heat") == 49000, "At the threshold the heat should not be cooled.")
+    ctx.assert(_num("coolant_qty") == 3000, "At the threshold the coolant should be untouched.")
+
+    # The heat does not decay while the engine has a signal, however hot it is.
+    engine.unwrap().set_saved_number("coolant_qty", 0)
+    engine.unwrap().set_saved_number("heat", 90000)
+    ctx.tick_block_entity(engine.unwrap(), 1)
+    ctx.assert(_num("heat") == 90000, "A powered engine should keep its heat.")
+
+    # With no signal the heat decays by ten a tick, and by one below ten.
+    engine.set(_place(ctx, level, x, y, z + 6, false))
+    engine.unwrap().set_saved_number("heat", 25)
+    ctx.tick_block_entity(engine.unwrap(), 1)
+    ctx.assert(_num("heat") == 15, "An unpowered engine should lose ten heat.")
+    engine.unwrap().set_saved_number("heat", 9)
+    ctx.tick_block_entity(engine.unwrap(), 1)
+    ctx.assert(_num("heat") == 8, "Below ten, an unpowered engine should lose one heat.")
+    engine.unwrap().set_saved_number("heat", 1)
+    ctx.tick_block_entity(engine.unwrap(), 1)
+    ctx.assert(_num("heat") == 0, "The last heat should decay to nothing.")
+    ctx.tick_block_entity(engine.unwrap(), 1)
+    ctx.assert(_num("heat") == 0, "An engine with no heat should stay cold.")
+
+    # A burn's heat is added after the cooling, so the next tick is the one that can cool it.
+    engine.set(_place(ctx, level, x + 6, y, z + 6, true))
+    engine.unwrap().set_saved_number("heat", 60000)
+    engine.unwrap().set_saved_number("coolant_qty", 20000)
+    engine.unwrap().offer_liquid("minecraft:lava", 5, 0, true)
+    ctx.tick_block_entity(engine.unwrap(), 1)
+    ctx.assert(_num("heat") == 49001, "Cooling then burning should leave the coolant's cooling and one burn's heat.")
+    ctx.assert(_num("coolant_qty") == 9000, "The coolant should have been used before the burn.")
+}
+
+# The engine's saved number with that name.
+local _num(name: string) number {
+    return engine.unwrap().get_saved_number(name)
+}
+
+# Places a stone block, a redstone torch on it and the engine above the torch, or only the engine when
+# powered is false, and returns the engine's block entity after checking its signal.
+local _place(ctx: TestTickContext, level: Level, x: number, y: number, z: number, powered: bool) BlockEntity {
+    if powered {
+        level.place_block(x, y - 2, z, "minecraft:stone")
+        level.place_block(x, y - 1, z, "minecraft:redstone_torch")
+    }
+    level.place_block(x, y, z, "grug:combustion_engine")
+
+    engine_opt: Option[BlockEntity] = level.get_block_entity(x, y, z)
+    ctx.assert(engine_opt.has(), "The combustion engine should have a block entity.")
+    ctx.assert(level.has_neighbor_signal(x, y, z) == powered, "The engine's redstone signal should match what the test set up.")
+    return engine_opt.unwrap()
+}

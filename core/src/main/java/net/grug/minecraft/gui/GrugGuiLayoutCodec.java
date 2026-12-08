@@ -9,7 +9,8 @@ import java.nio.charset.StandardCharsets;
 
 /**
  * The layout of a grug GUI in the bytes of a packet: the texture, the player inventory's placement,
- * the crafting grids, the crafting results, the plain slots, the progress bars and the labels.
+ * the crafting grids, the crafting results, the plain slots, the progress bars, the liquid gauges,
+ * the images and the labels.
  *
  * <p>A server builds a GUI's container from the layout a mod filled in, and the joining client
  * cannot rebuild that layout from its own copy of a {@code GrugGuiBuilder}, so the layout crosses
@@ -82,6 +83,25 @@ public final class GrugGuiLayoutCodec {
             out.writeInt(bar.height());
             out.writeInt(bar.u());
             out.writeInt(bar.v());
+        }
+
+        writeCount(out, layout.liquidGauges.size(), "liquid gauges");
+        for (GrugGuiBuilder.LiquidGaugeDef gauge : layout.liquidGauges) {
+            writeText(out, gauge.savedNumber());
+            writeText(out, gauge.savedLiquid());
+            out.writeInt(gauge.x());
+            out.writeInt(gauge.y());
+            out.writeInt(gauge.height());
+        }
+
+        writeCount(out, layout.images.size(), "images");
+        for (GrugGuiBuilder.ImageDef image : layout.images) {
+            out.writeInt(image.x());
+            out.writeInt(image.y());
+            out.writeInt(image.u());
+            out.writeInt(image.v());
+            out.writeInt(image.width());
+            out.writeInt(image.height());
         }
 
         writeCount(out, layout.texts.size(), "texts");
@@ -165,6 +185,32 @@ public final class GrugGuiLayoutCodec {
             if (keep) {
                 layout.progressBars.add(
                         new GrugGuiBuilder.ProgressBarDef(name, x, y, width, height, u, v));
+            }
+        }
+
+        int gauges = readCount(in, "liquid gauges");
+        for (int i = 0; i < gauges; i++) {
+            String savedNumber = readText(in, keep);
+            String savedLiquid = readText(in, keep);
+            int x = in.readInt();
+            int y = in.readInt();
+            int height = in.readInt();
+            if (keep) {
+                layout.liquidGauges.add(
+                        new GrugGuiBuilder.LiquidGaugeDef(savedNumber, savedLiquid, x, y, height));
+            }
+        }
+
+        int images = readCount(in, "images");
+        for (int i = 0; i < images; i++) {
+            int x = in.readInt();
+            int y = in.readInt();
+            int u = in.readInt();
+            int v = in.readInt();
+            int width = in.readInt();
+            int height = in.readInt();
+            if (keep) {
+                layout.images.add(new GrugGuiBuilder.ImageDef(x, y, u, v, width, height));
             }
         }
 

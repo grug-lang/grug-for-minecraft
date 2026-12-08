@@ -37,6 +37,9 @@ class GrugGuiLayoutCodecTest {
         layout.craftingResults.add(new GrugGuiBuilder.CraftingResultDef(124, 35));
         layout.slots.add(new GrugGuiBuilder.SlotDef(0, 80, 41));
         layout.progressBars.add(new GrugGuiBuilder.ProgressBarDef("burn", 80, 24, 14, 14, 176, 0));
+        layout.liquidGauges.add(
+                new GrugGuiBuilder.LiquidGaugeDef("fuel", "fuel_liquid", 104, 19, 58));
+        layout.images.add(new GrugGuiBuilder.ImageDef(104, 19, 176, 0, 16, 60));
         layout.texts.add(new GrugGuiBuilder.TextDef("Storage", 8, 6, 0x404040));
         layout.texts.add(new GrugGuiBuilder.TextDef("\u00e9t\u00e9", 8, 20, 0xff0000));
 
@@ -52,7 +55,29 @@ class GrugGuiLayoutCodecTest {
         assertEquals(layout.craftingResults, read.craftingResults);
         assertEquals(layout.slots, read.slots);
         assertEquals(layout.progressBars, read.progressBars);
+        assertEquals(layout.liquidGauges, read.liquidGauges);
+        assertEquals(layout.images, read.images);
         assertEquals(layout.texts, read.texts);
+    }
+
+    @Test
+    void roundTripsLiquidGaugesAndImages() throws IOException {
+        GrugGuiBuilder layout = new GrugGuiBuilder("grug:textures/gui/engine.png");
+        layout.liquidGauges.add(
+                new GrugGuiBuilder.LiquidGaugeDef("fuel", "fuel_liquid", 104, 19, 58));
+        layout.liquidGauges.add(
+                new GrugGuiBuilder.LiquidGaugeDef("coolant", "coolant_liquid", 122, 19, 58));
+        layout.images.add(new GrugGuiBuilder.ImageDef(104, 19, 176, 0, 16, 60));
+
+        GrugGuiBuilder read = roundTrip(layout);
+
+        assertEquals(layout.liquidGauges, read.liquidGauges);
+        assertEquals(layout.images, read.images);
+
+        DataInputStream in =
+                new DataInputStream(new ByteArrayInputStream(writtenWithMarker(layout)));
+        GrugGuiLayoutCodec.skip(in);
+        assertEquals(MARKER, in.readInt(), "a skipped layout steps over its gauges and images too");
     }
 
     @Test
@@ -67,6 +92,8 @@ class GrugGuiLayoutCodecTest {
         assertTrue(read.craftingResults.isEmpty());
         assertTrue(read.slots.isEmpty());
         assertTrue(read.progressBars.isEmpty());
+        assertTrue(read.liquidGauges.isEmpty());
+        assertTrue(read.images.isEmpty());
         assertTrue(read.texts.isEmpty());
     }
 
@@ -279,6 +306,9 @@ class GrugGuiLayoutCodecTest {
         layout.craftingResults.add(new GrugGuiBuilder.CraftingResultDef(124, 35));
         layout.slots.add(new GrugGuiBuilder.SlotDef(0, 80, 41));
         layout.progressBars.add(new GrugGuiBuilder.ProgressBarDef("burn", 80, 24, 14, 14, 176, 0));
+        layout.liquidGauges.add(
+                new GrugGuiBuilder.LiquidGaugeDef("fuel", "fuel_liquid", 104, 19, 58));
+        layout.images.add(new GrugGuiBuilder.ImageDef(104, 19, 176, 0, 16, 60));
         layout.texts.add(new GrugGuiBuilder.TextDef("Storage", 8, 6, 0x404040));
         layout.texts.add(new GrugGuiBuilder.TextDef("\u00e9t\u00e9", 8, 20, 0xff0000));
 
@@ -321,21 +351,22 @@ class GrugGuiLayoutCodecTest {
 
     /**
      * The bytes before the first record: an empty texture, no player inventory, zero placement, and
-     * the five counts a stream declares.
+     * the seven counts a stream declares.
      */
     private static byte[] layoutHeader(int grids, int results, int texts) throws IOException {
-        return header(grids, results, 0, 0, texts);
+        return header(grids, results, 0, 0, 0, 0, texts);
     }
 
     private static byte[] slotHeader(int slots) throws IOException {
-        return header(0, 0, slots, 0, 0);
+        return header(0, 0, slots, 0, 0, 0, 0);
     }
 
     private static byte[] barHeader(int bars) throws IOException {
-        return header(0, 0, 0, bars, 0);
+        return header(0, 0, 0, bars, 0, 0, 0);
     }
 
-    private static byte[] header(int grids, int results, int slots, int bars, int texts)
+    private static byte[] header(
+            int grids, int results, int slots, int bars, int gauges, int images, int texts)
             throws IOException {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         try (DataOutputStream out = new DataOutputStream(bytes)) {
@@ -349,6 +380,8 @@ class GrugGuiLayoutCodecTest {
             out.writeInt(results);
             out.writeInt(slots);
             out.writeInt(bars);
+            out.writeInt(gauges);
+            out.writeInt(images);
             out.writeInt(texts);
         }
         return bytes.toByteArray();

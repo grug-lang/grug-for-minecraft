@@ -2,11 +2,13 @@ package net.grug.minecraft.ornithe.client;
 
 import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugSavedNumbers;
+import net.grug.minecraft.grug.GrugSavedStrings;
 import net.grug.minecraft.gui.GrugGuiBuilder;
 import net.grug.minecraft.ornithe.GrugAlphaMenu;
 import net.grug.minecraft.ornithe.control.GrugControlAlphaClient;
 import net.grug.minecraft.ornithe.gui.GrugScreenClickPacket;
 import net.grug.minecraft.ornithe.gui.GrugScreenClosePacket;
+import net.minecraft.block.Block;
 import net.minecraft.block.entity.BlockEntity;
 import net.minecraft.client.entity.mob.player.ClientPlayerEntity;
 import net.minecraft.client.entity.mob.player.LocalClientPlayerEntity;
@@ -297,6 +299,69 @@ public class GrugScreen extends InventoryMenuScreen {
                     bar.width(),
                     rows);
         }
+        for (GrugGuiBuilder.LiquidGaugeDef gauge : layout.liquidGauges) {
+            int rows =
+                    Math.min(
+                            (int) GrugSavedNumbers.get(menu.blockInventory, gauge.savedNumber()),
+                            gauge.height());
+            drawLiquidGauge(
+                    x,
+                    y,
+                    gauge,
+                    rows,
+                    GrugSavedStrings.get(menu.blockInventory, gauge.savedLiquid()));
+        }
+        // A gauge binds the terrain atlas to draw its liquid, so the panel texture is bound again
+        // before the images, which the reference draws over the gauges from the panel.
+        minecraft.textureManager.bind(textureId);
+        for (GrugGuiBuilder.ImageDef image : layout.images) {
+            drawTexture(
+                    x + image.x(),
+                    y + image.y(),
+                    image.u(),
+                    image.v(),
+                    image.width(),
+                    image.height());
+        }
+    }
+
+    /**
+     * Draws a gauge's liquid from the bottom up in the reference's 16-pixel bands.
+     *
+     * <p>GuiCombustionEngine's displayGauge reads the liquid's still tile out of the terrain atlas
+     * and draws the tile's own top rows once per band, so the topmost band is cropped rather than
+     * stretched. A liquid this version has no still block for draws nothing.
+     */
+    private void drawLiquidGauge(
+            int x, int y, GrugGuiBuilder.LiquidGaugeDef gauge, int rows, String liquid) {
+        if (rows <= 0) {
+            return;
+        }
+        int sprite = stillSprite(liquid);
+        if (sprite < 0) {
+            return;
+        }
+        minecraft.textureManager.bind(minecraft.textureManager.load("/terrain.png"));
+        int left = Math.min(rows, gauge.height());
+        int drawn = 0;
+        while (left > 0) {
+            int band = Math.min(16, left);
+            drawTexture(
+                    x + gauge.x(),
+                    y + gauge.y() + gauge.height() - drawn - band,
+                    sprite % 16 * 16,
+                    sprite / 16 * 16,
+                    16,
+                    band);
+            drawn += band;
+            left -= band;
+        }
+    }
+
+    private static int stillSprite(String liquid) {
+        if ("minecraft:water".equals(liquid)) return Block.WATER.sprite;
+        if ("minecraft:lava".equals(liquid)) return Block.LAVA.sprite;
+        return -1;
     }
 
     @Override

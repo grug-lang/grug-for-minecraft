@@ -1,0 +1,589 @@
+# BuildCraft 2.2.14's combustion engine, EngineIron. It burns a liquid fuel from one tank while a
+# redstone signal reaches its block: one burn tick takes one from the burn time, or one from the fuel
+# when the burn time has run out, and adds the fuel's power to both its energy and its heat. It also
+# holds water as a coolant: heat above 49000 is cooled back down to 49000 by the coolant, and heat
+# left with no signal decays by 10 a tick. EngineIron's maxEnergy is 100000, it extracts at most 500
+# a stroke, it receives at most 2000 a tick from a pipe and explodes at range 8, and its energy stage
+# is its heat's quarter, so a hotter engine draws a faster piston. See EngineIron and TileEngine.
+# The reference's fuel table is lava, oil and fuel. The port has no oil or fuel liquid because the
+# reference's oil blocks are not ported, so only lava can be offered and the other two are not fuels
+# here. See about.json's deviations, which also record the bucket path and the engine's pipe side.
+# The burn time, the two tanks and the heat are saved numbers and strings, because the reference saves
+# them in the tile's NBT. The GUI reads two saved numbers, "fuel" and "coolant", which are the number
+# of rows of each gauge to draw: the reference does not send those, but computes them from the two
+# tanks on the client, and the port sends them, computed on the server. See _save_gauges.
+
+level: Level = me.level()
+pos: BlockPos = me.block_pos()
+center: Vec3 = pos.center()
+x: number = center.x()
+y: number = center.y()
+z: number = center.z()
+
+# The reference's MAX_LIQUID, which caps each tank separately.
+capacity: number = 10000
+
+# TileEngine.progressPart: 0 while the piston rests, 1 while it moves out and 2 once it has handed
+# its energy over, until progress passes 1. The reference does not write it to the tile's NBT, so it
+# is a member variable that starts over at 0 when the chunk is loaded again, while the saved number
+# "progress" keeps its value and the next stroke carries on from it.
+progress_part: number = 0
+
+export init(ctx: BlockEntityInitContext) {
+    ctx.set_power_receiver(100000)
+    me.extract_energy(100000)
+}
+
+# TileEngine.fill. The reference ignores the doFill its caller passes and hands EngineIron.fill a
+# true, so a pipe that only asks fills the engine anyway; the port keeps that bug. The reference's
+# fill also names the liquid it was offered even when the answer is 0, so a dry probe still fills
+# and still names the liquid.
+export offer_liquid(liquid: string, amount: number, from_side: number, fill: bool, response: LiquidResponse) {
+    response.answer_amount(_fill(liquid, amount, true))
+}
+
+export offer_liquid_here(liquid: string, amount: number, from_side: number, fill: bool, response: LiquidResponse) {
+    response.answer_amount(_fill(liquid, amount, true))
+}
+
+# TileEngine.empty, which answers 0 for every engine.
+export take_liquid(amount: number, take: bool, response: LiquidResponse) {
+    response.answer_amount(0)
+}
+
+export take_liquid_here(amount: number, take: bool, response: LiquidResponse) {
+    response.answer_amount(0)
+}
+
+# TileEngine.getLiquidId and getLiquidQuantity answer 0 even while EngineIron holds a fuel, so a
+# pipe that asks the engine what it holds is told nothing.
+export get_liquid(response: LiquidResponse) {
+    response.answer_none()
+}
+
+export get_liquid_amount(response: LiquidResponse) {
+    response.answer_amount(0)
+}
+
+export get_liquid_capacity(response: LiquidResponse) {
+    response.answer_amount(capacity)
+}
+
+# The engine as RenderEngine draws it, turned to face the way the engine does, with the trunk in its
+# stage's colour from the heat. The base and plate are the reference's iron textures (base_iron.png),
+# where the steam engine's are the stone ones; the chamber boxes and the trunk are the same drawings
+# for every engine, so the port shares those models. See redstone_engine_entity-BlockEntity.grug for
+# why every part is drawn per frame rather than into the chunk's mesh.
+export render_frame(ctx: RenderFrameContext) {
+    stage: number = _stage(me.get_saved_number("heat"))
+    facing: number = _facing()
+    x_degrees: number = _x_degrees(facing)
+    z_degrees: number = _z_degrees(facing)
+    ctx.draw_model(r"assets/grug/models/block/combustion_engine_base.json", x_degrees, 0, z_degrees, 0, 0, 0)
+
+    step: number = _step(me.get_saved_number("progress"))
+    unit: number = step / 16
+    dir_x: number = _dir_x(facing)
+    dir_y: number = _dir_y(facing)
+    dir_z: number = _dir_z(facing)
+
+    ctx.draw_model(r"assets/grug/models/block/combustion_engine_plate.json", x_degrees, 0, z_degrees, dir_x * unit, dir_y * unit, dir_z * unit)
+
+    pixels: number = 0
+    while pixels <= step + 2 {
+        offset: number = pixels / 16
+        ctx.draw_model(r"assets/grug/models/block/redstone_engine_chamber.json", x_degrees, 0, z_degrees, dir_x * offset, dir_y * offset, dir_z * offset)
+        pixels = pixels + 2
+    }
+
+    if stage == 0 {
+        ctx.draw_model(r"assets/grug/models/block/redstone_engine_blue.json", x_degrees, 0, z_degrees, 0, 0, 0)
+    } else if stage == 1 {
+        ctx.draw_model(r"assets/grug/models/block/redstone_engine_green.json", x_degrees, 0, z_degrees, 0, 0, 0)
+    } else if stage == 2 {
+        ctx.draw_model(r"assets/grug/models/block/redstone_engine_yellow.json", x_degrees, 0, z_degrees, 0, 0, 0)
+    } else {
+        ctx.draw_model(r"assets/grug/models/block/redstone_engine_red.json", x_degrees, 0, z_degrees, 0, 0, 0)
+    }
+}
+
+export tick() {
+    # BlockEngine.c picks the facing when the engine is placed, and the port does it on the first
+    # tick as the redstone engine does, because the moment a block entity is created differs by
+    # loader (#187). The block sets "rotate" when a player right-clicks it with the wrench.
+    if me.get_saved_number("oriented") == 0 {
+        me.set_saved_number("orientation", 1)
+        me.set_saved_number("oriented", 1)
+        _switch_orientation()
+    }
+    if me.get_saved_number("rotate") == 1 {
+        me.set_saved_number("rotate", 0)
+        _switch_orientation()
+    }
+
+    # TileBuildCraft.n_ updates the power provider first, which is before Engine.update, and its
+    # power loss comes after doWork has emptied the store, so it never has anything to take. It is
+    # not modelled, as for the redstone engine.
+    if me.get_energy_stored() >= 1 {
+        # TileEngine.doWork: at most 2000 of the store's energy goes in per tick, through addEnergy,
+        # cut to 95% as a float and truncated. The float cast gives Math.floor(n * 0.95) for every n
+        # the store can hold.
+        _add_energy(Math.floor(me.extract_energy(2000) * 0.95))
+
+        # The explosion can have destroyed this engine, and then there is nothing left to tick.
+        if not _exists() {
+            return
+        }
+    }
+
+    _update()
+
+    _stroke()
+    _burn()
+
+    if _exists() {
+        _save_gauges()
+    }
+}
+
+# EngineIron.update: the reference first calls Engine.update, which loses one energy a tick while the
+# engine has no signal and holds more than one, then fills from a bucket in the slot, which the port
+# does not model because it has no liquid buckets (see the deviation), then cools its heat with its
+# coolant, then loses heat while it has no signal.
+local _update() {
+    if not level.has_neighbor_signal(x, y, z) {
+        energy: number = me.get_saved_number("energy")
+        if energy > 1 {
+            me.set_saved_number("energy", energy - 1)
+        }
+    }
+
+    heat: number = me.get_saved_number("heat")
+    coolant: number = me.get_saved_number("coolant_qty")
+
+    if heat > 49000 {
+        extra: number = heat - 49000
+        if coolant > extra {
+            coolant = coolant - extra
+            heat = 49000
+        } else {
+            heat = heat - coolant
+            coolant = 0
+        }
+        me.set_saved_number("coolant_qty", coolant)
+        me.set_saved_number("heat", heat)
+    }
+
+    heat = me.get_saved_number("heat")
+    if heat > 0 and not level.has_neighbor_signal(x, y, z) {
+        if heat >= 10 {
+            heat = heat - 10
+        } else {
+            heat = heat - 1
+        }
+        me.set_saved_number("heat", heat)
+    }
+}
+
+# EngineIron.burn: with a fuel in the tank, a signal and either burn time or fuel left, a burn tick
+# takes one off the burn time, or one off the fuel and refills the burn time from the fuel's total,
+# and adds the fuel's power to the energy and the heat. A refuel does not burn on its own tick.
+local _burn() {
+    held: Option[string] = me.get_saved_string("liquid_id")
+    if not held.has() {
+        return
+    }
+    power: number = _fuel_power(held.unwrap())
+    if power <= 0 {
+        return
+    }
+    if not level.has_neighbor_signal(x, y, z) {
+        return
+    }
+
+    burn_time: number = me.get_saved_number("burn_time")
+    fuel: number = me.get_saved_number("liquid_qty")
+    if burn_time <= 0 and fuel <= 0 {
+        return
+    }
+
+    if burn_time > 0 {
+        me.set_saved_number("burn_time", burn_time - 1)
+    } else {
+        me.set_saved_number("liquid_qty", fuel - 1)
+        me.set_saved_number("burn_time", Math.floor(_fuel_total(held.unwrap()) / 1000))
+    }
+
+    _add_energy(power)
+    if not _exists() {
+        return
+    }
+    me.set_saved_number("heat", me.get_saved_number("heat") + power)
+}
+
+# EngineIron.fill: water is coolant, and any other liquid is a fuel only when it is in the fuel table
+# and the tank is empty or already holds it. What it takes is cut to the room left, a negative amount
+# lowers the tank, and the tank's liquid is named even when the answer is 0.
+local _fill(liquid: string, amount: number, fill: bool) number {
+    if liquid == "minecraft:water" {
+        return _fill_coolant(liquid, amount, fill)
+    }
+
+    fuel: number = me.get_saved_number("liquid_qty")
+    if fuel > 0 {
+        held: Option[string] = me.get_saved_string("liquid_id")
+        if not held.has() {
+            return 0
+        }
+        if held.unwrap() != liquid {
+            return 0
+        }
+    }
+    if _fuel_power(liquid) <= 0 {
+        return 0
+    }
+
+    taken: number = 0
+    if fuel + amount <= capacity {
+        if fill {
+            me.set_saved_number("liquid_qty", fuel + amount)
+        }
+        taken = amount
+    } else {
+        taken = capacity - fuel
+        if fill {
+            me.set_saved_number("liquid_qty", capacity)
+        }
+    }
+    me.set_saved_string("liquid_id", liquid)
+    return taken
+}
+
+# EngineIron.fillCoolant: water is always taken while the coolant tank is empty or already holds
+# water, cut to the room left, and the tank's liquid is named even when the answer is 0.
+local _fill_coolant(liquid: string, amount: number, fill: bool) number {
+    coolant: number = me.get_saved_number("coolant_qty")
+    if coolant > 0 {
+        held: Option[string] = me.get_saved_string("coolant_id")
+        if not held.has() {
+            return 0
+        }
+        if held.unwrap() != liquid {
+            return 0
+        }
+    }
+
+    taken: number = 0
+    if coolant + amount <= capacity {
+        if fill {
+            me.set_saved_number("coolant_qty", coolant + amount)
+        }
+        taken = amount
+    } else {
+        taken = capacity - coolant
+        if fill {
+            me.set_saved_number("coolant_qty", capacity)
+        }
+    }
+    me.set_saved_string("coolant_id", liquid)
+    return taken
+}
+
+# The reference's fuel table, BuildCraftEnergy's API.ironEngineFuel: lava with power 1, oil with 2
+# and fuel with 5. Only lava can reach the port, so the other two answer 0 here and are recorded as
+# a deviation.
+local _fuel_power(liquid: string) number {
+    if liquid == "minecraft:lava" {
+        return 1
+    }
+    return 0
+}
+
+# The fuel's totalBurningTime in the reference's table: lava 20000, oil 10000 and fuel 50000. Burn
+# time counts 1000 to the second, and only lava is a fuel in the port.
+local _fuel_total(liquid: string) number {
+    if liquid == "minecraft:lava" {
+        return 20000
+    }
+    return 0
+}
+
+# The two rows the GUI's gauges draw: EngineIron.getScaledBurnTime(58) and getScaledCoolant(58),
+# each truncated toward zero from the tank's share of the 10000 capacity.
+local _save_gauges() {
+    fuel: number = _trunc(me.get_saved_number("liquid_qty") / capacity * 58)
+    coolant: number = _trunc(me.get_saved_number("coolant_qty") / capacity * 58)
+    if me.get_saved_number("fuel") != fuel {
+        me.set_saved_number("fuel", fuel)
+    }
+    if me.get_saved_number("coolant") != coolant {
+        me.set_saved_number("coolant", coolant)
+    }
+}
+
+# A Java int cast of a float, which drops the fraction towards zero rather than towards minus
+# infinity.
+local _trunc(value: number) number {
+    if value < 0 {
+        return -Math.floor(-value)
+    }
+    return Math.floor(value)
+}
+
+# RenderEngine's step for a progress: the plate goes out and back in once per stroke, by up to 7.99
+# pixels, so it is at its farthest at a progress of 0.5.
+local _step(progress: number) number {
+    if progress > 0.5 {
+        return 7.99 - (progress - 0.5) * 2 * 7.99
+    }
+    return progress * 2 * 7.99
+}
+
+# Engine.addEnergy. The reference adds the energy, explodes with explosionRange(), 8 for the
+# combustion engine, when the heat's stage is Explosion, and then cuts the energy to maxEnergy. The
+# explosion is at the block's corner, where the reference passes the tile's integer coordinates, and
+# not at its centre.
+local _add_energy(addition: number) {
+    energy: number = me.get_saved_number("energy") + addition
+    if _stage(me.get_saved_number("heat")) == 4 {
+        level.explode(x - 0.5, y - 0.5, z - 0.5, 8)
+
+        # An engine the explosion destroyed has no energy left to cut.
+        if not _exists() {
+            return
+        }
+    }
+    if energy > 100000 {
+        energy = 100000
+    }
+    me.set_saved_number("energy", energy)
+}
+
+# Whether this engine's block is still in the world.
+local _exists() bool {
+    return level.get_block(x, y, z) == "grug:combustion_engine"
+}
+
+# The rest of TileEngine.n_ on the server, after Engine.update: the piston moves by the speed of the
+# current stage from the heat, hands one stroke's energy to the receptor it faces once it is past
+# halfway, and comes to rest again at 1. A resting piston starts a stroke when the engine has a
+# redstone signal and the receptor would take energy.
+local _stroke() {
+    if progress_part != 0 {
+        progress: number = me.get_saved_number("progress") + _piston_speed(me.get_saved_number("heat"))
+        me.set_saved_number("progress", progress)
+
+        if progress > 0.5 and progress_part == 1 {
+            progress_part = 2
+            if _faces_receptor() {
+                extracted: number = _extract_energy(true)
+                if extracted > 0 {
+                    _hand_energy(extracted)
+                }
+            }
+        } else if progress >= 1 {
+            me.set_saved_number("progress", 0)
+            progress_part = 0
+        }
+    } else if level.has_neighbor_signal(x, y, z) {
+        if _faces_receptor() and _extract_energy(false) > 0 {
+            progress_part = 1
+        }
+    }
+}
+
+# Engine.extractEnergy with a receptor minimum of 1 and the engine's own limit of 500. A receptor's
+# minimum and maximum are not exposed to grug, so the receptor's maximum is taken as at least the
+# engine's 500; a receptor that takes less is given more than the reference gives it and drops the
+# rest (#1567). Only a real extraction takes the energy off the engine.
+local _extract_energy(do_extract: bool) number {
+    energy: number = me.get_saved_number("energy")
+    if energy < 1 {
+        return 0
+    }
+    extracted: number = 500
+    if energy < 500 {
+        extracted = energy
+    }
+    if do_extract {
+        me.set_saved_number("energy", energy - extracted)
+    }
+    return extracted
+}
+
+# EngineIron.getPistonSpeed per heat stage: 0.04, 0.05, 0.06 and 0.07, and 0 for the Explosion
+# stage. The reference's progress is a Java float and grug numbers are doubles; the maintainer allowed
+# adding in doubles, which only moves a stroke's delivery and reset by a tick (#406).
+local _piston_speed(heat: number) number {
+    stage: number = _stage(heat)
+    if stage == 0 {
+        return 0.04
+    }
+    if stage == 1 {
+        return 0.05
+    }
+    if stage == 2 {
+        return 0.06
+    }
+    if stage == 3 {
+        return 0.07
+    }
+    return 0
+}
+
+# The block in front of the engine, when it is a power receiver. TileEngine.isPoweredTile.
+local _faces_receptor() bool {
+    side: number = _facing()
+    return _is_powered_tile(_neighbor_x(side), _neighbor_y(side), _neighbor_z(side))
+}
+
+# PowerProvider.receiveEnergy on the receptor in front of the engine. Only called after
+# _faces_receptor.
+local _hand_energy(amount: number) {
+    side: number = _facing()
+    receptor: BlockEntity = level.get_block_entity(_neighbor_x(side), _neighbor_y(side), _neighbor_z(side)).unwrap()
+    receptor.receive_energy(amount)
+}
+
+# EngineIron.computeEnergyStage, which reads the heat and not the energy: 0 is blue up to a quarter of
+# the 100000 heat ceiling, 1 green up to half, 2 yellow up to three quarters and 3 red up to all of
+# it. The reference calls anything above the ceiling Explosion, which is 4.
+local _stage(heat: number) number {
+    if heat <= 25000 {
+        return 0
+    }
+    if heat <= 50000 {
+        return 1
+    }
+    if heat <= 75000 {
+        return 2
+    }
+    if heat <= 100000 {
+        return 3
+    }
+    return 4
+}
+
+# TileEngine.switchOrientation. The search starts after the current orientation, wraps round and
+# stops at the first side with a power receptor next to it, so the current side is the last one tried.
+# With no receptor the orientation stays as it was.
+local _switch_orientation() {
+    start: number = me.get_saved_number("orientation")
+    i: number = start + 1
+    while i <= start + 6 {
+        side: number = Math.remainder(i, 6)
+        if _is_powered_tile(_neighbor_x(side), _neighbor_y(side), _neighbor_z(side)) {
+            me.set_saved_number("orientation", side)
+            return
+        }
+        i = i + 1
+    }
+}
+
+# TileEngine.isPoweredTile: an IPowerReceptor whose provider is a PneumaticPowerProvider. In this
+# port that is a block entity that declared itself a power receiver, as for the steam engine.
+local _is_powered_tile(nx: number, ny: number, nz: number) bool {
+    neighbor_opt: Option[BlockEntity] = level.get_block_entity(nx, ny, nz)
+    if not neighbor_opt.has() {
+        return false
+    }
+    return neighbor_opt.unwrap().is_power_receiver()
+}
+
+local _neighbor_x(side: number) number {
+    if side == 4 {
+        return x - 1
+    }
+    if side == 5 {
+        return x + 1
+    }
+    return x
+}
+
+local _neighbor_y(side: number) number {
+    if side == 0 {
+        return y - 1
+    }
+    if side == 1 {
+        return y + 1
+    }
+    return y
+}
+
+local _neighbor_z(side: number) number {
+    if side == 2 {
+        return z - 1
+    }
+    if side == 3 {
+        return z + 1
+    }
+    return z
+}
+
+# Until the engine has picked its facing on its first tick it faces up, as the reference's
+# orientation starts out.
+local _facing() number {
+    if me.get_saved_number("oriented") == 0 {
+        return 1
+    }
+    return me.get_saved_number("orientation")
+}
+
+# RenderEngine's angle about x for each orientation, as the clockwise degrees draw_model takes.
+local _x_degrees(facing: number) number {
+    if facing == 2 {
+        return 90
+    }
+    if facing == 3 {
+        return 270
+    }
+    return 0
+}
+
+# RenderEngine's angle about z for each orientation: PI for YNeg, -PI/2 for XPos and PI/2 for XNeg,
+# in clockwise degrees.
+local _z_degrees(facing: number) number {
+    if facing == 0 {
+        return 180
+    }
+    if facing == 4 {
+        return 270
+    }
+    if facing == 5 {
+        return 90
+    }
+    return 0
+}
+
+# The direction each orientation slides the plate in, as RenderEngine's translate array: -1 along y
+# for YNeg, +1 for YPos, -1 and +1 along z for ZNeg and ZPos, and -1 and +1 along x for XNeg and
+# XPos.
+local _dir_x(facing: number) number {
+    if facing == 4 {
+        return -1
+    }
+    if facing == 5 {
+        return 1
+    }
+    return 0
+}
+
+local _dir_y(facing: number) number {
+    if facing == 0 {
+        return -1
+    }
+    if facing == 1 {
+        return 1
+    }
+    return 0
+}
+
+local _dir_z(facing: number) number {
+    if facing == 2 {
+        return -1
+    }
+    if facing == 3 {
+        return 1
+    }
+    return 0
+}
