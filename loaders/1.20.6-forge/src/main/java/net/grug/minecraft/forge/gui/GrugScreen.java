@@ -1,6 +1,7 @@
 package net.grug.minecraft.forge.gui;
 
 import net.grug.minecraft.forge.GrugModLoader;
+import net.grug.minecraft.grug.GrugSavedNumbers;
 import net.grug.minecraft.gui.GrugGuiBuilder;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
@@ -68,6 +69,23 @@ public class GrugScreen extends AbstractContainerScreen<GrugMenu> {
         int x = (this.width - this.imageWidth) / 2;
         int y = (this.height - this.imageHeight) / 2;
         guiGraphics.blit(this.backgroundTexture, x, y, 0, 0, this.imageWidth, this.imageHeight);
+        for (GrugGuiBuilder.ProgressBarDef bar : layout.progressBars) {
+            int rows =
+                    Math.min(
+                            (int) GrugSavedNumbers.get(menu.blockContainer(), bar.savedNumber()),
+                            bar.height());
+            if (rows <= 0) {
+                continue;
+            }
+            guiGraphics.blit(
+                    this.backgroundTexture,
+                    x + bar.x(),
+                    y + bar.y() + bar.height() - rows,
+                    bar.u(),
+                    bar.v() + bar.height() - rows,
+                    bar.width(),
+                    rows);
+        }
     }
 
     @Override

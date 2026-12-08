@@ -2595,6 +2595,15 @@ public class HostFunctions {
      * the grug call that asked for the text, and leaves the connection alone.
      */
     private static boolean layoutTextFits(String method, String text) {
+        return layoutTextFits(method, text, "text");
+    }
+
+    /**
+     * Whether a text of {@code what}'s length fits a GUI layout, or answers false after reporting
+     * the call that would have added it. One length bound covers every string a layout carries, so
+     * a caller names the field the message is about.
+     */
+    private static boolean layoutTextFits(String method, String text, String what) {
         int bytes = GrugGuiLayoutCodec.textBytes(text);
         if (bytes <= GrugGuiLayoutCodec.MAX_TEXT) {
             return true;
@@ -2602,7 +2611,9 @@ public class HostFunctions {
         Grug.hostFunctionErrorHappened(
                 Grug.statePtr,
                 method
-                        + ": A GUI's text is at most "
+                        + ": A GUI's "
+                        + what
+                        + " is at most "
                         + GrugGuiLayoutCodec.MAX_TEXT
                         + " bytes long, so this one of "
                         + bytes
@@ -2659,6 +2670,54 @@ public class HostFunctions {
                     builder.playerInvY = (int) mainY;
                     builder.hotbarX = (int) hotbarX;
                     builder.hotbarY = (int) hotbarY;
+                });
+    }
+
+    public static void GUI_add_progress_bar(
+            long guiId,
+            String savedNumber,
+            double x,
+            double y,
+            double width,
+            double height,
+            double u,
+            double v) {
+        withEntity(
+                "GUI.add_progress_bar",
+                "GUI",
+                guiId,
+                gui -> {
+                    GrugGuiBuilder builder = (GrugGuiBuilder) gui;
+                    if (!layoutRecordFits(
+                            "GUI.add_progress_bar", builder.progressBars.size(), "progress bars")) {
+                        return;
+                    }
+                    if (!layoutTextFits("GUI.add_progress_bar", savedNumber, "saved number name")) {
+                        return;
+                    }
+                    builder.progressBars.add(
+                            new GrugGuiBuilder.ProgressBarDef(
+                                    savedNumber,
+                                    (int) x,
+                                    (int) y,
+                                    (int) width,
+                                    (int) height,
+                                    (int) u,
+                                    (int) v));
+                });
+    }
+
+    public static void GUI_add_slot(long guiId, double slot, double x, double y) {
+        withEntity(
+                "GUI.add_slot",
+                "GUI",
+                guiId,
+                gui -> {
+                    GrugGuiBuilder builder = (GrugGuiBuilder) gui;
+                    if (!layoutRecordFits("GUI.add_slot", builder.slots.size(), "slots")) {
+                        return;
+                    }
+                    builder.slots.add(new GrugGuiBuilder.SlotDef((int) slot, (int) x, (int) y));
                 });
     }
 
@@ -4796,6 +4855,33 @@ public class HostFunctions {
                 itemId,
                 item -> (double) GrugCore.getAdapter().getItemMaxStack(item),
                 0.0);
+    }
+
+    /**
+     * The ticks the item burns for in the game's own furnace, with the given damage, or 0 for an
+     * item that is no fuel there. A machine that burns what a furnace burns reads this rather than
+     * keeping its own table, so the version's own fuels are the game's answer (#2429).
+     */
+    public static double item_burn_time(long itemId, double damage) {
+        return withEntity(
+                "item_burn_time",
+                "item",
+                itemId,
+                item -> (double) GrugCore.getAdapter().getItemBurnTime(item, (int) damage),
+                0.0);
+    }
+
+    /**
+     * The item left behind when the item is consumed as an ingredient, the way a lava bucket leaves
+     * an empty one, or no item when it leaves nothing (#2429).
+     */
+    public static long item_container_item(long itemId) {
+        return withEntity(
+                "item_container_item",
+                "item",
+                itemId,
+                item -> itemOption(GrugCore.getAdapter().getItemContainerItem(item)),
+                0L);
     }
 
     /**

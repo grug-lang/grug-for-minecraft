@@ -2307,6 +2307,76 @@
 						}
 					]
 				},
+				"add_progress_bar": {
+					"description": "Adds a bar whose filled part is read on every frame from a number the block entity saves. The number is the height in pixels of the filled part, counted from the bottom of the bar, and the mod scales it itself. The filled rows are drawn from the bottom of the source rectangle.",
+					"parameters": [
+						{
+							"name": "saved_number",
+							"type": {
+								"name": "string"
+							}
+						},
+						{
+							"name": "x",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "y",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "width",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "height",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "u",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "v",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
+				"add_slot": {
+					"description": "Adds one inventory slot at the given GUI position. Unlike a crafting grid, the slot has no recipe or shift-click meaning of its own.",
+					"parameters": [
+						{
+							"name": "slot",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "x",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "y",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
 				"add_text": {
 					"description": "Adds text to the GUI.",
 					"parameters": [
@@ -7089,6 +7159,45 @@
 					}
 				}
 			]
+		},
+		"item_burn_time": {
+			"description": "The ticks the item burns for in the game's own furnace, with the given damage, or 0 for an item that is no fuel there: 1600 for coal and 20000 for a lava bucket, with the version's own answer for everything else. A machine that burns what a furnace burns reads this rather than keeping its own table, so a version's fuels are the game's answer. Because each version has its own table, one item can answer a different number on two versions: 1.20.6 reads its data-driven fuel map, which holds wooden tools and wool and not a stick or a sapling, while 1.2.5 and the two Beta loaders read their built-in table and, on 1.2.5, the fuels its mods added.",
+			"parameters": [
+				{
+					"name": "item",
+					"type": {
+						"name": "Item"
+					}
+				},
+				{
+					"name": "damage",
+					"type": {
+						"name": "number"
+					}
+				}
+			],
+			"return_type": {
+				"name": "number"
+			}
+		},
+		"item_container_item": {
+			"description": "The item left behind when the item is consumed as an ingredient, the way a lava bucket leaves an empty bucket, or no item when it leaves nothing. A machine that consumes a fuel and hands the container back, as the engines do with a lava bucket, reads this rather than keeping its own table. On Alpha, which has no crafting remainder, every item answers no item.",
+			"parameters": [
+				{
+					"name": "item",
+					"type": {
+						"name": "Item"
+					}
+				}
+			],
+			"return_type": {
+				"name": "Option",
+				"generics": [
+					{
+						"name": "Item"
+					}
+				]
+			}
 		},
 		"item_count": {
 			"description": "How many items the host knows, for item_at to enumerate them: the count of every item the game has registered, vanilla and mods alike, except air, which the game registers as an item but no list draws or gives. An overlay asks this once and then draws its grid of items from item_at, one per slot.",

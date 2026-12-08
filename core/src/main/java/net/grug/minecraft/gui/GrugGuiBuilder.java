@@ -10,6 +10,8 @@ public class GrugGuiBuilder {
     public final String texturePath;
     public final List<CraftingGridDef> craftingGrids = new ArrayList<>();
     public final List<CraftingResultDef> craftingResults = new ArrayList<>();
+    public final List<SlotDef> slots = new ArrayList<>();
+    public final List<ProgressBarDef> progressBars = new ArrayList<>();
     public final List<TextDef> texts = new ArrayList<>();
 
     public int playerInvX, playerInvY, hotbarX, hotbarY;
@@ -23,7 +25,7 @@ public class GrugGuiBuilder {
      * The first block inventory slot used by this GUI that is not in [0, inventorySize), if any.
      *
      * <p>A crafting result is not checked: it is not an inventory slot. The block entity holds it
-     * in a dedicated container, so only crafting grids name inventory slots.
+     * in a dedicated container, so only crafting grids and plain slots name inventory slots.
      */
     public OptionalInt firstSlotOutsideInventory(int inventorySize) {
         for (CraftingGridDef grid : craftingGrids) {
@@ -31,6 +33,11 @@ public class GrugGuiBuilder {
                 if (isOutside(grid.startSlot() + i, inventorySize)) {
                     return OptionalInt.of(grid.startSlot() + i);
                 }
+            }
+        }
+        for (SlotDef slot : slots) {
+            if (isOutside(slot.slot(), inventorySize)) {
+                return OptionalInt.of(slot.slot());
             }
         }
         return OptionalInt.empty();
@@ -123,6 +130,154 @@ public class GrugGuiBuilder {
         @Override
         public String toString() {
             return "CraftingResultDef[x=" + x + ", y=" + y + "]";
+        }
+    }
+
+    /**
+     * One block inventory slot, drawn where the mod puts it.
+     *
+     * <p>Unlike a crafting grid, a plain slot has no recipe or shift-click meaning of its own: it
+     * is how a furnace-like machine shows its fuel or input slot.
+     */
+    @GrugGenerated(
+            "record-equivalent: JaCoCo filtered the generated members of the record this replaced")
+    public static final class SlotDef {
+        private final int slot;
+        private final int x;
+        private final int y;
+
+        public SlotDef(int slot, int x, int y) {
+            this.slot = slot;
+            this.x = x;
+            this.y = y;
+        }
+
+        public int slot() {
+            return slot;
+        }
+
+        public int x() {
+            return x;
+        }
+
+        public int y() {
+            return y;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof SlotDef)) return false;
+            SlotDef other = (SlotDef) o;
+            return slot == other.slot && x == other.x && y == other.y;
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(slot, x, y);
+        }
+
+        @Override
+        public String toString() {
+            return "SlotDef[slot=" + slot + ", x=" + x + ", y=" + y + "]";
+        }
+    }
+
+    /**
+     * A bar whose filled part is read from a saving block entity's number on every frame.
+     *
+     * <p>The number is the height in pixels of the filled part, counted from the bottom of the bar,
+     * and the mod does the scaling: the reference's own draw code multiplies the remaining fuel by
+     * a fraction and rounds, and the rounding is the mod's to reproduce. The filled rows come from
+     * the bottom of the source rectangle {@code (u, v, width, height)}, so a bar whose texture
+     * fills from the bottom needs no second image.
+     */
+    @GrugGenerated(
+            "record-equivalent: JaCoCo filtered the generated members of the record this replaced")
+    public static final class ProgressBarDef {
+        private final String savedNumber;
+        private final int x;
+        private final int y;
+        private final int width;
+        private final int height;
+        private final int u;
+        private final int v;
+
+        public ProgressBarDef(
+                String savedNumber, int x, int y, int width, int height, int u, int v) {
+            this.savedNumber = savedNumber;
+            this.x = x;
+            this.y = y;
+            this.width = width;
+            this.height = height;
+            this.u = u;
+            this.v = v;
+        }
+
+        public String savedNumber() {
+            return savedNumber;
+        }
+
+        public int x() {
+            return x;
+        }
+
+        public int y() {
+            return y;
+        }
+
+        public int width() {
+            return width;
+        }
+
+        public int height() {
+            return height;
+        }
+
+        public int u() {
+            return u;
+        }
+
+        public int v() {
+            return v;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof ProgressBarDef)) return false;
+            ProgressBarDef other = (ProgressBarDef) o;
+            return x == other.x
+                    && y == other.y
+                    && width == other.width
+                    && height == other.height
+                    && u == other.u
+                    && v == other.v
+                    && java.util.Objects.equals(savedNumber, other.savedNumber);
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(savedNumber, x, y, width, height, u, v);
+        }
+
+        @Override
+        public String toString() {
+            return "ProgressBarDef[savedNumber="
+                    + savedNumber
+                    + ", x="
+                    + x
+                    + ", y="
+                    + y
+                    + ", width="
+                    + width
+                    + ", height="
+                    + height
+                    + ", u="
+                    + u
+                    + ", v="
+                    + v
+                    + "]";
         }
     }
 

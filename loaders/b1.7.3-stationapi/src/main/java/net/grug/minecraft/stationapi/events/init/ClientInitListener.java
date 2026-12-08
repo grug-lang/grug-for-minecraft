@@ -152,6 +152,9 @@ public class ClientInitListener {
         for (GrugGuiBuilder.CraftingGridDef grid : layout.craftingGrids) {
             size = Math.max(size, grid.startSlot() + 9);
         }
+        for (GrugGuiBuilder.SlotDef slot : layout.slots) {
+            size = Math.max(size, slot.slot() + 1);
+        }
         return size;
     }
 }

@@ -12,13 +12,15 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 /**
- * The length {@link GrugGuiLayoutCodec#MAX_TEXT} puts on one label, as {@code GUI.add_text} asks it
- * (#1223). A client's reader refuses a layout whose text is longer than that, and a client that
- * refuses a layout loses the connection the server sent it over, so the call that would add one is
- * the thing that fails, rather than the packet that carries the layout.
+ * The bounds a GUI's add calls put on what they add (#1223). A client's reader refuses a layout
+ * with more than {@link GrugGuiLayoutCodec#MAX_ENTRIES} records of one kind, or a text longer than
+ * {@link GrugGuiLayoutCodec#MAX_TEXT} bytes, and a client that refuses a layout loses the
+ * connection the server sent it over. So the call that would add one is the thing that fails,
+ * rather than the packet that carries the layout.
  *
- * <p>The codec refuses that text when it writes one too, so no caller can send it however it built
- * the layout; {@link net.grug.minecraft.gui.GrugGuiLayoutCodecTest} pins that half.
+ * <p>The codec refuses an oversized text or count when it writes one too, so no caller can send it
+ * however it built the layout; {@link net.grug.minecraft.gui.GrugGuiLayoutCodecTest} pins that
+ * half.
  */
 class HostFunctionsGuiTextTest {
 
@@ -69,6 +71,61 @@ class HostFunctionsGuiTextTest {
 
     private static long liveGui(GrugGuiBuilder layout) {
         return GrugEntities.addEntity(GrugEntityType.GUI, layout);
+    }
+
+    @Test
+    void aProgressBarNameLongerThanTheReaderAcceptsIsReportedAndNotAdded() {
+        GrugGuiBuilder layout = new GrugGuiBuilder("textures/gui/test.png");
+        String tooLong = "a".repeat(GrugGuiLayoutCodec.MAX_TEXT + 1);
+
+        HostFunctions.GUI_add_progress_bar(liveGui(layout), tooLong, 80, 24, 14, 14, 176, 0);
+
+        assertTrue(layout.progressBars.isEmpty(), "a name no client would read must not be added");
+        assertEquals(
+                "GUI.add_progress_bar: A GUI's saved number name is at most "
+                        + GrugGuiLayoutCodec.MAX_TEXT
+                        + " bytes long, so this one of "
+                        + (GrugGuiLayoutCodec.MAX_TEXT + 1)
+                        + " bytes is not added.",
+                GrugErrors.takeHostFunctionException());
+    }
+
+    @Test
+    void theMostProgressBarsTheReaderAcceptsAreAddedAndTheNextIsRefused() {
+        GrugGuiBuilder layout = new GrugGuiBuilder("textures/gui/test.png");
+        long gui = liveGui(layout);
+        for (int i = 0; i < GrugGuiLayoutCodec.MAX_ENTRIES; i++) {
+            HostFunctions.GUI_add_progress_bar(gui, "burn", i, i, 1, 1, 0, 0);
+        }
+        assertNull(GrugErrors.takeHostFunctionException(), "a layout that fits is not refused");
+
+        HostFunctions.GUI_add_progress_bar(gui, "burn", 0, 0, 1, 1, 0, 0);
+
+        assertEquals(GrugGuiLayoutCodec.MAX_ENTRIES, layout.progressBars.size());
+        assertEquals(
+                "GUI.add_progress_bar: A GUI holds at most "
+                        + GrugGuiLayoutCodec.MAX_ENTRIES
+                        + " progress bars, so this one is not added.",
+                GrugErrors.takeHostFunctionException());
+    }
+
+    @Test
+    void theMostSlotsTheReaderAcceptsAreAddedAndTheNextIsRefused() {
+        GrugGuiBuilder layout = new GrugGuiBuilder("textures/gui/test.png");
+        long gui = liveGui(layout);
+        for (int i = 0; i < GrugGuiLayoutCodec.MAX_ENTRIES; i++) {
+            HostFunctions.GUI_add_slot(gui, i, i, i);
+        }
+        assertNull(GrugErrors.takeHostFunctionException(), "a layout that fits is not refused");
+
+        HostFunctions.GUI_add_slot(gui, 0, 0, 0);
+
+        assertEquals(GrugGuiLayoutCodec.MAX_ENTRIES, layout.slots.size());
+        assertEquals(
+                "GUI.add_slot: A GUI holds at most "
+                        + GrugGuiLayoutCodec.MAX_ENTRIES
+                        + " slots, so this one is not added.",
+                GrugErrors.takeHostFunctionException());
     }
 
     private static long liveColor() {

@@ -1712,6 +1712,18 @@ public abstract class Grug125Adapter extends GrugRecipeBookAdapter implements Mo
         return ((Item) itemObj).getItemStackLimit();
     }
 
+    @Override
+    public int getItemBurnTime(Object itemObj, int damage) {
+        // The furnace's own table is the reference engine's plus a blaze rod and the fuels a mod
+        // added, and the furnace reads the damage the item carries.
+        return TileEntityFurnace.getItemBurnTime(new ItemStack((Item) itemObj, 1, damage));
+    }
+
+    @Override
+    public Object getItemContainerItem(Object itemObj) {
+        return ((Item) itemObj).getContainerItem();
+    }
+
     /**
      * What this loader's singleplayer answers, which is the whole answer here: Beta has no
      * integrated server and no operator list, so the one player is the owner of their world and

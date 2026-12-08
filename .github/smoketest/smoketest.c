@@ -2338,6 +2338,59 @@ static union grug_value hf_item_max_stack(ARGS) {
 }
 REGISTER(NULL, "item_max_stack", hf_item_max_stack);
 
+// The furnace's own fuel value for an item (item_burn_time-Test): the game's table, which the
+// committed test reads for coal, a lava bucket, a stick, a log, a bucket and a diamond. A name
+// outside the table is no fuel, so it answers 0 as the game's furnace does for an unknown item.
+static double item_burn_time(const char* name) {
+    static const struct { const char* name; double ticks; } times[] = {
+        {"minecraft:coal", 1600},
+        {"minecraft:charcoal", 1600},
+        {"minecraft:lava_bucket", 20000},
+        {"minecraft:blaze_rod", 2400},
+        {"minecraft:oak_log", 300},
+        {"minecraft:oak_planks", 300},
+        {"minecraft:stick", 100},
+        {"minecraft:oak_sapling", 100},
+    };
+    for (size_t i = 0; i < sizeof times / sizeof times[0]; i++)
+        if (!strcmp(name, times[i].name)) return times[i].ticks;
+    return 0;
+}
+
+static union grug_value hf_item_burn_time(ARGS) {
+    UNUSED;
+    struct obj* item = get_obj(a[0]._id, K_ITEM);
+    if (!item) return fail("item_burn_time: not an Item");  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: grug type-checks the item argument, so no test can pass another object and the refusal is untaken
+    return num(item_burn_time(item->str));
+}
+REGISTER(NULL, "item_burn_time", hf_item_burn_time);
+
+// The item a consumed item leaves behind (item_container_item-Test): a filled bucket leaves an
+// empty one, as every version but Alpha registers it, and any other item leaves nothing.
+static const char* item_container_item(const char* name) {
+    if (!strcmp(name, "minecraft:water_bucket") || !strcmp(name, "minecraft:lava_bucket")
+            || !strcmp(name, "minecraft:milk_bucket"))
+        return "minecraft:bucket";
+    return NULL;
+}
+
+static union grug_value hf_item_container_item(ARGS) {
+    UNUSED;
+    struct obj* item = get_obj(a[0]._id, K_ITEM);
+    if (!item) return fail("item_container_item: not an Item");  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: grug type-checks the item argument, so no test can pass another object and the refusal is untaken
+    const char* container = item_container_item(item->str);
+    uint64_t o = new_obj(K_OPTION);
+    if (container) {
+        // item_named may grow the object table, so the new item is made before either field of the
+        // Option is written.
+        uint64_t left = item_named(container);
+        objs[o - 1].has = true;
+        objs[o - 1].val = id(left);
+    }
+    return id(o);
+}
+REGISTER(NULL, "item_container_item", hf_item_container_item);
+
 // item_name, item_tooltip and item_mod_name (item_name-Test, item_tooltip-Test,
 // item_mod_name-Test): the item list's own display name and mod, which the JEI port's hover tooltip
 // draws. A toy item carries no lore, enchantments or attributes, so its tooltip is the name alone and
@@ -6304,7 +6357,7 @@ REGISTER("TestTickContext", "reload_count", TTC_reload_count);
 // opens a screen: a panel with the grids' slots on the block entity, and a mouse cursor. No capture exists
 // behind it, so a test that screenshots the screen still fails, and a pass that opened a screen is STUBBED.
 #define GUI_MAX_ENTRIES 64  // GrugGuiLayoutCodec.MAX_ENTRIES
-struct gui { size_t ngrids; int32_t grid_start[GUI_MAX_ENTRIES], grid_x[GUI_MAX_ENTRIES], grid_y[GUI_MAX_ENTRIES]; size_t nresults, ntexts; };
+struct gui { size_t ngrids; int32_t grid_start[GUI_MAX_ENTRIES], grid_x[GUI_MAX_ENTRIES], grid_y[GUI_MAX_ENTRIES]; size_t nresults, nslots, nbars, ntexts; int32_t slot_index[GUI_MAX_ENTRIES], slot_x[GUI_MAX_ENTRIES], slot_y[GUI_MAX_ENTRIES]; };
 static struct gui* guis;
 static size_t nguis, capguis;
 // The open screen: the kind of screen it is, the GUI it was built from (an index into guis) and the
@@ -6615,6 +6668,30 @@ static union grug_value GUI_add_player_inventory(ARGS) {
     return none();
 }
 REGISTER("GUI", "add_player_inventory", GUI_add_player_inventory);
+// A progress bar is a layout record the host only keeps count of, like a text: the smoketest draws
+// nothing, so the name is checked against the reader's bound and the bar is not drawn.
+static union grug_value GUI_add_progress_bar(ARGS) {
+    UNUSED;
+    struct gui* gu = gui_of(a[0]._id, "GUI.add_progress_bar");
+    if (!gu) return none();  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: grug type-checks a GUI and the host frees none within a test, so gui_of never answers NULL here
+    if (gui_full(gu->nbars, "GUI.add_progress_bar", "progress bars")) return none();
+    if (strlen(a[1]._string) > (1u << 20)) return fail("GUI.add_progress_bar: A GUI's saved number name is at most 1048576 bytes long, so this one of %zu bytes is not added.", strlen(a[1]._string));  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: a call adding a megabyte of name would take this, and no committed test does
+    gu->nbars++;
+    return none();
+}
+REGISTER("GUI", "add_progress_bar", GUI_add_progress_bar);
+static union grug_value GUI_add_slot(ARGS) {
+    UNUSED;
+    struct gui* gu = gui_of(a[0]._id, "GUI.add_slot");
+    if (!gu) return none();  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: grug type-checks a GUI and the host frees none within a test, so gui_of never answers NULL here
+    if (gui_full(gu->nslots, "GUI.add_slot", "slots")) return none();
+    gu->slot_index[gu->nslots] = java_int(a[1]._number);
+    gu->slot_x[gu->nslots] = java_int(a[2]._number);
+    gu->slot_y[gu->nslots] = java_int(a[3]._number);
+    gu->nslots++;
+    return none();
+}
+REGISTER("GUI", "add_slot", GUI_add_slot);
 static union grug_value GUI_add_text(ARGS) {
     UNUSED;
     struct gui* gu = gui_of(a[0]._id, "GUI.add_text");
@@ -6638,6 +6715,11 @@ static union grug_value GUI_open(ARGS) {
             if (slot < 0 || slot >= (long)b->nslots)
                 return fail("GUI.open: The GUI uses slot %ld, but the block entity only has %zu inventory slots.", slot, b->nslots);
         }
+    for (size_t i = 0; i < gu->nslots; i++) {
+        long slot = gu->slot_index[i];
+        if (slot < 0 || slot >= (long)b->nslots)
+            return fail("GUI.open: The GUI uses slot %ld, but the block entity only has %zu inventory slots.", slot, b->nslots);
+    }
     screen_is_open = true;
     screen_kind = SCREEN_GUI;
     screen_gui = (size_t)(gu - guis);

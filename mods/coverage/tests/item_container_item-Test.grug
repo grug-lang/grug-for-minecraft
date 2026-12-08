@@ -1,0 +1,21 @@
+# item_container_item is the adapter's answer for one item, which the steam engine reads to put an
+# empty bucket back into its fuel slot after it burns a lava bucket. Every version but Alpha
+# registers a filled bucket's crafting remainder as the empty bucket, and Alpha has no remainder at
+# all, so every item there leaves nothing.
+export tick(ctx: TestTickContext) {
+    if ctx.current_tick() == 0 {
+        bucket: Item = item(resource_location("minecraft:bucket"))
+        lava_bucket: Item = item(resource_location("minecraft:lava_bucket"))
+        diamond: Item = item(resource_location("minecraft:diamond"))
+
+        ctx.assert(not item_container_item(bucket).has(), "An empty bucket should leave nothing.")
+        ctx.assert(not item_container_item(diamond).has(), "A diamond should leave nothing.")
+        if me.loader_name() == "a1.1.2_01-ornithe" {
+            ctx.assert(not item_container_item(lava_bucket).has(), "Alpha has no crafting remainder, so a lava bucket should leave nothing.")
+        } else {
+            left: Option[Item] = item_container_item(lava_bucket)
+            ctx.assert(left.has(), "A lava bucket should leave an empty bucket.")
+            ctx.assert(equals(left.unwrap(), bucket), "A lava bucket should leave an empty bucket.")
+        }
+    }
+}

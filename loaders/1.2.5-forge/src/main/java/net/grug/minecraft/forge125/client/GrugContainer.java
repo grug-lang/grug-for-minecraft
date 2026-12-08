@@ -68,6 +68,10 @@ public class GrugContainer extends Container {
                     });
         }
 
+        for (GrugGuiBuilder.SlotDef def : layout.slots) {
+            addSlot(new Slot(blockInventory, def.slot(), def.x(), def.y()));
+        }
+
         if (layout.hasPlayerInventory) {
             for (int row = 0; row < 3; row++) {
                 for (int col = 0; col < 9; col++) {
@@ -83,6 +87,14 @@ public class GrugContainer extends Container {
                 addSlot(new Slot(player.inventory, col, layout.hotbarX + col * 18, layout.hotbarY));
             }
         }
+    }
+
+    /**
+     * The inventory the container's block slots read, which is the client's block entity when it
+     * has one.
+     */
+    public IInventory blockInventory() {
+        return blockInventory;
     }
 
     /**
