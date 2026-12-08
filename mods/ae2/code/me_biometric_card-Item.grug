@@ -1,1 +1,12 @@
-# Biometric Card: ToolBiometricCard, a powered tool. Its power, right-click use and GUI need item data and item use, which land in a later wave.
+# Biometric Card: ToolBiometricCard, max stack one. It carries a player profile and the five
+# SecurityPermissions bits, and the security terminal reads them from this item data; the reference's
+# own right-click encode (sneak to clear or set the profile, or tap a player) needs an item use hook,
+# which phase one does not have, so the write side waits for the loader wave.
+
+# The item data is the reference's NBT, as ToolBiometricCard.setProfile and getPermissions write it:
+#   "profile" one record under "name": the profile name, which stands in for the GameProfile the API
+#             does not expose
+#   "INJECT", "EXTRACT", "CRAFT", "BUILD", "SECURITY" numbers: 0 or 1, one per SecurityPermissions
+#             constant, matching tag.getBoolean(permission.name)
+# TileSecurity.readPermissions turns those five bits into the network's permission map, and the
+# terminal's test pins that map.
