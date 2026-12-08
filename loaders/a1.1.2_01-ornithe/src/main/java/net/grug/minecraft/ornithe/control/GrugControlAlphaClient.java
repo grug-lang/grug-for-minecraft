@@ -5,6 +5,7 @@ import net.grug.minecraft.core.GrugControlFaults;
 import net.grug.minecraft.core.GrugCore;
 import net.grug.minecraft.core.GrugQuietCount;
 import net.grug.minecraft.core.GrugTestCamera;
+import net.grug.minecraft.core.GrugTestPlayerPin;
 import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.grug.GrugScreenshots;
 import net.grug.minecraft.grug.Vec3;
@@ -210,18 +211,18 @@ public final class GrugControlAlphaClient {
     }
 
     /**
-     * Runs at the end of the client tick, after the world's physics, while a capture is pending.
-     * The pin zeroes the player's velocity at the head of the tick and the physics then applies
-     * gravity, so the pinned player is never on the ground and its camera tilt becomes {@code
-     * atan(-velocityY * 0.2) * 15}, 0.235 degrees, which draws the world 2 px lower than the
-     * client-only golden, whose grounded player has no tilt (#1213, measured field by field on the
-     * joined and client-only legs). The tilt is written back to zero so the frame the next tick's
-     * capture reads is drawn level.
+     * Runs at the end of the client tick, after the world's physics. The pin zeroes the player's
+     * velocity at the head of the tick and the physics then applies gravity, so a held player is
+     * airborne and its camera tilt becomes {@code atan(-velocityY * 0.2) * 15}, 0.235 degrees,
+     * which draws the world 2 px lower than the golden's grounded player (#1213, measured field by
+     * field on the joined and client-only legs). A joined capture and a client-only test's pin both
+     * hold a player, and {@link GrugTestPlayerPin#levelsTilt} is the one decision for both, so an
+     * ordinary player is never touched. The tilt is written back to zero so the frame the next
+     * tick's capture reads is drawn level (#2415).
      */
     public static void afterClientTick(Minecraft mc) {
-        if (!pending || eye == null) return;
         PlayerEntity player = mc.player;
-        if (player == null) return;
+        if (!GrugTestPlayerPin.levelsTilt(pending && eye != null, player != null)) return;
         player.tilt = 0.0F;
         player.lastTilt = 0.0F;
     }

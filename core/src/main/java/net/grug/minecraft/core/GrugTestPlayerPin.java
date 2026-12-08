@@ -15,8 +15,16 @@ package net.grug.minecraft.core;
  *
  * <p>The target is the pose the snap wrote, read back from the player rather than recomputed, so
  * the pin writes the client's own arithmetic. A test that moves the player on purpose ({@code
- * set_player_position}) moves the target with them. The loader asks {@link #target} on every client
- * tick and, when it answers, writes the pose and zeroes the velocity.
+ * set_player_position}) moves the target with them, height included. The loader asks {@link
+ * #target} on every client tick and, when it answers, writes the pose and zeroes the velocity.
+ *
+ * <p>The height is the feet the snap found, so gravity, a mob's push or a knockback cannot decide
+ * where a capture's camera stands by the tick it is drawn. It is not the floor top under the
+ * player: the dedicated run's own hold puts a player back on that floor only once they sink below
+ * it and never drops a player who is above it, so the height both legs already stand at is the one
+ * the player had when the snap ran, and reading the floor here moved every older loader's captures
+ * two rows (run 47960405705). A move carries the feet it names, so a test that builds a platform
+ * and moves the player onto it keeps the platform's top.
  *
  * <p>Volatile because the runner sets it from the thread that runs the test and a loader reads it
  * on the client tick, which may be another thread.
@@ -26,32 +34,34 @@ public final class GrugTestPlayerPin {
 
     private GrugTestPlayerPin() {}
 
-    /** A held position on the two horizontal axes. */
+    /**
+     * A held position on all three axes. The {@code y} is the feet height the hold writes, so a
+     * test that moves the player up or onto a platform keeps the height its move named.
+     */
     public static final class Pose {
         public final double x;
+        public final double y;
         public final double z;
 
-        private Pose(double x, double z) {
+        private Pose(double x, double y, double z) {
             this.x = x;
+            this.y = y;
             this.z = z;
         }
     }
 
-    /**
-     * Holds the player at this horizontal position from the next client tick until {@link
-     * #release}.
-     */
-    public static void hold(double x, double z) {
-        target = new Pose(x, z);
+    /** Holds the player at this feet position from the next client tick until {@link #release}. */
+    public static void hold(double x, double y, double z) {
+        target = new Pose(x, y, z);
     }
 
     /**
-     * A test moved the player on purpose, so the held position moves with them; with nothing held
-     * (a joined client, whose server owns the snap) it holds nothing.
+     * A test moved the player on purpose, so the held position moves with them, height included;
+     * with nothing held (a joined client, whose server owns the snap) it holds nothing.
      */
-    public static void retarget(double x, double z) {
+    public static void retarget(double x, double y, double z) {
         if (target != null) {
-            target = new Pose(x, z);
+            target = new Pose(x, y, z);
         }
     }
 
@@ -61,6 +71,29 @@ public final class GrugTestPlayerPin {
      */
     public static Pose poseFor(boolean hasPlayer) {
         return hasPlayer ? target : null;
+    }
+
+    /**
+     * Whether a client's tick tail zeroes the camera tilt and walk bob of the player it holds: the
+     * game derives both from a falling player, and a held player is airborne by the end of a tick.
+     *
+     * <p>The head-of-tick write zeroes the velocity and the world's physics then applies gravity,
+     * so a held player is still falling when the tick ends. Alpha and Beta set the camera's tilt to
+     * {@code atan(-velocityY * 0.2) * 15}, 0.235 degrees, which draws the world two pixels lower
+     * than the client-only golden's grounded player; 1.2.5 eases its camera pitch toward the same
+     * value, and its walk bob is a function of the distance the falling player covers. The tilt was
+     * written back to zero for a joined capture alone (#1213), and a client-only run has no pending
+     * capture, so the pin's own hold is the other reason a tick tail levels the view (#2415).
+     *
+     * <p>An ordinary player is never touched: neither a joined capture nor a test pin holds one.
+     * Pure over the two facts the loader reads and the pin's own answer, so its unit test covers
+     * every combination and no loader carries a branch a run has to happen to reach.
+     *
+     * @param capturePinned whether this client has a joined capture pending at an eye
+     * @param playerPresent whether the client has a player yet
+     */
+    public static boolean levelsTilt(boolean capturePinned, boolean playerPresent) {
+        return playerPresent && (capturePinned || target != null);
     }
 
     /** The test ended, so the player is free to move and be restored. */
