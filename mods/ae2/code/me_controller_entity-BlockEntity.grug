@@ -54,6 +54,49 @@ export render(ctx: RenderContext) {
     }
 }
 
+# A controller beats and publishes its idle draw, and it keeps its rendered state in step with the
+# grid: the root writes the grid's controller state on a rebuild, so a controller whose neighbours
+# did not change still learns a conflict another controller caused. TileController's idle draw is 3.
+export tick() {
+    store: Store = me.get_store()
+    slot: number = _node_ready(store)
+    if slot < 0 {
+        return
+    }
+    store.set_number(_idle_key(slot), 3.0)
+    _state(store, slot)
+}
+
+local _node_ready(store: Store) number {
+    pos: BlockPos = me.block_pos()
+    centre: Vec3 = pos.center()
+    x: number = Math.floor(centre.x())
+    y: number = Math.floor(centre.y())
+    z: number = Math.floor(centre.z())
+    present: Option[BlockEntity] = me.level().get_block_entity(x, y, z)
+    if not present.has() {
+        return -1
+    }
+    slot: number = me.get_saved_number("node_slot") - 1
+    if slot < 0 {
+        return -1
+    }
+    if store.get_list_number("nodes", slot, "loaded") == 0 {
+        store.set_number("dirty", 1)
+    }
+    store.set_list_number("nodes", slot, "loaded", 1)
+    store.set_number(_beat_key(slot), store.get_number("tick_no") + 1)
+    return slot
+}
+
+local _beat_key(slot: number) string {
+    return String.concat("beat/", String.from_number(slot))
+}
+
+local _idle_key(slot: number) string {
+    return String.concat("idle/", String.from_number(slot))
+}
+
 local _draw(ctx: RenderContext, axis: number, state: number) {
     if axis == 1 {
         if state == 2 {
@@ -134,6 +177,22 @@ local _register() {
     # controller of a conflicted grid. A controller whose own structure has two axes is already the
     # conflict, and any other controller of the same grid reads controller_state once the root has
     # written it. Meta 1 is powered, which waits for the energy milestone, so it is never written.
+    _state(store, slot)
+}
+
+# The rendered state from the structure and the grid row. It runs on every neighbour change and every
+# tick, because a conflict another controller caused is written by the root after the neighbour
+# change that started it.
+local _state(store: Store, slot: number) {
+    level: Level = me.level()
+    pos: BlockPos = me.block_pos()
+    centre: Vec3 = pos.center()
+    x: number = Math.floor(centre.x())
+    y: number = Math.floor(centre.y())
+    z: number = Math.floor(centre.z())
+    xx: bool = _is_controller(level, x - 1, y, z) and _is_controller(level, x + 1, y, z)
+    yy: bool = _is_controller(level, x, y - 1, z) and _is_controller(level, x, y + 1, z)
+    zz: bool = _is_controller(level, x, y, z - 1) and _is_controller(level, x, y, z + 1)
     state: number = 0
     if _true_count(xx, yy, zz) > 1 {
         state = 2

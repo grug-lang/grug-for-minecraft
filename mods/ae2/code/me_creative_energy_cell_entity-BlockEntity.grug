@@ -19,6 +19,59 @@ export render(ctx: RenderContext) {
 # Long.MAX_VALUE / 10000. Supplying that to the grid is the energy milestone's work, so phase one
 # only registers the node.
 
+# A creative cell beats and publishes the power it gives without ever holding it. TileCreativeEnergyCell
+# answers getAECurrentPower with Long.MAX_VALUE / 10000 and swallows an injection, so the grid takes
+# whatever it needs and the cell reports the same value next tick. The drain the root writes is
+# cleared rather than subtracted, which is what makes the supply unlimited.
+export tick() {
+    store: Store = me.get_store()
+    slot: number = _node_ready(store)
+    if slot < 0 {
+        return
+    }
+    store.set_number(_spend_key(slot), 0.0)
+    store.set_number(_idle_key(slot), 0.0)
+    store.set_number(_power_key(slot), 922337203685477.6)
+}
+
+local _node_ready(store: Store) number {
+    pos: BlockPos = me.block_pos()
+    centre: Vec3 = pos.center()
+    x: number = Math.floor(centre.x())
+    y: number = Math.floor(centre.y())
+    z: number = Math.floor(centre.z())
+    present: Option[BlockEntity] = me.level().get_block_entity(x, y, z)
+    if not present.has() {
+        return -1
+    }
+    slot: number = me.get_saved_number("node_slot") - 1
+    if slot < 0 {
+        return -1
+    }
+    if store.get_list_number("nodes", slot, "loaded") == 0 {
+        store.set_number("dirty", 1)
+    }
+    store.set_list_number("nodes", slot, "loaded", 1)
+    store.set_number(_beat_key(slot), store.get_number("tick_no") + 1)
+    return slot
+}
+
+local _beat_key(slot: number) string {
+    return String.concat("beat/", String.from_number(slot))
+}
+
+local _idle_key(slot: number) string {
+    return String.concat("idle/", String.from_number(slot))
+}
+
+local _power_key(slot: number) string {
+    return String.concat("power/", String.from_number(slot))
+}
+
+local _spend_key(slot: number) string {
+    return String.concat("spend/", String.from_number(slot))
+}
+
 local _register() {
     store: Store = me.get_store()
     pos: BlockPos = me.block_pos()
