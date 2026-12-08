@@ -1,12 +1,11 @@
-# The Wooden Crank (#2439), a TileCrank. Each use starts an 18-tick rotation (power), and every 18
-# ticks of that rotation the crank calls applyTurn on the grinder it faces (Tick_TileCrank). The
-# reference faces the grinder through the crank's up direction and takes the opposite of it; wave
-# one stores no orientation, so the port turns the first grinder among the six neighbours and
-# records the missing orientation rule as a deviation. A crank that finds no grinder turns nothing.
-# The use itself is ItemBlock.onItemUse in the reference and the host has no item-use entry yet, so
-# a phase-one test starts a rotation by writing the saved state the reference's power() writes.
-# The crank cannot call the grinder's block entity, so it adds one to a store row keyed by the
-# grinder's position and the grinder consumes the difference on its next tick.
+# The Wooden Crank (#2439), a TileCrank. Each use starts an 18-tick rotation (TileCrank.power, from
+# BlockCrank.onActivated), and every 18 ticks of that rotation the crank calls applyTurn on the
+# grinder it faces (Tick_TileCrank). The reference faces the grinder through the crank's up direction
+# and takes the opposite of it; wave one stores no orientation, so the port turns the first grinder
+# among the six neighbours and records the missing orientation rule as a deviation. A crank that
+# finds no grinder declines the click, so the held item is used as usual. The crank cannot call the
+# grinder's block entity, so it adds one to a store row keyed by the grinder's position and the
+# grinder consumes the difference on its next tick.
 export tick() {
     rotation: number = me.get_saved_number("rotation")
     if rotation <= 0 {

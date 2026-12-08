@@ -1,0 +1,68 @@
+# TileCharger.Tick_TileCharger's network pull, from Applied Energistics 2 rv3-beta-6 (#2439). The
+# charger asks the grid for min(150, 1500 - stored) only while its buffer is below 1499, so an empty
+# charger takes 150 AE a tick rather than the whole 1500, a buffer with 100 AE of room asks for 100,
+# and one at the reference's 1499 threshold asks for nothing. The charger publishes that request on
+# its node's draw row, which this test reads directly because no grid is present to consume it.
+step: number = 0
+slot: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    store: Store = ctx.get_store()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_charger")
+        step = 1
+        ctx.not_done()
+        return
+    }
+    charger: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    if step == 1 {
+        slot = charger.get_saved_number("node_slot") - 1
+        if slot < 0 {
+            ctx.not_done()
+            return
+        }
+        charger.extract_energy(1500.0)
+        step = 2
+        ctx.not_done()
+        return
+    }
+    draw: number = store.get_number(_draw(slot))
+    if step == 2 {
+        if draw == 0.0 {
+            ctx.not_done()
+            return
+        }
+        ctx.assert(draw <= 150.0, "An empty charger should ask for at most 150 AE in one tick.")
+        ctx.assert(draw == 150.0, "An empty charger should ask for its full 150 AE step.")
+        charger.receive_energy(1400.0)
+        step = 3
+        ctx.not_done()
+        return
+    }
+    if step == 3 {
+        if draw > 140.0 {
+            ctx.not_done()
+            return
+        }
+        ctx.assert(draw == 100.0, "A charger with 100 AE of room should ask for exactly 100.")
+        charger.receive_energy(99.0)
+        step = 4
+        ctx.not_done()
+        return
+    }
+    if draw != 0.0 {
+        ctx.not_done()
+        return
+    }
+    ctx.assert(charger.get_energy_stored() == 1499.0, "The buffer should be at the reference's 1499 threshold.")
+}
+
+local _draw(node: number) string {
+    return String.concat("draw/", String.from_number(node))
+}

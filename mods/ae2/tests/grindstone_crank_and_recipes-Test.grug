@@ -1,9 +1,9 @@
-# TileGrinder and TileCrank, from Applied Energistics 2 rv3-beta-6 (#2439). A crank rotates for 18
-# ticks and calls applyTurn once at the end; the grinder moves a recipe input into slot 6, counts
-# one point per turn and replaces the item with its dust at the recipe's cost. Iron ore costs 8
-# turns and gives one iron dust plus one more at the reference's 90 percent, and a dirt stack has
-# no recipe at all. The crank's own use is an item use the host has no entry for, so the test writes
-# the rotation power() writes and repeats it whenever the previous rotation ended.
+# TileGrinder and TileCrank, from Applied Energistics 2 rv3-beta-6 (#2439). A crank use starts an
+# 18-tick rotation (BlockCrank.onActivated, TileCrank.power) and calls applyTurn once at the end;
+# the grinder moves a recipe input into slot 6, counts one point per turn and replaces the item
+# with its dust at the recipe's cost. Iron ore costs 8 turns and gives one iron dust plus one more
+# at the reference's 90 percent, and a dirt stack has no recipe at all. A crank with no grindstone
+# declines the click and starts nothing.
 step: number = 0
 ticks: number = 0
 
@@ -19,10 +19,12 @@ export tick(ctx: TestTickContext) {
         level.place_block(x, y, z + 1, "grug:me_wooden_crank")
         level.place_block(x + 3, y, z, "grug:me_quartz_grindstone")
         level.place_block(x + 3, y, z + 1, "grug:me_wooden_crank")
+        level.place_block(x + 6, y, z, "grug:me_wooden_crank")
         ore: BlockEntity = level.get_block_entity(x, y, z).unwrap()
         ore.set_item_in_slot(0, item(resource_location("minecraft:iron_ore")), 2)
         dirt: BlockEntity = level.get_block_entity(x + 3, y, z).unwrap()
         dirt.set_item_in_slot(0, item(resource_location("minecraft:dirt")), 2)
+        ctx.clear_held_item(ctx.get_player())
         step = 1
         ctx.not_done()
         return
@@ -33,8 +35,17 @@ export tick(ctx: TestTickContext) {
     first_crank: BlockEntity = level.get_block_entity(x, y, z + 1).unwrap()
     second: BlockEntity = level.get_block_entity(x + 3, y, z).unwrap()
     second_crank: BlockEntity = level.get_block_entity(x + 3, y, z + 1).unwrap()
-    _turn_with(first_crank)
-    _turn_with(second_crank)
+    lone: BlockEntity = level.get_block_entity(x + 6, y, z).unwrap()
+    _turn_with(ctx, level, first_crank, x, y, z + 1)
+    _turn_with(ctx, level, second_crank, x + 3, y, z + 1)
+    if ticks == 2 {
+        ctx.use_block(level, x + 6, y, z)
+        ctx.assert(lone.get_saved_number("rotation") == 0.0, "A crank with no grinder should decline the use.")
+    }
+    if ticks == 3 {
+        ctx.assert(first_crank.get_saved_number("rotation") > 0.0, "A use should start the crank's rotation.")
+        ctx.assert(lone.get_saved_number("rotation") == 0.0, "A crank with no grinder should start no rotation.")
+    }
     if ticks < 260 {
         ctx.not_done()
         return
@@ -49,10 +60,10 @@ export tick(ctx: TestTickContext) {
     ctx.assert(second.get_item_count_in_slot(3) == 0, "A grinder with no recipe should produce nothing.")
 }
 
-# One use of the crank: the reference's power() only starts a rotation when the previous one has
-# nearly finished, so the test writes the same 18 ticks whenever the saved rotation is below 3.
-local _turn_with(crank: BlockEntity) {
+# One use of the crank through TestTickContext.use_block: TileCrank.power only starts a rotation
+# while fewer than 3 ticks of the previous one remain, and adds the full 18 even then.
+local _turn_with(ctx: TestTickContext, level: Level, crank: BlockEntity, x: number, y: number, z: number) {
     if crank.get_saved_number("rotation") < 3.0 {
-        crank.set_saved_number("rotation", 18.0)
+        ctx.use_block(level, x, y, z)
     }
 }

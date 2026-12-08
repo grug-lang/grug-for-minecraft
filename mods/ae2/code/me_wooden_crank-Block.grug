@@ -6,3 +6,96 @@ export init(ctx: BlockInitContext) {
     ctx.set_hardness(2.2)
     ctx.set_block_entity(e"me_wooden_crank_entity")
 }
+
+# BlockCrank.onActivated (BlockCrank.java:70-88): a real player's click starts a rotation with
+# TileCrank.power, which only turns while fewer than 3 ticks of the previous rotation remain and
+# turns the grinder the reference's findCrankable picks, the first crankable neighbour in the game's
+# direction order. AEBaseTileBlock.onBlockActivated (AEBaseTileBlock.java:241-326) handles a held
+# memory card and a wrench before that call, and neither turns the crank: a card opens the crank's
+# settings, which it has none of, and a wrench rotates or dismantles the block. The host has no
+# settings screen and no block orientation, so the port declines for those items, and it declines
+# when no grinder is beside the crank, so the held item is used as usual. The rotation, its 18 ticks
+# and the turn it applies are the crank entity's.
+export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, player: Player) {
+    held: Option[Item] = player.get_held_item()
+    if held.has() and _is_tool(held.unwrap()) {
+        ctx.decline_use()
+        return
+    }
+    entity_opt: Option[BlockEntity] = world.get_block_entity(x, y, z)
+    if not entity_opt.has() {
+        ctx.decline_use()
+        return
+    }
+    if not _has_grinder(world, x, y, z) {
+        ctx.decline_use()
+        return
+    }
+    crank: BlockEntity = entity_opt.unwrap()
+    rotation: number = crank.get_saved_number("rotation")
+    if rotation < 3.0 {
+        crank.set_saved_number("rotation", rotation + 18.0)
+    }
+}
+
+# The items AEBaseTileBlock.onBlockActivated acts on before onActivated: the memory card, which reads
+# and writes a machine's settings, and the two quartz wrenches and the network tool, which rotate or
+# dismantle a block. Grug identifies an item by kind, so the port names the four items the reference
+# tests by interface or class.
+local _is_tool(held: Item) bool {
+    if equals(held, item(resource_location("grug:me_memory_card"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_certus_quartz_wrench"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_nether_quartz_wrench"))) {
+        return true
+    }
+    return equals(held, item(resource_location("grug:me_network_tool")))
+}
+
+# BlockCrank.findCrankable: the first crankable neighbour in ForgeDirection.VALID_DIRECTIONS order,
+# which is the game's 0 down, 1 up, 2 north, 3 south, 4 west and 5 east. TileGrinder.canCrankAttach
+# accepts only its own up side, and the port stores no grinder orientation, so any neighbouring
+# quartz grindstone is crankable here.
+local _has_grinder(world: Level, x: number, y: number, z: number) bool {
+    side: number = 0
+    while side < 6 {
+        if world.get_block(x + _side_x(side), y + _side_y(side), z + _side_z(side)) == "grug:me_quartz_grindstone" {
+            return true
+        }
+        side = side + 1
+    }
+    return false
+}
+
+local _side_x(side: number) number {
+    if side == 4.0 {
+        return -1.0
+    }
+    if side == 5.0 {
+        return 1.0
+    }
+    return 0.0
+}
+
+local _side_y(side: number) number {
+    if side == 0.0 {
+        return -1.0
+    }
+    if side == 1.0 {
+        return 1.0
+    }
+    return 0.0
+}
+
+local _side_z(side: number) number {
+    if side == 2.0 {
+        return -1.0
+    }
+    if side == 3.0 {
+        return 1.0
+    }
+    return 0.0
+}

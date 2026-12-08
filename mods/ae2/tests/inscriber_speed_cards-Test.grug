@@ -1,0 +1,47 @@
+# TileInscriber.tickingRequest's speed cards, from Applied Energistics 2 rv3-beta-6 (#2439). A speed
+# card multiplies both sides of a processing tick: two cards make the speed factor 3, so one tick
+# takes 30 AE and adds 3 to the processing time where an unupgraded inscriber takes 10 and adds 1.
+# The reference reads a three-slot upgrade inventory; the port reads a saved count for phase one.
+step: number = 0
+ticks: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_inscriber")
+        level.place_block(x + 2, y, z, "grug:me_inscriber")
+        normal: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+        fast: BlockEntity = level.get_block_entity(x + 2, y, z).unwrap()
+        _task(normal)
+        _task(fast)
+        fast.set_saved_number("speed_upgrades", 2.0)
+        normal.receive_energy(1500.0)
+        fast.receive_energy(1500.0)
+        step = 1
+        ctx.not_done()
+        return
+    }
+
+    ticks = ticks + 1
+    normal: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    fast: BlockEntity = level.get_block_entity(x + 2, y, z).unwrap()
+    if ticks < 4 {
+        ctx.not_done()
+        return
+    }
+    ctx.assert(normal.get_energy_stored() == 1460.0, "Four default ticks should take 10 AE each.")
+    ctx.assert(normal.get_saved_number("processing_time") == 4.0, "Four default ticks should add one progress each.")
+    ctx.assert(fast.get_energy_stored() == 1380.0, "Four speed-three ticks should take 30 AE each.")
+    ctx.assert(fast.get_saved_number("processing_time") == 12.0, "Four speed-three ticks should add three progress each.")
+}
+
+# One inscribe recipe, so the reference's working arm runs: the logic press and an iron block.
+local _task(inscriber: BlockEntity) {
+    inscriber.set_item_in_slot(0, item(resource_location("grug:me_logic_processor_press")), 1)
+    inscriber.set_item_in_slot(2, item(resource_location("minecraft:iron_block")), 1)
+}
