@@ -1335,17 +1335,19 @@ public interface ModLoaderAdapter {
     boolean clientBlockEntityPresent(double x, double y, double z);
 
     /**
-     * Test only: whether this client skips a StationAPI flattened block-change packet that is
-     * applied while its world is gone, which is the state a kick leaves behind when {@code
+     * Test only: whether this client's guard cancelled a StationAPI flattened block-change packet
+     * that was applied while its world is gone, which is the state a kick leaves behind when {@code
      * Connection.tick} keeps draining the packets queued after it (#2389, #2422).
      *
      * <p>Only the StationAPI client overrides this, and it does what the crash path does: it takes
      * the handler StationAPI registered for the packet, clears {@code Minecraft.world} for the
-     * call, applies the packet to that handler and puts the world back. The answer is true when the
-     * handler skipped it. False on a loader or a side with no such handler is a documented no-op
-     * rather than an err, so a test knows the guard is not in its process. A handler that reads the
-     * null world throws instead of answering, and the host reports that as the test's failure, so a
-     * broken guard cannot pass by answering true.
+     * call, applies the packet to that handler and puts the world back. The answer is whether the
+     * guard cancelled the applied packet, not whether a handler is registered, so a handler that
+     * tolerated a null world would answer false. False on a loader or a side with no such handler
+     * is a documented no-op rather than an err, so a test knows the guard is not in its process. A
+     * game-instance lookup that answers a stale world leaves the guard reading a live world, so it
+     * does not cancel and the answer is false too; a handler that reads the null world without the
+     * guard throws, which the host reports as the test's failure.
      */
     default boolean clientPacketWithoutWorld() {
         return false;
