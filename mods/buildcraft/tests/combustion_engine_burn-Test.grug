@@ -86,15 +86,20 @@ export tick(ctx: TestTickContext) {
     ctx.assert(_num("fuel") == 28, "4999 of 10000 truncates to 28 rows.")
     ctx.assert(_num("coolant") == 29, "5000 of 10000 truncates to 29 rows.")
 
-    # A heat that takes the engine past 100000 explodes it at range 8. The blast breaks the torch
-    # under the engine too, and the smoketest has no loot table for a vanilla block, so it marks that
-    # break STUBBED; only a real loader can check the explosion.
+    # A heat that takes the engine past 100000 explodes it at range 8. Engine.addEnergy raises the
+    # energy and then reads the stage, and EngineIron.burn raises the heat after adding the energy,
+    # so the tick that burns at exactly 100000 only lifts the heat to 100001: the next burn tick is
+    # the one that reads an Explosion stage and blasts the engine. The blast breaks the torch under
+    # the engine too, and the smoketest has no loot table for a vanilla block, so it marks that break
+    # STUBBED; only a real loader can check the explosion.
     if me.loader_name() != "smoketest" {
         engine.set(_place(ctx, level, x + 6, y, z + 6, true))
         engine.unwrap().offer_liquid("minecraft:lava", 10, 0, true)
         engine.unwrap().set_saved_number("heat", 100000)
         ctx.tick_block_entity(engine.unwrap(), 1)
-        ctx.assert(level.get_block(x + 6, y, z + 6) == "minecraft:air", "A heat past 100000 should explode the engine.")
+        ctx.assert(level.get_block(x + 6, y, z + 6) == "grug:combustion_engine", "The tick that lifts the heat past 100000 should not explode yet.")
+        ctx.tick_block_entity(engine.unwrap(), 1)
+        ctx.assert(level.get_block(x + 6, y, z + 6) == "minecraft:air", "The next burn at a heat past 100000 should explode the engine.")
     }
 }
 
