@@ -450,11 +450,10 @@ tasks.register('runServer', Exec) {
     // The dedicated leg's world, eula.txt and server.properties are run-multiplayer.sh's; this task
     // stages only mods/, which it owns, the way runClient's prepareRunDir owns run/mods.
     environment 'GRUG_MODS_DIR', System.getenv('GRUG_MODS_DIR') ?: modsDir.absolutePath
-    // The adapter is a skeleton, so a CI run only proves that the server starts the layer: grug
-    // stops the run as soon as the mods have compiled. Remove this with the first port (#2438).
-    if (System.getenv('GRUG_CI') == 'true') {
-        environment 'GRUG_CI_BOOT_ONLY', '1'
-    }
+    // The dedicated leg runs the suite now (#2438): run-multiplayer.sh narrows it to the tests the
+    // adapter answers and this task passes the environment through, so nothing forces a boot-only
+    // run here. A leg that only proves the boot sets GRUG_CI_BOOT_ONLY itself, as the workflow's
+    // boot-only jobs do.
     doFirst {
         def runModsDir = new File(serverRunDir, 'mods')
         delete runModsDir
