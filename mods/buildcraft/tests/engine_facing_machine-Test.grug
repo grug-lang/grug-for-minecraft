@@ -1,0 +1,89 @@
+# Covers TileEngine.switchOrientation against a machine: an engine placed beside a quarry turns to
+# face it, and hands it a stroke's energy. BuildCraft 2.2.14's TileEngine.isPoweredTile accepts any
+# IPowerReceptor whose provider is a PneumaticPowerProvider, and TileQuarry's, TilePump's and
+# TileMiningWell's providers are all that class, so a machine is as much a receptor as a pipe is.
+# The port asked by block name before, which named the pipes and the engines and left every machine
+# out, so an engine beside a quarry stayed facing up and never delivered (#2429). Each engine gets a
+# fixture four blocks apart, with a redstone torch under it as its only other neighbour: a torch is
+# no receptor, so the quarry is the one side the search can pick.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+
+    # ctx.tick_block_entity leaves the clock alone, so the redstone fixture below sees one time for
+    # every tick it gives. EngineWood adds 1 energy on every tick whose world time is a multiple of
+    # 20, so the test waits for a time 5 to 15 past one, as redstone_engine_stroke-Test.grug does:
+    # the 1 energy it hands the engine is then all the engine has and all it can hand on.
+    phase: number = Math.remainder(level.get_time(), 20)
+    if phase < 5 or phase > 15 {
+        ctx.not_done()
+        return
+    }
+
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y()) + 15
+    z: number = Math.floor(origin.z())
+
+    _steam(ctx, level, x, y, z)
+    _redstone(ctx, level, x + 8, y, z)
+}
+
+# Places a steam engine beside a quarry at its z - 1 side, hands it the 100 energy a stroke takes,
+# and waits for the quarry rather than for a tick count, as steam_engine_stroke-Test.grug does.
+local _steam(ctx: TestTickContext, level: Level, x: number, y: number, z: number) {
+    level.place_block(x, y - 2, z, "minecraft:stone")
+    level.place_block(x, y - 1, z, "minecraft:redstone_torch")
+    level.place_block(x, y, z, "grug:steam_engine")
+    level.place_block(x, y, z - 1, "grug:quarry")
+
+    engine_opt: Option[BlockEntity] = level.get_block_entity(x, y, z)
+    quarry_opt: Option[BlockEntity] = level.get_block_entity(x, y, z - 1)
+    ctx.assert(engine_opt.has(), "The steam engine should have a block entity.")
+    ctx.assert(quarry_opt.has(), "The quarry should have a block entity.")
+    ctx.assert(level.has_neighbor_signal(x, y, z), "The engine should have a redstone signal.")
+    engine: BlockEntity = engine_opt.unwrap()
+    quarry: BlockEntity = quarry_opt.unwrap()
+    ctx.assert(quarry.is_power_receiver(), "The quarry should be a power receptor.")
+
+    engine.set_saved_number("energy", 100)
+    ctx.tick_block_entity(engine, 1)
+    ctx.assert(engine.get_saved_number("orientation") == 2, "A steam engine beside a quarry should turn to face it.")
+
+    ticks: number = 0
+    while quarry.get_energy_stored() < 100 and ticks < 100 {
+        ctx.tick_block_entity(engine, 1)
+        ticks = ticks + 1
+    }
+    ctx.assert(quarry.get_energy_stored() == 100, "The steam engine should hand the quarry the 100 of a stroke.")
+    ctx.assert(engine.get_saved_number("energy") == 0, "The steam engine should have given its whole stroke.")
+}
+
+# The same fixture with a redstone engine and the 1 energy its stroke takes, which EngineWood's
+# maxEnergyExtracted is.
+local _redstone(ctx: TestTickContext, level: Level, x: number, y: number, z: number) {
+    level.place_block(x, y - 2, z, "minecraft:stone")
+    level.place_block(x, y - 1, z, "minecraft:redstone_torch")
+    level.place_block(x, y, z, "grug:redstone_engine")
+    level.place_block(x, y, z - 1, "grug:quarry")
+
+    engine_opt: Option[BlockEntity] = level.get_block_entity(x, y, z)
+    quarry_opt: Option[BlockEntity] = level.get_block_entity(x, y, z - 1)
+    ctx.assert(engine_opt.has(), "The redstone engine should have a block entity.")
+    ctx.assert(quarry_opt.has(), "The quarry should have a block entity.")
+    ctx.assert(level.has_neighbor_signal(x, y, z), "The engine should have a redstone signal.")
+    engine: BlockEntity = engine_opt.unwrap()
+    quarry: BlockEntity = quarry_opt.unwrap()
+    ctx.assert(quarry.is_power_receiver(), "The quarry should be a power receptor.")
+
+    engine.set_saved_number("energy", 1)
+    ctx.tick_block_entity(engine, 1)
+    ctx.assert(engine.get_saved_number("orientation") == 2, "A redstone engine beside a quarry should turn to face it.")
+
+    ticks: number = 0
+    while quarry.get_energy_stored() < 1 and ticks < 200 {
+        ctx.tick_block_entity(engine, 1)
+        ticks = ticks + 1
+    }
+    ctx.assert(quarry.get_energy_stored() == 1, "The redstone engine should hand the quarry its 1 energy.")
+    ctx.assert(engine.get_saved_number("energy") == 0, "The redstone engine should have given its whole stroke.")
+}
