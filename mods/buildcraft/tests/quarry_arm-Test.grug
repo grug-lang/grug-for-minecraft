@@ -21,7 +21,10 @@
 # postPacketHandling, so no grug saved number carries it: the reference branch waits a fixed two
 # seconds of game time for the packet, as the clock and tube waits do, while the port waits on the
 # client copy's own saved numbers. The port draws the same boxes from the quarry's frame pass in
-# block-local coordinates, so the screenshot is the assertion.
+# block-local coordinates, so the screenshot is the assertion. The port's box also saves its own y,
+# which the stripes draw from: the fixture loads a save written before that marker first and checks
+# that it takes the quarry's own y, then stages the box this capture is drawn with, so the goldens
+# do not move.
 # The camera looks along +z with yaw 0, level with the head's upper half, four and a half blocks from
 # the box's near face, against a stone wall two blocks behind the box. The crop holds the three bars
 # and the head with room to spare and ends above the row 606 the hearts start on.
@@ -156,6 +159,7 @@ local _setup(ctx: TestTickContext) {
     if me.is_reference() {
         _stage_reference_box(ctx)
     } else {
+        _check_legacy_port_box(ctx)
         _stage_port_box(ctx)
     }
 
@@ -221,6 +225,30 @@ local _stage_reference_box(ctx: TestTickContext) {
     ctx.set_nbt_number(entity, "box.yMax", "int", by + 4)
     ctx.set_nbt_number(entity, "box.zMax", "int", pz + 2)
     ctx.load_nbt(entity)
+}
+
+# A save written by a release before box_format has the box but no box_y, so its stripes drew from 0.
+# The load migrates it to the quarry's own y, which is a default box's yMin and the closest an old
+# save allows. The tick is what runs init, and so _load, after the tile was replaced from its NBT. The
+# real box is staged next, so the capture is unchanged.
+local _check_legacy_port_box(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    entity: BlockEntity = quarry.unwrap()
+    entity.set_saved_number("meta", 3)
+    entity.set_saved_number("box_x", px - 2)
+    entity.set_saved_number("box_z", pz - 2)
+    entity.set_saved_number("box_size_x", 5)
+    entity.set_saved_number("box_size_y", 5)
+    entity.set_saved_number("box_size_z", 5)
+    entity.set_saved_number("box_set", 1)
+    ctx.set_nbt_number(entity, "GrugExtra.b", "byte", 1)
+    ctx.load_nbt(entity)
+
+    loaded: Option[BlockEntity] = level.get_block_entity(px - 4, by, pz)
+    ctx.assert(loaded.has(), "The quarry should have a block entity after its pre-box_format NBT was loaded.")
+    ctx.tick_block_entity(loaded.unwrap(), 1)
+    ctx.assert(loaded.unwrap().get_saved_number("box_y") == by, "A save without box_format should take the quarry's own y for the box.")
+    quarry.set(loaded.unwrap())
 }
 
 # The port's box is its saved numbers, and load_nbt replaces the tile with one whose init reads them.
