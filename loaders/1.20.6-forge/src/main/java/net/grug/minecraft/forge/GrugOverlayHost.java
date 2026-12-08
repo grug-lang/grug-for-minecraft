@@ -181,6 +181,18 @@ public final class GrugOverlayHost {
      * everything else.
      */
     public static void drawGeometry(GuiGraphics graphics, GrugOverlayGeometry geometry) {
+        // A container screen draws its own slots' items with the depth test on, and those items
+        // write depth nearer the camera than the plane this pass's textures and items use. This
+        // pass is the frame's last GUI draw, so the depth it inherits can only clip what it draws:
+        // a nine-slice blit lost every pixel a screen item covered, which left the creative
+        // inventory's icons showing through the recipe panel, and an item drawn over a slot the
+        // screen also fills lost all but the part nearer than that screen item (#1737). Clearing
+        // it makes the pass sort against itself alone, and the mask is put back as the world pass
+        // above does.
+        boolean depthMask = GL11.glGetBoolean(GL11.GL_DEPTH_WRITEMASK);
+        RenderSystem.depthMask(true);
+        RenderSystem.clear(GL11.GL_DEPTH_BUFFER_BIT, Minecraft.ON_OSX);
+        RenderSystem.depthMask(depthMask);
         for (GrugScreenFill fill : geometry.fills()) {
             graphics.fill(
                     (int) fill.x1(),
