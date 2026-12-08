@@ -1,0 +1,14 @@
+# A vanilla redstone part the host does not model, beside the queried block, marks the run STUBBED
+# rather than answering unpowered: a redstone block can power its neighbours, and the host keeps no
+# state from which it could say that it does not. Covers the part match in unmodelled_redstone_part
+# and the stub arm of Level.has_neighbor_signal.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y() + 20
+    z: number = origin.z()
+
+    level.place_block(x, y, z, "minecraft:redstone_block")
+    ctx.assert(not level.has_neighbor_signal(x, y + 1, z), "A part the host does not model should not be reported as powering its neighbour.")
+}

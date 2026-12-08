@@ -1,0 +1,14 @@
+# The AltGr press takes the same whole key code from 0 up, so a key code that is not a number is
+# reported before the character it would type is asked for.
+export tick(ctx: TestTickContext) {
+    infinity: number = 10000000000.0
+    infinity = infinity * infinity
+    infinity = infinity * infinity
+    infinity = infinity * infinity
+    infinity = infinity * infinity
+    infinity = infinity * infinity
+    nan: number = infinity - infinity
+
+    ctx.expect_error("The key has to be a whole number from 0 up")
+    ctx.press_screen_key_altgr(nan)
+}
