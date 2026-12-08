@@ -1,0 +1,10 @@
+# A negative category is no category: a slot count over it is reported rather than read, so the toy
+# host's own category lookup is asked about a category before the start of its table and answers
+# none. Only the smoketest builds that table here, so the test skips on a loader.
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "smoketest" {
+        return
+    }
+    ctx.expect_error("recipe_slot_count: The category has to be a whole number from 0 to 11, and was -1.")
+    recipe_slot_count(-1, 0)
+}

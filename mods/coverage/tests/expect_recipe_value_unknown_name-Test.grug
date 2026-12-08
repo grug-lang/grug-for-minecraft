@@ -1,0 +1,11 @@
+# A value name none of the recipes has is reported rather than answered as 0, which is the answer a
+# known name a category has no value for gives: a typo must not read as "no chance" or "not
+# shapeless". The report names every name the call accepts. Only the smoketest's table is fixed
+# enough to name a category and recipe that exist, so the test skips on a loader.
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "smoketest" {
+        return
+    }
+    ctx.expect_error("recipe_value: The value has to be one of experience, cooking_time, burn_time, chance, shapeless, brewing_steps, and was colour.")
+    recipe_value(0, 0, "colour")
+}

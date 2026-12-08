@@ -1,0 +1,10 @@
+# A slot count over a category past the last one the toy host has is reported rather than read: the
+# table holds twelve categories, so 12 is past them. Only the smoketest's table is this fixed list,
+# so the test skips on a loader.
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "smoketest" {
+        return
+    }
+    ctx.expect_error("recipe_slot_count: The category has to be a whole number from 0 to 11, and was 12.")
+    recipe_slot_count(12, 0)
+}

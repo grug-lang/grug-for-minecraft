@@ -1,0 +1,10 @@
+# A named value read from a recipe past the category's own count is reported rather than read: the
+# toy crafting category holds four recipes, so 10 is past them. Only the smoketest's table is this
+# fixed list, so the test skips on a loader.
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "smoketest" {
+        return
+    }
+    ctx.expect_error("recipe_value: The recipe has to be a whole number from 0 to 3, and was 10.")
+    recipe_value(0, 10, "chance")
+}

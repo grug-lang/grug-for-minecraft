@@ -1,0 +1,10 @@
+# A category index past the int range is reported rather than read, and the report names the range
+# the host has. The largest int plus one is past every count, and the toy host is the one this test
+# names it on, because only its table is a fixed list a test can name.
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "smoketest" {
+        return
+    }
+    ctx.expect_error("recipe_count: The category has to be a whole number from 0 to")
+    recipe_count(2147483648)
+}

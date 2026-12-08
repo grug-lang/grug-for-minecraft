@@ -1,0 +1,10 @@
+# A focus over a category whose recipes hold nothing answers none rather than reading position 0 of
+# an empty list: the toy composting category produces no item, so an apple produces nothing there.
+# Only the smoketest's table is this fixed list, so the test skips on a loader.
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "smoketest" {
+        return
+    }
+    ctx.expect_error("recipe_index_for: There is no recipe to read: there are none.")
+    recipe_index_for(8, item(resource_location("minecraft:apple")), 0, false)
+}

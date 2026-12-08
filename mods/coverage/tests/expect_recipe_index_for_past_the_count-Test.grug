@@ -1,0 +1,10 @@
+# A focus position past the recipes that hold the item is reported rather than read: the two toy
+# crafting recipes that take an ingot are positions 0 and 1, so 2 is past them. Only the smoketest's
+# table is this fixed list, so the test skips on a loader.
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "smoketest" {
+        return
+    }
+    ctx.expect_error("recipe_index_for: The recipe has to be a whole number from 0 to 1, and was 2.")
+    recipe_index_for(0, item(resource_location("minecraft:iron_ingot")), 2, true)
+}

@@ -1,0 +1,12 @@
+# item_list_index answers where the item list holds an item and -1 when it holds none (#865): the
+# list's first item is at index 0, and a name the list never holds answers -1 rather than reporting,
+# which is the answer a mod uses to know it kept no index for the item. The toy host interns a name
+# on sight, so it can ask about one no list holds; a loader's own unlisted item is air, and its item
+# lookup refuses names the version lacks, so only the smoketest reads this arm.
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "smoketest" {
+        return
+    }
+    ctx.assert(item_list_index(item_at(0)) == 0, "The list's first item should be at index 0.")
+    ctx.assert(item_list_index(item(resource_location("minecraft:snowball"))) == -1, "An item the list does not hold should answer -1.")
+}
