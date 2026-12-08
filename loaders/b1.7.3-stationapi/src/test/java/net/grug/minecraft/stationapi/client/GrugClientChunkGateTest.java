@@ -16,8 +16,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  *
  * <p>Both answers are reachable here without a game, and so is the cancel itself: {@link
  * CallbackInfo} has a public constructor, so a test builds the callback the mixin would be given
- * and asserts the handler is cancelled or not. The one thing no unit test can reach is the
- * game-instance lookup that finds the world, because a unit-test JVM has no game.
+ * and asserts the handler is cancelled or not. The record of the last call's answer is tested
+ * beside them, because that record is what the game test reads when it asks whether a packet
+ * applied with no world was cancelled. The one thing no unit test can reach is the game-instance
+ * lookup that finds the world, because a unit-test JVM has no game.
  */
 class GrugClientChunkGateTest {
 
@@ -48,5 +50,39 @@ class GrugClientChunkGateTest {
         GrugClientChunkGate.skipWhenNoWorld(new Object(), ci);
 
         assertFalse(ci.isCancelled(), "a joined client applies every packet of its world");
+    }
+
+    @Test
+    void aCancelledPacketIsTheRecordedAnswer() {
+        GrugClientChunkGate.clearLastCallCancelledForTest();
+
+        GrugClientChunkGate.skipWhenNoWorld(null, new CallbackInfo("onBlockChange", true));
+
+        assertTrue(
+                GrugClientChunkGate.lastCallCancelledForTest(),
+                "the game test learns that a packet with no world was skipped from this record");
+    }
+
+    @Test
+    void aPacketWithAWorldReplacesAnEarlierCancel() {
+        GrugClientChunkGate.skipWhenNoWorld(null, new CallbackInfo("onBlockChange", true));
+
+        GrugClientChunkGate.skipWhenNoWorld(new Object(), new CallbackInfo("onBlockChange", true));
+
+        assertFalse(
+                GrugClientChunkGate.lastCallCancelledForTest(),
+                "a packet a live world took leaves no cancel, so the earlier one is not its"
+                        + " answer");
+    }
+
+    @Test
+    void clearingForgetsTheRecordedAnswer() {
+        GrugClientChunkGate.skipWhenNoWorld(null, new CallbackInfo("onBlockChange", true));
+
+        GrugClientChunkGate.clearLastCallCancelledForTest();
+
+        assertFalse(
+                GrugClientChunkGate.lastCallCancelledForTest(),
+                "a guard that never ran must not answer with an earlier packet's cancel");
     }
 }

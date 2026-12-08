@@ -6,6 +6,7 @@ import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.grug.GrugJoinedLevel;
 import net.grug.minecraft.grug.GrugLevelKey;
 import net.grug.minecraft.grug.GrugOwnedScreen;
+import net.grug.minecraft.stationapi.client.GrugClientChunkGate;
 import net.grug.minecraft.stationapi.client.GrugOwnedScreenHost;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.SingleplayerInteractionManager;
@@ -192,19 +193,27 @@ public class ClientStationApiAdapter extends StationApiAdapter {
     /**
      * Applies a StationAPI flattened block-change packet while this client has no world, the state
      * a kick leaves behind when the connection keeps draining the packets queued after it (#2389,
-     * #2422), and answers whether the handler skipped it.
+     * #2422), and answers whether the guard cancelled the packet it applied.
      *
      * <p>The handler comes from the packet type, which is the one StationAPI registers and the
      * connection dispatches to, so the real handler and its guard run. The world field is cleared
      * directly rather than through {@code setWorld(null)}, which also drops the player and runs a
      * collection and so could not be put back.
+     *
+     * <p>The answer is the guard's own cancellation, which it records, and not whether a handler is
+     * registered: a handler that tolerated a null world would leave no cancel and answer false. A
+     * game-instance lookup that answers a stale world leaves the guard reading a live world, so it
+     * does not cancel and the answer is false too, rather than a missing guard passing as a skip.
      */
     @SuppressWarnings("deprecation")
     @Override
     public boolean clientPacketWithoutWorld() {
         Optional<NetworkHandler> handler = FlattenedBlockChangeS2CPacket.TYPE.getHandler();
+        GrugClientChunkGate.clearLastCallCancelledForTest();
         handler.ifPresent(ClientStationApiAdapter::applyWithoutWorld);
-        return handler.isPresent();
+        // Both halves are read on every call, and & rather than && keeps this loader free of a
+        // branch only a client without the packet's handler would take, which no CI leg runs.
+        return handler.isPresent() & GrugClientChunkGate.lastCallCancelledForTest();
     }
 
     /**

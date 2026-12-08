@@ -860,12 +860,15 @@ public class HostFunctions {
      * Test only: applies a real StationAPI flattened block-change packet to the client's packet
      * handler while the client has no world, which is the state a kick leaves behind when {@code
      * Connection.tick} keeps draining the packets queued after it (#2389, #2422), and answers
-     * whether the handler skipped it.
+     * whether the guard cancelled that packet.
      *
      * <p>The call runs the handler StationAPI registers for the packet, so a guard that is missing
      * or attached to the wrong handler makes the handler read the null world and throw, which the
-     * host reports as the test's failure. False is a documented no-op on every loader and side that
-     * has no such handler rather than an err.
+     * host reports as the test's failure. The answer is the guard's own cancellation, not whether a
+     * handler exists, so a handler that tolerated a null world answers false, as does a
+     * game-instance lookup that answers a stale world, because the guard then reads a live world
+     * and does not cancel. False is a documented no-op on every loader and side that has no such
+     * handler rather than an err.
      */
     public static boolean TestTickContext_client_packet_without_world(long contextId) {
         if (!requireTickContext("TestTickContext.client_packet_without_world", contextId)) {

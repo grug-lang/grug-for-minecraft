@@ -27,6 +27,14 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * prove that side.
  */
 public final class GrugClientChunkGate {
+
+    /**
+     * Whether the last {@link #skipWhenNoWorld} call cancelled its handler. It is the only signal
+     * the cancellation exists outside a crash, because a cancelled handler returns normally and
+     * nothing else records that it was skipped.
+     */
+    private static volatile boolean lastCallCancelled = false;
+
     private GrugClientChunkGate() {}
 
     /**
@@ -44,10 +52,36 @@ public final class GrugClientChunkGate {
      * <p>Taking the {@code CallbackInfo} here rather than in the mixin is what lets a unit test
      * construct one and assert the cancel: Mixin is not applied in a unit-test JVM, so the injected
      * method itself cannot run there.
+     *
+     * <p>Every call records its answer, the live world's included, so the game test that applies a
+     * packet with no world reads the decision this guard made. A guard that never ran leaves an
+     * earlier call's answer, which its caller clears first.
      */
     public static void skipWhenNoWorld(Object world, CallbackInfo ci) {
-        if (!canApply(world)) {
+        boolean cancel = !canApply(world);
+        lastCallCancelled = cancel;
+        if (cancel) {
             ci.cancel();
         }
+    }
+
+    /**
+     * Answers whether the last {@link #skipWhenNoWorld} call cancelled its handler.
+     *
+     * <p>Test only: this is how the game test that applies a packet with no world learns what the
+     * guard did, since a cancelled handler returns normally. Nothing in the game reads it.
+     */
+    public static boolean lastCallCancelledForTest() {
+        return lastCallCancelled;
+    }
+
+    /**
+     * Forgets the last call's answer, so the next application cannot read an earlier one's.
+     *
+     * <p>Test only, with {@link #lastCallCancelledForTest()}: the game test clears the record
+     * before it applies a packet.
+     */
+    public static void clearLastCallCancelledForTest() {
+        lastCallCancelled = false;
     }
 }
