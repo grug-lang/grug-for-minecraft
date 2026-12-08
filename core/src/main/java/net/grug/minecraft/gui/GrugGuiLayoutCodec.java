@@ -9,7 +9,7 @@ import java.nio.charset.StandardCharsets;
 
 /**
  * The layout of a grug GUI in the bytes of a packet: the texture, the player inventory's placement,
- * the crafting grids, the crafting results and the labels.
+ * the crafting grids, the crafting results, the plain slots, the progress bars and the labels.
  *
  * <p>A server builds a GUI's container from the layout a mod filled in, and the joining client
  * cannot rebuild that layout from its own copy of a {@code GrugGuiBuilder}, so the layout crosses
@@ -64,6 +64,24 @@ public final class GrugGuiLayoutCodec {
         for (GrugGuiBuilder.CraftingResultDef result : layout.craftingResults) {
             out.writeInt(result.x());
             out.writeInt(result.y());
+        }
+
+        writeCount(out, layout.slots.size(), "slots");
+        for (GrugGuiBuilder.SlotDef slot : layout.slots) {
+            out.writeInt(slot.slot());
+            out.writeInt(slot.x());
+            out.writeInt(slot.y());
+        }
+
+        writeCount(out, layout.progressBars.size(), "progress bars");
+        for (GrugGuiBuilder.ProgressBarDef bar : layout.progressBars) {
+            writeText(out, bar.savedNumber());
+            out.writeInt(bar.x());
+            out.writeInt(bar.y());
+            out.writeInt(bar.width());
+            out.writeInt(bar.height());
+            out.writeInt(bar.u());
+            out.writeInt(bar.v());
         }
 
         writeCount(out, layout.texts.size(), "texts");
@@ -122,6 +140,31 @@ public final class GrugGuiLayoutCodec {
             int y = in.readInt();
             if (keep) {
                 layout.craftingResults.add(new GrugGuiBuilder.CraftingResultDef(x, y));
+            }
+        }
+
+        int slots = readCount(in, "slots");
+        for (int i = 0; i < slots; i++) {
+            int slot = in.readInt();
+            int x = in.readInt();
+            int y = in.readInt();
+            if (keep) {
+                layout.slots.add(new GrugGuiBuilder.SlotDef(slot, x, y));
+            }
+        }
+
+        int bars = readCount(in, "progress bars");
+        for (int i = 0; i < bars; i++) {
+            String name = readText(in, keep);
+            int x = in.readInt();
+            int y = in.readInt();
+            int width = in.readInt();
+            int height = in.readInt();
+            int u = in.readInt();
+            int v = in.readInt();
+            if (keep) {
+                layout.progressBars.add(
+                        new GrugGuiBuilder.ProgressBarDef(name, x, y, width, height, u, v));
             }
         }
 

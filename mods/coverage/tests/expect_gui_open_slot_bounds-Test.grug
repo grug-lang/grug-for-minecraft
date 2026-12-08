@@ -1,0 +1,21 @@
+# GUI.open must reject a plain slot that falls outside the block entity's inventory, the same way it
+# rejects a crafting grid that does: coverage_block has a 9-slot inventory, so slot 9 names none.
+export tick(ctx: TestTickContext) {
+    if ctx.current_tick() == 0 {
+        level: Level = ctx.get_client_level()
+        origin: Vec3 = ctx.get_origin()
+        x: number = origin.x()
+        y: number = origin.y()
+        z: number = origin.z()
+
+        level.place_block(x, y, z, "grug:coverage_block")
+        block: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+
+        layout: GUI = gui(r"assets/grug/textures/gui/crafting.png")
+        layout.add_slot(9, 0, 0)
+
+        player: Player = ctx.get_player()
+        ctx.expect_error("GUI.open: The GUI uses slot 9")
+        layout.open(player, block)
+    }
+}

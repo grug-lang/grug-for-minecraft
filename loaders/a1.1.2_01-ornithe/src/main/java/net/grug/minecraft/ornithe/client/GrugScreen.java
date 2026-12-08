@@ -1,6 +1,7 @@
 package net.grug.minecraft.ornithe.client;
 
 import net.grug.minecraft.grug.Grug;
+import net.grug.minecraft.grug.GrugSavedNumbers;
 import net.grug.minecraft.gui.GrugGuiBuilder;
 import net.grug.minecraft.ornithe.GrugAlphaMenu;
 import net.grug.minecraft.ornithe.control.GrugControlAlphaClient;
@@ -256,6 +257,22 @@ public class GrugScreen extends InventoryMenuScreen {
         int x = (width - backgroundWidth) / 2;
         int y = (height - backgroundHeight) / 2;
         drawTexture(x, y, 0, 0, backgroundWidth, backgroundHeight);
+        for (GrugGuiBuilder.ProgressBarDef bar : layout.progressBars) {
+            int rows =
+                    Math.min(
+                            (int) GrugSavedNumbers.get(menu.blockInventory, bar.savedNumber()),
+                            bar.height());
+            if (rows <= 0) {
+                continue;
+            }
+            drawTexture(
+                    x + bar.x(),
+                    y + bar.y() + bar.height() - rows,
+                    bar.u(),
+                    bar.v() + bar.height() - rows,
+                    bar.width(),
+                    rows);
+        }
     }
 
     @Override

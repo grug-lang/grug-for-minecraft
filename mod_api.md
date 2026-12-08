@@ -192,6 +192,8 @@ File.open(root: resource) File
 .add_crafting_grid(start_slot: number, x: number, y: number)
 .add_crafting_result(x: number, y: number)
 .add_player_inventory(main_x: number, main_y: number, hotbar_x: number, hotbar_y: number)
+.add_progress_bar(saved_number: string, x: number, y: number, width: number, height: number, u: number, v: number)
+.add_slot(slot: number, x: number, y: number)
 .add_text(text: string, x: number, y: number, color: Color)
 .open(player: Player, block_entity: BlockEntity)
 
@@ -560,6 +562,8 @@ has_sound(sound: string) bool
 is_operator() bool
 item(resource_location: ResourceLocation) Item
 item_at(index: number) Item
+item_burn_time(item: Item, damage: number) number
+item_container_item(item: Item) Option[Item]
 item_count() number
 item_entity(level: Level, x: number, y: number, z: number, item_stack: ItemStack) ItemEntity
 item_list_index(item: Item) number

@@ -4,6 +4,7 @@ import net.grug.minecraft.core.GrugCore;
 import net.grug.minecraft.forge125.GrugScreenPacket;
 import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugResourceIndex;
+import net.grug.minecraft.grug.GrugSavedNumbers;
 import net.grug.minecraft.gui.GrugGuiBuilder;
 import net.minecraft.src.EntityPlayer;
 import net.minecraft.src.EntityPlayerSP;
@@ -107,6 +108,9 @@ public class GrugScreen extends GuiContainer {
         for (GrugGuiBuilder.CraftingGridDef grid : layout.craftingGrids) {
             size = Math.max(size, grid.startSlot() + 9);
         }
+        for (GrugGuiBuilder.SlotDef slot : layout.slots) {
+            size = Math.max(size, slot.slot() + 1);
+        }
         return new InventoryBasic("Grug Inventory", size);
     }
 
@@ -123,6 +127,25 @@ public class GrugScreen extends GuiContainer {
         GlBridge.color4f(1.0F, 1.0F, 1.0F, 1.0F);
         this.mc.renderEngine.bindTexture(this.textureId);
         this.drawTexturedModalRect(this.guiLeft, this.guiTop, 0, 0, this.xSize, this.ySize);
+        for (GrugGuiBuilder.ProgressBarDef bar : layout.progressBars) {
+            int rows =
+                    Math.min(
+                            (int)
+                                    GrugSavedNumbers.get(
+                                            ((GrugContainer) this.inventorySlots).blockInventory(),
+                                            bar.savedNumber()),
+                            bar.height());
+            if (rows <= 0) {
+                continue;
+            }
+            this.drawTexturedModalRect(
+                    this.guiLeft + bar.x(),
+                    this.guiTop + bar.y() + bar.height() - rows,
+                    bar.u(),
+                    bar.v() + bar.height() - rows,
+                    bar.width(),
+                    rows);
+        }
     }
 
     @Override

@@ -121,6 +121,10 @@ public final class GrugAlphaMenu {
             menu.slots.add(new Slot(menu.resultInventory, 0, res.x(), res.y(), true));
         }
 
+        for (GrugGuiBuilder.SlotDef def : layout.slots) {
+            menu.slots.add(new Slot(blockInventory, def.slot(), def.x(), def.y(), false));
+        }
+
         if (layout.hasPlayerInventory) {
             for (int row = 0; row < 3; row++) {
                 for (int col = 0; col < 9; col++) {
@@ -373,6 +377,9 @@ public final class GrugAlphaMenu {
         int size = 0;
         for (GrugGuiBuilder.CraftingGridDef grid : layout.craftingGrids) {
             size = Math.max(size, grid.startSlot() + 9);
+        }
+        for (GrugGuiBuilder.SlotDef slot : layout.slots) {
+            size = Math.max(size, slot.slot() + 1);
         }
         return new PlaceholderInventory(size);
     }

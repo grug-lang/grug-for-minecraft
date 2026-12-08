@@ -35,6 +35,8 @@ class GrugGuiLayoutCodecTest {
         layout.craftingGrids.add(new GrugGuiBuilder.CraftingGridDef(0, 30, 17));
         layout.craftingGrids.add(new GrugGuiBuilder.CraftingGridDef(9, 30, 35));
         layout.craftingResults.add(new GrugGuiBuilder.CraftingResultDef(124, 35));
+        layout.slots.add(new GrugGuiBuilder.SlotDef(0, 80, 41));
+        layout.progressBars.add(new GrugGuiBuilder.ProgressBarDef("burn", 80, 24, 14, 14, 176, 0));
         layout.texts.add(new GrugGuiBuilder.TextDef("Storage", 8, 6, 0x404040));
         layout.texts.add(new GrugGuiBuilder.TextDef("\u00e9t\u00e9", 8, 20, 0xff0000));
 
@@ -48,6 +50,8 @@ class GrugGuiLayoutCodecTest {
         assertEquals(layout.hotbarY, read.hotbarY);
         assertEquals(layout.craftingGrids, read.craftingGrids);
         assertEquals(layout.craftingResults, read.craftingResults);
+        assertEquals(layout.slots, read.slots);
+        assertEquals(layout.progressBars, read.progressBars);
         assertEquals(layout.texts, read.texts);
     }
 
@@ -61,6 +65,8 @@ class GrugGuiLayoutCodecTest {
         assertFalse(read.hasPlayerInventory);
         assertTrue(read.craftingGrids.isEmpty());
         assertTrue(read.craftingResults.isEmpty());
+        assertTrue(read.slots.isEmpty());
+        assertTrue(read.progressBars.isEmpty());
         assertTrue(read.texts.isEmpty());
     }
 
@@ -123,6 +129,16 @@ class GrugGuiLayoutCodecTest {
     }
 
     @Test
+    void refusesTooManySlots() {
+        assertThrows(IOException.class, () -> read(slotHeader(GrugGuiLayoutCodec.MAX_ENTRIES + 1)));
+    }
+
+    @Test
+    void refusesTooManyProgressBars() {
+        assertThrows(IOException.class, () -> read(barHeader(GrugGuiLayoutCodec.MAX_ENTRIES + 1)));
+    }
+
+    @Test
     void refusesTooManyTexts() {
         assertThrows(
                 IOException.class,
@@ -150,6 +166,36 @@ class GrugGuiLayoutCodecTest {
         for (int i = 0; i <= GrugGuiLayoutCodec.MAX_ENTRIES; i++) {
             layout.craftingResults.add(new GrugGuiBuilder.CraftingResultDef(0, 0));
         }
+
+        assertThrows(IOException.class, () -> write(layout));
+    }
+
+    @Test
+    void refusesToWriteTooManySlots() {
+        GrugGuiBuilder layout = new GrugGuiBuilder("");
+        for (int i = 0; i <= GrugGuiLayoutCodec.MAX_ENTRIES; i++) {
+            layout.slots.add(new GrugGuiBuilder.SlotDef(0, 0, 0));
+        }
+
+        assertThrows(IOException.class, () -> write(layout));
+    }
+
+    @Test
+    void refusesToWriteTooManyProgressBars() {
+        GrugGuiBuilder layout = new GrugGuiBuilder("");
+        for (int i = 0; i <= GrugGuiLayoutCodec.MAX_ENTRIES; i++) {
+            layout.progressBars.add(new GrugGuiBuilder.ProgressBarDef("burn", 0, 0, 1, 1, 0, 0));
+        }
+
+        assertThrows(IOException.class, () -> write(layout));
+    }
+
+    @Test
+    void refusesToWriteAProgressBarNameLongerThanTheReaderAccepts() {
+        GrugGuiBuilder layout = new GrugGuiBuilder("");
+        layout.progressBars.add(
+                new GrugGuiBuilder.ProgressBarDef(
+                        "a".repeat(GrugGuiLayoutCodec.MAX_TEXT + 1), 0, 0, 1, 1, 0, 0));
 
         assertThrows(IOException.class, () -> write(layout));
     }
@@ -205,6 +251,9 @@ class GrugGuiLayoutCodecTest {
         for (int i = 0; i < GrugGuiLayoutCodec.MAX_ENTRIES; i++) {
             layout.craftingGrids.add(new GrugGuiBuilder.CraftingGridDef(i, i, i));
             layout.craftingResults.add(new GrugGuiBuilder.CraftingResultDef(i, i));
+            layout.slots.add(new GrugGuiBuilder.SlotDef(i, i, i));
+            layout.progressBars.add(
+                    new GrugGuiBuilder.ProgressBarDef("burn " + i, i, i, i, i, i, i));
             layout.texts.add(new GrugGuiBuilder.TextDef("text " + i, i, i, i));
         }
 
@@ -212,6 +261,8 @@ class GrugGuiLayoutCodecTest {
 
         assertEquals(layout.craftingGrids, read.craftingGrids);
         assertEquals(layout.craftingResults, read.craftingResults);
+        assertEquals(layout.slots, read.slots);
+        assertEquals(layout.progressBars, read.progressBars);
         assertEquals(layout.texts, read.texts);
     }
 
@@ -226,6 +277,8 @@ class GrugGuiLayoutCodecTest {
         layout.hotbarY = 142;
         layout.craftingGrids.add(new GrugGuiBuilder.CraftingGridDef(0, 30, 17));
         layout.craftingResults.add(new GrugGuiBuilder.CraftingResultDef(124, 35));
+        layout.slots.add(new GrugGuiBuilder.SlotDef(0, 80, 41));
+        layout.progressBars.add(new GrugGuiBuilder.ProgressBarDef("burn", 80, 24, 14, 14, 176, 0));
         layout.texts.add(new GrugGuiBuilder.TextDef("Storage", 8, 6, 0x404040));
         layout.texts.add(new GrugGuiBuilder.TextDef("\u00e9t\u00e9", 8, 20, 0xff0000));
 
@@ -268,9 +321,22 @@ class GrugGuiLayoutCodecTest {
 
     /**
      * The bytes before the first record: an empty texture, no player inventory, zero placement, and
-     * the three counts a stream declares.
+     * the five counts a stream declares.
      */
     private static byte[] layoutHeader(int grids, int results, int texts) throws IOException {
+        return header(grids, results, 0, 0, texts);
+    }
+
+    private static byte[] slotHeader(int slots) throws IOException {
+        return header(0, 0, slots, 0, 0);
+    }
+
+    private static byte[] barHeader(int bars) throws IOException {
+        return header(0, 0, 0, bars, 0);
+    }
+
+    private static byte[] header(int grids, int results, int slots, int bars, int texts)
+            throws IOException {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         try (DataOutputStream out = new DataOutputStream(bytes)) {
             out.writeInt(0);
@@ -281,6 +347,8 @@ class GrugGuiLayoutCodecTest {
             out.writeInt(0);
             out.writeInt(grids);
             out.writeInt(results);
+            out.writeInt(slots);
+            out.writeInt(bars);
             out.writeInt(texts);
         }
         return bytes.toByteArray();

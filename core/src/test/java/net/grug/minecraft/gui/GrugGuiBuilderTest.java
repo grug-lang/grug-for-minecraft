@@ -58,4 +58,31 @@ class GrugGuiBuilderTest {
         builder.craftingResults.add(new GrugGuiBuilder.CraftingResultDef(0, 0));
         assertEquals(9, builder.firstSlotOutsideInventory(9).getAsInt());
     }
+
+    @Test
+    void aPlainSlotInsideTheInventoryIsAccepted() {
+        GrugGuiBuilder builder = new GrugGuiBuilder("texture");
+        builder.slots.add(new GrugGuiBuilder.SlotDef(8, 80, 41));
+        assertFalse(builder.firstSlotOutsideInventory(9).isPresent());
+    }
+
+    @Test
+    void aPlainSlotPastTheInventoryIsReported() {
+        GrugGuiBuilder builder = new GrugGuiBuilder("texture");
+        builder.slots.add(new GrugGuiBuilder.SlotDef(9, 80, 41));
+        assertEquals(9, builder.firstSlotOutsideInventory(9).getAsInt());
+        // A slot naming a negative index is reported the same way, because no inventory has one.
+        builder.slots.clear();
+        builder.slots.add(new GrugGuiBuilder.SlotDef(-1, 80, 41));
+        assertEquals(-1, builder.firstSlotOutsideInventory(9).getAsInt());
+    }
+
+    @Test
+    void aBadSlotIsReportedOnceTheGridsAreClean() {
+        GrugGuiBuilder builder = new GrugGuiBuilder("texture");
+        builder.craftingGrids.add(new GrugGuiBuilder.CraftingGridDef(0, 0, 0));
+        builder.slots.add(new GrugGuiBuilder.SlotDef(12, 0, 0));
+        builder.slots.add(new GrugGuiBuilder.SlotDef(0, 0, 0));
+        assertEquals(12, builder.firstSlotOutsideInventory(9).getAsInt());
+    }
 }

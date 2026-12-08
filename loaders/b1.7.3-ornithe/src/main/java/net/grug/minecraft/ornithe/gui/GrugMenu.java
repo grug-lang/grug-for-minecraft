@@ -63,6 +63,10 @@ public class GrugMenu extends InventoryMenu {
                     });
         }
 
+        for (GrugGuiBuilder.SlotDef def : layout.slots) {
+            this.addSlot(new InventorySlot(blockInventory, def.slot(), def.x(), def.y()));
+        }
+
         this.customSlotCount = this.slots.size();
         this.hasPlayerSlots = layout.hasPlayerInventory;
 
@@ -88,6 +92,14 @@ public class GrugMenu extends InventoryMenu {
     @Override
     public boolean isValid(PlayerEntity player) {
         return this.blockInventory.isValid(player);
+    }
+
+    /**
+     * The inventory the menu's block slots read, which is the client's block entity when it has
+     * one.
+     */
+    public Inventory blockInventory() {
+        return blockInventory;
     }
 
     @Override

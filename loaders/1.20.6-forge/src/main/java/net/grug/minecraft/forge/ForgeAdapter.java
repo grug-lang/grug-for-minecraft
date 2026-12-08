@@ -98,6 +98,7 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.common.ForgeHooks;
 import net.minecraftforge.fml.ModContainer;
 import net.minecraftforge.fml.ModList;
 import net.minecraftforge.fml.loading.FMLEnvironment;
@@ -1048,6 +1049,22 @@ public abstract class ForgeAdapter extends GrugRecipeBookAdapter implements ModL
     @Override
     public int getItemMaxStack(Object itemObj) {
         return new ItemStack((Item) itemObj).getMaxStackSize();
+    }
+
+    @Override
+    public int getItemBurnTime(Object itemObj, int damage) {
+        // The stack's damage is no part of the furnace's fuel map here, but it is set so the answer
+        // is the game's for the same stack a player would put in the slot.
+        ItemStack stack = new ItemStack((Item) itemObj, 1);
+        if (damage != 0) {
+            stack.setDamageValue(damage);
+        }
+        return ForgeHooks.getBurnTime(stack, null);
+    }
+
+    @Override
+    public Object getItemContainerItem(Object itemObj) {
+        return ((Item) itemObj).getCraftingRemainingItem();
     }
 
     @Override

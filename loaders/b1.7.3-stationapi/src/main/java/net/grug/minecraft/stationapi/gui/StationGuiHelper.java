@@ -12,20 +12,25 @@ public class StationGuiHelper {
                         ? messagePacket.strings[0]
                         : "";
 
-        // Add texts to the strings array
-        String[] strings = new String[2 + builder.texts.size()];
+        // Add progress bar names and then texts to the strings array
+        String[] strings = new String[2 + builder.progressBars.size() + builder.texts.size()];
         strings[0] = guiIdStr;
         strings[1] = builder.texturePath;
+        for (int i = 0; i < builder.progressBars.size(); i++) {
+            strings[2 + i] = builder.progressBars.get(i).savedNumber();
+        }
         for (int i = 0; i < builder.texts.size(); i++) {
-            strings[2 + i] = builder.texts.get(i).text();
+            strings[2 + builder.progressBars.size() + i] = builder.texts.get(i).text();
         }
         messagePacket.strings = strings;
 
-        // 13 base elements + grids + results + texts
+        // 13 base elements + grids + results + slots + progress bars + texts
         int numInts =
                 13
                         + (builder.craftingGrids.size() * 3)
                         + (builder.craftingResults.size() * 2)
+                        + (builder.slots.size() * 3)
+                        + (builder.progressBars.size() * 6)
                         + (builder.texts.size() * 3);
         int[] ints = new int[numInts];
 
@@ -52,6 +57,23 @@ public class StationGuiHelper {
         for (GrugGuiBuilder.CraftingResultDef res : builder.craftingResults) {
             ints[idx++] = res.x();
             ints[idx++] = res.y();
+        }
+
+        ints[idx++] = builder.slots.size();
+        for (GrugGuiBuilder.SlotDef slot : builder.slots) {
+            ints[idx++] = slot.slot();
+            ints[idx++] = slot.x();
+            ints[idx++] = slot.y();
+        }
+
+        ints[idx++] = builder.progressBars.size();
+        for (GrugGuiBuilder.ProgressBarDef bar : builder.progressBars) {
+            ints[idx++] = bar.x();
+            ints[idx++] = bar.y();
+            ints[idx++] = bar.width();
+            ints[idx++] = bar.height();
+            ints[idx++] = bar.u();
+            ints[idx++] = bar.v();
         }
 
         ints[idx++] = builder.texts.size();
@@ -88,11 +110,31 @@ public class StationGuiHelper {
                     new GrugGuiBuilder.CraftingResultDef(message.ints[idx++], message.ints[idx++]));
         }
 
+        int slotCount = message.ints[idx++];
+        for (int i = 0; i < slotCount; i++) {
+            builder.slots.add(
+                    new GrugGuiBuilder.SlotDef(
+                            message.ints[idx++], message.ints[idx++], message.ints[idx++]));
+        }
+
+        int barCount = message.ints[idx++];
+        for (int i = 0; i < barCount; i++) {
+            builder.progressBars.add(
+                    new GrugGuiBuilder.ProgressBarDef(
+                            message.strings[2 + i],
+                            message.ints[idx++],
+                            message.ints[idx++],
+                            message.ints[idx++],
+                            message.ints[idx++],
+                            message.ints[idx++],
+                            message.ints[idx++]));
+        }
+
         int textCount = message.ints[idx++];
         for (int i = 0; i < textCount; i++) {
             builder.texts.add(
                     new GrugGuiBuilder.TextDef(
-                            message.strings[2 + i],
+                            message.strings[2 + barCount + i],
                             message.ints[idx++],
                             message.ints[idx++],
                             message.ints[idx++]));

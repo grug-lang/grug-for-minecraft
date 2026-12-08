@@ -61,6 +61,11 @@ public class GrugScreenHandler extends ScreenHandler {
                     });
         }
 
+        // Plain Slots
+        for (GrugGuiBuilder.SlotDef def : layout.slots) {
+            this.addSlot(new Slot(blockInventory, def.slot(), def.x(), def.y()));
+        }
+
         // Player Inventory
         if (layout.hasPlayerInventory) {
             for (int row = 0; row < 3; row++) {
@@ -130,5 +135,13 @@ public class GrugScreenHandler extends ScreenHandler {
     @Override
     public boolean canUse(PlayerEntity player) {
         return this.blockInventory.canPlayerUse(player);
+    }
+
+    /**
+     * The inventory the handler's block slots read, which is the client's block entity when it has
+     * one.
+     */
+    public Inventory blockInventory() {
+        return blockInventory;
     }
 }

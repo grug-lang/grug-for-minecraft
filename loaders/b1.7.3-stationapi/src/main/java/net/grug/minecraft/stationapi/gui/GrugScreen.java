@@ -1,5 +1,6 @@
 package net.grug.minecraft.stationapi.gui;
 
+import net.grug.minecraft.grug.GrugSavedNumbers;
 import net.grug.minecraft.gui.GrugGuiBuilder;
 import net.minecraft.client.gui.screen.ingame.HandledScreen;
 
@@ -38,6 +39,25 @@ public class GrugScreen extends HandledScreen {
         int x = (width - backgroundWidth) / 2;
         int y = (height - backgroundHeight) / 2;
         drawTexture(x, y, 0, 0, backgroundWidth, backgroundHeight);
+        for (GrugGuiBuilder.ProgressBarDef bar : layout.progressBars) {
+            int rows =
+                    Math.min(
+                            (int)
+                                    GrugSavedNumbers.get(
+                                            ((GrugScreenHandler) this.handler).blockInventory(),
+                                            bar.savedNumber()),
+                            bar.height());
+            if (rows <= 0) {
+                continue;
+            }
+            drawTexture(
+                    x + bar.x(),
+                    y + bar.y() + bar.height() - rows,
+                    bar.u(),
+                    bar.v() + bar.height() - rows,
+                    bar.width(),
+                    rows);
+        }
     }
 
     @Override

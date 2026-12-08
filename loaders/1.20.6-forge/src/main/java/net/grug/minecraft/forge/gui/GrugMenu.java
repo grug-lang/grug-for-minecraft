@@ -67,6 +67,11 @@ public class GrugMenu extends AbstractContainerMenu {
                     });
         }
 
+        // Plain Slots
+        for (GrugGuiBuilder.SlotDef def : layout.slots) {
+            this.addSlot(new Slot(blockContainer, def.slot(), def.x(), def.y()));
+        }
+
         // Player Inventory
         if (layout.hasPlayerInventory) {
             for (int row = 0; row < 3; row++) {
@@ -102,7 +107,18 @@ public class GrugMenu extends AbstractContainerMenu {
         for (GrugGuiBuilder.CraftingGridDef grid : layout.craftingGrids) {
             size = Math.max(size, grid.startSlot() + 9);
         }
+        for (GrugGuiBuilder.SlotDef slot : layout.slots) {
+            size = Math.max(size, slot.slot() + 1);
+        }
         return new SimpleContainer(size);
+    }
+
+    /**
+     * The container the menu's block slots read, which is the client's block entity when it has
+     * one.
+     */
+    public Container blockContainer() {
+        return blockContainer;
     }
 
     public static void writeMenuData(FriendlyByteBuf buf, BlockPos pos, GrugGuiBuilder builder) {
@@ -125,6 +141,24 @@ public class GrugMenu extends AbstractContainerMenu {
         for (GrugGuiBuilder.CraftingResultDef def : builder.craftingResults) {
             buf.writeInt(def.x());
             buf.writeInt(def.y());
+        }
+
+        buf.writeInt(builder.slots.size());
+        for (GrugGuiBuilder.SlotDef def : builder.slots) {
+            buf.writeInt(def.slot());
+            buf.writeInt(def.x());
+            buf.writeInt(def.y());
+        }
+
+        buf.writeInt(builder.progressBars.size());
+        for (GrugGuiBuilder.ProgressBarDef def : builder.progressBars) {
+            buf.writeUtf(def.savedNumber());
+            buf.writeInt(def.x());
+            buf.writeInt(def.y());
+            buf.writeInt(def.width());
+            buf.writeInt(def.height());
+            buf.writeInt(def.u());
+            buf.writeInt(def.v());
         }
 
         buf.writeInt(builder.texts.size());
@@ -155,6 +189,24 @@ public class GrugMenu extends AbstractContainerMenu {
         for (int i = 0; i < results; i++) {
             b.craftingResults.add(
                     new GrugGuiBuilder.CraftingResultDef(buf.readInt(), buf.readInt()));
+        }
+
+        int slots = buf.readInt();
+        for (int i = 0; i < slots; i++) {
+            b.slots.add(new GrugGuiBuilder.SlotDef(buf.readInt(), buf.readInt(), buf.readInt()));
+        }
+
+        int bars = buf.readInt();
+        for (int i = 0; i < bars; i++) {
+            b.progressBars.add(
+                    new GrugGuiBuilder.ProgressBarDef(
+                            buf.readUtf(),
+                            buf.readInt(),
+                            buf.readInt(),
+                            buf.readInt(),
+                            buf.readInt(),
+                            buf.readInt(),
+                            buf.readInt()));
         }
 
         int texts = buf.readInt();

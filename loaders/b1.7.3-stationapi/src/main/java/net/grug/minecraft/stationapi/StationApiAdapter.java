@@ -97,6 +97,7 @@ import org.lwjgl.opengl.GL12;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.List;
@@ -1448,6 +1449,49 @@ public class StationApiAdapter extends GrugRecipeBookAdapter implements ModLoade
     @Override
     public int getItemMaxStack(Object itemObj) {
         return ((Item) itemObj).getMaxCount();
+    }
+
+    @Override
+    public int getItemBurnTime(Object itemObj, int damage) {
+        return FurnaceFuel.of(new ItemStack((Item) itemObj, 1, damage));
+    }
+
+    @Override
+    public Object getItemContainerItem(Object itemObj) {
+        return ((Item) itemObj).getCraftingReturnItem();
+    }
+
+    /**
+     * The furnace's own fuel value for a stack, which Biny names {@code getFuelTime}. The method is
+     * private, so it is found among the class's declared methods by its one {@code ItemStack}
+     * parameter and its int answer, which holds whatever name the running game carries (#2429).
+     */
+    private static final class FurnaceFuel {
+        private static final Method METHOD = method();
+
+        @GrugGenerated(
+                "FurnaceBlockEntity has exactly one (ItemStack)int method, so the fatal cannot"
+                        + " fire")
+        private static Method method() {
+            for (Method method : FurnaceBlockEntity.class.getDeclaredMethods()) {
+                if (method.getReturnType() == int.class
+                        && method.getParameterCount() == 1
+                        && method.getParameterTypes()[0] == ItemStack.class) {
+                    method.setAccessible(true);
+                    return method;
+                }
+            }
+            throw Grug.fatal("FurnaceBlockEntity has no (ItemStack)int method");
+        }
+
+        @GrugGenerated("reflection: the method is accessible, so its catch cannot fire")
+        static int of(ItemStack stack) {
+            try {
+                return (Integer) METHOD.invoke(new FurnaceBlockEntity(), stack);
+            } catch (ReflectiveOperationException e) {
+                throw Grug.fatal("FurnaceBlockEntity's fuel lookup failed", e);
+            }
+        }
     }
 
     /**

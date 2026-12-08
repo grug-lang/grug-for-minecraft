@@ -350,6 +350,26 @@ public interface ModLoaderAdapter {
     }
 
     /**
+     * The ticks the item burns for in the game's own furnace, which is the fuel value the version
+     * answers for it with the given damage: 0 for an item that is no fuel. A machine that burns the
+     * fuel a furnace would reads this rather than keeping its own table, so a version's own fuels
+     * and a Java mod's added fuels are the game's answers (#2429).
+     */
+    @GrugGenerated("no furnace: a loader without one answers that nothing burns")
+    default int getItemBurnTime(Object itemObj, int damage) {
+        return 0;
+    }
+
+    /**
+     * The item left behind when the item is consumed as an ingredient, the way a lava bucket leaves
+     * an empty one, or null when the item leaves nothing (#2429).
+     */
+    @GrugGenerated("no crafting remainder: a loader without one leaves nothing")
+    default Object getItemContainerItem(Object itemObj) {
+        return null;
+    }
+
+    /**
      * Gives {@code count} of the item to the player, the way the game gives a player an item: into
      * their inventory, and dropped at their feet if it is full. {@code give_item} gives one and
      * {@code give_item_stack} the item's full stack, and a give forwarded from a client joined to a
