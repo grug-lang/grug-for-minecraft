@@ -922,6 +922,12 @@ public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAd
 
     @Override
     public int getItemBurnTime(Object itemObj, int damage) {
+        if (itemObj instanceof Block) {
+            // getItemFromRegistry answers the block itself when no vanilla item matches, and a
+            // block is not an item on this version, so it is not a fuel either: the reference's
+            // fuel lookup is an item lookup.
+            return 0;
+        }
         // Alpha's ItemStack keeps its damage in a public field and has no (Item, count, damage)
         // constructor.
         ItemStack stack = new ItemStack((Item) itemObj, 1);

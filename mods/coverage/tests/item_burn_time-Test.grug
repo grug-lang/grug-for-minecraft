@@ -1,17 +1,21 @@
 # item_burn_time is the adapter's answer for one item, which the steam engine's fuel slot reads to
 # know how long one burn lasts: the game's own furnace value, so coal is 1600 and a lava bucket
 # 20000 on every version, and an item that is no fuel is 0. A constant, an item count or the item's
-# own damage would answer wrongly on one of the two.
+# own damage would answer wrongly on one of the two. A canonical block name reaches an Ornithe
+# adapter as the Block itself rather than an Item, and the reference's fuel lookup is an item
+# lookup, so cobblestone answers 0 there as it does where the registry holds the block's own item.
 export tick(ctx: TestTickContext) {
     if ctx.current_tick() == 0 {
         coal: Item = item(resource_location("minecraft:coal"))
         lava_bucket: Item = item(resource_location("minecraft:lava_bucket"))
         bucket: Item = item(resource_location("minecraft:bucket"))
         diamond: Item = item(resource_location("minecraft:diamond"))
+        cobblestone: Item = item(resource_location("minecraft:cobblestone"))
 
         ctx.assert(item_burn_time(coal, 0) == 1600, "Coal should burn for 1600 ticks.")
         ctx.assert(item_burn_time(lava_bucket, 0) == 20000, "A lava bucket should burn for 20000 ticks.")
         ctx.assert(item_burn_time(bucket, 0) == 0, "An empty bucket should not burn.")
         ctx.assert(item_burn_time(diamond, 0) == 0, "A diamond should not burn.")
+        ctx.assert(item_burn_time(cobblestone, 0) == 0, "Cobblestone is not a fuel, and a block handle is not an item on the Ornithe loaders.")
     }
 }

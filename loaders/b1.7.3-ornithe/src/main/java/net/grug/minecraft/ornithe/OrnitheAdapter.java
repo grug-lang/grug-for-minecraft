@@ -916,6 +916,11 @@ public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAd
 
     @Override
     public Object getItemContainerItem(Object itemObj) {
+        if (itemObj instanceof Block) {
+            // getItemFromRegistry answers the block itself when no item carries its name, and a
+            // block is not an item here, so it leaves no item behind.
+            return null;
+        }
         return ((Item) itemObj).getRecipeRemainder();
     }
 

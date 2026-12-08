@@ -1,7 +1,8 @@
 # item_container_item is the adapter's answer for one item, which the steam engine reads to put an
 # empty bucket back into its fuel slot after it burns a filled bucket. Every version but Alpha
 # registers a filled bucket's crafting remainder as the empty bucket, and Alpha has no remainder at
-# all, so every item there leaves nothing.
+# all, so every item there leaves nothing. A block handle, which a canonical block name reaches an
+# Ornithe adapter as, leaves nothing either.
 export tick(ctx: TestTickContext) {
     if ctx.current_tick() == 0 {
         bucket: Item = item(resource_location("minecraft:bucket"))
@@ -9,9 +10,11 @@ export tick(ctx: TestTickContext) {
         lava_bucket: Item = item(resource_location("minecraft:lava_bucket"))
         milk_bucket: Item = item(resource_location("minecraft:milk_bucket"))
         diamond: Item = item(resource_location("minecraft:diamond"))
+        cobblestone: Item = item(resource_location("minecraft:cobblestone"))
 
         ctx.assert(not item_container_item(bucket).has(), "An empty bucket should leave nothing.")
         ctx.assert(not item_container_item(diamond).has(), "A diamond should leave nothing.")
+        ctx.assert(not item_container_item(cobblestone).has(), "Cobblestone should leave nothing, and a block handle is not an item on the Ornithe loaders.")
         if me.loader_name() == "a1.1.2_01-ornithe" {
             ctx.assert(not item_container_item(water_bucket).has(), "Alpha has no crafting remainder, so a water bucket should leave nothing.")
             ctx.assert(not item_container_item(lava_bucket).has(), "Alpha has no crafting remainder, so a lava bucket should leave nothing.")
