@@ -40,6 +40,48 @@
 					]
 				},
 				{
+					"name": "gui_button",
+					"description": "Called when a player presses a button that a screen this block's `use` opened declared with `GUI.add_button`. It runs on the server, and `button` is the name the button was declared with, so one export handles every button of every screen the block opens. The block is the one the open screen belongs to, which for a part's screen is the cable bus that holds the part, and the part's own screen puts its side in the button's name so the same export knows which part was clicked. A block that exports no gui_button handles no button, as a container with no action for one does, so a button it declared does nothing.",
+					"parameters": [
+						{
+							"name": "world",
+							"type": {
+								"name": "Level"
+							}
+						},
+						{
+							"name": "x",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "y",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "z",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "player",
+							"type": {
+								"name": "Player"
+							}
+						},
+						{
+							"name": "button",
+							"type": {
+								"name": "string"
+							}
+						}
+					]
+				},
+				{
 					"name": "init",
 					"description": "Called once at registration time to declare the block's assets.",
 					"engine_called": true,
@@ -2338,6 +2380,47 @@
 		"GUI": {
 			"description": "A dynamic GUI layout builder.",
 			"methods": {
+				"add_button": {
+					"description": "Declares a button on the panel, labelled `text`, at the position and size given in GUI pixels, so a press at that place on the open screen reaches the block the screen belongs to. A positive `y` counts from the panel's top and a negative one from its bottom edge, as `add_text` does. Pressing it calls the block's `gui_button` export with `name`, which is how a screen tells its buttons apart and how a part's screen carries the side it was opened on: a storage bus's priority tab on side 3 is named `priority:3`. `width` and `height` are whole numbers from 1 to 4096, a GUI holds at most 64 buttons, and a screen an item opens has no block to handle a press, so `open_item` refuses a GUI that adds one.",
+					"parameters": [
+						{
+							"name": "name",
+							"type": {
+								"name": "string"
+							}
+						},
+						{
+							"name": "text",
+							"type": {
+								"name": "string"
+							}
+						},
+						{
+							"name": "x",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "y",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "width",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "height",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
 				"add_crafting_grid": {
 					"description": "Adds a 3x3 crafting grid.",
 					"parameters": [

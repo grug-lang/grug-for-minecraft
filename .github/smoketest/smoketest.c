@@ -5923,6 +5923,7 @@ static bool run_held_item_use(uint64_t player) {
 // to the block's centre enters, which is the axis of the largest distance. Nothing opens a screen, so a test
 // that then waits for one still fails on screen_open or a GUI call it needs; this models the no-screen click.
 static uint64_t block_use_fn;
+static uint64_t block_gui_button_fn;
 static struct grug_file_info* block_file_of(const char* name) {
     if (strncmp(name, "grug:", 5)) return NULL;
     for (size_t i = 0; i < G.f.len; i++) {  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: every committed click names a grug block the tree declares, so the loop always returns from inside and its exit is never taken
@@ -6113,6 +6114,22 @@ static union grug_value use_block_click(const union grug_value a[], const char* 
     inv[0].count--;  // the block item takes one from the stack
     if (inv[0].count <= 0) inv[0].has = false;
     return none();
+}
+// A press on a button of the open container screen, which the block the screen belongs to handles.
+// The screen's block entity says where the block is; the block file there is asked for its
+// gui_button export with the button's name. A block with no gui_button export handles no button,
+// which is the reference's own no-op for a button its container has no action for, so the press is
+// modelled and nothing is stubbed. The export can replace the block or open another screen, so the
+// caller reads nothing from the block entity or the GUI after this returns.
+static void run_gui_button(long x, long y, long z, const char* button) {
+    struct block* b = find_block(x, y, z);
+    if (!b) return;  // SMOKETEST_EXCL_BRANCH@2026-12-08T21:40Z: a pressed screen's block is live, because breaking or replacing it frees the block entity and the press's be_of refuses before it gets here
+    struct grug_file_info* fi = block_file_of(b->name);
+    if (!fi) return;  // SMOKETEST_EXCL_BRANCH@2026-12-08T21:40Z: the screen's block is a grug block, so block_file_of answers for its name; replacing it with a vanilla block frees the block entity as above
+    void* ent = grug_create_entity(g_state, fi->file_id);
+    union grug_value args[6] = {id(new_obj(K_LEVEL)), num((double)x), num((double)y), num((double)z), id(new_obj(K_PLAYER)), str(keep(xstrdup(button)))};
+    call_contained(ent, block_gui_button_fn, args, 6);
+    grug_deinit_entity(g_state, ent);
 }
 static union grug_value TTC_use_block(ARGS) {
     UNUSED;
@@ -7136,7 +7153,7 @@ REGISTER("TestTickContext", "reload_count", TTC_reload_count);
 // does, so a test that sets one reads the size that follows.
 static int gui_scale = 3;
 static int scaled_window_edge(int raw) { return (raw + gui_scale - 1) / gui_scale; }
-struct gui { size_t ngrids; int32_t grid_start[GUI_MAX_ENTRIES], grid_x[GUI_MAX_ENTRIES], grid_y[GUI_MAX_ENTRIES]; size_t nresults, nslots, nbars, ntexts; int32_t slot_index[GUI_MAX_SLOTS], slot_x[GUI_MAX_SLOTS], slot_y[GUI_MAX_SLOTS]; int32_t width, height; size_t nviews; const char* view_list[GUI_MAX_VIEWS]; int32_t view_x[GUI_MAX_VIEWS], view_y[GUI_MAX_VIEWS], view_cols[GUI_MAX_VIEWS]; bool fit; int32_t fit_base, fit_reserved, fit_max_rows, fit_rows; };
+struct gui { size_t ngrids; int32_t grid_start[GUI_MAX_ENTRIES], grid_x[GUI_MAX_ENTRIES], grid_y[GUI_MAX_ENTRIES]; size_t nresults, nslots, nbars, ntexts; int32_t slot_index[GUI_MAX_SLOTS], slot_x[GUI_MAX_SLOTS], slot_y[GUI_MAX_SLOTS]; int32_t width, height; size_t nviews; const char* view_list[GUI_MAX_VIEWS]; int32_t view_x[GUI_MAX_VIEWS], view_y[GUI_MAX_VIEWS], view_cols[GUI_MAX_VIEWS]; size_t nbuttons; const char* button_name[GUI_MAX_ENTRIES]; int32_t button_x[GUI_MAX_ENTRIES], button_y[GUI_MAX_ENTRIES], button_w[GUI_MAX_ENTRIES], button_h[GUI_MAX_ENTRIES]; bool fit; int32_t fit_base, fit_reserved, fit_max_rows, fit_rows; };
 static struct gui* guis;
 static size_t nguis, capguis;
 // Where the open screen's item views are scrolled, in whole rows from the list's first row. One
@@ -7431,6 +7448,24 @@ static bool gui_full(size_t n, const char* who, const char* what) {
     fail("%s: A GUI holds at most %d %s, so this one is not added.", who, GUI_MAX_ENTRIES, what);
     return true;
 }
+static union grug_value GUI_add_button(ARGS) {
+    UNUSED;
+    struct gui* gu = gui_of(a[0]._id, "GUI.add_button");
+    if (!gu) return none();  // SMOKETEST_EXCL_BRANCH@2026-12-08T21:29Z: grug type-checks a GUI and the host frees none within a test, so gui_of never answers NULL here
+    if (gui_full(gu->nbuttons, "GUI.add_button", "buttons")) return none();  // SMOKETEST_EXCL_BRANCH@2026-12-08T21:29Z: the priority screen's nine buttons are the most a committed mod adds, so no test reaches 64
+    double x = a[3]._number, y = a[4]._number, w = a[5]._number, h = a[6]._number;
+    if (!isfinite(x) || !isfinite(y)) return fail("GUI.add_button: The position has to be finite in both directions, and x and y were %g and %g.", x, y);  // SMOKETEST_EXCL_BRANCH@2026-12-08T21:29Z: every committed button sits at the reference's own finite position, so no test passes a non-finite one
+    if (!is_whole(w) || w < 1 || w > 4096) return fail("GUI.add_button: The width has to be a whole number from 1 to 4096, and was %g.", w);  // SMOKETEST_EXCL_BRANCH@2026-12-08T21:29Z: every committed button passes the reference's own size, so no test takes this refusal
+    if (!is_whole(h) || h < 1 || h > 4096) return fail("GUI.add_button: The height has to be a whole number from 1 to 4096, and was %g.", h);  // SMOKETEST_EXCL_BRANCH@2026-12-08T21:29Z: every committed button passes the reference's own size, so no test takes this refusal
+    gu->button_name[gu->nbuttons] = keep(xstrdup(a[1]._string));
+    gu->button_x[gu->nbuttons] = java_int(x);
+    gu->button_y[gu->nbuttons] = java_int(y);
+    gu->button_w[gu->nbuttons] = java_int(w);
+    gu->button_h[gu->nbuttons] = java_int(h);
+    gu->nbuttons++;
+    return none();
+}
+REGISTER("GUI", "add_button", GUI_add_button);
 static union grug_value GUI_add_crafting_grid(ARGS) {
     UNUSED;
     struct gui* gu = gui_of(a[0]._id, "GUI.add_crafting_grid");
@@ -7560,8 +7595,8 @@ static union grug_value GUI_open_item(ARGS) {
     struct gui* gu = gui_of(a[0]._id, "GUI.open_item");
     if (!gu) return none();  // SMOKETEST_EXCL_BRANCH@2026-12-08T22:40Z: gui_of already raised for a non-GUI, so only another object type could take this
     if (!get_obj(a[2]._id, K_ITEM_STACK)) return fail("GUI.open_item: not an item stack");  // SMOKETEST_EXCL_BRANCH@2026-12-08T22:40Z: grug type-checks the stack argument, so no test can pass another object and the refusal is untaken
-    if (gu->ngrids > 0 || gu->nslots > 0)
-        return fail("GUI.open_item: An item screen has no block entity, so it cannot bind machine slots or a crafting grid.");  // SMOKETEST_EXCL_BRANCH@2026-12-08T22:40Z: no committed item screen binds one, because an item has no inventory for add_slot to name
+    if (gu->ngrids > 0 || gu->nslots > 0 || gu->nbuttons > 0)
+        return fail("GUI.open_item: An item screen has no block entity, so it cannot bind machine slots or a crafting grid, and no block handles its buttons.");  // SMOKETEST_EXCL_BRANCH@2026-12-08T21:29Z: no committed item screen binds one, because an item has no inventory for add_slot to name and no block for a button to reach
     return gui_present(gu, 0);
 }
 REGISTER("GUI", "open_item", GUI_open_item);
@@ -7779,6 +7814,23 @@ static union grug_value TTC_click_screen(ARGS) {
         }
     } else {
         struct gui* gu = &guis[screen_gui];
+        // A button is the screen's own: vanilla checks its buttons before the slots see the press,
+        // a left press inside the button's rectangle is the button's, and the block the screen
+        // belongs to handles it through its gui_button export. The name is read before the export,
+        // because the export opens another screen and can move guis. A right press is not a button
+        // press and falls through to the slot path, which marks it stubbed as before.
+        const char* press = NULL;
+        if (a[3]._number == 0) {
+            for (size_t i = 0; i < gu->nbuttons; i++) {
+                double bx = gu->button_x[i], by = gu->button_y[i] < 0 ? gu->height + gu->button_y[i] : gu->button_y[i];
+                if (mx >= bx && mx < bx + gu->button_w[i] && my >= by && my < by + gu->button_h[i]) { press = gu->button_name[i]; break; }
+            }
+        }
+        if (press) {
+            long bx = b->x, by = b->y, bz = b->z;
+            run_gui_button(bx, by, bz, press);
+            return boolean(false);
+        }
         for (size_t g = 0; g < gu->ngrids; g++) {
             if (hit) break;
             for (int k = 0; k < 9; k++) {
@@ -11858,6 +11910,7 @@ int main(int argc, char** argv) {
     build_toy_recipes();
     G.block_init = grug_get_on_fn_id(g_state, "Block", "init");
     block_use_fn = grug_get_on_fn_id(g_state, "Block", "use");
+    block_gui_button_fn = grug_get_on_fn_id(g_state, "Block", "gui_button");
     item_use_fn = grug_get_on_fn_id(g_state, "Item", "use");
     block_placed_fn = grug_get_on_fn_id(g_state, "Block", "placed");
     block_break_fn = grug_get_on_fn_id(g_state, "Block", "on_break");
