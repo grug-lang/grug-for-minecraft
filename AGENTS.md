@@ -134,7 +134,11 @@ evidence rules like any other CI saving.
   the pull request body name only a run that finished on the head they describe; a run still in
   flight is named as in flight. It never closes, reopens or marks an issue not planned either:
   whether a task is finished or should be closed is the orchestrator's decision, and a subagent
-  that finds no saving reports the numbers and its recommendation.
+  that finds no saving reports the numbers and its recommendation. It never bypasses the pre-push
+  guard with `--no-verify` and never cancels a run: superseding or cancelling a live run is the
+  orchestrator's decision, and a push that did is named in its report, because two subagent
+  pushes superseded live runs of their own branch for 347.8 job minutes with no verdict on
+  2026-12-08, which is exactly what the guard refuses.
 - **Merging.** The orchestrator merges by rebase (`gh pr merge <n> --rebase`) once it has read the
   diff against the issue and judged that the change is unlikely to break `main` or lower coverage.
   Read the issue, the pull request description and the whole diff, ask what the change exists for
@@ -288,7 +292,12 @@ build batch with `./gradlew --stop` in that loader's directory.
   smoketest jobs, the Windows native and boot jobs, and the coverage and `pr gate` checks), never
   cancels the run at a red job, so one dispatch writes every `loader-<loader>-goldens` artifact, and
   refuses a dispatch that names no mod, which would accept every other mod's mismatches too; it
-  proves the goldens and not the pipeline, because a skipped job has no verdict (#2089).
+  proves the goldens and not the pipeline, because a skipped job has no verdict (#2089). A narrowed
+  dispatch of a port that changes a GUI, a screen packet or the join path keeps that loader's
+  dedicated leg beside its client leg, because the joined client is where those defects show:
+  #3030's 1.2.5 screen packet carried neither its plain slots nor its progress bars, which every
+  client-only arm answered green, and the two PR runs that found its dedicated-leg reds cost about
+  200 minutes each, against a dedicated leg of about 20 in the arm.
 - A release takes its jar from a dispatch of `build.yml` on main, not from the push that merged the
   commit, so `release.yml` requires that dispatch and refuses a jar without the Windows native. A
   docs-only push to `main` now runs only `discover` (#822), so the four-hourly check below is what
