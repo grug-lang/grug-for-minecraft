@@ -368,6 +368,11 @@ class HostFunctionsRenderContextTest {
 
     @Test
     void aContextSavedAfterItsPassIsRefusedByEveryMethod() {
+        GrugRenderPass.openBounds();
+        long bounds =
+                GrugEntities.addEntity(
+                        GrugEntityType.RenderBoundsContext, GrugRenderPass.boundsContext());
+        GrugRenderPass.closeBounds();
         GrugRenderPass.open();
         long context = contextId();
         GrugRenderPass.close();
@@ -380,9 +385,10 @@ class HostFunctionsRenderContextTest {
         HostFunctions.RenderFrameContext_draw_box(context, BOX_TEXTURE, 0, 0, 0, 1, 1, 1);
         HostFunctions.RenderFrameContext_partial_tick(context);
         HostFunctions.RenderFrameContext_camera_yaw(context);
+        HostFunctions.RenderBoundsContext_declare(bounds, 0, 0, 0, 1, 1, 1);
 
         List<String> reports = drain();
-        assertEquals(8, reports.size(), "Every method names its own refusal.");
+        assertEquals(9, reports.size(), "Every method names its own refusal.");
         assertTrue(reports.get(0).contains("RenderContext.draw_box"), reports.get(0));
         assertTrue(reports.get(1).contains("RenderContext.draw_model"), reports.get(1));
         assertTrue(reports.get(2).contains("RenderFrameContext.draw_item"), reports.get(2));
@@ -391,6 +397,9 @@ class HostFunctionsRenderContextTest {
         assertTrue(reports.get(5).contains("RenderFrameContext.draw_box"), reports.get(5));
         assertTrue(reports.get(6).contains("RenderFrameContext.partial_tick"), reports.get(6));
         assertTrue(reports.get(7).contains("RenderFrameContext.camera_yaw"), reports.get(7));
+        assertTrue(
+                reports.get(8).contains("RenderBoundsContext.declare"),
+                "The bounds method names its own refusal: " + reports.get(8));
         for (String report : reports) {
             assertTrue(report.contains("saved in a member variable"), report);
         }
