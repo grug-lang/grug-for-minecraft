@@ -128,6 +128,20 @@ class GrugForge125ArmsTest {
     }
 
     @Test
+    void theTravelSeatUsesTheFloorUnderAnArrivalLeftAboveIt() {
+        // A portal leaves the player half a block above its floor, and a stalled travel can leave
+        // them forty blocks above the floor they will land on (#2516).
+        assertEquals(65.0, GrugForge125Arms.travelSeatFeet(65.5, 65.0));
+        assertEquals(26.5, GrugForge125Arms.travelSeatFeet(65.5, 26.5));
+        // Already landed, or inside the ground, which the floor hold lifts: the arrival is kept.
+        assertEquals(65.5, GrugForge125Arms.travelSeatFeet(65.5, 65.5));
+        assertEquals(65.5, GrugForge125Arms.travelSeatFeet(65.5, 66.0));
+        // No floor under the arrival, such as over the void: there is nothing to seat on.
+        assertEquals(65.5, GrugForge125Arms.travelSeatFeet(65.5, Double.NEGATIVE_INFINITY));
+        assertEquals(65.5, GrugForge125Arms.travelSeatFeet(65.5, Double.NaN));
+    }
+
+    @Test
     void theRunStartsOnlyForAFoundStarterWhoseWorldIsReady() {
         assertTrue(GrugForge125Arms.ready(true, true, true, () -> true));
         assertFalse(GrugForge125Arms.ready(true, true, true, () -> false));

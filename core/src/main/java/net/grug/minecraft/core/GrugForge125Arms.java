@@ -97,6 +97,24 @@ public final class GrugForge125Arms {
     }
 
     /**
+     * The feet the 1.2.5 travel hold seats on: the floor under the arrival when the travel left the
+     * player above it, so the server can put the joined client on that floor instead of leaving it
+     * to fall onto it and be hurt, and the arrival's own feet when there is no floor under them or
+     * they are already on or below it (#2516).
+     *
+     * <p>The travel keeps the Y the player had, so a destination can be open air far above its own
+     * floor, and a portal puts the player half a block above a floor that a stalled tick lets the
+     * client fall the whole way to. Seating the hold on the arrival keeps it at that mid-air
+     * height, so the next tick lifts the player back and the fall repeats; seating it on the floor
+     * leaves nothing to fall from. The floor hold still answers a player the client drops below it.
+     */
+    public static double travelSeatFeet(double arrivalFeet, double floorTop) {
+        return floorTop < arrivalFeet && floorTop != Double.NEGATIVE_INFINITY
+                ? floorTop
+                : arrivalFeet;
+    }
+
+    /**
      * Whether the run may start: a player is here, the run has a starter, that starter's player is
      * found and their world is ready. {@code worldReady} is asked last, only for a found starter.
      */

@@ -509,29 +509,51 @@ public final class GrugServerRun implements ITickHandler {
     }
 
     /**
-     * Seats the height hold on the feet the game's own travel has put the player at, and clears the
-     * fall and the motion that travel left on them (#2516).
+     * Seats the height hold on the floor under the feet the game's own travel has put the player at
+     * when the arrival is above that floor, and on the feet themselves otherwise, then clears the
+     * fall and the motion that travel left on them (#2278, #2516).
      *
      * <p>A test's {@code set_player_position} reaches the hold through {@link #moveToFeet}, and a
      * travel is the other way the player reaches a new place without a test naming a height. The
-     * height the hold kept was the destination's floor rather than the feet the travel gave, and a
-     * portal's floor sits half a block under its feet (#2278): the height arm could then raise the
-     * player again in the level they arrived in, and the fall the respawn had already started on
-     * them was counted when they next landed. Seating the hold on the feet themselves leaves the
-     * travel's own landing alone, and clearing the fall distance and the motion drops the fall the
-     * respawn started instead of carrying it into the next landing.
+     * travel keeps the Y the player had, so the destination can be open air above its own floor,
+     * and a portal's floor sits half a block under its feet. Seating the hold on the arrival feet
+     * left the joined client with the whole distance to fall: a server tick stalled by the
+     * destination's chunks let it fall forty blocks, and the landing cost health the runner then
+     * healed (#2516). The seat goes to the floor instead, and the same teleport the floor hold uses
+     * puts the joined client on it, so there is nothing left to fall from. A seat below the feet is
+     * the floor hold's own lift, so the feet are kept and that hold answers them on the next tick.
      */
     public static void retargetHoldAfterTravel(EntityPlayerMP player) {
         double feet = player.boundingBox.minY;
-        HELD.moveTo(feet);
+        double floor =
+                GrugPlayerFloor.floorTop(
+                        Grug125ServerAdapter.solidBlocks(player.worldObj),
+                        player.posX,
+                        feet,
+                        player.posZ);
+        double seat = GrugForge125Arms.travelSeatFeet(feet, floor);
+        HELD.moveTo(seat);
         player.fallDistance = 0;
         player.motionY = 0;
+        if (seat < feet) {
+            // The teleport takes the entity position, and a server player's collision box bottom
+            // sits a fixed distance below it, so the move is applied as that same difference
+            // rather than as a feet height.
+            player.playerNetServerHandler.teleportTo(
+                    player.posX,
+                    player.posY + (seat - feet),
+                    player.posZ,
+                    player.rotationYaw,
+                    player.rotationPitch);
+        }
         System.out.println(
                 "[GRUG CI] Seated the hold on the test player's feet at "
-                        + feet
+                        + seat
                         + " in dimension "
                         + player.dimension
-                        + " after a travel.");
+                        + " after a travel, from the arrival at "
+                        + feet
+                        + ".");
     }
 
     /**
