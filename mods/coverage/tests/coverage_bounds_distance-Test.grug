@@ -1,0 +1,187 @@
+# A block that declared set_frame_render_bounds keeps its frame pass while its block stands more
+# than 64 blocks from the camera (#3055). 1.20.6's block entity renderer is the only loader that
+# keeps the game's own distance gate: every other loader answers 0 from its block entity's distance
+# function for such a block, so only 1.20.6 can drop a pass the game's frustum cull asked for on
+# the declared volume.
+
+# The coverage_bounds block's mode 8 declares a volume that reaches 72 blocks up and draws its box
+# at that end, while mode 0 declares nothing, so the frame pass is skipped and its capture is the
+# one the box is compared against. The section the block sits in is compiled while the camera is
+# beside it, which is what puts the block entity in the game's global list, and the camera then
+# moves 70 blocks up in the same chunk column, so the section and its global-list entry survive and
+# only the declared volume and the drawn box reach the camera. The far wall behind the box is
+# placed above the cleared test area, so the test removes it again before it ends. A dedicated
+# server draws no frame, and the other loaders never gate this pass, so this runs on 1.20.6's
+# client alone.
+
+frame_block: Option[BlockEntity] = Option.new()
+before: Option[Screenshot] = Option.new()
+
+# 0 during the setup and its settle, 1 while the far view settles, 2 while the far view is held
+# still, 3 while the box is waited for.
+phase: number = 0
+
+# The runner tick the last far-view capture was taken on.
+probe_tick: number = 0
+
+# How many far-view captures have already differed from the one before.
+stable_checks: number = 0
+
+# How many settle answers in a row the world has given. One is not enough for a capture that reads
+# the frame before its ask on the loaders that read the back buffer, and a light packet already in
+# flight can land a tick later. See coverage_render-Test.grug.
+settled: number = 0
+
+# The runner tick the mode was saved on.
+saved_tick: number = 0
+
+# How many captures have already shown the frame from before the mode was saved.
+attempts: number = 0
+
+# The origin the room and the far wall are built around, kept so the wall can be removed.
+x: number = 0.0
+y: number = 0.0
+z: number = 0.0
+
+export init(ctx: TestInitContext) {
+    # The room and its settle, the move and a second settle, the far view's stability checks ten
+    # ticks apart, the box's retries 30 ticks apart, and the wall's removal pass the default 200.
+    ctx.set_max_ticks(1200)
+}
+
+export tick(ctx: TestTickContext) {
+    if ctx.current_tick() == 0 {
+        if me.loader_name() != "1.20.6-forge" or me.on_dedicated_server() {
+            return
+        }
+        _setup(ctx)
+        ctx.not_done()
+        return
+    }
+    if phase == 0 {
+        if not ctx.world_settled() {
+            settled = 0
+            ctx.not_done()
+            return
+        }
+        if settled < 5 {
+            settled = settled + 1
+            ctx.not_done()
+            return
+        }
+        # The block's section was compiled with the camera beside it, so the entity is in the game's
+        # global list and its frame pass is asked for on every frame. Moving 70 blocks up in the
+        # same chunk column leaves that section where it is, while the declared volume reaches the
+        # camera's new height.
+        feet: Vec3 = ctx.get_player().position()
+        ctx.set_player_position(feet.x(), feet.y() + 70.0, feet.z())
+        settled = 0
+        phase = 1
+        ctx.not_done()
+        return
+    }
+    if phase == 1 {
+        if not ctx.world_settled() {
+            settled = 0
+            ctx.not_done()
+            return
+        }
+        if settled < 5 {
+            settled = settled + 1
+            ctx.not_done()
+            return
+        }
+        before.set(ctx.screenshot().capture(400, 120, 880, 600))
+        probe_tick = ctx.current_tick()
+        stable_checks = 0
+        phase = 2
+        ctx.not_done()
+        return
+    }
+    if phase == 2 {
+        if ctx.current_tick() < probe_tick + 10 {
+            ctx.not_done()
+            return
+        }
+        # The wall the camera now faces is compiled as the camera's own sections come into view, so
+        # the first frames after the move can still show sky or a half-lit wall. Only once two
+        # captures a few ticks apart agree is the frame the box is compared against one the wall
+        # cannot have moved, which is what keeps a late wall from passing for the box on a build
+        # without the fix.
+        probe: Screenshot = ctx.screenshot().capture(400, 120, 880, 600)
+        if probe.change_from(before.unwrap()) >= 1 {
+            stable_checks = stable_checks + 1
+            ctx.assert(stable_checks < 12, "The view past the block never settled.")
+            before.set(probe)
+            probe_tick = ctx.current_tick()
+            ctx.not_done()
+            return
+        }
+        frame_block.unwrap().set_saved_number("bounds", 8)
+        saved_tick = ctx.current_tick()
+        attempts = 0
+        phase = 3
+        ctx.not_done()
+        return
+    }
+    if ctx.current_tick() < saved_tick + 30 {
+        # Nothing marks the world unsettled for a saved-number change: a script saves numbers as it
+        # runs, so a world that settled only between those would never settle. This short wait keeps
+        # the captures from spinning; whether the change arrived is decided by the capture.
+        ctx.not_done()
+        return
+    }
+    after: Screenshot = ctx.screenshot().capture(400, 120, 880, 600)
+    if after.change_from(before.unwrap()) < 3 {
+        attempts = attempts + 1
+        ctx.assert(attempts < 8, "The declared volume did not reach the camera's frame.")
+        saved_tick = ctx.current_tick()
+        ctx.not_done()
+        return
+    }
+    ctx.assert(frame_block.unwrap().get_saved_number("bounds") == 8, "The mode should still be saved.")
+    _remove_wall(ctx)
+}
+
+local _setup(ctx: TestTickContext) {
+    ctx.set_box_radius(3)
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x = origin.x()
+    y = origin.y()
+    z = origin.z()
+
+    # The block stays in the room the test starts in, where its section compiles into the game's
+    # global list; only the declared volume and the box it draws reach the moved camera.
+    level.place_block(x, y - 1.88, z + 3.0, "grug:coverage_bounds")
+
+    # The wall the moved camera looks at, at the height the box is drawn at, so the crop holds stone
+    # and not drifting sky. It stands above the cleared test area, so _remove_wall takes it out
+    # again rather than leaving it for the next test.
+    wy: number = y + 64.0
+    while wy < y + 71.0 {
+        wx: number = Math.floor(x) - 3.0
+        while wx < Math.floor(x) + 4.0 {
+            level.place_block(wx, wy, z + 5.0, "minecraft:stone")
+            wx = wx + 1.0
+        }
+        wy = wy + 1.0
+    }
+
+    be_opt: Option[BlockEntity] = level.get_block_entity(x, y - 1.88, z + 3.0)
+    ctx.assert(be_opt.has(), "The frame-rendered block should have a block entity.")
+    frame_block.set(be_opt.unwrap())
+}
+
+local _remove_wall(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    wy: number = y + 64.0
+    while wy < y + 71.0 {
+        wx: number = Math.floor(x) - 3.0
+        while wx < Math.floor(x) + 4.0 {
+            level.place_block(wx, wy, z + 5.0, "minecraft:air")
+            wx = wx + 1.0
+        }
+        wy = wy + 1.0
+    }
+}

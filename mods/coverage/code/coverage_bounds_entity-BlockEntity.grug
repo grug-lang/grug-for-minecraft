@@ -10,7 +10,14 @@ kept_bounds_ctx: Option[RenderBoundsContext] = Option.new()
 stale_step: number = 0
 
 export render_frame(ctx: RenderFrameContext) {
-    ctx.draw_box(r"assets/grug/textures/block/coverage_block.png", -0.5, 0.0, -0.5, 1.5, 1.5, 1.5)
+    if me.get_saved_number("bounds") == 8 {
+        # The far arm (#3055): the declared volume reaches 72 blocks up, where the test moved the
+        # camera in the same chunk column, so the box has to be drawn at that end for the capture
+        # to see it rather than at the block, which is now out of view.
+        ctx.draw_box(r"assets/grug/textures/block/coverage_block.png", -0.5, 69.0, -0.5, 1.5, 70.5, 1.5)
+    } else {
+        ctx.draw_box(r"assets/grug/textures/block/coverage_block.png", -0.5, 0.0, -0.5, 1.5, 1.5, 1.5)
+    }
 }
 
 export render_bounds(ctx: RenderBoundsContext) {
@@ -49,6 +56,11 @@ export render_bounds(ctx: RenderBoundsContext) {
         # still runs on the first: a refusal must not throw away what was already declared.
         ctx.declare(0.0, 0.0, 0.0, 1.0, 1.0, 1.0)
         ctx.declare(1.0, 0.0, 0.0, 0.0, 1.0, 1.0)
+    } else if bounds == 8 {
+        # A volume that reaches past the block to the camera, so a block far below it still asks
+        # for the frame pass the 64-block distance gate would drop (#3055). The box render_frame
+        # draws at the far end sits inside it.
+        ctx.declare(-1.0, 0.0, -1.0, 2.0, 72.0, 2.0)
     }
 }
 
