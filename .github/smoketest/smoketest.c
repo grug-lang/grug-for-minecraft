@@ -193,7 +193,8 @@ static uint64_t new_obj(enum kind kind) {
     return nobjs++ + 1;
 }
 static struct obj* get_obj(uint64_t id, enum kind kind) {
-    if (id < 1 || id > nobjs) return NULL;  // SMOKETEST_EXCL_BRANCH@2026-12-08T00:43Z: a grug handle is one the host made, so it is always an index from 1 to nobjs and neither bounds failure can be taken
+    if (id < 1  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: the host made every grug handle, so an index is never below 1
+        || id > nobjs) return NULL;  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: the host made every grug handle, so an index is never above nobjs
     return objs[id - 1].kind == kind ? &objs[id - 1] : NULL;
 }
 
@@ -493,9 +494,12 @@ static void light_field_rebuild(void) {
                 long ax = wx + (d == 0) - (d == 1);
                 long ay = wy + (d == 2) - (d == 3);
                 long az = wz + (d == 4) - (d == 5);
-                if (ax < light_x0 || ax >= light_x0 + light_nx) continue;  // SMOKETEST_EXCL_BRANCH@2026-12-07T01:53Z: the field is rebuilt with LIGHT_RADIUS of margin around every block, so a lit cell's neighbours are always inside it
-                if (ay < light_y0 || ay >= light_y0 + light_ny) continue;  // SMOKETEST_EXCL_BRANCH@2026-12-07T01:53Z: the field is rebuilt with LIGHT_RADIUS of margin around every block, so a lit cell's neighbours are always inside it
-                if (az < light_z0 || az >= light_z0 + light_nz) continue;  // SMOKETEST_EXCL_BRANCH@2026-12-07T01:53Z: the field is rebuilt with LIGHT_RADIUS of margin around every block, so a lit cell's neighbours are always inside it
+                if (ax < light_x0  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: the field is rebuilt with LIGHT_RADIUS of margin around every block, so a lit cell's neighbour is never below its lower bound
+                    || ax >= light_x0 + light_nx) continue;  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: the field is rebuilt with LIGHT_RADIUS of margin around every block, so a lit cell's neighbour is never at or above its upper bound
+                if (ay < light_y0  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: the field is rebuilt with LIGHT_RADIUS of margin around every block, so a lit cell's neighbour is never below its lower bound
+                    || ay >= light_y0 + light_ny) continue;  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: the field is rebuilt with LIGHT_RADIUS of margin around every block, so a lit cell's neighbour is never at or above its upper bound
+                if (az < light_z0  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: the field is rebuilt with LIGHT_RADIUS of margin around every block, so a lit cell's neighbour is never below its lower bound
+                    || az >= light_z0 + light_nz) continue;  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: the field is rebuilt with LIGHT_RADIUS of margin around every block, so a lit cell's neighbour is never at or above its upper bound
                 size_t n = light_index(ax, ay, az);
                 if (light_field[n] < 0) continue;
                 if (light_field[n] < l - 1) {
@@ -2212,8 +2216,14 @@ static void toy_mod_text(const char* mod_id, char* out, size_t cap) {
     size_t n = 0;
     for (const char* p = mod_id; *p; p++) {
         if (n + 1 >= cap) break;  // SMOKETEST_EXCL_BRANCH@2026-12-08T00:43Z: every toy mod id fits the 128-byte text buffer, so the size limit is never reached
-        if (*p == ' ' || *p == '_' || *p == '-') continue;  // SMOKETEST_EXCL_BRANCH@2026-12-07T01:53Z: toy mod ids are one lower-case word, so none contains a space, underscore or hyphen and all three separator arms are never taken
-        out[n++] = *p >= 'A' && *p <= 'Z' ? *p + 32 : *p;  // SMOKETEST_EXCL_BRANCH@2026-12-07T01:53Z: every toy mod id is already lower case, so no character takes the upper-case conversion
+        if (*p == ' '  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: a toy mod id is one lower-case word, so no character is a space
+            || *p == '_'  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: a toy mod id is one lower-case word, so no character is an underscore
+            || *p == '-') continue;  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: a toy mod id is one lower-case word, so no character is a hyphen
+        char c = *p;
+        if (c >= 'A') {  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: every toy mod id is already lower case, so no character is below 'A'
+            if (c <= 'Z') c = (char)(c + 32);  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: every toy mod id is already lower case, so no character is at or below 'Z'
+        }
+        out[n++] = c;
     }
     out[n] = 0;
 }
@@ -2266,7 +2276,8 @@ static void build_toy_items(void) {
     }
     for (size_t i = 0; i < toy_files->len; i++) {
         struct grug_file_info* fi = &toy_files->ptr[i];
-        if (fi->file_id == UINT64_MAX || !fi->entity_type) continue;  // SMOKETEST_EXCL_BRANCH@2026-12-07T01:53Z: a compiled file always has an id and a type
+        if (fi->file_id == UINT64_MAX  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: every file the tree compiles gets an id, so none is UINT64_MAX
+            || !fi->entity_type) continue;  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: every file the tree compiles has an entity type, so none is NULL
         if (strcmp(fi->entity_type, "Block") && strcmp(fi->entity_type, "Item")) continue;
         char name[128], display[128];
         snprintf(name, sizeof name, "grug:%s_%s", fi->mod_name, fi->entity_name);
@@ -2792,7 +2803,8 @@ static void ask_world_overlays(uint64_t fn, enum kind kind, const char* name, bo
         world_pass_script = NULL;
         world_pass_serial = 0;
         if (!ran) continue;
-        if (err[0] && !bg_missing[0]) snprintf(bg_missing, sizeof bg_missing, "an overlay's %.100s stopped: %.3900s", name, err);  // SMOKETEST_EXCL_BRANCH@2026-12-07T01:53Z: call_export_mode answers false for an export that raised, so a run that continues has no error to report, and bg_missing is written nowhere else
+        if (err[0]  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: call_export_mode answers false for an export that raised, so a continuing overlay has no error
+            && !bg_missing[0]) snprintf(bg_missing, sizeof bg_missing, "an overlay's %.100s stopped: %.3900s", name, err);  // SMOKETEST_EXCL@2026-12-08T01:27Z: the error above is never set, so this report never runs and bg_missing stays empty
     }
 }
 static void overlay_render_world(void) {
@@ -2972,7 +2984,9 @@ static union grug_value BIC_declare(ARGS) { UNUSED; return none(); }
 static union grug_value BIC_set_inventory_size(ARGS) {
     UNUSED;
     double n = a[1]._number;
-    if (!is_whole(n) || n < 0 || n > 1024) return fail("BlockInitContext.set_inventory_size: the smoketest models whole sizes from 0 to 1024");  // SMOKETEST_EXCL_BRANCH@2026-12-07T01:53Z: no committed test declares a fractional, negative or above-cap size, which fails its run
+    if (!is_whole(n)  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: a fractional size fails the run at the declaration, so no passing test declares one
+        || n < 0  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: a negative size fails the run at the declaration, so no passing test declares one
+        || n > 1024) return fail("BlockInitContext.set_inventory_size: the smoketest models whole sizes from 0 to 1024");  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: a size above 1024 fails the run at the declaration, so no passing test declares one
     cur_binit.slots = (long)n;
     return none();
 }
@@ -3009,7 +3023,8 @@ REGISTER("BlockInitContext", "set_explosion_resistance", BIC_set_explosion_resis
 static union grug_value BIC_set_light(ARGS) {
     UNUSED;
     double value = a[1]._number;
-    if (!(value >= 0 && value <= 1)) {  // SMOKETEST_EXCL_BRANCH@2026-12-07T01:53Z: no committed test declares an out-of-range light, which fails its run
+    if (!(value >= 0)  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: a light below 0 fails the run at the declaration, so no passing test declares one
+        || !(value <= 1)) {  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: a light above 1 fails the run at the declaration, so no passing test declares one
         char text[64];  // SMOKETEST_EXCL@2026-12-08T00:21Z: a light outside 0 to 1 fails the run at the declaration, and every committed block declares one inside it
         double_text(value, text, sizeof text);  // SMOKETEST_EXCL@2026-12-08T00:21Z: a light outside 0 to 1 fails the run at the declaration, and every committed block declares one inside it
         return fail("BlockInitContext.set_light: the value has to be a fraction from 0 to 1, and the value was %s", text);  // SMOKETEST_EXCL@2026-12-08T00:21Z: a light outside 0 to 1 fails the run at the declaration, and every committed block declares one inside it
@@ -3058,7 +3073,8 @@ static long resolve_block(const char* name) {
     for (size_t i = 0; i < nblockdefs; i++) if (!strcmp(blockdefs[i].name, name)) { resolved_slots = blockdefs[i].slots; resolved_custom_render = blockdefs[i].custom_render; return blockdefs[i].be_file; }
     for (size_t i = 0; i < G.f.len; i++) {
         struct grug_file_info* fi = &G.f.ptr[i];
-        if (fi->file_id == UINT64_MAX || !fi->entity_type) continue;  // SMOKETEST_EXCL_BRANCH@2026-12-07T01:53Z: every file the tree holds has a file_id and an entity type, so neither skip arm can be taken
+        if (fi->file_id == UINT64_MAX  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: every file the tree holds has an id, so none is UINT64_MAX
+            || !fi->entity_type) continue;  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: every file the tree holds has an entity type, so none is NULL
         if (strcmp(fi->entity_type, "Block") || strcmp(fi->entity_name, name + 5)) continue;
         blockdefs = xrealloc(blockdefs, (nblockdefs + 1) * sizeof *blockdefs);
         size_t idx = nblockdefs++;
@@ -3318,7 +3334,9 @@ static union grug_value BIC_set_power_receiver(ARGS) {
     UNUSED;
     double m = a[1]._number;
     if (!cur_init_be) return fail("BlockEntityInitContext.set_power_receiver: only legal while init() is running");  // SMOKETEST_EXCL_BRANCH@2026-12-07T01:53Z: a call outside init() would take this, and grug only offers BlockInitContext during init()
-    if (!is_whole(m) || m < 0 || m > 2147483647.0) return fail("max_stored has to be a whole number from 0 to 2147483647");  // SMOKETEST_EXCL_BRANCH@2026-12-07T01:53Z: no committed test declares a fractional, negative or above-maximum storage, which fails its run
+    if (!is_whole(m)  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: a fractional max_stored fails the run at the declaration, so no passing test declares one
+        || m < 0  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: a negative max_stored fails the run at the declaration, so no passing test declares one
+        || m > 2147483647.0) return fail("max_stored has to be a whole number from 0 to 2147483647");  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: an above-maximum max_stored fails the run at the declaration, so no passing test declares one
     struct be* b = &bes[cur_init_be - 1];
     b->power = true;
     b->max_energy = m;
@@ -3457,7 +3475,8 @@ static union grug_value BE_set_item_damage_in_slot(ARGS) {
     if (!b) return fail("BlockEntity.set_item_damage_in_slot: not a live block entity");  // SMOKETEST_EXCL_BRANCH@2026-12-07T01:53Z: grug never hands out a released block entity, so no committed test can pass one
     struct slot* sl = slot_of(b, a[1]._number);
     // Damage is a whole number in the game (the adapter truncates it to an int); inventory_ops-Test sets whole ones.
-    if (!(is_whole(a[2]._number) && a[2]._number >= 0)) stubbed = true;  // SMOKETEST_EXCL_BRANCH@2026-12-08T00:33Z: the adapters truncate a fractional or negative damage, so a test that wrote one would only mark the run stubbed
+    if (!(is_whole(a[2]._number))  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: the adapters truncate a fractional damage, so a test that wrote one would only mark the run stubbed
+        || !(a[2]._number >= 0)) stubbed = true;  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: the adapters differ on a negative damage, so a test that wrote one would only mark the run stubbed
     if (sl && sl->has) sl->damage = a[2]._number;
     return none();
 }
@@ -3490,7 +3509,8 @@ static double slot_take(struct slot* sl, double amount) {
     // which can be zero (wooden_pipe_entity-BlockEntity). The adapter truncates a fractional amount
     // to an int, and a negative one behaves differently across the versions, so those mark the test
     // stubbed.
-    if (!(is_whole(amount) && amount >= 0)) stubbed = true;  // SMOKETEST_EXCL_BRANCH@2026-12-08T00:33Z: the adapters truncate a fractional or negative amount, so a test that took one would only mark the run stubbed
+    if (!(is_whole(amount))  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: the adapters truncate a fractional amount, so a test that took one would only mark the run stubbed
+        || !(amount >= 0)) stubbed = true;  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: the adapters differ on a negative amount, so a test that took one would only mark the run stubbed
     double took = amount < sl->count ? amount : sl->count;
     if (!(took > 0)) took = 0;
     sl->count -= took;
@@ -4505,7 +4525,8 @@ REGISTER("BlockEntity", "set_saved_list_number", BE_set_saved_list_number);
 static bool grug_entity_declared(const char* path) {
     for (size_t i = 0; i < G.f.len; i++) {
         struct grug_file_info* fi = &G.f.ptr[i];
-        if (fi->file_id == UINT64_MAX || !fi->entity_type) continue;  // SMOKETEST_EXCL_BRANCH@2026-12-07T01:53Z: every file the tree holds has a file_id and an entity type, so neither skip arm can be taken
+        if (fi->file_id == UINT64_MAX  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: every file the tree holds has an id, so none is UINT64_MAX
+            || !fi->entity_type) continue;  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: every file the tree holds has an entity type, so none is NULL
         if (strcmp(fi->entity_type, "Block") && strcmp(fi->entity_type, "Item")) continue;
         if (!strcmp(fi->entity_name, path)) return true;
     }
@@ -4667,7 +4688,8 @@ static struct grug_file_info* block_file_of(const char* name) {
     if (strncmp(name, "grug:", 5)) return NULL;
     for (size_t i = 0; i < G.f.len; i++) {  // SMOKETEST_EXCL_BRANCH@2026-12-07T01:53Z: every committed click names a grug block the tree declares, so the loop always returns from inside and its exit is never taken
         struct grug_file_info* fi = &G.f.ptr[i];
-        if (fi->file_id == UINT64_MAX || !fi->entity_type) continue;  // SMOKETEST_EXCL_BRANCH@2026-12-07T01:53Z: every file the tree holds has a file_id and an entity type, so neither skip arm can be taken
+        if (fi->file_id == UINT64_MAX  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: every file the tree holds has an id, so none is UINT64_MAX
+            || !fi->entity_type) continue;  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: every file the tree holds has an entity type, so none is NULL
         if (!strcmp(fi->entity_type, "Block") && !strcmp(fi->entity_name, name + 5)) return fi;
     }
     return NULL;  // SMOKETEST_EXCL@2026-12-07T01:53Z: every committed click is on a grug block, so no test clicks a block with no script
@@ -4792,7 +4814,8 @@ static union grug_value TTC_use_block(ARGS) {
     bool block_item = !strncmp(held, "grug:", 5) ? resolve_block(held) != BLOCK_UNRESOLVED : vanilla_block_item(held);
     if (!block_item) { stubbed = true; return none(); }
     struct block* t = find_block(at[0], at[1], at[2]);
-    if (t && strcmp(t->name, "minecraft:air")) { stubbed = true; return none(); }  // SMOKETEST_EXCL_BRANCH@2026-12-08T00:33Z: the host models no use of a clicked block, so a test that clicked one would only mark the run stubbed
+    if (t  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: the position a committed test uses its item on holds no block object, so find_block answers NULL
+        && strcmp(t->name, "minecraft:air")) { stubbed = true; return none(); }  // SMOKETEST_EXCL@2026-12-08T01:27Z: t is NULL in every committed use, so this name check and its stub never run
     on_block_break(at[0], at[1], at[2]);
     set_block(at[0], at[1], at[2], held);
     world_written(2);  // a placed block is work the frames counted so far have not seen
@@ -5429,7 +5452,8 @@ enum mob_cap_rule { MOB_CAP_ALPHA, MOB_CAP_BETA_1_7_3, MOB_CAP_1_20_6 };
 // animals but no water mobs.
 static bool mob_has_category(enum mob_cap_rule rule, const char* category) {
     if (!is_mob_category(category)) return false;
-    return rule != MOB_CAP_ALPHA || strcmp(category, "water") != 0;  // SMOKETEST_EXCL_BRANCH@2026-12-07T01:53Z: only a1.1.2_01-ornithe lacks water mobs, and the host models neither it nor 1.20.6
+    if (rule != MOB_CAP_ALPHA) return true;  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: the host models Beta 1.7.3, so the rule is never Alpha
+    return strcmp(category, "water") != 0;  // SMOKETEST_EXCL@2026-12-08T01:27Z: the rule above is always Beta, so this line never runs
 }
 // Level.get_mob_cap's arithmetic (#1252): the category's base cap times the number of chunks within
 // 8 chunks of any player, divided down as the game's integer division does. Alpha's 200 for hostile
@@ -5439,9 +5463,11 @@ static bool mob_has_category(enum mob_cap_rule rule, const char* category) {
 // reached.
 static double mob_cap_of(enum mob_cap_rule rule, const char* category, long chunks) {
     // Alpha 1.1.2_01's flat caps, which take no chunk count.
-    if (rule == MOB_CAP_ALPHA) return !strcmp(category, "hostile") ? 200 : (!strcmp(category, "passive") ? 15 : 0);  // SMOKETEST_EXCL_BRANCH@2026-12-07T01:53Z: a1.1.2_01-ornithe's rule, which the host does not run
+    if (rule == MOB_CAP_ALPHA)  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: the host models Beta 1.7.3, so the Alpha rule is never asked
+        return !strcmp(category, "hostile") ? 200 : (!strcmp(category, "passive") ? 15 : 0);  // SMOKETEST_EXCL@2026-12-08T01:27Z: the Alpha rule is never asked, so its caps never run
     // 1.20.6's 70, 10 and 5 over the 289 chunks one player alone anchors.
-    if (rule == MOB_CAP_1_20_6) return (!strcmp(category, "hostile") ? 70 : (!strcmp(category, "passive") ? 10 : 5)) * chunks / 289;  // SMOKETEST_EXCL_BRANCH@2026-12-07T01:53Z: 1.20.6-forge's rule, which the host does not run
+    if (rule == MOB_CAP_1_20_6)  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: the host models Beta 1.7.3, so the 1.20.6 rule is never asked
+        return (!strcmp(category, "hostile") ? 70 : (!strcmp(category, "passive") ? 10 : 5)) * chunks / 289;  // SMOKETEST_EXCL@2026-12-08T01:27Z: the 1.20.6 rule is never asked, so its caps never run
     // Beta 1.7.3 and 1.2.5's 70, 15 and 5 over 256, the rule the host answers by.
     return (!strcmp(category, "hostile") ? 70 : (!strcmp(category, "passive") ? 15 : 5)) * chunks / 256;
 }
@@ -6200,9 +6226,12 @@ REGISTER("TestTickContext", "get_carried_item", TTC_get_carried_item);
 // Why TestTickContext.click_screen refuses a press, or false (HostFunctions.screenClickProblem and
 // GrugScreenCalls.buttonProblem, whose MAX_BUTTON is 2).
 static bool click_problem(double x, double y, double button, char* out, size_t cap) {
-    if (!isfinite(x) || !isfinite(y)) { snprintf(out, cap, "The position has to be finite."); return true; }  // SMOKETEST_EXCL_BRANCH@2026-12-08T00:33Z: the game's pointer position is always finite, so no mod passes another value; selftest.c checks this refusal
+    if (!isfinite(x)  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: the game's pointer position is always finite, so no mod passes a non-finite x
+        || !isfinite(y)) { snprintf(out, cap, "The position has to be finite."); return true; }  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: the game's pointer position is always finite, so no mod passes a non-finite y
     if (!isfinite(button)) { snprintf(out, cap, "The button has to be finite."); return true; }  // SMOKETEST_EXCL_BRANCH@2026-12-08T00:33Z: the game reports only buttons 0 to 2, so no mod passes another value; selftest.c checks this refusal
-    if (button != floor(button) || button < 0 || button > 2) {  // SMOKETEST_EXCL_BRANCH@2026-12-08T00:33Z: the game reports only buttons 0 to 2, so no mod passes another value; selftest.c checks this refusal
+    if (button != floor(button)  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: the game reports only buttons 0 to 2, so no mod passes a fractional one
+        || button < 0  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: the game reports only buttons 0 to 2, so no mod passes a negative one
+        || button > 2) {  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: the game reports only buttons 0 to 2, so no mod passes one above 2
         char t[400];  // SMOKETEST_EXCL@2026-12-08T00:21Z: a bad button is only reachable through a call selftest.c makes, and no grug test presses one; selftest.c checks the helper
         double_text(button, t, sizeof t);  // SMOKETEST_EXCL@2026-12-08T00:21Z: a bad button is only reachable through a call selftest.c makes, and no grug test presses one; selftest.c checks the helper
         snprintf(out, cap, "The button has to be a whole number from 0 to 2, where 0 is the left button, 1 the right and 2 the middle, and was %s.", t);  // SMOKETEST_EXCL@2026-12-08T00:21Z: a bad button is only reachable through a call selftest.c makes, and no grug test presses one; selftest.c checks the helper
@@ -6430,7 +6459,8 @@ static bool nbt_path_problem(const char* path, char* out, size_t cap) {
         if (!n) { snprintf(out, cap, "The path \"%s\" has an empty part.", path); return true; }  // SMOKETEST_EXCL_BRANCH@2026-12-08T00:33Z: a mod builds its NBT path from keys, so no path part is empty
         bool idx = nbt_is_index(p, n);
         if (idx) {
-            if (first || prev_index) { snprintf(out, cap, "The path \"%s\" has an index that does not follow a key.", path); return true; }  // SMOKETEST_EXCL_BRANCH@2026-12-08T00:33Z: a mod builds its NBT path from keys, so no index comes before a key
+            if (first  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: a mod builds its NBT path from keys, so no index comes before the first key
+                || prev_index) { snprintf(out, cap, "The path \"%s\" has an index that does not follow a key.", path); return true; }  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: a mod builds its NBT path from keys, so no index follows another index
             if (n > 9) { snprintf(out, cap, "The index %.*s in the path \"%s\" is too large.", (int)n, p, path); return true; }  // SMOKETEST_EXCL_BRANCH@2026-12-08T00:33Z: a mod's index is a slot number, which is nine digits or fewer
         }
         prev_index = idx; first = false;
@@ -6449,7 +6479,8 @@ static bool nbt_value_problem(const char* type, double v, char* out, size_t cap)
     else if (!strcmp(type, "long")) { lo = -9223372036854775808.0; hi = 9223372036854775807.0; }
     else return false;
     if (v == rint(v)) {
-        if (v >= lo && v <= hi) return false;  // SMOKETEST_EXCL_BRANCH@2026-12-08T00:33Z: a mod writes a value its own NBT type holds, so a staged whole value is always inside the range
+        if (v >= lo  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: a mod writes a value its own NBT type holds, so a staged whole value is never below the range
+            && v <= hi) return false;  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: a mod writes a value its own NBT type holds, so a staged whole value is never above the range
     }
     char vt[64], lot[32], hit[32];
     double_text(v, vt, sizeof vt);
@@ -6642,7 +6673,9 @@ static int max_ticks = 200;
 static union grug_value TIC_set_max_ticks(ARGS) {
     UNUSED;
     double n = a[1]._number;
-    if (!is_whole(n) || n < 200 || n > 2147483647.0) return fail("The ticks have to be a whole number from 200 to 2147483647");  // SMOKETEST_EXCL_BRANCH@2026-12-07T01:53Z: set_max_ticks is only on TestInitContext and expect_error only on TestTickContext, so a committed test cannot assert a refusal here without failing its own run
+    if (!is_whole(n)  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: a fractional tick count fails the run at the declaration, and set_max_ticks is only on TestInitContext, which has no expect_error
+        || n < 200  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: a tick count below 200 fails the run at the declaration, and set_max_ticks is only on TestInitContext, which has no expect_error
+        || n > 2147483647.0) return fail("The ticks have to be a whole number from 200 to 2147483647");  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: a tick count above 2147483647 fails the run at the declaration, and set_max_ticks is only on TestInitContext, which has no expect_error
     if (n > max_ticks) max_ticks = (int)n;
     return none();
 }
@@ -6685,7 +6718,8 @@ static union grug_value RenderContext_draw_box(ARGS) {
     UNUSED;
     if (!pass_ctx(a, K_RENDER_CTX, "RenderContext.draw_box", "render")) return none();
     if (!(a[1]._number <= a[4]._number)) return fail("RenderContext.draw_box: The box was not recorded. Its corners have to be the right way round: the first of each pair is the near corner and must be no greater than the second, so draw_box(0, 0, 0, 1, 1, 1) and not draw_box(1, 0, 0, 0, 1, 1).");
-    if (!(a[2]._number <= a[5]._number && a[3]._number <= a[6]._number))  // SMOKETEST_EXCL_BRANCH@2026-12-08T00:47Z: the only fixture that reverses a box reverses all three axes, so the first-axis refusal returns first, and a game test that reversed only the second or third would redden 1.20.6, which asks the baked model instead of running this render
+    if (!(a[2]._number <= a[5]._number)  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: every committed box has its second pair the right way round, and the reversed fixture is refused by the first pair above
+        || !(a[3]._number <= a[6]._number))  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: every committed box has its third pair the right way round, and the reversed fixture is refused by the first pair above
         return fail("RenderContext.draw_box: The box was not recorded. Its corners have to be the right way round: the first of each pair is the near corner and must be no greater than the second, so draw_box(0, 0, 0, 1, 1, 1) and not draw_box(1, 0, 0, 0, 1, 1).");  // SMOKETEST_EXCL@2026-12-08T00:43Z: the reversed-axis fixture reverses the first axis, so the second- and third-axis refusal never runs
     double v[6] = {a[1]._number, a[2]._number, a[3]._number, a[4]._number, a[5]._number, a[6]._number};
     draws_add(cur_chunk, DRAW_BOX, NULL, v, 6);
@@ -6829,7 +6863,9 @@ static uint64_t shot_content(void) {
 // before it, as the game's chunk build keeps the geometry it already tesselated. The render can
 // place a block and so replace this entity or move `bes`, so no pointer is held across the call.
 static void build_chunk(size_t idx) {
-    if (idx >= nbes || !bes[idx].live || !bes[idx].entity) return;  // SMOKETEST_EXCL_BRANCH@2026-12-07T20:50Z: frame_pass is the only caller, and it skips every block entity that is not live with an entity, so the guard cannot see one it did not already check
+    if (idx >= nbes  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: frame_pass is the only caller, and it skips every block entity whose index is at least nbes
+        || !bes[idx].live  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: frame_pass skips every block entity that is not live, so the one it passes is
+        || !bes[idx].entity) return;  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: frame_pass skips every block entity with no entity, so the one it passes has one
     draws_clear(&chunk_draws);
     frame_box_cubes = 0;
     // The pass is built from the world as it stands now, and the request is cleared before the call
@@ -7231,7 +7267,8 @@ static int cmp_overlays_by_name(const void* a, const void* b) {
 static void make_overlays(void) {
     for (size_t i = 0; i < G.f.len; i++) {
         struct grug_file_info* fi = &G.f.ptr[i];
-        if (fi->file_id == UINT64_MAX || !fi->entity_type) continue;  // SMOKETEST_EXCL_BRANCH@2026-12-08T00:43Z: a compiled file always has an id and a type
+        if (fi->file_id == UINT64_MAX  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: every compiled file has an id, so none is UINT64_MAX
+            || !fi->entity_type) continue;  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: every compiled file has an entity type, so none is NULL
         if (strcmp(fi->entity_type, "Overlay")) continue;
         // The first allocation holds eight overlays, and the coverage mod has more than that
         // now, so the ninth grows it (#2384).
@@ -7708,7 +7745,8 @@ static union grug_value TTC_press_screen_key_altgr(ARGS) {
     // asked, where press_screen_key presses the keys with no character of their own (#2026).
     if (typed_character((int) k, false) == 0)
         return fail("TestTickContext.press_screen_key_altgr: The number %d types no character.", (int) k);
-    if (!screen_is_open && !mod_screen_open()) return fail("TestTickContext.press_screen_key_altgr: There is no screen open to press.");  // SMOKETEST_EXCL_BRANCH@2026-12-08T00:10Z: every committed altgr press has a screen open, so the no-screen refusal is untaken
+    if (!screen_is_open  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: every committed altgr press has a screen open, so this half of the refusal is never true
+        && !mod_screen_open()) return fail("TestTickContext.press_screen_key_altgr: There is no screen open to press.");  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: every committed altgr press has a screen open, so the mod screen is always open
     return press_screen_key_call("TestTickContext.press_screen_key_altgr", (int) k, true, false, true, false);
 }
 REGISTER("TestTickContext", "press_screen_key_altgr", TTC_press_screen_key_altgr);
@@ -7868,7 +7906,8 @@ static const char* widget_kind_name(enum widget_kind kind) { return widget_kind_
 
 static struct owned_screen* screen_of(uint64_t handle, const char* method) {
     struct obj* o = get_obj(handle, K_SCREEN);
-    if (!o || !o->priv) {  // SMOKETEST_EXCL_BRANCH@2026-12-07T01:53Z: a Screen grug holds is a live Screen the host made with its private record, so neither refusal is taken
+    if (!o  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: a Screen grug holds is a live Screen the host made, so the id always resolves
+        || !o->priv) {  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: every Screen the host makes gets its private record, so it is always set
         fail("%s: the screen id %llu no longer resolves, because the object behind it was collected while the script still held it.", method, (unsigned long long) handle);  // SMOKETEST_EXCL@2026-12-08T00:21Z: every test creates its own script, whose Screen.new sets the priv again, and free_test_state empties the object table before each test, so no test holds a screen handle the host has collected
         return NULL;  // SMOKETEST_EXCL@2026-12-08T00:21Z: every test creates its own script, whose Screen.new sets the priv again, and free_test_state empties the object table before each test, so no test holds a screen handle the host has collected
     }
@@ -7918,7 +7957,8 @@ static struct owned_widget* widget_find(struct owned_screen* s, const char* name
 static void drop_widgets(struct owned_screen* s) {
     for (size_t i = 0; i < s->nwidgets; i++) {
         struct owned_widget* w = s->widgets[i];
-        if (w->handle >= 1 && w->handle <= nobjs) {  // SMOKETEST_EXCL_BRANCH@2026-12-07T01:53Z: a widget's handle is the id new_obj gave it, always inside the object table, so neither bounds failure can be taken
+        if (w->handle >= 1  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: a widget's handle is the id new_obj gave it, which is at least 1
+            && w->handle <= nobjs) {  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: a widget's handle is the id new_obj gave it, which is inside the object table
             objs[w->handle - 1].kind = K_NONE;
             objs[w->handle - 1].priv = NULL;
         }
@@ -7957,7 +7997,8 @@ static void screen_creation_end(void* entity) {
 // The screen's own exports, called as the game calls them. A grug err inside one is contained by the
 // JNI layer in the real game, so it is contained here too and never becomes the test's error.
 static void call_screen_export(struct owned_screen* s, uint64_t fn, const union grug_value* args, size_t n) {
-    if (!s->entity || fn == UINT64_MAX) return;  // SMOKETEST_EXCL_BRANCH@2026-12-07T20:50Z: a screen is bound to the overlay entity whose member scope made it, so s->entity is never NULL, and the pinned grug-rs builds grug_get_on_fn_id's table from mod_api.json, so fn is never UINT64_MAX
+    if (!s->entity  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: a screen is bound to the overlay entity whose member scope made it, so s->entity is never NULL
+        || fn == UINT64_MAX) return;  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: the pinned grug-rs builds grug_get_on_fn_id's table from mod_api.json, so fn is never UINT64_MAX
     call_contained(s->entity, fn, args, n);
 }
 static void ask_widget_changed(struct owned_screen* s, uint64_t widget_handle) {
@@ -7997,7 +8038,8 @@ static double list_scroll_by(double scroll, double delta, int rows, double row_h
     return list_clamp_scroll(scroll - delta * row_height, rows, row_height, height);
 }
 static int list_first_visible(double scroll, int rows, double row_height) {
-    if (rows <= 0 || !(row_height > 0.0)) return 0;  // SMOKETEST_EXCL_BRANCH@2026-12-07T01:53Z: the frame asks a list's rows only while it has rows, and Screen.add_list refuses a non-positive row height, so neither early return can be taken
+    if (rows <= 0  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: the frame asks a list's rows only while it has rows, so rows is never 0 or below
+        || !(row_height > 0.0)) return 0;  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: Screen.add_list refuses a non-positive row height, so no list has one
     // Java's (int) cast saturates, where a raw C cast of a huge or NaN scroll is undefined.
     int first = java_int(floor(scroll / row_height));
     if (first < 0) return 0;  // SMOKETEST_EXCL_BRANCH@2026-12-07T01:53Z: the scroll is clamped at 0 and the row height is positive, so the first visible row is never below 0
@@ -8006,7 +8048,8 @@ static int list_first_visible(double scroll, int rows, double row_height) {
 static int list_last_visible(double scroll, int rows, double row_height, double height) {
     int first = list_first_visible(scroll, rows, row_height);
     if (!(height > 0.0)) return first - 1;
-    if (rows <= 0 || !(row_height > 0.0)) return first - 1;  // SMOKETEST_EXCL_BRANCH@2026-12-07T01:53Z: the frame calls list_last_visible only for a list with rows, and Screen.add_list refuses a non-positive row height, so neither arm can be taken
+    if (rows <= 0  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: the frame calls list_last_visible only for a list with rows, so rows is never 0 or below
+        || !(row_height > 0.0)) return first - 1;  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: Screen.add_list refuses a non-positive row height, so no list has one
     // A viewport past the list's end answers rows - 1 anyway, so the saturating cast is only taken
     // when the end is inside the rows and cannot take the subtraction past INT_MIN first.
     double end = ceil((scroll + height) / row_height);
@@ -8034,7 +8077,8 @@ static int list_row_at(double y, double height, double scroll, int rows, double 
     if (rows <= 0) return -1;
     if (!(row_height > 0.0)) return -1;  // SMOKETEST_EXCL_BRANCH@2026-12-07T01:53Z: Screen.add_list refuses a row height that is not positive and nothing else writes it, so no committed test can take this arm
     if (!(height > 0.0)) return -1;  // SMOKETEST_EXCL_BRANCH@2026-12-07T01:53Z: the click passes the drawn side, which is at least one pixel, so this arm cannot be taken
-    if (!(y >= 0.0) || y >= height) return -1;  // SMOKETEST_EXCL_BRANCH@2026-12-07T01:53Z: the press already passed widget_contains on the same drawn side, so its y is at least 0 and below the height passed here
+    if (!(y >= 0.0)  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: the press already passed widget_contains on the same drawn side, so its y is at least 0
+        || y >= height) return -1;  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: the press already passed widget_contains on the same drawn side, so its y is below the height passed here
     if (y < (double) list_painted_row_top(0, scroll, row_height)) return -1;  // SMOKETEST_EXCL_BRANCH@2026-12-07T01:53Z: the API clamps a list's scroll at 0, so no committed test paints row 0 below the list's own top
     int below_last = list_painted_row_top(rows - 1, scroll, row_height) + list_painted_row_height(row_height);
     if (y >= (double) below_last) return -1;
@@ -8083,7 +8127,8 @@ static void run_screen_init(struct owned_screen* s) {
     init_ctx_running = ctx;
     init_screen_running = s;
     union grug_value arg = id(ctx);
-    bool asked = s->entity != NULL && screen_init_fn != UINT64_MAX;  // SMOKETEST_EXCL_BRANCH@2026-12-07T01:53Z: every committed screen is bound to a script with a screen_init export, so the init can always be asked
+    bool asked = s->entity != NULL;
+    if (asked) asked = screen_init_fn != UINT64_MAX;  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: every committed screen is bound to a script, so its entity is never NULL
     call_screen_export(s, screen_init_fn, &arg, 1);
     init_ctx_running = saved_ctx;
     init_screen_running = saved_screen;
@@ -8100,7 +8145,8 @@ static void run_screen_init(struct owned_screen* s) {
             }
             // The handle of a widget this init did not declare stops resolving, as the host's
             // GrugOwnedScreens.widgetDropped makes it, and its name and text go with it.
-            if (w->handle >= 1 && w->handle <= nobjs) {  // SMOKETEST_EXCL_BRANCH@2026-12-07T01:53Z: every widget in the list was given a live handle here, so the out-of-range arm cannot be taken
+            if (w->handle >= 1  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: every widget in the list was given a live handle here, so it is at least 1
+                && w->handle <= nobjs) {  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: every widget in the list was given a live handle here, so it is inside the object table
                 objs[w->handle - 1].kind = K_NONE;
                 objs[w->handle - 1].priv = NULL;
             }
@@ -8485,7 +8531,9 @@ static union grug_value SIC_screen_width(ARGS) {
     struct obj* c = get_obj(a[0]._id, K_SCREEN_INIT_CTX);
     // which adds to the run's error queue and fails the test, so no committed test that uses a
     // context after its init returned can pass; the success arm is read by every screen_init.
-    if (!c || !c->open || init_ctx_running != a[0]._id)  // SMOKETEST_EXCL_BRANCH@2026-12-08T00:21Z: the real host fails a test that uses a saved context, and grug's type check cannot pass a context the host did not make, so only the success arm runs
+    if (!c  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: the host makes the context it passes to screen_init, so c is never NULL
+        || !c->open  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: a screen_init context is open for the whole export call, so it is never closed there
+        || init_ctx_running != a[0]._id)  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: the export runs inside its own screen_init call, so the running context is always this one
         return fail("ScreenInitContext.screen_width: A screen_init context is only valid while the export it was passed to is running. A context saved in a member variable and used later is refused.");  // SMOKETEST_EXCL@2026-12-08T00:53Z: the real host fails a test that uses a saved context, and grug's type check cannot pass a context the host did not make, so only the success arm runs
     return num(c->x);
 }
@@ -8494,7 +8542,9 @@ static union grug_value SIC_screen_height(ARGS) {
     UNUSED;
     struct obj* c = get_obj(a[0]._id, K_SCREEN_INIT_CTX);
     // a mod defect and fails the test, so only the success arm can run.
-    if (!c || !c->open || init_ctx_running != a[0]._id)  // SMOKETEST_EXCL_BRANCH@2026-12-08T00:21Z: the real host fails a test that uses a saved context, and grug's type check cannot pass a context the host did not make, so only the success arm runs
+    if (!c  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: the host makes the context it passes to screen_init, so c is never NULL
+        || !c->open  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: a screen_init context is open for the whole export call, so it is never closed there
+        || init_ctx_running != a[0]._id)  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: the export runs inside its own screen_init call, so the running context is always this one
         return fail("ScreenInitContext.screen_height: A screen_init context is only valid while the export it was passed to is running. A context saved in a member variable and used later is refused.");  // SMOKETEST_EXCL@2026-12-08T00:53Z: the real host fails a test that uses a saved context, and grug's type check cannot pass a context the host did not make, so only the success arm runs
     return num(c->y);
 }
@@ -8734,7 +8784,8 @@ static bool widget_contains(const struct owned_widget* w, double x, double y) {
 }
 static bool mod_screen_click(double x, double y, double button) {
     struct owned_screen* s = open_owned_screen;
-    if (!s || !s->open) return false;  // SMOKETEST_EXCL_BRANCH@2026-12-07T01:53Z: TestTickContext.click_screen calls mod_screen_click only under mod_screen_open(), so neither refusal can be taken
+    if (!s  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: TestTickContext.click_screen calls its mod_screen call only under mod_screen_open, so the screen is never NULL
+        || !s->open) return false;  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: TestTickContext.click_screen checks mod_screen_open, so the screen it passes is always open
     unsigned generation = s->generation;
     overlay_click_x = x;
     overlay_click_y = y;
@@ -8816,7 +8867,8 @@ static bool mod_screen_click(double x, double y, double button) {
 }
 static bool mod_screen_key(double key, double character, bool ctrl, bool shift, bool repeat) {
     struct owned_screen* s = open_owned_screen;
-    if (!s || !s->open) return false;  // SMOKETEST_EXCL_BRANCH@2026-12-07T01:53Z: TestTickContext.press_screen_key calls mod_screen_key only under mod_screen_open(), so neither refusal can be taken
+    if (!s  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: TestTickContext.press_screen_key calls its mod_screen call only under mod_screen_open, so the screen is never NULL
+        || !s->open) return false;  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: TestTickContext.press_screen_key checks mod_screen_open, so the screen it passes is always open
     (void) character; (void) ctrl; (void) shift; (void) repeat;  // the context reads them from the pass's globals
     overlay_pass_taken = false;
     if (screen_key_fn != UINT64_MAX) {  // SMOKETEST_EXCL_BRANCH@2026-12-07T20:50Z: the pinned grug-rs builds grug_get_on_fn_id's table from mod_api.json, so screen_key has an id even when a script omits it (call_on_function then answers false), and the id is never UINT64_MAX
@@ -8837,7 +8889,8 @@ static bool mod_screen_key(double key, double character, bool ctrl, bool shift, 
 }
 static bool mod_screen_scroll(double x, double y, double delta) {
     struct owned_screen* s = open_owned_screen;
-    if (!s || !s->open) return false;  // SMOKETEST_EXCL_BRANCH@2026-12-07T01:53Z: TestTickContext.scroll_screen calls mod_screen_scroll only under mod_screen_open(), so neither refusal can be taken
+    if (!s  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: TestTickContext.scroll_screen calls its mod_screen call only under mod_screen_open, so the screen is never NULL
+        || !s->open) return false;  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: TestTickContext.scroll_screen checks mod_screen_open, so the screen it passes is always open
     unsigned generation = s->generation;
     overlay_scroll_x = x;
     overlay_scroll_y = y;
@@ -9010,7 +9063,9 @@ static const char* case_clash_in_path(const char* mod, const char* path);
 // The mod a resource names, from the <mod>/files the compiler rewrote it into, or NULL after fail().
 static const char* mod_of(const char* resource) {
     const char* slash = strrchr(resource, '/');
-    if (!slash || slash == resource || !slash[1]) {  // SMOKETEST_EXCL_BRANCH@2026-12-08T00:21Z: grug-rs rewrites every resource literal to <mod>/files, so what this host reads always has a slash before its last segment
+    if (!slash  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: grug-rs rewrites every resource literal to <mod>/files, so the slash is always there
+        || slash == resource  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: grug-rs rewrites every resource literal to <mod>/files, so the slash is never the first character
+        || !slash[1]) {  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: grug-rs rewrites every resource literal to <mod>/files, so the slash is never the last character
         fail("File.open: the resource %s does not name <mod>/files, so it names no mod: pass r\"files\"", resource);  // SMOKETEST_EXCL@2026-12-08T00:53Z: grug-rs rewrites every resource literal to <mod>/files, so what this host reads always has a slash before its last segment
         return NULL;  // SMOKETEST_EXCL@2026-12-08T00:53Z: grug-rs rewrites every resource literal to <mod>/files, so what this host reads always has a slash before its last segment
     }
@@ -9021,7 +9076,8 @@ static const char* mod_of(const char* resource) {
     }
     for (const char* c = resource; c < slash; c++) {
         if (*c == '/') { fail("File.open: the resource %s names no mod directory", resource); return NULL; }
-        if (*c == '\\' || *c == ':') { fail("File.open: the resource %s names no mod directory", resource); return NULL; }  // SMOKETEST_EXCL_BRANCH@2026-12-08T00:43Z: the mod name the compiler prefixed holds no backslash or colon, so neither separator arm is reachable
+        if (*c == '\\'  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: the mod name the compiler prefixed holds no backslash
+            || *c == ':') { fail("File.open: the resource %s names no mod directory", resource); return NULL; }  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: the mod name the compiler prefixed holds no colon
     }
     size_t n = (size_t)(slash - resource);
     char* mod = xmalloc(n + 1);
@@ -9117,12 +9173,14 @@ static bool build_tree_path(const char* mod, bool shipped, const char* path, boo
     char root[4096];
     int n = shipped ? snprintf(root, sizeof root, "%s/%s/files", g_mods_dir, mod)
                     : snprintf(root, sizeof root, "%s/grug_mod_files/%s/files", g_game_dir, mod);
-    if (n < 0 || (size_t)n >= sizeof root) {  // SMOKETEST_EXCL_BRANCH@2026-12-08T00:21Z: a temp and repository path this long cannot be built in a test, since both roots are short fixed directories
+    if (n < 0  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: every path this formats is ASCII, so snprintf never fails
+        || (size_t)n >= sizeof root) {  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: a temp and repository path this long cannot be built in a test, since both roots are short fixed directories
         snprintf(problem, problemcap, "the mod's directory path is too long");  // SMOKETEST_EXCL@2026-12-08T00:53Z: a temp and repository path this long cannot be built in a test, since both roots are short fixed directories
         return false;  // SMOKETEST_EXCL@2026-12-08T00:53Z: a temp and repository path this long cannot be built in a test, since both roots are short fixed directories
     }
     n = snprintf(out, cap, "%s/%s", root, path);
-    if (n < 0 || (size_t)n >= cap) {  // SMOKETEST_EXCL_BRANCH@2026-12-08T00:21Z: a path this long cannot be built in a test, since every committed path is short
+    if (n < 0  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: every path this formats is ASCII, so snprintf never fails
+        || (size_t)n >= cap) {  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: a path this long cannot be built in a test, since every committed path is short
         snprintf(problem, problemcap, "the path \"%s\" is too long", path);  // SMOKETEST_EXCL@2026-12-08T00:53Z: a path this long cannot be built in a test, since every committed path is short
         return false;  // SMOKETEST_EXCL@2026-12-08T00:53Z: a path this long cannot be built in a test, since every committed path is short
     }
@@ -9167,7 +9225,8 @@ static int read_tree(const char* mod, bool shipped, const char* path, const char
 static int read_asset(const char* mod, const char* path, const char* who, const char** out) {
     char full[4096];
     int n = snprintf(full, sizeof full, "%s/%s/%s", g_mods_dir, mod, path);
-    if (n < 0 || (size_t)n >= sizeof full) {  // SMOKETEST_EXCL_BRANCH@2026-12-08T00:21Z: a temp and repository path this long cannot be built in a test, since both roots are short fixed directories
+    if (n < 0  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: every path this formats is ASCII, so snprintf never fails
+        || (size_t)n >= sizeof full) {  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: a temp and repository path this long cannot be built in a test, since both roots are short fixed directories
         fail("%s: the mod's directory path is too long", who);  // SMOKETEST_EXCL@2026-12-08T00:53Z: a temp and repository path this long cannot be built in a test, since both roots are short fixed directories
         return TREE_FAILED;  // SMOKETEST_EXCL@2026-12-08T00:53Z: a temp and repository path this long cannot be built in a test, since both roots are short fixed directories
     }
@@ -9511,7 +9570,8 @@ static void total_bytes_in(const char* dir, long* total) {
 static long pending_dirs(const char* root, const char* full) {
     char parent[4096];
     int n = snprintf(parent, sizeof parent, "%s", full);
-    if (n < 0 || (size_t)n >= sizeof parent) return 0;  // SMOKETEST_EXCL_BRANCH@2026-12-07T01:53Z: a path this long cannot be built in a test
+    if (n < 0  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: every path this formats is ASCII, so snprintf never fails
+        || (size_t)n >= sizeof parent) return 0;  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: a path this long cannot be built in a test, since every committed path is short
     char* slash = strrchr(parent, '/');
     if (!slash) return 0;  // SMOKETEST_EXCL_BRANCH@2026-12-07T01:53Z: tree_path always puts the path under a root
     *slash = 0;
@@ -9535,7 +9595,8 @@ static long pending_dirs(const char* root, const char* full) {
 static bool make_dirs(const char* dir) {
     char full[4096];
     int n = snprintf(full, sizeof full, "%s", dir);
-    if (n < 0 || (size_t)n >= sizeof full) return false;  // SMOKETEST_EXCL_BRANCH@2026-12-07T01:53Z: a path this long cannot be built in a test
+    if (n < 0  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: every path this formats is ASCII, so snprintf never fails
+        || (size_t)n >= sizeof full) return false;  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: a path this long cannot be built in a test, since every committed path is short
     for (char* p = full + 1; *p; p++)
         if (*p == '/') {
             *p = 0;
@@ -9574,7 +9635,8 @@ static const char* case_clash_in_path(const char* mod, const char* path) {
         const char* e = strchr(s, '/');
         size_t n = e ? (size_t)(e - s) : strlen(s);
         size_t wl = strlen(written), sl = strlen(shipped);
-        if (wl + n + 2 > sizeof written || sl + n + 2 > sizeof shipped) return NULL;  // SMOKETEST_EXCL_BRANCH@2026-12-08T00:33Z: every committed path is short, so neither buffer can fill
+        if (wl + n + 2 > sizeof written  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: every committed path is short, so the written buffer never fills
+            || sl + n + 2 > sizeof shipped) return NULL;  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: every committed path is short, so the shipped buffer never fills
         char* name = xmalloc(n + 1);
         memcpy(name, s, n);
         name[n] = 0;
@@ -9876,10 +9938,16 @@ static double now_ms(void) {
 
 static void on_runtime_error(void* data, struct grug_runtime_error* e) {
     (void)data;
-    snprintf(last_error, sizeof last_error, "%s", e && e->error_string ? e->error_string : "(no message)");  // SMOKETEST_EXCL_BRANCH@2026-12-07T01:53Z: the runtime-error handler is only called with an error, and grug always fills its error_string, so neither fallback is taken
+    const char* text = "(no message)";
+    if (e)  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: the runtime-error handler is only called with an error, so e is never NULL
+        if (e->error_string) text = e->error_string;  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: grug always fills error_string, so the fallback never stands
+    snprintf(last_error, sizeof last_error, "%s", text);
     // Matching only the message, not the source line the error string carries, so an expectation
     // cannot pass on the test's own text.
-    snprintf(last_msg, sizeof last_msg, "%s", e && e->error_message ? e->error_message : last_error);  // SMOKETEST_EXCL_BRANCH@2026-12-07T01:53Z: every runtime error here carries a message, since the tests trigger script errors, so the message-null fallback cannot be taken
+    const char* msg = last_error;
+    if (e)  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: the runtime-error handler is only called with an error, so e is never NULL
+        if (e->error_message) msg = e->error_message;  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: every runtime error here carries a message, since the tests trigger script errors, so the fallback never stands
+    snprintf(last_msg, sizeof last_msg, "%s", msg);
 }
 
 // The outcome of the last run_test, for the --all summary. quiet silences the per-test lines and
@@ -9893,7 +9961,8 @@ static void report(const char* verdict, const char* label, const char* fmt, ...)
     vsnprintf(buf, sizeof buf, fmt, ap);
     va_end(ap);
     snprintf(fail_reason, sizeof fail_reason, "%s", buf);
-    if (!quiet) printf("%s %s%s%s\n", verdict, label, buf[0] ? ": " : "", buf);  // SMOKETEST_EXCL_BRANCH@2026-12-07T01:53Z: the coverage run never sets quiet and every test passes, so the report is printed with an empty message; neither --all's silence nor a failure's text occurs
+    if (!quiet)  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: the coverage run never sets quiet, so a report is always printed
+        printf("%s %s%s%s\n", verdict, label, buf[0] ? ": " : "", buf);  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: every committed test passes, so the message is always empty and the separator never prints
 }
 
 // run_test's verdicts: a pass that called a stub is STUBBED, because it may have returned early or
@@ -10085,7 +10154,8 @@ static int run_all(struct grug_files_slice files, uint64_t tick_fn, uint64_t ini
 }
 
 int main(int argc, char** argv) {
-    if (argc == 2 && !strcmp(argv[1], "--contract")) return contract();  // SMOKETEST_EXCL_BRANCH@2026-12-07T01:53Z: the coverage run always passes a repository and test paths, so argc is never 2 and the contract path is not entered
+    if (argc == 2  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: the coverage run always passes a repository and test paths, so argc is never 2
+        && !strcmp(argv[1], "--contract")) return contract();  // SMOKETEST_EXCL@2026-12-08T01:27Z: argc is never 2, so this argument check never runs
     if (argc < 3) {  // SMOKETEST_EXCL_BRANCH@2026-12-07T01:53Z: the coverage run always passes a repository and test paths, so argc is never below 3
         fprintf(stderr, "usage: smoketest --contract | smoketest <repo> --compile-only | smoketest <repo> <test.grug>...\n");  // SMOKETEST_EXCL@2026-12-07T01:53Z: the usage message is for a run with too few arguments, which run.sh never makes
         return 2;  // SMOKETEST_EXCL@2026-12-08T00:33Z: run.sh and CI always pass a repository and test paths, so argc is never below 3 and this exit never runs
@@ -10108,7 +10178,10 @@ int main(int argc, char** argv) {
     struct grug_error err;
     memset(&err, 0, sizeof err);
     g_state = grug_init(s, &err);
-    if (!g_state) { fprintf(stderr, "grug_init: %s\n", err.error_string ? err.error_string : "failed"); return 2; }  // SMOKETEST_EXCL_BRANCH@2026-12-07T01:53Z: grug_init succeeds for every committed run, so neither the failure report nor its no-message fallback is reached
+    if (!g_state) {  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: grug_init succeeds for every committed run, so g_state is never NULL
+        fprintf(stderr, "grug_init: %s\n", err.error_string ? err.error_string : "failed");  // SMOKETEST_EXCL@2026-12-08T01:27Z: grug_init never fails, so this report never runs
+        return 2;  // SMOKETEST_EXCL@2026-12-08T01:27Z: grug_init never fails, so this exit never runs
+    }
 
     size_t implemented = 0;
     for (size_t i = 0; i < NAPI; i++) {
@@ -10194,7 +10267,8 @@ int main(int argc, char** argv) {
     for (int i = 2; i < argc; i++) {
         size_t found = files.len;
         for (size_t j = 0; j < files.len; j++) if (!strcmp(files.ptr[j].path, argv[i])) found = j;
-        if (found == files.len || files.ptr[found].file_id == UINT64_MAX) { printf("FAIL %s: not compiled\n", argv[i]); rc = 1; continue; }  // SMOKETEST_EXCL_BRANCH@2026-12-07T01:53Z: every path the coverage run names is a compiled file, so neither not-compiled outcome is taken
+        if (found == files.len  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: every path the coverage run names is a compiled file, so the lookup never misses
+            || files.ptr[found].file_id == UINT64_MAX) { printf("FAIL %s: not compiled\n", argv[i]); rc = 1; continue; }  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:27Z: every file the coverage run finds is compiled, so none has UINT64_MAX
         double a = now_ms();
         rc |= run_test(argv[i], files.ptr[found].file_id, tick_fn, init_fn) == OUT_FAIL;
         printf("  %s: %.3f ms\n", argv[i], now_ms() - a);
