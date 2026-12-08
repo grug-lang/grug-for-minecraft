@@ -486,6 +486,13 @@ with `NoClassDefFoundError` (#1246).
   leaves out the loader runs none of its tests there, unless that would leave nothing to run: when
   none of the requested mods declares the loader, every one of them runs instead of none, so an
   explicit `mods` selection still runs a mod on a loader it leaves out.
+  A leg that sets its own `GRUG_CI_TESTS` is the exception: when the selection names only mods that
+  declare no support for that leg's loader, the leg runs a boot-only pass instead
+  (`.github/scripts/leg-selection.py`, #3059). That is not the silent pass the rule above forbids,
+  because the leg prints the reason and names the loader each mod leaves out, the mod excludes the
+  loader itself, and the alternatives are worse: the leg's own test reports another mod's result
+  under this selection, and running the mod tests an adapter the mod does not claim rather than the
+  mod. A leg that should have run a test but selected none still fails.
 - The suite fails fast at the first `[GRUG CI] FAIL`. A grug file that fails to compile is reported
   the same way, but check grug syntax before pushing: `~/agent-workspaces/grug-check.sh <worktree>`
   compiles every `.grug` file with `grugc`.
