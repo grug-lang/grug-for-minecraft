@@ -1,6 +1,24 @@
 # BlockDrive (#2439): Material.iron with AEBaseBlock's default hardness 2.2, and its block entity,
 # which is the grid node. The reference draws the drive's ten cell LEDs from RenderDrive over the
 # block's six faces; the block entity draws that geometry (render in me_drive_entity-BlockEntity).
+# A press on one of the drive's buttons: the priority tab opens GuiPriority, its amount buttons
+# move the drive's saved priority, and the back tab returns to the drive. The root orders every
+# cell of the drive by that priority, so a new value changes where the network stores items.
+export gui_button(world: Level, x: number, y: number, z: number, player: Player, button: string) {
+    entity: BlockEntity = world.get_block_entity(x, y, z).unwrap()
+    if button == "priority" {
+        _priority_panel(player, entity, entity.get_saved_number("priority"))
+        return
+    }
+    if button == "back" {
+        _drive_panel(player, entity)
+        return
+    }
+    value: number = _priority_next(entity.get_saved_number("priority"), button)
+    entity.set_saved_number("priority", value)
+    _priority_panel(player, entity, value)
+}
+
 export init(ctx: BlockInitContext) {
     ctx.set_material("metal")
     ctx.set_hardness(2.2)
@@ -74,9 +92,14 @@ export placed(world: Level, x: number, y: number, z: number, placer: Player) {
 }
 
 # BlockDrive.onActivated opens GUI_DRIVE: a 176 by 199 screen titled "ME Drive" with the
-# player's inventory at 8, 117. The layout declares that panel and binds the drive's ten cell
-# slots, two columns by five rows from (71, 14), which is where ContainerDrive adds them.
+# player's inventory at 8, 117, the drive's ten cell slots two columns by five rows from (71, 14),
+# which is where ContainerDrive adds them, and the priority tab GuiDrive adds at (154, 0).
 export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, player: Player) {
+    entity: BlockEntity = world.get_block_entity(x, y, z).unwrap()
+    _drive_panel(player, entity)
+}
+
+local _drive_panel(player: Player, entity: BlockEntity) {
     layout: GUI = gui(r"assets/grug/textures/gui/drive.png")
     ink: Color = Color.rgb(64, 64, 64)
     slot: number = 0
@@ -88,8 +111,60 @@ export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, 
         layout.add_slot(slot, 71 + Math.remainder(slot, 2) * 18, 14 + Math.floor(slot / 2) * 18)
         slot = slot + 1
     }
-    entity: BlockEntity = world.get_block_entity(x, y, z).unwrap()
+    layout.add_button("priority", "", 154, 0, 22, 22)
     layout.open(player, entity)
+}
+
+# The reference's priority screen, GuiPriority: 176 by 166, the title at (8, 6), the saved value
+# where the number box sits at (62, 57), the eight amount buttons AEConfig.priorityByStacks lists
+# in two rows at y 32 and 69, and the parent screen's tab at (154, 0). Typing a number into the box
+# is a gap the port notes record, because the host has no text field yet, so the value moves only
+# by the amounts the buttons add.
+local _priority_panel(player: Player, entity: BlockEntity, value: number) {
+    layout: GUI = gui(r"assets/grug/textures/gui/priority.png")
+    ink: Color = Color.rgb(64, 64, 64)
+    layout.set_size(176, 166)
+    layout.add_text("Priority", 8, 6, ink)
+    layout.add_text(String.from_number(value), 62, 57, ink)
+    layout.add_button("plus1", "+1", 20, 32, 22, 20)
+    layout.add_button("plus10", "+10", 48, 32, 28, 20)
+    layout.add_button("plus100", "+100", 82, 32, 32, 20)
+    layout.add_button("plus1000", "+1000", 120, 32, 38, 20)
+    layout.add_button("minus1", "-1", 20, 69, 22, 20)
+    layout.add_button("minus10", "-10", 48, 69, 28, 20)
+    layout.add_button("minus100", "-100", 82, 69, 32, 20)
+    layout.add_button("minus1000", "-1000", 120, 69, 38, 20)
+    layout.add_button("back", "", 154, 0, 22, 22)
+    layout.open(player, entity)
+}
+
+# The priority an amount button gives, clamped to the int range the reference stores it in.
+local _priority_next(value: number, button: string) number {
+    next: number = value
+    if button == "plus1" {
+        next = value + 1
+    } else if button == "plus10" {
+        next = value + 10
+    } else if button == "plus100" {
+        next = value + 100
+    } else if button == "plus1000" {
+        next = value + 1000
+    } else if button == "minus1" {
+        next = value - 1
+    } else if button == "minus10" {
+        next = value - 10
+    } else if button == "minus100" {
+        next = value - 100
+    } else if button == "minus1000" {
+        next = value - 1000
+    }
+    if next > 2147483647 {
+        return 2147483647
+    }
+    if next < -2147483648 {
+        return -2147483648
+    }
+    return next
 }
 
 local _at_key(dim: string, x: number, y: number, z: number) string {

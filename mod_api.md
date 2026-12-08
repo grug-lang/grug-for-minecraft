@@ -7,6 +7,7 @@ export tick(ctx: TestTickContext)
 
 ## Block
 export display_tick(ctx: DisplayTickContext, world: Level, x: number, y: number, z: number)
+export gui_button(world: Level, x: number, y: number, z: number, player: Player, button: string)
 export init(ctx: BlockInitContext)
 export on_break(world: Level, x: number, y: number, z: number)
 export placed(world: Level, x: number, y: number, z: number, placer: Player)
@@ -203,6 +204,7 @@ Color.rgba(r: number, g: number, b: number, a: number) Color
 File.open(root: resource) File
 
 ## GUI
+.add_button(name: string, text: string, x: number, y: number, width: number, height: number)
 .add_crafting_grid(start_slot: number, x: number, y: number)
 .add_crafting_result(x: number, y: number)
 .add_image(x: number, y: number, u: number, v: number, width: number, height: number)
