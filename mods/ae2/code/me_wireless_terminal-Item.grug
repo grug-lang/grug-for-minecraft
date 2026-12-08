@@ -1,1 +1,13 @@
-# Wireless Terminal: ToolWirelessTerminal, a powered tool. Its power, right-click use and GUI need item data and item use, which land in a later wave.
+# Wireless Terminal: ToolWirelessTerminal, a powered tool. It holds a link and a battery in its item
+# data and opens the ME terminal GUI, which phase one cannot do because the Item entity exports only
+# init() and no use hook, so the right-click, the GUI and the drain wait for the loader wave.
+
+# The item data is the reference's NBT (ToolWirelessTerminal and AERootPoweredItem):
+#   "encryptionKey" one text row under "text": the long that locates the access point, empty unlinked
+#   "name"          one text row under "text": the display name of the linked access point
+#   "internalCurrentPower" number: the stored AE, which starts at 0 and fills to 1600000
+#   "internalMaxPower"     number: the 1600000 AE battery (AEConfig.wirelessTerminalBattery)
+# While its GUI is open the terminal drains AEConfig.wireless_getDrainRate(range), which is one AE
+# per tick for each block between the player and the access point the range check found
+# (ContainerWirelessTerm and WirelessTerminalGuiObject.testWap). The store has no scalar text, so the
+# two strings are one-row lists, the same shape a biometric card's profile uses.

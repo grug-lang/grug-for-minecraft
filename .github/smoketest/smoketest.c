@@ -1734,6 +1734,8 @@ static union grug_value Math_sinh(ARGS) { UNUSED; return num(sinh(a[0]._number))
 REGISTER("Math", "sinh", Math_sinh);
 static union grug_value Math_sqrt(ARGS) { UNUSED; return num(sqrt(a[0]._number)); }
 REGISTER("Math", "sqrt", Math_sqrt);
+static union grug_value Math_pow(ARGS) { UNUSED; return num(pow(a[0]._number, a[1]._number)); }
+REGISTER("Math", "pow", Math_pow);
 static union grug_value Math_to_degrees(ARGS) {
     UNUSED;
     // Java's toDegrees multiplies by 180/pi once; multiplying by 180 and then dividing by pi rounds

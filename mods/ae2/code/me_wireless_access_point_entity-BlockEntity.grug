@@ -1,0 +1,129 @@
+# The ME Wireless Access Point's node (#2439), a TileWireless. It is a REQUIRE_CHANNEL node with one
+# booster slot; its idle draw and its range are the reference's two formulas over the number of
+# boosters in that slot (AEConfig.wireless_getPowerDrain and wireless_getMaxRange):
+#   draw  = 8 + boosters ^ (1 + boosters / 64)
+#   range = 16 + boosters ^ 1.5
+# TileWireless.updatePower sets the idle draw from the slot on every markDirty, and getRange answers
+# the range a wireless terminal may link from. The slot accepts only a wireless booster in the GUI,
+# but the reference's getBoosters counts whatever stack sits there, so this counts the stack too.
+# The values are saved on the block entity and published to the store, so a test and a terminal read
+# the same numbers the node pays.
+export init(ctx: BlockEntityInitContext) {
+    _register()
+}
+
+export tick() {
+    store: Store = me.get_store()
+    slot: number = _node_ready(store)
+    boosters: number = 0
+    held: Option[Item] = me.get_item_in_slot(0)
+    if held.has() {
+        boosters = me.get_item_count_in_slot(0)
+    }
+    drain: number = 8.0 + Math.pow(boosters, 1.0 + boosters / 64.0)
+    range: number = 16.0 + Math.pow(boosters, 1.5)
+    me.set_saved_number("boosters", boosters)
+    me.set_saved_number("drain", drain)
+    me.set_saved_number("range", range)
+    if slot < 0 {
+        return
+    }
+    store.set_number(_idle_key(slot), drain)
+    store.set_number(_range_key(slot), range)
+}
+
+# The node joins the store's node table on its first init, as every machine does. It needs a channel
+# (GridFlags.REQUIRE_CHANNEL), connects on every side because the port has no placement facing to
+# narrow it, carries eight channels and is Transparent so it matches every cable colour.
+local _register() {
+    store: Store = me.get_store()
+    pos: BlockPos = me.block_pos()
+    centre: Vec3 = pos.center()
+    x: number = Math.floor(centre.x())
+    y: number = Math.floor(centre.y())
+    z: number = Math.floor(centre.z())
+    dim: string = me.level().dimension()
+    slot_plus_one: number = me.get_saved_number("node_slot")
+    slot: number = slot_plus_one - 1
+    if slot_plus_one == 0 {
+        slot = _claim_slot(store)
+        me.set_saved_number("node_slot", slot + 1)
+    }
+    store.set_list_number("nodes", slot, "alive", 1)
+    store.set_list_number("nodes", slot, "x", x)
+    store.set_list_number("nodes", slot, "y", y)
+    store.set_list_number("nodes", slot, "z", z)
+    store.set_list_text("nodes", slot, "dim", dim)
+    store.set_list_number("nodes", slot, "controller", 0)
+    store.set_list_number("nodes", slot, "require", 1)
+    store.set_list_number("nodes", slot, "colour", 16)
+    store.set_list_number("nodes", slot, "max_channels", 8)
+    store.set_list_number("nodes", slot, "sides", 63)
+    store.set_list_number("nodes", slot, "channels", 0)
+    store.set_list_number("nodes", slot, "active", 0)
+    store.set_list_number("nodes", slot, "cell_slots", 0)
+    store.set_list_number("nodes", slot, "cell_offset", 0)
+    store.set_number(_at_key(dim, x, y, z), slot + 1)
+    store.set_number("dirty", 1)
+}
+
+local _node_ready(store: Store) number {
+    pos: BlockPos = me.block_pos()
+    centre: Vec3 = pos.center()
+    x: number = Math.floor(centre.x())
+    y: number = Math.floor(centre.y())
+    z: number = Math.floor(centre.z())
+    present: Option[BlockEntity] = me.level().get_block_entity(x, y, z)
+    if not present.has() {
+        return -1
+    }
+    slot: number = me.get_saved_number("node_slot") - 1
+    if slot < 0 {
+        return -1
+    }
+    if store.get_list_number("nodes", slot, "loaded") == 0 {
+        store.set_number("dirty", 1)
+    }
+    store.set_list_number("nodes", slot, "loaded", 1)
+    store.set_number(_beat_key(slot), store.get_number("tick_no") + 1)
+    return slot
+}
+
+local _claim_slot(store: Store) number {
+    index: number = 0
+    count: number = store.list_size("nodes")
+    while index < count {
+        if store.get_list_number("nodes", index, "alive") == 0 {
+            return index
+        }
+        index = index + 1
+    }
+    slot: number = store.get_number("next_node")
+    store.set_number("next_node", slot + 1)
+    while store.list_size("nodes") <= slot {
+        store.list_append("nodes")
+    }
+    return slot
+}
+
+local _beat_key(slot: number) string {
+    return String.concat("beat/", String.from_number(slot))
+}
+
+local _idle_key(slot: number) string {
+    return String.concat("idle/", String.from_number(slot))
+}
+
+local _range_key(slot: number) string {
+    return String.concat("wireless_range/", String.from_number(slot))
+}
+
+local _at_key(dim: string, x: number, y: number, z: number) string {
+    key: string = String.concat("node/", dim)
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    return String.concat(key, String.from_number(z))
+}

@@ -1,14 +1,118 @@
-# ME Quantum Link Chamber (BlockQuantumLinkChamber): inert registration for wave one, so the recipes and the later
-# waves have a name to use. Its behaviour, GUI and renderer land in a later wave.
+# ME Quantum Link Chamber (BlockQuantumLinkChamber): AEGlassMaterial with AEBaseBlock's default
+# hardness 2.2, one slot for the quantum entangled singularity, and the shared quantum block entity.
+# It is the centre of the 3x3 bridge and its one grid node. The reference draws its energy particles
+# and opens its GUI from this block; both are a later wave, so the block keeps the plain box.
 export init(ctx: BlockInitContext) {
     ctx.set_material("glass")
     ctx.set_hardness(2.2)
+    ctx.set_block_entity(e"me_quantum_entity")
     ctx.set_inventory_size(1)
     ctx.set_shape()
 }
 
-# BlockQuantumLinkChamber: the boxes the reference's own class declares, made block-local.
+export on_break(world: Level, x: number, y: number, z: number) {
+    entity_opt: Option[BlockEntity] = world.get_block_entity(x, y, z)
+    if not entity_opt.has() {
+        return
+    }
+    entity: BlockEntity = entity_opt.unwrap()
+    store: Store = entity.get_store()
+    side: number = entity.get_saved_number("this_side")
+    if side != 0 {
+        key: string = String.concat("quantum_side/", String.from_number(side))
+        if store.list_size(key) > 0 {
+            store.remove(key)
+        }
+    }
+    slot_plus_one: number = entity.get_saved_number("node_slot")
+    if slot_plus_one != 0 {
+        slot: number = slot_plus_one - 1
+        store.set_list_number("nodes", slot, "alive", 0)
+        store.set_list_number("nodes", slot, "channels", 0)
+        store.set_list_number("nodes", slot, "active", 0)
+        store.set_list_text("nodes", slot, "grid", "")
+        store.remove(_at_key(world.dimension(), x, y, z))
+    }
+    plane: number = entity.get_saved_number("plane")
+    if plane >= 0 {
+        _clear_rings(world, entity, plane)
+    }
+    store.remove(_q_key(world.dimension(), x, y, z))
+    store.set_number("dirty", 1)
+}
+
+# Clears the eight rings of a bridge whose chamber is gone. The four edge rings get a neighbour
+# change and rescan, but a corner is diagonal to the chamber and would keep drawing as formed.
 export shape(ctx: ShapeContext, world: Level, x: number, y: number, z: number) {
-    ctx.add_collision_box(0.125, 0.125, 0.125, 0.875, 0.875, 0.875)
-    ctx.add_selection_box(0.125, 0.125, 0.125, 0.875, 0.875, 0.875)
+    one_pixel: number = 2.0 / 16.0
+    ctx.add_collision_box(one_pixel, one_pixel, one_pixel, 1.0 - one_pixel, 1.0 - one_pixel, 1.0 - one_pixel)
+    ctx.add_selection_box(one_pixel, one_pixel, one_pixel, 1.0 - one_pixel, 1.0 - one_pixel, 1.0 - one_pixel)
+}
+
+# A broken chamber leaves the bridge and the network at once. Its pair side is released, its node is
+# marked dead, its position rows are removed and the graph is marked dirty, so a remote cluster's
+# paired answer turns false and the ring blocks beside it rescan to unformed.
+local _clear_rings(world: Level, entity: BlockEntity, plane: number) {
+    cx: number = entity.get_saved_number("centre_x")
+    cy: number = entity.get_saved_number("centre_y")
+    cz: number = entity.get_saved_number("centre_z")
+    o1: number = -1
+    o2: number = -1
+    while o1 <= 1 {
+        o2 = -1
+        while o2 <= 1 {
+            if o1 != 0 or o2 != 0 {
+                px: number = cx
+                py: number = cy
+                pz: number = cz
+                if plane == 0 {
+                    py = cy + o1
+                    pz = cz + o2
+                } else if plane == 1 {
+                    px = cx + o1
+                    pz = cz + o2
+                } else {
+                    px = cx + o1
+                    py = cy + o2
+                }
+                ring_opt: Option[BlockEntity] = world.get_block_entity(px, py, pz)
+                if ring_opt.has() {
+                    ring: BlockEntity = ring_opt.unwrap()
+                    ring.set_saved_number("formed", 0)
+                    ring.set_saved_number("corner", 0)
+                    ring.set_saved_number("num", 0)
+                    ring.set_saved_number("constructed", -1)
+                    ring_store: Store = ring.get_store()
+                    key: string = _q_key(world.dimension(), px, py, pz)
+                    if ring_store.list_size(key) > 0 {
+                        ring_store.set_list_number(key, 0, "formed", 0)
+                        ring_store.set_list_number(key, 0, "corner", 0)
+                        ring_store.set_list_number(key, 0, "num", 0)
+                    }
+                }
+            }
+            o2 = o2 + 1
+        }
+        o1 = o1 + 1
+    }
+}
+
+local _q_key(dim: string, x: number, y: number, z: number) string {
+    key: string = String.concat("quantum/", dim)
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    return String.concat(key, String.from_number(z))
+}
+
+local _at_key(dim: string, x: number, y: number, z: number) string {
+    key: string = String.concat("node/", dim)
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    return String.concat(key, String.from_number(z))
 }

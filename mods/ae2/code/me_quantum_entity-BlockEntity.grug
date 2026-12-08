@@ -1,0 +1,504 @@
+# The Quantum Network Bridge's block entity (#2439), shared by the two blocks the reference gives one
+# tile, TileQuantumBridge: the eight ME Quantum Rings that form the frame and the ME Quantum Link
+# Chamber at its centre. A formed bridge is a 3x3 plane of nine blocks, exactly one axis thin, with
+# the link chamber fifth in the reference's nested x, y, z walk (QuantumCalculator.checkMultiblockScale
+# and verifyInternalStructure), so this file decides for every block whether it is part of one and
+# which of the nine positions it holds. The reference's flag byte is the position number, the corner
+# bit 16 for positions 1, 3, 7 and 9, -1 for an unformed block, and the network-write byte adds the
+# singularity bit 32 when slot 0 holds a stack and the powered bit 64 when the cluster is active
+# (TileQuantumBridge.onNetworkWriteEvent); the port keeps the position byte in saved state as
+# "constructed" and publishes the singularity and power facts in the store row.
+# The link chamber is the cluster's one grid node: TileQuantumBridge sets DENSE_CAPACITY and an idle
+# draw of 22, and the reference's cluster connects the network through its ring. The port registers
+# only the chamber, so the ring blocks are structure and state for the renderer; a cable joins the
+# bridge at the chamber, and that is a deviation recorded in the wave-4 pull request rather than a
+# claim that the ring carries the dense connection.
+# The singularity is read from slot 0's item data: EntitySingularity writes a freq when two
+# singularities are attuned, and QuantumCluster.updateStatus pairs two clusters by giving the first
+# -freq and the second freq. The port models the reference's locatable registry as the store row
+# "quantum_side/<n>", which holds the centre that registered the side, so two clusters with the same
+# frequencies find each other across the store without a shared object.
+export init(ctx: BlockEntityInitContext) {
+    me.set_saved_number("constructed", -1)
+    _recalc()
+    if me.get_saved_number("chamber") != 0 {
+        _register()
+    }
+}
+
+# A neighbour change is the reference's MBCalculator trigger: the structure is rescanned only when a
+# block beside it changes, so a stable bridge costs no world read on its ticks.
+export on_neighbor_change() {
+    _recalc()
+    if me.get_saved_number("chamber") != 0 {
+        _sync_sides()
+    }
+}
+
+export tick() {
+    chamber: bool = me.get_saved_number("chamber") != 0
+    if chamber and me.get_saved_number("formed") != 0 and not _plane_intact() {
+        _recalc()
+        _sync_sides()
+    }
+    formed: bool = me.get_saved_number("formed") != 0
+    if chamber {
+        store: Store = me.get_store()
+        slot: number = _node_ready(store)
+        if slot >= 0 {
+            store.set_number(_idle_key(slot), 22.0)
+        }
+        if formed {
+            _pair()
+        }
+    }
+    if formed {
+        _publish()
+    }
+}
+
+# Scans the three planes that could hold this block. Each plane fixes its thin axis, and this block
+# could stand at any of the nine positions, so every in-plane offset is tried as the centre and
+# _formed_at checks the whole nine. The first match wins and is saved; a block that belongs to no
+# plane is unformed, which is -1 for the reference.
+local _recalc() {
+    level: Level = me.level()
+    pos: BlockPos = me.block_pos()
+    middle: Vec3 = pos.center()
+    x: number = Math.floor(middle.x())
+    y: number = Math.floor(middle.y())
+    z: number = Math.floor(middle.z())
+    store: Store = me.get_store()
+    old_formed: number = me.get_saved_number("formed")
+    old_plane: number = me.get_saved_number("plane")
+    old_cx: number = me.get_saved_number("centre_x")
+    old_cy: number = me.get_saved_number("centre_y")
+    old_cz: number = me.get_saved_number("centre_z")
+    me.set_saved_number("chamber", 0)
+    if level.get_block(x, y, z) == "grug:me_quantum_link_chamber" {
+        me.set_saved_number("chamber", 1)
+    }
+    me.set_saved_number("formed", 0)
+    me.set_saved_number("corner", 0)
+    me.set_saved_number("num", 0)
+    me.set_saved_number("plane", -1)
+    me.set_saved_number("centre_x", x)
+    me.set_saved_number("centre_y", y)
+    me.set_saved_number("centre_z", z)
+    me.set_saved_number("constructed", -1)
+    o1: number = -1
+    o2: number = -1
+    # Plane 0 is thin along x: the outer in-plane axis is y, the inner is z.
+    while o1 <= 1 {
+        o2 = -1
+        while o2 <= 1 {
+            if _formed_at(level, x, y - o1, z - o2, 0) {
+                _found(x, y, z, x, y - o1, z - o2, 0, o1, o2)
+                _announce(store, x, y, z)
+                return
+            }
+            o2 = o2 + 1
+        }
+        o1 = o1 + 1
+    }
+    # Plane 1 is thin along y: the outer in-plane axis is x, the inner is z.
+    o1 = -1
+    while o1 <= 1 {
+        o2 = -1
+        while o2 <= 1 {
+            if _formed_at(level, x - o1, y, z - o2, 1) {
+                _found(x, y, z, x - o1, y, z - o2, 1, o1, o2)
+                _announce(store, x, y, z)
+                return
+            }
+            o2 = o2 + 1
+        }
+        o1 = o1 + 1
+    }
+    # Plane 2 is thin along z: the outer in-plane axis is x, the inner is y.
+    o1 = -1
+    while o1 <= 1 {
+        o2 = -1
+        while o2 <= 1 {
+            if _formed_at(level, x - o1, y - o2, z, 2) {
+                _found(x, y, z, x - o1, y - o2, z, 2, o1, o2)
+                _announce(store, x, y, z)
+                return
+            }
+            o2 = o2 + 1
+        }
+        o1 = o1 + 1
+    }
+    if me.get_saved_number("chamber") != 0 and old_formed != 0 and old_plane >= 0 {
+        _reset_rings(old_plane, old_cx, old_cy, old_cz)
+    }
+    _publish()
+}
+
+# The chamber verifies its plane every tick with nine block reads, because a break at a corner is
+# diagonal to the chamber and sends it no neighbour change; the reference learns it through the
+# cluster object the broken tile belongs to, which a store has no equivalent for.
+local _plane_intact() bool {
+    plane: number = me.get_saved_number("plane")
+    if plane < 0 {
+        return false
+    }
+    return _formed_at(me.level(), me.get_saved_number("centre_x"), me.get_saved_number("centre_y"), me.get_saved_number("centre_z"), plane)
+}
+
+# Clears the eight rings of a bridge that has broken. A ring that got no neighbour change, as the
+# corner opposite a broken corner does not, would otherwise keep drawing itself as formed.
+local _reset_rings(plane: number, cx: number, cy: number, cz: number) {
+    dim: string = me.level().dimension()
+    o1: number = -1
+    o2: number = -1
+    while o1 <= 1 {
+        o2 = -1
+        while o2 <= 1 {
+            if o1 != 0 or o2 != 0 {
+                px: number = cx
+                py: number = cy
+                pz: number = cz
+                if plane == 0 {
+                    py = cy + o1
+                    pz = cz + o2
+                } else if plane == 1 {
+                    px = cx + o1
+                    pz = cz + o2
+                } else {
+                    px = cx + o1
+                    py = cy + o2
+                }
+                entity: Option[BlockEntity] = me.level().get_block_entity(px, py, pz)
+                if entity.has() {
+                    ring: BlockEntity = entity.unwrap()
+                    ring.set_saved_number("formed", 0)
+                    ring.set_saved_number("corner", 0)
+                    ring.set_saved_number("num", 0)
+                    ring.set_saved_number("constructed", -1)
+                    self_store: Store = ring.get_store()
+                    key: string = _q_key(dim, px, py, pz)
+                    if self_store.list_size(key) > 0 {
+                        self_store.set_list_number(key, 0, "formed", 0)
+                        self_store.set_list_number(key, 0, "corner", 0)
+                        self_store.set_list_number(key, 0, "num", 0)
+                    }
+                }
+            }
+            o2 = o2 + 1
+        }
+        o1 = o1 + 1
+    }
+}
+
+# Whether the 3x3 plane whose centre is (cx, cy, cz) and whose thin axis is plane is a bridge: the
+# centre is the link chamber and the eight blocks around it are quantum rings.
+local _formed_at(level: Level, cx: number, cy: number, cz: number, plane: number) bool {
+    o1: number = -1
+    while o1 <= 1 {
+        o2: number = -1
+        while o2 <= 1 {
+            block: string = ""
+            if plane == 0 {
+                block = level.get_block(cx, cy + o1, cz + o2)
+            } else if plane == 1 {
+                block = level.get_block(cx + o1, cy, cz + o2)
+            } else {
+                block = level.get_block(cx + o1, cy + o2, cz)
+            }
+            if o1 == 0 and o2 == 0 {
+                if block != "grug:me_quantum_link_chamber" {
+                    return false
+                }
+            } else {
+                if block != "grug:me_quantum_ring" {
+                    return false
+                }
+            }
+            o2 = o2 + 1
+        }
+        o1 = o1 + 1
+    }
+    return true
+}
+
+# Records that this block is in a formed bridge. num is the reference's position number, 1 to 9 in
+# the nested walk with the centre at 5, and the corner bit 16 joins the four positions 1, 3, 7 and 9.
+local _found(x: number, y: number, z: number, cx: number, cy: number, cz: number, plane: number, o1: number, o2: number) {
+    num: number = (o1 + 1) * 3 + (o2 + 1) + 1
+    me.set_saved_number("formed", 1)
+    me.set_saved_number("num", num)
+    me.set_saved_number("plane", plane)
+    me.set_saved_number("centre_x", cx)
+    me.set_saved_number("centre_y", cy)
+    me.set_saved_number("centre_z", cz)
+    if cx == x and cy == y and cz == z {
+        me.set_saved_number("constructed", 5)
+    } else if o1 != 0 and o2 != 0 {
+        me.set_saved_number("corner", 1)
+        me.set_saved_number("constructed", 16 + num)
+    } else {
+        me.set_saved_number("constructed", num)
+    }
+}
+
+# A formation change moves the node in or out of the graph, so the root is asked to rebuild. The
+# chamber's valid sides are all six once formed, which is what lets a cable reach it.
+local _announce(store: Store, x: number, y: number, z: number) {
+    store.set_number("dirty", 1)
+    if me.get_saved_number("chamber") != 0 {
+        slot: number = me.get_saved_number("node_slot") - 1
+        if slot >= 0 {
+            if me.get_saved_number("formed") != 0 {
+                store.set_list_number("nodes", slot, "sides", 63)
+            } else {
+                store.set_list_number("nodes", slot, "sides", 0)
+            }
+        }
+    }
+    _publish()
+}
+
+# The row a test and the renderer read. A ring carries its position byte; the chamber carries the two
+# pair sides and whether its singularity is loaded.
+local _publish() {
+    store: Store = me.get_store()
+    pos: BlockPos = me.block_pos()
+    middle: Vec3 = pos.center()
+    x: number = Math.floor(middle.x())
+    y: number = Math.floor(middle.y())
+    z: number = Math.floor(middle.z())
+    key: string = _q_key(me.level().dimension(), x, y, z)
+    if store.list_size(key) == 0 {
+        store.list_append(key)
+    }
+    store.set_list_number(key, 0, "formed", me.get_saved_number("formed"))
+    store.set_list_number(key, 0, "centre", me.get_saved_number("chamber"))
+    store.set_list_number(key, 0, "corner", me.get_saved_number("corner"))
+    store.set_list_number(key, 0, "num", me.get_saved_number("num"))
+    store.set_list_number(key, 0, "this_side", me.get_saved_number("this_side"))
+    store.set_list_number(key, 0, "other_side", me.get_saved_number("other_side"))
+    store.set_list_number(key, 0, "has_singularity", me.get_saved_number("has_singularity"))
+    if me.get_saved_number("chamber") != 0 and me.get_saved_number("formed") != 0 {
+        store.set_list_number(key, 0, "paired", _paired())
+    } else {
+        store.set_list_number(key, 0, "paired", 0)
+    }
+}
+
+local _paired() number {
+    other: number = me.get_saved_number("other_side")
+    if other == 0 {
+        return 0
+    }
+    key: string = _side_key(other)
+    if me.get_store().list_size(key) == 0 {
+        return 0
+    }
+    pos: BlockPos = me.block_pos()
+    middle: Vec3 = pos.center()
+    mine: string = _q_key(me.level().dimension(), Math.floor(middle.x()), Math.floor(middle.y()), Math.floor(middle.z()))
+    if me.get_store().get_list_text(key, 0, "centre") == mine {
+        return 0
+    }
+    return 1
+}
+
+# QuantumCluster.updateStatus: the first cluster to hold a frequency takes -freq and points at freq,
+# the second finds -freq taken and takes freq, so each points at the other. A singularity removed
+# releases the side, and a changed frequency releases the old pair before taking a new one.
+local _pair() {
+    store: Store = me.get_store()
+    pos: BlockPos = me.block_pos()
+    middle: Vec3 = pos.center()
+    x: number = Math.floor(middle.x())
+    y: number = Math.floor(middle.y())
+    z: number = Math.floor(middle.z())
+    mine: string = _q_key(me.level().dimension(), x, y, z)
+    qe: number = 0
+    stack: Option[ItemStack] = me.get_item_stack_in_slot(0)
+    me.set_saved_number("has_singularity", 0)
+    if stack.has() {
+        me.set_saved_number("has_singularity", 1)
+        bag: Store = stack.unwrap().get_data()
+        qe = bag.get_number("freq")
+    }
+    this_side: number = me.get_saved_number("this_side")
+    other_side: number = me.get_saved_number("other_side")
+    if this_side != qe and this_side != -qe {
+        if qe != 0 {
+            if this_side != 0 {
+                _unregister(this_side, mine)
+            }
+            if _can_use(-qe, mine) {
+                other_side = qe
+                this_side = -qe
+            } else if _can_use(qe, mine) {
+                this_side = qe
+                other_side = -qe
+            } else {
+                this_side = 0
+                other_side = 0
+            }
+            if this_side != 0 {
+                _register_side(this_side, mine)
+            }
+        } else {
+            _unregister(this_side, mine)
+            this_side = 0
+            other_side = 0
+        }
+    }
+    me.set_saved_number("this_side", this_side)
+    me.set_saved_number("other_side", other_side)
+}
+
+local _can_use(side: number, mine: string) bool {
+    key: string = _side_key(side)
+    if me.get_store().list_size(key) == 0 {
+        return true
+    }
+    return me.get_store().get_list_text(key, 0, "centre") == mine
+}
+
+local _register_side(side: number, mine: string) {
+    key: string = _side_key(side)
+    if me.get_store().list_size(key) == 0 {
+        me.get_store().list_append(key)
+    }
+    me.get_store().set_list_text(key, 0, "centre", mine)
+}
+
+local _unregister(side: number, mine: string) {
+    if side == 0 {
+        return
+    }
+    key: string = _side_key(side)
+    if me.get_store().list_size(key) > 0 and me.get_store().get_list_text(key, 0, "centre") == mine {
+        me.get_store().remove(key)
+    }
+}
+
+# The chamber joins the node table, as every machine does. It claims a slot on its first init and
+# reuses it after that, needs a channel and carries a dense thirty-two.
+local _register() {
+    store: Store = me.get_store()
+    pos: BlockPos = me.block_pos()
+    middle: Vec3 = pos.center()
+    x: number = Math.floor(middle.x())
+    y: number = Math.floor(middle.y())
+    z: number = Math.floor(middle.z())
+    dim: string = me.level().dimension()
+    slot_plus_one: number = me.get_saved_number("node_slot")
+    slot: number = slot_plus_one - 1
+    if slot_plus_one == 0 {
+        slot = _claim_slot(store)
+        me.set_saved_number("node_slot", slot + 1)
+    }
+    sides: number = 0
+    if me.get_saved_number("formed") != 0 {
+        sides = 63
+    }
+    store.set_list_number("nodes", slot, "alive", 1)
+    store.set_list_number("nodes", slot, "x", x)
+    store.set_list_number("nodes", slot, "y", y)
+    store.set_list_number("nodes", slot, "z", z)
+    store.set_list_text("nodes", slot, "dim", dim)
+    store.set_list_number("nodes", slot, "controller", 0)
+    store.set_list_number("nodes", slot, "require", 1)
+    store.set_list_number("nodes", slot, "colour", 16)
+    store.set_list_number("nodes", slot, "max_channels", 32)
+    store.set_list_number("nodes", slot, "sides", sides)
+    store.set_list_number("nodes", slot, "channels", 0)
+    store.set_list_number("nodes", slot, "active", 0)
+    store.set_list_number("nodes", slot, "cell_slots", 0)
+    store.set_list_number("nodes", slot, "cell_offset", 0)
+    store.set_number(_at_key(dim, x, y, z), slot + 1)
+    store.set_number("dirty", 1)
+}
+
+local _sync_sides() {
+    if me.get_saved_number("chamber") == 0 {
+        return
+    }
+    slot: number = me.get_saved_number("node_slot") - 1
+    if slot < 0 {
+        return
+    }
+    sides: number = 0
+    if me.get_saved_number("formed") != 0 {
+        sides = 63
+    }
+    me.get_store().set_list_number("nodes", slot, "sides", sides)
+}
+
+local _node_ready(store: Store) number {
+    pos: BlockPos = me.block_pos()
+    middle: Vec3 = pos.center()
+    x: number = Math.floor(middle.x())
+    y: number = Math.floor(middle.y())
+    z: number = Math.floor(middle.z())
+    present: Option[BlockEntity] = me.level().get_block_entity(x, y, z)
+    if not present.has() {
+        return -1
+    }
+    slot: number = me.get_saved_number("node_slot") - 1
+    if slot < 0 {
+        return -1
+    }
+    if store.get_list_number("nodes", slot, "loaded") == 0 {
+        store.set_number("dirty", 1)
+    }
+    store.set_list_number("nodes", slot, "loaded", 1)
+    store.set_number(_beat_key(slot), store.get_number("tick_no") + 1)
+    return slot
+}
+
+local _claim_slot(store: Store) number {
+    index: number = 0
+    count: number = store.list_size("nodes")
+    while index < count {
+        if store.get_list_number("nodes", index, "alive") == 0 {
+            return index
+        }
+        index = index + 1
+    }
+    slot: number = store.get_number("next_node")
+    store.set_number("next_node", slot + 1)
+    while store.list_size("nodes") <= slot {
+        store.list_append("nodes")
+    }
+    return slot
+}
+
+local _beat_key(slot: number) string {
+    return String.concat("beat/", String.from_number(slot))
+}
+
+local _idle_key(slot: number) string {
+    return String.concat("idle/", String.from_number(slot))
+}
+
+local _side_key(side: number) string {
+    return String.concat("quantum_side/", String.from_number(side))
+}
+
+local _q_key(dim: string, x: number, y: number, z: number) string {
+    key: string = String.concat("quantum/", dim)
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    return String.concat(key, String.from_number(z))
+}
+
+local _at_key(dim: string, x: number, y: number, z: number) string {
+    key: string = String.concat("node/", dim)
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    return String.concat(key, String.from_number(z))
+}
