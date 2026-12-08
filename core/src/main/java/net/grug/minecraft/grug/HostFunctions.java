@@ -1769,6 +1769,23 @@ public class HostFunctions {
         return (double) GrugTestState.currentTestTick;
     }
 
+    /**
+     * Test only: the upper case character code of the default key another mod declares for one of
+     * its bindings, which is the value the host's own press path compares a pressed key with. A
+     * test that observes another mod's default key press can therefore pin its premise instead of
+     * relying on that mod's about.json staying unchanged (#1987). An absent mod, an absent binding
+     * and a binding declared without a {@code default_key} all answer 0, because no letter or digit
+     * has that code.
+     */
+    public static double TestTickContext_declared_binding_key(
+            long contextId, String mod, String id) {
+        if (!requireTickContext("TestTickContext.declared_binding_key", contextId)) return 0.0;
+        GrugMetadata.Key key = GrugMetadata.forCallerMod(mod).key(id);
+        if (key == null) return 0.0;
+        int code = key.code();
+        return GrugWorldKeys.tracked(code) ? (double) code : 0.0;
+    }
+
     public static double TestTickContext_elapsed_millis(long contextId) {
         if (!requireTickContext("TestTickContext.elapsed_millis", contextId)) return 0.0;
         return GrugTestState.elapsedTestMilliseconds();

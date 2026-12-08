@@ -1,0 +1,18 @@
+# Covers TestTickContext.declared_binding_key, which answers the upper case character code of the
+# default key a named mod declares for one of its bindings in its about.json (#1987). The value is
+# the one the host's own press path compares a pressed key with, so
+# press_world_key_only_own_mod-Test.grug can pin that Build Guide's open_screen is still B, the key
+# whose leaked press would open its screen there, instead of trusting a declaration in another
+# file. The arms are a binding of this mod with a default, a binding of another mod with a default,
+# a binding declared without a default_key (which the host registers with the version's unbound
+# key, so its internal -1 must not leak out), an id the mod does not declare, and a mod the mods
+# directory does not hold. 0 is the answer for every absent case because no letter or digit has that
+# code, so it cannot be confused with a real default. The call reads the declaration and changes
+# nothing.
+export tick(ctx: TestTickContext) {
+    ctx.assert(ctx.declared_binding_key("coverage", "coverage_toggle") == 66, "coverage_toggle declares B, which is 66.")
+    ctx.assert(ctx.declared_binding_key("buildguide", "open_screen") == 66, "Build Guide's open_screen declares B, which is 66.")
+    ctx.assert(ctx.declared_binding_key("coverage", "coverage_unbound") == 0, "A binding declared without a default_key answers 0.")
+    ctx.assert(ctx.declared_binding_key("coverage", "no_such_binding") == 0, "An id the mod does not declare answers 0.")
+    ctx.assert(ctx.declared_binding_key("no_such_mod", "open_screen") == 0, "A mod the mods directory does not hold answers 0.")
+}
