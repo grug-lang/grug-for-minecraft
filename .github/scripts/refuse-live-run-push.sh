@@ -16,11 +16,17 @@ cannot be created, and the main worktree's link resolves through a checkout that
 set core.hooksPath to the scripts directory either: the repository installs pre-commit's own hooks
 in the shared directory, and pointing hooksPath elsewhere silently disables them.
 
+The branch is the remote branch each refspec names, not the checked-out one: a push from a checkout
+of `main` can write another branch, and checking `main`'s runs would miss a live run on the branch it
+writes and let the push supersede it. A ref that is not a branch, a tag, or a delete (a local sha of
+zeros) writes no branch and is allowed, and a push that names no refspec at all falls back to the
+checked-out branch, so running the hook by hand still checks something.
+
 A push is allowed when the branch is detached, when it has no Build run, when the only live runs
 belong to another workflow (Pre-commit is seconds long and is not what the concurrency cancels),
 and when gh cannot answer (no network, a spent quota, no gh), which warns instead: the guard must
-never be the reason work stops. A refusal names the run, says how to watch it, and says that
-`git push --no-verify` is for a run that hung or a supersession the pusher accepts.
+never be the reason work stops. A refusal names the branch and the run, says how to watch it, and
+says that `git push --no-verify` is for a run that hung or a supersession the pusher accepts.
 """
 
 import json
@@ -36,11 +42,14 @@ class GuardUnavailable(Exception):
     """gh could not answer, so the guard has no opinion about this push."""
 
 
-def refusal(runs: list) -> str:
+def refusal(runs: list, branch: str = "") -> str:
     """The refusal for a branch's runs, or "" when the push may go ahead.
 
-    Pure: the runs are dicts as `gh run list --json` returns them, so a test needs no network.
+    Pure: the runs are dicts as `gh run list --json` returns them, so a test needs no network. The
+    branch is the one the message names, and an empty one reads as "this branch" for a caller that
+    has only one.
     """
+    target = f"branch {branch}" if branch else "this branch"
     for run in runs:
         if run["workflowName"] != BUILD_WORKFLOW:
             continue
@@ -48,13 +57,37 @@ def refusal(runs: list) -> str:
             continue
         run_id = run["databaseId"]
         return (
-            f"A {BUILD_WORKFLOW} run for this branch is {run['status']}: run {run_id} "
+            f"A {BUILD_WORKFLOW} run for {target} is {run['status']}: run {run_id} "
             f"{run['url']}\n"
             f"Pushing now supersedes it. Watch it with "
             f".github/scripts/watch-run.sh {run_id}, or push with `git push --no-verify` if that "
             f"run hung or you accept the supersession."
         )
     return ""
+
+
+def pushed_branches(lines: list) -> list:
+    """The branches a push writes, from pre-push's refspec lines, in order and without repeats.
+
+    git gives four whitespace-separated fields per ref: local ref, local sha, remote ref and remote
+    sha. A delete has a local sha of zeros and a tag's remote ref is outside `refs/heads/`, so
+    neither names a branch whose run a push could supersede. Pure, so its cases need no repository.
+    """
+    branches = []
+    for line in lines:
+        fields = line.split()
+        if len(fields) < 4:
+            continue
+        local_sha, remote_ref = fields[1], fields[2]
+        if local_sha == "0" * 40:
+            continue
+        prefix = "refs/heads/"
+        if not remote_ref.startswith(prefix):
+            continue
+        branch = remote_ref[len(prefix) :]
+        if branch and branch not in branches:
+            branches.append(branch)
+    return branches
 
 
 def current_branch() -> str:
@@ -110,19 +143,37 @@ def branch_runs(branch: str) -> list:
         raise GuardUnavailable(f"gh run list did not answer with JSON: {error}") from error
 
 
-def main() -> int:
-    branch = current_branch()
-    if not branch:
-        return 0
+def refspec_lines() -> list:
+    """The refspec lines pre-push wrote on stdin, or [] when there is no pipe to read.
+
+    A hook gets a pipe; a hand run gets a terminal, and reading that would wait for input. A closed
+    stdin reads as empty, which falls back to the checked-out branch like a hand run.
+    """
     try:
-        runs = branch_runs(branch)
-    except GuardUnavailable as error:
-        print(f"pre-push: {error}; allowing the push.", file=sys.stderr)
-        return 0
-    message = refusal(runs)
-    if message:
-        print(message, file=sys.stderr)
-        return 1
+        if sys.stdin is None or sys.stdin.isatty():
+            return []
+        return sys.stdin.read().splitlines()
+    except (OSError, ValueError):
+        return []
+
+
+def main() -> int:
+    lines = refspec_lines()
+    if lines:
+        branches = pushed_branches(lines)
+    else:
+        branch = current_branch()
+        branches = [branch] if branch else []
+    for branch in branches:
+        try:
+            runs = branch_runs(branch)
+        except GuardUnavailable as error:
+            print(f"pre-push: {error}; allowing the push to {branch}.", file=sys.stderr)
+            continue
+        message = refusal(runs, branch)
+        if message:
+            print(message, file=sys.stderr)
+            return 1
     return 0
 
 

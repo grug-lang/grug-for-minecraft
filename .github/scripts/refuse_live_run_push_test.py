@@ -84,6 +84,70 @@ class RefusalTest(unittest.TestCase):
         runs = [build(109, "completed", "success"), build(110, "queued")]
         self.assertIn("110", guard.refusal(runs))
 
+    def test_the_branch_is_named_when_the_caller_has_one(self):
+        message = guard.refusal([build(114, "queued")], "feature")
+        self.assertIn("branch feature", message)
+        self.assertNotIn("this branch", message)
+
+
+class PushedBranchesTest(unittest.TestCase):
+    SHA = "a" * 40
+    ZERO = "0" * 40
+
+    def test_a_push_names_its_remote_branch(self):
+        lines = [f"refs/heads/feature {self.SHA} refs/heads/feature {self.ZERO}"]
+        self.assertEqual(guard.pushed_branches(lines), ["feature"])
+
+    def test_a_local_head_push_names_the_remote_branch(self):
+        lines = [f"HEAD {self.SHA} refs/heads/feature {self.ZERO}"]
+        self.assertEqual(guard.pushed_branches(lines), ["feature"])
+
+    def test_a_delete_writes_no_branch(self):
+        lines = [f"(delete) {self.ZERO} refs/heads/gone {self.SHA}"]
+        self.assertEqual(guard.pushed_branches(lines), [])
+
+    def test_a_tag_or_a_non_branch_ref_is_ignored(self):
+        lines = [
+            f"refs/tags/v1 {self.SHA} refs/tags/v1 {self.ZERO}",
+            f"refs/heads/a {self.SHA} refs/notes/commits {self.ZERO}",
+        ]
+        self.assertEqual(guard.pushed_branches(lines), [])
+
+    def test_order_is_kept_and_repeats_are_dropped(self):
+        lines = [
+            f"refs/heads/b {self.SHA} refs/heads/b {self.ZERO}",
+            f"refs/heads/a {self.SHA} refs/heads/a {self.ZERO}",
+            f"refs/heads/b {self.SHA} refs/heads/b {self.ZERO}",
+        ]
+        self.assertEqual(guard.pushed_branches(lines), ["b", "a"])
+
+    def test_a_malformed_line_is_ignored(self):
+        self.assertEqual(guard.pushed_branches(["refs/heads/a"]), [])
+
+
+class RefspecLinesTest(unittest.TestCase):
+    def test_a_pipe_is_read(self):
+        stdin = io.StringIO("refs/heads/a a refs/heads/a 0\nrefs/heads/b b refs/heads/b 0\n")
+        with mock.patch.object(guard.sys, "stdin", stdin):
+            self.assertEqual(len(guard.refspec_lines()), 2)
+
+    def test_a_terminal_is_not_read(self):
+        stdin = mock.Mock()
+        stdin.isatty.return_value = True
+        with mock.patch.object(guard.sys, "stdin", stdin):
+            self.assertEqual(guard.refspec_lines(), [])
+        stdin.read.assert_not_called()
+
+    def test_a_missing_stdin_reads_as_empty(self):
+        with mock.patch.object(guard.sys, "stdin", None):
+            self.assertEqual(guard.refspec_lines(), [])
+
+    def test_a_closed_stdin_reads_as_empty(self):
+        stdin = io.StringIO()
+        stdin.close()
+        with mock.patch.object(guard.sys, "stdin", stdin):
+            self.assertEqual(guard.refspec_lines(), [])
+
 
 class BranchRunsTest(unittest.TestCase):
     def run_gh(self, **answer):
@@ -132,14 +196,95 @@ class MainTest(unittest.TestCase):
         """Runs main() with the git and gh calls patched; returns (exit code, stderr)."""
         stderr = io.StringIO()
         with contextlib.redirect_stderr(stderr):
-            with mock.patch.object(guard, "current_branch", return_value=branch):
-                if error is not None:
-                    gh = mock.patch.object(guard, "branch_runs", side_effect=error)
-                else:
-                    gh = mock.patch.object(guard, "branch_runs", return_value=runs)
-                with gh:
-                    code = guard.main()
+            with mock.patch.object(guard, "refspec_lines", return_value=[]):
+                with mock.patch.object(guard, "current_branch", return_value=branch):
+                    if error is not None:
+                        gh = mock.patch.object(guard, "branch_runs", side_effect=error)
+                    else:
+                        gh = mock.patch.object(guard, "branch_runs", return_value=runs)
+                    with gh:
+                        code = guard.main()
         return code, stderr.getvalue()
+
+    def main_with_refspecs(self, refspecs, by_branch, current="main"):
+        """Runs main() with stdin refspecs patched; returns (exit code, stderr, gh mock, branch mock)."""
+        stderr = io.StringIO()
+
+        def answer(branch):
+            if isinstance(by_branch[branch], Exception):
+                raise by_branch[branch]
+            return by_branch[branch]
+
+        with contextlib.redirect_stderr(stderr):
+            with mock.patch.object(guard, "refspec_lines", return_value=refspecs):
+                with mock.patch.object(guard, "current_branch", return_value=current) as branch:
+                    with mock.patch.object(guard, "branch_runs", side_effect=answer) as runs:
+                        code = guard.main()
+        return code, stderr.getvalue(), runs, branch
+
+    def test_a_push_checks_the_branch_it_writes_not_the_checkout(self):
+        refspecs = [f"refs/heads/feature {'a' * 40} refs/heads/feature {'0' * 40}"]
+        code, stderr, runs, branch = self.main_with_refspecs(
+            refspecs, {"feature": [build(115, "in_progress")]}, current="main"
+        )
+        self.assertEqual(code, 1)
+        self.assertIn("feature", stderr)
+        self.assertIn("115", stderr)
+        runs.assert_called_once_with("feature")
+        branch.assert_not_called()
+
+    def test_a_delete_allows_without_asking_gh(self):
+        refspecs = [f"(delete) {'0' * 40} refs/heads/gone {'a' * 40}"]
+        code, stderr, runs, _branch = self.main_with_refspecs(refspecs, {})
+        self.assertEqual(code, 0)
+        self.assertEqual(stderr, "")
+        runs.assert_not_called()
+
+    def test_a_tag_only_push_allows_without_asking_gh(self):
+        refspecs = [f"refs/tags/v1 {'a' * 40} refs/tags/v1 {'0' * 40}"]
+        code, stderr, runs, _branch = self.main_with_refspecs(refspecs, {})
+        self.assertEqual(code, 0)
+        self.assertEqual(stderr, "")
+        runs.assert_not_called()
+
+    def test_every_pushed_branch_is_checked_in_order_until_one_refuses(self):
+        refspecs = [
+            f"refs/heads/clean {'a' * 40} refs/heads/clean {'0' * 40}",
+            f"refs/heads/live {'a' * 40} refs/heads/live {'0' * 40}",
+            f"refs/heads/later {'a' * 40} refs/heads/later {'0' * 40}",
+        ]
+        code, stderr, runs, _branch = self.main_with_refspecs(
+            refspecs,
+            {"clean": [build(116, "completed", "success")], "live": [build(117, "queued")]},
+        )
+        self.assertEqual(code, 1)
+        self.assertIn("branch live", stderr)
+        self.assertIn("117", stderr)
+        self.assertEqual([call.args[0] for call in runs.call_args_list], ["clean", "live"])
+
+    def test_a_gh_failure_on_one_branch_warns_and_still_checks_the_next(self):
+        refspecs = [
+            f"refs/heads/a {'a' * 40} refs/heads/a {'0' * 40}",
+            f"refs/heads/b {'a' * 40} refs/heads/b {'0' * 40}",
+        ]
+        code, stderr, _runs, _branch = self.main_with_refspecs(
+            refspecs,
+            {
+                "a": guard.GuardUnavailable("gh run list failed: HTTP 403"),
+                "b": [build(118, "in_progress")],
+            },
+        )
+        self.assertEqual(code, 1)
+        self.assertIn("allowing the push to a", stderr)
+        self.assertIn("118", stderr)
+
+    def test_a_gh_failure_on_the_only_branch_allows_with_a_warning(self):
+        refspecs = [f"refs/heads/a {'a' * 40} refs/heads/a {'0' * 40}"]
+        code, stderr, _runs, _branch = self.main_with_refspecs(
+            refspecs, {"a": guard.GuardUnavailable("gh run list failed: HTTP 403")}
+        )
+        self.assertEqual(code, 0)
+        self.assertIn("allowing the push to a", stderr)
 
     def test_a_live_build_exits_one_with_the_message(self):
         code, stderr = self.main_with("branch", runs=[build(112, "in_progress")])
