@@ -1,0 +1,363 @@
+# Covers the arm BuildCraft 2.2.14's quarry works its box with, as EntityMechanicalArm and
+# RenderEntityBlock draw it: three drill bars and a head, each an EntityBlock the entity renderer
+# draws one unit cube at a time, in texture 33 for the bars and 42 for the head.
+# TileQuarry.createArm hangs the arm from the box's first corner, 0.75 in from both sides, at the
+# box's top layer plus a quarter; the head starts two blocks below, so the constructor's head is
+# (xMin + 0.75, tile y + sizeY - 3 + 0.25, zMin + 0.75). The x bar runs from xMin + 0.75 to that
+# plus sizeX - 2 + 0.5 at the head's z plus 0.25, the z bar from zMin + 0.75 to that plus
+# sizeZ - 2 + 0.5 at the head's x plus 0.25, the y bar joins the head to the base, and the head is
+# 0.2 by 1 by 0.2. EntityMechanicalArm.updatePosition moves only the x bar's z, the y bar's x, y and
+# length, the z bar's x, and the head, so both long bars keep the constructor's corner on one end.
+# The reference's arm stays where the constructor put it unless the quarry gives it a target and
+# energy, and this fixture gives it neither: the interior is air, so findTarget finds nothing to
+# mine there and the provider's doWork never runs with an empty store.
+# The fixture stands the quarry beside a complete 5 by 5 by 5 frame wireframe, so the builder is
+# done on the first tick and makes the arm. The three middle cells of the near top edge are removed
+# afterwards, because they stand between the camera and the x bar and the reference's own renderer
+# draws them over it; they are removed only once the arm exists, since a builder that saw the gap
+# would place frames again instead of making the arm. The two end cells and the corner columns stay,
+# and clip the x bar's ends the same way on both sides.
+# The reference's arm is four entities on the client, made from the tile update packet or by
+# postPacketHandling, so no grug saved number carries it: the reference branch waits a fixed two
+# seconds of game time for the packet, as the clock and tube waits do, while the port waits on the
+# client copy's own saved numbers. The port draws the same boxes from the quarry's frame pass in
+# block-local coordinates, so the screenshot is the assertion.
+# The camera looks along +z with yaw 0, level with the head's upper half, four and a half blocks from
+# the box's near face, against a stone wall two blocks behind the box. The crop holds the three bars
+# and the head with room to spare and ends above the row 606 the hearts start on.
+
+quarry: Option[BlockEntity] = Option.new()
+
+# How many ticks have passed since the clock was pinned, and since the arm's first tick.
+clock_ticks: number = 0
+arm_ticks: number = 0
+
+# Whether the room and the scene have been built yet, and the arm has reached the client.
+built: bool = false
+arm_ready: bool = false
+
+# The waits before the capture, as tank_column-Test.grug explains them. See _ready.
+settled_ticks: number = 0
+remeshed: bool = false
+
+# The camera's cell, the initial feet, the box's bottom layer and the quarry's cell.
+px: number = 0
+pz: number = 0
+feet: number = 0
+by: number = 0
+
+export init(ctx: TestInitContext) {
+    # Forty clock ticks, the arm's packet, and the settle waits after it pass the default 200.
+    ctx.set_max_ticks(900)
+}
+
+export tick(ctx: TestTickContext) {
+    if ctx.current_tick() == 0 {
+        _pin_clock(ctx)
+        ctx.not_done()
+        return
+    }
+
+    if not built {
+        clock_ticks = clock_ticks + 1
+        if clock_ticks < 40 {
+            ctx.not_done()
+            return
+        }
+        _setup(ctx)
+        built = true
+        ctx.not_done()
+        return
+    }
+
+    if not arm_ready {
+        arm_ticks = arm_ticks + 1
+        ctx.assert(arm_ticks < 200, "The arm's numbers should reach the client's copy of the quarry.")
+        if not _arm_in_world(ctx) {
+            ctx.not_done()
+            return
+        }
+        arm_ready = true
+        _prepare_capture(ctx)
+        ctx.not_done()
+        return
+    }
+
+    if not _ready(ctx) {
+        ctx.not_done()
+        return
+    }
+
+    ctx.assert(quarry.has(), "The quarry should have a block entity.")
+    # The three bars, the head and the frame's own columns against the wall. Pixel-exact: the arm's
+    # boxes are the shape, the texture and the per-cube light this test exists to compare with the
+    # reference's live capture.
+    ctx.screenshot().equals(r"screenshots/quarry_arm", 455, 230, 825, 505)
+}
+
+# Sets the level's clock to noon. It is set on the first tick, and the scene is built only after the
+# 40 ticks the time packet needs, so a client that is not the simulated side has the hour the capture
+# is drawn with by the time anything the capture shows is placed.
+local _pin_clock(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    level.set_time(6000)
+    ctx.assert(level.get_time() == 6000, "The clock should read back as noon after set_time(6000).")
+}
+
+local _setup(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+
+    # The room has to hold the box, its wall and the camera's stand block, and it is asked for before
+    # anything goes in so its clearing cannot take the fixture out again.
+    ctx.set_box_radius(10)
+
+    # The origin is the camera lifted by three and the eye is 1.62 above the feet, so the initial
+    # feet are four blocks under the origin's own floor.
+    px = Math.floor(origin.x())
+    pz = Math.floor(origin.z())
+    feet = Math.floor(origin.y()) - 4
+    # The arm's base sits a quarter above the box's top layer, and the box's top is the camera's eye
+    # less 0.62, so the bars straddle the frame's middle.
+    by = feet + 2
+
+    # The box's blueprint, complete, so findNextBlock finds nothing left and the quarry makes its arm
+    # instead of placing a frame.
+    _frame(level, px - 2, by, pz - 2, 5)
+
+    # The quarry stands two blocks west of the box, outside it, where the reference's own fixtures
+    # keep it: the arm's corner is the box's, not the quarry's.
+    level.place_block(px - 4, by, pz, _quarry_block())
+    placed: Option[BlockEntity] = level.get_block_entity(px - 4, by, pz)
+    ctx.assert(placed.has(), "The quarry should have a block entity.")
+    quarry.set(placed.unwrap())
+
+    # The box is staged the way each side owns it: the reference's tile reads a "box" compound from
+    # its NBT, and the port's saved numbers are its box. The load replaces the block entity with one
+    # loaded from that NBT, so the first tick derives the builder from a box that was read back, not
+    # from one the fixture set on the tile.
+    if me.is_reference() {
+        _stage_reference_box(ctx)
+    } else {
+        _stage_port_box(ctx)
+    }
+
+    loaded: Option[BlockEntity] = level.get_block_entity(px - 4, by, pz)
+    ctx.assert(loaded.has(), "The quarry should have a block entity after its NBT was loaded.")
+    quarry.set(loaded.unwrap())
+
+    # The first tick: the builder is done, so TileQuarry.createUtilsIfNeeded makes the arm and joins
+    # it to the world. No energy is given, so the arm is never sent anywhere. The reference's tile is
+    # not a grug block entity and cannot be ticked here: its own n_ runs initialize on the first game
+    # tick after the load, which is what makes its arm, and the wait below covers that tick and the
+    # tile update packet carrying it to the client.
+    if not me.is_reference() {
+        ctx.tick_block_entity(quarry.unwrap(), 1)
+    }
+}
+
+local _quarry_block() string {
+    if me.is_reference() {
+        return "buildcraft:machineBlock"
+    }
+    return "grug:quarry"
+}
+
+# The frame of the blueprint TileQuarry.initializeBluePrintBuilder lays out: every corner column, and
+# the rectangle of the box's bottom and top heights, which for a box is exactly its twelve edges.
+local _frame(level: Level, box_x: number, box_y: number, box_z: number, size: number) {
+    block: string = _frame_block()
+    j: number = 0
+    while j < size {
+        i: number = 0
+        while i < size {
+            k: number = 0
+            while k < size {
+                on_x: bool = i == 0 or i == size - 1
+                on_z: bool = k == 0 or k == size - 1
+                if (on_x and on_z) or ((on_x or on_z) and (j == 0 or j == size - 1)) {
+                    level.place_block(box_x + i, box_y + j, box_z + k, block)
+                }
+                k = k + 1
+            }
+            i = i + 1
+        }
+        j = j + 1
+    }
+}
+
+local _frame_block() string {
+    if me.is_reference() {
+        return "buildcraft:frameBlock"
+    }
+    return "grug:frame"
+}
+
+# TileQuarry.readFromNBT reads the box from a "box" compound, which writeToNBT always writes, so the
+# fixture edits the six numbers of the box it wants and loads the tile again.
+local _stage_reference_box(ctx: TestTickContext) {
+    entity: BlockEntity = quarry.unwrap()
+    ctx.set_nbt_number(entity, "box.xMin", "int", px - 2)
+    ctx.set_nbt_number(entity, "box.yMin", "int", by)
+    ctx.set_nbt_number(entity, "box.zMin", "int", pz - 2)
+    ctx.set_nbt_number(entity, "box.xMax", "int", px + 2)
+    ctx.set_nbt_number(entity, "box.yMax", "int", by + 4)
+    ctx.set_nbt_number(entity, "box.zMax", "int", pz + 2)
+    ctx.load_nbt(entity)
+}
+
+# The port's box is its saved numbers, and load_nbt replaces the tile with one whose init reads them.
+# load_nbt refuses a block entity with nothing staged, and the numbers are already on the tile, so
+# one harmless byte lets the load run.
+local _stage_port_box(ctx: TestTickContext) {
+    entity: BlockEntity = quarry.unwrap()
+    entity.set_saved_number("meta", 3)
+    entity.set_saved_number("box_x", px - 2)
+    entity.set_saved_number("box_y", by)
+    entity.set_saved_number("box_z", pz - 2)
+    entity.set_saved_number("box_size_x", 5)
+    entity.set_saved_number("box_size_y", 5)
+    entity.set_saved_number("box_size_z", 5)
+    entity.set_saved_number("box_set", 1)
+    ctx.set_nbt_number(entity, "GrugExtra.b", "byte", 1)
+    ctx.load_nbt(entity)
+}
+
+# Whether the arm the first tick makes has reached the client's copy of the quarry. The reference's
+# arm is entities and has no saved number, so its branch waits a fixed two seconds of game time for
+# the tile update packet the packet handler builds the client arm from. The port saves the arm's
+# numbers and sends them with the tile, and its client copy never ticks, so every number the frame
+# pass reads is checked here.
+local _arm_in_world(ctx: TestTickContext) bool {
+    if not quarry.has() {
+        return false
+    }
+    if me.is_reference() {
+        return arm_ticks >= 40
+    }
+    if _client(ctx, "has_arm") != 1 {
+        return false
+    }
+    if not _near(_client(ctx, "arm_base_y"), by + 4.25) {
+        return false
+    }
+    if not _near(_client(ctx, "arm_head_x"), px - 1.25) {
+        return false
+    }
+    if not _near(_client(ctx, "arm_head_y"), by + 2.25) {
+        return false
+    }
+    if not _near(_client(ctx, "arm_head_z"), pz - 1.25) {
+        return false
+    }
+    if not _near(_client(ctx, "arm_size_x"), 3.5) {
+        return false
+    }
+    if not _near(_client(ctx, "arm_size_z"), 3.5) {
+        return false
+    }
+    # A settled arm's previous head is the head it drew, so the frame pass interpolates to the one
+    # position the reference's two copies of the part entities both stand at.
+    if not _near(_client(ctx, "arm_head_x_prev"), px - 1.25) {
+        return false
+    }
+    if not _near(_client(ctx, "arm_head_y_prev"), by + 2.25) {
+        return false
+    }
+    if not _near(_client(ctx, "arm_head_z_prev"), pz - 1.25) {
+        return false
+    }
+    return true
+}
+
+local _client(ctx: TestTickContext, name: string) number {
+    return ctx.client_saved_number(quarry.unwrap(), name)
+}
+
+local _near(value: number, expected: number) bool {
+    return Math.abs(value - expected) <= 0.001
+}
+
+# Removes the three middle cells of the near top edge, which would stand between the camera and the
+# x bar, then lays the wall behind the box and the block the camera stands on, and steps the player
+# back along -z to the capture's pose. The pose is named from the origin rather than from the camera
+# this side reads, as overlay_follows_player-Test does, and the stand block holds the feet at the
+# height the pin keeps, since a move names only x and z.
+local _prepare_capture(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    level.place_block(px - 1, by + 4, pz - 2, "minecraft:air")
+    level.place_block(px, by + 4, pz - 2, "minecraft:air")
+    level.place_block(px + 1, by + 4, pz - 2, "minecraft:air")
+    _wall(level, px - 8, by - 4, pz + 4)
+    level.place_block(px, by + 1, pz - 7, "minecraft:stone")
+    ctx.set_player_position(px + 0.5, by + 2, pz - 6.5)
+}
+
+# Seventeen blocks square of minecraft:stone at (x0, y0, z), which covers the crop with room to
+# spare. Kept as small as the crop allows: every block placed re-lights the columns around it for
+# several ticks afterwards.
+local _wall(level: Level, x0: number, y0: number, z: number) {
+    wy: number = y0
+    while wy < y0 + 14 {
+        wx: number = x0
+        while wx < x0 + 17 {
+            level.place_block(wx, wy, z, "minecraft:stone")
+            wx = wx + 1
+        }
+        wy = wy + 1
+    }
+}
+
+# Whether the frame is ready for the capture: the waits of coverage_render-Test.grug, for the light
+# to settle, for the crop's section to be meshed again from it, and for that mesh to be drawn, and
+# then for the wall's and the arm's own cells to have the light the capture will draw them with
+# (#1695).
+local _ready(ctx: TestTickContext) bool {
+    if not ctx.world_settled() {
+        settled_ticks = 0
+        return false
+    }
+    if settled_ticks < 5 {
+        settled_ticks = settled_ticks + 1
+        return false
+    }
+    if not remeshed {
+        _force_remesh(ctx)
+        remeshed = true
+        return false
+    }
+    if not ctx.world_settled() {
+        return false
+    }
+    if not ctx.light_applied(px - 3, by + 2, pz + 4) {
+        return false
+    }
+    if not ctx.light_applied(px + 3, by + 4, pz + 4) {
+        return false
+    }
+    # The x bar's lightmap is the cell it starts in, lifted by two thirds of its half height: the
+    # reference's entity renderer takes the light of that cell, so the port's capture must not be
+    # drawn from a client whose light copy still lagged the server's.
+    if not ctx.light_applied(px - 2, by + 4, pz - 1) {
+        return false
+    }
+    # The head's own cell, which is also its inherited lightmap.
+    return ctx.light_applied(px - 1, by + 2, pz - 1)
+}
+
+# Meshes the crop's section again from the settled light by changing a block state and putting it
+# back. The swapped blocks are on the wall's two ends, outside the crop, and dirt and stone are both
+# opaque and unlit, so the swap changes no light and no compared pixel. The wall is seventeen blocks
+# wide, so it can span two sections, and one swap would leave the other one's mesh stale. See
+# coverage_render.
+local _force_remesh(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    _remesh_swap(ctx, level, px - 8)
+    _remesh_swap(ctx, level, px + 8)
+}
+
+local _remesh_swap(ctx: TestTickContext, level: Level, x: number) {
+    level.place_block(x, by + 3, pz + 4, "minecraft:dirt")
+    level.place_block(x, by + 3, pz + 4, "minecraft:stone")
+    ctx.assert(level.get_block(x, by + 3, pz + 4) == "minecraft:stone", "The remesh swap should have put the wall block back.")
+}

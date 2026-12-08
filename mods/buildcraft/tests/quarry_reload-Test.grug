@@ -98,6 +98,24 @@ export tick(ctx: TestTickContext) {
         ctx.assert(quarry.get_saved_number("has_arm") == 1, "The arm should be saved once it exists.")
         ctx.assert(quarry.get_saved_number("arm_head_x") != 0, "The arm's head should be saved.")
         ctx.assert(chest.get_item_count_in_slot(0) == 1, "The chest should take the first stone's drop.")
+        ctx.assert(quarry.get_saved_number("box_y") == qy, "The box's y corner should be saved.")
+        ctx.assert(quarry.get_saved_number("box_lasers") == 0, "A done box should save that its stripes are gone.")
+
+        # Every arm number the drawing reads, and the box's y corner, which the stripes need. The
+        # reload below checks that the same values come back, not just one of them.
+        arm_size_x: number = quarry.get_saved_number("arm_size_x")
+        arm_size_z: number = quarry.get_saved_number("arm_size_z")
+        arm_base_y: number = quarry.get_saved_number("arm_base_y")
+        arm_angle: number = quarry.get_saved_number("arm_angle")
+        arm_target_x: number = quarry.get_saved_number("arm_target_x")
+        arm_target_y: number = quarry.get_saved_number("arm_target_y")
+        arm_target_z: number = quarry.get_saved_number("arm_target_z")
+        head_x: number = quarry.get_saved_number("arm_head_x")
+        head_y: number = quarry.get_saved_number("arm_head_y")
+        head_z: number = quarry.get_saved_number("arm_head_z")
+        ctx.assert(arm_size_x == 3.5, "The arm's x size should be the box's z size less 2 plus 0.5.")
+        ctx.assert(arm_size_z == 3.5, "The arm's z size should be the box's x size less 2 plus 0.5.")
+        ctx.assert(arm_base_y == qy + 4.25, "The arm should hang from the box's top plus a quarter.")
 
         # Drain the store, so the reloaded quarry starts empty and its saved activation can be
         # exercised with less energy than it needs.
@@ -120,12 +138,31 @@ export tick(ctx: TestTickContext) {
         ctx.assert(reloaded.get_saved_number("target_x") == x - 1, "The tile's target x should be saved.")
         ctx.assert(reloaded.get_saved_number("target_z") == mined_z, "The tile's target z should be saved.")
         ctx.assert(reloaded.get_saved_number("min_activation") == 50, "The provider's mining activation should be saved.")
+        ctx.assert(reloaded.get_saved_number("box_y") == qy, "The box's y corner should be read back.")
+        ctx.assert(reloaded.get_saved_number("box_lasers") == 0, "The saved stripes flag should be read back.")
+        ctx.assert(reloaded.get_saved_number("arm_size_x") == arm_size_x, "The arm's x size should be read back.")
+        ctx.assert(reloaded.get_saved_number("arm_size_z") == arm_size_z, "The arm's z size should be read back.")
+        ctx.assert(reloaded.get_saved_number("arm_base_y") == arm_base_y, "The arm's base should be read back.")
+        ctx.assert(reloaded.get_saved_number("arm_angle") == arm_angle, "The arm's angle should be read back.")
+        ctx.assert(reloaded.get_saved_number("arm_target_x") == arm_target_x, "The arm's target x should be read back.")
+        ctx.assert(reloaded.get_saved_number("arm_target_y") == arm_target_y, "The arm's target y should be read back.")
+        ctx.assert(reloaded.get_saved_number("arm_target_z") == arm_target_z, "The arm's target z should be read back.")
+        ctx.assert(reloaded.get_saved_number("arm_head_x") == head_x, "The arm's head x should be read back.")
+        ctx.assert(reloaded.get_saved_number("arm_head_y") == head_y, "The arm's head y should be read back.")
+        ctx.assert(reloaded.get_saved_number("arm_head_z") == head_z, "The arm's head z should be read back.")
 
         # The first tick after the reload runs init, which declares the receiver again and reads the
         # arm and the box from the saved numbers. The drained store comes back empty, so no work
         # step runs.
         ctx.tick_block_entity(reloaded, 1)
         ctx.assert(reloaded.get_energy_stored() == 0, "The reload should bring the drained store back empty.")
+
+        # A reloaded arm starts stationary, as the reference's recreated part entities do: the frame
+        # pass interpolates out of the head it loaded until the next move, so the previous position
+        # is that same head. The drained store moves nothing, which is why both stay put.
+        ctx.assert(reloaded.get_saved_number("arm_head_x_prev") == head_x, "A reloaded arm's previous x should be its head.")
+        ctx.assert(reloaded.get_saved_number("arm_head_y_prev") == head_y, "A reloaded arm's previous y should be its head.")
+        ctx.assert(reloaded.get_saved_number("arm_head_z_prev") == head_z, "A reloaded arm's previous z should be its head.")
 
         # A store of 30 is below the 50 the mining provider saved, so it runs no work step and spends
         # none of it. A restored activation of 25 would take the 30 and look for the next stone.
