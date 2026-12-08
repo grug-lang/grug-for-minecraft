@@ -24,13 +24,20 @@ export shape(ctx: ShapeContext, world: Level, x: number, y: number, z: number) {
 
 # The sky stone block chest is the second metadata of BlockSkyChest, whose onActivated opens
 # GUI_SKYCHEST for either form: a 176 by 195 screen that draws its title at 8, 8 and the inventory
-# label at 8, 101, with the player's inventory at 8, 113.
+# label at 8, 101, with the player's inventory at 8, 113. Its 36 slots fill a nine by four grid from
+# (8, 24), as ContainerSkyChest adds them.
 export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, player: Player) {
     layout: GUI = gui(r"assets/grug/textures/gui/skychest.png")
     ink: Color = Color.rgb(64, 64, 64)
+    slot: number = 0
+    layout.set_size(176, 195)
     layout.add_text("Sky Stone Chest", 8, 8, ink)
     layout.add_text("Inventory", 8, 101, ink)
     layout.add_player_inventory(8, 113, 8, 171)
+    while slot < 36 {
+        layout.add_slot(slot, 8 + Math.remainder(slot, 9) * 18, 24 + Math.floor(slot / 9) * 18)
+        slot = slot + 1
+    }
     entity: BlockEntity = world.get_block_entity(x, y, z).unwrap()
     layout.open(player, entity)
 }

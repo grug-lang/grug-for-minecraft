@@ -35,9 +35,8 @@ export on_break(world: Level, x: number, y: number, z: number) {
 
 # BlockCraftingUnit.onActivated opens GUI_CRAFTING_CPU on a formed, active CPU: a 238 by 184
 # screen titled "Crafting Status" with no player inventory, because the screen shows the job a CPU is
-# running rather than slots a player fills. The host's GUI builder draws a fixed 176 by 166 panel and
-# no job text, so the size and the job list are phase two; this layout carries the reference's title
-# position and the panel the phase-two host work has to reach.
+# running rather than slots a player fills. The layout declares that panel; the job list and its
+# progress bar wait for the container button and progress entries a later wave adds.
 export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, player: Player) {
     entity_opt: Option[BlockEntity] = world.get_block_entity(x, y, z)
     if not entity_opt.has() {
@@ -55,6 +54,7 @@ export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, 
         return
     }
     layout: GUI = gui(r"assets/grug/textures/gui/craftingcpu.png")
+    layout.set_size(238, 184)
     layout.add_text("Crafting Status", 8, 7, Color.rgb(64, 64, 64))
     layout.open(player, entity)
 }

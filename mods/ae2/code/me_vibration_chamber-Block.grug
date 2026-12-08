@@ -34,14 +34,16 @@ export on_break(world: Level, x: number, y: number, z: number) {
 }
 
 # BlockVibrationChamber.onActivated opens GUI_VIBRATION_CHAMBER: a 176 by 166 screen titled
-# "Vibration Chamber" with the player's inventory at 8, 84. The fuel slot and the burn progress bar
-# are phase two, the bar because the GUI builder draws no progress.
+# "Vibration Chamber" with the player's inventory at 8, 84. Its one fuel slot is inventory slot 0 at
+# (80, 37), as ContainerVibrationChamber binds it. The burn progress bar is phase two, because the
+# GUI builder draws no progress.
 export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, player: Player) {
     layout: GUI = gui(r"assets/grug/textures/gui/vibchamber.png")
     ink: Color = Color.rgb(64, 64, 64)
     layout.add_text("Vibration Chamber", 8, 6, ink)
     layout.add_text("Inventory", 8, 73, ink)
     layout.add_player_inventory(8, 84, 8, 142)
+    layout.add_slot(0, 80, 37)
     entity: BlockEntity = world.get_block_entity(x, y, z).unwrap()
     layout.open(player, entity)
 }

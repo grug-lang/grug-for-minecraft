@@ -34,14 +34,18 @@ export on_break(world: Level, x: number, y: number, z: number) {
 }
 
 # BlockSpatialIOPort.onActivated opens GUI_SPATIAL_IO_PORT: a 176 by 199 screen titled
-# "Spatial IO Port" with the player's inventory at 8, 117. The two slots and the stored, required
-# and efficiency readouts are phase two, the readouts because the GUI builder draws text only.
+# "Spatial IO Port" with the player's inventory at 8, 117. Its input cell is at (52, 48) and its
+# output at (113, 48), as ContainerSpatialIOPort binds them; the stored, required and efficiency
+# readouts are phase two, because the GUI builder draws static text only.
 export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, player: Player) {
     layout: GUI = gui(r"assets/grug/textures/gui/spatialio.png")
     ink: Color = Color.rgb(64, 64, 64)
+    layout.set_size(176, 199)
     layout.add_text("Spatial IO Port", 8, 6, ink)
     layout.add_text("Inventory", 8, 106, ink)
     layout.add_player_inventory(8, 117, 8, 175)
+    layout.add_slot(0, 52, 48)
+    layout.add_slot(1, 113, 48)
     entity: BlockEntity = world.get_block_entity(x, y, z).unwrap()
     layout.open(player, entity)
 }

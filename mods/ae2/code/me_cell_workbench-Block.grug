@@ -9,15 +9,26 @@ export init(ctx: BlockInitContext) {
     ctx.set_inventory_size(66)
 }
 
-# BlockCellWorkbench.onActivated opens GUI_CELL_WORKBENCH: a 176 by 251 screen titled
-# "Cell Workbench" with the player's inventory at 8, 169. Its cell, config and upgrade slots are
-# phase two, because the host's GUI builder has no machine slot entry.
+# BlockCellWorkbench.onActivated opens GUI_CELL_WORKBENCH: a 211 by 251 screen titled "Cell
+# Workbench" with the player's inventory at 8, 169. Its cell slot is at (152, 8), its 63 config slots
+# fill a nine by seven grid from (8, 29) and its two upgrade slots sit at (187, 8) and (187, 26), as
+# ContainerCellWorkbench binds them. The reference's config slots are fake type-only slots and the
+# port keeps them as real slots, which is the deviation the block entity records.
 export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, player: Player) {
     layout: GUI = gui(r"assets/grug/textures/gui/cellworkbench.png")
     ink: Color = Color.rgb(64, 64, 64)
+    slot: number = 1
+    layout.set_size(211, 251)
     layout.add_text("Cell Workbench", 8, 6, ink)
     layout.add_text("Inventory", 8, 158, ink)
     layout.add_player_inventory(8, 169, 8, 227)
+    layout.add_slot(0, 152, 8)
+    while slot < 64 {
+        layout.add_slot(slot, 8 + Math.remainder(slot - 1, 9) * 18, 29 + Math.floor((slot - 1) / 9) * 18)
+        slot = slot + 1
+    }
+    layout.add_slot(64, 187, 8)
+    layout.add_slot(65, 187, 26)
     entity: BlockEntity = world.get_block_entity(x, y, z).unwrap()
     layout.open(player, entity)
 }

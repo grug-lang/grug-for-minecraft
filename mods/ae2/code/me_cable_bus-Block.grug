@@ -87,9 +87,10 @@ export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, 
 # The screen of the part on the clicked side, if that part has one the host can build. A cable, a
 # monitor or a panel has no screen, and the terminal, the crafting terminal and the pattern terminal
 # lay their item list out as a scrolled view over a part inventory the host does not have yet, so
-# those decline and the click falls through. Every other screen gets its reference texture, its title at (8, 6) and the
-# player's inventory at the reference's own offsets; the machine's slot grid is phase two, because
-# the host's GUI builder has no entry that binds one.
+# those decline and the click falls through. Every other screen gets its reference texture, its
+# reference panel size, its title at (8, 6) and the player's inventory at the reference's own
+# offsets. A bus, a plane and the level emitter keep their config in fake slots the reference never
+# binds to an inventory, so only the machine screens of the blocks bind real slots.
 local _open_part(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, player: Player) {
     entity_opt: Option[BlockEntity] = world.get_block_entity(x, y, z)
     if not entity_opt.has() {
@@ -108,31 +109,32 @@ local _open_part(ctx: BlockUseContext, world: Level, x: number, y: number, z: nu
     }
     if type == 6 {
         layout: GUI = gui(r"assets/grug/textures/gui/storagebus.png")
-        _part_frame(layout, "ME Storage Bus", 251)
+        _part_frame(layout, "ME Storage Bus", 211, 251)
         layout.open(player, entity)
     } else if type == 7 {
         layout7: GUI = gui(r"assets/grug/textures/gui/bus.png")
-        _part_frame(layout7, "ME Import Bus", 184)
+        _part_frame(layout7, "ME Import Bus", 211, 184)
         layout7.open(player, entity)
     } else if type == 8 {
         layout8: GUI = gui(r"assets/grug/textures/gui/bus.png")
-        _part_frame(layout8, "ME Export Bus", 184)
+        _part_frame(layout8, "ME Export Bus", 211, 184)
         layout8.open(player, entity)
     } else if type == 9 {
         layout9: GUI = gui(r"assets/grug/textures/gui/lvlemitter.png")
-        _part_frame(layout9, "ME Level Emitter", 184)
+        _part_frame(layout9, "ME Level Emitter", 211, 184)
         layout9.open(player, entity)
     } else if type == 12 {
         layout12: GUI = gui(r"assets/grug/textures/gui/storagebus.png")
-        _part_frame(layout12, "Formation Plane", 251)
+        _part_frame(layout12, "Formation Plane", 211, 251)
         layout12.open(player, entity)
     } else if type == 20 {
         layout20: GUI = gui(r"assets/grug/textures/gui/interfaceterminal.png")
-        _part_frame(layout20, "Interface Terminal", 222)
+        _part_frame(layout20, "Interface Terminal", 195, 222)
         layout20.open(player, entity)
     } else if type == 21 {
         layout21: GUI = gui(r"assets/grug/textures/gui/interface.png")
         ink: Color = Color.rgb(64, 64, 64)
+        layout21.set_size(211, 211)
         layout21.add_text("ME Interface", 8, 6, ink)
         layout21.add_text("Config", 18, 24, ink)
         layout21.add_text("Stored Items", 18, 73, ink)
@@ -145,10 +147,12 @@ local _open_part(ctx: BlockUseContext, world: Level, x: number, y: number, z: nu
     }
 }
 
-# The frame every part screen shares: the title at (8, 6), the inventory label at (8, height - 93)
-# and the player's inventory at the reference's (8, height - 82) and (8, height - 24).
-local _part_frame(layout: GUI, title: string, height: number) {
+# The frame every part screen shares: the reference's panel size, the title at (8, 6), the inventory
+# label at (8, height - 93) and the player's inventory at the reference's (8, height - 82) and
+# (8, height - 24).
+local _part_frame(layout: GUI, title: string, width: number, height: number) {
     ink: Color = Color.rgb(64, 64, 64)
+    layout.set_size(width, height)
     layout.add_text(title, 8, 6, ink)
     layout.add_text("Inventory", 8, height - 93, ink)
     layout.add_player_inventory(8, height - 82, 8, height - 24)
