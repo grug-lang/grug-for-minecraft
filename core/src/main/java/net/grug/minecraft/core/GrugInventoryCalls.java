@@ -66,7 +66,7 @@ public final class GrugInventoryCalls {
             double count,
             String method) {
         if (GrugControlClient.runActiveHere()) {
-            String name = adapter.itemName(item);
+            String name = GrugGiveCalls.giveName(adapter, item);
             if (name == null || name.isEmpty()) {
                 // A joined client can only name an item its own loader can name, and a write it
                 // cannot name is reported rather than made to a copy the server would overwrite.

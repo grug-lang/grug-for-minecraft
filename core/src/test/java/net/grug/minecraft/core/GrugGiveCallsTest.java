@@ -35,6 +35,10 @@ class GrugGiveCallsTest {
         final List<Object> list = new ArrayList<>();
         final Map<Object, String> names = new IdentityHashMap<>();
         final List<String> given = new ArrayList<>();
+
+        /** The items the player was given, so a test can say which one of a shared name it was. */
+        final List<Object> givenItems = new ArrayList<>();
+
         Object player = "the player";
 
         /** Whether the player is an operator. */
@@ -78,6 +82,7 @@ class GrugGiveCallsTest {
                                     case "giveItemCountToPlayer":
                                         given.add(
                                                 args[0] + " " + names.get(args[1]) + "x" + args[2]);
+                                        givenItems.add(args[1]);
                                         return null;
                                     default:
                                         throw new AssertionError(
@@ -238,6 +243,103 @@ class GrugGiveCallsTest {
         // A list can hold an empty slot, which names nothing: the scan goes past it rather than
         // treating it as an item or stopping at it, so the give still finds the item after it.
         assertEquals(dirt, GrugGiveCalls.itemNamed(items.adapter(), "minecraft:dirt"));
+    }
+
+    @Test
+    void itemsWhoseLoaderNamesThemAlikeAreToldApartByTheirPlaceAmongThem() {
+        Items items = new Items();
+        Object stone = items.add("minecraft:stone");
+        Object first = items.add("item.record");
+        Object second = items.add("item.record");
+        Object third = items.add("item.record");
+        ModLoaderAdapter adapter = items.adapter();
+
+        // 1.2.5 names its eleven music discs alike, so the name alone is not an identity: each
+        // disc's name says which of them it is, and the stone keeps the name it always had.
+        assertEquals("item.record#0", GrugGiveCalls.giveName(adapter, first));
+        assertEquals("item.record#1", GrugGiveCalls.giveName(adapter, second));
+        assertEquals("item.record#2", GrugGiveCalls.giveName(adapter, third));
+        assertEquals("minecraft:stone", GrugGiveCalls.giveName(adapter, stone));
+
+        assertEquals(first, GrugGiveCalls.itemNamed(adapter, "item.record#0"));
+        assertEquals(third, GrugGiveCalls.itemNamed(adapter, "item.record#2"));
+        // A bare name is still the first item of that name, which is what a client whose loader
+        // cannot tell them apart sends, and what every loader's items answer.
+        assertEquals(first, GrugGiveCalls.itemNamed(adapter, "item.record"));
+    }
+
+    @Test
+    void aSharedNameIsTheSameItemInTwoListsThatIndexTheirItemsDifferently() {
+        // The two lists hold the same items in a different order, which is the case the name
+        // exists for (#1099): each disc's place among the discs is the same in both, so the server
+        // finds the disc the client clicked even though its own list puts it elsewhere.
+        Items client = new Items();
+        client.add("minecraft:stone");
+        client.add("item.record");
+        Object clicked = client.add("item.record");
+        client.list.add(0, new Object());
+
+        Items server = new Items();
+        server.add("item.record");
+        server.add("minecraft:stone");
+        Object serverSecond = server.add("item.record");
+
+        String name = GrugGiveCalls.giveName(client.adapter(), clicked);
+        assertEquals("item.record#1", name);
+        GrugGiveCalls.giveOnServer(server.adapter(), name, 1);
+
+        assertEquals(List.of(serverSecond), server.givenItems);
+        assertTrue(client.givenItems.isEmpty(), "the client gives it to no player of its own");
+    }
+
+    @Test
+    void aNameThatIsNoPlaceAmongTheItemsIsNotAnItem() {
+        Items items = new Items();
+        items.list.add(null);
+        items.add("minecraft:stone");
+        items.add("item.record");
+        ModLoaderAdapter adapter = items.adapter();
+
+        // Odd messages name nothing: no message at all, a place that is not a number, an empty
+        // place, a place past the last item of that name, and one past what an int holds.
+        assertNull(GrugGiveCalls.itemNamed(adapter, null));
+        assertNull(GrugGiveCalls.itemNamed(adapter, "item.record#x"));
+        assertNull(GrugGiveCalls.itemNamed(adapter, "item.record#"));
+        assertNull(GrugGiveCalls.itemNamed(adapter, "item.record#1"));
+        assertNull(GrugGiveCalls.itemNamed(adapter, "item.record#999999999999999999999"));
+        assertNull(GrugGiveCalls.itemNamed(adapter, "#0"));
+        assertNull(GrugGiveCalls.itemNamed(adapter, "minecraft:gravel"));
+    }
+
+    @Test
+    void anItemsOwnNameThatReadsAsANameAndAPlaceIsFoundAsItself() {
+        Items items = new Items();
+        Object literal = items.add("item.record#1");
+        items.add("item.record");
+        items.add("item.record");
+
+        // A version whose names can hold a # names an item that way, and its own name is what a
+        // give of it carries because no other item answers that name, so it is found as itself
+        // rather than as the second disc.
+        assertEquals("item.record#1", GrugGiveCalls.giveName(items.adapter(), literal));
+        assertEquals(literal, GrugGiveCalls.itemNamed(items.adapter(), "item.record#1"));
+    }
+
+    @Test
+    void anItemWithNoNameOrOneTheListDoesNotHoldIsNamedByItsNameAlone() {
+        Items items = new Items();
+        Object lone = items.add("item.record");
+        Object orphan = items.add("minecraft:gravel");
+        items.list.remove(orphan);
+        ModLoaderAdapter adapter = items.adapter();
+
+        // A loader that cannot name the item sends nothing, an empty name is no name either, and
+        // an item its own list does not hold has no place to count, so its name is all a give can
+        // carry and the server reports the give it cannot find.
+        assertNull(GrugGiveCalls.giveName(adapter, new Object()));
+        assertEquals("", GrugGiveCalls.giveName(adapter, items.add("")));
+        assertEquals("minecraft:gravel", GrugGiveCalls.giveName(adapter, orphan));
+        assertEquals("item.record", GrugGiveCalls.giveName(adapter, lone));
     }
 
     @Test

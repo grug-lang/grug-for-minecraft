@@ -256,8 +256,10 @@ public interface ModLoaderAdapter {
      * whatever this loader identifies an item by: the registry key where the version has one, and
      * the item's own name where it does not. Both processes compute it with this same method from
      * the same game and mods, so a matching name is the same item even when the two item lists
-     * index it differently. A loader that cannot name an item answers null, and its give from a
-     * joined client is reported rather than given as some other item.
+     * index it differently. A version whose names are not unique, such as 1.2.5's music discs,
+     * needs more than the name, which the give adds from the item's place among the items of that
+     * name (see {@code GrugGiveCalls}). A loader that cannot name an item answers null, and its
+     * give from a joined client is reported rather than given as some other item.
      */
     @GrugGenerated("no item names: a loader that cannot enumerate items names none")
     default String itemName(Object itemObj) {

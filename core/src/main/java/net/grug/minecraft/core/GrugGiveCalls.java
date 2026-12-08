@@ -15,7 +15,9 @@ import net.grug.minecraft.grug.Grug;
  *
  * <p>The item is named by {@link ModLoaderAdapter#itemName}, which both processes compute from the
  * same game and mods, so the give names an item rather than a place in a list: two lists can index
- * the same item differently, and an index would then give the wrong item with no error.
+ * the same item differently, and an index would then give the wrong item with no error. A version
+ * whose names are not unique, such as 1.2.5's eleven music discs or a lit block and its unlit twin,
+ * is named by its place among the items of that name as well, which {@link #giveName} counts.
  */
 public final class GrugGiveCalls {
     @net.grug.minecraft.grug.GrugGenerated("utility class: never instantiated")
@@ -32,7 +34,7 @@ public final class GrugGiveCalls {
     public static void give(
             ModLoaderAdapter adapter, Object player, Object item, int count, String method) {
         if (GrugControlClient.runActiveHere()) {
-            String name = adapter.itemName(item);
+            String name = giveName(adapter, item);
             if (name == null || name.isEmpty()) {
                 // A joined client can only name an item its own loader can name, and a give it
                 // cannot name is reported rather than written to a copy the server would overwrite.
@@ -47,7 +49,7 @@ public final class GrugGiveCalls {
             GrugControlClient.giveToServer(name, count);
             return;
         }
-        String name = adapter.itemName(item);
+        String name = giveName(adapter, item);
         if (name != null && !name.isEmpty() && adapter.askServerToGive(name, count)) {
             return;
         }
@@ -61,8 +63,10 @@ public final class GrugGiveCalls {
      *
      * <p>The item is found by the name the client sent, not by an index, so a client and a server
      * whose item lists differ still give the same item: the client's name is compared with each of
-     * the server's own names. A name no item has is reported as the error of the test that asked,
-     * rather than given as some other item.
+     * the server's own names. A name several items share carries which of them the client clicked,
+     * counted by {@link #giveName}, so a version whose names repeat still gives that item (#2474).
+     * A name no item has is reported as the error of the test that asked, rather than given as some
+     * other item.
      *
      * <p>The give moves the world revision here, explicitly: the local give does it through {@code
      * HostFunctions.worldChanged}, which counts only a write made while a test's own export is
@@ -132,17 +136,92 @@ public final class GrugGiveCalls {
     }
 
     /**
-     * The item this loader lists under {@code itemName}, or null when it lists none. The scan
-     * compares names, not objects, because the name is the whole of what a client can send: the
-     * item object lives in one process and the server's copy is its own.
+     * The name a give carries for {@code item}: the loader's own name, and, when more than one item
+     * of the list answers that name, which of them it is (#2474).
+     *
+     * <p>A version with a registry key names every item apart, so the name alone identifies one. A
+     * version without one names its items the way the game does, and the game reuses a name: 1.2.5
+     * calls its eleven music discs {@code item.record}, and names a lit block exactly as its unlit
+     * twin is named, so a name alone would give the first of them instead of the one the player
+     * clicked, with no error. The count is the item's place among the items of its name in the
+     * list's order, which both processes build from the same game and mods, so it tells those items
+     * apart even when the two lists index them differently (#1099). A name only one item answers
+     * keeps no count, which is every item of every version with a registry key, so its message is
+     * the one it always was.
+     */
+    static String giveName(ModLoaderAdapter adapter, Object item) {
+        String name = adapter.itemName(item);
+        if (name == null || name.isEmpty()) {
+            return name;
+        }
+        int count = adapter.itemCount();
+        int before = 0;
+        int total = 0;
+        boolean found = false;
+        for (int index = 0; index < count; index++) {
+            Object candidate = adapter.itemByIndex(index);
+            if (candidate == null || !name.equals(adapter.itemName(candidate))) {
+                continue;
+            }
+            total++;
+            if (found) {
+                continue;
+            }
+            if (candidate == item) {
+                found = true;
+            } else {
+                before++;
+            }
+        }
+        if (!found || total < 2) {
+            return name;
+        }
+        return name + "#" + before;
+    }
+
+    /**
+     * The item this loader lists under the name a give carried, or null when it lists none. The
+     * scan compares names, not objects, because the name is the whole of what a client can send:
+     * the item object lives in one process and the server's copy is its own.
+     *
+     * <p>An item whose own name is the whole message wins over a message that reads as a name and a
+     * place, so a version whose names can hold a {@code #} still finds that item. Otherwise the
+     * part after the last {@code #} is the place among the items of that name that {@link
+     * #giveName} counted, and an item that is not there is null, which the caller reports rather
+     * than giving some other item.
      */
     static Object itemNamed(ModLoaderAdapter adapter, String itemName) {
+        if (itemName == null) {
+            return null;
+        }
         int count = adapter.itemCount();
         for (int index = 0; index < count; index++) {
             Object candidate = adapter.itemByIndex(index);
             if (candidate != null && itemName.equals(adapter.itemName(candidate))) {
                 return candidate;
             }
+        }
+        int hash = itemName.lastIndexOf('#');
+        if (hash < 0) {
+            return null;
+        }
+        int place;
+        try {
+            place = Integer.parseInt(itemName.substring(hash + 1));
+        } catch (NumberFormatException notAPlace) {
+            return null;
+        }
+        String name = itemName.substring(0, hash);
+        int seen = 0;
+        for (int index = 0; index < count; index++) {
+            Object candidate = adapter.itemByIndex(index);
+            if (candidate == null || !name.equals(adapter.itemName(candidate))) {
+                continue;
+            }
+            if (seen == place) {
+                return candidate;
+            }
+            seen++;
         }
         return null;
     }
