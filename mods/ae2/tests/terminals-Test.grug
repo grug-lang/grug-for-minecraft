@@ -1,0 +1,66 @@
+# PartTerminal, PartCraftingTerminal, PartPatternTerminal and PartInterfaceTerminal (#2439), from
+# Applied Energistics 2 rv3-beta-6. A terminal is its GUI, and every terminal shows the grid's own
+# item monitor, so the port publishes the grid the part shows and its kind for the phase-two screen to
+# read. The terminal also adds half a unit of idle draw (AbstractPartTerminal's REQUIRE_CHANNEL).
+step: number = 0
+node: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    store: Store = ctx.get_store()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_controller")
+        level.place_block(x + 1, y, z, "grug:me_cable_bus")
+        ctx.set_held_item(player, item(resource_location("grug:me_cable_glass_fluix")))
+        ctx.use_block(level, x + 1, y, z)
+        _part(ctx, player, level, x + 1, y, z, 3, "grug:me_crafting_terminal")
+        _part(ctx, player, level, x + 1, y, z, 2, "grug:me_pattern_terminal")
+        _part(ctx, player, level, x + 1, y, z, 4, "grug:me_interface_terminal")
+        step = 1
+        ctx.not_done()
+    } else if step == 1 {
+        node = _slot(store, level, x + 1, y, z)
+        if store.get_list_number("nodes", node, "active") == 0 or store.list_size(_key("terminal", node, 3)) == 0 {
+            ctx.not_done()
+        } else {
+            grid: string = store.get_list_text("nodes", node, "grid")
+            ctx.assert(store.get_list_text(_key("terminal", node, 3), 0, "grid") == grid, "A crafting terminal should show its grid.")
+            ctx.assert(store.get_list_number(_key("terminal", node, 3), 0, "kind") == 18, "The part should be a crafting terminal.")
+            ctx.assert(store.get_list_number(_key("terminal", node, 2), 0, "kind") == 19, "The second part should be a pattern terminal.")
+            ctx.assert(store.get_list_number(_key("terminal", node, 4), 0, "kind") == 20, "The third part should be an interface terminal.")
+            bus: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
+            ctx.assert(bus.get_saved_number("bus_rate_3") == 32, "A terminal should tick at the default part rate.")
+            ctx.assert(store.get_list_number("nodes", node, "require") == 3, "Every terminal should require a channel.")
+        }
+    }
+}
+
+local _part(ctx: TestTickContext, player: Player, level: Level, x: number, y: number, z: number, side: number, name: string) {
+    ctx.set_held_item(player, item(resource_location(name)))
+    ctx.use_block_face(level, x, y, z, side)
+}
+
+local _slot(store: Store, level: Level, x: number, y: number, z: number) number {
+    dim: string = level.dimension()
+    key: string = String.concat("node/", dim)
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    return store.get_number(key) - 1
+}
+
+local _key(prefix: string, n: number, side: number) string {
+    key: string = String.concat(prefix, "/")
+    key = String.concat(key, String.from_number(n))
+    key = String.concat(key, "/")
+    return String.concat(key, String.from_number(side))
+}

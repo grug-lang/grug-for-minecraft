@@ -5915,6 +5915,18 @@ static bool vanilla_block_item(const char* name) {
         if (!strcmp(name, blocks[i])) return true;
     return false;
 }
+// Level.item_block (#2439): the block an item forms, which the formation plane places without a
+// player's own use of the item. The item's name is its block's name for every grug block and every
+// vanilla block item the toy world knows, so an item that forms no block answers an empty string.
+static union grug_value Level_item_block(ARGS) {
+    UNUSED;
+    struct obj* item = get_obj(a[1]._id, K_ITEM);
+    if (!item) return fail("Level.item_block: not an Item");  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: grug type-checks the item argument, so a test cannot pass another object
+    const char* name = item->str;
+    bool block = !strncmp(name, "grug:", 5) ? block_file_of(name) != NULL : vanilla_block_item(name);
+    return str(keep(xstrdup(block ? name : "")));
+}
+REGISTER("Level", "item_block", Level_item_block);
 // The click both use_block and use_block_face make. A face of -1 derives the face from the eye, as
 // use_block does; any other face is the one the test named, as use_block_face passes it, and the
 // block's use export reads it back through BlockUseContext.get_face.

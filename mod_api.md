@@ -239,6 +239,7 @@ File.open(root: resource) File
 .is_air(x: number, y: number, z: number) bool
 .is_hostile_spawn_space(x: number, y: number, z: number) bool
 .is_liquid_source(x: number, y: number, z: number) bool
+.item_block(item: Item, damage: number) string
 .name() string
 .place_block(x: number, y: number, z: number, block_name: string)
 .random_float() number

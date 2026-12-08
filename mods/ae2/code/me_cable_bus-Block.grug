@@ -113,6 +113,32 @@ local _held_part(held: Option[Item]) number {
         return 240
     } else if equals(it, item(resource_location("grug:me_export_bus"))) {
         return 272
+    } else if equals(it, item(resource_location("grug:me_level_emitter"))) {
+        return 304
+    } else if equals(it, item(resource_location("grug:me_annihilation_plane"))) {
+        return 336
+    } else if equals(it, item(resource_location("grug:me_identity_annihilation_plane"))) {
+        return 368
+    } else if equals(it, item(resource_location("grug:me_formation_plane"))) {
+        return 400
+    } else if equals(it, item(resource_location("grug:me_storage_monitor"))) {
+        return 432
+    } else if equals(it, item(resource_location("grug:me_conversion_monitor"))) {
+        return 464
+    } else if equals(it, item(resource_location("grug:me_bright_illuminated_panel"))) {
+        return 496
+    } else if equals(it, item(resource_location("grug:me_illuminated_panel"))) {
+        return 528
+    } else if equals(it, item(resource_location("grug:me_dark_illuminated_panel"))) {
+        return 560
+    } else if equals(it, item(resource_location("grug:me_crafting_terminal"))) {
+        return 592
+    } else if equals(it, item(resource_location("grug:me_pattern_terminal"))) {
+        return 624
+    } else if equals(it, item(resource_location("grug:me_interface_terminal"))) {
+        return 656
+    } else if equals(it, item(resource_location("grug:me_interface_part"))) {
+        return 688
     }
     return -1
 }
@@ -127,6 +153,8 @@ local _bus_defaults(entity: BlockEntity, type: number, side: number) {
     suffix: string = String.from_number(side)
     if type == 7 {
         entity.set_saved_number(String.concat("bus_rate_", suffix), 22.0)
+    } else if type == 10 or type == 11 {
+        entity.set_saved_number(String.concat("bus_rate_", suffix), 61.0)
     } else {
         entity.set_saved_number(String.concat("bus_rate_", suffix), 32.0)
     }
@@ -145,6 +173,41 @@ local _bus_defaults(entity: BlockEntity, type: number, side: number) {
     if type == 7 or type == 8 {
         entity.set_saved_number(String.concat("bus_redstone_", suffix), 0)
         entity.set_saved_number(String.concat("bus_redstone_mode_", suffix), 0)
+    }
+    if type == 9 {
+        entity.set_saved_number(String.concat("le_threshold_", suffix), 0)
+        entity.set_saved_number(String.concat("le_mode_", suffix), 2)
+        entity.set_saved_number(String.concat("le_level_type_", suffix), 0)
+        entity.set_saved_number(String.concat("le_fuzzy_", suffix), 0)
+        entity.set_saved_number(String.concat("le_crafting_", suffix), 0)
+        entity.set_saved_number(String.concat("le_emitting_", suffix), 0)
+        entity.set_saved_number(String.concat("le_last_", suffix), 0)
+        record: number = entity.append_saved_list_record("le_config")
+        entity.set_saved_list_number("le_config", record, "side", side)
+        entity.set_saved_list_number("le_config", record, "damage", 0)
+    }
+    if type == 13 or type == 14 {
+        record2: number = entity.append_saved_list_record("monitor_config")
+        entity.set_saved_list_number("monitor_config", record2, "side", side)
+        entity.set_saved_list_number("monitor_config", record2, "locked", 0)
+    }
+    if type == 12 {
+        entity.set_saved_number(String.concat("plane_priority_", suffix), 0)
+        entity.set_saved_number(String.concat("plane_capacity_", suffix), 0)
+        entity.set_saved_number(String.concat("plane_inverter_", suffix), 0)
+        entity.set_saved_number(String.concat("plane_fuzzy_", suffix), 0)
+        entity.set_saved_number(String.concat("plane_place_", suffix), 1)
+    }
+    if type == 21 {
+        slot: number = 0
+        while slot < 9 {
+            record3: number = entity.append_saved_list_record("iface_config")
+            entity.set_saved_list_number("iface_config", record3, "side", side)
+            entity.set_saved_list_number("iface_config", record3, "slot", slot)
+            entity.set_saved_list_number("iface_config", record3, "damage", 0)
+            entity.set_saved_list_number("iface_config", record3, "count", 0)
+            slot = slot + 1
+        }
     }
 }
 

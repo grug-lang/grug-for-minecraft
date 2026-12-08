@@ -3032,6 +3032,26 @@
 						}
 					]
 				},
+				"item_block": {
+					"description": "The block an item forms, as the block's resource location, or an empty string for an item with no block, such as a bucket or a sword. A block item's resource location is its block's for every grug block item and every vanilla block item, so the running game's registry decides. The damage is the metadata the block takes where the version has variants.",
+					"parameters": [
+						{
+							"name": "item",
+							"type": {
+								"name": "Item"
+							}
+						},
+						{
+							"name": "damage",
+							"type": {
+								"name": "number"
+							}
+						}
+					],
+					"return_type": {
+						"name": "string"
+					}
+				},
 				"name": {
 					"description": "The world's own name as the game stores it, or the address a client dialled when it joined somebody else's server. A dedicated server answers its save's name, the directory under saves/, which a client joined to it never learns; in singleplayer both sides answer the same name. A client joined to another server answers the address it dialled on every loader: 1.20.6 reads its current-server record, and Alpha, 1.2.5 and b1.7.3 record the address the join they started was given, so a later join replaces an earlier launch address. A world whose name is empty answers world rather than an empty string. The answer can hold characters a filesystem refuses, so a mod that builds a path from it keeps only what it accepts; dimension is always path-safe.",
 					"return_type": {
