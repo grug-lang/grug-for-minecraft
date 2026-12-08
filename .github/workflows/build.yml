@@ -3175,6 +3175,15 @@ jobs:
               exit 1
             }
             loader_args+=(--loader "$loader" "$classes" "$dir")
+            # FML 1.7.10's deobfuscation tweaker rewrites every class of the mod jar as it loads,
+            # so its exec data names bytes no file in the tree holds and no id can match this
+            # run's classes (#2438). The map cannot replay hits recorded against a rewrite, so it
+            # records no per-test coverage of the loader; reconstruct skips a loader with none,
+            # the way it skips a boot-only leg (#2477). The gate's own report is unchanged: this
+            # layer's classes are excluded from it, and its core analysis reads the other runners.
+            if [ "$loader" = 1.7.10-forge ]; then
+              loader_args+=(--rewritten-loader "$loader")
+            fi
           done
           [ ${#loader_args[@]} -gt 0 ] || {
             echo "error: no loader exec data to record the map from"
