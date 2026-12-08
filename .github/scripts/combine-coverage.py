@@ -269,17 +269,21 @@ EXCLUDED_CLASSES = {
     "mod_Grug",
     # 1.7.10 Forge's adapter is the skeleton that lands with #2438: the 91 methods no port needs yet
     # throw, so the gate would count them missed. It joins the measured set when the port that calls
-    # each one lands, like every other loader's adapter.
+    # each one lands, like every other loader's adapter, once the byte rewrite is measured too:
+    # it names Minecraft types, so it needs the classdumpdir data that #2438 records.
     "Forge1710Adapter",
     # The client halves split out of mod_Grug for the dedicated server (#166): the render hook FML
     # calls and the registrations only a client makes. Same reason as mod_Grug.
     "GrugClientMod",
     "GrugClientSetup",
-    # The 1.7.10 dedicated server's run driver (#2438). FML's deobfuscation tweaker rewrites every
-    # class it loads from the mod jar, so the server records its exec data against bytes no file in
-    # the tree holds and the staged reobfuscated copy can never match them. The decisions it makes
-    # around a run are core's GrugServerTick.servesRun and GrugServerRunArms, tested without a game;
-    # the tick subscription and the shutdown that remain are wiring, like GrugModLoader above.
+    # The 1.7.10 dedicated server's run driver (#2438). It names Minecraft types, and FML's
+    # deobfuscation tweaker rewrites such a class as the mod jar loads, so the server records its
+    # exec data against bytes no file in the tree holds and the staged reobfuscated copy can never
+    # match them. The decisions it makes around a run are core's GrugServerTick.servesRun and
+    # GrugServerRunArms, tested without a game; the tick subscription and the shutdown that remain
+    # are wiring, like GrugModLoader above. Measuring it needs the agent's classdumpdir bytes
+    # recorded beside the server's exec data and carried through the carry-over, which the adapter
+    # above needs for the same reason (#2438).
     "GrugServerRun1710",
     # The reflection helper behind the overlay's screen geometry: the second field name, and the
     # catches around both lookups, are paths only a development run or a broken build takes, so the

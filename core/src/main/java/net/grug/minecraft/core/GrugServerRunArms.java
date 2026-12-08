@@ -1,5 +1,6 @@
 package net.grug.minecraft.core;
 
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -105,5 +106,31 @@ public final class GrugServerRunArms {
         } catch (Throwable thrown) {
             failed.accept(thrown);
         }
+    }
+
+    /**
+     * One tick of a run loop: starts the run once its world is ready, ticks it, and hands whatever
+     * either step threw to {@code failed} instead of letting it escape into the game's tick. FML's
+     * event bus swallows such a throw and keeps the server going, so the run would then read as a
+     * hang to whoever watches the log. Returns the run that now exists.
+     *
+     * <p>The start is inside the guard on purpose: a runner built for a test name the run does not
+     * hold throws as it is constructed, and that has to end the run with a line the watcher reads
+     * rather than crash the tick that made it (#2486).
+     */
+    public static <R> R step(
+            R existing,
+            BooleanSupplier worldReady,
+            Supplier<R> start,
+            Consumer<R> tick,
+            Consumer<Throwable> failed) {
+        AtomicReference<R> run = new AtomicReference<>(existing);
+        guard(
+                () -> {
+                    run.set(startWhenReady(run.get(), worldReady, start));
+                    whenPresent(run.get(), tick);
+                },
+                failed);
+        return run.get();
     }
 }

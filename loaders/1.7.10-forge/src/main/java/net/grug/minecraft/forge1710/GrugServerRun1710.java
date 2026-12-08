@@ -36,6 +36,9 @@ public final class GrugServerRun1710 {
 
     private static GrugTestRunner runner;
 
+    /** Set once the run has printed its verdict, so the ticks before the halt stay quiet. */
+    private static boolean finished;
+
     private GrugServerRun1710() {}
 
     /** Registers the tick with FML, from the layer's start. */
@@ -54,6 +57,9 @@ public final class GrugServerRun1710 {
                 event.phase == TickEvent.Phase.END, adapter.getSide().isDedicatedServer())) {
             return;
         }
+        if (finished) {
+            return;
+        }
         // The runner is built from the watcher's file map, which is empty until the engine is
         // asked what it has loaded: on a client that poll happens every tick, and a server has no
         // such hook, so this run asks itself. The first poll reports every compiled file, so the
@@ -61,23 +67,23 @@ public final class GrugServerRun1710 {
         String[] updatedResources =
                 GrugModsWatcher.update(message -> System.out.println("[GRUG CI] " + message));
         noteServerReload(updatedResources);
-        if (runner == null) {
-            // The world arrives a few ticks after FML constructs the layer. Starting before its
-            // chunks are there would build the room in placeholder chunks, and the save's own
-            // terrain is what the readiness probe reads. Core's tested startWhenReady holds the
-            // decision, so a server whose world arrives late waits and this loader carries no
-            // branch whose wait side its own leg never enters.
-            runner =
-                    GrugServerRunArms.startWhenReady(
-                            runner, () -> adapter.isWorldReady(null), GrugTestRunner::new);
-            GrugServerRunArms.whenPresent(
-                    runner,
-                    started ->
+        // Core's tested step starts the run once its world is ready, ticks it, and hands what
+        // either threw to failThrown. The start is guarded too: a runner built for a test name the
+        // run does not hold throws as it is constructed, and FML's event bus swallows that throw
+        // and keeps the server ticking, so the leg would exit with no verdict at all (#2486).
+        runner =
+                GrugServerRunArms.step(
+                        runner,
+                        () -> adapter.isWorldReady(null),
+                        () -> {
+                            GrugTestRunner started = new GrugTestRunner();
                             System.out.println(
                                     "[GRUG CI] CI mode active, running the tests on the"
-                                            + " dedicated server."));
-        }
-        GrugServerRunArms.whenPresent(runner, GrugServerRun1710::tickRunner);
+                                            + " dedicated server.");
+                            return started;
+                        },
+                        GrugServerRun1710::tickRunner,
+                        GrugServerRun1710::failThrown);
     }
 
     /** One tick of a run that exists, and the report and shutdown of a finished one. */
@@ -91,11 +97,31 @@ public final class GrugServerRun1710 {
             return;
         }
         if (started.isFinished()) {
-            System.out.println(GrugServerRunArms.finishedLine(started.isPassed()));
-            System.out.flush();
-            // Ends the server's own loop; the process then leaves through its normal shutdown.
-            MinecraftServer.getServer().initiateShutdown();
+            finish(started.isPassed());
         }
+    }
+
+    /**
+     * Ends a run whose start or tick threw. The event bus would swallow the throw and the leg would
+     * exit without a verdict, which reads as a hang to whoever watches the log, so say what stopped
+     * the run.
+     */
+    private static void failThrown(Throwable thrown) {
+        System.out.println("[GRUG CI] FAIL the server run threw " + thrown);
+        thrown.printStackTrace(System.out);
+        finish(false);
+    }
+
+    /** Prints the verdict and ends the server once, so a halt's remaining ticks stay quiet. */
+    private static void finish(boolean passed) {
+        if (finished) {
+            return;
+        }
+        finished = true;
+        System.out.println(GrugServerRunArms.finishedLine(passed));
+        System.out.flush();
+        // Ends the server's own loop; the process then leaves through its normal shutdown.
+        MinecraftServer.getServer().initiateShutdown();
     }
 
     /**
