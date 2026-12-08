@@ -1,0 +1,17 @@
+# The other side of expect_gui_add_progress_bar_name_cap-Test.grug: a name of exactly 256 bytes is
+# still added, where 257 is refused. A layout has no read-back, so this test counts the bar it adds
+# as the 64th of the 64 a layout holds and checks that the 65th is refused: a 256-byte name the host
+# dropped without adding it would leave the count at 63 and the 65th call would succeed. See #1216.
+export tick(ctx: TestTickContext) {
+    layout: GUI = gui(r"assets/grug/textures/gui/crafting.png")
+
+    added: number = 0
+    while added < 63 {
+        layout.add_progress_bar("burn", 0, 0, 1, 1, 0, 0)
+        added = added + 1
+    }
+    layout.add_progress_bar("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", 0, 0, 1, 1, 0, 0)
+
+    ctx.expect_error("GUI.add_progress_bar: A GUI holds at most 64 progress bars")
+    layout.add_progress_bar("burn", 0, 0, 1, 1, 0, 0)
+}
