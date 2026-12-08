@@ -1162,6 +1162,23 @@
 						}
 					]
 				},
+				"set_item_stack_in_slot": {
+					"description": "Puts a stack in a specific inventory slot, data and all, which set_item_in_slot does not: the stack's item, its damage, its count and the rows and records its data holds arrive in the slot, and what the slot held is replaced. This is how a tile moves a cell from one slot to another without emptying it, as the reference's ItemStack moves as one object and the spatial IO port moves a used spatial cell from its input to its output. It reports a slot outside the inventory the same way set_item_in_slot does. The stack was made by get_item_stack_in_slot or item_stack, so its data is the bag the former slot kept; a caller that needs only an item and a count uses set_item_in_slot.",
+					"parameters": [
+						{
+							"name": "slot",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "stack",
+							"type": {
+								"name": "ItemStack"
+							}
+						}
+					]
+				},
 				"set_saved_list_item": {
 					"description": "Puts an Item in a record of a saved list, replacing the item the record held. The item's count and damage are ordinary saved numbers the caller names, because a record stores the item's identity and nothing else, which is what makes one list serve a pipe's travelling stacks and a tank's contents alike. Reported when the block entity has no such list, or the index is not a whole number from 0 to the list's size minus one.",
 					"parameters": [
@@ -3081,6 +3098,56 @@
 					"parameters": [
 						{
 							"name": "ticks",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
+				"swap_region": {
+					"description": "Swaps a cuboid of the level with the region a spatial storage cell holds in a Store, which is the reference's StorageHelper.swapRegions with the cell's own data standing in for the storage dimension. The cuboid starts at (x, y, z) and is size_x by size_y by size_z. The store holds the other side as the list `blocks`, one record for every position in x, then y, then z order, each with the offsets `ox`, `oy` and `oz` and the block's name as the text `block`, and the region's own size as the numbers `size_x`, `size_y` and `size_z`, which are all 0 while the cell holds no region. A store that holds no region takes the cuboid and leaves air in its place, so a first move stores the level's blocks; a store whose size equals the cuboid's gives its blocks back and keeps the level's old ones, so a second move swaps the two regions. False when the stored size is neither empty nor the same, and reported when a size is not a whole number of at least one, or when the records do not fill the declared size. Only block names move: a block entity's saved data, a block state beyond its name and the entities inside the region are not carried, and a block entity under a written position is removed and, when its block has one, made fresh by that block's init. Each position is written as a block of that name without the game's break and place hooks, as the reference's chunk swap moves tile entities rather than breaking them.",
+					"return_type": {
+						"name": "bool"
+					},
+					"parameters": [
+						{
+							"name": "store",
+							"type": {
+								"name": "Store"
+							}
+						},
+						{
+							"name": "size_x",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "size_y",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "size_z",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "x",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "y",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "z",
 							"type": {
 								"name": "number"
 							}

@@ -1,6 +1,52 @@
-# Spatial Pylon (BlockSpatialPylon): inert registration for wave one, so the recipes and the later
-# waves have a name to use. Its behaviour, GUI and renderer land in a later wave.
+# Spatial Pylon (BlockSpatialPylon): AEGlassMaterial with AEBaseBlock's default hardness 2.2. The
+# reference draws the pylon bar and its glow from RenderSpatialPylon, which is a later wave, so the
+# block keeps the plain cube for now. Its block entity is the line's state, shared with the spatial
+# IO port through the store.
 export init(ctx: BlockInitContext) {
     ctx.set_material("glass")
     ctx.set_hardness(2.2)
+    ctx.set_block_entity(e"me_spatial_pylon_entity")
+}
+
+# A broken pylon leaves its line at once: its row leaves the spatial pylon table, its node is marked
+# dead and the graph is marked dirty. The pylons beside it rescan on the neighbour change the game
+# sends them, exactly as TileSpatialPylon.onNeighborBlockChange does, so their lines shrink or
+# disappear with it. The row and the position keys stay, so a pylon the spatial swap or a player
+# places at the same position takes the same row and node instead of growing the tables.
+export on_break(world: Level, x: number, y: number, z: number) {
+    entity_opt: Option[BlockEntity] = world.get_block_entity(x, y, z)
+    if not entity_opt.has() {
+        return
+    }
+    entity: BlockEntity = entity_opt.unwrap()
+    store: Store = entity.get_store()
+    row: number = entity.get_saved_number("pylon_slot") - 1
+    if row >= 0 {
+        store.set_list_number("spatial_pylons", row, "alive", 0)
+        store.set_list_number("spatial_pylons", row, "leader", 0)
+        store.set_list_number("spatial_pylons", row, "active", 0)
+        store.set_list_number("spatial_pylons", row, "strand", 0)
+        store.set_list_number("spatial_pylons", row, "valid", 0)
+        store.set_list_number("spatial_pylons", row, "display", 0)
+    }
+    slot_plus_one: number = entity.get_saved_number("node_slot")
+    if slot_plus_one != 0 {
+        slot: number = slot_plus_one - 1
+        store.set_list_number("nodes", slot, "alive", 0)
+        store.set_list_number("nodes", slot, "channels", 0)
+        store.set_list_number("nodes", slot, "active", 0)
+        store.set_list_text("nodes", slot, "grid", "")
+        store.remove(_node_key(world.dimension(), x, y, z))
+    }
+    store.set_number("dirty", 1)
+}
+
+local _node_key(dim: string, x: number, y: number, z: number) string {
+    key: string = String.concat("node/", dim)
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    return String.concat(key, String.from_number(z))
 }

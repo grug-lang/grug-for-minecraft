@@ -1,7 +1,44 @@
-# Spatial IO Port (BlockSpatialIOPort): inert registration for wave one, so the recipes and the later
-# waves have a name to use. Its behaviour, GUI and renderer land in a later wave.
+# Spatial IO Port (BlockSpatialIOPort): Material.iron with AEBaseBlock's default hardness 2.2 and a
+# two-slot inventory, the cell in slot 0 and the used cell in slot 1. The reference opens its GUI on
+# a right-click, which phase one has no screens for, so the block registers no use export. Its block
+# entity is the grid node and the owner of the grid's spatial cache.
 export init(ctx: BlockInitContext) {
     ctx.set_material("iron")
     ctx.set_hardness(2.2)
+    ctx.set_block_entity(e"me_spatial_io_port_entity")
+    # TileSpatialIOPort's inventory: slot 0 takes the cell and slot 1 the used one.
     ctx.set_inventory_size(2)
+}
+
+# A broken port leaves its node dead and its position key gone, so the root does not answer it as a
+# neighbour and a port the spatial swap recreates takes the node back instead of a second one. The
+# cache row it owned stays for the grid's other consumers until the grid's next port writes it.
+export on_break(world: Level, x: number, y: number, z: number) {
+    entity_opt: Option[BlockEntity] = world.get_block_entity(x, y, z)
+    if not entity_opt.has() {
+        return
+    }
+    entity: BlockEntity = entity_opt.unwrap()
+    slot_plus_one: number = entity.get_saved_number("node_slot")
+    if slot_plus_one == 0 {
+        return
+    }
+    store: Store = entity.get_store()
+    slot: number = slot_plus_one - 1
+    store.set_list_number("nodes", slot, "alive", 0)
+    store.set_list_number("nodes", slot, "channels", 0)
+    store.set_list_number("nodes", slot, "active", 0)
+    store.set_list_text("nodes", slot, "grid", "")
+    store.remove(_at_key(world.dimension(), x, y, z))
+    store.set_number("dirty", 1)
+}
+
+local _at_key(dim: string, x: number, y: number, z: number) string {
+    key: string = String.concat("node/", dim)
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    return String.concat(key, String.from_number(z))
 }

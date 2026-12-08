@@ -4003,6 +4003,29 @@ static union grug_value BE_set_item_in_slot(ARGS) {
     return none();
 }
 REGISTER("BlockEntity", "set_item_in_slot", BE_set_item_in_slot);
+// set_item_stack_in_slot moves a whole stack, its data included: the slot takes the handle's item,
+// damage, count and the bag index in its seed, which is what makes a spatial cell keep the region it
+// holds when the IO port moves it from its input slot to its output. The count is the stack's, so it
+// is already the clamp a read answered; the item_inserted hook runs as set_item_in_slot's does.
+static union grug_value BE_set_item_stack_in_slot(ARGS) {
+    UNUSED;
+    struct be* b = be_of(a[0]._id);
+    if (!b) return fail("BlockEntity.set_item_stack_in_slot: not a live block entity");  // SMOKETEST_EXCL_BRANCH@2026-12-08T15:18Z: grug never hands out a released block entity, so no committed test can pass one
+    if (!slot_in_range(b, a[1]._number)) return fail("BlockEntity.set_item_stack_in_slot: there is no slot %g, the inventory has %zu", a[1]._number, b->nslots);
+    struct slot* sl = &b->slots[(size_t)a[1]._number];
+    struct obj* st = get_obj(a[2]._id, K_ITEM_STACK);
+    sl->has = true;
+    sl->item = st->val._id;
+    sl->damage = st->x;
+    sl->count = st->y;
+    sl->data = (size_t)st->seed;
+    if (b->entity) {
+        union grug_value args[2] = {num(a[1]._number), num(sl->count)};
+        call_contained(b->entity, be_inserted_fn, args, 2);
+    }
+    return none();
+}
+REGISTER("BlockEntity", "set_item_stack_in_slot", BE_set_item_stack_in_slot);
 // The other slot calls inventory_ops-Test asserts: an empty slot reads as no item and no damage, a
 // write to a slot that does not exist or to an empty one is ignored, a count of 0 empties the slot,
 // and taking more than is there removes what is there.
@@ -5630,6 +5653,142 @@ static union grug_value ItemStack_get_burn_time(ARGS) {
     return num(0);
 }
 REGISTER("ItemStack", "get_burn_time", ItemStack_get_burn_time);
+
+// Level.swap_region (TileSpatialIOPort and ItemSpatialStorageCell): the reference's
+// StorageHelper.swapRegions with the cell's item data standing in for the storage dimension. The
+// store holds the region as the list "blocks", one record per position in x, then y, then z order,
+// and the region's size as "size_x", "size_y" and "size_z". An empty store takes the level's cuboid
+// and leaves air, and a store of the same size gives its blocks back, which is one swap either way.
+// Only names move: a block entity under a written position is freed and the block's own init makes a
+// fresh one, so data an entity kept is lost, as the port's phase one cannot carry it. Two records
+// that name the same position are reported by the position check below rather than placed twice.
+static struct store_record* swap_record(struct store_row* row, size_t index) { return &row->records[index]; }
+static const char* swap_record_text(struct store_record* r, const char* key) {
+    for (size_t i = 0; i < r->ntexts; i++) if (!strcmp(r->texts[i].key, key)) return r->texts[i].value;
+    return NULL;
+}
+static double swap_record_number(struct store_record* r, const char* key, bool* found) {
+    for (size_t i = 0; i < r->nnums; i++) if (!strcmp(r->nums[i].key, key)) { *found = true; return r->nums[i].value; }
+    *found = false;
+    return 0;
+}
+static void swap_record_put_number(struct store_record* r, const char* key, double v) {
+    for (size_t i = 0; i < r->nnums; i++) if (!strcmp(r->nums[i].key, key)) { r->nums[i].value = v; return; }
+    r->nums = xrealloc(r->nums, (r->nnums + 1) * sizeof *r->nums);
+    r->nums[r->nnums].key = xstrdup(key);
+    r->nums[r->nnums++].value = v;
+}
+static void swap_record_put_text(struct store_record* r, const char* key, const char* v) {
+    for (size_t i = 0; i < r->ntexts; i++) if (!strcmp(r->texts[i].key, key)) { free(r->texts[i].value); r->texts[i].value = xstrdup(v); return; }
+    r->texts = xrealloc(r->texts, (r->ntexts + 1) * sizeof *r->texts);
+    r->texts[r->ntexts].key = xstrdup(key);
+    r->texts[r->ntexts++].value = xstrdup(v);
+}
+static void swap_put_number(struct store* s, const char* key, double v) {
+    struct store_row* row = find_store_row(s, key);
+    if (!row) row = add_store_row(s, key);
+    row->is_list = false;
+    row->number = v;
+}
+static union grug_value Level_swap_region(ARGS) {
+    UNUSED;
+    struct store* s = store_of(a[1]._id);
+    size_t store_index = (size_t)(s - stores);
+    double wanted[3] = {a[2]._number, a[3]._number, a[4]._number};
+    for (int i = 0; i < 3; i++)
+        if (!(is_whole(wanted[i]) && wanted[i] >= 1))
+            return fail("Level.swap_region: the size %g is not a whole number of at least one block", wanted[i]);
+    double volume_d = wanted[0] * wanted[1] * wanted[2];
+    if (!(volume_d <= 2097152))
+        return fail("Level.swap_region: a region of %g by %g by %g is larger than the 128 cubed a spatial cell holds", wanted[0], wanted[1], wanted[2]);
+    size_t volume = (size_t)volume_d;
+    double origin[3] = {a[5]._number, a[6]._number, a[7]._number};
+    for (int i = 0; i < 3; i++)
+        if (!is_whole(origin[i]))
+            return fail("Level.swap_region: the coordinate %g is not a whole block position", origin[i]);
+    long ox = (long)origin[0], oy = (long)origin[1], oz = (long)origin[2];
+    long sx = (long)wanted[0], sy = (long)wanted[1], sz = (long)wanted[2];
+    double have[3] = {0, 0, 0};
+    static const char* const size_keys[3] = {"size_x", "size_y", "size_z"};
+    for (int i = 0; i < 3; i++) {
+        struct store_row* row = find_store_row(s, size_keys[i]);
+        if (row && row->is_list) return fail("Level.swap_region: the key %s holds a list, not the region size", size_keys[i]);
+        if (row) have[i] = row->number;
+        if (!(is_whole(have[i]) && have[i] >= 0))
+            return fail("Level.swap_region: the stored size %g is not a whole number of blocks", have[i]);
+    }
+    bool empty = have[0] == 0 && have[1] == 0 && have[2] == 0;
+    if (!empty && (have[0] != wanted[0] || have[1] != wanted[1] || have[2] != wanted[2])) return boolean(false);
+    struct store_row* blocks = find_store_row(s, "blocks");
+    if (blocks && !blocks->is_list) return fail("Level.swap_region: the key blocks holds a number, not a region");
+    size_t stored = blocks ? blocks->nrecords : 0;
+    if (!empty && stored != volume)
+        return fail("Level.swap_region: the region of %zu records does not fill its declared %zu positions", stored, volume);
+    char** give = xmalloc(volume * sizeof *give);
+    for (size_t i = 0; i < volume; i++) give[i] = NULL;
+    if (!empty) {
+        for (size_t i = 0; i < stored; i++) {
+            struct store_record* r = swap_record(blocks, i);
+            bool f[3];
+            double rox = swap_record_number(r, "ox", &f[0]);
+            double roy = swap_record_number(r, "oy", &f[1]);
+            double roz = swap_record_number(r, "oz", &f[2]);
+            const char* name = swap_record_text(r, "block");
+            if (!f[0] || !f[1] || !f[2] || !name)
+                return fail("Level.swap_region: record %zu of the region has no position or no block name", i);
+            if (!(is_whole(rox) && is_whole(roy) && is_whole(roz) && rox >= 0 && roy >= 0 && roz >= 0 && rox < sx && roy < sy && roz < sz))
+                return fail("Level.swap_region: record %zu of the region lies outside its declared size", i);
+            size_t at = (size_t)rox * (size_t)sy * (size_t)sz + (size_t)roy * (size_t)sz + (size_t)roz;
+            if (give[at]) return fail("Level.swap_region: two records name the position (%g, %g, %g)", rox, roy, roz);
+            if (resolve_block_fwd(name) == -2) return fail("Level.swap_region: Could not resolve block %s", name);
+            give[at] = xstrdup(name);
+        }
+    }
+    char** keep = xmalloc(volume * sizeof *keep);
+    size_t at = 0;
+    for (long bx = 0; bx < sx; bx++)
+        for (long by = 0; by < sy; by++)
+            for (long bz = 0; bz < sz; bz++) {
+                struct block* b = find_block(ox + bx, oy + by, oz + bz);
+                keep[at++] = xstrdup(b ? b->name : "minecraft:air");
+                struct be* e = be_at(ox + bx, oy + by, oz + bz);
+                if (e) free_be(e);
+                if (give[at - 1] && strcmp(give[at - 1], "minecraft:air"))
+                    on_block_placed(ox + bx, oy + by, oz + bz, give[at - 1]);
+                set_block(ox + bx, oy + by, oz + bz, give[at - 1] ? give[at - 1] : "minecraft:air");
+            }
+    world_written(2);
+    // on_block_placed runs a block entity's init, which may make a stack's data and grow the store
+    // table, so the row pointer is found again by the index the handle named.
+    s = &stores[store_index];
+    blocks = find_store_row(s, "blocks");
+    if (blocks) remove_store_row(s, blocks);
+    blocks = add_store_row(s, "blocks");
+    blocks->is_list = true;
+    blocks->nrecords = volume;
+    blocks->records = xmalloc(volume * sizeof *blocks->records);
+    memset(blocks->records, 0, volume * sizeof *blocks->records);
+    at = 0;
+    for (long bx = 0; bx < sx; bx++)
+        for (long by = 0; by < sy; by++)
+            for (long bz = 0; bz < sz; bz++) {
+                struct store_record* r = swap_record(blocks, at);
+                swap_record_put_number(r, "ox", (double)bx);
+                swap_record_put_number(r, "oy", (double)by);
+                swap_record_put_number(r, "oz", (double)bz);
+                swap_record_put_text(r, "block", keep[at]);
+                free(keep[at]);
+                at++;
+            }
+    for (size_t i = 0; i < volume; i++) free(give[i]);
+    free(give);
+    free(keep);
+    swap_put_number(s, "size_x", wanted[0]);
+    swap_put_number(s, "size_y", wanted[1]);
+    swap_put_number(s, "size_z", wanted[2]);
+    return boolean(true);
+}
+REGISTER("Level", "swap_region", Level_swap_region);
 // The stack a slot holds, as a live handle: its item, damage and count, and its data, which is the
 // slot's own data. A slot whose stack has a count of 0 is the empty slot every version's isEmpty
 // reports, so it answers none, as get_item_in_slot does; a slot the inventory does not have is

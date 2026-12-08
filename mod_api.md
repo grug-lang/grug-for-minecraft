@@ -68,6 +68,7 @@ export tick()
 .set_item_count_in_slot(slot: number, count: number)
 .set_item_damage_in_slot(slot: number, damage: number)
 .set_item_in_slot(slot: number, item: Item, count: number)
+.set_item_stack_in_slot(slot: number, stack: ItemStack)
 .set_saved_list_item(name: string, index: number, item: Item)
 .set_saved_list_number(name: string, index: number, key: string, value: number)
 .set_saved_number(name: string, value: number)
@@ -244,6 +245,7 @@ File.open(root: resource) File
 .random_gaussian() number
 .random_int(bound: number) number
 .set_time(ticks: number)
+.swap_region(store: Store, size_x: number, size_y: number, size_z: number, x: number, y: number, z: number) bool
 
 ## LiquidResponse
 .answer_amount(amount: number)
