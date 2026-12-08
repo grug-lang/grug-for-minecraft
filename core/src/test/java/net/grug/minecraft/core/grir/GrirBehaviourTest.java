@@ -279,6 +279,12 @@ class GrirBehaviourTest {
                 GrirTestHost.calls());
     }
 
+    /**
+     * Not a file grug-rs would emit: it rejects a value-returning function whose last line is not a
+     * {@code return}, so every well-formed body ends in a return and this default is dead code that
+     * keeps the verifier satisfied and the branch covered. The zero of each storage class is the
+     * shape the JVM needs, not a value grug defines.
+     */
     @Test
     void aFunctionWithoutAReturnFallsThroughToTheZeroOfItsStorageClass() {
         String text =
