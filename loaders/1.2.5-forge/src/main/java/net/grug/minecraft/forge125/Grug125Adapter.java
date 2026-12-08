@@ -1214,6 +1214,10 @@ public abstract class Grug125Adapter implements ModLoaderAdapter {
      * themselves. Only the joined client uses this; the server's map is the authoritative one and
      * keeps the cheaper read. See #2453.
      */
+    @GrugGenerated(
+            "only a joined client reads sky exposure from the blocks, and the gate does not read"
+                    + " the multiplayer client's coverage; its 1.2.5 dedicated leg runs this"
+                    + " (#2453)")
     static void relightSweepFromBlocks(
             World world, int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
         WorldLight light = new WorldLight(world, false);
@@ -1281,6 +1285,9 @@ public abstract class Grug125Adapter implements ModLoaderAdapter {
         }
 
         @Override
+        @GrugGenerated(
+                "the block-derived arm is a joined client's alone, and the gate does not read the"
+                        + " multiplayer client's coverage (#2453)")
         public boolean seesSky(int x, int y, int z) {
             if (this.trustHeightMap) {
                 return this.world.canBlockSeeTheSky(x, y, z);
@@ -1295,6 +1302,9 @@ public abstract class Grug125Adapter implements ModLoaderAdapter {
          * The y a column's sky starts at, which is one above its topmost opaque block, and the same
          * answer {@code generateSkylightMap} writes into the height map.
          */
+        @GrugGenerated(
+                "only a joined client's block-derived sky reads a column, and the gate does not"
+                        + " read the multiplayer client's coverage (#2453)")
         private int columnSkyStart(int x, int z) {
             Long key = Long.valueOf(((long) x << 32) | (z & 0xffffffffL));
             Integer cached = this.columnSkyStart.get(key);
@@ -1324,6 +1334,9 @@ public abstract class Grug125Adapter implements ModLoaderAdapter {
          * one the sweep left instead of undoing it. Only the joined client repairs the map; the
          * server's own map is the authoritative one.
          */
+        @GrugGenerated(
+                "only a joined client repairs the height map, and the gate does not read the"
+                        + " multiplayer client's coverage (#2453)")
         private void repairHeightMap(int minX, int minZ, int maxX, int maxZ) {
             for (int x = minX; x <= maxX; x++) {
                 for (int z = minZ; z <= maxZ; z++) {
@@ -1342,6 +1355,9 @@ public abstract class Grug125Adapter implements ModLoaderAdapter {
          * world's top because the game's own scan does, so a block in the last layer leaves the
          * same value here as it leaves there.
          */
+        @GrugGenerated(
+                "only a joined client's height map repair scans a column, and the gate does not"
+                        + " read the multiplayer client's coverage (#2453)")
         private int heightMapValue(int x, int z) {
             for (int y = WORLD_TOP - 2; y >= 0; y--) {
                 if (Block.lightOpacity[this.world.getBlockId(x, y, z)] != 0) {
