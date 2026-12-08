@@ -7,7 +7,9 @@
 # top and bottom edges cross it as two red lines while no mark is in the frame: the origin, the x and
 # the y marks stand behind the camera, and the z mark is far enough west to fall left of the crop.
 # Under the old culling the origin mark was the only one that drew the box, so a camera inside the
-# area saw no box at all, and this golden is that defect's proof.
+# area saw no box at all, and this golden is that defect's proof. The crop's background is the
+# fixture's own stone wall behind the box, so the two red lines are drawn against light the run
+# settles on every loader; see _setup for why the room's far wall is not used.
 ox: number = 0
 oy: number = 0
 oz: number = 0
@@ -66,6 +68,14 @@ export tick(ctx: TestTickContext) {
         ctx.not_done()
         return
     }
+    if not _wall_lit(ctx) {
+        # The wall is most of the capture, and its own light has to be the server's before the mesh
+        # below bakes it. A client whose light copy still lagged here drew the wall dark grey while
+        # the box was already correct, which is #1695's race. 1.2.5 cannot verify this cell and
+        # answers true; its own sweep before the capture is what settles the wall there.
+        ctx.not_done()
+        return
+    }
     if not remeshed {
         _force_remesh(ctx)
         remeshed = true
@@ -87,7 +97,8 @@ export tick(ctx: TestTickContext) {
 local _setup(ctx: TestTickContext) {
     level: Level = ctx.get_client_level()
 
-    # The default room is far too small to hold the marked area, so ask for one that does.
+    # The default room is far too small to hold the marked area and the fixture's wall behind it, so
+    # ask for one that does.
     ctx.set_box_radius(12)
 
     origin: Vec3 = ctx.get_origin()
@@ -109,6 +120,13 @@ local _setup(ctx: TestTickContext) {
     _place_marker(level, ox - 5, oy + 4, oz - 1)
     _place_marker(level, ox - 5, oy, oz + 7)
 
+    # The crop's background is the fixture's own wall just behind the box, and not the room's far
+    # wall: that one sits outside the box the joined 1.2.5 client recomputes its light in, so on a
+    # dedicated leg it keeps the stale sky light the server sent and the capture reads bright grey
+    # where the client-only run reads torch light (GrugClientRelight, #1213, #1240). The fixture
+    # wall is inside that box on every loader. See coverage_render-Test.grug.
+    _wall(level, ox - 6, oy - 1, oz + 9)
+
     origin_opt: Option[BlockEntity] = level.get_block_entity(ox - 5, oy, oz - 1)
     ctx.assert(origin_opt.has(), "The origin mark should have a block entity.")
     origin_marker.set(origin_opt.unwrap())
@@ -124,12 +142,44 @@ local _support(level: Level, x: number, y: number, z: number) {
     level.place_block(x, y - 1, z, "minecraft:stone")
 }
 
-# Meshes the room's wall again from the settled light by changing one block and putting it back. The
-# swapped block is the south wall's west end, left of the crop and above it, and dirt and stone are
-# both opaque and unlit, so the swap changes no light and no compared pixel.
+# Thirteen blocks square of minecraft:stone at (x0, y0, z), which covers the crop with room to
+# spare. Kept as small as the crop allows: every block placed re-lights the columns around it for
+# several ticks afterwards. The level is passed in rather than reached for, because grug only
+# allows variable declarations at member scope. See coverage_render-Test.grug.
+local _wall(level: Level, x0: number, y0: number, z: number) {
+    wy: number = y0
+    while wy < y0 + 13 {
+        wx: number = x0
+        while wx < x0 + 13 {
+            level.place_block(wx, wy, z, "minecraft:stone")
+            wx = wx + 1
+        }
+        wy = wy + 1
+    }
+}
+
+# Whether the client's copy of the wall's light is the server's, at a cell near each end of the
+# crop, so the swaps below build the capture's mesh from the settled light.
+local _wall_lit(ctx: TestTickContext) bool {
+    if not ctx.light_applied(ox - 3, oy + 2, oz + 9) {
+        return false
+    }
+    return ctx.light_applied(ox + 3, oy + 4, oz + 9)
+}
+
+# Meshes the crop's section again from the settled light by changing a block state and putting it
+# back. The swapped blocks are on the wall's two ends, outside the crop, and dirt and stone are both
+# opaque and unlit, so the swap changes no light and no compared pixel. The wall is thirteen blocks
+# wide, so it can span two sections, and one swap would leave the other one's mesh stale. See
+# coverage_render-Test.grug and #259.
 local _force_remesh(ctx: TestTickContext) {
     level: Level = ctx.get_client_level()
-    level.place_block(ox - 12, oy + 3, oz + 12, "minecraft:dirt")
-    level.place_block(ox - 12, oy + 3, oz + 12, "minecraft:stone")
-    ctx.assert(level.get_block(ox - 12, oy + 3, oz + 12) == "minecraft:stone", "The remesh swap should have put the wall block back.")
+    _remesh_swap(ctx, level, ox - 6)
+    _remesh_swap(ctx, level, ox + 6)
+}
+
+local _remesh_swap(ctx: TestTickContext, level: Level, x: number) {
+    level.place_block(x, oy + 2, oz + 9, "minecraft:dirt")
+    level.place_block(x, oy + 2, oz + 9, "minecraft:stone")
+    ctx.assert(level.get_block(x, oy + 2, oz + 9) == "minecraft:stone", "The remesh swap should have put the wall block back.")
 }
