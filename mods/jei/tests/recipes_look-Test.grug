@@ -11,6 +11,10 @@
 # of the row is a tab. A crop of the panel's edges would let an installed launch, which renders the
 # screen behind it differently, decide the golden (#2088, #2098). No other capture holds either: the
 # list's chrome is the list's own, and the recipe screen's category art is drawn inside the panel.
+# The screen is focused on the hovered item, so its tabs are only the categories that hold a recipe
+# for it, and the row's last tab is the last of those rather than the index's last category: a crop
+# that ran on to the index's count would hold the item list drawn behind the screen from the last
+# real tab on, which an installed launch renders differently.
 
 # The pointer is a client's own, so a dedicated server skips the test as the list's chrome does.
 
@@ -357,12 +361,34 @@ local _tabs_right(ctx: TestTickContext) number {
 }
 
 local _tabs_shown(ctx: TestTickContext) number {
-    count: number = recipe_category_count()
+    item: Item = _target(ctx)
+    # The screen opened on the direction the press used: R when the item produces anything, U when
+    # it only takes, which is the direction its keys read from the index.
+    uses: bool = _count_for(item, false) == 0
+    count: number = _focused_count(item, uses)
     per_page: number = Math.floor(194 / 24)
+    if count <= 0 {
+        return 1
+    }
     if per_page > count {
         return count
     }
     return per_page
+}
+
+# The categories a focused state keeps, which is what its tab row shows: the ones that hold a recipe
+# with the item, in the host's category order.
+local _focused_count(item: Item, uses: bool) number {
+    total: number = 0
+    category: number = 0
+    categories: number = recipe_category_count()
+    while category < categories {
+        if recipe_count_for(category, item, uses) > 0 {
+            total = total + 1
+        }
+        category = category + 1
+    }
+    return total
 }
 
 # The centre of a cell's slot on the list's first page: the grid starts 28 pixels down, each cell
