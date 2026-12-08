@@ -8,7 +8,9 @@
 # waits for the joined client's copy, travels to the nether and straight back, and reads the number
 # in the tick the return lands. The saved data reaches the client in a description packet sent with
 # the chunk, so a client that got the chunk but not the entity still answers 0 and the read proves
-# both arrived. The round trip is repeated, each read in the tick of its own return.
+# both arrived. The travel's wait ends only once the drain's packets have left the connection and
+# the client holds the blocks they carried, so a description packet still in the server's queue
+# cannot be read around (#3101). The round trip is repeated, each read in the tick of its own return.
 # The two travels of a round happen in one tick on purpose: a server tick between them would let the
 # game drain the player's own chunk, and the read would pass without the travel having waited.
 # Only a dedicated leg has a joined client to read: the client leg's travel is the local world,
