@@ -2567,7 +2567,7 @@
 					]
 				},
 				"add_slot": {
-					"description": "Adds one inventory slot at the given GUI position. Unlike a crafting grid, the slot has no recipe or shift-click meaning of its own.",
+					"description": "Adds one of the block entity's own inventory slots to the GUI at the position given, in GUI pixels, so the player can move items through it. The slot is the block entity's inventory slot number, the same one `BlockEntity.get_item_in_slot` reads, and a slot the block entity does not have is refused when the GUI opens, so a layout cannot point past its machine's inventory. A positive `y` counts from the panel's top and a negative one from its bottom edge, as `add_text` does, so a screen whose height the window decides can place a slot relative to the bottom: the security terminal's config slot sits at `y` -116. A GUI holds at most 128 slots, and `add_player_inventory` adds the player's own slots rather than this call. A slot another inventory holds, such as an upgrade slot or a configuration slot the machine keeps in its own data, is not declared here.",
 					"parameters": [
 						{
 							"name": "slot",

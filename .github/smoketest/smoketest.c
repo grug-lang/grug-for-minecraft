@@ -7560,6 +7560,12 @@ static union grug_value gui_present(struct gui* gu, uint64_t be_handle) {
     if (gu->nviews > 0 && gu->fit_rows <= 0)
         return fail("GUI.open: An item view needs a panel whose rows GUI.set_terminal_size fitted, and this GUI has none.");  // SMOKETEST_EXCL_BRANCH@2026-12-08T21:55Z: every committed item view names a terminal, which sets the fit, so no test takes this refusal
     for (size_t i = 0; i < gu->nviews; i++) view_scroll[i] = 0;
+    // A negative machine-slot y counts from the panel's bottom edge, as GUI.add_button's does, so a
+    // screen whose height the window fitted can keep a slot at a fixed distance from the bottom. The
+    // height is final only now, after the fit above, so the resolution happens here and the hit test
+    // later reads the resolved position. gui_button_bottom-Test presses a resolved slot, and the
+    // security terminal's config slot is the caller that needs one.
+    for (size_t i = 0; i < gu->nslots; i++) if (gu->slot_y[i] < 0) gu->slot_y[i] += gu->height;
     screen_is_open = true;
     screen_kind = SCREEN_GUI;
     screen_gui = (size_t)(gu - guis);

@@ -1,10 +1,11 @@
 # Wireless Terminal: ToolWirelessTerminal, a powered tool. It holds a link and a battery in its item
-# data and opens the ME terminal GUI. Its right-click is blocked on the security terminal's link key
-# (wave-4 item 5): the port has no link to resolve, so opening the terminal's screen would show a
-# grid it cannot name. Until then the terminal has no use export and keeps the game's own right-click.
-# The battery, the drain and the GUI wait with the link.
-
-# The item data is the reference's NBT (ToolWirelessTerminal and AERootPoweredItem):
+# data and opens the ME terminal GUI. Its right-click encodes and resolves the security terminal's
+# link key (wave-4 item 5): the key is the long the encoder wrote, the port finds the live security
+# node that carries it, and opens that node's grid in GuiWirelessTerm, a GuiMEPortableCell whose
+# maxRows is the terminal's own, so its panel is the usual 115 + rows * 18 with no reserved space.
+# The reference's range check and its 0.5 AE power gate wait with the battery, and a key that names
+# no live terminal is a silent no-op because the API has no chat entry; both are deviations the port
+# notes record. Its item data is the reference's NBT (ToolWirelessTerminal and AERootPoweredItem):
 #   "encryptionKey" one text row under "text": the long that locates the access point, empty unlinked
 #   "name"          one text row under "text": the display name of the linked access point
 #   "internalCurrentPower" number: the stored AE, which starts at 0 and fills to 1600000
@@ -13,3 +14,47 @@
 # per tick for each block between the player and the access point the range check found
 # (ContainerWirelessTerm and WirelessTerminalGuiObject.testWap). The store has no scalar text, so the
 # two strings are one-row lists, the same shape a biometric card's profile uses.
+export use(ctx: ItemUseContext, player: Player, stack: ItemStack) {
+    bag: Store = stack.get_data()
+    if bag.list_size("text") == 0 {
+        return
+    }
+    key_text: string = bag.get_list_text("text", 0, "encryptionKey")
+    if key_text == "" {
+        return
+    }
+    key_opt: Option[number] = String.to_number(key_text)
+    if not key_opt.has() {
+        return
+    }
+    store: Store = ctx.get_store()
+    grid: string = _linked_grid(store, key_opt.unwrap())
+    if grid == "" {
+        return
+    }
+    items: string = String.concat("inventory/", grid)
+    layout: GUI = gui(r"assets/grug/textures/gui/terminal.png")
+    layout.set_terminal_size(185, 115, 0, 6)
+    ink: Color = Color.rgb(64, 64, 64)
+    layout.add_text("Wireless Term", 8, 6, ink)
+    layout.add_text("Inventory", 8, -93, ink)
+    layout.add_player_inventory(8, -83, 8, -25)
+    layout.add_item_view(items, 9, 18, 9)
+    layout.open_item(player, stack)
+}
+
+# The grid of the live security terminal whose key this is, or "" when no live node carries it, which
+# is the reference's StationCanNotBeLocated case. The node's own row holds the grid the root assigns.
+local _linked_grid(store: Store, key: number) string {
+    index: number = 0
+    count: number = store.list_size("nodes")
+    while index < count {
+        alive: number = store.get_list_number("nodes", index, "alive")
+        node_key: number = store.get_list_number("nodes", index, "security_key")
+        if alive != 0 and node_key == key {
+            return store.get_list_text("nodes", index, "grid")
+        }
+        index = index + 1
+    }
+    return ""
+}
