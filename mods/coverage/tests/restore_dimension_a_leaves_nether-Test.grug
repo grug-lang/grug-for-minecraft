@@ -1,20 +1,21 @@
-# A test that ends outside the dimension it started in must not leave the next test's room there:
-# the runner's restore puts the player back in the dimension it started in, through the loader's own
-# travel, before it restores the position (#2302). This test travels to the nether, waits for the
-# world it arrives in to settle, and ends there without travelling back, so the restore is the only
-# thing that brings the player home.
-# It leaves a marker block 20 blocks out from the room origin, past the radius the next test's area
-# clear reaches, in the overworld before the travel and again in the level it ends in, so
-# restore_dimension_b_returns-Test.grug can tell whether this test ran and where it ended. The
-# marker has to be a block that neither spawns nor drops anything: grug:coverage_fixture was the
-# marker at first, and its block entity spawns a diamond two blocks above itself every ten ticks,
-# which falls to the marker's own floor, outside the runner's sixteen-block sweep and inside the
-# twenty-block box test_box_clears_mob-Test.grug counts. Diagnostic run 47762429359 found exactly
-# that diamond at (20.5, 70.0, 52.5) after the follower had already put its marker away (#2302).
-# Lapis is the marker now: no other test places it, and it has no block entity to tick.
-# restore_dimension_b_returns-Test.grug is pinned to run after this one by test name and asserts the
-# overworld only where it finds this test's marker. Alpha 1.1.2_01 ships only the overworld, so
-# there is no travel and both tests skip there.
+# This test and restore_dimension_b_returns-Test.grug are one pair that proves the runner's restore
+# after a test ends outside the dimension it started in: the restore travels the player back with
+# the loader's own travel before it restores the position (#2302). The pair needs no order: whichever
+# test runs first travels to the nether, waits for the world it arrives in to settle, leaves a lapis
+# marker in the level it ends in, and ends there, while whichever runs second finds that marker,
+# asserts the player is back in the overworld, and takes the marker away. A recorded test order can
+# put either one first, so the marker decides the role rather than the filename (#3047).
+
+# The dimension is read with TestTickContext.get_player_dimension, not the level's own dimension: on
+# a dedicated b1.7.3 leg get_client_level answers the server's overworld whatever dimension the
+# server player is in, so a level's dimension stays true even when the restore never travelled
+# (#3047).
+
+# The marker has to be a block that neither spawns nor drops anything: grug:coverage_fixture was the
+# marker at first, and its block entity spawned a diamond two blocks above itself every ten ticks,
+# which fell into the twenty-block box test_box_clears_mob-Test.grug counts (#2302). Lapis is the
+# marker now: no other test places it, and it has no block entity to tick.
+# Alpha 1.1.2_01 ships only the overworld, so there is no travel and both tests skip there.
 step: number = 0
 marker_x: number = 0
 marker_y: number = 0
@@ -32,12 +33,23 @@ export tick(ctx: TestTickContext) {
         return
     }
     if step == 0 {
-        ctx.assert(ctx.get_client_level().dimension() == "overworld", "The test world starts in the overworld.")
+        # Every test starts where the previous one's restore put the player, and the pair's
+        # traveller ends in the nether, so a player still there is the restore that never travelled.
+        ctx.assert(ctx.get_player_dimension() == "overworld", "A test whose predecessor ended in the nether must start in the overworld, so the runner's restore must have travelled the player back.")
         origin: Vec3 = ctx.get_origin()
         marker_x = origin.x() + 20
         marker_y = origin.y()
         marker_z = origin.z()
-        ctx.get_client_level().place_block(marker_x, marker_y, marker_z, "minecraft:lapis_block")
+        start_level: Level = ctx.get_client_level()
+        if start_level.get_block(marker_x, marker_y, marker_z) == "minecraft:lapis_block" {
+            # The other test of the pair has already travelled and left its marker here, so this
+            # one is the follower: this level is where that test ended, and the assert above is the
+            # restore's proof. Take the block away so the next run of the pair cannot read a stale
+            # marker.
+            start_level.place_block(marker_x, marker_y, marker_z, "minecraft:air")
+            return
+        }
+        start_level.place_block(marker_x, marker_y, marker_z, "minecraft:lapis_block")
         step = 1
         ctx.not_done()
         return
@@ -54,10 +66,8 @@ export tick(ctx: TestTickContext) {
         ctx.not_done()
         return
     }
-    # The marker in the level the travel left the player in: the next test reads the level it is in,
-    # so a restore that leaves it here finds this block and asserts the dimension instead of
-    # skipping. A host whose level is the server's overworld writes the block above again.
-    ctx.get_client_level().place_block(marker_x, marker_y, marker_z, "minecraft:lapis_block")
-    # Ending here leaves the player in the nether. The runner's restore, not this test, is what has
-    # to bring them back, which the next test observes.
+    # The marker in the level the travel left the player in, which is where the follower reads it.
+    # A host whose level is the server's overworld writes the block above again.
+    end_level: Level = ctx.get_client_level()
+    end_level.place_block(marker_x, marker_y, marker_z, "minecraft:lapis_block")
 }

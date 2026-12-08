@@ -954,6 +954,23 @@ public interface ModLoaderAdapter {
     Object testPlayer();
 
     /**
+     * The dimension key of the level the test player is in, in the form {@link
+     * #levelDimension(Object)} answers: {@code overworld}, {@code the_nether}, {@code the_end}, or
+     * {@code dimension_} followed by the game's own key.
+     *
+     * <p>The default reads {@link #clientLevel()}, which is the player's own level on every client,
+     * so the 1.20.6 client answers the level it draws rather than the integrated server's overworld
+     * that {@link #getLevel()} would. Every dedicated adapter overrides it, because its {@link
+     * #getLevel()} is world 0 whatever dimension the player travelled to, and the server player's
+     * own level is the only answer that follows a travel. The player is not passed in: {@link
+     * #testPlayer()} already chose it, and the caller asks only once that answer is not null, which
+     * a player implies the level is loaded too.
+     */
+    default String testPlayerDimension() {
+        return levelDimension(clientLevel());
+    }
+
+    /**
      * The eye position of {@code player}, which is the render camera on a client and the same field
      * of the connected player on a dedicated server. It is never asked about null: {@link
      * #getTestOrigin()} answers null for a side with no player instead.

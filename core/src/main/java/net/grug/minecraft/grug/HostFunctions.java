@@ -424,6 +424,27 @@ public class HostFunctions {
     }
 
     /**
+     * Test only: the dimension key of the level the test player is in, which a test asserts after a
+     * travel or after the runner's restore. It is the player's own level on both sides, unlike
+     * {@link #TestTickContext_get_client_level}, whose dedicated answer is the server's world 0
+     * (the overworld) whatever dimension the player is in, and unlike the level's own {@code
+     * dimension} on 1.20.6, which is the integrated server's overworld.
+     */
+    public static String TestTickContext_get_player_dimension(long contextId) {
+        if (!requireTickContext("TestTickContext.get_player_dimension", contextId)) return "";
+        ModLoaderAdapter adapter = GrugCore.getAdapter();
+        if (adapter.testPlayer() == null) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr,
+                    "TestTickContext.get_player_dimension: There is no test player to ask on "
+                            + adapter.getSide().description()
+                            + " yet.");
+            return "";
+        }
+        return adapter.testPlayerDimension();
+    }
+
+    /**
      * Test only: the running test's own mod configuration, so a mod whose overlay reads its options
      * from a world pass can assert the values it reads. The overlay's own context hands the same
      * config, and has no assert to check one with.

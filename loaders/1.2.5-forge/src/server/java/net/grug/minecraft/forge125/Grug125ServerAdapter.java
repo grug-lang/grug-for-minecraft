@@ -428,6 +428,15 @@ public class Grug125ServerAdapter extends Grug125Adapter {
     }
 
     /**
+     * The number the server player's dimension holds, which follows a travel. The world {@link
+     * #getLevel()} answers is world 0 whatever dimension the player is in.
+     */
+    @Override
+    public String testPlayerDimension() {
+        return GrugLevelKey.ofNumber(((EntityPlayerMP) testPlayer()).dimension);
+    }
+
+    /**
      * How much health this run has put back on the test player, which {@code
      * TestTickContext.healed_health} reports so a test can prove a travel cost the player nothing.
      */

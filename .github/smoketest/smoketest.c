@@ -947,6 +947,11 @@ static union grug_value TTC_expect_error(ARGS) {
 REGISTER("TestTickContext", "expect_error", TTC_expect_error);
 static union grug_value TTC_get_client_level(ARGS) { UNUSED; return id(new_obj(K_LEVEL)); }
 REGISTER("TestTickContext", "get_client_level", TTC_get_client_level);
+// The dimension the test player is in, the key Level.dimension answers: the toy world keeps one
+// player dimension, which set_dimension moves and run_test puts back to overworld before every
+// test, so a test reads where its own travel or the runner's restore left the player.
+static union grug_value TTC_get_player_dimension(ARGS) { UNUSED; return str(player_dimension); }
+REGISTER("TestTickContext", "get_player_dimension", TTC_get_player_dimension);
 static union grug_value TTC_get_origin(ARGS) {
     UNUSED;
     uint64_t v = new_obj(K_VEC3);

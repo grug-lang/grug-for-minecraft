@@ -468,6 +468,7 @@ String.trim(text: string) string
 .get_held_count(player: Player) number
 .get_origin() Vec3
 .get_player() Player
+.get_player_dimension() string
 .get_spawn_squares(radius: number) SpawnSquares
 .gui_height() number
 .gui_left() number

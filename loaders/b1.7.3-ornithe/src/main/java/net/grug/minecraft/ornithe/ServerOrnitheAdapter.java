@@ -379,6 +379,15 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
     }
 
     /**
+     * The number the server player's dimension holds, which follows a travel. The world {@link
+     * #getLevel()} answers is world 0 whatever dimension the player is in.
+     */
+    @Override
+    public String testPlayerDimension() {
+        return GrugLevelKey.ofNumber(((PlayerEntity) testPlayer()).dimension);
+    }
+
+    /**
      * Whether the server's operator list holds the player, which is the game's own check: {@code
      * PlayerManager.isOp} lower-cases the name and looks it up in the set {@code ops.txt} fills
      * (#1331). A dedicated server has no singleplayer owner, so the list is the whole answer.

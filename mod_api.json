@@ -5923,6 +5923,12 @@
 						"name": "Player"
 					}
 				},
+				"get_player_dimension": {
+					"description": "Test only: the dimension key of the level the test player is in, in the same form Level.dimension answers (overworld, the_nether, the_end, or dimension_ followed by the game's own key). Unlike get_client_level it is the player's own level on both sides: a dedicated server answers the server player's dimension rather than its world 0, and 1.20.6 answers the client's level rather than the integrated server's overworld, so a test can assert where a travel or the runner's restore left the player. On a side with no test player yet, as on a dedicated server nobody has joined, the call reports an error naming TestTickContext.get_player_dimension rather than answering a dimension, the way get_player reports without a player. Only legal on the context tick() was passed, while that call is running: a context saved for later is refused.",
+					"return_type": {
+						"name": "string"
+					}
+				},
 				"get_spawn_squares": {
 					"description": "Scans the cube around the test player's feet for the squares a hostile mob may stand in, which is the same scan OverlayWorldContext.get_spawn_squares makes around the player a world pass draws for. A test moves the player with set_player_position and asserts the scan's squares, its order and its lights, because a world pass has no assert of its own and marks alone cannot say which square they are on. The radius has the same range OverlayWorldContext.get_spawn_squares has: a whole number from 0 to 32, or the call is reported and nothing is scanned. It scans the level TestTickContext.get_client_level answers, so on a dedicated server it is that server's own level and not a joined client's copy. Test only. Only legal on the context tick() was passed, while that call is running: a context saved for later is refused.",
 					"return_type": {
