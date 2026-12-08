@@ -13,6 +13,8 @@
     "ResourcePackManagerMixin",
     "ShapedRecipeAccess",
     "ShapelessRecipeAccess",
+    "StationShapedRecipeAccess",
+    "StationShapelessRecipeAccess",
     "WorldBatchLightMixin",
     "WorldRandomTicksMixin"
   ],

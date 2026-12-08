@@ -1,10 +1,14 @@
 package net.grug.minecraft.stationapi;
 
+import com.mojang.datafixers.util.Either;
+
 import net.grug.minecraft.core.GrugRecipeBook;
 import net.grug.minecraft.core.GrugRecipeBookBuilder;
 import net.grug.minecraft.stationapi.mixin.FurnaceBlockEntityInvoker;
 import net.grug.minecraft.stationapi.mixin.ShapedRecipeAccess;
 import net.grug.minecraft.stationapi.mixin.ShapelessRecipeAccess;
+import net.grug.minecraft.stationapi.mixin.StationShapedRecipeAccess;
+import net.grug.minecraft.stationapi.mixin.StationShapelessRecipeAccess;
 import net.minecraft.block.entity.FurnaceBlockEntity;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
@@ -12,11 +16,17 @@ import net.minecraft.recipe.CraftingRecipeManager;
 import net.minecraft.recipe.ShapedRecipe;
 import net.minecraft.recipe.ShapelessRecipe;
 import net.minecraft.recipe.SmeltingRecipeManager;
+import net.modificationstation.stationapi.api.registry.ItemRegistry;
+import net.modificationstation.stationapi.api.registry.RegistryEntry;
+import net.modificationstation.stationapi.api.tag.TagKey;
+import net.modificationstation.stationapi.impl.recipe.StationShapedRecipe;
+import net.modificationstation.stationapi.impl.recipe.StationShapelessRecipe;
 
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * The recipe index the JEI port's recipe screen draws on Beta 1.7.3 under StationAPI (#867): the
@@ -81,7 +91,34 @@ final class StationApiRecipeIndex {
      * does, and a shapeless recipe's list grows the square grid its count calls for.
      */
     private static void addCrafting(GrugRecipeBookBuilder builder, Object recipe) {
-        if (recipe instanceof ShapedRecipe) {
+        // StationAPI loads the game's own recipes from JSON as its own class, which implements the
+        // recipe interface instead of extending the vanilla class, so they are read first. Its own
+        // shaped and shapeless recipes keep their cells private, hence the accessors.
+        if (recipe instanceof StationShapedRecipe) {
+            StationShapedRecipe station = (StationShapedRecipe) recipe;
+            ItemStack result = station.output;
+            if (result == null || result.getItem() == null) {
+                return;
+            }
+            List<List<Object>> cells = new ArrayList<>();
+            for (Either<TagKey<Item>, ItemStack> cell :
+                    ((StationShapedRecipeAccess) station).grug$grid()) {
+                cells.add(itemsOf(cell));
+            }
+            builder.shaped(result.getItem(), result.count, station.width, station.height, cells);
+        } else if (recipe instanceof StationShapelessRecipe) {
+            StationShapelessRecipe station = (StationShapelessRecipe) recipe;
+            ItemStack result = station.output;
+            if (result == null || result.getItem() == null) {
+                return;
+            }
+            List<List<Object>> ingredients = new ArrayList<>();
+            for (Either<TagKey<Item>, ItemStack> ingredient :
+                    ((StationShapelessRecipeAccess) station).grug$ingredients()) {
+                ingredients.add(itemsOf(ingredient));
+            }
+            builder.shapeless(result.getItem(), result.count, ingredients);
+        } else if (recipe instanceof ShapedRecipe) {
             ShapedRecipe shaped = (ShapedRecipe) recipe;
             ItemStack result = shaped.getOutput();
             if (result == null || result.getItem() == null) {
@@ -117,5 +154,32 @@ final class StationApiRecipeIndex {
             return Collections.emptyList();
         }
         return Collections.singletonList((Object) stack.getItem());
+    }
+
+    /**
+     * A cell of a StationAPI recipe: the items of its tag, or its one item, in the order the
+     * registry answers them, so a screen draws the first plank of a recipe that accepts every
+     * plank.
+     */
+    private static List<Object> itemsOf(Either<TagKey<Item>, ItemStack> cell) {
+        if (cell == null) {
+            return Collections.emptyList();
+        }
+        Optional<TagKey<Item>> tag = cell.left();
+        if (tag.isPresent()) {
+            List<Object> items = new ArrayList<>();
+            for (RegistryEntry<Item> entry : ItemRegistry.INSTANCE.iterateEntries(tag.get())) {
+                Item item = entry.value();
+                if (item != null) {
+                    items.add(item);
+                }
+            }
+            return items;
+        }
+        Optional<ItemStack> stack = cell.right();
+        if (stack.isPresent()) {
+            return itemsOf(stack.get());
+        }
+        return Collections.emptyList();
     }
 }
