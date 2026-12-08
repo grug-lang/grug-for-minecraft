@@ -25,6 +25,11 @@ SPEC.loader.exec_module(dispatch_build)
 
 BRANCH = "jei-panel"
 
+# A build.yml that sets a job `if: false` runs the light tier; one that sets none is the full
+# pipeline, which a branch dispatch may only run when it says `--full` or narrows its inputs.
+BUILD_YML_LIGHT = "jobs:\n  discover:\n    if: false\n"
+BUILD_YML_FULL = "jobs:\n  discover:\n"
+
 # A fake `gh` for main(): `run list` answers FAKE_GH_STDOUT with FAKE_GH_EXIT, every other call is
 # recorded in FAKE_GH_ARGS and answers FAKE_GH_RUN_EXIT, so a case says what GitHub answered without
 # reaching it.
@@ -297,11 +302,51 @@ class WaitForRunTest(unittest.TestCase):
         self.assertEqual(len(calls), 2)
 
 
+class NarrowingTest(unittest.TestCase):
+    """Which `-f` inputs count as an accept dispatch, and which build.yml is the light tier."""
+
+    def test_an_accept_dispatch_is_read_from_either_golden_input(self):
+        for gh_args in (
+            ["-f", "accept=true"],
+            ["-f", "update-goldens=true"],
+            ["-faccept=true"],
+            ["--field", "accept=true"],
+        ):
+            with self.subTest(gh_args=gh_args):
+                self.assertTrue(dispatch_build.accepts_goldens(gh_args))
+
+    def test_no_input_and_the_defaults_are_not_an_accept_dispatch(self):
+        for gh_args in (
+            [],
+            ["-f", "accept=false"],
+            ["-f", "accept="],
+            ["-f", "mods=coverage"],
+            ["-f", "repeats=3"],
+            ["-f", "base=main"],
+        ):
+            with self.subTest(gh_args=gh_args):
+                self.assertFalse(dispatch_build.accepts_goldens(gh_args))
+
+    def test_an_if_false_job_is_the_light_tier(self):
+        self.assertTrue(dispatch_build.disables_jobs(BUILD_YML_LIGHT))
+        self.assertFalse(dispatch_build.disables_jobs(BUILD_YML_FULL))
+
+
 class MainTest(unittest.TestCase):
     """main()'s exit codes and its own `gh` calls, against a fake `gh` first on PATH."""
 
     def gh(
-        self, runs, list_exit=0, dispatch_exit=0, stdout=None, started=None, problem="", ref=None
+        self,
+        runs,
+        list_exit=0,
+        dispatch_exit=0,
+        stdout=None,
+        started=None,
+        problem="",
+        ref=None,
+        gh_args=None,
+        build_yml=BUILD_YML_LIGHT,
+        full=False,
     ):
         """Run main() with a fake gh; return its exit code and the argv that gh recorded."""
         with tempfile.TemporaryDirectory() as tmp:
@@ -325,8 +370,21 @@ class MainTest(unittest.TestCase):
                 mock.patch.object(
                     dispatch_build, "wait_for_run", return_value=(started, problem)
                 ) as self.waited,
+                mock.patch.object(
+                    dispatch_build,
+                    "read_build_yml",
+                    return_value=(
+                        build_yml,
+                        "" if build_yml is not None else "could not read the ref's build.yml",
+                    ),
+                ) as self.read,
             ):
-                code = dispatch_build.main([ref or BRANCH, "-f", "mods=jei"])
+                main_args = ["--full"] if full else []
+                main_args += [
+                    ref or BRANCH,
+                    *(gh_args if gh_args is not None else ["-f", "mods=jei"]),
+                ]
+                code = dispatch_build.main(main_args)
             argv = args.read_text().splitlines() if args.exists() else []
         return code, argv
 
@@ -428,6 +486,55 @@ class MainTest(unittest.TestCase):
         with self.assertRaises(SystemExit) as caught:
             dispatch_build.main([])
         self.assertEqual(caught.exception.code, 1)
+
+    def test_a_full_branch_dispatch_without_the_light_tier_is_refused(self):
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            code, argv = self.gh([], gh_args=[], build_yml=BUILD_YML_FULL)
+        self.assertEqual(code, 2)
+        self.assertIn("full pipeline", err.getvalue())
+        self.assertIn("--full", err.getvalue())
+        # Refused before `gh workflow run`, so the only call is the run list.
+        self.assertEqual(argv, dispatch_build.list_argv(BRANCH)[1:])
+        self.waited.assert_not_called()
+
+    def test_full_before_the_ref_dispatches_a_full_branch_run(self):
+        code, argv = self.gh(
+            [], gh_args=[], build_yml=BUILD_YML_FULL, full=True, started=run("queued")
+        )
+        self.assertEqual(code, 0)
+        self.assertEqual(
+            argv,
+            dispatch_build.list_argv(BRANCH)[1:] + dispatch_build.dispatch_argv(BRANCH, [])[1:],
+        )
+
+    def test_a_light_tier_ref_dispatches_without_narrowing(self):
+        code, _ = self.gh([], gh_args=[], build_yml=BUILD_YML_LIGHT, started=run("queued"))
+        self.assertEqual(code, 0)
+
+    def test_an_accept_dispatch_dispatches_without_reading_the_build_yml(self):
+        code, _ = self.gh(
+            [],
+            gh_args=["-f", "accept=true", "-f", "update-goldens=true"],
+            build_yml=BUILD_YML_FULL,
+            started=run("queued"),
+        )
+        self.assertEqual(code, 0)
+        self.read.assert_not_called()
+
+    def test_main_is_never_refused_for_the_full_pipeline(self):
+        for ref in dispatch_build.MAIN_REFS:
+            with self.subTest(ref=ref):
+                with contextlib.redirect_stdout(io.StringIO()):
+                    code, _ = self.gh([], ref=ref, gh_args=[], build_yml=BUILD_YML_FULL)
+                self.assertEqual(code, 0)
+                self.read.assert_not_called()
+                self.read.reset_mock()
+
+    def test_an_unreadable_build_yml_allows_the_dispatch_and_says_why(self):
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            code, _ = self.gh([], gh_args=[], build_yml=None, started=run("queued"))
+        self.assertEqual(code, 0)
+        self.assertIn("allowed whatever its size", err.getvalue())
 
 
 if __name__ == "__main__":
