@@ -1089,9 +1089,10 @@ jobs:
           # Empty for every loader except 1.2.5-forge and 1.7.10-forge; their game JVMs use this
           # Java 8.
           GRUG_JAVA8: ${{ steps.java8.outputs.path }}
-          # 1.7.10-forge's client adapter answers the GUI and capture test below, so the leg runs
+          # 1.7.10-forge's client adapter answers the GUI and capture test below, so the leg sets
           # that one test rather than the whole suite the adapter cannot reach yet. The selection
-          # grows with the adapter (#3039).
+          # grows with the adapter (#3039), and .github/scripts/leg-selection.py keeps this test or
+          # follows the selection's mods when a dispatch narrows it (#3059).
           GRUG_CI_TESTS: ${{ matrix.dir == '1.7.10-forge' && 'coverage/tests/inventory_reset-Test.grug' || '' }}
           GRUG_PREBUILT_GRUG_RS: ${{ github.workspace }}/.grug-ci/libgruggers.a
           # How many times the suite runs in one test run. A dispatch input wins, then the
@@ -1524,7 +1525,8 @@ jobs:
           # 1.7.10-forge's multiplayer leg runs the one test that needs no client calls,
           # level_get_time, with no joined client (#2438). Its client half is proved by the build
           # job's client leg, which runs the GUI and capture test instead (#3039). The selection
-          # grows with the adapter.
+          # grows with the adapter, and run-multiplayer.sh keeps this test or follows the
+          # selection's mods, or runs no test when no selected mod declares the loader (#3059).
           GRUG_CI_TESTS: ${{ matrix.loader == '1.7.10-forge' && 'coverage/tests/level_get_time-Test.grug' || '' }}
           GRUG_CI_SERVER_ONLY: ${{ matrix.loader == '1.7.10-forge' && '1' || '' }}
 
@@ -2632,7 +2634,8 @@ jobs:
           GRUG_CI_MODS: ${{ matrix.mods }}
           # 1.7.10-forge's installed game runs the one test its client adapter answers, the same
           # one the development leg runs, so a golden this loader accepts is compared by an
-          # installed launch too (#3039). The other loaders run the suite as usual.
+          # installed launch too (#3039). The other loaders run the suite as usual, and
+          # run-loader.sh keeps this test or follows the selection's mods (#3059).
           GRUG_CI_TESTS: ${{ matrix.dir == '1.7.10-forge' && 'coverage/tests/inventory_reset-Test.grug' || '' }}
           # The game's own limit. The launcher's install has its own, GRUG_CI_INSTALL_TIMEOUT (600 s
           # by default), so a slow download there cannot spend this time (#725). This run executes

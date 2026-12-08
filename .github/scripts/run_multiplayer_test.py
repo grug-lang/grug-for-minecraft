@@ -48,9 +48,17 @@ def stage_scripts(scripts: Path, *names: str) -> None:
     so it hid this file's own cause once (#1715). Sourcing pin-llvmpipe.sh only prints the CPU and
     exports two Mesa variables in the run-multiplayer.sh process the fixture starts, so it cannot
     touch the runner's own flags.
+
+    Every leg that sets GRUG_CI_TESTS also asks leg-selection.py which filter it keeps (#3059), and
+    that script reads a mod's declaration through mod-loaders.py and recreation.py, so the trio is
+    staged for every fixture rather than only the ones that set the filter today.
     """
     for name in names:
         shutil.copy(SCRIPTS / name, scripts / name)
+    for name in ("leg-selection.py", "mod-loaders.py"):
+        shutil.copy(SCRIPTS / name, scripts / name)
+    root = scripts.parent.parent
+    shutil.copy(SCRIPTS.parent.parent / "recreation.py", root / "recreation.py")
 
 
 # The line a dedicated server prints after its first runner tick, which run-multiplayer.sh requires
@@ -1401,13 +1409,13 @@ Execution failed for task ':compileJava'.
         self.addCleanup(shutil.rmtree, self.tmp)
         scripts = self.tmp / ".github" / "scripts"
         scripts.mkdir(parents=True)
-        for name in (
+        stage_scripts(
+            scripts,
             "run-multiplayer.sh",
             "pin-llvmpipe.sh",
             "retryable-failure.sh",
             "game-crash-patterns.sh",
-        ):
-            shutil.copy(SCRIPTS / name, scripts / name)
+        )
 
         self.loader = self.tmp / "loaders" / self.LOADER
         self.loader.mkdir(parents=True)

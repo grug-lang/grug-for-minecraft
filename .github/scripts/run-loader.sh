@@ -263,6 +263,41 @@ fi
 # in .github/scripts/mod-loaders.py, so the shell consumes one answer rather than repeating it.
 PYTHON=python3
 [ "$WINDOWS" = true ] && PYTHON=python
+
+# A leg whose adapter answers only a few calls sets GRUG_CI_TESTS to one test, while a dispatch sets
+# GRUG_CI_MODS to the mod it is proving. The runner intersects the two, and a test path belongs to
+# one mod, so a selection that names another mod intersects to no test and prints `ALL 0 TESTS
+# PASSED`, which the multiplayer leg rejects and this run would accept as an empty pass. The
+# decision has one home, .github/scripts/leg-selection.py (#3059): keep the leg's own test, drop it
+# and run the selection, or run no test because no selected mod declares this loader. The last is a
+# boot-only run, so the loader still boots and records the boot segment the coverage gate counts,
+# and the job's coverage upload still has its exec.
+GRUG_CI_TESTS="${GRUG_CI_TESTS:-}"
+if [ -n "${GRUG_CI_TESTS//[[:space:]]/}" ]; then
+  leg_outcome=$("$PYTHON" "${REPO_ROOT}/.github/scripts/leg-selection.py" "$LOADER" \
+    --mods "${GRUG_CI_MODS:-}" --tests "$GRUG_CI_TESTS" --mods-dir "$MODS_DIR")
+  case "$leg_outcome" in
+    own-test) ;;
+    mods-filter)
+      GRUG_CI_TESTS=""
+      ;;
+    skip)
+      # No selected mod's tests run here, so the game stops once grug has loaded. The candidate
+      # list is emptied so the mods rule below does not report that it will run the one that just
+      # left the loader out, which a boot-only run never reaches.
+      GRUG_CI_BOOT_ONLY=1
+      export GRUG_CI_BOOT_ONLY
+      GRUG_CI_TESTS=""
+      GRUG_CI_MODS=""
+      candidate_mods=()
+      ;;
+    *)
+      echo "==> ERROR: leg-selection.py printed '${leg_outcome}', which is no outcome." >&2
+      exit 2
+      ;;
+  esac
+fi
+
 running_mods=("${candidate_mods[@]}")
 if [ "${#candidate_mods[@]}" -gt 0 ]; then
   if supported=$("$PYTHON" "${REPO_ROOT}/.github/scripts/mod-loaders.py" "$LOADER" \
