@@ -662,6 +662,12 @@ done
 if [ "${GRUG_CI_SERVER_ONLY:-}" = "1" ]; then
   server_only_deadline=$((SECONDS + ${GRUG_CI_RUN_TIMEOUT:-300}))
   while :; do
+    # Sampled before the log is read, never after, as the joined-client loop below and run-loader.sh
+    # since #597 do: a server that writes its verdict and exits between a read and a liveness test
+    # written last leaves that verdict unread, and the leg reports a bare exit for a run that passed
+    # (#3058). A server that dies after this sample is judged on the next pass.
+    server_alive=true
+    kill -0 "$server_pid" 2>/dev/null || server_alive=false
     if grep -qF '[GRUG CI] FAIL' "$SERVER_LOG"; then
       echo "==> A test failed on the dedicated server." >&2
       grep -m1 -B 5 -A 10 -F '[GRUG CI] FAIL' "$SERVER_LOG" >&2
@@ -679,7 +685,18 @@ if [ "${GRUG_CI_SERVER_ONLY:-}" = "1" ]; then
       done
       exit 0
     fi
-    if ! kill -0 "$server_pid" 2>/dev/null; then
+    if [ "$server_alive" = false ]; then
+      # The sample says the server is gone, so the reads above may have landed just before its last
+      # write became visible. Both are repeated once before the leg is called verdict-less.
+      if grep -qF '[GRUG CI] FAIL' "$SERVER_LOG"; then
+        echo "==> A test failed on the dedicated server." >&2
+        grep -m1 -B 5 -A 10 -F '[GRUG CI] FAIL' "$SERVER_LOG" >&2
+        exit 1
+      fi
+      if line=$(grep -m1 -E "$SUCCESS_RE" "$SERVER_LOG"); then
+        echo "==> ${line}, run on the dedicated server with no client."
+        exit 0
+      fi
       echo "==> The dedicated server exited without reporting a verdict." >&2
       tail -n 80 "$SERVER_LOG" >&2
       exit 1

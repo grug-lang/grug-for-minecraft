@@ -2017,8 +2017,17 @@ SERVER_ONLY_GRADLEW = """\
 case "$*" in
   *runServer*)
     printf 'Done (1.2s)! For help, type "help"\\n'
-    sleep 1
+    if [ -n "${FAKE_SERVER_WAIT_FILE:-}" ]; then
+      # A case holds the verdict until its grep shim has read the log and missed it.
+      while [ ! -e "${FAKE_SERVER_WAIT_FILE}" ]; do sleep 0.02; done
+    else
+      sleep 1
+    fi
 @SERVER_BODY@
+    if [ -n "${FAKE_SERVER_GONE_FILE:-}" ]; then
+      # Touched only once this process is gone, which is the liveness test the run script makes.
+      ( while kill -0 $$ 2>/dev/null; do sleep 0.02; done; : > "${FAKE_SERVER_GONE_FILE}" ) &
+    fi
     exit @SERVER_STATUS@
     ;;
 esac
@@ -2057,7 +2066,7 @@ class ServerOnlyTest(unittest.TestCase):
         path.write_text(content)
         path.chmod(0o755)
 
-    def run_script(self, server_body, status):
+    def run_script(self, server_body, status, extra_env=None):
         self.set_executable(
             self.loader / "gradlew",
             SERVER_ONLY_GRADLEW.replace("@SERVER_BODY@", server_body).replace(
@@ -2075,6 +2084,7 @@ class ServerOnlyTest(unittest.TestCase):
                 "GRUG_CI_TESTS": "coverage/tests/level_get_time-Test.grug",
             }
         )
+        env.update(extra_env or {})
         env.pop("JAVA_HOME", None)
         env.pop("GRUG_ORNITHE_SERVER_HASH", None)
         return subprocess.run(
@@ -2105,6 +2115,50 @@ class ServerOnlyTest(unittest.TestCase):
 
         self.assertEqual(result.returncode, 1, result.stdout)
         self.assertIn("The dedicated server exited without reporting a verdict.", result.stderr)
+
+    def test_a_verdict_written_as_the_server_exits_is_still_read(self):
+        # The verdict read used to come before the liveness test, so a server that wrote its last
+        # line and exited between the two was reported as "exited without reporting a verdict" for a
+        # run that passed (#3058). The grep shim holds the verdict read until the fake server has
+        # written the line and exited, which is that window made deterministic: red before the fix,
+        # green after it, with no sleep to wait out.
+        wait_file = self.tmp / "server-wait"
+        gone_file = self.tmp / "server-gone"
+        shim = self.tmp / "shim"
+        shim.mkdir()
+        grep = shim / "grep"
+        grep.write_text(
+            "#!/usr/bin/env bash\n"
+            '/usr/bin/grep "$@"; status=$?\n'
+            'case "$*" in\n'
+            '  *"TESTS PASSED"*)\n'
+            f'    if [ ! -e "{wait_file}" ]; then\n'
+            f'      : > "{wait_file}"\n'
+            "      n=0\n"
+            f'      while [ ! -e "{gone_file}" ] && [ "$n" -lt 500 ]; do\n'
+            "        sleep 0.02\n"
+            "        n=$((n + 1))\n"
+            "      done\n"
+            "    fi\n"
+            "    ;;\n"
+            "esac\n"
+            "exit $status\n"
+        )
+        grep.chmod(0o755)
+
+        result = self.run_script(
+            "    printf '[GRUG CI] ALL 1 TESTS PASSED\\n'",
+            0,
+            extra_env={
+                "FAKE_SERVER_WAIT_FILE": str(wait_file),
+                "FAKE_SERVER_GONE_FILE": str(gone_file),
+                "PATH": f"{shim}:{os.environ['PATH']}",
+            },
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("run on the dedicated server with no client.", result.stdout)
+        self.assertNotIn("exited without reporting a verdict", result.stderr)
 
 
 class AttemptLogUploadTest(unittest.TestCase):
