@@ -654,10 +654,15 @@ public class GrugClientHooks implements ITickHandler {
 
         // The game opens its in-game menu half a second after the window goes inactive, which on
         // the headless display the tests run on it always is, and the menu pauses the world behind
-        // it. While a run is going, swap it for the empty screen the screenshot tests close to, so
-        // a test that just closed a screen does not have the menu appear over the world it built.
-        // See GrugEmptyScreen.
-        if (testRunner != null && minecraft.currentScreen instanceof GuiIngameMenu) {
+        // it. While a run owns the client, the empty screen stands in for no screen, so a test that
+        // just closed a screen does not have the menu appear over the world it built. It has to be
+        // there before the renderer asks, because that ask only runs with no screen up: a player
+        // standing in a portal closes every screen the game tick visits, so without this the menu
+        // is drawn again on each frame the travel wait is in, and no frame is ever settled twice in
+        // a row (#3046). See GrugEmptyScreen.
+        if (isTestRunActive()
+                && (minecraft.currentScreen == null
+                        || minecraft.currentScreen instanceof GuiIngameMenu)) {
             minecraft.displayGuiScreen(new GrugEmptyScreen());
         }
 
