@@ -1218,9 +1218,8 @@ jobs:
       # test tick, so the step writes it rather than the test, which leaves the config alone.
       # A rejoin-proof dispatch runs the rejoin proof below, which is a proof of its own and whose
       # launch wipes the same store, so the restart proof's two launches would only add boots to it.
-      # 1.7.10-forge is excluded because it is boot-only until its adapter lands (#2438): its launch
-      # stops as soon as grug has compiled the mods and runs no test, so it could neither write nor
-      # read the state file.
+      # 1.7.10-forge is excluded because its client leg runs inventory_reset rather than the selected
+      # mods' tests, so its launch never reaches buildguide's state file.
       - name: "Restart proof (${{ matrix.dir }}): first launch writes the state file"
         if: matrix.dir != '1.7.10-forge' && inputs.rejoin-proof != true && ((inputs.repeats || vars.GRUG_CI_REPEATS || '1') == '1') && inputs.accept != true && ((matrix.mods || inputs.mods) == '' || contains(format(',{0},', matrix.mods || inputs.mods), ',buildguide,'))
         run: |
