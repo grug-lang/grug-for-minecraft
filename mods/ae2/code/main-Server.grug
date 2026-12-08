@@ -12,6 +12,10 @@
 # and whether it is active. The position of a live node is also a number row
 # "node/<dim>/<x>/<y>/<z>" holding its slot plus one, which is how a neighbour is found in one read,
 # as GridNode.findGridHost reads the tile entity beside it.
+# A node beats once per tick ("beat/<slot>") so the root can tell a node that is ticking from one
+# whose chunk has unloaded, and a node with a stale beat is left out of the graph until it beats
+# again. The reference has no such row because a Grid lives in memory and a node is removed from it
+# on unload; a store outlives the chunk, so the root needs to see the node go quiet.
 # The graph behaves as the reference's does. A node connects to an adjacent node of the same
 # dimension when both list the facing side in their valid sides and their colours match, where
 # Transparent matches every colour (AEColor.matches). The dirty flag is written by a node's init,
@@ -22,22 +26,41 @@
 # in for the Grid object. Rows of ids no longer used leave the store.
 # A grid row is the list "grid/<id>" with one record, and the "grids" list names the live ids. The
 # row holds the node count, the number of nodes that require a channel, the controller state, the
-# channels in use, the channels by blocks, the power the channels draw and the boot countdown. The
-# controller state follows ControllerValidator: only controller-to-controller connections are
-# traversed, every controller of the grid has to be reached, and the span on each axis has to stay
-# below 7, which is ONLINE; any other answer is CONFLICT and no controller is NO_CONTROLLER.
-# The channel numbers are the reference's, with the energy milestone's part still missing. Without
-# a controller the grid is ad hoc: it assigns the number of requiring nodes when that is at most 8
-# and 0 otherwise, sets channelsByBlocks to nodes * used and channelPowerUsage to that over 128,
-# and every node, requiring or not, is given that many channels (AdHocChannelUpdater). A conflict
-# gives every node 0 and, as the reference does, leaves channelsByBlocks and channelPowerUsage as
-# the last rebuild set them. An online grid is recognised but its channels wait for the controller
-# milestone, so its nodes are assigned 0 and a requiring node is inactive, the reference's state
-# before a PathSegment reaches it. Energy is not modelled yet, so a node is active when it needs no
-# channel or has one; the reference also asks the grid for power and for a finished boot.
-# The boot countdown is set from 20 + max(0, nodes / 100 - 20) on every rebuild and then
-# decremented in that same tick, as PathGridCache.onUpdateTick does, so a rebuilt grid of three
-# nodes reads 19 after its first tick. A conflict sets 20 and reads 19 the same way.
+# channels in use, the channels by blocks, the power the channels draw, the boot countdown, the
+# energy grid's own stored power ("extra") and its power state. The controller state follows
+# ControllerValidator: only controller-to-controller connections are traversed, every controller of
+# the grid has to be reached, and the span on each axis has to stay below 7, which is ONLINE; any
+# other answer is CONFLICT and no controller is NO_CONTROLLER.
+# The channel numbers are the reference's. Without a controller the grid is ad hoc: it assigns the
+# number of requiring nodes when that is at most 8 and 0 otherwise, sets channelsByBlocks to
+# nodes * used and channelPowerUsage to that over 128, and every node, requiring or not, is given
+# that many channels (AdHocChannelUpdater). A conflict gives every node 0 and, as the reference
+# does, leaves channelsByBlocks and channelPowerUsage as the last rebuild set them. An online grid
+# routes every requiring node to the nearest controller (PathSegment's breadth-first walk), counts
+# two per hop for channelsByBlocks because a hop is a node and a connection, gives every node on a
+# route one channel, refuses a route that would overfill a node, and sets channelPowerUsage when the
+# boot finishes (PathGridCache.onUpdateTick). The controller itself carries no channel.
+# Energy follows EnergyGridCache: a grid's idle draw is the sum of its nodes' idle power plus its
+# channel power, the grid takes that draw from its own extra and then from the energy cells of the
+# grid, and a cell pays on the next tick because the root cannot reach a block entity. A grid has
+# power when it could pay its nodes' idle draw, and the public power state turns true once that has
+# held for more than 30 ticks and false at once (publicPowerState). Energy cells publish their
+# stored power and the creative cell publishes the reference's Long.MAX_VALUE / 10000; injecting
+# power into a cell is not modelled yet, so only the drain moves it.
+# The drive and the chest publish each installed storage cell's item data into the store: the cell's
+# capacity in kilobytes and its contents as a list of records, one per item and damage, holding the
+# item, the damage and the count, which is the reference's storedItems/storedItemCount NBT. The root
+# computes the cell's bytes, status and remaining count from that list, which keeps the arithmetic
+# in one file, and it writes an insertion back to the same list and asks the machine to adopt it
+# with "cell_apply/<slot>". The machine copies the list into the cell's data on its next tick, so a
+# cell lifted out of a drive takes its contents with it.
+# The network item service is the store protocol a terminal will use once its screen exists. A
+# caller appends a record to "request" naming the grid, the item, its damage, a count and whether it
+# extracts, and for an insert the data of the stack it injects under "request_items/<tag>" in the
+# same record format a cell uses. The root visits the grid's cells in the reference's order, higher
+# priority first for both injection and extraction (NetworkInventoryHandler iterates its priority
+# map, which is sorted descending), inserts or extracts what fits, and writes "request_result". The
+# grid's item inventory is published each tick as "inventory/<id>", the aggregate of every cell.
 # The drive, the chest, the controller and the three energy cells are full cubes, and each draws its
 # own faces from its block entity's render so its saved state (the controller's lights, the cells'
 # fill level) chooses the texture. The four cables draw their arms and cores the same way. Phase one
@@ -47,11 +70,40 @@
 # the host already holds, so there is nothing to set up once.
 export tick() {
     store: Store = me.get_store()
-    if store.get_number("dirty") != 0 {
+    now: number = store.get_number("tick_no") + 1
+    store.set_number("tick_no", now)
+    if _stale(store, now) or store.get_number("dirty") != 0 {
         store.set_number("dirty", 0)
         _rebuild(store)
     }
     _countdown(store)
+    _energy(store, now)
+    _service(store)
+    _cells(store)
+    _inventory(store)
+}
+
+# The nodes whose chunk has unloaded since the last tick. In the game an unloaded block entity does
+# not tick, so its beat stops moving; the toy world keeps ticking it, so the node itself checks that
+# the world still answers at its position and stays silent when it does not. A node that comes back
+# beats again and marks the graph dirty, which is how it rejoins.
+local _stale(store: Store, now: number) bool {
+    stale: bool = false
+    index: number = 0
+    count: number = store.list_size("nodes")
+    while index < count {
+        if store.get_list_number("nodes", index, "alive") != 0 and store.get_list_number("nodes", index, "loaded") != 0 and store.get_number(_beat_key(index)) != now {
+            store.set_list_number("nodes", index, "loaded", 0)
+            store.set_list_number("nodes", index, "channels", 0)
+            store.set_list_number("nodes", index, "active", 0)
+            # Its grid row leaves with the rebuild, so the node stops naming it; a node that comes
+            # back then joins as a new node rather than as a piece of a grid no longer in the store.
+            store.set_list_text("nodes", index, "grid", "")
+            stale = true
+        }
+        index = index + 1
+    }
+    return stale
 }
 
 # One pass over the node table: each live node not yet visited starts a component, and every grid row
@@ -63,13 +115,14 @@ local _rebuild(store: Store) {
     index: number = 0
     count: number = store.list_size("nodes")
     while index < count {
-        if store.get_list_number("nodes", index, "alive") != 0 and store.get_list_number("nodes", index, "mark") == 0 {
+        if store.get_list_number("nodes", index, "alive") != 0 and store.get_list_number("nodes", index, "loaded") != 0 and store.get_list_number("nodes", index, "mark") == 0 {
             cid: number = store.get_number("component") + 1
             store.set_number("component", cid)
             _build_grid(store, index, cid)
         }
         index = index + 1
     }
+    _keep_extra(store)
     _drop_unused_grids(store)
 }
 
@@ -81,7 +134,7 @@ local _snapshot(store: Store) {
     index: number = 0
     count: number = store.list_size("nodes")
     while index < count {
-        if store.get_list_number("nodes", index, "alive") != 0 {
+        if store.get_list_number("nodes", index, "alive") != 0 and store.get_list_number("nodes", index, "loaded") != 0 {
             store.set_list_text("nodes", index, "gprev", store.get_list_text("nodes", index, "grid"))
             store.set_list_number("nodes", index, "mark", 0)
         }
@@ -127,6 +180,7 @@ local _build_grid(store: Store, start: number, cid: number) {
         state = _controller_state(store, controllers, start_controller)
     }
     _write_grid(store, id, cid, nodes, required, state)
+    _note_old_grids(store, id, cid)
 }
 
 # The id a component keeps. Every node of the component that held an id before this rebuild has to
@@ -172,7 +226,7 @@ local _grid_outside(store: Store, id: string, cid: number) bool {
     index: number = 0
     count: number = store.list_size("nodes")
     while index < count {
-        if store.get_list_number("nodes", index, "alive") != 0 and store.get_list_number("nodes", index, "mark") != cid and store.get_list_text("nodes", index, "gprev") == id {
+        if store.get_list_number("nodes", index, "alive") != 0 and store.get_list_number("nodes", index, "loaded") != 0 and store.get_list_number("nodes", index, "mark") != cid and store.get_list_text("nodes", index, "gprev") == id {
             return true
         }
         index = index + 1
@@ -180,50 +234,266 @@ local _grid_outside(store: Store, id: string, cid: number) bool {
     return false
 }
 
-# The grid row and the node rows of one component, with the reference's channel arithmetic. A conflict
-# writes no channelsByBlocks or channelPowerUsage because the reference's conflict branch does not,
-# and an online grid waits for the controller milestone, so only the ad hoc branch assigns channels.
-local _write_grid(store: Store, id: string, cid: number, nodes: number, required: number, state: number) {
-    key: string = String.concat("grid/", id)
-    used: number = 0
-    if state == 0 {
-        used = required
-        if required > 8 {
-            used = 0
-        }
-    }
-    store.set_list_number(key, 0, "nodes", nodes)
-    store.set_list_number(key, 0, "required_channels", required)
-    store.set_list_number(key, 0, "controller_state", state)
-    store.set_list_number(key, 0, "channels_in_use", used)
-    if state == 0 {
-        by_blocks: number = nodes * used
-        store.set_list_number(key, 0, "channels_by_blocks", by_blocks)
-        store.set_list_number(key, 0, "channel_power_usage", by_blocks / 128.0)
-        store.set_list_number(key, 0, "ticks_until_ready", _boot_ticks(nodes))
-    } else if state == 2 {
-        store.set_list_number(key, 0, "ticks_until_ready", 20)
-    } else {
-        store.set_list_number(key, 0, "ticks_until_ready", _boot_ticks(nodes))
-    }
+# The distinct old grid ids a component's nodes held, so the energy split can give each piece of a
+# split grid its share of the old grid's own stored power. The component's own id is among them when
+# the id was kept, which is how a grid that did not change keeps its power.
+local _note_old_grids(store: Store, id: string, cid: number) {
+    key: string = String.concat("oldof/", id)
+    store.remove(key)
     index: number = 0
     count: number = store.list_size("nodes")
     while index < count {
         if store.get_list_number("nodes", index, "mark") == cid {
-            store.set_list_text("nodes", index, "grid", id)
-            store.set_list_number("nodes", index, "channels", used)
-            active: number = 0
-            if store.get_list_number("nodes", index, "require") == 0 or used > 0 {
-                active = 1
+            old: string = store.get_list_text("nodes", index, "gprev")
+            if String.length(old) > 0 and not _list_has_text(store, key, old) {
+                at: number = store.list_append(key)
+                store.set_list_text(key, at, "id", old)
             }
-            store.set_list_number("nodes", index, "active", active)
         }
         index = index + 1
     }
 }
 
+# EnergyGridCache.onSplit/onJoin, over the rebuild's old ids. A grid's own stored power is kept in
+# "extra"; a component takes the whole extra of an old grid no other component shares and an equal
+# share of the extra of one that a split left to several, so a grid that splits into two pieces
+# holds half in each and a merge adds both pieces' power back.
+local _keep_extra(store: Store) {
+    # Every old id's power is read once, before any component writes, so two pieces cannot read a
+    # value the other already split.
+    index: number = 0
+    count: number = store.list_size("grids")
+    while index < count {
+        id: string = store.get_list_text("grids", index, "id")
+        old_index: number = 0
+        old_count: number = store.list_size(String.concat("oldof/", id))
+        while old_index < old_count {
+            old: string = store.get_list_text(String.concat("oldof/", id), old_index, "id")
+            extra_key: string = String.concat("oldextra/", old)
+            if not store.has(extra_key) {
+                extra: number = 0
+                if store.has(String.concat("grid/", old)) {
+                    extra = store.get_list_number(String.concat("grid/", old), 0, "extra")
+                }
+                store.set_number(extra_key, extra)
+            }
+            old_index = old_index + 1
+        }
+        index = index + 1
+    }
+    index = 0
+    while index < count {
+        id: string = store.get_list_text("grids", index, "id")
+        old_key: string = String.concat("oldof/", id)
+        extra: number = 0
+        old_index: number = 0
+        old_count: number = store.list_size(old_key)
+        while old_index < old_count {
+            old: string = store.get_list_text(old_key, old_index, "id")
+            pieces: number = _pieces_of(store, old)
+            if pieces < 1 {
+                pieces = 1
+            }
+            extra = extra + store.get_number(String.concat("oldextra/", old)) / pieces
+            old_index = old_index + 1
+        }
+        store.set_list_number(String.concat("grid/", id), 0, "extra", extra)
+        index = index + 1
+    }
+    # The old ids are read, so their rows and the cached powers go; a grid that is still in use has
+    # kept its own id and rewrote its row before this pass.
+    index = 0
+    count = store.list_size("grids")
+    while index < count {
+        old_key: string = String.concat("oldof/", store.get_list_text("grids", index, "id"))
+        old_index: number = 0
+        old_count: number = store.list_size(old_key)
+        while old_index < old_count {
+            old: string = store.get_list_text(old_key, old_index, "id")
+            store.remove(String.concat("oldextra/", old))
+            old_index = old_index + 1
+        }
+        store.remove(old_key)
+        index = index + 1
+    }
+}
+
+local _pieces_of(store: Store, old: string) number {
+    pieces: number = 0
+    index: number = 0
+    count: number = store.list_size("grids")
+    while index < count {
+        if _list_has_text(store, String.concat("oldof/", store.get_list_text("grids", index, "id")), old) {
+            pieces = pieces + 1
+        }
+        index = index + 1
+    }
+    return pieces
+}
+
+# The grid row and the node rows of one component, with the reference's channel arithmetic. A conflict
+# writes no channelsByBlocks or channelPowerUsage because the reference's conflict branch does not.
+local _write_grid(store: Store, id: string, cid: number, nodes: number, required: number, state: number) {
+    key: string = String.concat("grid/", id)
+    # Every node of the component names the grid it belongs to, which is what a machine reads to show
+    # the network it is on and what a later rebuild compares against.
+    index: number = 0
+    count: number = store.list_size("nodes")
+    while index < count {
+        if store.get_list_number("nodes", index, "mark") == cid {
+            store.set_list_text("nodes", index, "grid", id)
+        }
+        index = index + 1
+    }
+    store.set_list_number(key, 0, "nodes", nodes)
+    store.set_list_number(key, 0, "required_channels", required)
+    store.set_list_number(key, 0, "controller_state", state)
+    store.set_list_number(key, 0, "channels_in_use", 0)
+    store.set_list_number(key, 0, "ticks_until_ready", _boot_ticks(nodes))
+    store.set_list_number(key, 0, "built", store.get_number("tick_no"))
+    if state == 0 {
+        used: number = required
+        if required > 8 {
+            used = 0
+        }
+        store.set_list_number(key, 0, "channels_in_use", used)
+        by_blocks: number = nodes * used
+        store.set_list_number(key, 0, "channels_by_blocks", by_blocks)
+        store.set_list_number(key, 0, "channel_power_usage", by_blocks / 128.0)
+        _give_all(store, cid, used)
+    } else if state == 2 {
+        store.set_list_number(key, 0, "ticks_until_ready", 20)
+        _give_all(store, cid, 0)
+    } else {
+        store.set_list_number(key, 0, "channel_power_usage", 0.0)
+        _online_channels(store, cid, key)
+    }
+}
+
+# AdHocChannelUpdater: every node of the grid, requiring a channel or not, is given that many.
+local _give_all(store: Store, cid: number, used: number) {
+    index: number = 0
+    count: number = store.list_size("nodes")
+    while index < count {
+        if store.get_list_number("nodes", index, "mark") == cid {
+            store.set_list_number("nodes", index, "channels", used)
+            store.set_list_number("nodes", index, "active", _active(store, index))
+        }
+        index = index + 1
+    }
+}
+
+# PathSegment and ControllerChannelUpdater over the component: breadth first from every controller,
+# then every requiring node in order of its distance, so a machine near the controller takes its
+# channel before one further out. A hop is a node and the connection to it, which channelsByBlocks
+# counts as two, and the controller itself carries nothing. A route is refused when any node on it
+# already carries all the channels it can (eight, or thirty-two for a dense cable).
+local _online_channels(store: Store, cid: number, key: string) {
+    store.remove("work_bfs")
+    index: number = 0
+    count: number = store.list_size("nodes")
+    while index < count {
+        if store.get_list_number("nodes", index, "mark") == cid {
+            store.set_list_number("nodes", index, "dist", -1)
+            store.set_list_number("nodes", index, "parent", -1)
+            store.set_list_number("nodes", index, "chan_used", 0)
+        }
+        index = index + 1
+    }
+    index = 0
+    while index < count {
+        if store.get_list_number("nodes", index, "mark") == cid and store.get_list_number("nodes", index, "controller") != 0 {
+            store.set_list_number("nodes", index, "dist", 0)
+            _push_distance(store, "work_bfs", index, 0)
+        }
+        index = index + 1
+    }
+    head: number = 0
+    while head < store.list_size("work_bfs") {
+        slot: number = store.get_list_number("work_bfs", head, "slot")
+        distance: number = store.get_list_number("work_bfs", head, "dist")
+        direction: number = 0
+        while direction < 6 {
+            other: number = _neighbour(store, slot, direction)
+            if other >= 0 and store.get_list_number("nodes", other, "mark") == cid and store.get_list_number("nodes", other, "dist") < 0 and _connects(store, slot, other, direction) {
+                store.set_list_number("nodes", other, "dist", distance + 1)
+                store.set_list_number("nodes", other, "parent", slot)
+                _push_distance(store, "work_bfs", other, distance + 1)
+            }
+            direction = direction + 1
+        }
+        head = head + 1
+    }
+    in_use: number = 0
+    by_blocks: number = 0
+    distance: number = 0
+    while distance < count {
+        index = 0
+        while index < count {
+            d: number = store.get_list_number("nodes", index, "dist")
+            if store.get_list_number("nodes", index, "mark") == cid and store.get_list_number("nodes", index, "require") != 0 and d == distance {
+                if _route_fits(store, index) {
+                    by_blocks = by_blocks + _take_route(store, index)
+                    in_use = in_use + 1
+                }
+            }
+            index = index + 1
+        }
+        distance = distance + 1
+    }
+    store.set_list_number(key, 0, "channels_in_use", in_use)
+    store.set_list_number(key, 0, "channels_by_blocks", by_blocks)
+    index = 0
+    while index < count {
+        if store.get_list_number("nodes", index, "mark") == cid {
+            store.set_list_number("nodes", index, "channels", store.get_list_number("nodes", index, "chan_used"))
+            store.set_list_number("nodes", index, "active", _active(store, index))
+        }
+        index = index + 1
+    }
+}
+
+# Whether every node from this machine back to its controller still has a channel free. The
+# controller is not a hop, so the walk stops at distance 0.
+local _route_fits(store: Store, slot: number) bool {
+    hop: number = slot
+    while hop >= 0 and store.get_list_number("nodes", hop, "dist") > 0 {
+        if store.get_list_number("nodes", hop, "chan_used") + 1 > store.get_list_number("nodes", hop, "max_channels") {
+            return false
+        }
+        hop = store.get_list_number("nodes", hop, "parent")
+    }
+    return true
+}
+
+# Counts the route of one machine, answering the channelsByBlocks it added: two for each hop's node
+# and connection.
+local _take_route(store: Store, slot: number) number {
+    by_blocks: number = 0
+    hop: number = slot
+    while hop >= 0 and store.get_list_number("nodes", hop, "dist") > 0 {
+        store.set_list_number("nodes", hop, "chan_used", store.get_list_number("nodes", hop, "chan_used") + 1)
+        by_blocks = by_blocks + 2
+        hop = store.get_list_number("nodes", hop, "parent")
+    }
+    return by_blocks
+}
+
+# A node is active when it needs no channel or has one. The reference also asks the grid for power
+# and for a finished boot, and both wait for the energy milestone recorded in #2439.
+local _active(store: Store, slot: number) number {
+    if store.get_list_number("nodes", slot, "require") == 0 {
+        return 1
+    }
+    if store.get_list_number("nodes", slot, "channels") > 0 {
+        return 1
+    }
+    return 0
+}
+
 # PathGridCache.onUpdateTick's own countdown: the formula runs on a rebuild, and the same tick then
-# decrements a positive count, so the first reading is one below the formula.
+# decrements a positive count, so the first reading is one below the formula. The channel power an
+# online grid draws is set when the boot finishes, as the reference does, not when it starts.
 local _boot_ticks(nodes: number) number {
     return 20 + Math.max(0, Math.floor(nodes / 100) - 20)
 }
@@ -297,7 +567,7 @@ local _neighbour(store: Store, slot: number, direction: number) number {
         return -1
     }
     other: number = plus_one - 1
-    if store.get_list_number("nodes", other, "alive") == 0 {
+    if store.get_list_number("nodes", other, "alive") == 0 or store.get_list_number("nodes", other, "loaded") == 0 {
         return -1
     }
     return other
@@ -367,11 +637,31 @@ local _push(store: Store, key: string, slot: number) {
     store.set_list_number(key, index, "slot", slot)
 }
 
+local _push_distance(store: Store, key: string, slot: number, distance: number) {
+    index: number = store.list_append(key)
+    store.set_list_number(key, index, "slot", slot)
+    store.set_list_number(key, index, "dist", distance)
+}
+
 local _pop(store: Store, key: string) number {
     index: number = store.list_size(key) - 1
     slot: number = store.get_list_number(key, index, "slot")
     store.list_remove(key, index)
     return slot
+}
+
+# Whether a list of records has one whose "id" text is this text. The work lists a rebuild builds
+# are small, so a scan is cheaper than keeping a sorted copy.
+local _list_has_text(store: Store, key: string, text: string) bool {
+    index: number = 0
+    count: number = store.list_size(key)
+    while index < count {
+        if store.get_list_text(key, index, "id") == text {
+            return true
+        }
+        index = index + 1
+    }
+    return false
 }
 
 # The countdown of every live grid, after the rebuild of the same tick if there was one.
@@ -384,6 +674,9 @@ local _countdown(store: Store) {
         ticks: number = store.get_list_number(key, 0, "ticks_until_ready")
         if ticks > 0 {
             store.set_list_number(key, 0, "ticks_until_ready", ticks - 1)
+            if ticks == 1 and store.get_list_number(key, 0, "controller_state") == 1 {
+                store.set_list_number(key, 0, "channel_power_usage", store.get_list_number(key, 0, "channels_by_blocks") / 128.0)
+            }
         }
         index = index + 1
     }
@@ -407,10 +700,559 @@ local _grid_used(store: Store, id: string) bool {
     index: number = 0
     count: number = store.list_size("nodes")
     while index < count {
-        if store.get_list_number("nodes", index, "alive") != 0 and store.get_list_text("nodes", index, "grid") == id {
+        if store.get_list_number("nodes", index, "alive") != 0 and store.get_list_number("nodes", index, "loaded") != 0 and store.get_list_text("nodes", index, "grid") == id {
             return true
         }
         index = index + 1
     }
     return false
+}
+
+# EnergyGridCache.onUpdateTick for every grid a rebuild did not just write: the grid pays its idle
+# draw from its own stored power and then from its cells, a cell's share is asked of the cell on the
+# next tick, and the power state is buffered as the reference buffers it.
+local _energy(store: Store, now: number) {
+    index: number = 0
+    count: number = store.list_size("grids")
+    while index < count {
+        id: string = store.get_list_text("grids", index, "id")
+        key: string = String.concat("grid/", id)
+        if store.get_list_number(key, 0, "built") != now {
+            _energy_grid(store, id, key)
+        }
+        index = index + 1
+    }
+}
+
+local _energy_grid(store: Store, id: string, key: string) {
+    # A node's previous drain is spent by the node itself on its next tick, so this tick starts from
+    # none: a spend left on a node that unloaded for a while must not be taken twice.
+    index: number = 0
+    nodes: number = store.list_size("nodes")
+    while index < nodes {
+        if store.get_list_number("nodes", index, "alive") != 0 and store.get_list_number("nodes", index, "loaded") != 0 and store.get_list_text("nodes", index, "grid") == id {
+            store.set_number(_spend_key(index), 0.0)
+        }
+        index = index + 1
+    }
+    extra: number = store.get_list_number(key, 0, "extra")
+    idle: number = 0
+    cells: number = 0
+    node: number = 0
+    count: number = store.list_size("nodes")
+    while node < count {
+        if store.get_list_number("nodes", node, "alive") != 0 and store.get_list_number("nodes", node, "loaded") != 0 and store.get_list_text("nodes", node, "grid") == id {
+            idle = idle + store.get_number(_idle_key(node))
+            cells = cells + store.get_number(_power_key(node))
+        }
+        node = node + 1
+    }
+    usage: number = store.get_list_number(key, 0, "channel_power_usage")
+    demand: number = idle + usage
+    stored: number = extra + cells
+    drained: number = demand
+    if stored < drained {
+        drained = stored
+    }
+    if drained < 0 {
+        drained = 0
+    }
+    # The grid's own power pays first, then the cells in slot order, which is the order their
+    # providers were added to the reference's cache.
+    paid: number = 0
+    if extra > 0 {
+        paid = Math.min(extra, drained)
+        extra = extra - paid
+    }
+    left: number = drained - paid
+    node = 0
+    while node < count and left > 0 {
+        if store.get_list_number("nodes", node, "alive") != 0 and store.get_list_number("nodes", node, "loaded") != 0 and store.get_list_text("nodes", node, "grid") == id {
+            power: number = store.get_number(_power_key(node))
+            if power > 0 {
+                take: number = Math.min(power, left)
+                store.set_number(_spend_key(node), take)
+                left = left - take
+            }
+        }
+        node = node + 1
+    }
+    has_power: number = 0
+    if idle > 0.0001 {
+        if drained >= idle - 0.001 {
+            has_power = 1
+        }
+    } else if stored > 0 {
+        has_power = 1
+    }
+    ticks: number = store.get_list_number(key, 0, "power_ticks")
+    if has_power == store.get_list_number(key, 0, "has_power") {
+        ticks = ticks + 1
+    } else {
+        ticks = 0
+    }
+    public: number = store.get_list_number(key, 0, "public_power")
+    if has_power != 0 and ticks > 30 {
+        public = 1
+    } else if has_power == 0 {
+        public = 0
+    }
+    store.set_list_number(key, 0, "extra", extra)
+    store.set_list_number(key, 0, "drained", drained)
+    store.set_list_number(key, 0, "stored_power", stored)
+    store.set_list_number(key, 0, "has_power", has_power)
+    store.set_list_number(key, 0, "public_power", public)
+    store.set_list_number(key, 0, "power_ticks", ticks)
+}
+
+# One pass over every machine's cell slots: the bytes, status and remaining count the reference's
+# CellInventory answers, computed from the contents the machine published.
+local _cells(store: Store) {
+    node: number = 0
+    count: number = store.list_size("nodes")
+    while node < count {
+        if store.get_list_number("nodes", node, "alive") != 0 and store.get_list_number("nodes", node, "loaded") != 0 {
+            slots: number = store.get_list_number("nodes", node, "cell_slots")
+            offset: number = store.get_list_number("nodes", node, "cell_offset")
+            index: number = 0
+            while index < slots {
+                _cell_state(store, node, offset + index)
+                index = index + 1
+            }
+        }
+        node = node + 1
+    }
+}
+
+local _cell_state(store: Store, node: number, slot: number) {
+    key: string = _cell_key(node, slot)
+    state: string = _cellstate_key(node, slot)
+    kb: number = store.get_number(_kb_key(node, slot))
+    if kb <= 0 {
+        store.remove(state)
+        return
+    }
+    types: number = 0
+    items: number = 0
+    index: number = 0
+    count: number = store.list_size(key)
+    while index < count {
+        stored: number = store.get_list_number(key, index, "count")
+        if stored > 0 {
+            types = types + 1
+            items = items + stored
+        }
+        index = index + 1
+    }
+    bpt: number = _per_type(kb)
+    total: number = kb * 1024
+    unused: number = _unused(items)
+    used: number = types * bpt + Math.floor((items + unused) / 8)
+    free: number = total - used
+    if free < 0 {
+        free = 0
+    }
+    remaining: number = free * 8 + unused
+    if remaining < 0 {
+        remaining = 0
+    }
+    if store.list_size(state) == 0 {
+        store.list_append(state)
+    }
+    store.set_list_number(state, 0, "total", total)
+    store.set_list_number(state, 0, "used", used)
+    store.set_list_number(state, 0, "free", free)
+    store.set_list_number(state, 0, "types", types)
+    store.set_list_number(state, 0, "count", items)
+    store.set_list_number(state, 0, "unused", unused)
+    store.set_list_number(state, 0, "remaining", remaining)
+    store.set_list_number(state, 0, "status", _status(free, bpt, unused, types, remaining))
+}
+
+# CellInventory.getStatusForCell: 1 when a new type still fits with at least one item, 2 when the
+# cell is full of types but still has room for items of one it holds, 3 when nothing more fits.
+local _status(free: number, bpt: number, unused: number, types: number, remaining: number) number {
+    room: number = Math.floor(free / bpt)
+    if 63 - types < room {
+        room = 63 - types
+    }
+    if room > 0 and (free > bpt or (free == bpt and unused > 0)) {
+        return 1
+    }
+    if remaining > 0 {
+        return 2
+    }
+    return 3
+}
+
+# The reference's getUnusedItemCount: the part of the last byte the item count does not fill.
+local _unused(count: number) number {
+    rest: number = count - Math.floor(count / 8) * 8
+    if rest == 0 {
+        return 0
+    }
+    return 8 - rest
+}
+
+# getBytesPerType for a cell of that many kilobytes.
+local _per_type(kb: number) number {
+    if kb >= 64 {
+        return 512
+    }
+    if kb >= 16 {
+        return 128
+    }
+    if kb >= 4 {
+        return 32
+    }
+    return 8
+}
+
+# The network item service's request loop. A request is one record of "request"; the root handles
+# one per pass and removes it, so a writer that appends several is answered in order.
+local _service(store: Store) {
+    while store.list_size("request") > 0 {
+        grid: string = store.get_list_text("request", 0, "grid")
+        item_opt: Option[Item] = store.get_list_item("request", 0, "item")
+        damage: number = store.get_list_number("request", 0, "damage")
+        count: number = store.get_list_number("request", 0, "count")
+        extract: number = store.get_list_number("request", 0, "extract")
+        tag: number = store.get_list_number("request", 0, "tag")
+        store.remove("request_result")
+        store.list_append("request_result")
+        if item_opt.has() and count > 0 {
+            if extract != 0 {
+                store.set_list_number("request_result", 0, "extracted", _extract(store, grid, item_opt.unwrap(), damage, count))
+            } else {
+                inserted: number = 0
+                if not _nested_cell_refused(store, tag, item_opt.unwrap()) {
+                    inserted = _insert(store, grid, item_opt.unwrap(), damage, count)
+                }
+                store.set_list_number("request_result", 0, "inserted", inserted)
+                store.set_list_number("request_result", 0, "remaining", count - inserted)
+            }
+        }
+        store.remove(String.concat("request_items/", String.from_number(tag)))
+        store.list_remove("request", 0)
+    }
+}
+
+# CellInventory.injectItems' first refusal: an injected stack that is itself a storage cell is
+# refused whole when the cell it holds is not empty, which is how the reference keeps a cell from
+# nesting a cell full of items. The stack's own data is published by the caller under the request's
+# tag in the same record format a cell uses.
+local _nested_cell_refused(store: Store, tag: number, item: Item) bool {
+    if not _is_cell(item) {
+        return false
+    }
+    key: string = String.concat("request_items/", String.from_number(tag))
+    index: number = 0
+    count: number = store.list_size(key)
+    while index < count {
+        if store.get_list_number(key, index, "count") > 0 {
+            return true
+        }
+        index = index + 1
+    }
+    return false
+}
+
+# Whether this item is one of the four storage cells, by its identity rather than its name, which a
+# script cannot read.
+local _is_cell(item: Item) bool {
+    return _cell_kb(item) > 0
+}
+
+local _cell_kb(item: Item) number {
+    if equals(item, item(resource_location("grug:me_storage_cell_1k"))) {
+        return 1
+    }
+    if equals(item, item(resource_location("grug:me_storage_cell_4k"))) {
+        return 4
+    }
+    if equals(item, item(resource_location("grug:me_storage_cell_16k"))) {
+        return 16
+    }
+    if equals(item, item(resource_location("grug:me_storage_cell_64k"))) {
+        return 64
+    }
+    return 0
+}
+
+# Inserts as much of the stack as the grid's cells take, answering the number taken. A cell receives
+# the part that fits and the next one receives the rest, which is CellInventory.injectItems over the
+# network's handlers.
+local _insert(store: Store, grid: string, item: Item, damage: number, count: number) number {
+    _collect_cells(store, grid)
+    remaining: number = count
+    while remaining > 0 {
+        best: number = _best_cell(store)
+        if best < 0 {
+            break
+        }
+        node: number = store.get_list_number("order", best, "node")
+        slot: number = store.get_list_number("order", best, "slot")
+        store.list_remove("order", best)
+        remaining = remaining - _insert_cell(store, node, slot, item, damage, remaining)
+    }
+    return count - remaining
+}
+
+# The cells of one grid in the order the reference injects and extracts: the highest priority
+# first, then the node and cell slot order the machines were added in.
+local _collect_cells(store: Store, grid: string) {
+    store.remove("order")
+    node: number = 0
+    count: number = store.list_size("nodes")
+    while node < count {
+        if store.get_list_number("nodes", node, "alive") != 0 and store.get_list_number("nodes", node, "loaded") != 0 and store.get_list_text("nodes", node, "grid") == grid {
+            slots: number = store.get_list_number("nodes", node, "cell_slots")
+            offset: number = store.get_list_number("nodes", node, "cell_offset")
+            index: number = 0
+            while index < slots {
+                if store.get_number(_kb_key(node, offset + index)) > 0 {
+                    at: number = store.list_append("order")
+                    store.set_list_number("order", at, "node", node)
+                    store.set_list_number("order", at, "slot", offset + index)
+                    store.set_list_number("order", at, "priority", store.get_number(_priority_key(node)))
+                }
+                index = index + 1
+            }
+        }
+        node = node + 1
+    }
+}
+
+# The index of the best cell still in the order list: highest priority, then the lowest node and cell
+# slot, which is the reference's descending priority map with its lists in insertion order.
+local _best_cell(store: Store) number {
+    best: number = -1
+    index: number = store.list_size("order") - 1
+    while index >= 0 {
+        if best < 0 or _better_cell(store, index, best) {
+            best = index
+        }
+        index = index - 1
+    }
+    return best
+}
+
+local _better_cell(store: Store, index: number, than: number) bool {
+    priority: number = store.get_list_number("order", index, "priority")
+    other: number = store.get_list_number("order", than, "priority")
+    if priority != other {
+        return priority > other
+    }
+    node: number = store.get_list_number("order", index, "node")
+    other_node: number = store.get_list_number("order", than, "node")
+    if node != other_node {
+        return node < other_node
+    }
+    return store.get_list_number("order", index, "slot") < store.get_list_number("order", than, "slot")
+}
+
+# One cell's share of an insertion: the arithmetic of CellInventory.injectItems, including its
+# refusal of a full cell and its byte rounding. Answers how many of the stack the cell took.
+local _insert_cell(store: Store, node: number, slot: number, item: Item, damage: number, count: number) number {
+    key: string = _cell_key(node, slot)
+    types: number = 0
+    items: number = 0
+    found: number = -1
+    index: number = 0
+    rows: number = store.list_size(key)
+    while index < rows {
+        stored: number = store.get_list_number(key, index, "count")
+        if stored > 0 {
+            types = types + 1
+            items = items + stored
+            item_opt: Option[Item] = store.get_list_item(key, index, "item")
+            if item_opt.has() and equals(item_opt.unwrap(), item) and store.get_list_number(key, index, "damage") == damage {
+                found = index
+            }
+        }
+        index = index + 1
+    }
+    bpt: number = _per_type(store.get_number(_kb_key(node, slot)))
+    total: number = store.get_number(_kb_key(node, slot)) * 1024
+    unused: number = _unused(items)
+    used: number = types * bpt + Math.floor((items + unused) / 8)
+    free: number = total - used
+    if free < 0 {
+        free = 0
+    }
+    take: number = 0
+    room: number = free * 8 + unused
+    if found >= 0 {
+        if room < 0 {
+            room = 0
+        }
+        take = Math.min(count, room)
+    } else {
+        type_room: number = Math.floor(free / bpt)
+        if 63 - types < type_room {
+            type_room = 63 - types
+        }
+        room = free * 8 + unused - bpt * 8
+        if type_room > 0 and room > 0 {
+            take = Math.min(count, room)
+        }
+    }
+    if take <= 0 {
+        return 0
+    }
+    if found >= 0 {
+        store.set_list_number(key, found, "count", store.get_list_number(key, found, "count") + take)
+    } else {
+        at: number = store.list_append(key)
+        store.set_list_item(key, at, "item", item)
+        store.set_list_number(key, at, "damage", damage)
+        store.set_list_number(key, at, "count", take)
+    }
+    store.set_number(_apply_key(node, slot), 1)
+    return take
+}
+
+# Extracts from the grid's cells in the same priority order, answering how much was taken. A cell
+# gives what it holds of the item and the next one gives the rest, as NetworkInventoryHandler does.
+local _extract(store: Store, grid: string, item: Item, damage: number, count: number) number {
+    _collect_cells(store, grid)
+    taken: number = 0
+    while taken < count {
+        best: number = _best_cell(store)
+        if best < 0 {
+            break
+        }
+        node: number = store.get_list_number("order", best, "node")
+        slot: number = store.get_list_number("order", best, "slot")
+        store.list_remove("order", best)
+        taken = taken + _extract_cell(store, node, slot, item, damage, count - taken)
+    }
+    return taken
+}
+
+local _extract_cell(store: Store, node: number, slot: number, item: Item, damage: number, count: number) number {
+    key: string = _cell_key(node, slot)
+    index: number = 0
+    rows: number = store.list_size(key)
+    while index < rows {
+        item_opt: Option[Item] = store.get_list_item(key, index, "item")
+        if item_opt.has() and equals(item_opt.unwrap(), item) and store.get_list_number(key, index, "damage") == damage {
+            stored: number = store.get_list_number(key, index, "count")
+            take: number = Math.min(stored, count)
+            if take > 0 {
+                if stored - take > 0 {
+                    store.set_list_number(key, index, "count", stored - take)
+                } else {
+                    store.list_remove(key, index)
+                }
+                store.set_number(_apply_key(node, slot), 1)
+            }
+            return take
+        }
+        index = index + 1
+    }
+    return 0
+}
+
+# The grid's item inventory: every cell's contents added up by item and damage, which is what a
+# terminal reads to show the network's items. It is rebuilt each tick from the published cells.
+local _inventory(store: Store) {
+    index: number = 0
+    count: number = store.list_size("grids")
+    while index < count {
+        id: string = store.get_list_text("grids", index, "id")
+        key: string = String.concat("inventory/", id)
+        store.remove(key)
+        node: number = 0
+        nodes: number = store.list_size("nodes")
+        while node < nodes {
+            if store.get_list_number("nodes", node, "alive") != 0 and store.get_list_number("nodes", node, "loaded") != 0 and store.get_list_text("nodes", node, "grid") == id {
+                slots: number = store.get_list_number("nodes", node, "cell_slots")
+                offset: number = store.get_list_number("nodes", node, "cell_offset")
+                cell: number = 0
+                while cell < slots {
+                    _add_inventory(store, key, _cell_key(node, offset + cell))
+                    cell = cell + 1
+                }
+            }
+            node = node + 1
+        }
+        index = index + 1
+    }
+}
+
+local _add_inventory(store: Store, key: string, cells: string) {
+    index: number = 0
+    count: number = store.list_size(cells)
+    while index < count {
+        item_opt: Option[Item] = store.get_list_item(cells, index, "item")
+        stored: number = store.get_list_number(cells, index, "count")
+        if item_opt.has() and stored > 0 {
+            _add_inventory_row(store, key, item_opt.unwrap(), store.get_list_number(cells, index, "damage"), stored)
+        }
+        index = index + 1
+    }
+}
+
+local _add_inventory_row(store: Store, key: string, item: Item, damage: number, count: number) {
+    index: number = 0
+    rows: number = store.list_size(key)
+    while index < rows {
+        item_opt: Option[Item] = store.get_list_item(key, index, "item")
+        if item_opt.has() and equals(item_opt.unwrap(), item) and store.get_list_number(key, index, "damage") == damage {
+            store.set_list_number(key, index, "count", store.get_list_number(key, index, "count") + count)
+            return
+        }
+        index = index + 1
+    }
+    at: number = store.list_append(key)
+    store.set_list_item(key, at, "item", item)
+    store.set_list_number(key, at, "damage", damage)
+    store.set_list_number(key, at, "count", count)
+}
+
+# The store keys the machines and the root share. A node's slot and a cell slot are numbers, so a
+# key is a prefix and the two, which keeps a cell's rows apart from every other slot's.
+local _beat_key(node: number) string {
+    return String.concat("beat/", String.from_number(node))
+}
+
+local _idle_key(node: number) string {
+    return String.concat("idle/", String.from_number(node))
+}
+
+local _power_key(node: number) string {
+    return String.concat("power/", String.from_number(node))
+}
+
+local _spend_key(node: number) string {
+    return String.concat("spend/", String.from_number(node))
+}
+
+local _priority_key(node: number) string {
+    return String.concat("priority/", String.from_number(node))
+}
+
+local _cell_key(node: number, slot: number) string {
+    key: string = String.concat("cell/", String.from_number(node))
+    key = String.concat(key, "/")
+    return String.concat(key, String.from_number(slot))
+}
+
+local _cellstate_key(node: number, slot: number) string {
+    key: string = String.concat("cellstate/", String.from_number(node))
+    key = String.concat(key, "/")
+    return String.concat(key, String.from_number(slot))
+}
+
+local _kb_key(node: number, slot: number) string {
+    key: string = String.concat("cell_kb/", String.from_number(node))
+    key = String.concat(key, "/")
+    return String.concat(key, String.from_number(slot))
+}
+
+local _apply_key(node: number, slot: number) string {
+    key: string = String.concat("cell_apply/", String.from_number(node))
+    key = String.concat(key, "/")
+    return String.concat(key, String.from_number(slot))
 }
