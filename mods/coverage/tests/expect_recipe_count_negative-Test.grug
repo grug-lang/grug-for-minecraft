@@ -1,0 +1,10 @@
+# A negative category is no category: the host reports it rather than reading past the start of the
+# list, so a script that subtracts one too many hears about it. The toy host is the one this test
+# names it on, because only its table is a fixed list a test can name.
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "smoketest" {
+        return
+    }
+    ctx.expect_error("recipe_count: The category has to be a whole number from 0 to")
+    recipe_count(-1)
+}

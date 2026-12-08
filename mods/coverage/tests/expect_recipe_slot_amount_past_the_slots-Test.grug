@@ -1,0 +1,10 @@
+# A slot amount read past the recipe's own slots is reported rather than read: a toy crafting recipe
+# has ten slots, so 10 is past them. Only the smoketest's table is this fixed list, so the test skips
+# on a loader.
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "smoketest" {
+        return
+    }
+    ctx.expect_error("recipe_slot_amount: The slot has to be a whole number from 0 to 9, and was 10.")
+    recipe_slot_amount(0, 0, 10)
+}

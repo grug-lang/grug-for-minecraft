@@ -1,0 +1,68 @@
+# The recipe index's toy table, as the smoketest answers it (#867): the twelve categories in the
+# order the tabs draw them, each category's layout kind and title, the slots of a crafting recipe
+# with their empty cells, an ingredient slot with two alternatives, the count a slot's icon shows,
+# a cooking recipe's experience and time, a fuel's burn time, a composting chance, a brewing step
+# count, the shapeless mark, and the focus counts and positions an item has in a category. Only the
+# smoketest's table is this fixed list: a loader run proves its own reading of the game's recipes,
+# which is why this test skips there.
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "smoketest" {
+        return
+    }
+
+    # The categories, in the order the tabs draw them.
+    ctx.assert(recipe_category_count() == 12, "The toy table should hold twelve categories.")
+    ctx.assert(recipe_category_kind(0) == "crafting", "The first category should be the crafting grid.")
+    ctx.assert(recipe_category_name(0) == "Crafting", "The crafting category should be titled Crafting.")
+    ctx.assert(recipe_category_kind(1) == "stonecutting", "The second category should be stonecutting.")
+    ctx.assert(recipe_category_kind(2) == "cooking", "A furnace's category should be a cooking one.")
+    ctx.assert(recipe_category_name(2) == "Furnace", "The furnace's category should be titled Furnace.")
+    ctx.assert(recipe_category_kind(11) == "brewing", "The last category should be brewing.")
+    ctx.assert(recipe_category_name(11) == "Brewing", "The brewing category should be titled Brewing.")
+    ctx.assert(recipe_count(0) == 4, "The crafting category should hold four recipes.")
+    ctx.assert(recipe_count(10) == 0, "The information category should hold no recipe.")
+
+    # A shaped recipe's ten slots: the empty cells of a 3 by 3 grid answer no item and a count of 1,
+    # and the output slot names the item and the stack its icon shows.
+    ctx.assert(recipe_slot_count(0, 0) == 10, "A crafting recipe should have ten slots.")
+    ctx.assert(recipe_slot_item_count(0, 0, 0) == 0, "An empty grid cell should accept no item.")
+    ctx.assert(recipe_slot_amount(0, 0, 0) == 1, "An empty grid cell should show a count of 1.")
+    ctx.assert(recipe_slot_item_count(0, 0, 4) == 1, "The log's cell should accept one item.")
+    ctx.assert(equals(recipe_slot_item(0, 0, 4, 0), item(resource_location("minecraft:oak_log"))), "The middle cell should hold the log.")
+    ctx.assert(recipe_slot_amount(0, 0, 9) == 4, "The output icon should show four sticks.")
+    ctx.assert(equals(recipe_slot_item(0, 0, 9, 0), item(resource_location("minecraft:stick"))), "The output slot should hold a stick.")
+
+    # An ingredient slot that accepts two items, which the port draws the first of.
+    ctx.assert(recipe_slot_item_count(0, 3, 0) == 2, "The shapeless slot should accept two items.")
+    ctx.assert(equals(recipe_slot_item(0, 3, 0, 0), item(resource_location("minecraft:stick"))), "The shapeless slot's first item should be the stick.")
+    ctx.assert(equals(recipe_slot_item(0, 3, 0, 1), item(resource_location("minecraft:iron_ingot"))), "The shapeless slot's second item should be the ingot.")
+
+    # A brewing recipe's five slots and the three potions its output icon shows.
+    ctx.assert(recipe_slot_count(11, 0) == 5, "A brewing recipe should have five slots.")
+    ctx.assert(recipe_slot_item_count(11, 0, 4) == 1, "A brewing output slot should accept its one item.")
+    ctx.assert(recipe_slot_amount(11, 0, 4) == 3, "The brewing output icon should show three potions.")
+
+    # The focus counts, which count a recipe once however many of its slots hold the item.
+    ctx.assert(recipe_count_for(0, item(resource_location("minecraft:stick")), false) == 1, "One crafting recipe should produce a stick.")
+    ctx.assert(recipe_count_for(0, item(resource_location("minecraft:stick")), true) == 1, "One crafting recipe should take a stick.")
+    ctx.assert(recipe_count_for(0, item(resource_location("minecraft:iron_ingot")), true) == 2, "Two crafting recipes should take an ingot.")
+    ctx.assert(recipe_count_for(11, item(resource_location("minecraft:potion")), true) == 1, "A brewing recipe that holds a potion twice should count once.")
+    ctx.assert(recipe_count_for(8, item(resource_location("minecraft:apple")), false) == 0, "A composting recipe should produce nothing.")
+
+    # The position among those recipes that names one recipe.
+    ctx.assert(recipe_index_for(0, item(resource_location("minecraft:stick")), 0, false) == 0, "The stick's producing recipe should be the category's first.")
+    ctx.assert(recipe_index_for(0, item(resource_location("minecraft:iron_ingot")), 0, true) == 1, "The first recipe taking an ingot should be the block's.")
+    ctx.assert(recipe_index_for(0, item(resource_location("minecraft:iron_ingot")), 1, true) == 3, "The second recipe taking an ingot should be the shapeless one.")
+
+    # The named numbers, each drawn by the category that owns it, and a known name a category has
+    # no value for answering 0.
+    ctx.assert(recipe_value(2, 0, "experience") == 0.7, "The iron ore recipe should carry an experience of 0.7.")
+    ctx.assert(recipe_value(2, 0, "cooking_time") == 200, "The iron ore recipe should take 200 ticks.")
+    ctx.assert(recipe_value(9, 0, "burn_time") == 1600, "Coal should burn for 1600 ticks.")
+    ctx.assert(recipe_value(9, 1, "burn_time") == 300, "A log should burn for 300 ticks.")
+    ctx.assert(recipe_value(8, 0, "chance") == 0.3, "An apple should compost at 0.3.")
+    ctx.assert(recipe_value(11, 0, "brewing_steps") == 3, "The toy brewing recipe should take three steps.")
+    ctx.assert(recipe_value(0, 1, "shapeless") == 1, "The block recipe should be shapeless.")
+    ctx.assert(recipe_value(0, 0, "shapeless") == 0, "The log recipe should be shaped.")
+    ctx.assert(recipe_value(1, 0, "chance") == 0, "A category without a chance should answer 0 for it.")
+}

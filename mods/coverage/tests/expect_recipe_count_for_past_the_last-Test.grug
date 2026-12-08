@@ -1,0 +1,11 @@
+# A focus count over a category past the int range is reported rather than read, and the report
+# names the range the host has. The largest int plus one is past every count, so no loader's own
+# list changes the answer; the item is the toy host's own first one, because a loader that lists no
+# items cannot name any.
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "smoketest" {
+        return
+    }
+    ctx.expect_error("recipe_count_for: The category has to be a whole number from 0 to")
+    recipe_count_for(2147483648, item_at(0), false)
+}

@@ -2875,12 +2875,14 @@ static int toy_recipe_count_for(int category, const char* name, bool uses) {
 static int toy_recipe_index_for(int category, const char* name, int index, bool uses) {
     struct toy_recipe_category* c = toy_category(category);
     int position = 0;
-    for (int i = 0; i < c->recipes; i++) {
+    // The host checks the position against the count this same loop just computed, so a caller
+    // always names one of the recipes the loop finds and it never leaves by its condition.
+    for (int i = 0; i < c->recipes; i++) {  // SMOKETEST_EXCL_BRANCH@2026-12-08T03:40Z:: the host checks the position against the count this loop computes, so a match always exists
         if (!toy_recipe_holds(&c->recipe[i], c->outputs, name, uses)) continue;
         if (position == index) return i;
         position++;
     }
-    return -1;  // SMOKETEST_EXCL_BRANCH@2026-12-07T22:25Z:: the host checks the position against the count it just read
+    return -1;  // SMOKETEST_EXCL@2026-12-08T03:40Z:: the host checks the position against the count this loop computes, so the fallthrough never runs
 }
 // The item of a slot, or NULL when the name is not one the host interns (which a fixed table never
 // asks for).

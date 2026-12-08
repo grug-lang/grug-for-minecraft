@@ -103,9 +103,11 @@ export tick(ctx: TestTickContext) {
         return
     }
     after: Screenshot = ctx.screenshot().capture(_left(ctx), _top(ctx), _right(ctx), _bottom(ctx))
-    # The fill is opaque and covers the crop's middle, and the one pixel of margin on each side
-    # stays the panel's own, so a frame that drew it changes nearly all of the crop at once.
-    if after.change_from(before.unwrap()) < 90 {
+    # The fill is 18 by 18 scaled pixels inside a crop of 20 by 20, so a frame that drew it changes
+    # 81 per cent of the crop, and one that drew nothing changes none of it. The bar sits below
+    # that with room for a fill a scaled pixel narrower, and above the fifth of the crop that a
+    # fill at half the game's scale would reach.
+    if after.change_from(before.unwrap()) < 70 {
         attempts = attempts + 1
         ctx.assert(attempts < 8, "The overlay's fill never reached the frame.")
         retry_at = ctx.current_tick()

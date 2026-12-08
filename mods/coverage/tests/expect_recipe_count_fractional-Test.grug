@@ -1,0 +1,10 @@
+# A fractional category is no category: the host reports it rather than rounding to the one before
+# or after, so a script that computes an index wrongly hears about it. The toy host is the one this
+# test names it on, because only its table is a fixed list a test can name.
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "smoketest" {
+        return
+    }
+    ctx.expect_error("recipe_count: The category has to be a whole number from 0 to")
+    recipe_count(1.5)
+}

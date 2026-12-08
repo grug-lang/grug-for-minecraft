@@ -1,0 +1,10 @@
+# An alternative past the items a slot accepts is reported rather than read: a toy crafting output
+# slot holds one item, so 1 is past it. Only the smoketest's table is this fixed list, so the test
+# skips on a loader.
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "smoketest" {
+        return
+    }
+    ctx.expect_error("recipe_slot_item: The alternative has to be a whole number from 0 to 0, and was 1.")
+    recipe_slot_item(0, 0, 9, 1)
+}
