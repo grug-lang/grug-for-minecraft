@@ -8,5 +8,9 @@
     "block.grug.me_energy_cell": "Energy Cell",
     "block.grug.me_glass_cable_black": "ME Glass Cable - Black",
     "block.grug.me_glass_cable_fluix": "ME Glass Cable - Fluix",
-    "block.grug.me_glass_cable_white": "ME Glass Cable - White"
+    "block.grug.me_glass_cable_white": "ME Glass Cable - White",
+    "item.grug.me_storage_cell_16k": "16k ME Storage Cell",
+    "item.grug.me_storage_cell_1k": "1k ME Storage Cell",
+    "item.grug.me_storage_cell_4k": "4k ME Storage Cell",
+    "item.grug.me_storage_cell_64k": "64k ME Storage Cell"
 }
