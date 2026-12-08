@@ -162,12 +162,18 @@ def mcp_srg(deobfuscation: bytes, mcp_zip: Path) -> bytes:
             seen.add(key)
             out.write(f"FD: {owner}/{name} {owner}/{renamed}\n")
         elif parts[0] == "MD:" and len(parts) == 5:
-            _, _, descriptor, destination, _ = parts
+            # The deobfuscated descriptor is the one both sides carry: the obfuscated one names
+            # classes by their Notch names, which nothing on the MCP side resolves. reobf_srg then
+            # inverts it correctly, since the map's two descriptors are equal.
+            destination = parts[3]
+            descriptor = parts[4]
             owner, name = destination.rsplit("/", 1)
             renamed = methods.get(name)
             if renamed is None:
                 continue
-            key = ("M", owner, name, renamed)
+            # methods.csv gives an SRG name one MCP name however many descriptors it carries, so the
+            # descriptor is part of the key or every overload beyond the first is dropped.
+            key = ("M", owner, name, descriptor, renamed)
             if key in seen:
                 continue
             seen.add(key)
