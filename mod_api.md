@@ -206,6 +206,7 @@ File.open(root: resource) File
 .add_slot(slot: number, x: number, y: number)
 .add_text(text: string, x: number, y: number, color: Color)
 .open(player: Player, block_entity: BlockEntity)
+.set_size(width: number, height: number)
 
 ## ItemEntity
 .count() number

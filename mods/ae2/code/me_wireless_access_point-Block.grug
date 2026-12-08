@@ -33,14 +33,15 @@ export on_break(world: Level, x: number, y: number, z: number) {
 }
 
 # BlockWireless.onActivated opens GUI_WIRELESS: a 176 by 166 screen titled "Wireless Access
-# Point" with the player's inventory at 8, 84. The booster slot is phase two, because the host's
-# GUI builder has no machine slot entry.
+# Point" with the player's inventory at 8, 84. Its one range-booster slot is inventory slot 0 at
+# (80, 47), as ContainerWireless binds it for the terminal it also serves.
 export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, player: Player) {
     layout: GUI = gui(r"assets/grug/textures/gui/wireless.png")
     ink: Color = Color.rgb(64, 64, 64)
     layout.add_text("Wireless Access Point", 8, 6, ink)
     layout.add_text("Inventory", 8, 73, ink)
     layout.add_player_inventory(8, 84, 8, 142)
+    layout.add_slot(0, 80, 47)
     entity: BlockEntity = world.get_block_entity(x, y, z).unwrap()
     layout.open(player, entity)
 }

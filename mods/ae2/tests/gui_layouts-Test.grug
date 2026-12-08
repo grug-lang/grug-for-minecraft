@@ -2,13 +2,12 @@
 # Every screen the port can build is opened here the way a player opens it: a right click on the
 # block, or on the part's side of a cable bus. The host draws none of it in the smoketest, so what a
 # layout asserts is that the reference texture, its title and the player's slots reach a screen at
-# all. The reference sizes and slot grids are phase two: the host's GUI builder has no width or
-# height entry (its loader screens draw a fixed 176 by 166 panel) and no entry that binds a
-# machine's own slot grid, so a taller or wider screen and every machine slot are recorded in the
-# layout and drawn by the phase-two host work. The terminal, the crafting terminal and the pattern
-# terminal are left out because they lay their item list out as a scrolled view over a part
-# inventory the host does not have, so their right click declines. The security terminal's screen is
-# wave four and needs a machine slot entry and a player list, so its block opens nothing yet.
+# all, and that the screen is the reference's own width and height: the machine screens declare
+# theirs through GUI.set_size, and a screen that never does stays at 176 by 166. The machine slots
+# each screen binds are proved by gui_machine_slot-Test and gui_slot_bounds-Test. The terminal, the
+# crafting terminal and the pattern terminal are left out because they lay their item list out as a
+# scrolled view over a part inventory the host does not have, so their right click declines. The
+# security terminal's screen is wave four and needs a player list, so its block opens nothing yet.
 step: number = 0
 screens: number = 0
 
@@ -36,38 +35,38 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
-        _open(ctx, level, x, y, z + 6)
-        _open(ctx, level, x + 2, y, z + 6)
-        _open(ctx, level, x + 4, y, z + 6)
-        _open(ctx, level, x + 6, y, z + 6)
-        _open(ctx, level, x + 8, y, z + 6)
-        _open(ctx, level, x + 10, y, z + 6)
-        _open(ctx, level, x + 12, y, z + 6)
-        _open(ctx, level, x + 14, y, z + 6)
-        _open(ctx, level, x, y, z + 9)
-        _open(ctx, level, x + 2, y, z + 9)
-        _open(ctx, level, x + 4, y, z + 9)
-        _open(ctx, level, x + 6, y, z + 9)
-        _open(ctx, level, x + 8, y, z + 9)
-        _open(ctx, level, x + 10, y, z + 9)
-        _open(ctx, level, x + 12, y, z + 9)
-        _open(ctx, level, x + 2, y, z)
-        _open(ctx, level, x + 3, y, z)
-        _open(ctx, level, x + 4, y, z)
-        _open(ctx, level, x + 5, y, z)
+        _open(ctx, level, x, y, z + 6, 176, 199)
+        _open(ctx, level, x + 2, y, z + 6, 176, 166)
+        _open(ctx, level, x + 4, y, z + 6, 176, 176)
+        _open(ctx, level, x + 6, y, z + 6, 176, 166)
+        _open(ctx, level, x + 8, y, z + 6, 176, 195)
+        _open(ctx, level, x + 10, y, z + 6, 176, 195)
+        _open(ctx, level, x + 12, y, z + 6, 176, 166)
+        _open(ctx, level, x + 14, y, z + 6, 176, 166)
+        _open(ctx, level, x, y, z + 9, 176, 197)
+        _open(ctx, level, x + 2, y, z + 9, 211, 211)
+        _open(ctx, level, x + 4, y, z + 9, 211, 166)
+        _open(ctx, level, x + 6, y, z + 9, 176, 199)
+        _open(ctx, level, x + 8, y, z + 9, 211, 176)
+        _open(ctx, level, x + 10, y, z + 9, 211, 251)
+        _open(ctx, level, x + 12, y, z + 9, 211, 197)
+        _open(ctx, level, x + 2, y, z, 238, 184)
+        _open(ctx, level, x + 3, y, z, 238, 184)
+        _open(ctx, level, x + 4, y, z, 238, 184)
+        _open(ctx, level, x + 5, y, z, 238, 184)
         step = 2
         ctx.not_done()
         return
     }
 
     if step == 2 {
-        _open_part(ctx, level, player, x, y, z + 12)
-        _open_part(ctx, level, player, x + 2, y, z + 12)
-        _open_part(ctx, level, player, x + 4, y, z + 12)
-        _open_part(ctx, level, player, x + 6, y, z + 12)
-        _open_part(ctx, level, player, x + 8, y, z + 12)
-        _open_part(ctx, level, player, x + 10, y, z + 12)
-        _open_part(ctx, level, player, x + 12, y, z + 12)
+        _open_part(ctx, level, player, x, y, z + 12, 211, 251)
+        _open_part(ctx, level, player, x + 2, y, z + 12, 211, 184)
+        _open_part(ctx, level, player, x + 4, y, z + 12, 211, 184)
+        _open_part(ctx, level, player, x + 6, y, z + 12, 211, 184)
+        _open_part(ctx, level, player, x + 8, y, z + 12, 211, 251)
+        _open_part(ctx, level, player, x + 10, y, z + 12, 195, 222)
+        _open_part(ctx, level, player, x + 12, y, z + 12, 211, 211)
         # A terminal has no screen yet: its item list needs a part inventory, so its click declines
         # and leaves the screen closed.
         ctx.set_held_item(player, item(resource_location("grug:me_terminal")))
@@ -130,16 +129,18 @@ local _bus(ctx: TestTickContext, level: Level, x: number, y: number, z: number, 
     ctx.use_block_face(level, x, y, z, 1)
 }
 
-local _open(ctx: TestTickContext, level: Level, x: number, y: number, z: number) {
+local _open(ctx: TestTickContext, level: Level, x: number, y: number, z: number, width: number, height: number) {
     ctx.use_block(level, x, y, z)
     ctx.assert(ctx.screen_open(), "A block's right click should open its screen, and this one did not.")
+    ctx.assert(ctx.gui_width() == width and ctx.gui_height() == height, "A block's screen should be the reference's width and height.")
     screens = screens + 1
     ctx.close_screen()
 }
 
-local _open_part(ctx: TestTickContext, level: Level, player: Player, x: number, y: number, z: number) {
+local _open_part(ctx: TestTickContext, level: Level, player: Player, x: number, y: number, z: number, width: number, height: number) {
     ctx.use_block_face(level, x, y, z, 1)
     ctx.assert(ctx.screen_open(), "A part's right click with an empty hand should open its screen, and this one did not.")
+    ctx.assert(ctx.gui_width() == width and ctx.gui_height() == height, "A part's screen should be the reference's width and height.")
     ctx.assert(not player.get_held_item().has(), "Opening a part's screen should leave the hand empty.")
     screens = screens + 1
     ctx.close_screen()

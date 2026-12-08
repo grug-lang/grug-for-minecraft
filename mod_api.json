@@ -2498,6 +2498,23 @@
 							}
 						}
 					]
+				},
+				"set_size": {
+					"description": "Sets the panel's size in GUI pixels, the width by the height, for the screen `open` shows. The panel is centered in the window, and a screen that draws its own texture at a non-default size declares that size here, so its texts, its slots and its player inventory keep the positions the reference draws them at. Both are whole numbers from 1 to 4096. A GUI that never calls this opens at 176 by 166, the size of a vanilla container screen.",
+					"parameters": [
+						{
+							"name": "width",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "height",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
 				}
 			}
 		},

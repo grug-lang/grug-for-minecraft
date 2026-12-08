@@ -35,15 +35,26 @@ export on_break(world: Level, x: number, y: number, z: number) {
     store.set_number("dirty", 1)
 }
 
-# BlockIOPort.onActivated opens GUI_IOPORT: a 176 by 166 screen titled "ME IO Port" with the
-# player's inventory at 8, 84. The twelve cell slots and the two mode booleans are phase two, the
-# slots because the host's GUI builder has no machine slot entry.
+# BlockIOPort.onActivated opens GUI_IOPORT: a 211 by 166 screen titled "ME IO Port" with the
+# player's inventory at 8, 84. Its twelve cell slots are two three-row columns from (19, 17) and
+# (122, 17), input cells 0 to 5 and output cells 6 to 11; the two mode booleans are phase two,
+# because the GUI builder draws no button.
 export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, player: Player) {
     layout: GUI = gui(r"assets/grug/textures/gui/ioport.png")
     ink: Color = Color.rgb(64, 64, 64)
+    slot: number = 0
+    layout.set_size(211, 166)
     layout.add_text("ME IO Port", 8, 6, ink)
     layout.add_text("Inventory", 8, 73, ink)
     layout.add_player_inventory(8, 84, 8, 142)
+    while slot < 6 {
+        layout.add_slot(slot, 19 + Math.remainder(slot, 2) * 18, 17 + Math.floor(slot / 2) * 18)
+        slot = slot + 1
+    }
+    while slot < 12 {
+        layout.add_slot(slot, 122 + Math.remainder(slot - 6, 2) * 18, 17 + Math.floor((slot - 6) / 2) * 18)
+        slot = slot + 1
+    }
     entity: BlockEntity = world.get_block_entity(x, y, z).unwrap()
     layout.open(player, entity)
 }

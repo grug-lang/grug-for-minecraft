@@ -1,0 +1,26 @@
+# The machine slots a GUI binds are the block entity's own inventory slots (#2439). A drive's ten
+# cell slots sit at the reference's (71 + 18 * column, 14 + 18 * row), so a press on the first one
+# picks its stack up the way a vanilla slot does and leaves the block entity's slot empty. The press
+# is the scaled pixel the screen's own handlers use: gui_left and gui_top plus the slot's position.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x()) + 2
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+    cell: Item = item(resource_location("grug:me_storage_cell_1k"))
+    level.place_block(x, y, z, "grug:me_drive")
+    entity: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    entity.set_item_in_slot(0, cell, 1)
+    ctx.use_block(level, x, y, z)
+    ctx.assert(ctx.screen_open(), "A drive's right click should open its screen.")
+    ctx.assert(ctx.gui_width() == 176 and ctx.gui_height() == 199, "The drive's screen should be the reference's 176 by 199.")
+    ctx.assert(not ctx.click_screen(ctx.gui_left() + 79, ctx.gui_top() + 22, 0), "A press on a machine slot is a vanilla slot's, so no overlay should take it.")
+    carried: Option[Item] = ctx.get_carried_item()
+    ctx.assert(carried.has(), "A press on the drive's first cell slot should pick its stack up.")
+    ctx.assert(equals(carried.unwrap(), cell), "The stack the press picked up should be the cell that was in the slot.")
+    ctx.assert(entity.get_item_count_in_slot(0) == 0, "A press that picked the cell up should leave slot 0 empty.")
+    ctx.clear_carried_item()
+    ctx.close_screen()
+}

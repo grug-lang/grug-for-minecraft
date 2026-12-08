@@ -36,15 +36,21 @@ export on_break(world: Level, x: number, y: number, z: number) {
     store.set_number("dirty", 1)
 }
 
-# BlockInscriber.onActivated opens GUI_INSCRIBER: a 176 by 176 screen titled "Inscriber" with
-# the player's inventory at 8, 94. The four input slots, the output slot and the press bars are phase
-# two, because the host's GUI builder has no machine slot entry.
+# BlockInscriber.onActivated opens GUI_INSCRIBER: a 211 by 176 screen titled "Inscriber" with
+# the player's inventory at 8, 94. Its two press slots are at (45, 16) and (45, 62), its input at
+# (63, 39) and its output at (113, 40), as ContainerInscriber binds them; the press progress bars
+# are phase two, because the GUI builder draws no progress.
 export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, player: Player) {
     layout: GUI = gui(r"assets/grug/textures/gui/inscriber.png")
     ink: Color = Color.rgb(64, 64, 64)
+    layout.set_size(211, 176)
     layout.add_text("Inscriber", 8, 6, ink)
     layout.add_text("Inventory", 8, 83, ink)
     layout.add_player_inventory(8, 94, 8, 152)
+    layout.add_slot(0, 45, 16)
+    layout.add_slot(1, 45, 62)
+    layout.add_slot(2, 63, 39)
+    layout.add_slot(3, 113, 40)
     entity: BlockEntity = world.get_block_entity(x, y, z).unwrap()
     layout.open(player, entity)
 }

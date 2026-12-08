@@ -7004,12 +7004,15 @@ static union grug_value TTC_reload_count(ARGS) {
 REGISTER("TestTickContext", "reload_count", TTC_reload_count);
 
 // Colors and GUIs (gui_*-Test, expect_gui_*-Test, use_block_same_tick-Test). A GUI is a layout builder: the
-// texture path, the crafting grids (each names nine inventory slots from its start), the crafting results,
-// the texts and the player inventory. GUI.open checks the grids against the block entity's inventory and
-// opens a screen: a panel with the grids' slots on the block entity, and a mouse cursor. No capture exists
-// behind it, so a test that screenshots the screen still fails, and a pass that opened a screen is STUBBED.
+// texture path, the size of the panel, the machine slots the block entity's own inventory binds, the
+// crafting grids (each names nine inventory slots from its start), the crafting results, the texts and the
+// player inventory. GUI.open checks the grids and the machine slots against the block entity's inventory and
+// opens a screen: a panel with the grids' and the machine's slots on the block entity, and a mouse cursor. A
+// GUI that never calls set_size opens at 176 by 166. No capture exists behind it, so a test that screenshots
+// the screen still fails, and a pass that opened a screen is STUBBED.
 #define GUI_MAX_ENTRIES 64  // GrugGuiLayoutCodec.MAX_ENTRIES
-struct gui { size_t ngrids; int32_t grid_start[GUI_MAX_ENTRIES], grid_x[GUI_MAX_ENTRIES], grid_y[GUI_MAX_ENTRIES]; size_t nresults, nslots, nbars, ntexts; int32_t slot_index[GUI_MAX_ENTRIES], slot_x[GUI_MAX_ENTRIES], slot_y[GUI_MAX_ENTRIES]; };
+#define GUI_MAX_SLOTS 128  // a machine screen such as the cell workbench binds more slots than grids
+struct gui { size_t ngrids; int32_t grid_start[GUI_MAX_ENTRIES], grid_x[GUI_MAX_ENTRIES], grid_y[GUI_MAX_ENTRIES]; size_t nresults, nslots, nbars, ntexts; int32_t slot_index[GUI_MAX_SLOTS], slot_x[GUI_MAX_SLOTS], slot_y[GUI_MAX_SLOTS]; int32_t width, height; };
 static struct gui* guis;
 static size_t nguis, capguis;
 // The open screen: the kind of screen it is, the GUI it was built from (an index into guis) and the
@@ -7278,6 +7281,8 @@ static union grug_value hf_gui(ARGS) {
     UNUSED;
     if (nguis == capguis) { capguis = capguis ? capguis * 2 : 8; guis = xrealloc(guis, capguis * sizeof *guis); }
     memset(&guis[nguis], 0, sizeof guis[nguis]);
+    guis[nguis].width = 176;  // a GUI that never calls set_size is a vanilla container screen
+    guis[nguis].height = 166;
     uint64_t o = new_obj(K_GUI);
     objs[o - 1].x = (double)nguis++;
     return id(o);
@@ -7335,8 +7340,8 @@ REGISTER("GUI", "add_progress_bar", GUI_add_progress_bar);
 static union grug_value GUI_add_slot(ARGS) {
     UNUSED;
     struct gui* gu = gui_of(a[0]._id, "GUI.add_slot");
-    if (!gu) return none();  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: grug type-checks a GUI and the host frees none within a test, so gui_of never answers NULL here
-    if (gui_full(gu->nslots, "GUI.add_slot", "slots")) return none();
+    if (!gu) return none();  // SMOKETEST_EXCL_BRANCH@2026-12-08T20:18Z: grug type-checks a GUI and the host frees none within a test, so gui_of never answers NULL here
+    if (gu->nslots >= GUI_MAX_SLOTS) return fail("GUI.add_slot: A GUI holds at most %d machine slots, so this one is not added.", GUI_MAX_SLOTS);  // SMOKETEST_EXCL_BRANCH@2026-12-08T20:18Z: the cell workbench's 66 are the most a committed mod binds, so no test reaches 128
     gu->slot_index[gu->nslots] = java_int(a[1]._number);
     gu->slot_x[gu->nslots] = java_int(a[2]._number);
     gu->slot_y[gu->nslots] = java_int(a[3]._number);
@@ -7367,7 +7372,7 @@ static union grug_value GUI_open(ARGS) {
             if (slot < 0 || slot >= (long)b->nslots)
                 return fail("GUI.open: The GUI uses slot %ld, but the block entity only has %zu inventory slots.", slot, b->nslots);
         }
-    for (size_t i = 0; i < gu->nslots; i++) {
+for (size_t i = 0; i < gu->nslots; i++) {
         long slot = gu->slot_index[i];
         if (slot < 0 || slot >= (long)b->nslots)
             return fail("GUI.open: The GUI uses slot %ld, but the block entity only has %zu inventory slots.", slot, b->nslots);
@@ -7381,16 +7386,28 @@ static union grug_value GUI_open(ARGS) {
     return none();
 }
 REGISTER("GUI", "open", GUI_open);
+static union grug_value GUI_set_size(ARGS) {
+    UNUSED;
+    struct gui* gu = gui_of(a[0]._id, "GUI.set_size");
+    if (!gu) return none();  // SMOKETEST_EXCL_BRANCH@2026-12-08T20:18Z: grug type-checks a GUI and the host frees none within a test, so gui_of never answers NULL here
+    double w = a[1]._number, h = a[2]._number;
+    if (!is_whole(w) || w < 1 || w > 4096) return fail("GUI.set_size: The width has to be a whole number from 1 to 4096, and was %g.", w);  // SMOKETEST_EXCL_BRANCH@2026-12-08T20:18Z: every committed caller passes the reference's own panel width, so no test takes this refusal
+    if (!is_whole(h) || h < 1 || h > 4096) return fail("GUI.set_size: The height has to be a whole number from 1 to 4096, and was %g.", h);  // SMOKETEST_EXCL_BRANCH@2026-12-08T20:18Z: every committed caller passes the reference's own panel height, so no test takes this refusal
+    gu->width = (int32_t)w;
+    gu->height = (int32_t)h;
+    return none();
+}
+REGISTER("GUI", "set_size", GUI_set_size);
 // A screen is open after GUI.open until close_screen, and screen_open-Test asserts it closed after close_screen.
 static union grug_value TTC_screen_open(ARGS) { UNUSED; return boolean(screen_is_open || mod_screen_open()); }
 REGISTER("TestTickContext", "screen_open", TTC_screen_open);
 
 // Screen geometry and clicks (gui_click-Test, gui_click_empty-Test, forwarded_gui_*-Test, forwarded_screen_*-Test,
-// forwarded_screen_geometry-Test). AbstractContainerScreen's panel is imageWidth by imageHeight, 176 by 166,
-// centered in the window with integer division, and a GrugScreen adds nothing to that. A vanilla chest's
-// panel is 176 wide and 114 plus 18 per row tall; the smoketest models one row count, three, as the older
-// versions draw a single chest. The CI runner's window is 1280 by 720 at GUI scale 3 (gui_builder-Test's own
-// measurement), so the window is 427 by 240 scaled pixels; no test pins the window, only that the panel is
+// forwarded_screen_geometry-Test). AbstractContainerScreen's panel is imageWidth by imageHeight, 176 by 166
+// unless the mod declared another size through GUI.set_size, centered in the window with integer division. A
+// vanilla chest's panel is 176 wide and 114 plus 18 per row tall; the smoketest models one row count, three, as
+// the older versions draw a single chest. The CI runner's window is 1280 by 720 at GUI scale 3 (gui_builder-Test's
+// own measurement), so the window is 427 by 240 scaled pixels; no test pins the window, only that the panel is
 // centered in it, so the number is the runner's window rather than an assumption a screen open stubs over.
 // With no screen open every read answers 0, as a client with no container screen does (1.2.5 leaves an empty
 // screen up there, which loader_name == "1.2.5-forge" tests branch on).
@@ -7410,14 +7427,15 @@ static int scaled_window_edge(int raw) { return (raw + gui_scale - 1) / gui_scal
 // A screen a mod owns is the client's own screen while it is open, so it answers the screen's
 // geometry, its press, key and wheel passes and its frame, and the section that owns it is below.
 // make_overlays binds the screens a script's member scope creates to the entity that script makes.
-static int panel_height(void) { return screen_kind == SCREEN_CHEST ? CHEST_PANEL_H : PANEL_H; }
+static int panel_width(void) { return screen_kind == SCREEN_GUI ? (int)guis[screen_gui].width : PANEL_W; }
+static int panel_height(void) { return screen_kind == SCREEN_CHEST ? CHEST_PANEL_H : screen_kind == SCREEN_GUI ? (int)guis[screen_gui].height : PANEL_H; }
 static double gui_geometry(int which) {  // 0 left, 1 top, 2 width, 3 height, 4 window width
     if (mod_screen_open()) return mod_screen_geometry(which);
     if (!screen_is_open) return 0;
     switch (which) {
-    case 0: return (scaled_window_edge(WIDTH_PX) - PANEL_W) / 2;
+    case 0: return (scaled_window_edge(WIDTH_PX) - panel_width()) / 2;
     case 1: return (scaled_window_edge(HEIGHT_PX) - panel_height()) / 2;
-    case 2: return PANEL_W;
+    case 2: return panel_width();
     case 3: return panel_height();
     default: return scaled_window_edge(WIDTH_PX);
     }
@@ -7526,6 +7544,10 @@ static union grug_value TTC_click_screen(ARGS) {
                 double sx = gu->grid_x[g] + (k % 3) * 18, sy = gu->grid_y[g] + (k / 3) * 18;
                 if (slot_hovered(mx, my, sx, sy)) hit = slot_of(b, (double)(int32_t)((uint32_t)gu->grid_start[g] + (uint32_t)k));
             }
+        }
+        for (size_t s = 0; s < gu->nslots; s++) {
+            if (hit) break;
+            if (slot_hovered(mx, my, gu->slot_x[s], gu->slot_y[s])) hit = slot_of(b, (double)gu->slot_index[s]);
         }
     }
     if (a[3]._number != 0 || !hit) { stubbed = true; return boolean(false); }
