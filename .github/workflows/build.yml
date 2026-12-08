@@ -346,7 +346,7 @@ jobs:
           # Throwaway accept branch: this run exists to ask whether the two Ornithe client legs
           # write the frame_placed capture, so its build matrix names those two loaders alone.
           if [ "$EVENT" = workflow_dispatch ]; then
-            python3 -c 'import json,sys; p=sys.argv[1]; ls=[l for l in open(p).read().splitlines() if not l.startswith("build=")]; ls.append("build="+json.dumps([{"dir":"a1.1.2_01-ornithe","mods":""},{"dir":"b1.7.3-ornithe","mods":""}])); open(p,"w").write("\n".join(ls)+"\n")' "$RUNNER_TEMP/selection.out"
+            python3 -c 'import json,sys; p=sys.argv[1]; ls=[l for l in open(p).read().splitlines() if not l.startswith("build=")]; ls.append("build="+json.dumps([{"dir":"a1.1.2_01-ornithe","mods":""},{"dir":"b1.7.3-ornithe","mods":""},{"dir":"b1.7.3-stationapi","mods":""}])); open(p,"w").write("\n".join(ls)+"\n")' "$RUNNER_TEMP/selection.out"
           fi
           cat "$RUNNER_TEMP/selection.out" >> "$GITHUB_OUTPUT"
 
