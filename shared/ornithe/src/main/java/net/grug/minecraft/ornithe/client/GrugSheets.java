@@ -41,9 +41,11 @@ import javax.imageio.ImageIO;
  * flush clears, is put back before the face is added (see {@link #rememberColor}).
  *
  * <p>An item icon is simpler. The game asks the texture manager for {@code /gui/items.png}, or for
- * {@code /terrain.png} when the icon is a block's own sprite, and then binds the id it answered, so
- * {@link TextureManagerMixin} swaps that id for the grug sheet holding the icon for the length of
- * the draw. A block item draws the block's side-2 sprite on the block it belongs to's sheet.
+ * {@code /terrain.png} when the icon is a block's own sprite, and then binds the id it answered.
+ * The item renderers redirect that answer, and the ground item's bind, to {@link #itemTexture} and
+ * {@link #bindItem}, which name the grug sheet holding the icon and the game's own atlas otherwise.
+ * No state marks the draw, so a nested icon and a draw that throws both leave the next bind alone.
+ * A block item draws the block's side-2 sprite on the block it belongs to's sheet.
  */
 public final class GrugSheets {
 
@@ -63,9 +65,6 @@ public final class GrugSheets {
 
     /** The block sheet most recently bound for a face, or -1 when none is. */
     private static int bound = -1;
-
-    /** The texture id to answer an atlas with while an item is drawn, or 0 when none is marked. */
-    private static int overrideTexture = 0;
 
     /** The game's own {@code terrain.png}, kept so a restore never swaps in an item's sheet. */
     private static int terrainTexture = 0;
@@ -209,21 +208,29 @@ public final class GrugSheets {
     }
 
     /**
-     * Starts drawing the item stack whose id is {@code stackId}, whose icon may live on a grug
-     * sheet: its own sprite on an item sheet for a grug item, or the block's side-2 sprite on a
-     * block sheet for a grug block's item.
+     * The texture the icon of the stack with {@code stackId} draws from, given the game's answer
+     * {@code texture} for the atlas it asked for: a grug sheet when the icon lives on one, and the
+     * game's own atlas otherwise.
      *
      * <p>An item stack's id is its item's own id for an item, and its block's id for a block item,
-     * which is how the game itself tells the two atlases apart. Nothing is marked for any other
-     * item, so a vanilla icon keeps the game's own atlas.
+     * which is how the game itself tells the two atlases apart. Nothing is substituted for any
+     * other item, so a vanilla icon keeps the game's own atlas.
      */
-    public static void beginItem(int stackId) {
-        overrideTexture = itemSheet(stackId);
+    public static int itemTexture(int stackId, int texture) {
+        int sheet = itemSheet(stackId);
+        return sheet == 0 ? texture : sheet;
     }
 
-    /** Starts drawing {@code stack}, whose icon may live on a grug sheet. */
-    public static void beginItem(ItemStack stack) {
-        beginItem(stack == null ? -1 : stack.id);
+    /**
+     * Binds the texture the icon of {@code stack} draws from, for a renderer that binds a path
+     * itself rather than going through {@link #itemTexture} at a load the item renderer redirects.
+     *
+     * <p>The path is loaded either way, so the game's cache holds the id it would have bound, and
+     * the bind is the grug sheet only when the icon lives on one.
+     */
+    public static void bindItem(ItemStack stack, String path) {
+        TextureManager textures = MinecraftInstance.get().textureManager;
+        textures.bind(itemTexture(stack == null ? -1 : stack.id, textures.load(path)));
     }
 
     /**
@@ -249,25 +256,6 @@ public final class GrugSheets {
             return ITEMS.texture(((GrugItem) item).sheet);
         }
         return 0;
-    }
-
-    /** Stops drawing an item, and puts the game's atlas back for whatever draws next. */
-    public static void endItem() {
-        overrideTexture = 0;
-    }
-
-    /**
-     * The texture manager's answer to {@code path}, with the marked grug sheet in place of either
-     * item atlas while an item is drawn.
-     *
-     * <p>Both atlases are swapped because a block item asks for {@code terrain.png} rather than
-     * {@code gui/items.png}, and which one it asks for is the game's decision, not grug's. No other
-     * path is touched, and the manager's cached ids are not, so nothing outside the draw sees it.
-     */
-    public static int substituteTexture(String path, int texture) {
-        if (overrideTexture == 0) return texture;
-        if ("/terrain.png".equals(path) || "/gui/items.png".equals(path)) return overrideTexture;
-        return texture;
     }
 
     /** The sheets of one kind: the images being built and the texture ids they were uploaded as. */

@@ -2,7 +2,6 @@ package net.grug.minecraft.ornithe.mixin;
 
 import net.grug.minecraft.grug.GrugReference;
 import net.grug.minecraft.ornithe.client.GrugFrozenAnimations;
-import net.grug.minecraft.ornithe.client.GrugSheets;
 import net.minecraft.client.render.texture.DynamicTexture;
 import net.minecraft.client.render.texture.TextureManager;
 
@@ -11,7 +10,6 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import java.util.List;
 
@@ -41,23 +39,6 @@ public class TextureManagerMixin {
             if (GrugFrozenAnimations.isGameAnimation(this.dynamicTextures.get(i))) {
                 this.dynamicTextures.remove(i);
             }
-        }
-    }
-
-    /**
-     * Answers a path with a grug sheet while an item is drawn.
-     *
-     * <p>Every item path of these versions resolves {@code /gui/items.png}, or {@code /terrain.png}
-     * for a block's own icon, through this method and then binds the id it answered. While a grug
-     * item or a grug block's item is drawn, the id is the grug sheet holding its icon, so the icon
-     * comes from grug's own sheet and the game's atlases keep their vanilla tiles (#3035). The
-     * cached id is not touched, so nothing else sees the substitution.
-     */
-    @Inject(method = "load(Ljava/lang/String;)I", at = @At("RETURN"), cancellable = true)
-    private void grug$itemSheet(String path, CallbackInfoReturnable<Integer> cir) {
-        int texture = GrugSheets.substituteTexture(path, cir.getReturnValue());
-        if (texture != cir.getReturnValue()) {
-            cir.setReturnValue(texture);
         }
     }
 }

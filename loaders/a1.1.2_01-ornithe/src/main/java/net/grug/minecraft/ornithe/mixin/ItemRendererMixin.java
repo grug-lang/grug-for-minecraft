@@ -4,6 +4,7 @@ import net.grug.minecraft.ornithe.client.GrugModelRenderer;
 import net.grug.minecraft.ornithe.client.GrugSheets;
 import net.minecraft.block.Block;
 import net.minecraft.client.render.TextRenderer;
+import net.minecraft.client.render.entity.EntityRenderer;
 import net.minecraft.client.render.entity.ItemRenderer;
 import net.minecraft.client.render.texture.TextureManager;
 import net.minecraft.entity.ItemEntity;
@@ -27,10 +28,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * GrugModelRenderer#itemRenderType(net.minecraft.block.Block)}. Every other item form is still
  * drawn by {@link BlockRendererMixin} through the block renderer.
  *
- * <p>Both the GUI slot and the dropped item also mark which grug item is drawn, so the texture
- * manager answers {@code /gui/items.png} with that item's grug sheet (#3035). The GUI mark is set
- * only after the flat-sprite branch has decided not to cancel, and that branch only cancels for
- * block ids, which are never grug items.
+ * <p>The icon may live on a grug sheet (#3035). Rather than mark which item is drawn and have the
+ * texture manager answer for it, the redirects below replace the one load the GUI asks for and the
+ * one bind the dropped item asks for with {@link GrugSheets#itemTexture} and {@link
+ * GrugSheets#bindItem}. Nothing is stored, so a nested icon or a draw that throws cannot leave a
+ * sheet bound for the next vanilla icon.
  */
 @Mixin(ItemRenderer.class)
 public class ItemRendererMixin {
@@ -53,38 +55,56 @@ public class ItemRendererMixin {
             return;
         }
         GrugModelRenderer.drawingGuiItem = true;
-        GrugSheets.beginItem(item);
     }
 
     @Inject(method = "renderGuiItem", at = @At("RETURN"))
     private void grug$leaveGui(CallbackInfo ci) {
         GrugModelRenderer.drawingGuiItem = false;
-        GrugSheets.endItem();
     }
 
-    /** Marks the item whose icon the dropped-item renderer is about to draw. */
-    @Inject(method = "render(Lnet/minecraft/entity/ItemEntity;DDDFF)V", at = @At("HEAD"))
+    /**
+     * Answers the GUI icon's atlas load with the grug sheet holding the icon, or with the game's
+     * own atlas for a vanilla item.
+     */
+    @Redirect(
+            method = "renderGuiItem",
+            at =
+                    @At(
+                            value = "INVOKE",
+                            target =
+                                    "Lnet/minecraft/client/render/texture/TextureManager;load(Ljava/lang/String;)I"))
+    private int grug$guiItemSheet(
+            TextureManager textures,
+            String path,
+            TextRenderer textRenderer,
+            TextureManager textureManager,
+            ItemStack item,
+            int x,
+            int y) {
+        return GrugSheets.itemTexture(item == null ? -1 : item.id, textures.load(path));
+    }
+
+    /**
+     * Binds the atlas the dropped item's icon draws from, which is its grug sheet for a grug item
+     * or a grug block's item.
+     */
+    @Redirect(
+            method = "render(Lnet/minecraft/entity/ItemEntity;DDDFF)V",
+            at =
+                    @At(
+                            value = "INVOKE",
+                            target =
+                                    "Lnet/minecraft/client/render/entity/ItemRenderer;bindTexture(Ljava/lang/String;)V"))
     private void grug$groundItemSheet(
+            EntityRenderer renderer,
+            String path,
             ItemEntity entity,
             double x,
             double y,
             double z,
             float yaw,
-            float tickDelta,
-            CallbackInfo ci) {
-        GrugSheets.beginItem(entity.item);
-    }
-
-    @Inject(method = "render(Lnet/minecraft/entity/ItemEntity;DDDFF)V", at = @At("RETURN"))
-    private void grug$leaveGroundItemSheet(
-            ItemEntity entity,
-            double x,
-            double y,
-            double z,
-            float yaw,
-            float tickDelta,
-            CallbackInfo ci) {
-        GrugSheets.endItem();
+            float tickDelta) {
+        GrugSheets.bindItem(entity.item, path);
     }
 
     /**
