@@ -523,6 +523,69 @@ class GrugModsScreenModelTest {
     }
 
     @Test
+    void anItemFallbackTwoModsShareIsFreedOnlyWhenBothModsAreOff() throws IOException {
+        GrugIdShortage.clear();
+        try {
+            // a ships 96 items that each name their own texture and one item with none. c has one
+            // item with none too, so it shares a's fallback. The pack needs 97 slots against the
+            // items grid's 96, and turning c off frees nothing, because a still draws from the
+            // shared fallback (#1921, #3033).
+            java.util.Map<String, String> mods = new java.util.LinkedHashMap<>();
+            java.util.Map<String, GrugSpriteSharing.ItemSprite> sprites = new java.util.HashMap<>();
+            for (int item = 0; item < 96; item++) {
+                String name = "a" + item;
+                mods.put(name, "a");
+                sprites.put(
+                        name,
+                        new GrugSpriteSharing.ItemSprite(
+                                "grug:item/a" + item, "a" + item + ".png"));
+            }
+            mods.put("a_plain", "a");
+            sprites.put(
+                    "a_plain",
+                    new GrugSpriteSharing.ItemSprite(GrugSpriteSharing.ITEM_FALLBACK, null));
+            mods.put("c_plain", "c");
+            sprites.put(
+                    "c_plain",
+                    new GrugSpriteSharing.ItemSprite(GrugSpriteSharing.ITEM_FALLBACK, null));
+
+            java.util.Map<String, java.util.List<String>> needs =
+                    GrugSpriteSharing.itemSpriteNeeds(mods, sprites);
+            assertEquals(97, needs.size());
+            assertFalse(
+                    GrugSpriteSlots.Allocator.items(160)
+                            .hasRoomForSprites(needs.size(), "item sprite", needs));
+
+            GrugModsScreenModel model = model(3);
+            assertEquals(
+                    List.of("a: ON (97 item sprites)", "c: ON (1 item sprite)", "b: OFF"),
+                    model.labels());
+            assertEquals(
+                    List.of(
+                            "Item sprites: 1 short (97 needed, 96 free)."
+                                    + " Turn off mods to free them."),
+                    model.kindLines());
+            assertFalse(model.resourcesFit());
+
+            // c's only slot is the fallback, and a still needs it, so nothing is freed yet.
+            model.click(1);
+            assertEquals(
+                    List.of(
+                            "Item sprites: 1 short (97 needed, 96 free)."
+                                    + " Turn off mods to free them."),
+                    model.kindLines());
+            assertFalse(model.resourcesFit());
+
+            model.click(0); // a too, so no mod that needs the shared fallback is still on
+            assertEquals(
+                    List.of("Item sprites: enough once the game restarts."), model.kindLines());
+            assertTrue(model.resourcesFit());
+        } finally {
+            GrugIdShortage.clear();
+        }
+    }
+
+    @Test
     void aTextureTwoModsShareIsFreedOnlyWhenBothModsAreOff() throws IOException {
         GrugIdShortage.clear();
         try {
@@ -549,7 +612,8 @@ class GrugModsScreenModelTest {
                 faces.put(own, ownTextures);
             }
             java.util.Map<String, java.util.List<String>> needs =
-                    GrugSpriteSlots.blockSpriteNeeds(mods, faces);
+                    GrugSpriteSharing.blockSpriteNeeds(
+                            mods, faces, java.util.Collections.emptySet());
             assertEquals(90, needs.size());
             assertFalse(
                     new GrugSpriteSlots.Allocator(160)
