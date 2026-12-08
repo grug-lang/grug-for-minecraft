@@ -35,8 +35,9 @@ name: Sweep caches
 # code of a pull request is checked out by the schedule. A dispatch defaults to a dry run, so trying
 # the sweep deletes nothing until `-f dry_run=false` says so; the check sends that flag when it
 # starts the run. `check` makes a manual run ask the due question instead of sweeping, which is how
-# the check is exercised on a throwaway branch before the rule lands on the default branch, and
-# `interval_minutes` shortens the six hours so that run reaches the due path without waiting.
+# the check is exercised on a throwaway branch; a check on main is refused rather than left as a
+# green no-op, and `interval_minutes` shortens the six hours so that run reaches the due path
+# without waiting.
 on:
   schedule:
     # Every 15 minutes, offset from the other schedules; the six-hour age decides the sweep.
@@ -93,7 +94,7 @@ jobs:
       - name: Dispatch the sweep when it is due
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          CHECK: ${{ (github.event_name != 'workflow_dispatch' || inputs.check) && '--check' || '' }}
+          CHECK: ${{ github.event_name == 'workflow_dispatch' && inputs.check && '--check' || '' }}
           DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && '--dry-run' || '' }}
           INTERVAL_MINUTES: ${{ github.event_name == 'workflow_dispatch' && inputs.interval_minutes || '' }}
         run: |
