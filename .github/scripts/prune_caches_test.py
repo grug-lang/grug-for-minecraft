@@ -132,6 +132,15 @@ class DecisionTest(unittest.TestCase):
         ]
         self.assertEqual(self.prune(entries, keep=1), [1])
 
+    def test_the_default_keep_is_one_generation(self):
+        # #2457: no main restore in 2,369 asked for an older generation, so the second one costs
+        # store space and buys nothing.
+        entries = [
+            entry(1, f"grug-minecraft-Linux-{HASH}", "2026-11-20T00:00:00Z"),
+            entry(2, f"grug-minecraft-Linux-{HASH}", "2026-11-21T00:00:00Z"),
+        ]
+        self.assertEqual(ids(prune_caches.entries_to_prune(entries)), [1])
+
     def test_a_keep_below_one_still_keeps_the_newest(self):
         entries = [
             entry(1, f"grug-minecraft-Linux-{HASH}", "2026-11-20T00:00:00Z"),
@@ -241,10 +250,10 @@ class PruneTest(unittest.TestCase):
     def test_prunes_the_older_generations_and_reports_them(self):
         code, out, _ = self.run_script()
         self.assertEqual(code, 0)
-        self.assertEqual(self.deleted(), ["1"])
-        self.assertIn("4 entries, keeping the newest 2 per main family, pruning 1", out)
-        self.assertIn("grug-minecraft-Linux: 1 entries, 1.0 MB deleted", out)
-        self.assertIn("1 entries, 1.0 MB deleted, 0 already gone", out)
+        self.assertEqual(self.deleted(), ["1", "2"])
+        self.assertIn("4 entries, keeping the newest 1 per main family, pruning 2", out)
+        self.assertIn("grug-minecraft-Linux: 2 entries, 3.0 MB deleted", out)
+        self.assertIn("2 entries, 3.0 MB deleted, 0 already gone", out)
 
     def test_a_branch_entry_is_never_pruned(self):
         code, _, _ = self.run_script()
@@ -255,13 +264,14 @@ class PruneTest(unittest.TestCase):
         code, out, _ = self.run_script("--dry-run")
         self.assertEqual(code, 0)
         self.assertEqual(self.deleted(), [])
-        self.assertIn("1 entries, 1.0 MB would delete", out)
+        self.assertIn("2 entries, 3.0 MB would delete", out)
 
-    def test_keep_selects_how_many_generations_stay(self):
-        code, out, _ = self.run_script("--keep", "1")
+    def test_keep_two_can_still_be_asked_for(self):
+        code, out, _ = self.run_script("--keep", "2")
         self.assertEqual(code, 0)
-        self.assertEqual(self.deleted(), ["1", "2"])
-        self.assertIn("2 entries, 3.0 MB deleted", out)
+        self.assertEqual(self.deleted(), ["1"])
+        self.assertIn("keeping the newest 2 per main family, pruning 1", out)
+        self.assertIn("1 entries, 1.0 MB deleted", out)
 
     def test_pagination_does_not_hide_the_newest_generation(self):
         per = prune_caches.sweep_caches.PER_PAGE
@@ -273,21 +283,21 @@ class PruneTest(unittest.TestCase):
         self.server.routes["caches"] = oldest + [newest]
         code, out, _ = self.run_script("--dry-run")
         self.assertEqual(code, 0)
-        self.assertIn(f"{per + 1} entries, keeping the newest 2 per main family", out)
-        self.assertIn(f"{per - 1} entries,", out)
+        self.assertIn(f"{per + 1} entries, keeping the newest 1 per main family", out)
+        self.assertIn(f"{per} entries,", out)
 
     def test_an_entry_the_cap_evicted_is_already_gone(self):
         self.server.routes["vanished"] = {1}
         code, out, _ = self.run_script()
         self.assertEqual(code, 0)
-        self.assertIn("0 entries, 0.0 MB deleted, 1 already gone", out)
+        self.assertIn("1 entries, 2.0 MB deleted, 1 already gone", out)
 
     def test_a_refused_deletion_fails_but_prunes_the_rest(self):
         # The shared delete_cache retries a 5xx three times before it counts as a failure (#1832).
         self.server.routes["refuse"] = {1}
         code, _, err = self.run_script()
         self.assertEqual(code, 1)
-        self.assertEqual(self.deleted(), ["1", "1", "1"])
+        self.assertEqual(self.deleted(), ["1", "1", "1", "2"])
         self.assertIn("could not be deleted", err)
 
     def test_a_listing_failure_deletes_nothing(self):

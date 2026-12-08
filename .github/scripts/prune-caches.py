@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Delete the older cache generations a ref still holds, on a schedule (#1805).
+"""Delete the older cache generations a ref still holds, on a schedule (#1805, #2457).
 
     prune-caches.py [--dry-run] [--keep <n>] [--api-base <url>] [--repo-slug <owner/repo>]
 
@@ -9,18 +9,24 @@ is alive, so `main` held 119 entries in 53 key families on 2026-11-25, about 2.5
 generations no run can restore: `restore-keys` matches a family and the cache service hands back
 the newest entry of it, so an older generation is dead weight the moment a newer one exists.
 
-The measurement behind the rule is in #1805: over two days of `Build` runs, 31 jobs and 147 cache
-restores, every restore was an exact hit or a `restore-keys` fallback into the newest generation,
-and no run asked for an entry that was gone. So the store's older generations cost nothing to
-delete, while its least-recently-used eviction was choosing what a run still needs.
+The measurement behind the rule is in #2457: over two days of `Build` runs, 3,110 restores across
+767 job logs, and on `main` every one of the 2,369 restores was an exact hit on the newest
+generation of its family, a fallback into it, or a miss on an exact key; none was an exact hit on
+an older generation and none fell back into one, a 95 % upper bound of 0.13 % for that event. So
+the store's older generations cost nothing to delete, while its least-recently-used eviction was
+choosing what a run still needs. Keeping one generation rather than two frees the 21 entries and
+1,143.5 MB that prune would delete from that store, 789.6 MB of it the second generation, against a
+store that held 10.7 GB and 140 entries under a 10 GB cap. #1805's two-day sample of 147 restores
+found the same thing at a smaller scale.
 
 The rule, in ``entries_to_prune``:
 
 - Only ``refs/heads/main`` is pruned; a branch's entries go when the branch does, through the sweep.
 - A family is a key with its trailing ``-<hash>`` removed, and an optional ``-v<n>`` suffix with it.
   A key without that shape is left alone, because its generations cannot be told apart.
-- The newest ``--keep`` entries of a family stay (two by default, so a run whose inputs match the
-  generation before the newest still hits it exactly) and the older ones are deleted.
+- The newest ``--keep`` entries of a family stay (one by default: no sampled restore asked for an
+  older generation, so a second one costs store space and buys nothing) and the older ones are
+  deleted.
 
 ``--dry-run`` prints what would be deleted. Exits 1 when a listing or a deletion failed.
 """
@@ -54,7 +60,7 @@ MAIN_REF = "refs/heads/main"
 # because a family is recognised by the shape and not by one hash function.
 HASH_SUFFIX = re.compile(r"^(.*)-[0-9a-f]{8,}$")
 VERSION_SUFFIX = re.compile(r"-v\d+$")
-DEFAULT_KEEP = 2
+DEFAULT_KEEP = 1
 
 
 def family(key: str) -> str | None:
