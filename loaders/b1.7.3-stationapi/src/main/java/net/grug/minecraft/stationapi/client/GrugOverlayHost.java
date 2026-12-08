@@ -155,12 +155,7 @@ public final class GrugOverlayHost {
         for (GrugOverlayElement element : geometry.elements()) {
             if (element instanceof GrugScreenFill) {
                 GrugScreenFill rect = (GrugScreenFill) element;
-                fill.grug$fill(
-                        (int) rect.x1(),
-                        (int) rect.y1(),
-                        (int) rect.x2(),
-                        (int) rect.y2(),
-                        rect.argb());
+                drawFill(fill, rect.x1(), rect.y1(), rect.x2(), rect.y2(), rect.argb());
             } else if (element instanceof GrugScreenTexture) {
                 drawTexture(minecraft, (GrugScreenTexture) element);
             } else if (element instanceof GrugScreenItemDraw) {
@@ -169,14 +164,40 @@ public final class GrugOverlayHost {
                 drawText(minecraft, (GrugScreenText) element);
             } else if (element instanceof GrugScreenBox) {
                 GrugScreenBox box = (GrugScreenBox) element;
-                fill.grug$fill(
-                        (int) box.x1(), (int) box.y1(), (int) box.x2(), (int) box.y2(), 0x80FFFFFF);
+                drawFill(fill, box.x1(), box.y1(), box.x2(), box.y2(), 0x80FFFFFF);
             }
         }
         // The tooltips go after every element, in the order they were recorded, because the
         // reference's own tooltip draws above all of them.
         for (GrugScreenTooltip tooltip : geometry.tooltips()) {
             drawTooltip(minecraft, fill, tooltip);
+        }
+    }
+
+    /**
+     * Draws one recorded rectangle.
+     *
+     * <p>The game's own fill draws in whatever depth state the frame left it, and the screen
+     * underneath wrote depth: the inventory's player preview, and in this port an item icon drawn
+     * earlier in the pass. A strip recorded over one of those then lost the pixels behind it, which
+     * left the recipe screen's two header strips cut around the player preview's head and the item
+     * list's page strip cut around an item (#2463). Pin the depth test and lighting off and the
+     * colour white, as every other element draw does, so the pass draws in recorded order over
+     * itself and the frame afterwards gets its own state back.
+     */
+    private static void drawFill(
+            GrugFillInvoker fill, double x1, double y1, double x2, double y2, int argb) {
+        GL11.glPushAttrib(GL11.GL_ENABLE_BIT | GL11.GL_COLOR_BUFFER_BIT | GL11.GL_CURRENT_BIT);
+        try {
+            GL11.glDisable(GL11.GL_LIGHTING);
+            GL11.glDisable(GL11.GL_DEPTH_TEST);
+            GL11.glDisable(GL11.GL_TEXTURE_2D);
+            GL11.glEnable(GL11.GL_BLEND);
+            GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
+            GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
+            fill.grug$fill((int) x1, (int) y1, (int) x2, (int) y2, argb);
+        } finally {
+            GL11.glPopAttrib();
         }
     }
 
