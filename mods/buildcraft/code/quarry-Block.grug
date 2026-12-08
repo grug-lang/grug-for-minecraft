@@ -12,6 +12,10 @@ export init(ctx: BlockInitContext) {
     ctx.set_material("metal")
     ctx.set_block_entity(e"quarry_entity")
     ctx.set_custom_render()
+    # The frame pass draws the twelve stripes of the box around the quarry and the arm inside it,
+    # both far past the quarry's own block, so it is culled on what it declares rather than on the
+    # block, as the Land Mark's own box and rays are (#3051).
+    ctx.set_frame_render_bounds()
 }
 
 # BlockQuarry.a(world, i, j, k, entityliving): the metadata is Utils.get2dOrientation(placer, block)

@@ -119,6 +119,48 @@ export render_frame(ctx: RenderFrameContext) {
     }
 }
 
+# Declares the volume render_frame() draws, so the frame pass is culled on it rather than on the
+# quarry's own block (#3051). The reference makes each stripe and each arm part an EntityBlock whose
+# size spans it, so the client draws it while any part of its own extent is in view, and a camera
+# inside the box still sees the stripes while the quarry that draws them stands behind it. The
+# declaration mirrors the two draws: the twelve stripes are the box's extent grown the way the Land
+# Mark's own box is declared (marker_entity-BlockEntity.grug), and the arm is the same extent with a
+# y range of its own, because it hangs from the quarry's top and not from the box's. Its x and z stay
+# inside the stripes' extent: the two long bars keep one corner on the box's corner, stop a quarter
+# short of the far one, and the head only travels between the box's inner cells. Nothing is declared
+# while the quarry draws neither pass, as render_frame() then draws nothing.
+export render_bounds(ctx: RenderBoundsContext) {
+    stripes: bool = me.get_saved_number("box_lasers") != 0
+    arm: bool = me.get_saved_number("has_arm") != 0
+    if not stripes and not arm {
+        return
+    }
+
+    x_min: number = me.get_saved_number("box_x") - x
+    y_min: number = me.get_saved_number("box_y") - y
+    z_min: number = me.get_saved_number("box_z") - z
+    x_max: number = me.get_saved_number("box_x") + me.get_saved_number("box_size_x") - 1 - x
+    y_max: number = me.get_saved_number("box_y") + me.get_saved_number("box_size_y") - 1 - y
+    z_max: number = me.get_saved_number("box_z") + me.get_saved_number("box_size_z") - 1 - z
+
+    # An edge runs from 0.45 to 0.55 across its two short axes, so the union of the twelve is the
+    # box grown by that much. The corners are the box's own and each edge reaches half a block past
+    # its far corner, which is the same union the Land Mark declares.
+    bottom: number = y_min + 0.45
+    top: number = y_max + 0.55
+    if arm {
+        # The head's box is one block tall and starts where findTarget sends it, between the
+        # quarry's y + 1 and y + 4, so it reaches as low as y + 1 and one block above y + 4. The
+        # three bars are 0.5 thick about the arm's base, a quarter above the box's top layer, which
+        # the quarry's own y + size_y - 1 + 0.25 puts a little above the stripes' top whenever the
+        # box sits below the quarry.
+        bottom = Math.min(bottom, 1.0)
+        top = Math.max(top, 5.0)
+        top = Math.max(top, me.get_saved_number("box_size_y") - 0.25)
+    }
+    ctx.declare(x_min + 0.45, bottom, z_min + 0.45, x_max + 0.55, top, z_max + 0.55)
+}
+
 export tick() {
     if not box_ready {
         # A fresh quarry searches a Land Mark first, and so does one saved before its box was set,

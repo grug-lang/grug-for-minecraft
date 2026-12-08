@@ -1,0 +1,239 @@
+# Covers the quarry's frame pass being culled on the extent it draws rather than on the quarry's own
+# block (#3051). BuildCraft 2.2.14's client draws each of the box's twelve stripes and each of the
+# arm's four parts as an EntityBlock whose size spans it, so it draws a part while any part of that
+# part's own extent is in view; the port draws all of them in one frame pass from the quarry, and
+# without a render_bounds declaration the game culls that pass on the quarry's own single block.
+# This fixture puts the camera inside the box, standing on a stone block on the box's bottom layer,
+# and the quarry outside it, two blocks south and four west of the camera, so the quarry itself is
+# behind the camera and in no way in the crop, while the box's four long stripes and the far face's
+# edges cross it. Under the old culling the pass never ran, so the crop showed the fixture's wall
+# alone, and this golden is that defect's proof, as marker_bounds-Test.grug is #2453's.
+# The box is the quarry's own saved box, staged the way quarry_arm-Test.grug stages it, and the
+# quarry is ticked once with no energy so its builder reports work and the stripes are drawn: the
+# arm is not made, so nothing but stripes is in the crop. The box's near layer is behind the camera
+# and the far layer six blocks ahead, and the crop's background is the fixture's own stone wall
+# behind the box, so the stripes are drawn against light the run settles on every loader. The
+# reference run builds no fixture: its stripes are its own client entities and the port's draw is
+# what this test pins.
+quarry: Option[BlockEntity] = Option.new()
+
+# The camera's own cell, the box's bottom layer, and whether the camera has moved yet.
+px: number = 0
+pz: number = 0
+by: number = 0
+posed: bool = false
+
+# Where the run is: 0 waiting for the stripes to reach the client, 1 once they have.
+step: number = 0
+waited: number = 0
+
+# How many runner ticks in a row the world has answered settled. See the hold in tick().
+settled_ticks: number = 0
+
+# Whether the wall has been meshed again from the settled light yet.
+remeshed: bool = false
+
+export init(ctx: TestInitContext) {
+    # The room and the wall's light settle on conditions of their own; this only bounds the run.
+    ctx.set_max_ticks(2400)
+}
+
+export tick(ctx: TestTickContext) {
+    if me.is_reference() {
+        return
+    }
+    if ctx.current_tick() == 0 {
+        _setup(ctx)
+        ctx.not_done()
+        return
+    }
+
+    if step == 0 {
+        if not _stripes_reached(ctx) {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The quarry's box and its stripes should reach the client's copy.")
+            ctx.not_done()
+            return
+        }
+        step = 1
+        ctx.not_done()
+        return
+    }
+
+    if not posed {
+        # The stand block has to be in the client's own copy before the player is moved onto it, as
+        # quarry_arm-Test.grug's own pose waits, or a client tick drops the camera to the floor.
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        _move_capture(ctx)
+        posed = true
+        ctx.not_done()
+        return
+    }
+
+    if not ctx.world_settled() {
+        # The wall behind the box has to be drawn from the settled light. See coverage_render and
+        # #257 for why one settled answer is not enough.
+        settled_ticks = 0
+        ctx.not_done()
+        return
+    }
+    if settled_ticks < 5 {
+        settled_ticks = settled_ticks + 1
+        ctx.not_done()
+        return
+    }
+    if not _wall_lit(ctx) {
+        # The wall is most of the capture, and its own light has to be the server's before the mesh
+        # below bakes it (#1695).
+        ctx.not_done()
+        return
+    }
+    if not remeshed {
+        _force_remesh(ctx)
+        remeshed = true
+        ctx.not_done()
+        return
+    }
+    if not ctx.world_settled() {
+        # Waiting for the wall's mesh to be made again from the settled light (#259, #804).
+        ctx.not_done()
+        return
+    }
+
+    ctx.assert(ctx.client_saved_number(quarry.unwrap(), "box_x") == px - 2, "The client's box should start two west of the camera.")
+    ctx.assert(ctx.client_saved_number(quarry.unwrap(), "box_size_x") == 5, "The client's box should be five wide.")
+    ctx.assert(ctx.client_saved_number(quarry.unwrap(), "box_size_y") == 5, "The client's box should be five tall.")
+    ctx.assert(ctx.client_saved_number(quarry.unwrap(), "box_size_z") == 9, "The client's box should be nine long.")
+    ctx.assert(ctx.client_saved_number(quarry.unwrap(), "box_lasers") == 1, "The client's copy should draw the stripes.")
+    ctx.assert(ctx.client_saved_number(quarry.unwrap(), "has_arm") == 0, "The arm should not be made yet, so only the stripes draw.")
+    # The four long stripes as they converge on the far face, and its own two horizontal edges, with
+    # the fixture's wall behind them. Pixel-exact: the stripes are the shape and the per-cube light
+    # this test exists to compare with the reference's live capture.
+    ctx.screenshot().equals(r"screenshots/quarry_bounds", 320, 140, 960, 600)
+}
+
+local _setup(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+
+    # The room has to hold the box, its wall and the camera's stand block, and it is asked for before
+    # anything goes in so its clearing cannot take the fixture out again.
+    ctx.set_box_radius(12)
+
+    origin: Vec3 = ctx.get_origin()
+    px = Math.floor(origin.x())
+    pz = Math.floor(origin.z())
+    # The origin is the camera lifted by three and the eye is 1.62 above the feet, so the initial
+    # feet are four blocks under the origin's own floor. The box's bottom layer is two above them, so
+    # the eye is 2.62 above that layer and the far face's two edges straddle it.
+    feet: number = Math.floor(origin.y()) - 4
+    by = feet + 2
+
+    # The camera stands on the box's bottom layer, one block above it, and the box spans two blocks
+    # to either side and two behind it to six ahead, so the camera is inside it.
+    level.place_block(px, by, pz, "minecraft:stone")
+
+    # The quarry stands outside the box, two blocks south of the camera and four west of it, so the
+    # block that draws the pass is behind the camera and outside the crop.
+    level.place_block(px - 4, by, pz - 2, "grug:quarry")
+    placed: Option[BlockEntity] = level.get_block_entity(px - 4, by, pz - 2)
+    ctx.assert(placed.has(), "The quarry should have a block entity.")
+    quarry.set(placed.unwrap())
+
+    _stage_box(ctx)
+
+    # The first tick sees the box and no frames, so the builder has work and sets box_lasers, which
+    # is what makes the frame pass draw the stripes. No energy is given, so the quarry places
+    # nothing and its arm is never made.
+    ctx.tick_block_entity(quarry.unwrap(), 1)
+
+    # The wall behind the box's far face, so the stripes are drawn against a settled surface.
+    _wall(level, px - 6, by - 1, pz + 8)
+}
+
+# The port's box is its saved numbers, and load_nbt replaces the tile with one whose init reads them,
+# as quarry_arm-Test.grug stages its own box. The y is the quarry's own, which a save without
+# box_format is migrated to anyway.
+local _stage_box(ctx: TestTickContext) {
+    entity: BlockEntity = quarry.unwrap()
+    entity.set_saved_number("meta", 3)
+    entity.set_saved_number("box_x", px - 2)
+    entity.set_saved_number("box_y", by)
+    entity.set_saved_number("box_z", pz - 2)
+    entity.set_saved_number("box_size_x", 5)
+    entity.set_saved_number("box_size_y", 5)
+    entity.set_saved_number("box_size_z", 9)
+    entity.set_saved_number("box_set", 1)
+    ctx.set_nbt_number(entity, "GrugExtra.b", "byte", 1)
+    ctx.load_nbt(entity)
+
+    level: Level = ctx.get_client_level()
+    loaded: Option[BlockEntity] = level.get_block_entity(px - 4, by, pz - 2)
+    ctx.assert(loaded.has(), "The quarry should have a block entity after its NBT was loaded.")
+    quarry.set(loaded.unwrap())
+}
+
+# Whether the box and the stripe flag have reached the client's copy of the quarry. The port saves
+# them and sends them with the tile, and its client copy never ticks, so every number the frame pass
+# reads is checked here.
+local _stripes_reached(ctx: TestTickContext) bool {
+    if not quarry.has() {
+        return false
+    }
+    if ctx.client_saved_number(quarry.unwrap(), "box_set") != 1 {
+        return false
+    }
+    if ctx.client_saved_number(quarry.unwrap(), "box_size_z") != 9 {
+        return false
+    }
+    return ctx.client_saved_number(quarry.unwrap(), "box_lasers") == 1
+}
+
+# Steps the player onto the stand block, as quarry_arm-Test.grug poses its own camera. The pose is
+# named from the origin rather than from the camera this side reads.
+local _move_capture(ctx: TestTickContext) {
+    ctx.set_player_position(px + 0.5, by + 1, pz + 0.5)
+}
+
+# Thirteen blocks square of minecraft:stone at (x0, y0, z), which covers the crop with room to
+# spare. Kept as small as the crop allows: every block placed re-lights the columns around it for
+# several ticks afterwards. The level is passed in rather than reached for, because grug only allows
+# variable declarations at member scope.
+local _wall(level: Level, x0: number, y0: number, z: number) {
+    wy: number = y0
+    while wy < y0 + 13 {
+        wx: number = x0
+        while wx < x0 + 13 {
+            level.place_block(wx, wy, z, "minecraft:stone")
+            wx = wx + 1
+        }
+        wy = wy + 1
+    }
+}
+
+# Whether the client's copy of the wall's light is the server's, at a cell near each end of the
+# crop, so the swaps below build the capture's mesh from the settled light.
+local _wall_lit(ctx: TestTickContext) bool {
+    if not ctx.light_applied(px - 3, by + 2, pz + 8) {
+        return false
+    }
+    return ctx.light_applied(px + 3, by + 4, pz + 8)
+}
+
+# Meshes the crop's section again from the settled light by changing a block state and putting it
+# back. The swapped blocks are on the wall's two ends, outside the crop, and dirt and stone are both
+# opaque and unlit, so the swap changes no light and no compared pixel. The wall is thirteen blocks
+# wide, so it can span two sections, and one swap would leave the other one's mesh stale (#259).
+local _force_remesh(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    _remesh_swap(ctx, level, px - 6)
+    _remesh_swap(ctx, level, px + 6)
+}
+
+local _remesh_swap(ctx: TestTickContext, level: Level, x: number) {
+    level.place_block(x, by + 3, pz + 8, "minecraft:dirt")
+    level.place_block(x, by + 3, pz + 8, "minecraft:stone")
+    ctx.assert(level.get_block(x, by + 3, pz + 8) == "minecraft:stone", "The remesh swap should have put the wall block back.")
+}
