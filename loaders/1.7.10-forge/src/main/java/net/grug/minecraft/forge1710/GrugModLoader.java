@@ -5,7 +5,9 @@ import cpw.mods.fml.common.FMLLog;
 import net.grug.minecraft.core.GrugCore;
 import net.grug.minecraft.grug.FileInfo;
 import net.grug.minecraft.grug.Grug;
+import net.grug.minecraft.grug.GrugFileIndex;
 import net.grug.minecraft.grug.GrugModsDirectory;
+import net.grug.minecraft.grug.GrugModsWatcher;
 
 import java.io.File;
 
@@ -35,6 +37,16 @@ public class GrugModLoader {
 
         FileInfo[] files = Grug.compileAllFiles();
         FMLLog.info("[grug] Compiled %d grug files on 1.7.10", files.length);
+
+        // A boot-only run has already reported what classify reports, inside GrugBootOnly.finish,
+        // so it is left exactly as it was. A run that starts the suite needs the file map: the
+        // runner and every per-file lookup read it, and the compile alone does not fill it, which
+        // is why every other loader hands its compiled files over here.
+        if (!bootOnly()) {
+            for (GrugFileIndex.Entry entry : GrugFileIndex.classify(files)) {
+                GrugModsWatcher.fileIds.put(entry.file().path(), entry.file().fileId());
+            }
+        }
 
         // A CI run on a dedicated server runs the suite from here (#2438). A boot-only run asks
         // only that the platform starts grug, so it registers nothing and ends as it did before
