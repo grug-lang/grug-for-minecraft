@@ -120,11 +120,11 @@ local _setup(ctx: TestTickContext) {
     _place_marker(level, ox - 5, oy + 4, oz - 1)
     _place_marker(level, ox - 5, oy, oz + 7)
 
-    # The crop's background is the fixture's own wall just behind the box, and not the room's far
-    # wall: that one sits outside the box the joined 1.2.5 client recomputes its light in, so on a
-    # dedicated leg it keeps the stale sky light the server sent and the capture reads bright grey
-    # where the client-only run reads torch light (GrugClientRelight, #1213, #1240). The fixture
-    # wall is inside that box on every loader. See coverage_render-Test.grug.
+    # The crop's background is the fixture's own wall just behind the box. Its light is the settled
+    # one in both runs: a client-only run lights it from the blocks, and a joined 1.2.5 client
+    # recomputes its copy and meshes the sections that changed again before the capture
+    # (GrugClientRelight, #1213, #1240), so the wall is drawn from the same light either way. See
+    # coverage_render-Test.grug.
     _wall(level, ox - 6, oy - 1, oz + 9)
 
     origin_opt: Option[BlockEntity] = level.get_block_entity(ox - 5, oy, oz - 1)
