@@ -1288,7 +1288,7 @@ static union grug_value Level_explode(ARGS) {
             hit[n].z = world[i].z;
             n++;
         } else {
-            stubbed = true;  // SMOKETEST_EXCL@2026-12-07T01:53Z: no committed test explodes a block only the random draw decides
+            stubbed = true;
         }
     }
     for (size_t i = 0; i < n; i++) {
@@ -2117,8 +2117,8 @@ static union grug_value TTC_get_player(ARGS) { UNUSED; return id(new_obj(K_PLAYE
 REGISTER("TestTickContext", "get_player", TTC_get_player);
 static union grug_value TTC_set_held_item(ARGS) {
     UNUSED;
-    if (!get_obj(a[1]._id, K_PLAYER)) return fail("TestTickContext.set_held_item: not a Player");  // SMOKETEST_EXCL@2026-12-07T01:53Z: no committed test
-    if (!get_obj(a[2]._id, K_ITEM)) return fail("TestTickContext.set_held_item: not an Item");  // SMOKETEST_EXCL@2026-12-07T01:53Z: no committed test
+    if (!get_obj(a[1]._id, K_PLAYER)) return fail("TestTickContext.set_held_item: not a Player");  // SMOKETEST_EXCL_BRANCH@2026-12-08T00:10Z: no committed test passes a non-Player to set_held_item, so the not-a-Player refusal is untaken
+    if (!get_obj(a[2]._id, K_ITEM)) return fail("TestTickContext.set_held_item: not an Item");  // SMOKETEST_EXCL_BRANCH@2026-12-08T00:10Z: no committed test passes a non-Item to set_held_item, so the not-an-Item refusal is untaken
     // The first-person hand eases up when an empty hand takes an item, and GrugRenderSettle counts a
     // frame whose hand moved as work, so the settle does not answer true through the rise (#961).
     // The game moves the equip height by at most 0.4 a tick, so the rise is three ticks; this host
@@ -2130,7 +2130,7 @@ static union grug_value TTC_set_held_item(ARGS) {
 REGISTER("TestTickContext", "set_held_item", TTC_set_held_item);
 static union grug_value TTC_clear_held_item(ARGS) {
     UNUSED;
-    if (!get_obj(a[1]._id, K_PLAYER)) return fail("TestTickContext.clear_held_item: not a Player");  // SMOKETEST_EXCL@2026-12-07T01:53Z: no committed test
+    if (!get_obj(a[1]._id, K_PLAYER)) return fail("TestTickContext.clear_held_item: not a Player");  // SMOKETEST_EXCL_BRANCH@2026-12-08T00:10Z: no committed test passes a non-Player to clear_held_item, so the not-a-Player refusal is untaken
     if (inv[0].has) world_written(8);  // the hand eases back down, as above
     inv[0].has = false; inv[0].count = 0;
     return none();
@@ -2154,7 +2154,7 @@ static union grug_value TTC_get_held_count(ARGS) {
 REGISTER("TestTickContext", "get_held_count", TTC_get_held_count);
 static union grug_value Player_get_held_item(ARGS) {
     UNUSED;
-    if (!get_obj(a[0]._id, K_PLAYER)) return fail("Player.get_held_item: not a Player");  // SMOKETEST_EXCL@2026-12-07T01:53Z: no committed test
+    if (!get_obj(a[0]._id, K_PLAYER)) return fail("Player.get_held_item: not a Player");  // SMOKETEST_EXCL_BRANCH@2026-12-08T00:10Z: no committed test calls Player.get_held_item on a non-Player, so the not-a-Player refusal is untaken
     uint64_t o = new_obj(K_OPTION);
     if (inv[0].has) { objs[o - 1].has = true; objs[o - 1].val = id(inv[0].item); }
     return id(o);
@@ -2165,7 +2165,7 @@ REGISTER("Player", "get_held_item", Player_get_held_item);
 // player gives on the tick the move is made.
 static union grug_value Player_position(ARGS) {
     UNUSED;
-    if (!get_obj(a[0]._id, K_PLAYER)) return fail("Player.position: not a Player");  // SMOKETEST_EXCL@2026-12-07T01:53Z: no committed test
+    if (!get_obj(a[0]._id, K_PLAYER)) return fail("Player.position: not a Player");  // SMOKETEST_EXCL_BRANCH@2026-12-08T00:10Z: no committed test reads Player.position on a non-Player, so the not-a-Player refusal is untaken
     uint64_t v = new_obj(K_VEC3);
     objs[v - 1].x = player_x; objs[v - 1].y = player_y; objs[v - 1].z = player_z;
     return id(v);
@@ -2212,7 +2212,7 @@ static void toy_mod_text(const char* mod_id, char* out, size_t cap) {
 }
 
 static void toy_item_add(const char* name, const char* display, const char* mod) {
-    if (ntoy_items == TOY_ITEMS) return;  // SMOKETEST_EXCL@2026-12-07T01:53Z: the mods and the fixed list stay under the cap
+    if (ntoy_items == TOY_ITEMS) return;  // SMOKETEST_EXCL_BRANCH@2026-12-08T00:10Z: no committed test fills the toy item list to its cap, so the cap's early return is untaken
     for (size_t i = 0; i < ntoy_items; i++) if (!strcmp(toy_items[i].name, name)) return;  // SMOKETEST_EXCL_BRANCH@2026-12-07T01:53Z: no compiled mod declares two items under one name, so the duplicate guard never fires
     struct toy_item* toy = &toy_items[ntoy_items];
     snprintf(toy->name, sizeof toy->name, "%s", name);
@@ -2387,7 +2387,7 @@ static void search_token_add(struct search_alternative* alt, bool negated, const
     snprintf(token.text, sizeof token.text, "%s", body);
     struct search_token* list = negated ? alt->remove : alt->keep;
     size_t* count = negated ? &alt->nremove : &alt->nkeep;
-    if (*count == SEARCH_TOKENS) return;  // SMOKETEST_EXCL@2026-12-07T01:53Z: no committed search text has this many tokens
+    if (*count == SEARCH_TOKENS) return;  // SMOKETEST_EXCL_BRANCH@2026-12-08T00:10Z: no committed search text reaches SEARCH_TOKENS tokens, so the cap's early return is untaken
     list[(*count)++] = token;
 }
 
@@ -4662,7 +4662,7 @@ static struct grug_file_info* block_file_of(const char* name) {
 static union grug_value BUC_decline_use(ARGS) {
     UNUSED;
     struct obj* c = get_obj(a[0]._id, K_USE_CTX);
-    if (!c) return fail("BlockUseContext.decline_use: not a BlockUseContext");  // SMOKETEST_EXCL@2026-12-07T01:53Z: no committed test
+    if (!c) return fail("BlockUseContext.decline_use: not a BlockUseContext");  // SMOKETEST_EXCL_BRANCH@2026-12-08T00:10Z: no committed test passes a non-BlockUseContext to decline_use, so its refusal is untaken
     c->has = true;
     return none();
 }
@@ -4675,8 +4675,8 @@ REGISTER("BlockUseContext", "decline_use", BUC_decline_use);
 static union grug_value BUC_replace_held_item(ARGS) {
     UNUSED;
     struct obj* c = get_obj(a[0]._id, K_USE_CTX);
-    if (!c) return fail("BlockUseContext.replace_held_item: not a BlockUseContext");  // SMOKETEST_EXCL@2026-12-07T01:53Z: no committed test
-    if (!get_obj(a[1]._id, K_ITEM)) return fail("BlockUseContext.replace_held_item: not an Item");  // SMOKETEST_EXCL@2026-12-07T01:53Z: grug type-checks the argument
+    if (!c) return fail("BlockUseContext.replace_held_item: not a BlockUseContext");  // SMOKETEST_EXCL_BRANCH@2026-12-08T00:10Z: no committed test passes a non-BlockUseContext to replace_held_item, so its refusal is untaken
+    if (!get_obj(a[1]._id, K_ITEM)) return fail("BlockUseContext.replace_held_item: not an Item");  // SMOKETEST_EXCL_BRANCH@2026-12-08T00:10Z: no committed test passes a non-Item to replace_held_item, so its refusal is untaken
     if (inv[0].has && inv[0].count >= 2) {
         inv[0].count -= 1;
     } else {
@@ -4720,7 +4720,7 @@ static bool vanilla_block_item(const char* name) {
 static union grug_value TTC_use_block(ARGS) {
     UNUSED;
     long p[3];
-    if (!get_obj(a[1]._id, K_LEVEL)) return fail("TestTickContext.use_block: not a Level");  // SMOKETEST_EXCL@2026-12-07T01:53Z: no committed test
+    if (!get_obj(a[1]._id, K_LEVEL)) return fail("TestTickContext.use_block: not a Level");  // SMOKETEST_EXCL_BRANCH@2026-12-08T00:10Z: no committed test passes a non-Level to use_block, so its refusal is untaken
     // pos_arg reads the coordinates from a[1..3], so shift by one.
     union grug_value shifted[4] = {a[1], a[2], a[3], a[4]};
     pos_arg(shifted, p);
@@ -4777,9 +4777,9 @@ static union grug_value TTC_use_block(ARGS) {
     char held[128];
     snprintf(held, sizeof held, "%s", objs[inv[0].item - 1].str);
     bool block_item = !strncmp(held, "grug:", 5) ? resolve_block(held) != BLOCK_UNRESOLVED : vanilla_block_item(held);
-    if (!block_item) { stubbed = true; return none(); }  // SMOKETEST_EXCL@2026-12-07T01:53Z: no committed test declines a click while holding an item with no block; the item's own use is the game's
+    if (!block_item) { stubbed = true; return none(); }
     struct block* t = find_block(at[0], at[1], at[2]);
-    if (t && strcmp(t->name, "minecraft:air")) { stubbed = true; return none(); }  // SMOKETEST_EXCL@2026-12-07T01:53Z: no committed test clicks toward an occupied position; whether the game replaces it depends on the block
+    if (t && strcmp(t->name, "minecraft:air")) { stubbed = true; return none(); }  // SMOKETEST_EXCL_BRANCH@2026-12-08T00:10Z: no committed test clicks toward an occupied position, so the stub arm is untaken
     on_block_break(at[0], at[1], at[2]);
     set_block(at[0], at[1], at[2], held);
     world_written(2);  // a placed block is work the frames counted so far have not seen
@@ -4816,7 +4816,7 @@ REGISTER("DisplayTickContext", "random", DTC_random);
 static bool particle_problem(const char* name, const double v[6], char* out, size_t cap) {
     if (strcmp(name, "reddust")) { snprintf(out, cap, "There is no particle called \"%s\". The particles are reddust.", name); return true; }
     for (int i = 0; i < 6; i++)
-        if (!isfinite(v[i])) { snprintf(out, cap, "The position and the motion must be finite numbers."); return true; }  // SMOKETEST_EXCL@2026-12-07T01:53Z: no committed test passes a non-finite particle; selftest.c checks it
+        if (!isfinite(v[i])) { snprintf(out, cap, "The position and the motion must be finite numbers."); return true; }  // SMOKETEST_EXCL_BRANCH@2026-12-08T00:10Z: no committed test passes a non-finite particle, so its refusal is untaken
     return false;
 }
 static union grug_value DTC_add_particle(ARGS) {
@@ -4843,7 +4843,7 @@ static bool block_declares_display_tick(const char* name) {
 }
 static union grug_value TTC_display_tick(ARGS) {
     UNUSED;
-    if (!get_obj(a[1]._id, K_LEVEL)) return fail("TestTickContext.display_tick: not a Level");  // SMOKETEST_EXCL@2026-12-07T01:53Z: no committed test
+    if (!get_obj(a[1]._id, K_LEVEL)) return fail("TestTickContext.display_tick: not a Level");  // SMOKETEST_EXCL_BRANCH@2026-12-08T00:10Z: no committed test passes a non-Level to display_tick, so its refusal is untaken
     nparticles = 0;
     long p[3] = {(long)floor(a[2]._number), (long)floor(a[3]._number), (long)floor(a[4]._number)};
     struct block* b = find_block(p[0], p[1], p[2]);
@@ -4920,7 +4920,7 @@ static union grug_value shape_add_box(const union grug_value a[], bool collision
     if (!box_ordered(v))
         return fail("%s: The box was not recorded. Its corners have to be the right way round: the first of each pair is the near corner and must be no greater than the second, so add it as (0, 0, 0, 1, 1, 1) and not as (1, 0, 0, 0, 1, 1).",
             collision ? "ShapeContext.add_collision_box" : "ShapeContext.add_selection_box");
-    if (nshape_boxes >= SHAPE_BOXES_MAX) { stubbed = true; return none(); }  // SMOKETEST_EXCL@2026-12-07T01:53Z: no committed block adds more than 16 boxes in one call; the box is dropped, so a pass is STUBBED
+    if (nshape_boxes >= SHAPE_BOXES_MAX) { stubbed = true; return none(); }  // SMOKETEST_EXCL_BRANCH@2026-12-08T00:10Z: no committed block adds more than 16 boxes in one call, so the overflow stub is untaken
     memcpy(shape_boxes[nshape_boxes].v, v, sizeof v);
     shape_boxes[nshape_boxes++].collision = collision;
     return none();
@@ -5102,7 +5102,7 @@ static union grug_value TTC_block_ray_trace(ARGS) {
             double wb[6] = {cur[0] + o.v[i][0], cur[1] + o.v[i][1], cur[2] + o.v[i][2],
                             cur[0] + o.v[i][3], cur[1] + o.v[i][4], cur[2] + o.v[i][5]};
             if (!segment_box_hit(wb, s, d)) continue;
-            if (o.unknown) stubbed = true;  // SMOKETEST_EXCL@2026-12-07T01:53Z: no committed test puts a vanilla block in a traced ray
+            if (o.unknown) stubbed = true;  // SMOKETEST_EXCL_BRANCH@2026-12-08T00:10Z: no committed test puts a vanilla block in a traced ray, so the unknown-block stub is untaken
             return boolean(cur[0] == p[0] && cur[1] == p[1] && cur[2] == p[2]);
         }
         int axis = 0;
@@ -5553,7 +5553,7 @@ REGISTER(NULL, "drop_inventory", hf_drop_inventory);
 static bool block_drops_nothing(const char* name) {
     for (size_t i = 0; i < nblockdefs; i++)
         if (!strcmp(blockdefs[i].name, name)) return blockdefs[i].drops_nothing;
-    return false;  // SMOKETEST_EXCL@2026-12-07T01:53Z: every block a committed test breaks is a declared grug: block, so the lookup always finds one
+    return false;
 }
 static union grug_value TTC_break_block(ARGS) {
     UNUSED;
@@ -6678,7 +6678,7 @@ static union grug_value RenderContext_draw_box(ARGS) {
     UNUSED;
     if (!pass_ctx(a, K_RENDER_CTX, "RenderContext.draw_box", "render")) return none();
     if (!(a[1]._number <= a[4]._number && a[2]._number <= a[5]._number && a[3]._number <= a[6]._number))  // SMOKETEST_EXCL_BRANCH@2026-12-07T01:53Z: 1.20.6's mining_crack asks the baked model instead of running the block's render, so a committed test for this refusal would redden that loader; the valid-box path is coverage_render_mining's
-        return fail("RenderContext.draw_box: The box was not recorded. Its corners have to be the right way round: the first of each pair is the near corner and must be no greater than the second, so draw_box(0, 0, 0, 1, 1, 1) and not draw_box(1, 0, 0, 0, 1, 1).");  // SMOKETEST_EXCL@2026-12-07T01:53Z: 1.20.6's mining_crack asks the baked model instead of running the block's render, so a committed test for this refusal would redden that loader
+        return fail("RenderContext.draw_box: The box was not recorded. Its corners have to be the right way round: the first of each pair is the near corner and must be no greater than the second, so draw_box(0, 0, 0, 1, 1, 1) and not draw_box(1, 0, 0, 0, 1, 1).");
     double v[6] = {a[1]._number, a[2]._number, a[3]._number, a[4]._number, a[5]._number, a[6]._number};
     draws_add(cur_chunk, DRAW_BOX, NULL, v, 6);
     return none();
@@ -7553,7 +7553,7 @@ REGISTER("OverlayScrollContext", "take", OSC_take);
 
 // The open screen's overlays are asked for one press, in mod order, until one takes it.
 static bool overlay_click_taken(double x, double y, double button) {
-    if (!screen_is_open) return false;  // SMOKETEST_EXCL_BRANCH@2026-12-07T01:53Z: every committed press through the overlays has a screen open
+    if (!screen_is_open) return false;
     overlay_click_x = x;
     overlay_click_y = y;
     overlay_click_button = button;
@@ -7674,7 +7674,7 @@ static union grug_value TTC_press_screen_key(ARGS) {
         return fail("TestTickContext.press_screen_key: The key has to be a whole number from 0 up, and was %s.", t);
     }
     // SMOKETEST_EXCL_STOP@2026-12-07T01:53Z
-    if (!screen_is_open && !mod_screen_open()) return fail("TestTickContext.press_screen_key: There is no screen open to press.");  // SMOKETEST_EXCL@2026-12-07T01:53Z: every committed press has a screen open
+    if (!screen_is_open && !mod_screen_open()) return fail("TestTickContext.press_screen_key: There is no screen open to press.");  // SMOKETEST_EXCL_BRANCH@2026-12-08T00:10Z: every committed press has a screen open, so the no-screen refusal is untaken
     return press_screen_key_call(
             "TestTickContext.press_screen_key", (int) k, a[2]._bool, a[3]._bool, false, a[4]._bool);
 }
@@ -7700,7 +7700,7 @@ static union grug_value TTC_press_screen_key_altgr(ARGS) {
     // asked, where press_screen_key presses the keys with no character of their own (#2026).
     if (typed_character((int) k, false) == 0)
         return fail("TestTickContext.press_screen_key_altgr: The number %d types no character.", (int) k);
-    if (!screen_is_open && !mod_screen_open()) return fail("TestTickContext.press_screen_key_altgr: There is no screen open to press.");  // SMOKETEST_EXCL@2026-12-07T01:53Z: every committed press has a screen open
+    if (!screen_is_open && !mod_screen_open()) return fail("TestTickContext.press_screen_key_altgr: There is no screen open to press.");  // SMOKETEST_EXCL_BRANCH@2026-12-08T00:10Z: every committed altgr press has a screen open, so the no-screen refusal is untaken
     return press_screen_key_call("TestTickContext.press_screen_key_altgr", (int) k, true, false, true, false);
 }
 REGISTER("TestTickContext", "press_screen_key_altgr", TTC_press_screen_key_altgr);
@@ -7711,7 +7711,7 @@ REGISTER("TestTickContext", "press_screen_key_altgr", TTC_press_screen_key_altgr
 static union grug_value TTC_release_screen(ARGS) {
     UNUSED;
     char msg[600];
-    if (click_problem(a[1]._number, a[2]._number, a[3]._number, msg, sizeof msg)) return fail("TestTickContext.release_screen: %s", msg);  // SMOKETEST_EXCL@2026-12-07T01:53Z: see click_problem
+    if (click_problem(a[1]._number, a[2]._number, a[3]._number, msg, sizeof msg)) return fail("TestTickContext.release_screen: %s", msg);  // SMOKETEST_EXCL_BRANCH@2026-12-08T00:10Z: no committed release passes a bad position or delta, so click_problem's refusal is untaken
     if (!screen_is_open && !mod_screen_open()) return fail("TestTickContext.release_screen: There is no screen open to release on.");  // SMOKETEST_EXCL@2026-12-07T01:53Z: every committed release has a screen open
     mod_screen_release(a[1]._number, a[2]._number, a[3]._number);
     return none();
@@ -7722,7 +7722,7 @@ REGISTER("TestTickContext", "release_screen", TTC_release_screen);
 // game's own screen has no model to rebuild, so a test asks this only for a mod's screen.
 static union grug_value TTC_rebuild_screen(ARGS) {
     UNUSED;
-    if (!mod_screen_open()) return fail("TestTickContext.rebuild_screen: There is no mod screen open to rebuild.");  // SMOKETEST_EXCL@2026-12-07T01:53Z: every committed rebuild has a mod screen open
+    if (!mod_screen_open()) return fail("TestTickContext.rebuild_screen: There is no mod screen open to rebuild.");
     mod_screen_rebuild();
     return none();
 }
@@ -7733,9 +7733,9 @@ REGISTER("TestTickContext", "rebuild_screen", TTC_rebuild_screen);
 static union grug_value TTC_scroll_screen(ARGS) {
     UNUSED;
     for (int i = 1; i <= 2; i++)
-        if (!isfinite(a[i]._number)) return fail("TestTickContext.scroll_screen: The position has to be finite.");  // SMOKETEST_EXCL@2026-12-07T01:53Z: no committed test passes a bad position
-    if (!isfinite(a[3]._number)) return fail("TestTickContext.scroll_screen: The delta has to be finite.");  // SMOKETEST_EXCL@2026-12-07T01:53Z: no committed test passes a bad delta
-    if (!screen_is_open && !mod_screen_open()) return fail("TestTickContext.scroll_screen: There is no screen open to scroll.");  // SMOKETEST_EXCL@2026-12-07T01:53Z: every committed wheel has a screen open
+        if (!isfinite(a[i]._number)) return fail("TestTickContext.scroll_screen: The position has to be finite.");  // SMOKETEST_EXCL_BRANCH@2026-12-08T00:10Z: no committed test passes a bad position, so its refusal is untaken
+    if (!isfinite(a[3]._number)) return fail("TestTickContext.scroll_screen: The delta has to be finite.");  // SMOKETEST_EXCL_BRANCH@2026-12-08T00:10Z: no committed test passes a bad delta, so its refusal is untaken
+    if (!screen_is_open && !mod_screen_open()) return fail("TestTickContext.scroll_screen: There is no screen open to scroll.");  // SMOKETEST_EXCL_BRANCH@2026-12-08T00:10Z: every committed wheel has a screen open, so the no-screen refusal is untaken
     if (mod_screen_open()) return boolean(mod_screen_scroll(a[1]._number, a[2]._number, a[3]._number));
     overlay_scroll_x = a[1]._number;
     overlay_scroll_y = a[2]._number;
@@ -9422,7 +9422,7 @@ static bool list_both(const char* mod, const char* path, const char* who, struct
         return false;
     }
     bool written_dir = false, written_any = false, shipped_dir = false, shipped_any = false;
-    if (!list_tree(mod, false, path, who, names, &written_dir, &written_any)) return false;  // SMOKETEST_EXCL_BRANCH@2026-12-07T01:53Z: a refused path ends the test before this answers, and expect_file_list_parent covers the refusal
+    if (!list_tree(mod, false, path, who, names, &written_dir, &written_any)) return false;
     if (!list_tree(mod, true, path, who, names, &shipped_dir, &shipped_any)) return false;  // SMOKETEST_EXCL_BRANCH@2026-12-07T01:53Z: the shipped root differs from the writable one only in its prefix, so a path the first call accepted cannot be refused here
     // The written copy decides what the name is, as GrugModData.entryNames does: a written file makes
     // the path a file whatever the shipped tree holds, and only a name nothing wrote is a shipped
