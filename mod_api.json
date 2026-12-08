@@ -6307,6 +6307,10 @@
 						"name": "number"
 					}
 				},
+				"reset_host_call_counts": {
+					"description": "Test only: resets the smoketest host's per-entry host call counters, so the block SMOKETEST_CALL_COUNTS prints at exit covers only the calls made after this one. A scenario calls it once its setup is done, because a run's total otherwise includes placing the machine, filling the chest and registering the nodes, which differs by design and cannot be divided into a per-item number; the #2487 variants compare host calls per tick, per item moved and per slot scanned, so the window has to start where the measurement starts. It does nothing on a game host, which counts no calls. Only legal on the context tick() was passed, while that call is running: a context saved for later is refused.",
+					"parameters": []
+				},
 				"round_trip_nbt": {
 					"description": "Serialises a block entity's NBT and reads it straight back, so tests can cover the save/load paths without a real world save. Only legal on the context tick() was passed, while that call is running: a context saved for later is refused.",
 					"parameters": [

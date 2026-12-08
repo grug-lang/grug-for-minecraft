@@ -158,6 +158,31 @@ class HostFunctionsTestTickContextTest {
     }
 
     @Test
+    void aSavedResetHostCallCountsContextIsRefused() {
+        long context = contextId();
+        GrugTestState.closeTickContext();
+
+        HostFunctions.TestTickContext_reset_host_call_counts(context);
+
+        List<String> reports = drain();
+        assertEquals(1, reports.size());
+        assertTrue(
+                reports.get(0).contains("TestTickContext.reset_host_call_counts"), reports.get(0));
+        assertTrue(reports.get(0).contains("saved in a member variable"), reports.get(0));
+    }
+
+    @Test
+    void aLiveContextResetsTheHostCallCountsAndReportsNothing() {
+        long context = contextId();
+
+        HostFunctions.TestTickContext_reset_host_call_counts(context);
+
+        assertTrue(drain().isEmpty(), "A legal call reports nothing.");
+        assertFalse(GrugTestState.testNotDone, "It changes no test state.");
+        assertEquals(null, GrugTestState.testExpectedError);
+    }
+
+    @Test
     void aSavedClearInventoryContextIsRefused() {
         long context = contextId();
         GrugTestState.closeTickContext();
