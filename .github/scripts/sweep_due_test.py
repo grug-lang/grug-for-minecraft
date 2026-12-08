@@ -31,11 +31,13 @@ def stamp(delta):
     return moment.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def run(run_id, age, event="workflow_dispatch"):
+def run(run_id, age, status="completed", conclusion="success"):
     return {
         "id": run_id,
         "created_at": stamp(age),
-        "event": event,
+        "event": "workflow_dispatch",
+        "status": status,
+        "conclusion": conclusion,
         "head_branch": "main",
         "html_url": f"https://example/{run_id}",
     }
@@ -85,7 +87,13 @@ class ApiHandler(http.server.BaseHTTPRequestHandler):
 
 
 class SweepDueTest(unittest.TestCase):
-    ENV = ("GITHUB_API_URL", "GITHUB_REPOSITORY", "GITHUB_TOKEN", "GITHUB_EVENT_NAME")
+    ENV = (
+        "GITHUB_API_URL",
+        "GITHUB_REPOSITORY",
+        "GITHUB_TOKEN",
+        "GITHUB_EVENT_NAME",
+        "GITHUB_REF_NAME",
+    )
 
     def setUp(self):
         self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), ApiHandler)
@@ -102,8 +110,10 @@ class SweepDueTest(unittest.TestCase):
         os.environ["GITHUB_API_URL"] = f"http://127.0.0.1:{self.server.server_address[1]}"
         os.environ["GITHUB_REPOSITORY"] = SLUG
         os.environ["GITHUB_TOKEN"] = "test-token"
-        # A schedule or a Build completion is the common case, so the tests default to a check.
+        # A schedule or a Build completion is the common case, so the tests default to a check on
+        # the default branch, which a manual check may not be.
         os.environ["GITHUB_EVENT_NAME"] = "push"
+        os.environ["GITHUB_REF_NAME"] = "main"
 
     def tearDown(self):
         self.server.shutdown()
@@ -152,7 +162,7 @@ class SweepDueTest(unittest.TestCase):
         code, out, err = self.run_script()
         self.assertEqual(code, 0, err)
         self.assertEqual(self.dispatched(), [{"ref": "main", "inputs": {"dry_run": "false"}}])
-        self.assertIn("no sweep run yet", out)
+        self.assertIn("no successful sweep run yet", out)
 
     def test_a_manual_dry_run_on_main_counts_as_the_newest_sweep(self):
         # A manual run is a dispatch run of the sweep like any other, so it is the age the check
@@ -254,11 +264,67 @@ class SweepDueTest(unittest.TestCase):
         # The check input lets a throwaway branch exercise the due path, because a schedule or a
         # Build completion cannot be fired on a pull request's branch.
         os.environ["GITHUB_EVENT_NAME"] = "workflow_dispatch"
+        os.environ["GITHUB_REF_NAME"] = "cache-prune-2457"
         self.server.routes["sweeps"] = [run(10, datetime.timedelta(hours=7))]
         code, out, err = self.run_script("--check")
         self.assertEqual(code, 0, err)
         self.assertEqual(self.dispatched(), [{"ref": "main", "inputs": {"dry_run": "false"}}])
         self.assertIn("dispatched the sweep on main", out)
+
+    def test_a_manual_check_on_main_is_refused(self):
+        # That run would itself become main's newest sweep, holding the next one off for the
+        # interval while dispatching nothing, so it is red rather than a green no-op.
+        os.environ["GITHUB_EVENT_NAME"] = "workflow_dispatch"
+        os.environ["GITHUB_REF_NAME"] = "main"
+        self.server.routes["sweeps"] = [run(10, datetime.timedelta(hours=7))]
+        code, out, err = self.run_script("--check")
+        self.assertEqual(code, 1)
+        self.assertEqual(self.server.requests, [])
+        self.assertIn("a check on main", err)
+        self.assertIn("omit check to sweep on main", err)
+
+    def test_a_schedule_check_on_main_is_not_refused(self):
+        # The refusal is for a manual run only: a schedule or Build completion on main is the check
+        # that has to keep working.
+        os.environ["GITHUB_EVENT_NAME"] = "schedule"
+        os.environ["GITHUB_REF_NAME"] = "main"
+        self.server.routes["sweeps"] = [run(10, datetime.timedelta(hours=7))]
+        code, out, err = self.run_script()
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.dispatched(), [{"ref": "main", "inputs": {"dry_run": "false"}}])
+
+    # A run that made no sweep must not hold the next one off.
+
+    def test_a_failed_newest_run_is_skipped_for_an_older_success(self):
+        # One refused deletion or the 10-minute timeout reddens a sweep, and a cadence that counted
+        # it would leave main twelve hours between real sweeps behind a green check (#2457).
+        self.server.routes["sweeps"] = [
+            run(10, datetime.timedelta(hours=7)),
+            run(11, datetime.timedelta(hours=1), conclusion="failure"),
+        ]
+        code, out, err = self.run_script()
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.dispatched(), [{"ref": "main", "inputs": {"dry_run": "false"}}])
+        self.assertIn("newest successful sweep is 7 h 0 min old", out)
+
+    def test_a_cancelled_newest_run_is_skipped(self):
+        self.server.routes["sweeps"] = [
+            run(10, datetime.timedelta(hours=1), conclusion="cancelled"),
+        ]
+        code, out, err = self.run_script()
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.dispatched(), [{"ref": "main", "inputs": {"dry_run": "false"}}])
+        self.assertIn("no successful sweep run yet", out)
+
+    def test_a_recent_failed_run_does_not_hide_a_young_success(self):
+        self.server.routes["sweeps"] = [
+            run(10, datetime.timedelta(hours=1)),
+            run(11, datetime.timedelta(minutes=10), conclusion="failure"),
+        ]
+        code, out, err = self.run_script()
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.dispatched(), [])
+        self.assertIn("younger than the 6 h 0 min interval", out)
 
 
 if __name__ == "__main__":

@@ -106,6 +106,18 @@ class DecisionTest(unittest.TestCase):
         entries = [entry(i, f"grug-key-{i:03d}", f"2026-11-2{i}") for i in range(1, 4)]
         self.assertEqual(self.prune(entries), [])
 
+    def test_a_reference_key_is_not_a_generation_family(self):
+        # grug-reference-<hash>'s hash names the selected mod's about.json, and the reference job
+        # has no restore-keys, so two mods' caches are siblings: keeping one would make the next
+        # alternation miss the other (#2457).
+        entries = [
+            entry(1, "grug-reference-" + "a" * 64, "2026-11-20"),
+            entry(2, "grug-reference-" + "b" * 64, "2026-11-21"),
+            entry(3, f"grug-minecraft-Linux-{HASH}", "2026-11-20"),
+            entry(4, f"grug-minecraft-Linux-{HASH}", "2026-11-21"),
+        ]
+        self.assertEqual(self.prune(entries, keep=1), [3])
+
     def test_two_loaders_of_one_prefix_are_two_families(self):
         forge = [entry(1, f"grug-gradle-Linux-1.20.6-forge-{HASH}", "2026-11-20")]
         fabric = [entry(2, f"grug-gradle-Linux-1.2.5-forge-{HASH}", "2026-11-20")]

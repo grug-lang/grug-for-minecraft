@@ -23,7 +23,10 @@ The rule, in ``entries_to_prune``:
 
 - Only ``refs/heads/main`` is pruned; a branch's entries go when the branch does, through the sweep.
 - A family is a key with its trailing ``-<hash>`` removed, and an optional ``-v<n>`` suffix with it.
-  A key without that shape is left alone, because its generations cannot be told apart.
+  A key without that shape is left alone, because its generations cannot be told apart, and so is
+  every ``grug-reference-<hash>`` key: its hash names the selected mod's ``about.json``, so two
+  mods' reference caches are siblings rather than generations of one key, and that job has no
+  ``restore-keys``, so keeping only one would make the next alternation miss the other.
 - The newest ``--keep`` entries of a family stay (one by default: no sampled restore asked for an
   older generation, so a second one costs store space and buys nothing) and the older ones are
   deleted.
@@ -61,10 +64,16 @@ MAIN_REF = "refs/heads/main"
 HASH_SUFFIX = re.compile(r"^(.*)-[0-9a-f]{8,}$")
 VERSION_SUFFIX = re.compile(r"-v\d+$")
 DEFAULT_KEEP = 1
+# ``grug-reference-<hash>``'s hash names the selected mod's ``about.json``, not a generation of the
+# key, and the reference job has no ``restore-keys``, so its entries are siblings and cannot be told
+# apart: every one is kept, as for a key with no hash.
+REFERENCE_PREFIX = "grug-reference-"
 
 
 def family(key: str) -> str | None:
-    """The key without its generation hash, or None when the key does not carry one."""
+    """The key without its generation hash, or None when its generations cannot be told apart."""
+    if key.startswith(REFERENCE_PREFIX):
+        return None
     match = HASH_SUFFIX.match(VERSION_SUFFIX.sub("", key))
     return match.group(1) if match else None
 
