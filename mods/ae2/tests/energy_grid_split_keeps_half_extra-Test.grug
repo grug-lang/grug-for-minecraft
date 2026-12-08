@@ -1,0 +1,58 @@
+# EnergyGridCache.onSplit and onJoin, from Applied Energistics 2 rv3-beta-6 (#2439). A grid holding
+# 10 extra power that splits into two pieces gives each half, 5, because each piece shares the one old
+# grid; a grid that joins adds the pieces' power back, so the rejoin holds 10 again. The grid is three
+# cables with no machine, so its idle draw is 0 and the extra power is not spent between the reads.
+step: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    store: Store = ctx.get_store()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+
+    if step == 0 {
+        level.place_block(x - 1, y, z, "grug:me_glass_cable_white")
+        level.place_block(x, y, z, "grug:me_glass_cable_white")
+        level.place_block(x + 1, y, z, "grug:me_glass_cable_white")
+        step = 1
+        ctx.not_done()
+    } else if step == 1 {
+        key: string = String.concat("grid/", _grid(store, level, x, y, z))
+        ctx.assert(store.list_size(key) == 1, "The three cables should form one grid.")
+        store.set_list_number(key, 0, "extra", 10.0)
+        ctx.break_block(level, x, y, z)
+        step = 2
+        ctx.not_done()
+    } else if step == 2 {
+        left: string = String.concat("grid/", _grid(store, level, x - 1, y, z))
+        right: string = String.concat("grid/", _grid(store, level, x + 1, y, z))
+        ctx.assert(left != right, "Breaking the middle cable should leave two grids.")
+        ctx.assert(store.get_list_number(left, 0, "extra") == 5.0, "The left piece should keep half the extra power.")
+        ctx.assert(store.get_list_number(right, 0, "extra") == 5.0, "The right piece should keep half the extra power.")
+        level.place_block(x, y, z, "grug:me_glass_cable_white")
+        step = 3
+        ctx.not_done()
+    } else {
+        key: string = String.concat("grid/", _grid(store, level, x, y, z))
+        ctx.assert(_grid(store, level, x - 1, y, z) == _grid(store, level, x + 1, y, z), "Placing the cable again should join the pieces.")
+        ctx.assert(store.get_list_number(key, 0, "nodes") == 3, "The joined grid should hold three nodes.")
+        ctx.assert(store.get_list_number(key, 0, "extra") == 10.0, "Joining should add the pieces' extra power back.")
+    }
+}
+
+local _grid(store: Store, level: Level, x: number, y: number, z: number) string {
+    return store.get_list_text("nodes", _slot(store, level, x, y, z), "grid")
+}
+
+local _slot(store: Store, level: Level, x: number, y: number, z: number) number {
+    key: string = String.concat("node/", level.dimension())
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    return store.get_number(key) - 1
+}

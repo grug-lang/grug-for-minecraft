@@ -1,0 +1,120 @@
+# CellInventory's type limit and byte rounding, from Applied Energistics 2 rv3-beta-6 (#2439):
+# maxItemTypes is 63, so a 64th type is refused however many bytes are free, and bytesPerType is 8,
+# 32, 128 or 512 for a 1k, 4k, 16k or 64k cell (ItemBasicStorageCell). A 4k cell therefore holds 63
+# types because 63 * 32 = 2016 bytes of its 4096, not because it allows more types. Storing 8 items
+# of a type costs bytesPerType + 1, because getUsedBytes rounds the count up to a whole byte and 9
+# items cost one byte more. Reference: CellInventory.injectItems, canHoldNewItem and getUsedBytes.
+step: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    store: Store = ctx.get_store()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_drive")
+        level.place_block(x + 3, y, z, "grug:me_drive")
+        drive: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+        drive.set_item_in_slot(0, item(resource_location("grug:me_storage_cell_1k")), 1)
+        _types(drive, 63)
+        big: BlockEntity = level.get_block_entity(x + 3, y, z).unwrap()
+        big.set_item_in_slot(0, item(resource_location("grug:me_storage_cell_4k")), 1)
+        _types(big, 62)
+        step = 1
+        ctx.not_done()
+    } else if step == 1 {
+        _request(store, _grid(store, level, x, y, z), "minecraft:dirt", 200, 1, 0, 1)
+        step = 2
+        ctx.not_done()
+    } else if step == 2 {
+        ctx.assert(store.get_list_number("request_result", 0, "inserted") == 0, "A 1k cell should refuse a 64th type with free bytes.")
+        ctx.assert(store.get_list_number("request_result", 0, "remaining") == 1, "The refused item should come back.")
+        ctx.assert(store.list_size(_state(store, level, x, y, z)) == 1, "A refused item should leave the cell's state alone.")
+        ctx.assert(store.get_list_number(_state(store, level, x, y, z), 0, "types") == 63, "The 1k cell should still hold 63 types.")
+        _request(store, _grid(store, level, x + 3, y, z), "minecraft:dirt", 200, 1, 0, 2)
+        step = 3
+        ctx.not_done()
+    } else if step == 3 {
+        ctx.assert(store.get_list_number("request_result", 0, "inserted") == 1, "A 4k cell with 62 types should accept a 63rd.")
+        ctx.assert(store.get_list_number("request_result", 0, "remaining") == 0, "The accepted item should not come back.")
+        _request(store, _grid(store, level, x + 3, y, z), "minecraft:dirt", 201, 1, 0, 3)
+        step = 4
+        ctx.not_done()
+    } else if step == 4 {
+        ctx.assert(store.get_list_number("request_result", 0, "inserted") == 0, "A 4k cell with 63 types should refuse a 64th.")
+        ctx.assert(store.get_list_number(_state(store, level, x + 3, y, z), 0, "types") == 63, "The 4k cell should stop at 63 types.")
+        drive: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+        _set(drive, 0, 8)
+        step = 5
+        ctx.not_done()
+    } else if step == 5 {
+        ctx.assert(store.get_list_number(_state(store, level, x, y, z), 0, "used") == 9, "One type of 8 items should use bytesPerType + 1.")
+        drive: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+        _set(drive, 0, 9)
+        step = 6
+        ctx.not_done()
+    } else {
+        ctx.assert(store.get_list_number(_state(store, level, x, y, z), 0, "used") == 10, "Nine items of a type should cost one byte more than eight.")
+    }
+}
+
+# The drive's cell with that many types of one item each: bytesPerType * types bytes, all still
+# under the 63-type limit.
+local _types(drive: BlockEntity, types: number) {
+    bag: Store = drive.get_item_stack_in_slot(0).unwrap().get_data()
+    bag.remove("rows")
+    index: number = 0
+    while index < types {
+        _row(bag, index, 1)
+        index = index + 1
+    }
+}
+
+# The drive's cell with one type of that many items.
+local _set(drive: BlockEntity, damage: number, count: number) {
+    bag: Store = drive.get_item_stack_in_slot(0).unwrap().get_data()
+    bag.remove("rows")
+    _row(bag, damage, count)
+}
+
+local _row(bag: Store, damage: number, count: number) {
+    row: number = bag.list_append("rows")
+    bag.set_list_item("rows", row, "item", item(resource_location("minecraft:diamond")))
+    bag.set_list_number("rows", row, "damage", damage)
+    bag.set_list_number("rows", row, "count", count)
+}
+
+# Posts one item-service request for the root to answer on its next tick.
+local _request(store: Store, grid: string, name: string, damage: number, count: number, extract: number, tag: number) {
+    at: number = store.list_append("request")
+    store.set_list_text("request", at, "grid", grid)
+    store.set_list_item("request", at, "item", item(resource_location(name)))
+    store.set_list_number("request", at, "damage", damage)
+    store.set_list_number("request", at, "count", count)
+    store.set_list_number("request", at, "extract", extract)
+    store.set_list_number("request", at, "tag", tag)
+}
+
+local _state(store: Store, level: Level, x: number, y: number, z: number) string {
+    key: string = String.concat("cellstate/", String.from_number(_slot(store, level, x, y, z)))
+    key = String.concat(key, "/0")
+    return key
+}
+
+local _grid(store: Store, level: Level, x: number, y: number, z: number) string {
+    return store.get_list_text("nodes", _slot(store, level, x, y, z), "grid")
+}
+
+local _slot(store: Store, level: Level, x: number, y: number, z: number) number {
+    key: string = String.concat("node/", level.dimension())
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    return store.get_number(key) - 1
+}

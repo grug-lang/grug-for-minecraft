@@ -1,0 +1,57 @@
+# An unloaded chunk has no grid node, from Applied Energistics 2 rv3-beta-6 (#2439). A drive and a
+# chest joined by a cable form one grid; when the cable's chunk unloads the cable stops ticking, the
+# root drops its node and the two machines are left in separate grids. When the chunk loads again the
+# cable ticks and marks the graph dirty, and the three nodes rejoin one grid. The toy world keeps
+# ticking an unloaded block entity, so the node itself checks that the world still answers at its
+# position, which is the condition a real chunk load gives it.
+step: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    store: Store = ctx.get_store()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_drive")
+        level.place_block(x + 1, y, z, "grug:me_glass_cable_white")
+        level.place_block(x + 2, y, z, "grug:me_chest")
+        step = 1
+        ctx.not_done()
+    } else if step == 1 {
+        ctx.assert(_grid(store, level, x, y, z) == _grid(store, level, x + 2, y, z), "The drive and the chest should start in one grid.")
+        ctx.set_block_entity_unloaded(level, x + 1, y, z, true)
+        step = 2
+        ctx.not_done()
+    } else if step == 2 {
+        drive: string = _grid(store, level, x, y, z)
+        chest: string = _grid(store, level, x + 2, y, z)
+        ctx.assert(drive != chest, "An unloaded cable should leave the drive and the chest in different grids.")
+        ctx.assert(store.get_list_number(String.concat("grid/", drive), 0, "nodes") == 1, "The drive's grid should hold one node.")
+        ctx.assert(store.get_list_number(String.concat("grid/", chest), 0, "nodes") == 1, "The chest's grid should hold one node.")
+        ctx.set_block_entity_unloaded(level, x + 1, y, z, false)
+        step = 3
+        ctx.not_done()
+    } else {
+        drive: string = _grid(store, level, x, y, z)
+        ctx.assert(_grid(store, level, x + 2, y, z) == drive, "A loaded cable should join the two machines again.")
+        ctx.assert(store.get_list_number(String.concat("grid/", drive), 0, "nodes") == 3, "The rejoined grid should hold three nodes.")
+    }
+}
+
+local _grid(store: Store, level: Level, x: number, y: number, z: number) string {
+    return store.get_list_text("nodes", _slot(store, level, x, y, z), "grid")
+}
+
+local _slot(store: Store, level: Level, x: number, y: number, z: number) number {
+    key: string = String.concat("node/", level.dimension())
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    return store.get_number(key) - 1
+}

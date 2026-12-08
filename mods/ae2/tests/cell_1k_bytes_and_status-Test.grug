@@ -1,0 +1,103 @@
+# CellInventory's used bytes, free bytes, remaining count and status for a 1k cell, from Applied
+# Energistics 2 rv3-beta-6 (#2439). A cell's contents live in the stack's own data, which the drive
+# publishes into the root's cell row; the root computes the arithmetic once for every machine, and a
+# test reads the cell state it wrote. A 1k cell has 1024 total bytes and 8 bytes per type, and
+# getUnusedItemCount rounds a type's item count up to a whole byte: one type with 3 items uses
+# 8 + 1 = 9 bytes, 63 types with 4144 items use 504 + 518 = 1022, and 63 types with 4160 items use
+# 504 + 520 = 1024, which leaves no room for anything. The status is 1 while a new type fits, 2
+# while only more items of a held type fit, and 3 when nothing does.
+step: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    store: Store = ctx.get_store()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_drive")
+        drive: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+        drive.set_item_in_slot(0, item(resource_location("grug:me_storage_cell_1k")), 1)
+        bag: Store = drive.get_item_stack_in_slot(0).unwrap().get_data()
+        row: number = bag.list_append("rows")
+        bag.set_list_item("rows", row, "item", item(resource_location("minecraft:diamond")))
+        bag.set_list_number("rows", row, "damage", 0)
+        bag.set_list_number("rows", row, "count", 3)
+        step = 1
+        ctx.not_done()
+    } else if step == 1 {
+        state: string = _state_key(ctx, store, level, x, y, z)
+        ctx.assert(store.get_list_number(state, 0, "types") == 1, "One type should be stored.")
+        ctx.assert(store.get_list_number(state, 0, "count") == 3, "Three items should be stored.")
+        ctx.assert(store.get_list_number(state, 0, "used") == 9, "One type and 3 items should use 9 bytes.")
+        ctx.assert(store.get_list_number(state, 0, "free") == 1015, "The cell should have 1015 bytes free.")
+        ctx.assert(store.get_list_number(state, 0, "remaining") == 8125, "The cell should accept 8125 more items.")
+        ctx.assert(store.get_list_number(state, 0, "status") == 1, "A cell with room for a type should be status 1.")
+        _many(level, x, y, z)
+        step = 2
+        ctx.not_done()
+    } else if step == 2 {
+        state: string = _state_key(ctx, store, level, x, y, z)
+        ctx.assert(store.get_list_number(state, 0, "types") == 63, "Sixty-three types should be stored.")
+        ctx.assert(store.get_list_number(state, 0, "count") == 4144, "4144 items should be stored.")
+        ctx.assert(store.get_list_number(state, 0, "used") == 1022, "63 types and 4144 items should use 1022 bytes.")
+        ctx.assert(store.get_list_number(state, 0, "free") == 2, "The cell should have 2 bytes free.")
+        ctx.assert(store.get_list_number(state, 0, "remaining") == 16, "The cell should accept 16 more items.")
+        ctx.assert(store.get_list_number(state, 0, "status") == 2, "A cell full of types should be status 2.")
+        drive: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+        bag: Store = drive.get_item_stack_in_slot(0).unwrap().get_data()
+        bag.set_list_number("rows", 0, "count", 82)
+        step = 3
+        ctx.not_done()
+    } else {
+        state: string = _state_key(ctx, store, level, x, y, z)
+        ctx.assert(store.get_list_number(state, 0, "count") == 4160, "4160 items should be stored.")
+        ctx.assert(store.get_list_number(state, 0, "used") == 1024, "63 types and 4160 items should use all 1024 bytes.")
+        ctx.assert(store.get_list_number(state, 0, "free") == 0, "The cell should have no bytes free.")
+        ctx.assert(store.get_list_number(state, 0, "remaining") == 0, "The cell should accept nothing more.")
+        ctx.assert(store.get_list_number(state, 0, "status") == 3, "A full cell should be status 3.")
+    }
+}
+
+# Replaces the drive's cell contents with 63 types holding 4144 items between them: 49 rows of 66
+# and 14 rows of 65, the total that turns the last free byte into a used one. The same item with a
+# different damage is a different type, which is how the reference keys its stored item map.
+local _many(level: Level, x: number, y: number, z: number) {
+    drive: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    bag: Store = drive.get_item_stack_in_slot(0).unwrap().get_data()
+    bag.remove("rows")
+    index: number = 0
+    while index < 63 {
+        count: number = 65
+        if index < 49 {
+            count = 66
+        }
+        row: number = bag.list_append("rows")
+        bag.set_list_item("rows", row, "item", item(resource_location("minecraft:diamond")))
+        bag.set_list_number("rows", row, "damage", index)
+        bag.set_list_number("rows", row, "count", count)
+        index = index + 1
+    }
+}
+
+# The cell state row of the drive's first cell slot.
+local _state_key(ctx: TestTickContext, store: Store, level: Level, x: number, y: number, z: number) string {
+    key: string = String.concat("cellstate/", String.from_number(_slot(ctx, store, level, x, y, z)))
+    key = String.concat(key, "/")
+    return String.concat(key, "0")
+}
+
+local _slot(ctx: TestTickContext, store: Store, level: Level, x: number, y: number, z: number) number {
+    key: string = String.concat("node/", level.dimension())
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    slot: number = store.get_number(key) - 1
+    ctx.assert(slot >= 0, "A placed node should have a slot.")
+    return slot
+}
