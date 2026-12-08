@@ -1,0 +1,117 @@
+# Two networks beside each other (#2439), from Applied Energistics 2 rv3-beta-6. A cable bus that
+# carries a quartz fiber on its side closes that side (CableBusContainer.updateConnections), so the
+# bus beside it joins no grid even though the two blocks touch. Each storage bus therefore serves its
+# own network only: an insertion into one grid fills its own chest, leaves the other grid's item
+# inventory empty, and never reaches the other chest.
+step: number = 0
+left_grid: string = ""
+right_grid: string = ""
+left: number = 0
+right: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    store: Store = ctx.get_store()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+
+    if step == 0 {
+        # Two cable buses touch, but the right one carries a fiber on its west side. Each has a
+        # storage bus against a chest.
+        level.place_block(x, y, z, "grug:me_cable_bus")
+        ctx.set_held_item(player, item(resource_location("grug:me_cable_glass_fluix")))
+        ctx.use_block(level, x, y, z)
+        level.place_block(x + 1, y, z, "grug:me_cable_bus")
+        ctx.set_held_item(player, item(resource_location("grug:me_cable_glass_fluix")))
+        ctx.use_block(level, x + 1, y, z)
+        level.place_block(x, y, z - 1, "minecraft:chest")
+        level.place_block(x + 1, y, z + 1, "minecraft:chest")
+        _part(ctx, player, level, x, y, z, 2, "grug:me_storage_bus")
+        _part(ctx, player, level, x + 1, y, z, 4, "grug:me_quartz_fiber")
+        _part(ctx, player, level, x + 1, y, z, 3, "grug:me_storage_bus")
+        step = 1
+        ctx.not_done()
+    } else if step == 1 {
+        left = _slot(store, level, x, y, z)
+        right = _slot(store, level, x + 1, y, z)
+        if store.get_number(_bus_key("bus_present", left, 2)) == 0 or store.get_number(_bus_key("bus_present", right, 3)) == 0 {
+            ctx.not_done()
+        } else {
+            left_grid = store.get_list_text("nodes", left, "grid")
+            right_grid = store.get_list_text("nodes", right, "grid")
+            ctx.assert(left_grid != right_grid, "A fiber should keep the two buses in separate grids.")
+            _request(store, left_grid, "minecraft:dirt", 64, 0, 1)
+            step = 2
+            ctx.not_done()
+        }
+    } else if step == 2 {
+        ctx.assert(store.get_list_number("request_result", 0, "inserted") == 64, "The left bus should take the whole stack.")
+        step = 3
+        ctx.not_done()
+    } else if step == 3 {
+        chest: BlockEntity = level.get_block_entity(x, y, z - 1).unwrap()
+        if chest.count_item_in_inventory(item(resource_location("minecraft:dirt")), 0) != 64 {
+            ctx.not_done()
+        } else {
+            other: BlockEntity = level.get_block_entity(x + 1, y, z + 1).unwrap()
+            ctx.assert(other.count_item_in_inventory(item(resource_location("minecraft:dirt")), 0) == 0, "The other grid's chest should stay empty.")
+            ctx.assert(_count(store, String.concat("inventory/", right_grid), "minecraft:dirt") == 0, "The other grid should show no dirt.")
+            _request(store, right_grid, "minecraft:dirt", 64, 1, 2)
+            step = 4
+            ctx.not_done()
+        }
+    } else {
+        ctx.assert(store.get_list_number("request_result", 0, "extracted") == 0, "The other grid should hold no dirt to extract.")
+    }
+}
+
+local _part(ctx: TestTickContext, player: Player, level: Level, x: number, y: number, z: number, side: number, name: string) {
+    ctx.set_held_item(player, item(resource_location(name)))
+    ctx.use_block_face(level, x, y, z, side)
+}
+
+local _request(store: Store, id: string, name: string, count: number, extract: number, mark: number) {
+    at: number = store.list_append("request")
+    store.set_list_text("request", at, "grid", id)
+    store.set_list_item("request", at, "item", item(resource_location(name)))
+    store.set_list_number("request", at, "damage", 0)
+    store.set_list_number("request", at, "count", count)
+    store.set_list_number("request", at, "extract", extract)
+    store.set_list_number("request", at, "tag", mark)
+}
+
+local _bus_key(prefix: string, at: number, side: number) string {
+    key: string = String.concat(prefix, "/")
+    key = String.concat(key, String.from_number(at))
+    key = String.concat(key, "/")
+    return String.concat(key, String.from_number(side))
+}
+
+local _count(store: Store, key: string, name: string) number {
+    total: number = 0
+    index: number = 0
+    count: number = store.list_size(key)
+    while index < count {
+        item_opt: Option[Item] = store.get_list_item(key, index, "item")
+        if item_opt.has() and equals(item_opt.unwrap(), item(resource_location(name))) {
+            total = total + store.get_list_number(key, index, "count")
+        }
+        index = index + 1
+    }
+    return total
+}
+
+local _slot(store: Store, level: Level, x: number, y: number, z: number) number {
+    dim: string = level.dimension()
+    key: string = String.concat("node/", dim)
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    return store.get_number(key) - 1
+}

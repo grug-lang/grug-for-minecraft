@@ -75,6 +75,9 @@ export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, 
     entity.set_saved_list_number("parts", index, "side", side)
     entity.set_saved_list_number("parts", index, "type", type)
     entity.set_saved_list_number("parts", index, "colour", colour)
+    if type >= 6 {
+        _bus_defaults(entity, type, side)
+    }
     entity.set_saved_number("recheck", 1)
     entity.redraw()
     ctx.take_held_item()
@@ -104,8 +107,45 @@ local _held_part(held: Option[Item]) number {
         return 144
     } else if equals(it, item(resource_location("grug:me_terminal"))) {
         return 176
+    } else if equals(it, item(resource_location("grug:me_storage_bus"))) {
+        return 208
+    } else if equals(it, item(resource_location("grug:me_import_bus"))) {
+        return 240
+    } else if equals(it, item(resource_location("grug:me_export_bus"))) {
+        return 272
     }
     return -1
+}
+
+# The state a bus part's GUI starts with, written when the part is placed: the reference's
+# ConfigManager defaults and the TickRates table. The upgrade inventories have no per-slot model in
+# the port yet, so the installed counts are saved numbers the GUI and the tests write, the same shape
+# the inscriber's speed cards take. A storage bus opens at READ_WRITE, EXTRACTABLE_ONLY, priority 0
+# and no upgrades; an import or export bus at no upgrades and the IGNORE redstone mode. A bus part's
+# tick rate starts at (min + max) / 2 as TickTracker does.
+local _bus_defaults(entity: BlockEntity, type: number, side: number) {
+    suffix: string = String.from_number(side)
+    if type == 7 {
+        entity.set_saved_number(String.concat("bus_rate_", suffix), 22.0)
+    } else {
+        entity.set_saved_number(String.concat("bus_rate_", suffix), 32.0)
+    }
+    entity.set_saved_number(String.concat("bus_timer_", suffix), 0)
+    entity.set_saved_number(String.concat("bus_priority_", suffix), 0)
+    entity.set_saved_number(String.concat("bus_capacity_", suffix), 0)
+    entity.set_saved_number(String.concat("bus_fuzzy_", suffix), 0)
+    entity.set_saved_number(String.concat("bus_inverter_", suffix), 0)
+    entity.set_saved_number(String.concat("bus_crafting_", suffix), 0)
+    entity.set_saved_number(String.concat("bus_craft_only_", suffix), 0)
+    entity.set_saved_number(String.concat("bus_speed_", suffix), 0)
+    if type == 6 {
+        entity.set_saved_number(String.concat("bus_access_", suffix), 3)
+        entity.set_saved_number(String.concat("bus_filter_", suffix), 1)
+    }
+    if type == 7 or type == 8 {
+        entity.set_saved_number(String.concat("bus_redstone_", suffix), 0)
+        entity.set_saved_number(String.concat("bus_redstone_mode_", suffix), 0)
+    }
 }
 
 # Whether a part already sits on a side, 6 being the centre.

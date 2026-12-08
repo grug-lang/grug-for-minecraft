@@ -1,0 +1,168 @@
+# MEInventoryHandler.canAccept and the storage bus's GUI flags (#2439), from Applied Energistics 2
+# rv3-beta-6. The bus's access restriction gates insertion and extraction separately: a read-only bus
+# gives items but takes none, and no access does neither. The partition is its config inventory: an
+# empty partition accepts anything, a filled one accepts only a listed item and damage, and the
+# inverter upgrade turns that list into a blacklist. Extraction and the grid's visible item list
+# ignore the partition entirely, because MEInventoryHandler.extractItems and getAvailableItems check
+# nothing but read access.
+step: number = 0
+grid: string = ""
+node: number = 0
+tag: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    store: Store = ctx.get_store()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_controller")
+        level.place_block(x + 1, y, z, "grug:me_cable_bus")
+        ctx.set_held_item(player, item(resource_location("grug:me_cable_glass_fluix")))
+        ctx.use_block(level, x + 1, y, z)
+        level.place_block(x + 1, y, z + 1, "minecraft:chest")
+        _part(ctx, player, level, x + 1, y, z, 3, "grug:me_storage_bus")
+        step = 1
+        ctx.not_done()
+    } else if step == 1 {
+        node = _slot(store, level, x + 1, y, z)
+        if store.get_number(_bus_key("bus_present", node, 3)) == 0 {
+            ctx.not_done()
+        } else {
+            grid = store.get_list_text("nodes", node, "grid")
+            step = 2
+            ctx.not_done()
+        }
+    } else if step == 2 {
+        # READ only: an insertion is refused.
+        bus: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
+        bus.set_saved_number("bus_access_3", 1)
+        _request(store, grid, "minecraft:dirt", 64, 0, _tag())
+        step = 3
+        ctx.not_done()
+    } else if step == 3 {
+        ctx.assert(store.get_list_number("request_result", 0, "inserted") == 0, "A read-only bus should take nothing.")
+        # READ_WRITE, with a partition that lists cobblestone only: dirt is refused.
+        bus: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
+        bus.set_saved_number("bus_access_3", 3)
+        _config(bus, 3, 0, "minecraft:cobblestone")
+        _request(store, grid, "minecraft:dirt", 64, 0, _tag())
+        step = 4
+        ctx.not_done()
+    } else if step == 4 {
+        ctx.assert(store.get_list_number("request_result", 0, "inserted") == 0, "A one-item partition should refuse another item.")
+        _request(store, grid, "minecraft:cobblestone", 64, 0, _tag())
+        step = 5
+        ctx.not_done()
+    } else if step == 5 {
+        ctx.assert(store.get_list_number("request_result", 0, "inserted") == 64, "An empty chest should take a whole stack.")
+        step = 6
+        ctx.not_done()
+    } else if step == 6 {
+        chest: BlockEntity = level.get_block_entity(x + 1, y, z + 1).unwrap()
+        if chest.count_item_in_inventory(item(resource_location("minecraft:cobblestone")), 0) != 64 {
+            ctx.not_done()
+        } else {
+            # The partition does not filter extraction: cobblestone comes out even though poison
+            # (a second listed item) is what the bus is "for", and a request for dirt still reports 0.
+            _request(store, grid, "minecraft:cobblestone", 3, 1, _tag())
+            step = 7
+            ctx.not_done()
+        }
+    } else if step == 7 {
+        ctx.assert(store.get_list_number("request_result", 0, "extracted") == 3, "A listed item should extract.")
+        _request(store, grid, "minecraft:dirt", 64, 1, _tag())
+        step = 8
+        ctx.not_done()
+    } else if step == 8 {
+        ctx.assert(store.get_list_number("request_result", 0, "extracted") == 0, "An unlisted item is absent, so nothing extracts.")
+        # NO_ACCESS refuses both directions.
+        bus: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
+        bus.set_saved_number("bus_access_3", 0)
+        _request(store, grid, "minecraft:cobblestone", 1, 1, _tag())
+        step = 9
+        ctx.not_done()
+    } else if step == 9 {
+        ctx.assert(store.get_list_number("request_result", 0, "extracted") == 0, "A bus with no access should give nothing.")
+        _request(store, grid, "minecraft:cobblestone", 1, 0, _tag())
+        step = 10
+        ctx.not_done()
+    } else if step == 10 {
+        ctx.assert(store.get_list_number("request_result", 0, "inserted") == 0, "A bus with no access should take nothing.")
+        # Inverter: cobblestone is listed, so it is refused, and dirt is accepted.
+        bus: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
+        bus.set_saved_number("bus_access_3", 3)
+        bus.set_saved_number("bus_inverter_3", 1)
+        _request(store, grid, "minecraft:cobblestone", 1, 0, _tag())
+        step = 11
+        ctx.not_done()
+    } else if step == 11 {
+        ctx.assert(store.get_list_number("request_result", 0, "inserted") == 0, "An inverter should refuse a listed item.")
+        _request(store, grid, "minecraft:dirt", 1, 0, _tag())
+        step = 12
+        ctx.not_done()
+    } else if step == 12 {
+        ctx.assert(store.get_list_number("request_result", 0, "inserted") == 1, "An inverter should accept an unlisted item.")
+        step = 13
+        ctx.not_done()
+    } else {
+        chest: BlockEntity = level.get_block_entity(x + 1, y, z + 1).unwrap()
+        if chest.count_item_in_inventory(item(resource_location("minecraft:dirt")), 0) != 1 {
+            ctx.not_done()
+        } else {
+            ctx.assert(chest.count_item_in_inventory(item(resource_location("minecraft:cobblestone")), 0) == 61, "The refused cobblestone should stay in the chest.")
+        }
+    }
+}
+
+local _tag() number {
+    tag = tag + 1
+    return tag
+}
+
+# Writes one config slot of the bus, which the GUI would fill and the partition reads.
+local _config(bus: BlockEntity, side: number, slot: number, name: string) {
+    record: number = bus.append_saved_list_record("bus_config")
+    bus.set_saved_list_number("bus_config", record, "side", side)
+    bus.set_saved_list_number("bus_config", record, "slot", slot)
+    bus.set_saved_list_item("bus_config", record, item(resource_location(name)))
+    bus.set_saved_list_number("bus_config", record, "damage", 0)
+}
+
+local _part(ctx: TestTickContext, player: Player, level: Level, x: number, y: number, z: number, side: number, name: string) {
+    ctx.set_held_item(player, item(resource_location(name)))
+    ctx.use_block_face(level, x, y, z, side)
+}
+
+local _request(store: Store, id: string, name: string, count: number, extract: number, mark: number) {
+    at: number = store.list_append("request")
+    store.set_list_text("request", at, "grid", id)
+    store.set_list_item("request", at, "item", item(resource_location(name)))
+    store.set_list_number("request", at, "damage", 0)
+    store.set_list_number("request", at, "count", count)
+    store.set_list_number("request", at, "extract", extract)
+    store.set_list_number("request", at, "tag", mark)
+}
+
+local _bus_key(prefix: string, at: number, side: number) string {
+    key: string = String.concat(prefix, "/")
+    key = String.concat(key, String.from_number(at))
+    key = String.concat(key, "/")
+    return String.concat(key, String.from_number(side))
+}
+
+local _slot(store: Store, level: Level, x: number, y: number, z: number) number {
+    dim: string = level.dimension()
+    key: string = String.concat("node/", dim)
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    return store.get_number(key) - 1
+}
