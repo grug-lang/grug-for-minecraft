@@ -5596,6 +5596,38 @@ static union grug_value ItemStack_get_data(ARGS) {
     return stack_data_handle(a[0]._id);
 }
 REGISTER("ItemStack", "get_data", ItemStack_get_data);
+// TileEntityFurnace.getItemBurnTime's fuel table as 1.7.10 holds it, the version this mod targets.
+// A stack whose item is not here is not a fuel and answers 0. The damage is ignored because no
+// 1.7.10 fuel's burn time depends on it.
+struct furnace_fuel { const char* name; double ticks; };
+static const struct furnace_fuel furnace_fuels[] = {
+    {"minecraft:coal", 1600}, {"minecraft:charcoal", 1600}, {"minecraft:coal_block", 16000},
+    {"minecraft:planks", 300}, {"minecraft:log", 300}, {"minecraft:log2", 300},
+    {"minecraft:wooden_slab", 150}, {"minecraft:oak_stairs", 300}, {"minecraft:spruce_stairs", 300},
+    {"minecraft:birch_stairs", 300}, {"minecraft:jungle_stairs", 300},
+    {"minecraft:acacia_stairs", 300}, {"minecraft:dark_oak_stairs", 300},
+    {"minecraft:stick", 100}, {"minecraft:sapling", 100}, {"minecraft:crafting_table", 300},
+    {"minecraft:chest", 300}, {"minecraft:trapped_chest", 300}, {"minecraft:bookshelf", 300},
+    {"minecraft:ladder", 300}, {"minecraft:fence", 300}, {"minecraft:fence_gate", 300},
+    {"minecraft:trapdoor", 300}, {"minecraft:wooden_pressure_plate", 300},
+    {"minecraft:jukebox", 300}, {"minecraft:note_block", 300},
+    {"minecraft:wool", 100}, {"minecraft:carpet", 67}, {"minecraft:blaze_rod", 2400},
+    {"minecraft:lava_bucket", 1000}, {"minecraft:boat", 400}, {"minecraft:bowl", 100},
+    {"minecraft:deadbush", 100}, {"minecraft:tallgrass", 100},
+    {"minecraft:wooden_sword", 200}, {"minecraft:wooden_pickaxe", 200},
+    {"minecraft:wooden_axe", 200}, {"minecraft:wooden_shovel", 200}, {"minecraft:wooden_hoe", 200},
+    {"minecraft:sign", 200}, {"minecraft:wooden_door", 200}, {"minecraft:painting", 200},
+    {"minecraft:item_frame", 200},
+};
+static union grug_value ItemStack_get_burn_time(ARGS) {
+    UNUSED;
+    struct obj* st = get_obj(a[0]._id, K_ITEM_STACK);
+    const char* name = objs[st->val._id - 1].str;
+    for (size_t i = 0; i < sizeof furnace_fuels / sizeof *furnace_fuels; i++)
+        if (!strcmp(furnace_fuels[i].name, name)) return num(furnace_fuels[i].ticks);
+    return num(0);
+}
+REGISTER("ItemStack", "get_burn_time", ItemStack_get_burn_time);
 // The stack a slot holds, as a live handle: its item, damage and count, and its data, which is the
 // slot's own data. A slot whose stack has a count of 0 is the empty slot every version's isEmpty
 // reports, so it answers none, as get_item_in_slot does; a slot the inventory does not have is

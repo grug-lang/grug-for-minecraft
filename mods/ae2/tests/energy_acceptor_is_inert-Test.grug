@@ -1,0 +1,34 @@
+# TileEnergyAcceptor, from Applied Energistics 2 rv3-beta-6 (#2439). The acceptor holds no power: its
+# internal max is 0, its idle draw is 0, and it funnels anything handed to it into the grid. With no
+# external energy integration in the port there is nothing to hand it, so this test pins what the
+# block still does: it joins a controller's grid, declares itself a power receiver with no room, and
+# neither stores nor draws power.
+step: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    store: Store = ctx.get_store()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_controller")
+        level.place_block(x, y, z + 1, "grug:me_energy_acceptor")
+        step = 1
+        ctx.not_done()
+    } else if step == 1 {
+        acceptor: BlockEntity = level.get_block_entity(x, y, z + 1).unwrap()
+        slot: number = acceptor.get_saved_number("node_slot") - 1
+        ctx.assert(String.length(store.get_list_text("nodes", slot, "grid")) > 0, "The acceptor should join the controller's grid.")
+        ctx.assert(store.get_number(String.concat("idle/", String.from_number(slot))) == 0.0, "The acceptor should have no idle draw.")
+        ctx.assert(acceptor.is_power_receiver(), "The acceptor should declare itself a power receiver.")
+        ctx.assert(acceptor.receive_energy(100.0) == 0.0, "The acceptor should have no room for power.")
+        step = 2
+        ctx.not_done()
+    } else {
+        acceptor: BlockEntity = level.get_block_entity(x, y, z + 1).unwrap()
+        ctx.assert(acceptor.get_energy_stored() == 0.0, "The acceptor should store no power.")
+    }
+}

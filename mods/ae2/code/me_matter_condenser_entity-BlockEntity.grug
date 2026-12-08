@@ -1,0 +1,116 @@
+# The Matter Condenser (#2439), a TileCondenser. It is not a grid node: it holds no channel and no
+# power of its own, and an item put in its input slot 0 is turned into stored power at once, one unit
+# per item. Slot 2 is a storage component whose 8-bytes-per-byte capacity caps stored power, slot 1
+# is the output, and the output mode is TRASH (0), MATTER_BALLS (1) or SINGULARITY (2). The mode is
+# set through the reference's GUI, which is out of scope, so a port player cannot change it yet; the
+# saved number and a test can, which is recorded as a deviation.
+export init(ctx: BlockEntityInitContext) {
+    if me.get_saved_number("initialised") == 0 {
+        me.set_saved_number("mode", 0.0)
+        me.set_saved_number("initialised", 1.0)
+    }
+    me.set_saved_number("stored_power", _clamp(me.get_saved_number("stored_power")))
+}
+
+# onChangeInventory's input arm: an item in slot 0 adds its stack size to stored power and the slot is
+# cleared. The host writes an inventory slot directly, so the agent polls it here instead of relying on
+# the reference's setInventorySlotContents hook. addPower clamps stored power to the storage
+# component's capacity and then spends it on outputs while one fits.
+export tick() {
+    count: number = me.get_item_count_in_slot(0)
+    if count > 0 {
+        me.take_item_from_slot(0, count)
+        _add_power(count)
+    }
+}
+
+# TileCondenser.addPower. The output loop stops when the output slot cannot take another item, so
+# stored power stays over the threshold until the player empties the slot.
+local _add_power(raw: number) {
+    stored: number = _clamp(me.get_saved_number("stored_power") + raw)
+    mode: number = me.get_saved_number("mode")
+    required: number = _required(mode)
+    while required > 0 and required <= stored and _can_add_output(mode) {
+        stored = stored - required
+        _add_output(mode)
+    }
+    me.set_saved_number("stored_power", _clamp(stored))
+}
+
+# getStorage: a storage component in slot 2 holds 1024 bytes a kilobyte and the condenser keeps 8
+# stored power per byte, so a 1k component caps it at 8192.
+local _clamp(power: number) number {
+    storage: number = _storage()
+    if power < 0.0 {
+        return 0.0
+    }
+    if power > storage {
+        return storage
+    }
+    return power
+}
+
+local _storage() number {
+    item_opt: Option[Item] = me.get_item_in_slot(2)
+    if not item_opt.has() {
+        return 0.0
+    }
+    kb: number = _component_kb(item_opt.unwrap())
+    return kb * 1024.0 * 8.0
+}
+
+local _component_kb(item: Item) number {
+    if equals(item, item(resource_location("grug:me_1k_me_storage_component"))) {
+        return 1.0
+    }
+    if equals(item, item(resource_location("grug:me_4k_me_storage_component"))) {
+        return 4.0
+    }
+    if equals(item, item(resource_location("grug:me_16k_me_storage_component"))) {
+        return 16.0
+    }
+    if equals(item, item(resource_location("grug:me_64k_me_storage_component"))) {
+        return 64.0
+    }
+    return 0.0
+}
+
+local _required(mode: number) number {
+    if mode == 1.0 {
+        return 256.0
+    }
+    if mode == 2.0 {
+        return 256000.0
+    }
+    return 0.0
+}
+
+# canAddOutput: the output slot is empty, or holds the same item with room under the 64 stack limit.
+local _can_add_output(mode: number) bool {
+    if mode == 0.0 {
+        return false
+    }
+    item_opt: Option[Item] = me.get_item_in_slot(1)
+    if not item_opt.has() {
+        return true
+    }
+    if me.get_item_count_in_slot(1) >= 64 {
+        return false
+    }
+    return equals(item_opt.unwrap(), _output(mode))
+}
+
+local _add_output(mode: number) {
+    if me.get_item_in_slot(1).has() {
+        me.set_item_in_slot(1, _output(mode), me.get_item_count_in_slot(1) + 1)
+    } else {
+        me.set_item_in_slot(1, _output(mode), 1)
+    }
+}
+
+local _output(mode: number) Item {
+    if mode == 2.0 {
+        return item(resource_location("grug:me_singularity"))
+    }
+    return item(resource_location("grug:me_matter_ball"))
+}

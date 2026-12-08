@@ -47,7 +47,13 @@
 # power when it could pay its nodes' idle draw, and the public power state turns true once that has
 # held for more than 30 ticks and false at once (publicPowerState). Energy cells publish their
 # stored power and the creative cell publishes the reference's Long.MAX_VALUE / 10000; injecting
-# power into a cell is not modelled yet, so only the drain moves it.
+# power into a cell is not modelled yet, so only the drain moves it. A machine that buffers power
+# publishes the room its buffer has left as a draw and the grid fills it after the idle draw; the
+# machine adds the fill on its own next tick, as a cell takes its spend, so the protocol keeps the
+# root's one-tick lag and the host's whole-number energy entries.
+# The vibration chamber and the energy acceptor inject power instead: the chamber writes the power
+# its burnt fuel made into the grid's "extra", and the acceptor has no external integration in the
+# port yet, so it only joins the grid with a zero buffer.
 # The drive and the chest publish each installed storage cell's item data into the store: the cell's
 # capacity in kilobytes and its contents as a list of records, one per item and damage, holding the
 # item, the damage and the count, which is the reference's storedItems/storedItemCount NBT. The root
@@ -727,29 +733,38 @@ local _energy(store: Store, now: number) {
 
 local _energy_grid(store: Store, id: string, key: string) {
     # A node's previous drain is spent by the node itself on its next tick, so this tick starts from
-    # none: a spend left on a node that unloaded for a while must not be taken twice.
+    # none: a spend left on a node that unloaded for a while must not be taken twice. A machine's
+    # fill from last tick is likewise spent when its own tick applies it, so the row starts empty
+    # and an unloaded machine does not take a stale fill when it comes back.
     index: number = 0
     nodes: number = store.list_size("nodes")
     while index < nodes {
         if store.get_list_number("nodes", index, "alive") != 0 and store.get_list_number("nodes", index, "loaded") != 0 and store.get_list_text("nodes", index, "grid") == id {
             store.set_number(_spend_key(index), 0.0)
+            store.set_number(_fill_key(index), 0.0)
         }
         index = index + 1
     }
     extra: number = store.get_list_number(key, 0, "extra")
     idle: number = 0
     cells: number = 0
+    draws: number = 0
     node: number = 0
     count: number = store.list_size("nodes")
     while node < count {
         if store.get_list_number("nodes", node, "alive") != 0 and store.get_list_number("nodes", node, "loaded") != 0 and store.get_list_text("nodes", node, "grid") == id {
             idle = idle + store.get_number(_idle_key(node))
             cells = cells + store.get_number(_power_key(node))
+            # A machine publishes the room its own buffer has left as a draw, which is the
+            # reference's getFunnelPowerDemand: the grid pays it the way it pays a requester, and
+            # the machine adds the fill to its buffer on its next tick because the root cannot
+            # reach a block entity. Energy that does not fit a machine is not moved at all.
+            draws = draws + store.get_number(_draw_key(node))
         }
         node = node + 1
     }
     usage: number = store.get_list_number(key, 0, "channel_power_usage")
-    demand: number = idle + usage
+    demand: number = idle + usage + draws
     stored: number = extra + cells
     drained: number = demand
     if stored < drained {
@@ -774,6 +789,29 @@ local _energy_grid(store: Store, id: string, key: string) {
                 take: number = Math.min(power, left)
                 store.set_number(_spend_key(node), take)
                 left = left - take
+            }
+        }
+        node = node + 1
+    }
+    # The idle draw and the channel power come before the machines, so a grid that cannot pay its
+    # own running cost fills no machine. What is left is handed to the machines in slot order, which
+    # is the order the reference added its requesters in, rounded down because the host's energy
+    # entry takes whole numbers only.
+    budget: number = drained - idle - usage
+    if budget < 0 {
+        budget = 0
+    }
+    budget = Math.floor(budget)
+    node = 0
+    while node < count and budget > 0 {
+        if store.get_list_number("nodes", node, "alive") != 0 and store.get_list_number("nodes", node, "loaded") != 0 and store.get_list_text("nodes", node, "grid") == id {
+            draw: number = store.get_number(_draw_key(node))
+            if draw > 0 {
+                give: number = Math.floor(Math.min(draw, budget))
+                if give > 0 {
+                    store.set_number(_fill_key(node), give)
+                    budget = budget - give
+                }
             }
         }
         node = node + 1
@@ -1228,6 +1266,14 @@ local _power_key(node: number) string {
 
 local _spend_key(node: number) string {
     return String.concat("spend/", String.from_number(node))
+}
+
+local _draw_key(node: number) string {
+    return String.concat("draw/", String.from_number(node))
+}
+
+local _fill_key(node: number) string {
+    return String.concat("fill/", String.from_number(node))
 }
 
 local _priority_key(node: number) string {

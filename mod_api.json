@@ -2527,6 +2527,12 @@
 		"ItemStack": {
 			"description": "An item stack: an item, its damage and its count, as a slot, a saved record or a dropped item holds them. Its methods reach the data the stack carries beside those three, which is where a storage cell keeps its contents, an encoded pattern keeps its recipe and any modded item keeps its tag. A stack the host made with item_stack holds its own data for as long as the script keeps the stack; a stack a slot answers through BlockEntity.get_item_stack_in_slot shares the data of the stack in that slot.",
 			"methods": {
+				"get_burn_time": {
+					"description": "How many ticks the game's own furnace would burn this item for, read from the loader's fuel table, or 0 for an item that is not a fuel. The stack is not changed: a machine that burns fuel asks this and then takes one item from its slot, which is what the reference's TileVibrationChamber does with its fuel. A loader whose fuel table is keyed by item and damage is looked up the way that loader's furnace looks the stack up.",
+					"return_type": {
+						"name": "number"
+					}
+				},
 				"get_data": {
 					"description": "The data this stack carries, as a Store: the same numbered rows and lists of records get_store answers for a mod, so a cell's contents or an item's tag are written and read with the Store methods. The data belongs to the stack, not to the mod, and it moves only as far as the stack itself does, so a cell lifted out of a drive keeps what it held. An item with data is still keyed by its item and damage alone in the host's inventories, so two stacks that differ only in their data collide until the item key takes the data in, which #967 tracks.",
 					"return_type": {

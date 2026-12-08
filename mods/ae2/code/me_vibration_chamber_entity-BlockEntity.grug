@@ -1,0 +1,190 @@
+# The node a Vibration Chamber (#2439) registers with the ME network. TileVibrationChamber is an
+# AENetworkInvTile, so the node needs no channel and carries eight; it stores no power of its own and
+# burns fuel to inject 5 AE a tick. The reference connects it on every side (AENetworkInvTile's
+# default), which the port keeps. The node claims a slot in the store's node table on its first init,
+# writes its facts to that record and marks the graph dirty, so the root rebuilds the component the
+# chamber joined. The slot is a saved number on the block entity, so a chunk load rewrites the same
+# record instead of taking a second one.
+export init(ctx: BlockEntityInitContext) {
+    if me.get_saved_number("initialised") == 0 {
+        me.set_saved_number("burn_speed", 100.0)
+        me.set_saved_number("initialised", 1.0)
+    }
+    _register()
+}
+
+# TileVibrationChamber.Tick_TileVibrationChamber. Its tick rate modulation is the reference's way of
+# burning faster when the grid has room for more power: the chamber starts at burnSpeed 100 and adds
+# one a tick while the grid takes all the power it makes, clamped to 20..200, and dilation is
+# burnSpeed / 100. The port's grid takes any power (its own extra has no cap), so the overflow arm
+# never slows it, which is recorded as a deviation. burnTime, maxBurnTime and burnSpeed are saved, as
+# the reference saves them.
+export tick() {
+    store: Store = me.get_store()
+    slot: number = _node_ready(store)
+    if slot < 0 {
+        return
+    }
+    store.set_number(_idle_key(slot), 0.0)
+    burn: number = me.get_saved_number("burn_time")
+    if burn <= 0.0 {
+        _eat_fuel()
+        burn = me.get_saved_number("burn_time")
+        if burn <= 0.0 {
+            me.set_saved_number("burn_speed", 100.0)
+            return
+        }
+    }
+    speed: number = _clamp(me.get_saved_number("burn_speed"))
+    me.set_saved_number("burn_speed", speed)
+    passed: number = speed / 100.0
+    burn = burn - passed
+    if burn < 0.0 {
+        passed = passed + burn
+        burn = 0.0
+    }
+    me.set_saved_number("burn_time", burn)
+    if _inject(store, slot, passed * 5.0) {
+        me.set_saved_number("burn_speed", _clamp(speed + 1.0))
+    } else {
+        me.set_saved_number("burn_speed", _clamp(speed - 1.0))
+    }
+}
+
+# eatFuel: the fuel in slot 0 becomes burnTime, maxBurnTime is set to the new burnTime and one item
+# is used. The reference also leaves a fuel's container item (a lava bucket's bucket) behind; the
+# port's take_item_from_slot does not place one, so that is a deviation.
+local _eat_fuel() {
+    stack_opt: Option[ItemStack] = me.get_item_stack_in_slot(0)
+    if not stack_opt.has() {
+        return
+    }
+    ticks: number = stack_opt.unwrap().get_burn_time()
+    if ticks <= 0.0 or me.get_item_count_in_slot(0) <= 0 {
+        return
+    }
+    me.take_item_from_slot(0, 1)
+    burn: number = me.get_saved_number("burn_time") + ticks
+    me.set_saved_number("burn_time", burn)
+    me.set_saved_number("max_burn_time", burn)
+}
+
+# The grid's own per-tick buffer, where the reference's injectPower puts power the grid has no cell
+# to keep. Answers whether the chamber had a grid to inject into, because the reference's
+# GridAccessException arm makes no power and slows the burn speed instead.
+local _inject(store: Store, slot: number, power: number) bool {
+    if power <= 0.0 {
+        return false
+    }
+    grid: string = store.get_list_text("nodes", slot, "grid")
+    if String.length(grid) == 0 {
+        return false
+    }
+    key: string = String.concat("grid/", grid)
+    store.set_list_number(key, 0, "extra", store.get_list_number(key, 0, "extra") + power)
+    return true
+}
+
+local _clamp(speed: number) number {
+    if speed < 20.0 {
+        return 20.0
+    }
+    if speed > 200.0 {
+        return 200.0
+    }
+    return speed
+}
+
+# The node's slot when the world still answers at its position, or -1 when it does not, with the
+# loaded flag and the beat the root reads. A node that comes back marks the graph dirty.
+local _node_ready(store: Store) number {
+    pos: BlockPos = me.block_pos()
+    centre: Vec3 = pos.center()
+    x: number = Math.floor(centre.x())
+    y: number = Math.floor(centre.y())
+    z: number = Math.floor(centre.z())
+    present: Option[BlockEntity] = me.level().get_block_entity(x, y, z)
+    if not present.has() {
+        return -1
+    }
+    slot: number = me.get_saved_number("node_slot") - 1
+    if slot < 0 {
+        return -1
+    }
+    if store.get_list_number("nodes", slot, "loaded") == 0 {
+        store.set_number("dirty", 1)
+    }
+    store.set_list_number("nodes", slot, "loaded", 1)
+    store.set_number(_beat_key(slot), store.get_number("tick_no") + 1)
+    return slot
+}
+
+local _beat_key(slot: number) string {
+    return String.concat("beat/", String.from_number(slot))
+}
+
+local _idle_key(slot: number) string {
+    return String.concat("idle/", String.from_number(slot))
+}
+
+local _register() {
+    store: Store = me.get_store()
+    pos: BlockPos = me.block_pos()
+    centre: Vec3 = pos.center()
+    x: number = Math.floor(centre.x())
+    y: number = Math.floor(centre.y())
+    z: number = Math.floor(centre.z())
+    dim: string = me.level().dimension()
+    slot_plus_one: number = me.get_saved_number("node_slot")
+    slot: number = slot_plus_one - 1
+    if slot_plus_one == 0 {
+        slot = _claim_slot(store)
+        me.set_saved_number("node_slot", slot + 1)
+    }
+    store.set_list_number("nodes", slot, "alive", 1)
+    store.set_list_number("nodes", slot, "x", x)
+    store.set_list_number("nodes", slot, "y", y)
+    store.set_list_number("nodes", slot, "z", z)
+    store.set_list_text("nodes", slot, "dim", dim)
+    store.set_list_number("nodes", slot, "controller", 0)
+    store.set_list_number("nodes", slot, "require", 0)
+    store.set_list_number("nodes", slot, "colour", 16)
+    store.set_list_number("nodes", slot, "max_channels", 8)
+    store.set_list_number("nodes", slot, "sides", 63)
+    store.set_list_number("nodes", slot, "channels", 0)
+    store.set_list_number("nodes", slot, "active", 0)
+    store.set_number(_at_key(dim, x, y, z), slot + 1)
+    store.set_number("dirty", 1)
+}
+
+local _claim_slot(store: Store) number {
+    index: number = 0
+    count: number = store.list_size("nodes")
+    while index < count {
+        if store.get_list_number("nodes", index, "alive") == 0 {
+            return index
+        }
+        index = index + 1
+    }
+    slot: number = store.get_number("next_node")
+    store.set_number("next_node", slot + 1)
+    _grow(store, slot)
+    return slot
+}
+
+local _grow(store: Store, slot: number) {
+    while store.list_size("nodes") <= slot {
+        store.list_append("nodes")
+    }
+}
+
+local _at_key(dim: string, x: number, y: number, z: number) string {
+    key: string = String.concat("node/", dim)
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    return key
+}
