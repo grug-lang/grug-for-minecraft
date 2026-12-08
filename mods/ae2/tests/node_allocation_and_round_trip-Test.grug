@@ -1,0 +1,136 @@
+# The node slot allocator, read directly rather than through the channels it happens to produce
+# (#2513), from Applied Energistics 2 rv3-beta-6 (#2439). Two drives joined by a cable form one grid,
+# and each block entity claims its own slot in the store's node table on init: the drives take
+# different slots and the table holds exactly the three records the three nodes placed. A save and
+# load of a drive keeps the slot it saved and the record that slot names, so a reloaded node rewrites
+# its record instead of taking a second one beside it. Breaking the cable leaves its record dead and
+# its position row gone, and the next cable placed claims that dead record rather than growing the
+# table, which is what keeps the table bounded over a save. A node whose chunk unloads and loads
+# again keeps its one record and its saved slot.
+step: number = 0
+cable_slot: number = -1
+tries: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    store: Store = ctx.get_store()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_drive")
+        level.place_block(x + 1, y, z, "grug:me_glass_cable_white")
+        level.place_block(x + 2, y, z, "grug:me_drive")
+        step = 1
+        ctx.not_done()
+    } else if step == 1 {
+        first: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+        second: BlockEntity = level.get_block_entity(x + 2, y, z).unwrap()
+        first_slot: number = first.get_saved_number("node_slot") - 1
+        second_slot: number = second.get_saved_number("node_slot") - 1
+        cable_slot = _slot(store, level, x + 1, y, z)
+        ctx.assert(first_slot >= 0 and second_slot >= 0, "A placed drive should save a node slot.")
+        ctx.assert(first_slot != second_slot, "Two drives in one grid should claim different node slots.")
+        ctx.assert(first_slot != cable_slot and second_slot != cable_slot, "The cable between them should claim a slot of its own.")
+        ctx.assert(store.list_size("nodes") == 3, "Three placed nodes should leave exactly three node records.")
+        _record(ctx, store, level, first_slot, x, y, z)
+        _record(ctx, store, level, second_slot, x + 2, y, z)
+        _record(ctx, store, level, cable_slot, x + 1, y, z)
+        # The grid the three formed is one, so the allocator did not split them by slot.
+        ctx.assert(store.get_list_text("nodes", first_slot, "grid") == store.get_list_text("nodes", cable_slot, "grid"), "The drives should share the cable's grid.")
+        ctx.assert(store.get_list_text("nodes", second_slot, "grid") == store.get_list_text("nodes", cable_slot, "grid"), "Both drives should share the cable's grid.")
+
+        ctx.round_trip_nbt(first)
+        ctx.assert(first.get_saved_number("node_slot") - 1 == first_slot, "A reloaded drive should keep the node slot it saved.")
+        _record(ctx, store, level, first_slot, x, y, z)
+        ctx.assert(store.list_size("nodes") == 3, "A reloaded drive should not add a node record.")
+        step = 2
+        ctx.not_done()
+    } else if step == 2 {
+        ctx.break_block(level, x + 1, y, z)
+        step = 3
+        ctx.not_done()
+    } else if step == 3 {
+        ctx.assert(store.get_list_number("nodes", cable_slot, "alive") == 0, "A broken cable should leave its node record dead.")
+        ctx.assert(store.get_number(_at_key(store, level, x + 1, y, z)) == 0, "A broken cable should remove its position row.")
+        ctx.assert(store.list_size("nodes") == 3, "Breaking a node should not remove its record.")
+        level.place_block(x + 1, y, z, "grug:me_glass_cable_white")
+        ctx.assert(level.get_block_entity(x + 1, y, z).has(), "A placed cable should have a block entity.")
+        step = 4
+        ctx.not_done()
+    } else if step == 4 {
+        placed: number = _slot(store, level, x + 1, y, z)
+        ctx.assert(placed == cable_slot, "A node placed after a break should reuse the dead record.")
+        ctx.assert(store.list_size("nodes") == 3, "Reusing a dead record should not grow the node table.")
+        # The root joins a new node to its grid on its own tick, which can take more than one tick,
+        # so wait for the record to name a grid before reading it, and fail rather than wait forever.
+        if String.length(store.get_list_text("nodes", cable_slot, "grid")) == 0 {
+            tries = tries + 1
+            ctx.assert(tries < 20, "A placed cable should join its neighbours' grid.")
+            ctx.not_done()
+            return
+        }
+        _record(ctx, store, level, placed, x + 1, y, z)
+        step = 5
+        ctx.not_done()
+    } else if step == 5 {
+        ctx.set_block_entity_unloaded(level, x + 1, y, z, true)
+        step = 6
+        ctx.not_done()
+    } else if step == 6 {
+        if store.get_list_number("nodes", cable_slot, "loaded") != 0 {
+            ctx.not_done()
+            return
+        }
+        # An unloaded node keeps its one record and its position row while its grid lets it go.
+        ctx.assert(store.get_list_number("nodes", cable_slot, "alive") == 1, "An unloaded node should keep its record alive.")
+        ctx.assert(store.list_size("nodes") == 3, "An unloaded node should keep one record.")
+        ctx.assert(_slot(store, level, x + 1, y, z) == cable_slot, "An unloaded node's position row should still resolve to its slot.")
+        ctx.set_block_entity_unloaded(level, x + 1, y, z, false)
+        step = 7
+        ctx.not_done()
+    } else if step == 7 {
+        if store.get_list_number("nodes", cable_slot, "loaded") == 0 or String.length(store.get_list_text("nodes", cable_slot, "grid")) == 0 {
+            ctx.not_done()
+            return
+        }
+        rejoined: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
+        ctx.assert(rejoined.get_saved_number("node_slot") - 1 == cable_slot, "A rejoining cable should keep its saved slot.")
+        ctx.assert(store.list_size("nodes") == 3, "A rejoining node should keep one record, not two.")
+        _record(ctx, store, level, cable_slot, x + 1, y, z)
+        ctx.assert(_slot(store, level, x + 1, y, z) == cable_slot, "A rejoining cable's position row should resolve to its one record.")
+        ctx.assert(store.get_list_text("nodes", cable_slot, "grid") == _grid(store, level, x, y, z), "The rejoined cable should share the first drive's grid.")
+    }
+}
+
+# One node record, asserted to be a live record of that position in this dimension.
+local _record(ctx: TestTickContext, store: Store, level: Level, slot: number, x: number, y: number, z: number) {
+    ctx.assert(store.get_list_number("nodes", slot, "alive") == 1, "A placed node's record should be alive.")
+    ctx.assert(store.get_list_number("nodes", slot, "x") == x, "The node record should name its x.")
+    ctx.assert(store.get_list_number("nodes", slot, "y") == y, "The node record should name its y.")
+    ctx.assert(store.get_list_number("nodes", slot, "z") == z, "The node record should name its z.")
+    ctx.assert(store.get_list_text("nodes", slot, "dim") == level.dimension(), "The node record should name its dimension.")
+    ctx.assert(String.length(store.get_list_text("nodes", slot, "grid")) > 0, "A live node should name the grid it joined.")
+}
+
+# The node slot at a position: the position row holds the slot plus one.
+local _slot(store: Store, level: Level, x: number, y: number, z: number) number {
+    return store.get_number(_at_key(store, level, x, y, z)) - 1
+}
+
+local _grid(store: Store, level: Level, x: number, y: number, z: number) string {
+    return store.get_list_text("nodes", _slot(store, level, x, y, z), "grid")
+}
+
+local _at_key(store: Store, level: Level, x: number, y: number, z: number) string {
+    key: string = String.concat("node/", level.dimension())
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    return key
+}
