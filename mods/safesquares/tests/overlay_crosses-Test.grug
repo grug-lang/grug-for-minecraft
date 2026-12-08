@@ -24,14 +24,22 @@
 # The platform's light is a change of 169 blocks, and 1.2.5's incremental light keeps propagating it
 # long after the two probe squares read right, so the light phase keeps the 3000-tick bound its
 # siblings overlay_unmarked and overlay_scan_clock take for the same settle. The waits after it are
-# bounded by their own phase instead of sharing that total, so a red names the phase that hung: the
-# settle waits on world_settled, which is answered from the client's frames and wants two idle ones
-# after the last busy frame, and the frame wait takes the 200 ticks overlay_unmarked bounds the same
-# kind of wait with. The budget in init is the sum of those bounds plus the ticks that place, press
-# and capture, not one figure a later wait borrows from.
+# bounded by their own phase instead of sharing that total, so a red names the phase that hung.
+
+# The settle waits on world_settled, which is answered from the client's frames and wants two idle
+# ones after the last busy frame, and it is bounded by wall time rather than by ticks: the runner
+# fires the first test of a narrowed run 6 ms after the player loads, while the client's chunks and
+# light are still arriving, and 200 ticks of that cold client were 1.83 s, about 110 ticks a second,
+# so a tick bound fires while the settle is still reachable (#2465). The bound is 20 s from the
+# moment this phase starts, a tenfold margin on that run, and short of the smallest loader run
+# timeout. The frame wait after the press stays at the 200 ticks overlay_unmarked bounds the same
+# kind of wait with: the settle has just seen the client draw idle frames before the press, so that
+# wait has none of the cold client's exposure. The budget in init is a net over the waits still
+# bounded in ticks, not their sum, because the settle's own bound is now wall time.
 state: number = 0
 waited: number = 0
 light_at: number = 0
+settle_start_ms: number = 0
 settle_waited: number = 0
 drawn_waited: number = 0
 settled_ticks: number = 0
@@ -45,9 +53,12 @@ clock_at: number = 0
 rd: number = 0
 safe: number = 0
 
-# The 40 ticks of clock wait, the light phase's 3000, the settle's 200 plus its five settled ticks
-# and the frame wait's 200 come to 3445 ticks, with the ticks that place the platform, press and
-# capture: 3500. Each of those waits asserts its own bound first, so this only has to cover them.
+# The light phase's 3000 ticks and the frame wait's 200, with the ticks that place the platform,
+# press and capture, come to well under 3500, so this keeps a net over every wait still bounded in
+# ticks. The settle's bound is wall time (#2465), so this is not the sum of the bounds: 20 s at the
+# failing run's ~110 ticks a second is about 2200 ticks, which this net also covers when the light
+# phase did not use much of its own, and a light phase near 3000 shares it. Each tick-bounded wait
+# still asserts its own bound first, so this only has to be the net behind them.
 export init(ctx: TestInitContext) {
     ctx.set_max_ticks(3500)
 }
@@ -150,6 +161,7 @@ export tick(ctx: TestTickContext) {
         # One line that names the phase lengths if this test goes red: the light phase took
         # waited - light_at ticks, which is what the settle and the frame wait do not have to share.
         print3("overlay_crosses: the settle begins at tick", waited, waited - light_at)
+        settle_start_ms = ctx.elapsed_millis()
         state = 4
         ctx.not_done()
         return
@@ -159,7 +171,13 @@ export tick(ctx: TestTickContext) {
         if not ctx.world_settled() {
             settled_ticks = 0
             settle_waited = settle_waited + 1
-            ctx.assert(settle_waited < 200, "Wait 6: the client should settle after the platform's light.")
+            # The wall bound and not the tick count is what decides: on a cold client a tick is
+            # about 9 ms of game time, so the ticks this wait spent are a few seconds of wall time.
+            # The message carries both counts beside the phase's own print3 line above, so a red
+            # says whether the settle was cold (few ticks, many seconds) or stuck.
+            if ctx.elapsed_millis() - settle_start_ms >= 20000 {
+                ctx.assert(false, _settle_late(settle_waited, ctx.elapsed_millis() - settle_start_ms))
+            }
             ctx.not_done()
             return
         }
@@ -185,6 +203,13 @@ export tick(ctx: TestTickContext) {
     # The overlay is one entity for the whole run: L turns it off again, or its crosses would sit in
     # every later test's captures.
     ctx.press_world_key(76, false)
+}
+
+# The message of the settle's wall bound, naming the ticks and the wall time the wait spent: `+`
+# does not join strings, and the ticks are not the bound, so a reader needs both to tell a cold
+# client (few ticks, many seconds) from a settle that is stuck.
+local _settle_late(ticks: number, millis: number) string {
+    return String.concat(String.concat("Wait 6: the client should settle after the platform's light (", String.from_number(ticks)), String.concat(" ticks, ", String.concat(String.from_number(millis), " ms)")))
 }
 
 # Whether the scan the overlay makes keeps every square of the platform at the safe level it marks.
