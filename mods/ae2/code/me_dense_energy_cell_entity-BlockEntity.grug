@@ -22,7 +22,65 @@ export render(ctx: RenderContext) {
 # number here because the host exposes no block metadata. The power the grid moves is the energy
 # milestone's, so for now only a test or a save changes it.
 export tick() {
+    store: Store = me.get_store()
+    slot: number = _node_ready(store)
+    if slot < 0 {
+        return
+    }
+    _spend(store, slot)
     _update(_max_power())
+    store.set_number(_idle_key(slot), 0.0)
+    store.set_number(_power_key(slot), me.get_saved_number("internalCurrentPower"))
+}
+
+# The node beats, takes the drain the root wrote last tick and publishes its stored power. A root
+# tick cannot reach a block entity, so the grid pays an energy cell by writing "spend/<slot>" and the
+# cell subtracts it here, before it publishes. The beat and the loaded flag are what the root reads
+# to tell a ticking node from an unloaded one.
+local _node_ready(store: Store) number {
+    pos: BlockPos = me.block_pos()
+    centre: Vec3 = pos.center()
+    x: number = Math.floor(centre.x())
+    y: number = Math.floor(centre.y())
+    z: number = Math.floor(centre.z())
+    present: Option[BlockEntity] = me.level().get_block_entity(x, y, z)
+    if not present.has() {
+        return -1
+    }
+    slot: number = me.get_saved_number("node_slot") - 1
+    if slot < 0 {
+        return -1
+    }
+    if store.get_list_number("nodes", slot, "loaded") == 0 {
+        store.set_number("dirty", 1)
+    }
+    store.set_list_number("nodes", slot, "loaded", 1)
+    store.set_number(_beat_key(slot), store.get_number("tick_no") + 1)
+    return slot
+}
+
+local _spend(store: Store, slot: number) {
+    spent: number = store.get_number(_spend_key(slot))
+    if spent > 0 {
+        me.set_saved_number("internalCurrentPower", me.get_saved_number("internalCurrentPower") - spent)
+        store.set_number(_spend_key(slot), 0.0)
+    }
+}
+
+local _beat_key(slot: number) string {
+    return String.concat("beat/", String.from_number(slot))
+}
+
+local _idle_key(slot: number) string {
+    return String.concat("idle/", String.from_number(slot))
+}
+
+local _power_key(slot: number) string {
+    return String.concat("power/", String.from_number(slot))
+}
+
+local _spend_key(slot: number) string {
+    return String.concat("spend/", String.from_number(slot))
 }
 
 local _max_power() number {

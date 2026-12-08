@@ -22,6 +22,54 @@ export render(ctx: RenderContext) {
     _draw(ctx)
 }
 
+# A node beats once per tick so the root can tell a node that is ticking from one whose chunk has
+# unloaded. A node whose world no longer answers at its position, which is an unloaded chunk in the
+# game and a position the toy world hides, stays silent, and the root drops it from the graph until
+# it answers again and marks the graph dirty. The beat is the tick the root is about to run: block
+# entities tick before the root, so the root's own count for this tick is one more than its stored
+# one. A cable draws no idle power.
+export tick() {
+    store: Store = me.get_store()
+    slot: number = _node_ready(store)
+    if slot < 0 {
+        return
+    }
+    store.set_number(_idle_key(slot), 0.0)
+}
+
+# The node's slot when the world still answers at its position, or -1 when it does not. The loaded
+# flag is set for the root, and a node that comes back after being dropped marks the graph dirty so
+# the root puts it back on the network.
+local _node_ready(store: Store) number {
+    pos: BlockPos = me.block_pos()
+    centre: Vec3 = pos.center()
+    x: number = Math.floor(centre.x())
+    y: number = Math.floor(centre.y())
+    z: number = Math.floor(centre.z())
+    present: Option[BlockEntity] = me.level().get_block_entity(x, y, z)
+    if not present.has() {
+        return -1
+    }
+    slot: number = me.get_saved_number("node_slot") - 1
+    if slot < 0 {
+        return -1
+    }
+    if store.get_list_number("nodes", slot, "loaded") == 0 {
+        store.set_number("dirty", 1)
+    }
+    store.set_list_number("nodes", slot, "loaded", 1)
+    store.set_number(_beat_key(slot), store.get_number("tick_no") + 1)
+    return slot
+}
+
+local _beat_key(slot: number) string {
+    return String.concat("beat/", String.from_number(slot))
+}
+
+local _idle_key(slot: number) string {
+    return String.concat("idle/", String.from_number(slot))
+}
+
 local _register() {
     store: Store = me.get_store()
     pos: BlockPos = me.block_pos()
