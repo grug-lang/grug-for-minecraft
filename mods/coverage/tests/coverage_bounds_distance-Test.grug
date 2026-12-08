@@ -22,6 +22,9 @@
 # The wall stands above the cleared test area, so the test removes it before it ends. A dedicated
 # server draws no frame, and the other loaders never gate this pass, so this runs on 1.20.6's
 # client alone.
+# The test saves start just after dawn, where the rising sun changes a lit wall's brightness over a
+# few hundred ticks, so the clock is pinned to noon before the room is built, which holds the
+# darkness at 0 for about 5000 ticks. See mining_pipe_placed-Test.grug.
 
 frame_block: Option[BlockEntity] = Option.new()
 
@@ -48,15 +51,21 @@ attempts: number = 0
 # The runner tick the mode was saved on.
 saved_tick: number = 0
 
+# The runner ticks since the clock jumped to noon, so the room is built from the new hour's light.
+clock_ticks: number = 0
+
+# Whether the room and the block are placed.
+set_up: bool = false
+
 # The origin the room and the far wall are built around, kept so the wall can be removed.
 x: number = 0.0
 y: number = 0.0
 z: number = 0.0
 
 export init(ctx: TestInitContext) {
-    # The room and its settle, the move and a second settle, the wall's proving and stability
-    # probes twenty ticks apart, the box's retries thirty ticks apart, and the wall's removal pass
-    # the default 200.
+    # The clock's 40 ticks, the room and its settle, the move and a second settle, the wall's
+    # proving and stability probes twenty ticks apart, the box's retries thirty ticks apart, and
+    # the wall's removal pass the default 200.
     ctx.set_max_ticks(2400)
 }
 
@@ -65,7 +74,23 @@ export tick(ctx: TestTickContext) {
         if me.loader_name() != "1.20.6-forge" or me.on_dedicated_server() {
             return
         }
+        # Noon holds the darkness at 0 for about 5000 ticks, so the wall's brightness is the same
+        # in every capture. See the top of this file.
+        level: Level = ctx.get_client_level()
+        level.set_time(6000)
+        ctx.not_done()
+        return
+    }
+    if clock_ticks < 40 {
+        # A joined client and 1.20.6 learn the new time from a packet every 20 ticks, so 40
+        # outlasts one, and the room's first meshes are built from noon's light.
+        clock_ticks = clock_ticks + 1
+        ctx.not_done()
+        return
+    }
+    if not set_up {
         _setup(ctx)
+        set_up = true
         ctx.not_done()
         return
     }
@@ -92,6 +117,7 @@ export tick(ctx: TestTickContext) {
         }
         bare.set(ctx.screenshot().capture(400, 120, 880, 600))
         _place_wall(ctx)
+        settled = 0
         attempts = 0
         probe_tick = ctx.current_tick()
         phase = 2
@@ -99,7 +125,7 @@ export tick(ctx: TestTickContext) {
         return
     }
     if phase == 2 or phase == 3 {
-        if ctx.current_tick() < probe_tick + 20 {
+        if ctx.current_tick() < probe_tick + 20 or not _room_settled(ctx) {
             ctx.not_done()
             return
         }
