@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import net.grug.minecraft.core.GrugControlWire;
 import net.grug.minecraft.gui.GrugGuiBuilder;
 import net.grug.minecraft.gui.GrugGuiLayoutCodec;
 
@@ -16,7 +17,9 @@ import org.junit.jupiter.api.Test;
  * with more than {@link GrugGuiLayoutCodec#MAX_ENTRIES} records of one kind, or a text longer than
  * {@link GrugGuiLayoutCodec#MAX_TEXT} bytes, and a client that refuses a layout loses the
  * connection the server sent it over. So the call that would add one is the thing that fails,
- * rather than the packet that carries the layout.
+ * rather than the packet that carries the layout. A progress bar's saved-number name is also a key
+ * into the block entity's store, so it is bounded by {@link GrugControlWire#MAX_NAME}, the length
+ * that store's own call accepts, and never reaches the layout's larger text bound.
  *
  * <p>The codec refuses an oversized text or count when it writes one too, so no caller can send it
  * however it built the layout; {@link net.grug.minecraft.gui.GrugGuiLayoutCodecTest} pins that
@@ -74,18 +77,30 @@ class HostFunctionsGuiTextTest {
     }
 
     @Test
-    void aProgressBarNameLongerThanTheReaderAcceptsIsReportedAndNotAdded() {
+    void theLongestSavedNumberNameTheStoreAcceptsIsAdded() {
         GrugGuiBuilder layout = new GrugGuiBuilder("textures/gui/test.png");
-        String tooLong = "a".repeat(GrugGuiLayoutCodec.MAX_TEXT + 1);
+        String longest = "a".repeat(GrugControlWire.MAX_NAME);
+
+        HostFunctions.GUI_add_progress_bar(liveGui(layout), longest, 80, 24, 14, 14, 176, 0);
+
+        assertEquals(1, layout.progressBars.size());
+        assertEquals(longest, layout.progressBars.get(0).savedNumber());
+        assertNull(GrugErrors.takeHostFunctionException(), "a name that fits is not refused");
+    }
+
+    @Test
+    void aProgressBarNameLongerThanTheStoreAcceptsIsReportedAndNotAdded() {
+        GrugGuiBuilder layout = new GrugGuiBuilder("textures/gui/test.png");
+        String tooLong = "a".repeat(GrugControlWire.MAX_NAME + 1);
 
         HostFunctions.GUI_add_progress_bar(liveGui(layout), tooLong, 80, 24, 14, 14, 176, 0);
 
-        assertTrue(layout.progressBars.isEmpty(), "a name no client would read must not be added");
+        assertTrue(layout.progressBars.isEmpty(), "a name no store would answer must not be added");
         assertEquals(
                 "GUI.add_progress_bar: A GUI's saved number name is at most "
-                        + GrugGuiLayoutCodec.MAX_TEXT
+                        + GrugControlWire.MAX_NAME
                         + " bytes long, so this one of "
-                        + (GrugGuiLayoutCodec.MAX_TEXT + 1)
+                        + (GrugControlWire.MAX_NAME + 1)
                         + " bytes is not added.",
                 GrugErrors.takeHostFunctionException());
     }
