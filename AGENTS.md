@@ -483,8 +483,8 @@ with `NoClassDefFoundError` (#1246).
   and 19 on 1.20.6, because the suite is 808 tests and only a minute or two per loader is boot and
   build. On a 15GB machine run at most two at a time, and end a local batch with
   `./gradlew --stop`. The six client runs, the dedicated legs and the installs are what a full CI
-  dispatch does in about 35 minutes of wall time over 56 jobs. `GrugTestRunner` prints what every
-  test took, slowest first, at the end of a run.
+  dispatch does in about 35 to 45 minutes of wall time over 58 jobs. `GrugTestRunner` prints what
+  every test took, slowest first, at the end of a run.
 - Accepted goldens come from GitHub's runners, never a local run: a world capture differs slightly.
   A failing job uploads its capture (`gh run download <run-id> --name loader-<loader>-screenshots`,
   and the reference job as `reference-<loader>-screenshots`), also for a test with no reference
