@@ -1,0 +1,167 @@
+package net.grug.minecraft.core.grir;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import org.junit.jupiter.api.Test;
+
+import java.util.Arrays;
+
+/**
+ * What a failing host call becomes: a {@link GrirRuntimeError} that names grug positions, innermost
+ * frame first, and never an arbitrary Java exception escaping into the game.
+ *
+ * <p>The expected text is the one grug-rs's interpreter produces for the same {@code err_runtime}
+ * file, which grug-tests pins, so the backend reports a mod's failure the way the language does
+ * rather than the way the JVM would.
+ */
+class GrirRuntimeErrorTest {
+    @Test
+    void aHostFailureRendersGrugsTextOutermostFirst() {
+        String text =
+                String.join(
+                        "\n",
+                        "export a()",
+                        "    _b() @1:2",
+                        "helper _b()",
+                        "    cause_game_fn_error() @3:4");
+
+        GrirRuntimeError error = assertThrows(GrirRuntimeError.class, () -> run(text, "a"));
+
+        assertEquals(
+                "    called from a (micro.grir:1:2)\n"
+                        + "    called from _b (micro.grir:3:4)\n"
+                        + "Runtime Error: game fn error",
+                error.getMessage());
+        assertEquals(2, error.frameCount());
+        assertEquals("_b", error.frame(0).function());
+        assertEquals(3, error.frame(0).line());
+        assertEquals(4, error.frame(0).column());
+        assertEquals("a", error.frame(1).function());
+        assertEquals(1, error.frame(1).line());
+        assertEquals(2, error.frame(1).column());
+        assertEquals("micro.grir", error.frame(0).sourceName());
+        assertTrue(error.getCause() instanceof IllegalStateException);
+    }
+
+    @Test
+    void aFailureInTheModuleBodyNamesInitAsItsFunction() {
+        String text =
+                String.join(
+                        "\n",
+                        "t1: bool = cause_game_fn_error() @1:1",
+                        "member flag: bool = t1",
+                        "",
+                        "export a()",
+                        "    nothing()");
+
+        GrirRuntimeError error = assertThrows(GrirRuntimeError.class, () -> run(text, "a"));
+
+        assertEquals(
+                "    called from init_globals (micro.grir:1:1)\nRuntime Error: game fn error",
+                error.getMessage());
+        assertEquals(1, error.frameCount());
+        assertEquals("init_globals", error.frame(0).function());
+    }
+
+    @Test
+    void anInstructionWithoutAPositionInheritsThePreviousOne() {
+        String text =
+                String.join(
+                        "\n", "export a()", "    t1: number = 1 @5:6", "    cause_game_fn_error()");
+
+        GrirRuntimeError error = assertThrows(GrirRuntimeError.class, () -> run(text, "a"));
+
+        assertEquals(
+                "    called from a (micro.grir:5:6)\nRuntime Error: game fn error",
+                error.getMessage());
+    }
+
+    @Test
+    void aFailureDoesNotStopTheNextCallIntoTheSameClass() {
+        String text =
+                String.join(
+                        "\n",
+                        "export a()",
+                        "    cause_game_fn_error()",
+                        "export b()",
+                        "    nothing()");
+
+        GrirTestHost.reset();
+        Class<?> generated = GrirTestSupport.define("micro.grir", text);
+        GrirTestSupport.init(generated);
+        assertThrows(GrirRuntimeError.class, () -> GrirTestSupport.call(generated, "a"));
+
+        assertNull(GrirTestSupport.call(generated, "b"));
+        assertEquals(Arrays.asList("cause_game_fn_error()", "nothing()"), GrirTestHost.calls());
+    }
+
+    @Test
+    void aFailureWithoutAMessageStillReadsAsRuntimeError() {
+        String text = String.join("\n", "export a()", "    cause_silent_error() @2:3");
+
+        GrirRuntimeError error = assertThrows(GrirRuntimeError.class, () -> run(text, "a"));
+
+        assertEquals("    called from a (micro.grir:2:3)\nRuntime Error: null", error.getMessage());
+    }
+
+    @Test
+    void aRuntimeErrorFromAHostPassesThroughAndGainsAFrame() {
+        String text =
+                String.join(
+                        "\n",
+                        "export a()",
+                        "    _b() @2:3",
+                        "helper _b()",
+                        "    cause_runtime_error() @4:5");
+
+        GrirRuntimeError error = assertThrows(GrirRuntimeError.class, () -> run(text, "a"));
+
+        assertEquals(
+                "    called from a (micro.grir:2:3)\n"
+                        + "    called from _b (micro.grir:4:5)\n"
+                        + "    called from host_entry (host.grir:7:8)\n"
+                        + "Runtime Error: inner failure",
+                error.getMessage());
+        assertEquals(3, error.frameCount());
+    }
+
+    @Test
+    void aPackedPositionKeepsItsLineAndColumn() {
+        long position = GrirRuntimeError.position(12, 34);
+
+        assertEquals(12, GrirRuntimeError.lineOf(position));
+        assertEquals(34, GrirRuntimeError.columnOf(position));
+        assertEquals(0, GrirRuntimeError.lineOf(0));
+        assertEquals(0, GrirRuntimeError.columnOf(0));
+    }
+
+    @Test
+    void addFrameAnswersTheSameErrorSoAHandlerCanThrowIt() {
+        GrirRuntimeError error =
+                new GrirRuntimeError(
+                        "x.grir",
+                        new IllegalStateException("bad"),
+                        "a",
+                        GrirRuntimeError.position(1, 2));
+
+        assertSame(error, error.addFrame("y.grir", "b", GrirRuntimeError.position(3, 4)));
+        assertEquals(2, error.frameCount());
+        assertEquals("b", error.frame(1).function());
+        assertEquals("y.grir", error.frame(1).sourceName());
+        assertEquals(1, error.frame(0).line());
+        assertEquals("x.grir", error.frame(0).sourceName());
+    }
+
+    private static void run(String text, String... exports) {
+        GrirTestHost.reset();
+        Class<?> generated = GrirTestSupport.define("micro.grir", text);
+        GrirTestSupport.init(generated);
+        for (String export : exports) {
+            GrirTestSupport.call(generated, export);
+        }
+    }
+}

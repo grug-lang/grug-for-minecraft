@@ -1,0 +1,8 @@
+export a()
+    t1: bool = true @2:8
+    ifnot t1 goto L1
+    _foo() @3:9
+L1:
+
+helper _foo()
+    nothing() @8:5

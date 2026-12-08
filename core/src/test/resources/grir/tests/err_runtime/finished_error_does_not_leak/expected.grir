@@ -1,0 +1,9 @@
+t1: id = get_opponent() @1:22
+member opponent: id = t1 @1:1
+
+export a()
+    t1: bool = cause_game_fn_error() @4:5
+    nothing() @5:5
+
+export b()
+    nothing() @9:5

@@ -1,0 +1,13 @@
+t1: number = 42 @1:1
+member foo: number = t1
+t2: number = 69 @2:1
+member bar: number = t2
+
+export a()
+    t1: number = foo @5:5
+    t2: number = 1
+    t3: number = add t1 t2
+    foo = t3
+    t4: number = foo @7:5
+    t5: number = bar
+    t6: number = max(t4, t5)

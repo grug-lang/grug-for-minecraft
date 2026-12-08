@@ -1,0 +1,7 @@
+export a()
+    _foo() @2:5
+
+helper _foo()
+    nothing() @6:5
+    return @7:5
+    nothing() @8:5

@@ -1,0 +1,8 @@
+t1: number = 0 @1:1
+member x: number = t1
+
+export a()
+    t1: number = 4 @4:5
+    x = t1
+    t2: number = x @5:5
+    t3: number = sin(t2)

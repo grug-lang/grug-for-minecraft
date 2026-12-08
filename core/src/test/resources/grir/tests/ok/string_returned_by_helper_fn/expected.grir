@@ -1,0 +1,7 @@
+export a()
+    t1: string = _foo() @2:16
+    t2: bool = has_string(t1) @2:5
+
+helper _foo() string
+    t1: string = "foo" @6:5
+    return t1

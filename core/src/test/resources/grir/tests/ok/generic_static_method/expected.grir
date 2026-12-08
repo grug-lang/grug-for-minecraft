@@ -1,0 +1,5 @@
+export a()
+    t1: id = new[number]() @2:26
+    local x: id = t1 @2:5
+    t2: number = 7 @3:7
+    push[number](x, t2)
