@@ -5,19 +5,22 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import net.grug.minecraft.core.GrugCore;
 import net.grug.minecraft.core.GrugItemSearch;
 import net.grug.minecraft.core.ModLoaderAdapter;
 
 import org.junit.jupiter.api.Test;
 
+import java.lang.reflect.Field;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Proxy;
 import java.util.List;
 
 /**
- * Covers the decisions behind the item list, the overlay's two draws and the synthetic press, which
- * a Java test can drive without the game's adapter: which arguments are refused, what a loader with
- * no item list answers, and what the search reads of an item an adapter answers for.
+ * Covers the decisions behind the item list, the tooltip text below an item's name, the overlay's
+ * two draws and the synthetic press, which a Java test can drive without the game's adapter: which
+ * arguments are refused, what a loader with no item list answers, and what the search reads of an
+ * item an adapter answers for.
  */
 class HostFunctionsItemListTest {
 
@@ -208,6 +211,52 @@ class HostFunctionsItemListTest {
         // line keeps nothing of the mod and the second still holds what the search reads.
         assertFalse(fields.tooltip(0).contains("grug"));
         assertTrue(fields.tooltip(0).contains("power 10"));
+    }
+
+    /**
+     * The text below the item's name, which answers nothing for a name alone and joins every line
+     * below it with a line feed (#870). A 1.20.6 client's sword and horn are the only game run that
+     * reaches the join, because every other version's tooltip is the name alone, so this proves the
+     * join on any machine (#3090).
+     */
+    @Test
+    void theTooltipBelowTheNameJoinsEveryLineWithALineFeed() throws Exception {
+        assertEquals("", tooltipText(List.of()), "A loader with no name answers no line.");
+        assertEquals("", tooltipText(List.of("Iron Ingot")), "A name alone has nothing below it.");
+        assertEquals(
+                "Attack Damage 7",
+                tooltipText(List.of("Diamond Sword", "Attack Damage 7")),
+                "The name itself is dropped.");
+        assertEquals(
+                "Attack Damage 7\nDurability 1561",
+                tooltipText(List.of("Diamond Sword", "Attack Damage 7", "Durability 1561")),
+                "Every line below the name is joined with a line feed.");
+    }
+
+    /** The tooltip the host function answers for an item, with an adapter answering those lines. */
+    private static String tooltipText(List<String> lines) throws Exception {
+        Field field = GrugCore.class.getDeclaredField("adapter");
+        field.setAccessible(true);
+        Object saved = field.get(null);
+        try {
+            field.set(
+                    null,
+                    Proxy.newProxyInstance(
+                            ModLoaderAdapter.class.getClassLoader(),
+                            new Class<?>[] {ModLoaderAdapter.class},
+                            (proxy, method, args) -> {
+                                if (method.getName().equals("itemTooltipLines")) return lines;
+                                return InvocationHandler.invokeDefault(proxy, method, args);
+                            }));
+            long item = GrugEntities.addEntity(GrugEntityType.Item, new Object());
+            try {
+                return HostFunctions.item_tooltip(item);
+            } finally {
+                GrugEntities.entityData.clear();
+            }
+        } finally {
+            field.set(null, saved);
+        }
     }
 
     /**

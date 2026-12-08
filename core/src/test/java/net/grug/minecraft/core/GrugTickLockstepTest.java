@@ -31,6 +31,23 @@ class GrugTickLockstepTest {
         return new GrugTickLockstep(() -> hand.now, hand);
     }
 
+    /**
+     * The constructor the game itself uses, which no other test here reaches: it answers the system
+     * clock and the monitor wait. The client ticks first, so the server's tick has the tick behind
+     * it and goes through without waiting on the real monitor (#3090).
+     */
+    @Test
+    void theGamesConstructionAnswersTheSystemClockAndTheMonitorWait() {
+        GrugTickLockstep lockstep = new GrugTickLockstep();
+        lockstep.start();
+
+        assertTrue(lockstep.clientTicked(), "Nothing is ahead of the server yet.");
+        assertTrue(lockstep.awaitClient(), "The client's tick is behind the first server tick.");
+
+        lockstep.stop();
+        assertTrue(lockstep.awaitClient(), "Stopped, nothing is held.");
+    }
+
     @Test
     void doesNotHoldAnythingBeforeItStarts() {
         Hand hand = new Hand();

@@ -77,6 +77,23 @@ class HostFunctionsBlockInitContextTest {
         assertTrue(drain().isEmpty(), "A legal call reports nothing.");
     }
 
+    /**
+     * A block that declared no renderer of its own answers false without looking at the frame
+     * renderer, which is the first arm of {@link GrugBlockData#drawsChunkGeometry()}: the game's
+     * own model draws it. Only 1.20.6 asks a plain block's answer, because its baked model asks
+     * every block and the box renderer of the older loaders asks only the blocks with a shape, so
+     * without this test the arm was reached by the 1.20.6 game run alone (#3090).
+     */
+    @Test
+    void aPlainBlockDrawsItsGeometryFromTheGamesModel() {
+        GrugBlockData block = new GrugBlockData(BLOCK);
+
+        assertFalse(block.customRender, "It names no renderer of its own.");
+        assertFalse(block.frameRender);
+        assertFalse(
+                block.drawsChunkGeometry(), "The game's model draws it, so the chunk does not.");
+    }
+
     @Test
     void aFrameRenderedBlockDrawsNoChunkGeometry() {
         GrugBlockData block = new GrugBlockData(BLOCK);
