@@ -9,6 +9,11 @@ import net.grug.minecraft.grug.GrugOwnedScreen;
 import net.grug.minecraft.stationapi.client.GrugOwnedScreenHost;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.SingleplayerInteractionManager;
+import net.minecraft.network.NetworkHandler;
+import net.minecraft.world.World;
+import net.modificationstation.stationapi.impl.packet.FlattenedBlockChangeS2CPacket;
+
+import java.util.Optional;
 
 /**
  * The client's half of {@link StationApiAdapter}: the calls that name the client's own screen
@@ -182,6 +187,41 @@ public class ClientStationApiAdapter extends StationApiAdapter {
         // loader made for this mod screen is taken away, because another screen the player opened
         // over it is theirs to keep.
         GrugOwnedScreenHost.hideIfShowing(screen);
+    }
+
+    /**
+     * Applies a StationAPI flattened block-change packet while this client has no world, the state
+     * a kick leaves behind when the connection keeps draining the packets queued after it (#2389,
+     * #2422), and answers whether the handler skipped it.
+     *
+     * <p>The handler comes from the packet type, which is the one StationAPI registers and the
+     * connection dispatches to, so the real handler and its guard run. The world field is cleared
+     * directly rather than through {@code setWorld(null)}, which also drops the player and runs a
+     * collection and so could not be put back.
+     */
+    @SuppressWarnings("deprecation")
+    @Override
+    public boolean clientPacketWithoutWorld() {
+        Optional<NetworkHandler> handler = FlattenedBlockChangeS2CPacket.TYPE.getHandler();
+        handler.ifPresent(ClientStationApiAdapter::applyWithoutWorld);
+        return handler.isPresent();
+    }
+
+    /**
+     * Applies the flattened block-change packet to the handler StationAPI registered for it while
+     * {@code Minecraft.world} is null, and puts the world back before it returns.
+     */
+    @SuppressWarnings("deprecation")
+    private static void applyWithoutWorld(NetworkHandler handler) {
+        FlattenedBlockChangeS2CPacket packet = FlattenedBlockChangeS2CPacket.TYPE.factory.create();
+        Minecraft minecraft = game();
+        World world = minecraft.world;
+        minecraft.world = null;
+        try {
+            packet.apply(handler);
+        } finally {
+            minecraft.world = world;
+        }
     }
 
     @SuppressWarnings("deprecation")
