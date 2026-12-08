@@ -4,6 +4,7 @@ import cpw.mods.fml.common.FMLCommonHandler;
 
 import net.grug.minecraft.core.GrugBlockIdCache;
 import net.grug.minecraft.core.GrugBlockSync;
+import net.grug.minecraft.core.GrugColumnSky;
 import net.grug.minecraft.core.GrugItemStacks;
 import net.grug.minecraft.core.GrugLightBatch;
 import net.grug.minecraft.core.GrugLightSweep;
@@ -1246,7 +1247,8 @@ public abstract class Grug125Adapter extends GrugRecipeBookAdapter implements Mo
     static final class WorldLight implements GrugLightSweep.Field {
         /**
          * One past the last layer this version's world can hold a block in. Above it the column is
-         * open, which is where the sweep's sky field starts at 15.
+         * open, which is where the sweep's sky field starts at 15. {@link #topY()} is the block
+         * layer just below it, and that is what the column's sky start is scanned from.
          */
         private static final int WORLD_TOP = 256;
 
@@ -1304,6 +1306,12 @@ public abstract class Grug125Adapter extends GrugRecipeBookAdapter implements Mo
         /**
          * The y a column's sky starts at, which is one above its topmost opaque block, and the same
          * answer {@code generateSkylightMap} writes into the height map.
+         *
+         * <p>The rule lives in {@link GrugColumnSky}, which both this sweep's sky field and the
+         * height map repair read, so a column's top and the y its sky starts at are one answer: the
+         * sweep used to start an all-air column at the world top, which the game's map reads as
+         * open at every height, and its own scan read one layer below the top while the repair read
+         * two, so a block in the top layer left the two disagreeing (#3054).
          */
         @GrugGenerated(
                 "only a joined client's block-derived sky reads a column, and the gate does not"
@@ -1314,15 +1322,39 @@ public abstract class Grug125Adapter extends GrugRecipeBookAdapter implements Mo
             if (cached != null) {
                 return cached.intValue();
             }
-            int start = WORLD_TOP;
-            for (int y = WORLD_TOP - 1; y >= 0; y--) {
-                if (Block.lightOpacity[this.world.getBlockId(x, y, z)] != 0) {
-                    start = y + 1;
-                    break;
-                }
-            }
+            int start = GrugColumnSky.start(topY(), new Column(this.world, x, z));
             this.columnSkyStart.put(key, Integer.valueOf(start));
             return start;
+        }
+
+        /**
+         * One column's blocks, as {@link GrugColumnSky} reads them, so the shared rule walks a
+         * column a layer at a time and stops at its highest block.
+         *
+         * <p>A class of its own rather than a lambda in {@code columnSkyStart} because only a
+         * joined client's sweep reads a column, so this arm is excluded from the coverage gate by a
+         * class-level marker, which a lambda's synthetic method cannot carry (#2453).
+         */
+        @GrugGenerated(
+                "only a joined client's block-derived sky reads a column, and the gate does not"
+                        + " read the multiplayer client's coverage (#2453)")
+        private static final class Column implements GrugColumnSky.Blocks {
+            private final World world;
+
+            private final int x;
+
+            private final int z;
+
+            Column(World world, int x, int z) {
+                this.world = world;
+                this.x = x;
+                this.z = z;
+            }
+
+            @Override
+            public int opacity(int y) {
+                return Block.lightOpacity[this.world.getBlockId(this.x, y, this.z)];
+            }
         }
 
         /**
@@ -1333,9 +1365,9 @@ public abstract class Grug125Adapter extends GrugRecipeBookAdapter implements Mo
          * engine's light check near the player, which this version runs on a random cell every
          * tick, would then put the sky back into the room a sweep just darkened: the sweep's write
          * was undone before the frame that draws it. The sweep reads each column's start from the
-         * blocks, so storing the same answer here makes the field the engine reaches equal to the
-         * one the sweep left instead of undoing it. Only the joined client repairs the map; the
-         * server's own map is the authoritative one.
+         * blocks, and the repair stores that same answer, computed once by {@code columnSkyStart},
+         * so the field the engine reaches equals the one the sweep left instead of undoing it. Only
+         * the joined client repairs the map; the server's own map is the authoritative one.
          */
         @GrugGenerated(
                 "only a joined client repairs the height map, and the gate does not read the"
@@ -1347,27 +1379,9 @@ public abstract class Grug125Adapter extends GrugRecipeBookAdapter implements Mo
                         continue;
                     }
                     Chunk chunk = this.world.getChunkFromChunkCoords(x >> 4, z >> 4);
-                    chunk.heightMap[(z & 15) << 4 | (x & 15)] = this.heightMapValue(x, z);
+                    chunk.heightMap[(z & 15) << 4 | (x & 15)] = this.columnSkyStart(x, z);
                 }
             }
-        }
-
-        /**
-         * The height map value {@code generateSkylightMap} computes for a column: one above its
-         * topmost opaque block, and 0 when the column has none. It stops one layer short of the
-         * world's top because the game's own scan does, so a block in the last layer leaves the
-         * same value here as it leaves there.
-         */
-        @GrugGenerated(
-                "only a joined client's height map repair scans a column, and the gate does not"
-                        + " read the multiplayer client's coverage (#2453)")
-        private int heightMapValue(int x, int z) {
-            for (int y = WORLD_TOP - 2; y >= 0; y--) {
-                if (Block.lightOpacity[this.world.getBlockId(x, y, z)] != 0) {
-                    return y + 1;
-                }
-            }
-            return 0;
         }
 
         @Override
@@ -1400,7 +1414,7 @@ public abstract class Grug125Adapter extends GrugRecipeBookAdapter implements Mo
 
         @Override
         public int topY() {
-            return 255;
+            return WORLD_TOP - 1;
         }
     }
 
