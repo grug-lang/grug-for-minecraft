@@ -26,6 +26,14 @@ export tick(ctx: TestTickContext) {
     }
 
     if not opened {
+        # The screen's bar reads the client's own block entity, and a use in the tick after the
+        # placement can reach a client whose copy of the tile has not arrived yet: the screen then
+        # holds a placeholder that never gains the number, so the bar stays empty on every joined
+        # client (#425). A player clicks a machine that already exists, so wait for the copy.
+        if not ctx.client_block_entity_present(ex, ey, ez) {
+            ctx.not_done()
+            return
+        }
         # The fuel and the burn are set before the screen opens, so that the first frame holding the
         # panel already holds the bar and the item: a capture reads the frame the client drew last.
         engine.unwrap().set_item_in_slot(0, item(resource_location("minecraft:coal")), 1)
