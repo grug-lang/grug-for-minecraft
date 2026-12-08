@@ -146,6 +146,20 @@ jobs:
           fi
           python3 .github/scripts/universal_jar.py mod-zips --commit "$SHA" --out mod-zips "${args[@]}"
 
+      # The API's own diff since the previous release, in a collapsed block in the release body
+      # (#2461). The release being published does not exist yet, so the newest one is the previous;
+      # the checkout has the whole history and its tags, so that tag is present. A changelog section
+      # never blocks a release: a tag git cannot resolve writes a block saying so, and the first
+      # release, which has no previous one, writes no block at all.
+      - name: Diff mod_api.md since the previous release
+        run: |
+          previous=$(gh release view --repo "${{ github.repository }}" --json tagName --jq .tagName 2>/dev/null || true)
+          if [ -n "$previous" ]; then
+            python3 .github/scripts/mod_api_changelog.py --previous "$previous" --current "$SHA" --out api-changes.md
+          else
+            echo "==> no previous release, so the release body has no mod_api.md section"
+          fi
+
       - name: Publish the release
         env:
           TAG: ${{ steps.tag.outputs.tag }}
@@ -154,6 +168,10 @@ jobs:
           mv universal/grug.jar "$jar"
           # The README's install steps for players, which gh puts above the changelog it generates.
           python3 .github/scripts/universal_jar.py release-notes "$jar" > notes.md
+          # Below those steps and above the generated notes, the API diff, when there is one.
+          if [ -f api-changes.md ]; then
+            cat api-changes.md >> notes.md
+          fi
           args=(--notes-file notes.md)
           # A tag push already created the tag, so insist that it is the one we release.
           if [ "$EVENT" = push ]; then
