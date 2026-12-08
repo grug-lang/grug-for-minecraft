@@ -10,13 +10,16 @@ import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.grug.GrugItemDraw;
 import net.grug.minecraft.grug.GrugLiquidDraw;
 import net.grug.minecraft.grug.GrugModelDraw;
+import net.grug.minecraft.grug.GrugRenderBounds;
 import net.minecraft.src.Block;
+import net.minecraft.src.ClippingHelperImpl;
 import net.minecraft.src.Item;
 import net.minecraft.src.ItemStack;
 import net.minecraft.src.RenderBlocks;
 import net.minecraft.src.RenderManager;
 import net.minecraft.src.Tessellator;
 import net.minecraft.src.TileEntity;
+import net.minecraft.src.TileEntityRenderer;
 import net.minecraft.src.TileEntitySpecialRenderer;
 import net.minecraft.src.World;
 import net.minecraft.src.forge.ForgeHooksClient;
@@ -57,6 +60,14 @@ public class GrugFrameRenderer extends TileEntitySpecialRenderer {
     private final RenderBlocks renderBlocks = new RenderBlocks();
 
     /**
+     * The six planes of the world's frustum, kept as the one array this version writes them into on
+     * every frame, so a frame pass reads them without reading the matrices again. The game
+     * initializes that array at the start of each world frame, in eye space, whose origin is {@link
+     * TileEntityRenderer#staticPlayerX} and its two neighbours.
+     */
+    private static float[][] frustumPlanes = null;
+
+    /**
      * The reference's own random, re-seeded per stack, which is what makes every stack's extra
      * copies land in the same places.
      */
@@ -75,12 +86,39 @@ public class GrugFrameRenderer extends TileEntitySpecialRenderer {
         }
 
         float yaw = RenderManager.instance.playerViewY;
-        GrugFrameGeometry geometry =
-                GrugBlockGeometry.drawFrame(
-                        blockEntity.getGrugEntityHandle(),
-                        blockEntity.getFrameRenderFnId(),
-                        partialTicks,
-                        yaw);
+        GrugFrameGeometry geometry;
+        if (((GrugBlock) block).drawsFrameRenderBounds()) {
+            // This renderer's own cull: the dispatcher's distance test was bypassed for this tile,
+            // so the declared union is tested against the frame's frustum here, and a union that is
+            // empty or out of view draws nothing.
+            if (frustumPlanes == null) {
+                frustumPlanes = ClippingHelperImpl.getInstance().frustum;
+            }
+            GrugRenderBounds.View view =
+                    new GrugRenderBounds.View(
+                            frustumPlanes,
+                            TileEntityRenderer.staticPlayerX,
+                            TileEntityRenderer.staticPlayerY,
+                            TileEntityRenderer.staticPlayerZ);
+            geometry =
+                    GrugBlockGeometry.drawFrame(
+                            blockEntity.getGrugEntityHandle(),
+                            blockEntity.getBoundsFnId(),
+                            blockEntity.getFrameRenderFnId(),
+                            partialTicks,
+                            yaw,
+                            tile.xCoord,
+                            tile.yCoord,
+                            tile.zCoord,
+                            view);
+        } else {
+            geometry =
+                    GrugBlockGeometry.drawFrame(
+                            blockEntity.getGrugEntityHandle(),
+                            blockEntity.getFrameRenderFnId(),
+                            partialTicks,
+                            yaw);
+        }
         if (geometry.draws().isEmpty()) return;
 
         GL11.glPushAttrib(

@@ -145,9 +145,10 @@ public final class GrugBlockGeometry {
      *
      * <p>This is what a loader that can ask the game to cull a block entity by a larger box does:
      * 1.20.6 answers its {@code getRenderBoundingBox()} from this, so the game visits the entity
-     * while any part of the declared volume is in view. It runs a bounds pass of its own, so it is
-     * asked at most once per frame per block entity by such a loader, and never by one that tests
-     * the union through {@link #drawFrame}'s view instead.
+     * while any part of the declared volume is in view. Such a loader runs the declaration once for
+     * its own cull and then again inside {@link #drawFrame}, which asks it to learn whether the pass
+     * declares anything at all; a loader that tests the union through {@code drawFrame}'s view
+     * instead runs it once.
      */
     public static GrugRenderBounds.Box renderBounds(
             long entityHandle, long boundsFnId, double blockX, double blockY, double blockZ) {

@@ -97,6 +97,15 @@ public class GrugBlock extends TemplateBlockWithEntity {
     }
 
     /**
+     * Whether the block leaves the culling of its frame pass to the volumes its block entity's
+     * render_bounds() declares, declared by set_frame_render_bounds, rather than to the block's own
+     * position.
+     */
+    public boolean drawsFrameRenderBounds() {
+        return blockData().frameRenderBounds;
+    }
+
+    /**
      * Whether any of that geometry is baked into the chunk's mesh, which a block that declared
      * set_frame_render draws per frame instead.
      */
