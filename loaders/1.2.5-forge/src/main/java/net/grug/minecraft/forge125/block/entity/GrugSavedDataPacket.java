@@ -15,6 +15,8 @@ import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
+import java.util.Map;
+import java.util.WeakHashMap;
 
 /**
  * Sends a grug block entity's saved data to the client's copy of it (#1093), which is where {@link
@@ -56,6 +58,16 @@ public class GrugSavedDataPacket extends Packet {
      */
     private boolean redraw;
 
+    /**
+     * A travel's resent packet carries a positive sequence, and the client remembers the highest it
+     * applied to each world, so the wait that resent it can ask whether its packets arrived
+     * (#3101). Zero is every ordinary send: those are not part of any wait.
+     */
+    private long sequence;
+
+    /** The last sequence handed to a resent packet, so a later resend is always a later number. */
+    private static long lastSequence;
+
     /** Empty, for the game's packet table, which makes one of each packet to read it into. */
     public GrugSavedDataPacket() {}
 
@@ -85,6 +97,22 @@ public class GrugSavedDataPacket extends Packet {
     }
 
     /**
+     * The saved data of {@code blockEntity}, tagged with the sequence a travel's wait uses to tell
+     * whether this client applied it (#3101). Only a resend uses a tagged packet: the client
+     * records the number it applied, and a packet's number is never handed out twice, so a wait for
+     * a later number cannot be satisfied by a packet from before the respawn.
+     */
+    public GrugSavedDataPacket(GrugBlockEntity blockEntity, boolean redraw, long sequence) {
+        this(blockEntity, redraw);
+        this.sequence = sequence;
+    }
+
+    /** The next sequence a resent packet may carry, increasing with every call. */
+    public static synchronized long nextSequence() {
+        return ++lastSequence;
+    }
+
+    /**
      * Registers the packet in the game's packet table. Both ends need it there, because an id the
      * receiver does not know closes the connection, but only the server may send it and only a
      * client applies it.
@@ -101,6 +129,7 @@ public class GrugSavedDataPacket extends Packet {
         z = in.readInt();
         blockId = in.readInt();
         redraw = in.readBoolean();
+        sequence = in.readLong();
         data = readNBTTagCompound(in);
     }
 
@@ -111,6 +140,7 @@ public class GrugSavedDataPacket extends Packet {
         out.writeInt(z);
         out.writeInt(blockId);
         out.writeBoolean(redraw);
+        out.writeLong(sequence);
         writeNBTTagCompound(data, out);
     }
 
@@ -134,6 +164,11 @@ public class GrugSavedDataPacket extends Packet {
         if (world.getBlockId(x, y, z) != blockId) {
             return;
         }
+        // The client holds the block this packet is for, so a travel's wait may count it as applied
+        // (#3101). The position's block matching is what proves the client's chunk arrived: a
+        // packet for a chunk the client does not hold reads as air here and is dropped, and the
+        // wait then keeps asking rather than reporting arrival with the data lost.
+        appliedTo(world, sequence);
         TileEntity blockEntity = world.getBlockTileEntity(x, y, z);
         if (blockEntity instanceof GrugBlockEntity) {
             ((GrugBlockEntity) blockEntity).readSavedData(data);
@@ -143,6 +178,30 @@ public class GrugSavedDataPacket extends Packet {
                 GrugCore.getAdapter().redraw(blockEntity);
             }
         }
+    }
+
+    /**
+     * The highest tagged sequence this client applied to each world. A travel's wait resends the
+     * destination's data tagged with numbers it made up itself and waits for this to reach the last
+     * one (#3101). It belongs to one world object, so a respawn that replaces the client's world
+     * starts at 0 again and the answer about the level it left cannot end the wait.
+     */
+    private static final Map<World, Long> APPLIED = new WeakHashMap<>();
+
+    private static synchronized void appliedTo(World world, long sequence) {
+        if (sequence <= 0) {
+            return;
+        }
+        Long applied = APPLIED.get(world);
+        if (applied == null || applied < sequence) {
+            APPLIED.put(world, sequence);
+        }
+    }
+
+    /** The highest tagged sequence this client applied to the world, or 0 when it applied none. */
+    public static synchronized long applied(World world) {
+        Long applied = APPLIED.get(world);
+        return applied == null ? 0L : applied;
     }
 
     /**
