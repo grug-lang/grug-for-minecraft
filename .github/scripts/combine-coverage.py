@@ -285,6 +285,14 @@ EXCLUDED_CLASSES = {
     # recorded beside the server's exec data and carried through the carry-over, which the adapter
     # above needs for the same reason (#2438).
     "GrugServerRun1710",
+    # The 1.7.10 client's half of #3039: the adapter names client classes, the hook is the frame and
+    # tick glue FML calls, the screen is the stand-in the tests close to, and the hand helper is the
+    # reflected pair of fields behind the settle answer. Every one of them is loader wiring, for the
+    # same reasons as Forge1710Adapter and GrugServerRun1710 above.
+    "Forge1710ClientAdapter",
+    "GrugClientHooks1710",
+    "GrugEmptyScreen1710",
+    "GrugHandAccess1710",
     # The reflection helper behind the overlay's screen geometry: the second field name, and the
     # catches around both lookups, are paths only a development run or a broken build takes, so the
     # class is excluded like the overlay's own screen glue rather than annotated line by line.
