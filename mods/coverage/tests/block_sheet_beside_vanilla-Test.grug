@@ -1,0 +1,127 @@
+# Pins that a vanilla block and a grug block draw their own textures side by side.
+# Grug's sprites used to be written into the game's own terrain.png, from tile 160 up, and those
+# tiles are not free: Beta's tile 160 is lapis ore, so a pack painted lapis ore with whichever grug
+# sprite landed there, and #3033's compaction moved which sprite that was (#3035). Grug now owns its
+# sheets, so this capture is the comparison that shows a vanilla block still drawing vanilla beside a
+# grug block drawing its own texture.
+# The row is three plain cubes on the same geometry as coverage_render's run, at the same height and
+# distance, so the crop is the one that test already measured: it holds the three blocks and nothing
+# else. The middle block is a grug block; the outer two are vanilla.
+# Alpha 1.1.2 predates lapis ore and sandstone, so its vanilla block is coal ore instead. The tile
+# that matters on Beta is lapis ore's side, tile 160, which is the one grug's first sprite took.
+row_a: string = ""
+row_b: string = ""
+
+# Whether the fixture has been meshed again from the settled light yet. See _force_remesh.
+remeshed: bool = false
+
+# How many runner ticks in a row the world has answered settled. See the hold in tick().
+settled_ticks: number = 0
+
+export tick(ctx: TestTickContext) {
+    if ctx.current_tick() == 0 {
+        _setup(ctx)
+        ctx.not_done()
+    } else if not ctx.world_settled() {
+        settled_ticks = 0
+        ctx.not_done()
+    } else if settled_ticks < 5 {
+        # One settled answer is not enough to swap on. See coverage_render and #259.
+        settled_ticks = settled_ticks + 1
+        ctx.not_done()
+    } else if not remeshed {
+        _force_remesh(ctx)
+        remeshed = true
+        ctx.not_done()
+    } else if not ctx.world_settled() {
+        # Waiting for the placed row to reach the client and for the wall's mesh to be made again.
+        # See coverage_render, #259 and #804.
+        ctx.not_done()
+    } else {
+        _check(ctx)
+    }
+}
+
+local _setup(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+
+    # The default room is small; this fixture reaches past it. Asked for before the row goes in, so
+    # the room's clearing cannot take the row out again. See coverage_render and #253.
+    ctx.set_box_radius(6)
+
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y()
+    z: number = origin.z()
+
+    row_a = _vanilla_left()
+    row_b = "minecraft:gold_block"
+
+    # The same height and distance as coverage_render's run: y - 1.88 is just above the camera, and
+    # yaw 0 looks towards +z, so +4 is in front of the player rather than inside them.
+    level.place_block(x - 1, y - 1.88, z + 4, row_a)
+    level.place_block(x, y - 1.88, z + 4, "grug:coverage_block")
+    level.place_block(x + 1, y - 1.88, z + 4, row_b)
+
+    # A stone wall behind the row, so the crop is all blocks and the faces are lit against settled
+    # light. Built larger than the crop and centred on it, for the reason coverage_render gives.
+    _wall(level, x - 6, y - 9, z + 6)
+}
+
+local _check(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y()
+    z: number = origin.z()
+
+    # A capture of the wrong blocks would still match some reference, so the fixture is read back
+    # before the pixels are compared. A loader that lacks the block reports it rather than placing a
+    # different one.
+    ctx.assert(level.get_block(x - 1, y - 1.88, z + 4) == row_a, "The left vanilla block was not placed.")
+    ctx.assert(level.get_block(x, y - 1.88, z + 4) == "grug:coverage_block", "The grug block was not placed.")
+    ctx.assert(level.get_block(x + 1, y - 1.88, z + 4) == row_b, "The right vanilla block was not placed.")
+
+    # Pixel-exact: a tolerance would accept a vanilla face showing a grug tile, which is the one
+    # thing this capture exists to catch. The reference directory holds one PNG per loader, because
+    # the smoke in a version's terrain.png is drawn by that version's lighting.
+    ctx.screenshot().equals(r"screenshots/block_sheet_beside_vanilla", 450, 198, 850, 319)
+}
+
+# The vanilla block left of the grug block: lapis ore, whose Beta side is tile 160 and is what a grug
+# sprite painted on main, or coal ore on Alpha, which has no lapis. A plain string can be returned
+# from a helper; a resource or entity value cannot.
+local _vanilla_left() string {
+    if me.loader_name() == "a1.1.2_01-ornithe" {
+        return "minecraft:coal_ore"
+    }
+    return "minecraft:lapis_ore"
+}
+
+# Thirteen blocks square of minecraft:stone at (x0, y0, z), which covers the crop with room to
+# spare. Kept small on purpose: every block placed re-lights the columns around it for several ticks
+# afterwards. See coverage_render.
+local _wall(level: Level, x0: number, y0: number, z: number) {
+    wy: number = y0
+    while wy < y0 + 13 {
+        wx: number = x0
+        while wx < x0 + 13 {
+            level.place_block(wx, wy, z, "minecraft:stone")
+            wx = wx + 1
+        }
+        wy = wy + 1
+    }
+}
+
+# Meshes the crop's section again from the settled light by changing a block state and putting it
+# back, outside the crop. See coverage_render, #259 and #804.
+local _force_remesh(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y()
+    z: number = origin.z()
+    level.place_block(x - 6, y + 3, z + 6, "minecraft:dirt")
+    level.place_block(x - 6, y + 3, z + 6, "minecraft:stone")
+    ctx.assert(level.get_block(x - 6, y + 3, z + 6) == "minecraft:stone", "The remesh swap should have put the wall block back.")
+}
