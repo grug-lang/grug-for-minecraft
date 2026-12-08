@@ -416,6 +416,10 @@ public class Grug125ServerAdapter extends Grug125Adapter {
         int chunkX = x >> 4;
         int chunkZ = z >> 4;
         sendRoomChunks(player, destination, chunkX, chunkZ);
+        System.out.println(
+                "[GRUG CI] #3101 probe: "
+                        + player.playerNetServerHandler.getNumChunkDataPackets()
+                        + " chunk packets are still queued when the settle ask starts");
         GrugBlockRegion region = new GrugBlockRegion();
         region.note(x, feet - 1, z);
         region.note(x, feet, z);
