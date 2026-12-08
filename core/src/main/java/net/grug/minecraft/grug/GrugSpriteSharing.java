@@ -182,17 +182,17 @@ public final class GrugSpriteSharing {
      */
     public static final class Slots {
         private final GrugSpriteSlots.Allocator allocator;
-        private final Map<String, Integer> slots = new HashMap<>();
+        private final Map<String, GrugSpriteSlots.Slot> slots = new HashMap<>();
 
         public Slots(GrugSpriteSlots.Allocator allocator) {
             this.allocator = allocator;
         }
 
         /** The slot of {@code key}, taking the next one the first time it is asked for. */
-        public int slotFor(String key) {
-            Integer existing = slots.get(key);
+        public GrugSpriteSlots.Slot slotFor(String key) {
+            GrugSpriteSlots.Slot existing = slots.get(key);
             if (existing != null) return existing;
-            int slot = allocator.next();
+            GrugSpriteSlots.Slot slot = allocator.next();
             slots.put(key, slot);
             return slot;
         }

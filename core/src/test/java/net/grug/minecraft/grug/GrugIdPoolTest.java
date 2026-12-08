@@ -38,6 +38,16 @@ class GrugIdPoolTest {
         return new HashSet<>(Arrays.asList(ids));
     }
 
+    /**
+     * An allocator with {@code free} usable slots left: grug's sheets hold eight of the game's
+     * grids since #3035, so a shortage test spends the slots the pack does not need first.
+     */
+    private static GrugSpriteSlots.Allocator drained(
+            GrugSpriteSlots.Allocator allocator, int free) {
+        while (allocator.remaining() > free) allocator.next();
+        return allocator;
+    }
+
     @Test
     void anEmptyRangeHoldsEveryId() {
         assertArrayEquals(new int[] {5, 6, 7}, GrugIdPool.freeIds(id -> false, 5, 7));
@@ -200,7 +210,9 @@ class GrugIdPoolTest {
         assertFalse(GrugIdPool.of("item", id -> true, 400, 410).hasRoomFor(items));
         assertFalse(GrugIdPool.of("block", taken(130)::contains, 125, 160).hasRoomFor(needs()));
         Map<String, String> sprites = mods("sprites", 97, new LinkedHashMap<>());
-        assertFalse(GrugSpriteSlots.Allocator.items(160).hasRoomFor(97, "item sprite", sprites));
+        assertFalse(
+                drained(GrugSpriteSlots.Allocator.items(160), 96)
+                        .hasRoomFor(97, "item sprite", sprites));
 
         IllegalStateException error =
                 assertThrows(IllegalStateException.class, GrugIdShortage::failIfShort);

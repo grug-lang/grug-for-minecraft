@@ -35,6 +35,15 @@ public class GrugBlock extends BlockWithBlockEntity {
      */
     public int[] faceSprites;
 
+    /**
+     * Sheet per face, parallel to {@link #faceSprites}, or null to use {@link #spriteSheet} for all
+     * faces. The sheet is what the renderer binds; the sprite is the tile index within it (#3035).
+     */
+    public int[] faceSheets;
+
+    /** The sheet {@link net.minecraft.block.Block#sprite} lives on when no per-face list is set. */
+    public int spriteSheet;
+
     public GrugBlock(int id, long blockFileId, Material material, float strength) {
         super(id, material);
         this.blockFileId = blockFileId;
@@ -149,6 +158,15 @@ public class GrugBlock extends BlockWithBlockEntity {
             return faceSprites[side];
         }
         return super.getSprite(side);
+    }
+
+    /**
+     * The grug sheet the face's sprite lives on, which the renderer binds before it draws that face
+     * (#3035). The six face methods always pass 0 to 5, so the per-face array needs no range guard
+     * beyond its own null check.
+     */
+    public int sheetForFace(int side) {
+        return faceSheets != null ? faceSheets[side] : spriteSheet;
     }
 
     @Override
