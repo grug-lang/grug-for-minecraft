@@ -52,6 +52,14 @@ export tick(ctx: TestTickContext) {
         ctx.not_done()
         return
     }
+    # The bar is drawn from the client's own copy of the saved number, and a packet carries that
+    # copy to a joined client a tick or more after the server sets it, so a capture taken as soon
+    # as the screen opens draws no bar on a dedicated leg. The engine is unpowered here and burns
+    # nothing, so the number stays at 8 while this waits.
+    if ctx.client_saved_number(engine.unwrap(), "burn") != 8 {
+        ctx.not_done()
+        return
+    }
 
     ctx.assert(engine.unwrap().get_saved_number("burn") == 8, "6500 of a 12000 burn should draw 6 rows plus the reference's 2.")
     ctx.assert(engine.unwrap().get_item_count_in_slot(0) == 1, "The engine's slot should still hold the coal the panel draws.")
