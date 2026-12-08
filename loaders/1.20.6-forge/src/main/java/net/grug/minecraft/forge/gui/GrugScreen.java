@@ -1,12 +1,14 @@
 package net.grug.minecraft.forge.gui;
 
 import net.grug.minecraft.forge.GrugModLoader;
+import net.grug.minecraft.forge.block.entity.GrugBlockEntity;
 import net.grug.minecraft.grug.GrugSavedNumbers;
 import net.grug.minecraft.grug.GrugSavedStrings;
 import net.grug.minecraft.gui.GrugGuiBuilder;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.renderer.BiomeColors;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.network.chat.Component;
@@ -95,13 +97,20 @@ public class GrugScreen extends AbstractContainerScreen<GrugMenu> {
                     Math.min(
                             (int) GrugSavedNumbers.get(menu.blockContainer(), gauge.savedNumber()),
                             gauge.height());
+            String liquid = GrugSavedStrings.get(menu.blockContainer(), gauge.savedLiquid());
+            // This version's still water is a grey sprite that the game tints with the biome's
+            // water colour, while the older loaders' still texture is already blue, so the gauge
+            // tints water the way the frame pass's tank does and leaves every other liquid alone.
+            int color = 0xFFFFFF;
+            if ("minecraft:water".equals(liquid)
+                    && menu.blockContainer() instanceof GrugBlockEntity blockEntity
+                    && blockEntity.getLevel() != null) {
+                color =
+                        BiomeColors.getAverageWaterColor(
+                                blockEntity.getLevel(), blockEntity.getBlockPos());
+            }
             drawLiquidGauge(
-                    guiGraphics,
-                    x + gauge.x(),
-                    y + gauge.y(),
-                    gauge.height(),
-                    rows,
-                    GrugSavedStrings.get(menu.blockContainer(), gauge.savedLiquid()));
+                    guiGraphics, x + gauge.x(), y + gauge.y(), gauge.height(), rows, liquid, color);
         }
         for (GrugGuiBuilder.ImageDef image : layout.images) {
             guiGraphics.blit(
@@ -121,10 +130,12 @@ public class GrugScreen extends AbstractContainerScreen<GrugMenu> {
      * <p>GuiCombustionEngine's displayGauge tiles the liquid's still tile up the gauge from the
      * bottom, in bands of up to 16 rows, and the topmost band shows the tile's own top rows rather
      * than a squashed tile, so each band crops the sprite instead of stretching it. A liquid this
-     * version has no still tile for draws nothing, as the frame pass's own liquid drawing does.
+     * version has no still tile for draws nothing, as the frame pass's own liquid drawing does. The
+     * colour tints the sprite, which is how this version's grey water tile becomes the blue the
+     * older loaders and the reference draw.
      */
     private static void drawLiquidGauge(
-            GuiGraphics guiGraphics, int x, int y, int height, int rows, String liquid) {
+            GuiGraphics guiGraphics, int x, int y, int height, int rows, String liquid, int color) {
         if (rows <= 0) {
             return;
         }
@@ -139,6 +150,11 @@ public class GrugScreen extends AbstractContainerScreen<GrugMenu> {
         int spriteHeight = sprite.contents().height();
         int atlasWidth = Math.round(spriteWidth / (sprite.getU1() - sprite.getU0()));
         int atlasHeight = Math.round(spriteHeight / (sprite.getV1() - sprite.getV0()));
+        guiGraphics.setColor(
+                ((color >> 16) & 0xFF) / 255.0F,
+                ((color >> 8) & 0xFF) / 255.0F,
+                (color & 0xFF) / 255.0F,
+                1.0F);
         int left = Math.min(rows, height);
         int drawn = 0;
         while (left > 0) {
@@ -157,6 +173,7 @@ public class GrugScreen extends AbstractContainerScreen<GrugMenu> {
             drawn += band;
             left -= band;
         }
+        guiGraphics.setColor(1.0F, 1.0F, 1.0F, 1.0F);
     }
 
     /** The block atlas sprite of a still liquid, or null for a liquid this version has none for. */
