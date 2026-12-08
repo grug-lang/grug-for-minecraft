@@ -82,8 +82,9 @@ export tick(ctx: TestTickContext) {
     ctx.assert(_num("total_burn_time") == 0, "An empty fuel slot should clear the total burn time.")
     ctx.assert(_num("burn") == 0, "A finished burn should draw no bar.")
 
-    # Without a signal the engine refuels nothing, even with fuel in the slot.
-    engine.set(_place(ctx, level, x + 18, y, z, false))
+    # Without a signal the engine refuels nothing, even with fuel in the slot. The fixture stays
+    # inside the cleared area's radius of 16, in the second row of the test's grid.
+    engine.set(_place(ctx, level, x, y, z + 6, false))
     engine.unwrap().set_item_in_slot(0, coal, 1)
     ctx.tick_block_entity(engine.unwrap(), 1)
     ctx.assert(_num("burn_time") == 0, "An unpowered engine should not refuel.")
@@ -105,12 +106,12 @@ export tick(ctx: TestTickContext) {
     # torch under the engine too, and the smoketest has no loot table for a vanilla block, so it
     # marks that break STUBBED; only a real loader can check the explosion.
     if me.loader_name() != "smoketest" {
-        engine.set(_place(ctx, level, x + 24, y, z, true))
+        engine.set(_place(ctx, level, x + 6, y, z + 6, true))
         engine.unwrap().set_saved_number("energy", 10000)
         engine.unwrap().set_saved_number("burn_time", 10)
         engine.unwrap().set_saved_number("total_burn_time", 10)
         ctx.tick_block_entity(engine.unwrap(), 1)
-        ctx.assert(level.get_block(x + 24, y, z) == "minecraft:air", "A burn past 10000 should explode the engine.")
+        ctx.assert(level.get_block(x + 6, y, z + 6) == "minecraft:air", "A burn past 10000 should explode the engine.")
     }
 }
 
