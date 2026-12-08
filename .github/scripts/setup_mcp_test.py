@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""Tests setup_mcp.py: the SRG to MCP map keeps the deobfuscated descriptor and every overload."""
+"""Tests setup_mcp.py: the SRG to MCP map keeps the deobfuscated descriptor and every overload,
+and a download retries a short body instead of failing the job."""
 
 import importlib.util
 import tempfile
 import unittest
 import zipfile
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 SCRIPT = HERE.parent.parent / "loaders" / "1.7.10-forge" / "tools" / "setup_mcp.py"
@@ -59,6 +61,58 @@ class SetupMcpTest(unittest.TestCase):
         self.assertEqual(setup_mcp.reobf_srg(srg_to_mcp).decode(), MCP_TO_SRG)
         # reobf_srg swaps the two halves of a line, so applying it twice gives the map back.
         self.assertEqual(setup_mcp.reobf_srg(setup_mcp.reobf_srg(srg_to_mcp)), srg_to_mcp)
+
+
+class FakeResponse:
+    """The context manager urlopen returns, serving one body once.
+
+    A host can answer 200 with a body shorter than the artifact, an error page or a truncated
+    transfer, which no exception marks. That is the answer the Forge maven gave a dedicated leg on
+    2026-12-08 (#3086).
+    """
+
+    def __init__(self, body: bytes) -> None:
+        self.body = body
+        self.served = False
+
+    def read(self, size: int = -1) -> bytes:
+        if self.served:
+            return b""
+        self.served = True
+        return self.body
+
+    def __enter__(self) -> "FakeResponse":
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        return None
+
+
+class DownloadTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.destination = Path(self.tmp.name) / "artifact.jar"
+
+    def test_a_short_body_is_retried_like_a_refusal(self):
+        responses = [FakeResponse(b"x" * 3), FakeResponse(b"y" * 12)]
+        opener = mock.patch.object(setup_mcp.urllib.request, "urlopen", side_effect=responses)
+        with opener as urlopen, mock.patch.object(setup_mcp.time, "sleep"):
+            setup_mcp.download("https://example.invalid/a.jar", self.destination, minimum=10)
+        self.assertEqual(urlopen.call_count, 2)
+        self.assertEqual(self.destination.read_bytes(), b"y" * 12)
+        self.assertFalse(self.destination.with_suffix(".jar.part").exists())
+
+    def test_only_short_bodies_fail_after_every_attempt(self):
+        responses = [FakeResponse(b"x" * 3) for _ in range(setup_mcp.DOWNLOAD_ATTEMPTS)]
+        opener = mock.patch.object(setup_mcp.urllib.request, "urlopen", side_effect=responses)
+        with opener as urlopen, mock.patch.object(setup_mcp.time, "sleep"):
+            with self.assertRaises(SystemExit) as raised:
+                setup_mcp.download("https://example.invalid/a.jar", self.destination, minimum=10)
+        self.assertEqual(urlopen.call_count, setup_mcp.DOWNLOAD_ATTEMPTS)
+        self.assertIn("which is too small to be the artifact", str(raised.exception))
+        self.assertFalse(self.destination.exists())
+        self.assertFalse(self.destination.with_suffix(".jar.part").exists())
 
 
 if __name__ == "__main__":
