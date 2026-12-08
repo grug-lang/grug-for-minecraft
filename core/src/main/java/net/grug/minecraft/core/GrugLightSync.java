@@ -33,23 +33,29 @@ import java.util.Set;
  * caught up with the first, or a packet can still be on its way, and a debt cleared on that first
  * match would leave the room's light uncompared for every answer after it until the next rebuild.
  * The owed sections therefore stay compared until the client's light has been equal to the world's
- * and unchanged for {@link #STABLE_ANSWERS} answers in a row, and an answer in which a section
- * changed starts that run again. See #3061.
+ * and unchanged through {@link #STABLE_ANSWERS} fully settled answers in a row, and an answer in
+ * which a section changed starts that run again.
+ *
+ * <p>A fully settled answer is the whole settle answer, not the light comparison alone: the caller
+ * compares the light, then reads the server's queues, the hand and the client's frames, and reports
+ * the rest with {@link #settledAnswer}. Counting the comparison on its own would advance the run on
+ * the ten test ticks a frame can run, and the two idle frames a capture waits for would find the
+ * debt already forgotten before the wait's own answers began. See #3061.
  */
 public final class GrugLightSync {
     /**
-     * How many settle answers in a row every owed section must hold the world's light without the
-     * client's bytes changing before the debt is forgotten.
+     * How many fully settled answers in a row every owed section must hold the world's light
+     * without the client's bytes changing before the debt is forgotten.
      *
      * <p>One answer is not the end of a rebuild's light: the light engine can publish a second
      * batch after the client has caught up with the first, and on 1.20.6 a section's packet is
      * applied on the client tick after the engine sends it, so a second batch or a late packet
-     * lands a few answers after the match. A capture's own wait reads five answers in a row before
-     * it captures (see {@code coverage_far_wall-Test.grug}), and all five of them have to compare
-     * light, so the run has to be longer than five; eight leaves three answers for a packet that is
-     * a few ticks behind. It is still short enough that the debt is forgotten before the next
-     * test's rebuild, so the compared set stays one room's sections instead of growing with the
-     * run. See #3061.
+     * lands a few answers after the match. A capture's own wait reads five fully settled answers in
+     * a row before it captures (see {@code coverage_far_wall-Test.grug}), and all five of them have
+     * to compare light, so the run has to be longer than five; eight leaves three answers for a
+     * packet that is a few ticks behind. A wait that stops at its first true answer leaves the debt
+     * for the next build, which owes the same room again and completes the run there; that is why a
+     * run does not need to be longer, since it must not outlive the room it describes. See #3061.
      */
     static final int STABLE_ANSWERS = 8;
 
@@ -74,8 +80,14 @@ public final class GrugLightSync {
      */
     private Map<Long, byte[]> clientBefore = new HashMap<>();
 
-    /** Consecutive answers in which every owed section matched and the client did not change. */
+    /** Consecutive fully settled answers in which every owed section matched and held still. */
     private int stableAnswers;
+
+    /**
+     * Whether the comparison {@link #settled} just made matched and held still, so this answer can
+     * count toward the run once {@link #settledAnswer} says the rest of it held too.
+     */
+    private boolean comparisonHoldsStill;
 
     /**
      * Records that the client has to hold the world's block light for every section the box covers
@@ -116,6 +128,17 @@ public final class GrugLightSync {
     }
 
     /**
+     * Completes the room's settle answer whose light {@link #roomSettled} just compared: the run of
+     * fully settled answers advances only when the light matched, its bytes held still, and the
+     * rest of the answer (the server's queues, the hand and the client's frames) held too. A false
+     * here does not restart the run; only a light that differs or moves does. See {@link
+     * #settledAnswer}.
+     */
+    public static void roomSettledAnswer(boolean restOfAnswerSettled) {
+        ROOM.settledAnswer(restOfAnswerSettled);
+    }
+
+    /**
      * Forgets every section the room build owed, for a travel that leaves the world the room is in:
      * the client no longer holds that level, so it can never answer for those sections, and the
      * next rebuild in the level the player came back to owes its own. See #2158.
@@ -129,6 +152,7 @@ public final class GrugLightSync {
         owed.clear();
         clientBefore.clear();
         stableAnswers = 0;
+        comparisonHoldsStill = false;
     }
 
     /** How many sections the client is still owed, for a diagnostic line. */
@@ -152,23 +176,26 @@ public final class GrugLightSync {
      * passing early. A section either side has no layer for is one at block light 0, which is why a
      * missing layer and an all-zero one are the same light.
      *
-     * <p>A match does not forget the debt on its own: the rebuild's light can arrive in a second
-     * batch after this one, or a packet that copies the first can still be in flight, so the
-     * sections stay owed and compared until every one of them has been equal to the world's light
-     * and unchanged for {@link #STABLE_ANSWERS} answers in a row. An answer in which a section
-     * differs, or in which the client's bytes moved since the previous answer, starts that run
-     * again and answers false only in the differing case: a client that holds the world's light now
-     * is settled now, and it is the forgetting that waits. A section owed since the previous answer
-     * has no bytes to compare with, so its first answer starts the run rather than repeating it.
+     * <p>A match does not forget the debt on its own, and this comparison alone does not advance
+     * the run: the rebuild's light can arrive in a second batch after this one, or a packet that
+     * copies the first can still be in flight, and the run counts only fully settled answers, which
+     * the caller completes with {@link #settledAnswer} after the server's queues, the hand and the
+     * client's frames are read. An answer in which a section differs, or in which the client's
+     * bytes moved since the previous answer, starts that run again and answers false only in the
+     * differing case: a client that holds the world's light now is settled now, and it is the
+     * forgetting that waits. A section owed since the previous answer has no bytes to compare with,
+     * so its first answer starts the run rather than repeating it.
      *
      * <p>Forgetting the debt is what makes the answer cheap once the light has settled: the
-     * sections are compared while a rebuild's light is arriving and for the few answers after it,
-     * not for the rest of the run. Each answer keeps one copy of the client's bytes per owed
-     * section, and only the sections owed now, so the comparison costs one room's bytes and not one
-     * per rebuild the run has made.
+     * sections are compared while a rebuild's light is arriving and for the fully settled answers
+     * after it, not for the rest of the run. Each answer compares every owed section twice, against
+     * the world and against the previous answer, allocates a map and a node per owed section, and
+     * clones the client's layer of a section that changed; the copies and the map are dropped with
+     * the debt.
      */
     public synchronized boolean settled(SectionLight simulated, SectionLight client) {
         if (owed.isEmpty()) {
+            comparisonHoldsStill = false;
             return true;
         }
         Map<Long, byte[]> now = new HashMap<>(owed.size() * 2);
@@ -197,17 +224,38 @@ public final class GrugLightSync {
             now.put(section, kept);
         }
         clientBefore = now;
-        if (matched && unchanged) {
-            stableAnswers++;
-        } else {
+        comparisonHoldsStill = matched && unchanged;
+        if (!comparisonHoldsStill) {
             stableAnswers = 0;
         }
+        return matched;
+    }
+
+    /**
+     * Completes the settle answer whose light {@link #settled} just compared, with whether the rest
+     * of it held: the server's queues, the hand and the client's frames. The run of fully settled
+     * answers advances when that is true and this answer's light matched and held still, and it
+     * clears the debt once every owed section has done so for {@link #STABLE_ANSWERS} answers in a
+     * row. A false here neither advances nor restarts the run, because a client that holds the
+     * world's light while a frame is still owed is one the next answer will see again; only a light
+     * that differs or moves restarts it, in {@link #settled}.
+     *
+     * <p>Called once per {@link #settled}, which is once per settle poll, so a poll whose rest did
+     * not hold does not count the ten test ticks one frame can run. This is the half that keeps the
+     * two idle frames before a capture from clearing the debt before the capture's own answers.
+     */
+    public synchronized void settledAnswer(boolean restOfAnswerSettled) {
+        boolean counts = comparisonHoldsStill && restOfAnswerSettled;
+        comparisonHoldsStill = false;
+        if (!counts) {
+            return;
+        }
+        stableAnswers++;
         if (stableAnswers >= STABLE_ANSWERS) {
             owed.clear();
             clientBefore = new HashMap<>();
             stableAnswers = 0;
         }
-        return matched;
     }
 
     /**

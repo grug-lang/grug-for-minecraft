@@ -225,14 +225,17 @@ class GrugLightSyncTest {
         // light now, but the debt stays for the answers a later packet can land in.
         client.put(key(0, 4, 0), layer(14));
         assertTrue(sync.settled(lookup(simulated), lookup(client)));
+        sync.settledAnswer(true);
         assertEquals(1, sync.pendingSections());
         for (int answer = 0; answer < GrugLightSync.STABLE_ANSWERS - 1; answer++) {
             assertTrue(sync.settled(lookup(simulated), lookup(client)));
+            sync.settledAnswer(true);
             assertEquals(1, sync.pendingSections(), "answer " + answer);
         }
 
         // The run of unchanged answers completes and the debt is forgotten.
         assertTrue(sync.settled(lookup(simulated), lookup(client)));
+        sync.settledAnswer(true);
         assertEquals(0, sync.pendingSections());
 
         // A later change is not owed by this rebuild: the next rebuild owes it.
@@ -256,9 +259,11 @@ class GrugLightSyncTest {
 
         client.put(key(1, 4, 0), layer(9));
         assertTrue(sync.settled(lookup(simulated), lookup(client)));
+        sync.settledAnswer(true);
         assertEquals(2, sync.pendingSections());
         for (int answer = 0; answer < GrugLightSync.STABLE_ANSWERS; answer++) {
             assertTrue(sync.settled(lookup(simulated), lookup(client)));
+            sync.settledAnswer(true);
         }
         assertEquals(0, sync.pendingSections());
     }
@@ -275,6 +280,7 @@ class GrugLightSyncTest {
         // The first answer matches, and the debt is kept: the later packet the far-wall capture
         // met after a match is still compared instead of being invisible.
         assertTrue(sync.settled(lookup(simulated), lookup(client)));
+        sync.settledAnswer(true);
         assertEquals(1, sync.pendingSections(), "the match alone does not forget the debt");
 
         // A packet that lands after the match moves the client's light one step off the world's.
@@ -288,11 +294,14 @@ class GrugLightSyncTest {
         // from the answers before that packet.
         client.put(key(0, 4, 0), layer(14));
         assertTrue(sync.settled(lookup(simulated), lookup(client)));
+        sync.settledAnswer(true);
         for (int answer = 0; answer < GrugLightSync.STABLE_ANSWERS - 1; answer++) {
             assertTrue(sync.settled(lookup(simulated), lookup(client)));
+            sync.settledAnswer(true);
             assertEquals(1, sync.pendingSections(), "answer " + answer);
         }
         assertTrue(sync.settled(lookup(simulated), lookup(client)));
+        sync.settledAnswer(true);
         assertEquals(0, sync.pendingSections());
     }
 
@@ -305,8 +314,11 @@ class GrugLightSyncTest {
         simulated.put(key(0, 4, 0), layer(14));
         client.put(key(0, 4, 0), layer(14));
         assertTrue(sync.settled(lookup(simulated), lookup(client)));
+        sync.settledAnswer(true);
         assertTrue(sync.settled(lookup(simulated), lookup(client)));
+        sync.settledAnswer(true);
         assertTrue(sync.settled(lookup(simulated), lookup(client)));
+        sync.settledAnswer(true);
 
         // The light engine publishes a second batch: the world's section moves, so the client's
         // copy is off it until the packet lands, and that answer answers false.
@@ -317,12 +329,64 @@ class GrugLightSyncTest {
         // run starts again and the debt is not forgotten on this answer.
         client.put(key(0, 4, 0), layer(12));
         assertTrue(sync.settled(lookup(simulated), lookup(client)));
+        sync.settledAnswer(true);
         assertEquals(1, sync.pendingSections());
         for (int answer = 0; answer < GrugLightSync.STABLE_ANSWERS - 1; answer++) {
             assertTrue(sync.settled(lookup(simulated), lookup(client)));
+            sync.settledAnswer(true);
             assertEquals(1, sync.pendingSections(), "answer " + answer);
         }
         assertTrue(sync.settled(lookup(simulated), lookup(client)));
+        sync.settledAnswer(true);
+        assertEquals(0, sync.pendingSections());
+    }
+
+    @Test
+    void aLightThatHoldsStillWhileTheRestOfTheAnswerDoesNotIsNotCounted() {
+        GrugLightSync sync = new GrugLightSync();
+        sync.oweBox(4, 64, 4, 4, 64, 4);
+        Map<Long, byte[]> simulated = new HashMap<>();
+        Map<Long, byte[]> client = new HashMap<>();
+        simulated.put(key(0, 4, 0), layer(14));
+        client.put(key(0, 4, 0), layer(14));
+
+        // The caller asks once per test tick while the rest of the answer (the server's queues, the
+        // hand or the client's frames) is false. The runner runs up to ten test ticks for one frame
+        // and a capture needs two idle frames, so twenty ticks can pass with the light already
+        // matching and holding still. None of them may advance the run.
+        for (int tick = 0; tick < 20; tick++) {
+            assertTrue(sync.settled(lookup(simulated), lookup(client)));
+            sync.settledAnswer(false);
+            assertEquals(1, sync.pendingSections(), "tick " + tick);
+        }
+
+        // The whole answer turns true for the five polls a capture waits through. The debt is still
+        // owed, so all five compare light rather than the run having completed on the ticks above.
+        for (int answer = 0; answer < 5; answer++) {
+            assertTrue(sync.settled(lookup(simulated), lookup(client)));
+            sync.settledAnswer(true);
+            assertEquals(1, sync.pendingSections(), "answer " + answer);
+        }
+
+        // A packet then lands and moves the client's light one step off the world's, so this answer
+        // compares it and answers false. The previous class had forgotten the debt after the eighth
+        // tick above, so neither this comparison nor the five before it happened.
+        client.put(key(0, 4, 0), layer(13));
+        assertFalse(sync.settled(lookup(simulated), lookup(client)));
+
+        // The packet that holds the world's light lands. Its bytes moved, so this match starts the
+        // run again rather than counting toward it.
+        client.put(key(0, 4, 0), layer(14));
+        assertTrue(sync.settled(lookup(simulated), lookup(client)));
+        sync.settledAnswer(true);
+        assertEquals(1, sync.pendingSections());
+        for (int answer = 0; answer < GrugLightSync.STABLE_ANSWERS - 1; answer++) {
+            assertTrue(sync.settled(lookup(simulated), lookup(client)));
+            sync.settledAnswer(true);
+            assertEquals(1, sync.pendingSections(), "answer " + answer);
+        }
+        assertTrue(sync.settled(lookup(simulated), lookup(client)));
+        sync.settledAnswer(true);
         assertEquals(0, sync.pendingSections());
     }
 
@@ -337,8 +401,10 @@ class GrugLightSyncTest {
 
         // The run of unchanged answers completes, which is the one point at which the debt goes.
         assertTrue(sync.settled(lookup(simulated), lookup(client)));
+        sync.settledAnswer(true);
         for (int answer = 0; answer < GrugLightSync.STABLE_ANSWERS; answer++) {
             assertTrue(sync.settled(lookup(simulated), lookup(client)));
+            sync.settledAnswer(true);
         }
         assertEquals(0, sync.pendingSections());
 
@@ -358,6 +424,8 @@ class GrugLightSyncTest {
         GrugLightSync sync = new GrugLightSync();
 
         assertTrue(sync.settled((x, y, z) -> null, (x, y, z) -> null));
+        // Completing an empty answer does nothing, as the caller does after the debt cleared.
+        sync.settledAnswer(true);
         assertEquals(0, sync.pendingSections());
     }
 
