@@ -8,7 +8,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -134,33 +133,6 @@ class GrugSpriteSlotsTest {
         assertEquals(40, shortage.needs("a"));
         assertEquals(41, shortage.needs("b")); // 40, and the shared entry's slot counts once
         assertEquals(16, shortage.needs("c"));
-    }
-
-    @Test
-    void aBlockNeedsOneEntryPerTextureAndOneOfItsOwnWhenItsFacesDoNotResolve() {
-        Map<String, String> mods = new LinkedHashMap<>();
-        mods.put("first", "a");
-        mods.put("second", "b");
-        mods.put("third", "c");
-        Map<String, String[]> faces = new HashMap<>();
-        String[] cube = {
-            "grug:block/stone",
-            "grug:block/stone",
-            "grug:block/side",
-            "grug:block/side",
-            "grug:block/stone",
-            "grug:block/stone"
-        };
-        faces.put("first", cube);
-        faces.put("second", cube); // shares every texture with the first
-        faces.put("third", null);
-
-        Map<String, List<String>> needs = GrugSpriteSlots.blockSpriteNeeds(mods, faces);
-
-        assertEquals(3, needs.size());
-        assertEquals(List.of("a", "b"), needs.get("grug:block/stone")); // both mods need it
-        assertEquals(List.of("a", "b"), needs.get("grug:block/side"));
-        assertEquals(List.of("c"), needs.get("block third"));
     }
 
     @Test

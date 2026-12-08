@@ -6,6 +6,7 @@ import net.grug.minecraft.grug.GrugDeclarations;
 import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.grug.GrugIdPool;
 import net.grug.minecraft.grug.GrugItemData;
+import net.grug.minecraft.grug.GrugSpriteSharing;
 import net.grug.minecraft.grug.GrugSpriteSlots;
 import net.grug.minecraft.ornithe.GrugModLoader;
 import net.grug.minecraft.ornithe.block.entity.GrugBlockEntity;
@@ -18,10 +19,13 @@ import net.minecraft.item.Item;
 import net.ornithemc.osl.blocks.api.BlockRegistry;
 import net.ornithemc.osl.core.api.util.NamespacedIdentifiers;
 
+import java.io.File;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 public final class GrugBlocks {
     @GrugGenerated("utility class: never instantiated")
@@ -45,12 +49,15 @@ public final class GrugBlocks {
     public static final Map<String, Integer> ITEM_SPRITES = new HashMap<>();
     // Blocks with a resolved model: sprite id -> texture resource path
     public static final Map<Integer, String> BLOCK_SPRITE_PATHS = new HashMap<>();
-    // Texture reference ("grug:block/foo") -> sprite id, so identical textures share a slot
-    private static final Map<String, Integer> TEXTURE_SPRITES = new HashMap<>();
-    private static final GrugSpriteSlots.Allocator BLOCK_SPRITE_SLOTS =
-            new GrugSpriteSlots.Allocator(160);
-    private static final GrugSpriteSlots.Allocator ITEM_SPRITE_SLOTS =
-            GrugSpriteSlots.Allocator.items(160);
+    // Items with a resolved model texture: sprite id -> texture resource path
+    public static final Map<Integer, String> ITEM_SPRITE_PATHS = new HashMap<>();
+    // One slot per distinct texture and one fallback per kind, so a large pack fits the grid
+    // (#3033). Two blocks that name the same texture, or two items that draw the same icon, cost
+    // one slot, and every block or item with no texture of its own costs the one fallback.
+    private static final GrugSpriteSharing.Slots BLOCK_SPRITE_SLOTS =
+            new GrugSpriteSharing.Slots(new GrugSpriteSlots.Allocator(160));
+    private static final GrugSpriteSharing.Slots ITEM_SPRITE_SLOTS =
+            new GrugSpriteSharing.Slots(GrugSpriteSlots.Allocator.items(160));
 
     public static void init() {
         GrugModLoader.LOGGER.info("Registering dynamic grug blocks and items in Ornithe...");
@@ -63,12 +70,20 @@ public final class GrugBlocks {
                         "block", id -> Block.BY_ID[id] != null, START_BLOCK_ID, LAST_BLOCK_ID);
         // Every block's faces are resolved before a slot is handed out, so the sprite shortage is
         // known before the first block is registered rather than halfway through (#1858).
+        File modsDir = GrugModLoader.getActiveGrugModsDir();
         Map<String, String[]> blockFaces = new HashMap<>();
+        Set<String> ownTextureBlocks = new HashSet<>();
         for (String cleanName : GrugModLoader.blockFiles.keySet()) {
-            blockFaces.put(cleanName, GrugBlockModels.resolveFaceTextures(cleanName));
+            String[] faces = GrugBlockModels.resolveFaceTextures(cleanName);
+            blockFaces.put(cleanName, faces);
+            if (faces == null
+                    && GrugSpriteSharing.ownTexturePath(modsDir, "block", cleanName) != null) {
+                ownTextureBlocks.add(cleanName);
+            }
         }
         Map<String, List<String>> blockSpriteNeeds =
-                GrugSpriteSlots.blockSpriteNeeds(GrugModLoader.blockMods, blockFaces);
+                GrugSpriteSharing.blockSpriteNeeds(
+                        GrugModLoader.blockMods, blockFaces, ownTextureBlocks);
         boolean blockIdsFit = blockIds.hasRoomFor(GrugModLoader.blockMods);
         boolean blockSpritesFit =
                 BLOCK_SPRITE_SLOTS.hasRoomForSprites(
@@ -104,12 +119,18 @@ public final class GrugBlocks {
             if (faceTextures != null) {
                 int[] faceSprites = new int[faceTextures.length];
                 for (int face = 0; face < faceTextures.length; face++) {
-                    faceSprites[face] = allocateBlockSprite(faceTextures[face]);
+                    int sprite = BLOCK_SPRITE_SLOTS.slotFor(faceTextures[face]);
+                    BLOCK_SPRITE_PATHS.put(
+                            sprite, GrugBlockModels.toTexturePath(faceTextures[face]));
+                    faceSprites[face] = sprite;
                 }
                 block.faceSprites = faceSprites;
                 block.sprite = faceSprites[2];
             } else {
-                int blockSprite = BLOCK_SPRITE_SLOTS.next();
+                List<String> spriteKeys =
+                        GrugSpriteSharing.blockSpriteKeys(
+                                cleanName, null, ownTextureBlocks.contains(cleanName));
+                int blockSprite = BLOCK_SPRITE_SLOTS.slotFor(spriteKeys.get(0));
                 BLOCK_SPRITES.put(cleanName, blockSprite);
                 block.sprite = blockSprite;
             }
@@ -126,12 +147,17 @@ public final class GrugBlocks {
         GrugIdPool itemIds =
                 GrugIdPool.of(
                         "item", id -> Item.BY_ID[id] != null, START_ITEM_ID, Item.BY_ID.length - 1);
-        // An item takes a sprite of its own, so the need is one per item and the items grid is
-        // bounded like the block grid (#1858).
+        // Items share one slot per distinct icon and one fallback, so the need is counted on the
+        // same keys the allocator hands out and the items grid is bounded like the block grid
+        // (#1858, #3033).
+        Map<String, GrugSpriteSharing.ItemSprite> itemSprites =
+                GrugSpriteSharing.itemSprites(modsDir, GrugModLoader.itemFiles.keySet());
+        Map<String, List<String>> itemSpriteNeeds =
+                GrugSpriteSharing.itemSpriteNeeds(GrugModLoader.itemMods, itemSprites);
         boolean itemIdsFit = itemIds.hasRoomFor(GrugModLoader.itemMods);
         boolean itemSpritesFit =
-                ITEM_SPRITE_SLOTS.hasRoomFor(
-                        GrugModLoader.itemFiles.size(), "item sprite", GrugModLoader.itemMods);
+                ITEM_SPRITE_SLOTS.hasRoomForSprites(
+                        itemSpriteNeeds.size(), "item sprite", itemSpriteNeeds);
         Map<String, Long> itemFiles =
                 itemIdsFit && itemSpritesFit ? GrugModLoader.itemFiles : Collections.emptyMap();
         for (Map.Entry<String, Long> entry : itemFiles.entrySet()) {
@@ -159,24 +185,18 @@ public final class GrugBlocks {
             GrugItem item = new GrugItem(itemId - 256, itemFileId);
 
             // Texture Registration
-            int itemSprite = ITEM_SPRITE_SLOTS.next();
-            ITEM_SPRITES.put(cleanName, itemSprite);
-            item.setSprite(itemSprite);
+            GrugSpriteSharing.ItemSprite itemSprite = itemSprites.get(cleanName);
+            int itemSpriteSlot = ITEM_SPRITE_SLOTS.slotFor(itemSprite.key());
+            if (itemSprite.path() != null) {
+                ITEM_SPRITE_PATHS.put(itemSpriteSlot, itemSprite.path());
+            } else {
+                ITEM_SPRITES.put(cleanName, itemSpriteSlot);
+            }
+            item.setSprite(itemSpriteSlot);
 
             String itemKey = "grug." + cleanName;
             item.setKey(itemKey);
         }
-    }
-
-    private static int allocateBlockSprite(String textureRef) {
-        Integer existing = TEXTURE_SPRITES.get(textureRef);
-        if (existing != null) {
-            return existing;
-        }
-        int sprite = BLOCK_SPRITE_SLOTS.next();
-        TEXTURE_SPRITES.put(textureRef, sprite);
-        BLOCK_SPRITE_PATHS.put(sprite, GrugBlockModels.toTexturePath(textureRef));
-        return sprite;
     }
 
     private static Material stringToMaterial(String materialName) {
