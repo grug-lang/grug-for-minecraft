@@ -207,6 +207,7 @@ class RunLoaderTest(unittest.TestCase):
             "run-loader.sh",
             "retryable-failure.sh",
             "pin-llvmpipe.sh",
+            "game-crash-patterns.sh",
             "report-native-abort.sh",
             "mod-loaders.py",
         ):
