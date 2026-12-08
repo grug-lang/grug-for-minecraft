@@ -64,6 +64,22 @@ public final class GrugBlocks {
     private static final GrugSpriteSharing.Slots ITEM_SPRITE_SLOTS =
             new GrugSpriteSharing.Slots(GrugSpriteSlots.Allocator.items(160));
 
+    // The shared fallback each kind handed out, or null when no block or item of that kind needed
+    // one. A reload reads these so a name's own texture, which a pack may add at any time, is never
+    // uploaded into the slot every other thing with no texture of its own draws from (#3035).
+    private static GrugSpriteSlots.Slot blockFallbackSlot;
+    private static GrugSpriteSlots.Slot itemFallbackSlot;
+
+    /** The shared fallback the model-less blocks draw from, or null when none uses it. */
+    public static GrugSpriteSlots.Slot blockFallback() {
+        return blockFallbackSlot;
+    }
+
+    /** The shared fallback the model-less items draw from, or null when none uses it. */
+    public static GrugSpriteSlots.Slot itemFallback() {
+        return itemFallbackSlot;
+    }
+
     public static void init() {
         GrugModLoader.LOGGER.info(
                 "Registering dynamic grug blocks and items in Ornithe (Alpha 1.1.2_01)...");
@@ -140,6 +156,9 @@ public final class GrugBlocks {
                         GrugSpriteSharing.blockSpriteKeys(
                                 cleanName, null, ownTextureBlocks.contains(cleanName));
                 GrugSpriteSlots.Slot blockSprite = BLOCK_SPRITE_SLOTS.slotFor(spriteKeys.get(0));
+                if (!ownTextureBlocks.contains(cleanName)) {
+                    blockFallbackSlot = blockSprite;
+                }
                 BLOCK_SPRITES.put(cleanName, blockSprite);
                 block.sprite = blockSprite.index();
                 block.spriteSheet = blockSprite.sheet();
@@ -195,6 +214,9 @@ public final class GrugBlocks {
             if (itemSprite.path() != null) {
                 ITEM_SPRITE_PATHS.put(itemSpriteSlot, itemSprite.path());
             } else {
+                if (GrugSpriteSharing.ITEM_FALLBACK.equals(itemSprite.key())) {
+                    itemFallbackSlot = itemSpriteSlot;
+                }
                 ITEM_SPRITES.put(cleanName, itemSpriteSlot);
             }
             item.setSprite(itemSpriteSlot.index());

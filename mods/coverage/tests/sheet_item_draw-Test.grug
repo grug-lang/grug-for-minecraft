@@ -1,0 +1,55 @@
+# Draws the icons the grug sheets exist for, through the game's own item renderer (#3035).
+# A block item's icon is the block's cube, tesselated face by face, so its bind flushes the batch
+# the game is filling and puts the face's colour and normal back. That is the counted path that
+# reaches the per-face bind outside a chunk compile, and the end of the cube's item draw restores
+# the atlas with no batch begun, which is the other side of the same flush.
+# A dropped item binds the icon's sheet itself, in GrugSheets.bindItem, and a dropped block item
+# then draws the cube's faces through the same per-face bind, so its ground draw covers both.
+# No capture: the test only has to draw frames holding the items, and what they look like is pinned
+# by item_icon, block_sheet_beside_vanilla and the ports' own captures.
+export tick(ctx: TestTickContext) {
+    if ctx.current_tick() == 0 {
+        _setup(ctx)
+        ctx.not_done()
+    } else if not ctx.screen_open() {
+        ctx.not_done()
+    } else if not ctx.world_settled() {
+        ctx.not_done()
+    } else {
+        ctx.close_screen()
+    }
+}
+
+local _setup(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+
+    # The fixture reaches four blocks in front of the player, which is past the default room, so
+    # the room is asked for before anything goes in and cannot clear it. See coverage_render.
+    ctx.set_box_radius(6)
+
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y()
+    z: number = origin.z()
+
+    level.place_block(x, y, z, "grug:coverage_block")
+    block_opt: Option[BlockEntity] = level.get_block_entity(x, y, z)
+    ctx.assert(block_opt.has(), "coverage_block has no block entity after being placed.")
+    block: BlockEntity = block_opt.unwrap()
+
+    # The grid the item_icon capture opens, with the two kinds of icon a sheet holds: a block item,
+    # whose icon the game tesselates, and a flat item, whose icon the game draws as a quad.
+    block.set_item_in_slot(0, item(resource_location("grug:coverage_block")), 1)
+    block.set_item_in_slot(1, item(resource_location("grug:coverage_item")), 1)
+
+    # A dropped grug block's item in front of the camera: yaw 0 looks towards +z, and the item is
+    # four and a half blocks ahead at the height the row captures put their blocks. It needs a block
+    # to rest on, because a dropped item falls out of the camera's view to the room's floor.
+    level.place_block(x, y - 2.88, z + 4, "minecraft:stone")
+    dropped: ItemEntity = item_entity(level, x + 0.5, y - 1.8, z + 4.5, item_stack(item(resource_location("grug:coverage_block")), 0, 1))
+    dropped.entity().set_delta_movement(Vec3.zero())
+    dropped.entity().spawn(level)
+    ctx.assert(level.find_item_entity(x + 0.5, y - 1.8, z + 4.5, 1).has(), "The dropped block item should be in the level.")
+
+    ctx.use_block(level, x, y, z)
+}

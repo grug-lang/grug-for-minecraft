@@ -87,11 +87,18 @@ public class ClientGrugModLoader implements ClientModInitializer {
                             GrugSheets.items().reserve(slot.sheet());
                         }
 
-                        // Block Textures, from the flat assets/grug/textures/block tree
+                        // Block Textures, from the flat assets/grug/textures/block tree. A block
+                        // whose slot is the shared fallback is skipped: the slot was chosen at
+                        // registration and already baked into the game's sprite, so a texture a
+                        // pack adds under that block's name at reload time has no slot of its own,
+                        // and putting it into the fallback would paint every other block with no
+                        // texture of its own (#3035).
+                        GrugSpriteSlots.Slot blockFallback = GrugBlocks.blockFallback();
                         for (Map.Entry<String, GrugSpriteSlots.Slot> entry :
                                 GrugBlocks.BLOCK_SPRITES.entrySet()) {
                             String name = entry.getKey();
                             GrugSpriteSlots.Slot slot = entry.getValue();
+                            if (GrugSpriteSharing.isSharedFallback(slot, blockFallback)) continue;
                             try (InputStream is = findTexture(manager, "block", name)) {
                                 if (is != null) {
                                     GrugSheets.blocks().put(slot, is);
@@ -125,11 +132,16 @@ public class ClientGrugModLoader implements ClientModInitializer {
                             }
                         }
 
-                        // Item Textures, from the flat assets/grug/textures/item tree
+                        // Item Textures, from the flat assets/grug/textures/item tree. The same
+                        // skip as the blocks, for the same reason: an item whose slot is the
+                        // shared fallback would otherwise paint every other icon-less item with a
+                        // texture a pack added under its name at reload time (#3035).
+                        GrugSpriteSlots.Slot itemFallback = GrugBlocks.itemFallback();
                         for (Map.Entry<String, GrugSpriteSlots.Slot> entry :
                                 GrugBlocks.ITEM_SPRITES.entrySet()) {
                             String name = entry.getKey();
                             GrugSpriteSlots.Slot slot = entry.getValue();
+                            if (GrugSpriteSharing.isSharedFallback(slot, itemFallback)) continue;
                             try (InputStream is = findTexture(manager, "item", name)) {
                                 if (is != null) {
                                     GrugSheets.items().put(slot, is);
