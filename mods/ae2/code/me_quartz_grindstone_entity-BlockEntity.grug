@@ -1,0 +1,289 @@
+# The Quartz Grindstone (#2439), a TileGrinder. The reference gives it seven slots: 0 to 2 take an
+# input whose recipe the grinder registry knows, 3 to 5 hold the output and 6 holds the one item
+# being ground. It is not a network device, so it has no grid node and no power buffer; a crank
+# beside it turns it. A turn first moves one recipe input into slot 6 (TileGrinder.canTurn), then
+# adds one to the grinder's points; when the points reach the recipe's energy cost the item is
+# replaced by its dust (TileGrinder.applyTurn). The crank cannot call this block entity directly,
+# so it adds one to a store row keyed by this position and this tick consumes the difference.
+# The reference's grinder registry adds an ore's dust, an ingot's dust and the four grind.recipe
+# rows; a dust only exists for the ores and ingots below, so coal, charcoal, obsidian and the other
+# mods' ores have no recipe, exactly as the reference finds them.
+# The reference drops an output that does not fit in slots 3 to 5 in front of the block; with no
+# orientation stored, the port drops it at the block's own centre and records that as a deviation.
+export tick() {
+    store: Store = me.get_store()
+    pos: BlockPos = me.block_pos()
+    centre: Vec3 = pos.center()
+    x: number = Math.floor(centre.x())
+    y: number = Math.floor(centre.y())
+    z: number = Math.floor(centre.z())
+    pending: number = store.get_number(_turn_key(me.level().dimension(), x, y, z))
+    done: number = me.get_saved_number("turns_done")
+    while done < pending {
+        done = done + 1
+        _turn()
+    }
+    me.set_saved_number("turns_done", pending)
+}
+
+# One TurnedCrank: canTurn moves an input into slot 6 when it is empty, then applyTurn counts the
+# point and either waits for more points or produces the recipe's output.
+local _turn() {
+    _can_turn()
+    if me.get_item_count_in_slot(6) == 0 {
+        return
+    }
+    points: number = me.get_saved_number("points") + 1
+    kind: number = _recipe(me.get_item_in_slot(6).unwrap())
+    if kind == 0 {
+        me.set_saved_number("points", points)
+        return
+    }
+    if _cost(kind) > points {
+        me.set_saved_number("points", points)
+        return
+    }
+    me.set_saved_number("points", 0)
+    _outputs(kind)
+    me.take_item_from_slot(6, 1)
+}
+
+# TileGrinder.canTurn: the first of the three input slots that holds a recipe input gives one item
+# to slot 6. The reference refuses an input stack smaller than the recipe's input stack, which is
+# always one here.
+local _can_turn() {
+    if me.get_item_count_in_slot(6) != 0 {
+        return
+    }
+    slot: number = 0
+    while slot < 3 {
+        count: number = me.get_item_count_in_slot(slot)
+        if count > 0 {
+            kind: number = _recipe(me.get_item_in_slot(slot).unwrap())
+            if kind != 0 {
+                me.take_item_from_slot(slot, 1)
+                me.set_item_in_slot(6, _input_item(kind), 1)
+                return
+            }
+        }
+        slot = slot + 1
+    }
+}
+
+# TileGrinder.applyTurn's two outputs: the guaranteed result and the optional one at the reference's
+# oreDoublePercentage of 90, drawn from the level's random as Platform.getRandomInt % 2000 / 2000.0
+# does. A full output goes to the front of the block, as addItem falls back to Platform.spawnDrops.
+local _outputs(kind: number) {
+    _add_output(_output_item(kind), _output_damage(kind), _output_count(kind))
+    if _optional_count(kind) > 0 {
+        if me.level().random_float() <= 0.9 {
+            _add_output(_output_item(kind), _output_damage(kind), _optional_count(kind))
+        }
+    }
+}
+
+# Fills slots 3 to 5 with a stack of the item, matching the damage it already holds, and drops what
+# does not fit as one item entity at the block's centre.
+local _add_output(item_to_add: Item, damage: number, count: number) {
+    left: number = count
+    slot: number = 3
+    while slot < 6 and left > 0 {
+        have: number = me.get_item_count_in_slot(slot)
+        if have == 0 {
+            put: number = Math.min(left, 64.0)
+            me.set_item_in_slot(slot, item_to_add, put)
+            me.set_item_damage_in_slot(slot, damage)
+            left = left - put
+        } else if equals(me.get_item_in_slot(slot).unwrap(), item_to_add) and me.get_item_damage_in_slot(slot) == damage and have < 64 {
+            put: number = Math.min(left, 64.0 - have)
+            me.set_item_in_slot(slot, item_to_add, have + put)
+            left = left - put
+        }
+        slot = slot + 1
+    }
+    if left > 0 {
+        pos: BlockPos = me.block_pos()
+        centre: Vec3 = pos.center()
+        stack: ItemStack = item_stack(item_to_add, damage, left)
+        dropped: ItemEntity = item_entity(me.level(), centre.x(), centre.y(), centre.z(), stack)
+        dropped.set_pickup_delay(10)
+        dropped.entity().spawn(me.level())
+    }
+}
+
+local _turn_key(dim: string, x: number, y: number, z: number) string {
+    key: string = String.concat("grind/", dim)
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    return key
+}
+
+# The grinder registry's recipes: the four ores the config names and a dust exists for, the seven
+# ingots whose dust exists, and the four grind.recipe rows. Coal, charcoal, obsidian and the other
+# mods' ores are registered by the reference but have no dust, so they match nothing.
+local _recipe(item: Item) number {
+    if equals(item, item(resource_location("minecraft:iron_ore"))) {
+        return 1
+    }
+    if equals(item, item(resource_location("minecraft:gold_ore"))) {
+        return 2
+    }
+    if equals(item, item(resource_location("minecraft:quartz_ore"))) {
+        return 3
+    }
+    if equals(item, item(resource_location("grug:me_certus_quartz_ore"))) {
+        return 4
+    }
+    if equals(item, item(resource_location("minecraft:iron_ingot"))) {
+        return 5
+    }
+    if equals(item, item(resource_location("minecraft:gold_ingot"))) {
+        return 6
+    }
+    if equals(item, item(resource_location("minecraft:quartz"))) {
+        return 7
+    }
+    if equals(item, item(resource_location("grug:me_certus_quartz_crystal"))) {
+        return 8
+    }
+    if equals(item, item(resource_location("grug:me_fluix_crystal"))) {
+        return 9
+    }
+    if equals(item, item(resource_location("minecraft:ender_pearl"))) {
+        return 10
+    }
+    if equals(item, item(resource_location("minecraft:wheat"))) {
+        return 11
+    }
+    if equals(item, item(resource_location("grug:me_sky_stone_block"))) {
+        return 12
+    }
+    if equals(item, item(resource_location("minecraft:gravel"))) {
+        return 13
+    }
+    if equals(item, item(resource_location("minecraft:bone"))) {
+        return 14
+    }
+    return 0
+}
+
+local _input_item(kind: number) Item {
+    if kind == 1.0 {
+        return item(resource_location("minecraft:iron_ore"))
+    }
+    if kind == 2.0 {
+        return item(resource_location("minecraft:gold_ore"))
+    }
+    if kind == 3.0 {
+        return item(resource_location("minecraft:quartz_ore"))
+    }
+    if kind == 4.0 {
+        return item(resource_location("grug:me_certus_quartz_ore"))
+    }
+    if kind == 5.0 {
+        return item(resource_location("minecraft:iron_ingot"))
+    }
+    if kind == 6.0 {
+        return item(resource_location("minecraft:gold_ingot"))
+    }
+    if kind == 7.0 {
+        return item(resource_location("minecraft:quartz"))
+    }
+    if kind == 8.0 {
+        return item(resource_location("grug:me_certus_quartz_crystal"))
+    }
+    if kind == 9.0 {
+        return item(resource_location("grug:me_fluix_crystal"))
+    }
+    if kind == 10.0 {
+        return item(resource_location("minecraft:ender_pearl"))
+    }
+    if kind == 11.0 {
+        return item(resource_location("minecraft:wheat"))
+    }
+    if kind == 12.0 {
+        return item(resource_location("grug:me_sky_stone_block"))
+    }
+    if kind == 13.0 {
+        return item(resource_location("minecraft:gravel"))
+    }
+    return item(resource_location("minecraft:bone"))
+}
+
+local _output_item(kind: number) Item {
+    if kind == 1.0 {
+        return item(resource_location("grug:me_iron_dust"))
+    }
+    if kind == 2.0 {
+        return item(resource_location("grug:me_gold_dust"))
+    }
+    if kind == 3.0 {
+        return item(resource_location("grug:me_nether_quartz_dust"))
+    }
+    if kind == 4.0 {
+        return item(resource_location("grug:me_certus_quartz_dust"))
+    }
+    if kind == 5.0 {
+        return item(resource_location("grug:me_iron_dust"))
+    }
+    if kind == 6.0 {
+        return item(resource_location("grug:me_gold_dust"))
+    }
+    if kind == 7.0 {
+        return item(resource_location("grug:me_nether_quartz_dust"))
+    }
+    if kind == 8.0 {
+        return item(resource_location("grug:me_certus_quartz_dust"))
+    }
+    if kind == 9.0 {
+        return item(resource_location("grug:me_fluix_dust"))
+    }
+    if kind == 10.0 {
+        return item(resource_location("grug:me_ender_dust"))
+    }
+    if kind == 11.0 {
+        return item(resource_location("grug:me_flour"))
+    }
+    if kind == 12.0 {
+        return item(resource_location("grug:me_sky_stone_dust"))
+    }
+    if kind == 13.0 {
+        return item(resource_location("minecraft:flint"))
+    }
+    return item(resource_location("minecraft:dye"))
+}
+
+local _output_damage(kind: number) number {
+    if kind == 14.0 {
+        return 15.0
+    }
+    return 0.0
+}
+
+local _output_count(kind: number) number {
+    if kind == 14.0 {
+        return 4.0
+    }
+    return 1.0
+}
+
+local _optional_count(kind: number) number {
+    if kind >= 1.0 and kind <= 4.0 {
+        return 1.0
+    }
+    return 0.0
+}
+
+local _cost(kind: number) number {
+    if kind >= 1.0 and kind <= 4.0 {
+        return 8.0
+    }
+    if kind >= 5.0 and kind <= 11.0 {
+        return 4.0
+    }
+    return 8.0
+}

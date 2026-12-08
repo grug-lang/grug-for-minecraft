@@ -1,6 +1,8 @@
-# Wooden Crank (BlockCrank): inert registration for wave one, so the recipes and the later
-# waves have a name to use. Its behaviour, GUI and renderer land in a later wave.
+# Wooden Crank (BlockCrank) (#2439): wood with the reference's hardness 2.2 and its block entity,
+# which turns the grinder beside it. The reference draws the crank's arm from RenderBlockCrank; the
+# renderer is a later wave, so this block keeps the default cube.
 export init(ctx: BlockInitContext) {
     ctx.set_material("wood")
     ctx.set_hardness(2.2)
+    ctx.set_block_entity(e"me_wooden_crank_entity")
 }

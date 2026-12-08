@@ -1,0 +1,224 @@
+# The Molecular Assembler (#2439), a TileMolecularAssembler. The reference holds 9 crafting-grid
+# slots, an output slot 9 and the encoded pattern in slot 10; a pushed pattern makes it craft the
+# grid, ten ticks of work per item at the default speed. An encoded pattern is an item stack with
+# NBT and the host has no entry for that, so the port crafts any valid vanilla 3x3 recipe in slots
+# 0 to 8, keeps the result in slot 9 until something takes it, and records the missing pattern gate
+# as a deviation. The five speed upgrades are a separate upgrade inventory the reference reads; the
+# port has no per-slot upgrade inventory, so the installed count is a saved number, the same shape
+# the condenser's output mode takes, and the reference's speed table is otherwise kept.
+# The node needs no channel and carries eight, has no idle draw, and extracts its work power from
+# its own 1500 buffer, which the grid's draw/fill rows top up each tick.
+export init(ctx: BlockEntityInitContext) {
+    ctx.set_power_receiver(1500.0)
+    _register()
+}
+
+# TileMolecularAssembler.tickingRequest. An output waiting in slot 9 stops the work, and a grid
+# that does not match a recipe resets the progress. For each tick the reference extracts
+# ticks * speed * tax and adds the extracted power divided by the tax, so the default speed adds
+# 10 progress a tick and a craft completes at 100.
+export tick() {
+    store: Store = me.get_store()
+    slot: number = _node_ready(store)
+    if slot < 0 {
+        return
+    }
+    fill: number = store.get_number(_fill_key(slot))
+    if fill > 0 {
+        me.receive_energy(fill)
+        store.set_number(_fill_key(slot), 0.0)
+    }
+    store.set_number(_idle_key(slot), 0.0)
+    _work()
+    draw: number = 1500.0 - me.get_energy_stored()
+    if draw < 0.0 {
+        draw = 0.0
+    }
+    store.set_number(_draw_key(slot), draw)
+}
+
+local _work() {
+    if me.get_item_count_in_slot(9) != 0 {
+        me.set_saved_number("progress", 0.0)
+        return
+    }
+    me.update_recipe_output(0)
+    if not me.get_crafting_result_item().has() {
+        me.set_saved_number("progress", 0.0)
+        return
+    }
+    speed: number = me.get_saved_number("speed_upgrades")
+    bonus: number = _speed(speed)
+    tax: number = _tax(speed)
+    want: number = Math.floor(bonus * tax)
+    got: number = me.extract_energy(want)
+    progress: number = me.get_saved_number("progress")
+    if got > 0 {
+        progress = progress + Math.floor(got / tax)
+    }
+    if progress >= 100.0 {
+        progress = 0.0
+        _craft()
+    }
+    me.set_saved_number("progress", progress)
+}
+
+# getOutput and the output path: the recipe's result is taken from the crafting container, put in
+# slot 9, and one set of ingredients is consumed, which leaves a bucket behind where the reference
+# does. A result that the port cannot take leaves the grid untouched.
+local _craft() {
+    result: Option[Item] = me.get_crafting_result_item()
+    if not result.has() {
+        return
+    }
+    damage: number = me.get_crafting_result_damage()
+    taken: number = me.take_crafting_result(64.0)
+    if taken <= 0 {
+        return
+    }
+    me.set_item_in_slot(9, result.unwrap(), taken)
+    me.set_item_damage_in_slot(9, damage)
+    me.consume_crafting_ingredients(0)
+}
+
+# The reference's speed table: case 0 to 5 give 10, 13, 17, 20, 25 and 50 AE a tick with the same
+# number as the accelerator tax, so a full tick always adds 10 progress.
+local _speed(speed: number) number {
+    if speed == 1.0 {
+        return 13.0
+    }
+    if speed == 2.0 {
+        return 17.0
+    }
+    if speed == 3.0 {
+        return 20.0
+    }
+    if speed == 4.0 {
+        return 25.0
+    }
+    if speed == 5.0 {
+        return 50.0
+    }
+    return 10.0
+}
+
+local _tax(speed: number) number {
+    if speed == 1.0 {
+        return 1.3
+    }
+    if speed == 2.0 {
+        return 1.7
+    }
+    if speed == 3.0 {
+        return 2.0
+    }
+    if speed == 4.0 {
+        return 2.5
+    }
+    if speed == 5.0 {
+        return 5.0
+    }
+    return 1.0
+}
+
+# The node's slot when the world still answers at its position, or -1 when it does not, with the
+# loaded flag and the beat the root reads. A node that comes back marks the graph dirty.
+local _node_ready(store: Store) number {
+    pos: BlockPos = me.block_pos()
+    centre: Vec3 = pos.center()
+    x: number = Math.floor(centre.x())
+    y: number = Math.floor(centre.y())
+    z: number = Math.floor(centre.z())
+    present: Option[BlockEntity] = me.level().get_block_entity(x, y, z)
+    if not present.has() {
+        return -1
+    }
+    slot: number = me.get_saved_number("node_slot") - 1
+    if slot < 0 {
+        return -1
+    }
+    if store.get_list_number("nodes", slot, "loaded") == 0 {
+        store.set_number("dirty", 1)
+    }
+    store.set_list_number("nodes", slot, "loaded", 1)
+    store.set_number(_beat_key(slot), store.get_number("tick_no") + 1)
+    return slot
+}
+
+local _beat_key(slot: number) string {
+    return String.concat("beat/", String.from_number(slot))
+}
+
+local _idle_key(slot: number) string {
+    return String.concat("idle/", String.from_number(slot))
+}
+
+local _draw_key(slot: number) string {
+    return String.concat("draw/", String.from_number(slot))
+}
+
+local _fill_key(slot: number) string {
+    return String.concat("fill/", String.from_number(slot))
+}
+
+local _register() {
+    store: Store = me.get_store()
+    pos: BlockPos = me.block_pos()
+    centre: Vec3 = pos.center()
+    x: number = Math.floor(centre.x())
+    y: number = Math.floor(centre.y())
+    z: number = Math.floor(centre.z())
+    dim: string = me.level().dimension()
+    slot_plus_one: number = me.get_saved_number("node_slot")
+    slot: number = slot_plus_one - 1
+    if slot_plus_one == 0 {
+        slot = _claim_slot(store)
+        me.set_saved_number("node_slot", slot + 1)
+    }
+    store.set_list_number("nodes", slot, "alive", 1)
+    store.set_list_number("nodes", slot, "x", x)
+    store.set_list_number("nodes", slot, "y", y)
+    store.set_list_number("nodes", slot, "z", z)
+    store.set_list_text("nodes", slot, "dim", dim)
+    store.set_list_number("nodes", slot, "controller", 0)
+    store.set_list_number("nodes", slot, "require", 0)
+    store.set_list_number("nodes", slot, "colour", 16)
+    store.set_list_number("nodes", slot, "max_channels", 8)
+    store.set_list_number("nodes", slot, "sides", 63)
+    store.set_list_number("nodes", slot, "channels", 0)
+    store.set_list_number("nodes", slot, "active", 0)
+    store.set_number(_at_key(dim, x, y, z), slot + 1)
+    store.set_number("dirty", 1)
+}
+
+local _claim_slot(store: Store) number {
+    index: number = 0
+    count: number = store.list_size("nodes")
+    while index < count {
+        if store.get_list_number("nodes", index, "alive") == 0 {
+            return index
+        }
+        index = index + 1
+    }
+    slot: number = store.get_number("next_node")
+    store.set_number("next_node", slot + 1)
+    _grow(store, slot)
+    return slot
+}
+
+local _grow(store: Store, slot: number) {
+    while store.list_size("nodes") <= slot {
+        store.list_append("nodes")
+    }
+}
+
+local _at_key(dim: string, x: number, y: number, z: number) string {
+    key: string = String.concat("node/", dim)
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    return key
+}
