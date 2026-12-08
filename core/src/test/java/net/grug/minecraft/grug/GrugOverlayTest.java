@@ -11,6 +11,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.util.Collections;
+
 /**
  * Covers the bookkeeping around one overlay pass: what a render records, what a click takes, and
  * the invariants that keep the two kinds of pass from mixing.
@@ -77,6 +79,15 @@ class GrugOverlayTest {
         assertEquals(336, geometry.boxes().get(0).x2());
         assertEquals(18, geometry.boxes().get(0).y2());
         assertFalse(GrugOverlay.isOpen());
+    }
+
+    @Test
+    void anElementOfNoKnownKindIsRefused() {
+        GrugOverlayElement unknown = new GrugOverlayElement() {};
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new GrugOverlayGeometry(Collections.singletonList(unknown)));
     }
 
     @Test
