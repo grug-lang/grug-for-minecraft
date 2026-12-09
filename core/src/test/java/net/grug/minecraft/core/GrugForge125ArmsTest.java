@@ -359,6 +359,23 @@ class GrugForge125ArmsTest {
     }
 
     @Test
+    void theSavedDataTargetCountsAPositionOnceHoweverOftenItIsSent() {
+        // A position read from two chunks is one position to the joined client, so a wait that
+        // counts sends asks for an answer that never comes (#3101).
+        assertArrayEquals(
+                new long[] {11L, 22L, 33L},
+                GrugForge125Arms.distinctPositions(new long[] {11L, 22L, 11L, 33L, 22L}));
+        assertArrayEquals(new long[] {7L}, GrugForge125Arms.distinctPositions(new long[] {7L, 7L}));
+        assertArrayEquals(new long[] {7L}, GrugForge125Arms.distinctPositions(new long[] {7L}));
+        assertArrayEquals(new long[] {}, GrugForge125Arms.distinctPositions(new long[] {}));
+        // Negative coordinates pack into keys unlike any positive one, so a room that straddles
+        // the world origin keeps its positions apart.
+        long west = -1L;
+        assertArrayEquals(
+                new long[] {west, 0L}, GrugForge125Arms.distinctPositions(new long[] {west, 0L}));
+    }
+
+    @Test
     void aCaptureReportsABadRectangleOrAFailedAsk() {
         java.util.List<String> failed = new java.util.ArrayList<>();
         assertNull(GrugForge125Arms.captured("bad", () -> "a", failed::add));

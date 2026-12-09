@@ -55,7 +55,9 @@ import net.minecraft.src.WorldServer;
 
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.IntSupplier;
 
 /**
@@ -544,42 +546,78 @@ public class Grug125ServerAdapter extends Grug125Adapter {
 
     /**
      * Sends the joined client, tagged, the saved data of every grug block entity in the chunks
-     * {@link #sendRoomChunks} just sent, and answers how many packets it sent, 0 when none of those
-     * chunks holds one (#3101).
+     * {@link #sendRoomChunks} just sent, and answers how many distinct positions it sent, 0 when
+     * none of those chunks holds one (#3101).
      *
      * <p>The drain's map-chunk packets make the client's block entities but leave them empty on
      * this version, because its map-chunk packet carries no tile entity data; the description
      * packets that follow are normal packets in the same chunk-data queue and can be overtaken by
      * the settle ask, as {@link #awaitClientDestination} describes. A resend whose chunk the client
-     * has not built yet is dropped by its block check, so the wait sends the set again and counts
-     * the distinct positions the client applied.
+     * has not built yet is dropped by its block check, so the wait sends the set again and asks for
+     * the number of distinct positions the client applied.
      *
      * <p>Only the room's chunks are resent, because those are the ones this travel just replaced in
      * the client's copy. A chunk that was not queued is already the client's, and its data was
      * never lost.
+     *
+     * <p>The target counts positions, not packets, because that is what the client counts: a
+     * position read from two chunks is one position to the client, and asking for two would wait
+     * for an answer that can never come (#3101's 1.2.5 red).
      */
     @GrugGenerated(
             "only a travel with a queued chunk reaches it, and which of the view's chunks are still"
-                    + " queued is the game's, not a value a test can set (#3101)")
+                    + " queued is the game's, not a value a test can set; the count is core's"
+                    + " GrugForge125Arms.distinctPositions (#3101)")
     private static long resendRoomSavedData(
             EntityPlayerMP player, WorldServer world, List<ChunkCoordIntPair> chunks) {
-        long sent = 0;
+        Map<Long, GrugBlockEntity> positions = new LinkedHashMap<>();
+        List<Long> read = new ArrayList<>();
         for (ChunkCoordIntPair chunk : chunks) {
-            int cx = chunk.chunkXPos;
-            int cz = chunk.chunkZPosition;
-            for (Object one :
-                    world.getTileEntityList(
-                            cx << 4, 0, cz << 4, (cx << 4) + 16, 256, (cz << 4) + 16)) {
+            for (TileEntity one : chunkTileEntities(world, chunk.chunkXPos, chunk.chunkZPosition)) {
                 if (!(one instanceof GrugBlockEntity)) {
                     continue;
                 }
-                long sequence = GrugSavedDataPacket.nextSequence();
-                player.playerNetServerHandler.sendPacket(
-                        new GrugSavedDataPacket((GrugBlockEntity) one, true, sequence));
-                sent++;
+                long key = GrugSavedDataPacket.positionKey(one.xCoord, one.yCoord, one.zCoord);
+                positions.put(key, (GrugBlockEntity) one);
+                read.add(key);
             }
         }
-        return sent;
+        long[] keys = new long[read.size()];
+        for (int i = 0; i < keys.length; i++) {
+            keys[i] = read.get(i);
+        }
+        long[] distinct = GrugForge125Arms.distinctPositions(keys);
+        for (long key : distinct) {
+            GrugBlockEntity one = positions.get(key);
+            long sequence = GrugSavedDataPacket.nextSequence();
+            player.playerNetServerHandler.sendPacket(new GrugSavedDataPacket(one, true, sequence));
+        }
+        return distinct.length;
+    }
+
+    /**
+     * The tile entities of one chunk, read from the chunk itself rather than through {@code
+     * getTileEntityList}. That method's 1.2.5 bounds are inclusive and reach one chunk past the
+     * maximum on both axes, so a range built as {@code cx << 4 .. (cx << 4) + 16} covers four
+     * chunks; a travel then sent, and counted, the neighbouring chunks' block entities that its map
+     * chunk never carried (#3101). An entity the chunk has removed is skipped, as that method does.
+     */
+    @GrugGenerated(
+            "the chunk's own table is only readable with a chunk the game loaded, and a travel with"
+                    + " a queued chunk is the only caller (#3101)")
+    private static List<TileEntity> chunkTileEntities(WorldServer world, int cx, int cz) {
+        List<TileEntity> found = new ArrayList<>();
+        Chunk chunk = world.getChunkFromChunkCoords(cx, cz);
+        if (chunk == null) {
+            return found;
+        }
+        for (Object one : chunk.chunkTileEntityMap.values()) {
+            TileEntity entity = (TileEntity) one;
+            if (!entity.isInvalid()) {
+                found.add(entity);
+            }
+        }
+        return found;
     }
 
     /**
@@ -615,10 +653,8 @@ public class Grug125ServerAdapter extends Grug125Adapter {
                 }
                 player.loadedChunks.remove(coord);
                 player.playerNetServerHandler.sendPacket(new Packet51MapChunk(chunk, true, 0));
-                for (Object one :
-                        world.getTileEntityList(
-                                cx << 4, 0, cz << 4, (cx << 4) + 16, 256, (cz << 4) + 16)) {
-                    Packet packet = ((TileEntity) one).getDescriptionPacket();
+                for (TileEntity one : chunkTileEntities(world, cx, cz)) {
+                    Packet packet = one.getDescriptionPacket();
                     if (packet != null) {
                         player.playerNetServerHandler.sendPacket(packet);
                     }

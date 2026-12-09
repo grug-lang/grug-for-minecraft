@@ -199,7 +199,7 @@ public class GrugSavedDataPacket extends Packet {
      * game's own: 26 bits for x and z, so a coordinate far outside a world still fits, and 12 for
      * y, which holds every height this version has.
      */
-    private static long positionKey(int x, int y, int z) {
+    public static long positionKey(int x, int y, int z) {
         return ((long) (x & 0x3FFFFFF) << 38) | ((long) (y & 0xFFF) << 26) | (z & 0x3FFFFFF);
     }
 
