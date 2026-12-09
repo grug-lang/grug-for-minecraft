@@ -1,0 +1,5 @@
+{
+    "variants": {
+        "": { "model": "grug:block/coverage_bounds_remove" }
+    }
+}

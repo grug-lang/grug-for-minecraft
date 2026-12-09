@@ -134,12 +134,12 @@ public final class GrugBlockGeometry {
             if (union == null || !GrugRenderBounds.visible(view, union)) {
                 return new GrugFrameGeometry(Collections.emptyList());
             }
-            // render_bounds() is a script, and a script is free to remove its own block:
-            // place_block
-            // of air is what a mark does when it is broken. The removal destroys this entity, so
-            // the handle read before the pass is freed and the frame export would turn a deleted
-            // arena entry into a reference. Ask the tile what it owns now, which never builds the
-            // entity the removal just destroyed, and draw nothing when it is gone.
+            // render_bounds() is a script, and a script is free to remove its own block: a mark
+            // that is broken places air at its own position. The removal destroys this entity, so
+            // the handle read before the pass is freed and handing it to the frame export would
+            // turn a deleted arena entry into a reference. Ask the tile what it owns now, which
+            // never builds the entity the removal just destroyed, and draw nothing when it is
+            // gone.
             entityHandle = entity.liveGrugEntityHandle();
             if (entityHandle == 0) {
                 return new GrugFrameGeometry(Collections.emptyList());
