@@ -2090,11 +2090,12 @@ public abstract class ForgeAdapter extends GrugRecipeBookAdapter implements ModL
      * Without this, the two copies are compared before the change has been worked out. A client
      * level has no engine of its own here and answers true.
      *
-     * <p>This reads the engine's propagation queues, the checks in its task list and whether it has
-     * a batch scheduled. A check still waiting in the chunk sorter's queue before it reaches that
-     * task list is not visible here, which is why this is not a claim that two copies can never
-     * agree while both are stale, only that they are not compared while the engine itself has work
-     * (#1207).
+     * <p>This reads the engine's propagation queues, the checks in its task list, whether it has a
+     * batch scheduled, and the checks the chunk sorter has not handed it yet. That last read is
+     * what keeps two stale copies from agreeing: {@code ThreadedLevelLightEngine.checkBlock} posts
+     * a block change's check through the sorter, and until the sorter's message adds it to the
+     * engine's own list none of the other three reads sees it, so both copies can still hold the
+     * previous light (#1207, #3061).
      */
     @GrugGenerated(
             "client light: a client level never reaches this (the simulated side is the integrated"
@@ -2106,12 +2107,14 @@ public abstract class ForgeAdapter extends GrugRecipeBookAdapter implements ModL
         ThreadedLevelLightEngine engine = serverLevel.getChunkSource().getLightEngine();
         boolean tasksQueued = false;
         boolean updateScheduled = false;
+        boolean checksInbound = false;
         if (engine instanceof GrugLightEngineState state) {
             tasksQueued = state.grug$hasQueuedLightTasks();
             updateScheduled = state.grug$isUpdateScheduled();
+            checksInbound = state.grug$hasInboundLightChecks();
         }
         return GrugRenderSettle.serverLightSettled(
-                engine.hasLightWork(), tasksQueued, updateScheduled);
+                engine.hasLightWork(), tasksQueued, updateScheduled, checksInbound);
     }
 
     /**

@@ -234,17 +234,26 @@ public final class GrugRenderSettle {
     }
 
     /**
-     * Whether the integrated server has finished the light a rebuild asked for, given the three
+     * Whether the integrated server has finished the light a rebuild asked for, given the four
      * places it can be waiting: the light engine's own propagation queues, the engine's list of
      * block and section checks it has taken but not run yet (1.20.6's {@code
      * ThreadedLevelLightEngine.lightTasks}, drained in batches of a thousand, with its own
-     * propagation run only between batches), and that engine's flag saying a batch is already
-     * scheduled on the light thread.
+     * propagation run only between batches), that engine's flag saying a batch is already scheduled
+     * on the light thread, and a check the engine has not been handed yet.
      *
      * <p>The engine's public {@code hasLightWork} counts only the first, so it answers idle while
      * the checks a batch has not reached yet, or the batch itself, are still queued. A client is
      * idle while the server has not computed the light at all, so a settle answer built on that
      * alone describes a world whose room has not been relit yet. See #686.
+     *
+     * <p>The fourth input is the window #1207 named and #3061 is about: 1.20.6's {@code
+     * ThreadedLevelLightEngine.checkBlock} does not take the check itself. It posts it through
+     * {@code ChunkTaskPriorityQueueSorter}, and only when the sorter hands the message to the
+     * engine's own mailbox does {@code lightTasks} hold it. Between the block write and that
+     * hand-off the check is in the sorter's queue, which neither {@code hasLightWork} nor the task
+     * list nor the scheduled flag reads, so the world's stored light and the client's copy can both
+     * still hold the previous room's light while the rebuild's light is entirely uncomputed. The
+     * caller reads that queue and passes it here. See #3061.
      *
      * <p>The values are passed in rather than combined by the loader, so the conjunction is a pure
      * function its unit test covers in every combination, instead of a loader carrying a
@@ -253,10 +262,15 @@ public final class GrugRenderSettle {
      * @param engineHasLightWork whether the light engine's propagation queues hold work
      * @param tasksQueued whether the engine has taken checks or batch runs it has not run yet
      * @param updateScheduled whether a batch is already scheduled on the light thread
+     * @param checksInbound whether the chunk sorter or the engine's mailbox still holds a light
+     *     check the engine has not taken
      */
     public static boolean serverLightSettled(
-            boolean engineHasLightWork, boolean tasksQueued, boolean updateScheduled) {
-        return !engineHasLightWork && !tasksQueued && !updateScheduled;
+            boolean engineHasLightWork,
+            boolean tasksQueued,
+            boolean updateScheduled,
+            boolean checksInbound) {
+        return !engineHasLightWork && !tasksQueued && !updateScheduled && !checksInbound;
     }
 
     /**
