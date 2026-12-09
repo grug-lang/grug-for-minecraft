@@ -148,10 +148,12 @@ public final class GrugControlClient {
         boolean clientBlockEntityPresent(double x, double y, double z);
 
         /**
-         * The sequence number of the last saved-data packet this client applied to the world it is
-         * in now, 0 before any such packet, as a dimension travel's destination wait asks (#2306).
-         * A respawn replaces the client's world, so the new world starts at 0 and an answer from
-         * the world it left cannot end a wait for the new one.
+         * How far this client has applied the tagged saved-data packets of the world it is in now,
+         * which a dimension travel's destination wait reads to know the resent data arrived
+         * (#2306). A loader that counts them answers the number of distinct positions it applied,
+         * and one that tags them answers the highest tag, so the answer only rises as packets
+         * arrive and is 0 before any. A respawn replaces the client's world, so the new world
+         * starts at 0 and an answer from the world it left cannot end a wait for the new one.
          */
         default long savedDataApplied() {
             return 0L;

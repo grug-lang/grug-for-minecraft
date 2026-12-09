@@ -1210,11 +1210,13 @@ public final class GrugControlServer {
     }
 
     /**
-     * Asks the starter's client for the sequence number of the last saved-data packet it applied to
-     * its own copy of the world it is in now, which a dimension travel waits for before it reports
-     * arrival (#2306). The number is 0 before any tagged packet, and 0 again for a world the client
-     * only just respawned into, so a resent packet that the client applied cannot be confused with
-     * one it applied in the level it left.
+     * Asks the starter's client how far it has applied the tagged saved-data packets of its own
+     * copy of the world it is in now, which a dimension travel waits for before it reports arrival
+     * (#2306). A loader that counts them answers the number of distinct positions it applied, and
+     * one that tags them answers the highest tag, so the answer only rises as packets arrive. It is
+     * 0 before any tagged packet, and 0 again for a world the client only just respawned into, so a
+     * resent packet that the client applied cannot be confused with one it applied in the level it
+     * left.
      */
     public double savedDataApplied() throws ControlException {
         if (starter.get() == null) {

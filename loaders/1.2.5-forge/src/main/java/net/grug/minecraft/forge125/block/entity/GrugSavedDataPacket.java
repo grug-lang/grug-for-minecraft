@@ -15,7 +15,9 @@ import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 import java.util.WeakHashMap;
 
 /**
@@ -59,9 +61,10 @@ public class GrugSavedDataPacket extends Packet {
     private boolean redraw;
 
     /**
-     * A travel's resent packet carries a positive sequence, and the client remembers the highest it
-     * applied to each world, so the wait that resent it can ask whether its packets arrived
-     * (#3101). Zero is every ordinary send: those are not part of any wait.
+     * A travel's resent packet carries a positive sequence, which marks it as part of a wait: the
+     * client remembers the position of every tagged packet it applied to each world, so the wait
+     * that resent it can ask how many arrived (#3101). Zero is every ordinary send: those are not
+     * part of any wait.
      */
     private long sequence;
 
@@ -97,10 +100,10 @@ public class GrugSavedDataPacket extends Packet {
     }
 
     /**
-     * The saved data of {@code blockEntity}, tagged with the sequence a travel's wait uses to tell
-     * whether this client applied it (#3101). Only a resend uses a tagged packet: the client
-     * records the number it applied, and a packet's number is never handed out twice, so a wait for
-     * a later number cannot be satisfied by a packet from before the respawn.
+     * The saved data of {@code blockEntity}, tagged with the sequence that tells a travel's wait
+     * this packet belongs to it (#3101). Only a resend uses a tagged packet: the client records the
+     * position it applied, and the record belongs to the world it was applied to, so a packet from
+     * before a respawn cannot satisfy a wait for the new world.
      */
     public GrugSavedDataPacket(GrugBlockEntity blockEntity, boolean redraw, long sequence) {
         this(blockEntity, redraw);
@@ -168,7 +171,7 @@ public class GrugSavedDataPacket extends Packet {
         // (#3101). The position's block matching is what proves the client's chunk arrived: a
         // packet for a chunk the client does not hold reads as air here and is dropped, and the
         // wait then keeps asking rather than reporting arrival with the data lost.
-        appliedTo(world, sequence);
+        appliedTo(world, x, y, z, sequence);
         TileEntity blockEntity = world.getBlockTileEntity(x, y, z);
         if (blockEntity instanceof GrugBlockEntity) {
             ((GrugBlockEntity) blockEntity).readSavedData(data);
@@ -181,27 +184,45 @@ public class GrugSavedDataPacket extends Packet {
     }
 
     /**
-     * The highest tagged sequence this client applied to each world. A travel's wait resends the
-     * destination's data tagged with numbers it made up itself and waits for this to reach the last
-     * one (#3101). It belongs to one world object, so a respawn that replaces the client's world
-     * starts at 0 again and the answer about the level it left cannot end the wait.
+     * The set of positions this client applied a tagged packet to, for each world. A travel's wait
+     * resends the destination's data tagged, and asks how many distinct positions its resent set
+     * reached (#3101): the count is what proves every block entity of the room arrived, where a
+     * highest sequence could be satisfied by a later packet while an earlier one was dropped. A
+     * position sent twice counts once, and the set belongs to one world object, so a respawn that
+     * replaces the client's world starts at 0 again and the answer about the level it left cannot
+     * end the wait.
      */
-    private static final Map<World, Long> APPLIED = new WeakHashMap<>();
+    private static final Map<World, Set<Long>> APPLIED = new WeakHashMap<>();
 
-    private static synchronized void appliedTo(World world, long sequence) {
+    /**
+     * One key for a block position, from the three ints the packet carries. The scales are the
+     * game's own: 26 bits for x and z, so a coordinate far outside a world still fits, and 12 for
+     * y, which holds every height this version has.
+     */
+    private static long positionKey(int x, int y, int z) {
+        return ((long) (x & 0x3FFFFFF) << 38) | ((long) (y & 0xFFF) << 26) | (z & 0x3FFFFFF);
+    }
+
+    private static synchronized void appliedTo(World world, int x, int y, int z, long sequence) {
         if (sequence <= 0) {
             return;
         }
-        Long applied = APPLIED.get(world);
-        if (applied == null || applied < sequence) {
-            APPLIED.put(world, sequence);
+        Set<Long> applied = APPLIED.get(world);
+        if (applied == null) {
+            applied = new HashSet<>();
+            APPLIED.put(world, applied);
         }
+        applied.add(positionKey(x, y, z));
     }
 
-    /** The highest tagged sequence this client applied to the world, or 0 when it applied none. */
+    /**
+     * How many distinct positions this client applied a tagged packet to in the world, or 0 when it
+     * applied none. A travel's wait reads this as the number of the room's block entities the
+     * client holds, per world.
+     */
     public static synchronized long applied(World world) {
-        Long applied = APPLIED.get(world);
-        return applied == null ? 0L : applied;
+        Set<Long> applied = APPLIED.get(world);
+        return applied == null ? 0L : (long) applied.size();
     }
 
     /**

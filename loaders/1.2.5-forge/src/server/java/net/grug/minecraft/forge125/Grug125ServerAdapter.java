@@ -406,10 +406,16 @@ public class Grug125ServerAdapter extends Grug125Adapter {
      * behind it. A read in the returned tick then finds the marker block entity with none of its
      * data. The queue's empty state cannot prove delivery either, because the ask's own world flush
      * queues more of its packets. So once the settle answer arrives, the room's grug block entities
-     * are sent again tagged with a sequence, and the wait asks the client for the last sequence it
-     * applied until it reaches that one, resending nothing more: a tagged packet is ordered behind
-     * the map chunk it describes, so it lands where a drop is impossible, and only the client's own
-     * answer can prove it arrived.
+     * are sent again tagged, and the wait asks the client how many distinct positions it applied
+     * until that count reaches the number sent: each of the room's block entities is proved, where
+     * a highest sequence could be satisfied by a later packet while an earlier one was dropped.
+     *
+     * <p>The resend is repeated while the count is short, because a tagged packet whose chunk the
+     * client has not built yet fails the block check and is dropped, so the same set has to be sent
+     * again once that chunk arrives; the repeat also repairs a chunk the client builds after the
+     * first send. The client counts positions, so a packet that arrived already does not count
+     * twice, and the server resends the same number of them. Only the client's own answer can prove
+     * they arrived.
      *
      * <p>The wait holds the server tick, so its deadline is the only bound: a client that never
      * holds the destination's blocks, or never applies the resent data, is reported under {@code
@@ -441,8 +447,9 @@ public class Grug125ServerAdapter extends Grug125Adapter {
         // client's own copy of the destination's chunk (#2302, #1161).
         long deadline = System.nanoTime() + DESTINATION_TIMEOUT_NANOS;
         GrugWorldRevision.bump();
-        long savedDataTarget = 0;
-        boolean savedDataSent = false;
+        long savedDataBaseline = 0;
+        long savedDataSent = 0;
+        boolean savedDataStarted = false;
         boolean savedDataWaiting = false;
         while (System.nanoTime() < deadline) {
             GrugSettleState state =
@@ -459,15 +466,13 @@ public class Grug125ServerAdapter extends Grug125Adapter {
             if (!state.settled()) {
                 continue;
             }
-            if (!savedDataSent) {
+            if (!savedDataStarted) {
                 // Only now: the settle answer proves the client's copy holds the player's chunk,
                 // so its block entities exist there and the tagged packets below pass the block
                 // check. A tagged packet sent with the chunk packets can reach the client before
                 // it has built the chunk, where the block reads as air, and is dropped.
-                savedDataTarget = resendRoomSavedData(player, destination, roomChunks);
-                savedDataSent = true;
-            }
-            if (savedDataTarget > 0) {
+                // The count is read before the first resend, so the target is this room's own
+                // packets even when the world already holds tagged data from an earlier travel.
                 Double applied =
                         GrugForge125Arms.forwarded(
                                 () -> GrugControlServer125.server().savedDataApplied(),
@@ -478,14 +483,39 @@ public class Grug125ServerAdapter extends Grug125Adapter {
                     // The refusal is reported, as a refused settle ask is.
                     return false;
                 }
-                if (applied < savedDataTarget) {
-                    // The writer still has the resend queued, or the client has not handled it
-                    // yet, so the next poll asks again. The deadline still bounds the wait.
-                    savedDataWaiting = true;
-                    continue;
+                savedDataBaseline = applied.longValue();
+                savedDataSent = resendRoomSavedData(player, destination, roomChunks);
+                savedDataStarted = true;
+                if (savedDataSent == 0) {
+                    return true;
                 }
-                savedDataWaiting = false;
+                // The first resend may still be behind the connection's queue, so the wait asks
+                // the client for it on the next poll rather than answering at once.
+                savedDataWaiting = true;
+                continue;
             }
+            Double applied =
+                    GrugForge125Arms.forwarded(
+                            () -> GrugControlServer125.server().savedDataApplied(),
+                            caller,
+                            Grug125ServerAdapter::forwardFailed,
+                            null);
+            if (applied == null) {
+                // The refusal is reported, as a refused settle ask is.
+                return false;
+            }
+            if (applied < savedDataBaseline + savedDataSent) {
+                // A tagged packet whose chunk the client has not built yet fails the block check,
+                // so the same set is sent again: a later resend reaches the positions whose
+                // chunks arrived after the first one, and the repeat repairs a chunk the client
+                // builds after the first send. The client counts positions, so a packet that
+                // arrived already does not raise the count twice. The deadline still bounds the
+                // wait.
+                savedDataSent = resendRoomSavedData(player, destination, roomChunks);
+                savedDataWaiting = true;
+                continue;
+            }
+            savedDataWaiting = false;
             return true;
         }
         if (savedDataWaiting) {
@@ -506,15 +536,15 @@ public class Grug125ServerAdapter extends Grug125Adapter {
 
     /**
      * Sends the joined client, tagged, the saved data of every grug block entity in the chunks
-     * {@link #sendRoomChunks} just sent, and answers the sequence number the last packet carries,
-     * or 0 when none of them holds one (#3101).
+     * {@link #sendRoomChunks} just sent, and answers how many packets it sent, 0 when none of those
+     * chunks holds one (#3101).
      *
      * <p>The drain's map-chunk packets make the client's block entities but leave them empty on
      * this version, because its map-chunk packet carries no tile entity data; the description
      * packets that follow are normal packets in the same chunk-data queue and can be overtaken by
-     * the settle ask, as {@link #awaitClientDestination} describes. The resend is queued behind
-     * those map chunks, so its block check passes, and the client's applied sequence is the only
-     * answer that proves it arrived.
+     * the settle ask, as {@link #awaitClientDestination} describes. A resend whose chunk the client
+     * has not built yet is dropped by its block check, so the wait sends the set again and counts
+     * the distinct positions the client applied.
      *
      * <p>Only the room's chunks are resent, because those are the ones this travel just replaced in
      * the client's copy. A chunk that was not queued is already the client's, and its data was
@@ -525,7 +555,7 @@ public class Grug125ServerAdapter extends Grug125Adapter {
                     + " queued is the game's, not a value a test can set (#3101)")
     private static long resendRoomSavedData(
             EntityPlayerMP player, WorldServer world, List<ChunkCoordIntPair> chunks) {
-        long last = 0;
+        long sent = 0;
         for (ChunkCoordIntPair chunk : chunks) {
             int cx = chunk.chunkXPos;
             int cz = chunk.chunkZPosition;
@@ -538,10 +568,10 @@ public class Grug125ServerAdapter extends Grug125Adapter {
                 long sequence = GrugSavedDataPacket.nextSequence();
                 player.playerNetServerHandler.sendPacket(
                         new GrugSavedDataPacket((GrugBlockEntity) one, true, sequence));
-                last = sequence;
+                sent++;
             }
         }
-        return last;
+        return sent;
     }
 
     /**
