@@ -88,12 +88,14 @@ local _runs() bool {
 # travel asks about the same block. It is the block client_saved_number uses: a chunk-mesh block
 # whose frame pass reads saved data, which the entity's description packet carries to the client
 # with its chunk. The player's feet are where the warm-up's return left them, so the marker's chunk
-# is one the drain resends around the landing.
+# is one the drain resends around the landing. The marker rests on the block top under the feet:
+# Player.position is already the feet, so the y is feet.y() - 1.0, the block the feet stand on, and
+# not the 1.88 eye-to-floor offset applied to a value that is not the eye (#3147).
 local _place(ctx: TestTickContext) {
     level: Level = ctx.get_client_level()
     feet: Vec3 = ctx.get_player().position()
     block_x = feet.x()
-    block_y = feet.y() - 1.88
+    block_y = feet.y() - 1.0
     block_z = feet.z() + 4.0
     level.place_block(block_x, block_y, block_z, "grug:coverage_mesh_saved")
     placed_tick = ctx.current_tick()
