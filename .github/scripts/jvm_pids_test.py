@@ -60,6 +60,38 @@ class JvmPidsTest(unittest.TestCase):
         listing = "\nnot a listing\n4321\n   \n"
         self.assertEqual(jvm_pids.pids(listing), [])
 
+    def test_a_header_or_banner_line_is_not_a_pid(self):
+        # Anything jcmd prints that is not `pid mainclass` (a header, a progress line, a diagnostic
+        # on stderr that the pipeline lets through) is not a pid to dump.
+        listing = """\
+JVMs running:
+4321:
+No such process
+4322 net.fabricmc.loader.impl.launch.knot.KnotClient
+"""
+        self.assertEqual(jvm_pids.pids(listing), ["4322"])
+
+    def test_a_game_jvm_whose_arguments_name_gradle_is_still_dumped(self):
+        # #3143 again: the whole line was scanned, and a game launched through Gradle carries
+        # Gradle's cache paths in its arguments, so the game itself matched and was skipped. Only
+        # the main class or jar says which JVM a line is.
+        listing = """\
+4400 net.fabricmc.loader.impl.launch.knot.KnotClient --class-path /home/runner/.gradle/wrapper/dists/gradle-8.14-bin/x/lib/gradle-launcher-8.14.jar
+4401 net.fabricmc.loader.impl.launch.knot.KnotServer -Dorg.gradle.appname=gradle-wrapper
+4402 net.minecraft.launchwrapper.Launch --jar GradleMain-something.jar
+"""
+        self.assertEqual(jvm_pids.pids(listing), ["4400", "4401", "4402"])
+
+    def test_an_empty_listing_prints_nothing_and_succeeds(self):
+        # The shell pipes `jcmd -l 2>/dev/null` into this, so a machine without jcmd and a machine
+        # with no JVM both answer an empty listing. Either must be a leg that keeps going.
+        result = subprocess.run(
+            [sys.executable, str(SCRIPT)], input="", capture_output=True, text=True
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "")
+        self.assertEqual(jvm_pids.pids(""), [])
+
     def test_the_script_prints_the_pids_it_reads_from_stdin(self):
         # The shell pipes `jcmd -l` into this script, so the contract is stdin to stdout.
         result = subprocess.run(
@@ -68,16 +100,39 @@ class JvmPidsTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.split(), ["4321", "4322"])
 
-    def test_both_legs_select_with_jcmd_and_not_a_pgrep_pattern(self):
+    def test_both_legs_select_with_the_helper_and_not_a_pgrep_pattern(self):
         # #3143's own cause: a pattern in the command line matches the pgrep wrapper, so no dump
-        # is of a JVM. Nothing else in either script selects a process by pattern.
+        # is of a JVM. Nothing else in either script selects a process by pattern, and the helper
+        # must be a real call: a name that appears only in the comment above the loop dumps
+        # nothing, so it is looked for in the lines that are not comments.
         for script in ("run-multiplayer.sh", "run-loader.sh"):
             text = (HERE / script).read_text()
-            self.assertIn("jvm-pids.py", text, script)
             code = "\n".join(
                 line for line in text.splitlines() if not line.lstrip().startswith("#")
             )
             self.assertNotIn("pgrep", code, script)
+            self.assertRegex(
+                code,
+                r"jcmd -l[^\n]*\|\s*(?:\"?\$\{PYTHON\}\"?|python3)\s+"
+                r"\"?\$\{SCRIPT_DIR\}/jvm-pids\.py",
+                script,
+            )
+
+    def test_both_legs_keep_the_leg_alive_when_a_pid_exits_before_its_dump(self):
+        # The listing and the dump are two processes apart, so a JVM can be gone by the dump: jcmd
+        # then exits non-zero for a pid that no longer exists. Both scripts run the dump under
+        # `|| true`, so a pid that died is not what fails the leg.
+        for script in ("run-multiplayer.sh", "run-loader.sh"):
+            code = "\n".join(
+                line
+                for line in (HERE / script).read_text().splitlines()
+                if not line.lstrip().startswith("#")
+            )
+            self.assertRegex(
+                code,
+                r"(?m)^\s*.*jcmd\s+\"?\$\{?[a-z]+\}?\"? Thread\.print .*\|\| true$",
+                script,
+            )
 
 
 if __name__ == "__main__":
