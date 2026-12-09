@@ -4,13 +4,14 @@
 # test is false too: the save returns before anything is sent. Opening the screen afterwards is the
 # last moment the number can be sent before the bar draws, and the resend is what sends it. The
 # client's copy is waited for before the save, so the block change's description packet cannot be
-# what delivers the number; that also means a loader whose own block entity update carries the save
-# on Alpha can pass without the resend, which is why the dedicated leg, where the joined client's
-# copy is read back, is what proves it. The bar is drawn from an 8 by 8 opaque patch of crafting.png
-# at panel (148, 50), so the capture at the 1280x720 scale of 3, with the panel at (376, 111), is
-# (820, 261) to (844, 285). The never-set bar above it, panel (148, 40), is (820, 231) to (844, 255),
-# so the two regions differ only if the bar drew. The smoketest paints nothing and models no joined
-# copy, so it skips this and the game legs are the ones that prove it.
+# what delivers the number. A loader whose own block entity update carries the save, as Alpha's
+# does, can pass without the resend, so the 1.20.6 leg, where the game's own update sends nothing
+# and the joined client's copy is read back, is the one that proves it. The bar is drawn from an 8
+# by 8 opaque patch of crafting.png at panel (148, 50), so the capture at the 1280x720 scale of 3,
+# with the panel at (376, 111), is (820, 261) to (844, 285). The never-set bar above it, panel
+# (148, 40), is (820, 231) to (844, 255), so the two regions differ only if the bar drew. The
+# smoketest paints nothing and models no joined copy, so it skips this and the game legs are the
+# ones that prove it.
 block: Option[BlockEntity] = Option.new()
 stage: number = 0
 misses: number = 0

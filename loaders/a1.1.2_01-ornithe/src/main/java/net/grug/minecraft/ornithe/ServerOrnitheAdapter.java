@@ -218,10 +218,16 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
      *
      * <p>The server's menu holds the block entity it was opened on, so a closed menu (removed from
      * the map) answers false and a screen that closed itself is never counted.
+     *
+     * <p>The comparison reads the menu's field here rather than through a method on the menu,
+     * because this class is one only the dedicated server runs, and the gate counts it from the
+     * layer jar that server ran. The menu itself is built on the client too, so its class is
+     * analysed from the client's dev bytes, against which the dedicated leg's exec data cannot be
+     * applied (#1027); a method here keeps the only server-side answer countable.
      */
     public static boolean hasOpenGui(Object blockInventory) {
         for (GrugAlphaMenu menu : MENUS.values()) {
-            if (menu.holds(blockInventory)) {
+            if (menu.blockInventory == blockInventory) {
                 return true;
             }
         }
