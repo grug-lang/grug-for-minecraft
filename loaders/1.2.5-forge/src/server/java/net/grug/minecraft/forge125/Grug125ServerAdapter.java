@@ -598,8 +598,8 @@ public class Grug125ServerAdapter extends Grug125Adapter {
      */
     @GrugGenerated(
             "only a travel with a queued chunk reaches it, and which of the view's chunks are still"
-                    + " queued is the game's, not a value a test can set; the decision is core's"
-                    + " GrugForge125Arms.drainsChunk (#3046)")
+                    + " queued is the game's, not a value a test can set; the decisions are core's"
+                    + " GrugForge125Arms.drainsChunk and roomChunkWindow (#3046, #3101)")
     private static List<ChunkCoordIntPair> sendRoomChunks(
             EntityPlayerMP player,
             WorldServer world,
