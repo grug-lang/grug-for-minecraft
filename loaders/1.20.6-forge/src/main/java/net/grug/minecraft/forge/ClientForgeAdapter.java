@@ -1087,9 +1087,9 @@ public class ClientForgeAdapter extends ForgeAdapter {
      * the no-level arm is a dimension the server does not have.
      *
      * <p>The public light-engine answer counts only that engine's propagation queues, so the checks
-     * a batch has not reached yet and the batch itself are read from the engine's own state, which
-     * the mixin next to this loader's mixins exposes. See {@link
-     * GrugRenderSettle#serverLightSettled} and #686.
+     * a batch has not reached yet, the batch itself, and a check the chunk sorter has not handed
+     * the engine yet are read from the engine's own state, which the mixin next to this loader's
+     * mixins exposes. See {@link GrugRenderSettle#serverLightSettled} and #686.
      */
     @GrugGenerated(
             "settle: the integrated server lookup is loader plumbing a CI client run cannot"
@@ -1106,12 +1106,14 @@ public class ClientForgeAdapter extends ForgeAdapter {
         ThreadedLevelLightEngine engine = serverLevel.getChunkSource().getLightEngine();
         boolean tasksQueued = false;
         boolean updateScheduled = false;
+        boolean checksInbound = false;
         if (engine instanceof GrugLightEngineState state) {
             tasksQueued = state.grug$hasQueuedLightTasks();
             updateScheduled = state.grug$isUpdateScheduled();
+            checksInbound = state.grug$hasInboundLightChecks();
         }
         return GrugRenderSettle.serverLightSettled(
-                engine.hasLightWork(), tasksQueued, updateScheduled);
+                engine.hasLightWork(), tasksQueued, updateScheduled, checksInbound);
     }
 
     private boolean testPlayerSnapped = false;

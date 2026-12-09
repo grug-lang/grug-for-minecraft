@@ -1082,13 +1082,12 @@ public interface ModLoaderAdapter {
      * cannot tell that room from a settled one. A loader whose own light engine still has work also
      * answers false, so the copies are not compared before the change has been worked out.
      *
-     * <p>That gate covers the engine's own propagation queues, the checks waiting in its task list
-     * and the batch it has scheduled. A check that is still waiting in the chunk sorter's queue
-     * before it reaches that task list is not visible to it, so a call made between the change and
-     * the engine's first sight of it could compare two copies that both still hold the old light.
-     * The sorter is shared with worldgen, and a test's call is at least a server tick after its
-     * change, so the answer is not built on that window; it is not a claim that no such window can
-     * exist (#1207).
+     * <p>That gate covers the engine's own propagation queues, the checks waiting in its task list,
+     * the batch it has scheduled, and, on 1.20.6, a check the chunk sorter has not handed the
+     * engine yet. The last one is the window #1207 used to leave open: a block change's check goes
+     * through the sorter before the engine's task list, so a call made between the change and the
+     * engine's first sight of it compared two copies that both still held the old light (#3061). A
+     * loader whose engine is synchronous has no such queue and needs no read for it.
      *
      * <p>A client-only run compares the world it simulates with its own copy of it: on 1.20.6 the
      * two are separate objects, and on the four older loaders they are one world, so that answer is

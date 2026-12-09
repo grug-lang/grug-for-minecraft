@@ -324,26 +324,52 @@ class GrugRenderSettleTest {
     }
 
     @Test
-    void theServerHasLightLeftWhileAnyOfItsThreeQueuesDoes() {
+    void theServerHasLightLeftWhileAnyOfItsFourQueuesDoes() {
         // Every combination, because each one is a place 1.20.6's engine can hold a rebuild's light
-        // and only the first is visible through its public answer (#686).
+        // and only the first is visible through its public answer (#686, #3061).
         for (boolean engineHasLightWork : new boolean[] {false, true}) {
             for (boolean tasksQueued : new boolean[] {false, true}) {
                 for (boolean updateScheduled : new boolean[] {false, true}) {
-                    boolean expected = !engineHasLightWork && !tasksQueued && !updateScheduled;
-                    assertEquals(
-                            expected,
-                            GrugRenderSettle.serverLightSettled(
-                                    engineHasLightWork, tasksQueued, updateScheduled),
-                            "engineHasLightWork="
-                                    + engineHasLightWork
-                                    + " tasksQueued="
-                                    + tasksQueued
-                                    + " updateScheduled="
-                                    + updateScheduled);
+                    for (boolean checksInbound : new boolean[] {false, true}) {
+                        boolean expected =
+                                !engineHasLightWork
+                                        && !tasksQueued
+                                        && !updateScheduled
+                                        && !checksInbound;
+                        assertEquals(
+                                expected,
+                                GrugRenderSettle.serverLightSettled(
+                                        engineHasLightWork,
+                                        tasksQueued,
+                                        updateScheduled,
+                                        checksInbound),
+                                "engineHasLightWork="
+                                        + engineHasLightWork
+                                        + " tasksQueued="
+                                        + tasksQueued
+                                        + " updateScheduled="
+                                        + updateScheduled
+                                        + " checksInbound="
+                                        + checksInbound);
+                    }
                 }
             }
         }
+    }
+
+    @Test
+    void aLightCheckTheSorterHasNotDeliveredIsNotASettledServer() {
+        // The state the far-wall capture answered settled on (#3061): the engine's propagation
+        // queues are empty, its task list is empty and no batch is scheduled, and the check the
+        // rebuild's last block write posted is still in the chunk sorter's queue. Every one of the
+        // three older reads says idle, so a decision built on them alone calls the server settled
+        // while the world's light is the previous room's and the client's copy is the same stale
+        // light. The inbound check is the world's light work and the answer waits.
+        assertFalse(
+                GrugRenderSettle.serverLightSettled(false, false, false, true),
+                "a check the sorter has not delivered is still the world's light work");
+        // The empty sorter is what the three older reads could not tell apart from the state above.
+        assertTrue(GrugRenderSettle.serverLightSettled(false, false, false, false));
     }
 
     @Test
